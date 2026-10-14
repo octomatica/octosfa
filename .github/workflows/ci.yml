@@ -15,6 +15,11 @@ concurrency:
 permissions:
   contents: read
 
+defaults:
+  run:
+    # `bash -eo pipefail`: a failing command on the left of a pipe fails the step.
+    shell: bash
+
 jobs:
   changes:
     name: Detect changed paths
@@ -24,7 +29,7 @@ jobs:
       dart: ${{ steps.paths.outputs.dart }}
       base: ${{ steps.base.outputs.base }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - id: base
@@ -41,7 +46,9 @@ jobs:
           echo "base=$base" >> "$GITHUB_OUTPUT"
       - id: paths
         name: Path filters
-        run: scripts/ci/changed-paths.sh "${{ steps.base.outputs.base }}" | tee -a "$GITHUB_OUTPUT"
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: scripts/ci/changed-paths.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
 
   ts:
     name: TypeScript (format, lint, types, tests)
@@ -49,17 +56,17 @@ jobs:
     if: needs.changes.outputs.ts == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
       - name: Root configs and scripts (lint)
         run: pnpm run lint:root
-      - name: CI scripts (unit tests)
+      - name: CI scripts and hooks (unit tests)
         run: pnpm run test:scripts
       - name: Lint, typecheck, test (affected packages only)
         env:
@@ -67,7 +74,9 @@ jobs:
           TURBO_SCM_HEAD: HEAD
         run: pnpm turbo run lint typecheck test --affected
       - name: Coverage of changed lines (gate 4)
-        run: scripts/ci/coverage-gate.sh "${{ needs.changes.outputs.base }}"
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: scripts/ci/coverage-gate.sh "$BASE"
 
   dart:
     name: Dart (format, analyze, tests)
@@ -75,18 +84,18 @@ jobs:
     if: needs.changes.outputs.dart == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Read Flutter version from apps/mobile/.fvmrc
         id: fvm
         run: echo "flutter=$(jq -r .flutter apps/mobile/.fvmrc)" >> "$GITHUB_OUTPUT"
-      - uses: subosito/flutter-action@v2.23.0
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
         with:
           flutter-version: ${{ steps.fvm.outputs.flutter }}
           channel: stable
           cache: true
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
       - name: apps/mobile - pub get
@@ -114,27 +123,26 @@ jobs:
         working-directory: apps/mobile/packages/sfa_config
         run: dart test --coverage-path=coverage/lcov.info
       - name: Coverage of changed lines (gate 4)
-        run: scripts/ci/coverage-gate.sh "${{ needs.changes.outputs.base }}"
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: scripts/ci/coverage-gate.sh "$BASE"
 
   # Gate 7. Always runs: a leaked secret or a vulnerable lockfile can arrive in any PR.
   security:
     name: Secrets and dependencies
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - name: Install scanners (pinned, checksum-verified)
-        env:
-          GITLEAKS_VERSION: 8.30.1
-          OSV_VERSION: 2.7.0
+      - name: Install scanners (pinned version and sha256)
         run: scripts/ci/install-scanners.sh
       - name: Secret scan (commits of this PR / push)
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
           PUSH_BEFORE: ${{ github.event.before }}
         run: scripts/ci/scan-secrets.sh "${PR_BASE:-$PUSH_BEFORE}"
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
       - run: corepack enable
@@ -162,4 +170,13 @@ jobs:
           # `changes` and `security` must actually run; only ts/dart may be skipped.
           for j in changes security; do
             [ "$(echo "$NEEDS" | jq -r ".$j.result")" = "success" ] || { echo "::error::$j did not succeed"; exit 1; }
+          done
+          # Path-filter outputs must be exactly true/false. Empty means the filter step broke:
+          # skipping ts/dart on that basis would turn this check green with nothing verified.
+          for o in ts dart; do
+            v="$(echo "$NEEDS" | jq -r ".changes.outputs.$o")"
+            case "$v" in
+              true | false) echo "changes.$o = $v" ;;
+              *) echo "::error::changes output '$o' is '$v', expected true or false"; exit 1 ;;
+            esac
           done

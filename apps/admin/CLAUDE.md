@@ -17,7 +17,7 @@
 pnpm --filter @sfa/admin lint        # Biome: форматирование + линтер (без записи)
 pnpm --filter @sfa/admin format      # применить форматирование
 pnpm --filter @sfa/admin typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)
-pnpm --filter @sfa/admin test        # Vitest + покрытие (порог пакета в vitest.config.ts)
+pnpm --filter @sfa/admin test        # Vitest + отчёт coverage/lcov.info (порог — по строкам изменений, в CI)
 ```
 
 E2E (Playwright) появятся вместе с каркасом (0.7).

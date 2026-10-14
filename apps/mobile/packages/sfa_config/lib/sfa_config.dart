@@ -4,4 +4,6 @@
 library;
 
 /// Package identifier; placeholder until the package gets real code.
-const String sfaConfigPackageName = 'sfa_config';
+String sfaConfigPackageName() {
+  return 'sfa_config';
+}

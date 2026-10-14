@@ -8,7 +8,6 @@ export default defineConfig({
       include: ["src/**/*.ts"],
       exclude: ["src/**/*.test.ts"],
       reporter: ["text", "lcov"],
-      thresholds: { lines: 80, statements: 80, functions: 80, branches: 80 },
     },
   },
 });

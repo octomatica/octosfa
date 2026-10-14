@@ -6,9 +6,11 @@
 //
 // `--lcov` is a package-level lcov report (paths inside it are relative to `--root`).
 // Only lines that are both changed (git diff base...HEAD) and instrumented count.
-// No changed instrumented lines -> pass.
+// Source files (lib/**.dart, src/**.ts) that changed but are absent from the report were never
+// loaded by tests (Dart reports only loaded libraries): their changed code lines count as uncovered.
+// No changed code lines -> pass.
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, posix, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -48,14 +50,41 @@ export function parseLcov(text) {
   return files;
 }
 
-/** Compute covered/total over changed, instrumented lines. */
-export function changedLineCoverage({ lcov, changed, root, cwd = process.cwd() }) {
+const toRepoPath = (sf, root, cwd) =>
+  relative(cwd, isAbsolute(sf) ? sf : resolve(cwd, root, sf))
+    .split("\\")
+    .join(posix.sep);
+
+/** Is this repo path production source that coverage must account for? */
+export function isSourceFile(repoPath, root) {
+  const rel = posix.relative(root, repoPath);
+  if (rel.startsWith("..")) return false;
+  if (/^lib\/.+\.dart$/.test(rel)) return !/\.(g|freezed)\.dart$/.test(rel);
+  if (/^src\/.+\.tsx?$/.test(rel)) return !/\.(test|spec)\.tsx?$|\.d\.ts$/.test(rel);
+  return false;
+}
+
+/** Blank lines and comment-only lines carry no executable code. */
+const isCodeLine = (text) => {
+  const t = text.trim();
+  return t !== "" && !t.startsWith("//") && !t.startsWith("/*") && !t.startsWith("*");
+};
+
+/** Compute covered/total over changed lines (instrumented ones + code of files missing from lcov). */
+export function changedLineCoverage({
+  lcov,
+  changed,
+  root,
+  cwd = process.cwd(),
+  readSource = (repoPath) => readFileSync(resolve(cwd, repoPath), "utf8"),
+}) {
   let total = 0;
   let covered = 0;
   const uncovered = [];
+  const reported = new Set();
   for (const [sf, lines] of lcov) {
-    const abs = isAbsolute(sf) ? sf : resolve(cwd, root, sf);
-    const repoPath = relative(cwd, abs).split("\\").join(posix.sep);
+    const repoPath = toRepoPath(sf, root, cwd);
+    reported.add(repoPath);
     const changedLines = changed.get(repoPath);
     if (!changedLines) continue;
     for (const [n, hits] of lines) {
@@ -63,6 +92,20 @@ export function changedLineCoverage({ lcov, changed, root, cwd = process.cwd() }
       total += 1;
       if (hits > 0) covered += 1;
       else uncovered.push(`${repoPath}:${n}`);
+    }
+  }
+  for (const [repoPath, changedLines] of changed) {
+    if (reported.has(repoPath) || !isSourceFile(repoPath, root)) continue;
+    let source;
+    try {
+      source = readSource(repoPath).split("\n");
+    } catch {
+      continue; // deleted or unreadable: nothing to cover
+    }
+    for (const n of changedLines) {
+      if (!isCodeLine(source[n - 1] ?? "")) continue;
+      total += 1;
+      uncovered.push(`${repoPath}:${n} (file not loaded by tests)`);
     }
   }
   return { total, covered, uncovered, percent: total === 0 ? 100 : (covered / total) * 100 };
@@ -74,14 +117,21 @@ function parseArgs(argv) {
   return out;
 }
 
+function fail(message) {
+  console.error(`error: ${message}`);
+  process.exit(2);
+}
+
 function main() {
   const args = parseArgs(process.argv.slice(2));
   for (const k of ["lcov", "root", "threshold", "base"]) {
-    if (!args[k]) {
-      console.error(`missing --${k}`);
-      process.exit(2);
-    }
+    if (!args[k]) fail(`missing --${k}`);
   }
+  const threshold = Number(args.threshold);
+  if (!Number.isFinite(threshold) || threshold < 0 || threshold > 100) {
+    fail(`--threshold must be a number in [0, 100], got '${args.threshold}'`);
+  }
+  if (!existsSync(args.lcov)) fail(`lcov file not found: ${args.lcov}`);
   const diff = execFileSync(
     "git",
     ["diff", "-U0", "--no-color", "--no-ext-diff", `${args.base}...HEAD`, "--", args.root],
@@ -92,7 +142,6 @@ function main() {
     changed: parseDiff(diff),
     root: args.root,
   });
-  const threshold = Number(args.threshold);
   const summary = `${args.root}: changed-line coverage ${result.percent.toFixed(1)}% (${result.covered}/${result.total}), required ${threshold}%`;
   if (result.percent < threshold) {
     console.error(`FAIL ${summary}`);

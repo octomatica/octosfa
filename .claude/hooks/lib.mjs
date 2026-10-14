@@ -32,10 +32,20 @@ export function packageOf(file) {
   return null;
 }
 
-/** Runs a command, streaming its output to stderr. Returns true on success. */
+/**
+ * Runs a command, streaming its output to stderr. Returns true on success.
+ * A missing tool (ENOENT, e.g. no fvm in a cloud session) is a warning, not a failure:
+ * the hook must not block every edit/commit, CI is the hard gate.
+ */
 export function run(cmd, args, cwd = root) {
   const r = spawnSync(cmd, args, { cwd, encoding: "utf8" });
-  const out = `${r.stdout ?? ""}${r.stderr ?? ""}`;
+  if (r.error?.code === "ENOENT") {
+    process.stderr.write(
+      `WARNING: '${cmd}' not found (${r.error.message}); check skipped: ${cmd} ${args.join(" ")}\n`,
+    );
+    return true;
+  }
+  const out = `${r.stdout ?? ""}${r.stderr ?? ""}${r.error ? `\n${r.error.message}` : ""}`;
   if (r.status !== 0) {
     process.stderr.write(`$ ${cmd} ${args.join(" ")}\n${out}\n`);
     return false;
