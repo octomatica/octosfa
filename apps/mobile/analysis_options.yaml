@@ -12,6 +12,8 @@ analyzer:
     - build/**
     - android/**
     - ios/**
+    # Nested pub packages are analyzed on their own (own pub get, own options).
+    - packages/**
 include: package:flutter_lints/flutter.yaml
 
 linter:

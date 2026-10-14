@@ -15,6 +15,7 @@ Dart-аналог `@sfa/config` ([RFC-2](../../../../docs/rfc/0002-visit-config.
 
 ```sh
 fvm dart pub get
+fvm dart format --set-exit-if-changed .   # форматирование (в CI красное при диффе)
 fvm dart analyze
-fvm dart test
+fvm dart test --coverage-path=coverage/lcov.info
 ```

@@ -2,5 +2,12 @@
   "name": "@sfa/worker",
   "version": "0.0.0",
   "private": true,
-  "description": "OctoSFA background jobs: BullMQ workers"
+  "description": "OctoSFA background jobs: BullMQ workers",
+  "type": "module",
+  "scripts": {
+    "format": "biome format --write .",
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --coverage"
+  }
 }

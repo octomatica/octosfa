@@ -12,4 +12,9 @@
 
 ## Команды
 
-Появятся вместе с первым воркером.
+```sh
+pnpm --filter @sfa/worker lint        # Biome: форматирование + линтер (без записи)
+pnpm --filter @sfa/worker format      # применить форматирование
+pnpm --filter @sfa/worker typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)
+pnpm --filter @sfa/worker test        # Vitest + отчёт coverage/lcov.info (порог — по строкам изменений, в CI)
+```

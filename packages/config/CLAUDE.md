@@ -14,4 +14,9 @@ Zod-схемы конфигурации визита, вычислитель у�
 
 ## Команды
 
-Появятся вместе с первым кодом (Vitest).
+```sh
+pnpm --filter @sfa/config lint        # Biome: форматирование + линтер (без записи)
+pnpm --filter @sfa/config format      # применить форматирование
+pnpm --filter @sfa/config typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)
+pnpm --filter @sfa/config test        # Vitest + отчёт coverage/lcov.info (порог — по строкам изменений, в CI)
+```

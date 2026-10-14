@@ -7,14 +7,21 @@
   },
   "scripts": {
     "build": "turbo run build",
+    "format": "biome format --write .",
     "lint": "turbo run lint",
+    "lint:root": "biome check biome.json package.json turbo.json tsconfig.base.json scripts .claude/settings.json .claude/hooks",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
+    "test:scripts": "node --test \"scripts/**/*.test.mjs\" \".claude/hooks/*.test.mjs\"",
     "infra:up": "sh infra/scripts/up.sh",
     "infra:down": "sh infra/scripts/down.sh",
     "infra:smoke": "sh infra/scripts/smoke.sh"
   },
   "devDependencies": {
-    "turbo": "^2.11.7"
+    "@biomejs/biome": "^2.5.15",
+    "@vitest/coverage-v8": "^5.0.4",
+    "turbo": "^2.11.7",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.4"
   }
 }

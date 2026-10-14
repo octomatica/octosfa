@@ -13,9 +13,7 @@ class SfaApp extends StatelessWidget {
     return MaterialApp(
       title: 'OctoSFA',
       theme: ThemeData(useMaterial3: true),
-      home: const Scaffold(
-        body: Center(child: Text('OctoSFA')),
-      ),
+      home: const Scaffold(body: Center(child: Text('OctoSFA'))),
     );
   }
 }

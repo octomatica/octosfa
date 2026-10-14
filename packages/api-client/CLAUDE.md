@@ -11,4 +11,11 @@ TS-клиент админского API, сгенерированный из `c
 
 ## Команды
 
-Появятся вместе с генератором (задача 0.5).
+```sh
+pnpm --filter @sfa/api-client lint        # Biome: форматирование + линтер (без записи)
+pnpm --filter @sfa/api-client format      # применить форматирование
+pnpm --filter @sfa/api-client typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)
+pnpm --filter @sfa/api-client test        # Vitest + отчёт coverage/lcov.info (порог — по строкам изменений, в CI)
+```
+
+Команда генерации появится в задаче 0.5.
