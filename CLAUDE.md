@@ -57,7 +57,7 @@ pnpm turbo run lint typecheck test --affected   # только затронут�
 pnpm turbo run test --filter=@sfa/config        # один пакет
 ```
 
-Общие конфиги: `biome.json` и `tsconfig.base.json` в корне, пакеты на них ссылаются. Новый TS-пакет получает скрипты `lint`/`format`/`typecheck`/`test`, `tsconfig.json` (extends базового) и `vitest.config.ts` с порогом покрытия.
+Общие конфиги: `biome.json` и `tsconfig.base.json` в корне, пакеты на них ссылаются. Новый TS-пакет получает скрипты `lint`/`format`/`typecheck`/`test`, `tsconfig.json` (extends базового) и `vitest.config.ts` с генерацией lcov; порог покрытия считает CI по строкам изменений, а не по пакету.
 
 Dart (из `apps/mobile` и `apps/mobile/packages/sfa_config`): `fvm dart format --set-exit-if-changed .`, `fvm flutter analyze` (в `sfa_config` — `fvm dart analyze`), `fvm flutter test --coverage` (в `sfa_config` — `fvm dart test --coverage-path=coverage/lcov.info`).
 
@@ -65,7 +65,15 @@ Dart (из `apps/mobile` и `apps/mobile/packages/sfa_config`): `fvm dart format
 
 - `.github/workflows/ci.yml`: на каждый PR и push в `main`. Jobs: `ts` и `dart` (запускаются по фильтрам путей, `scripts/ci/changed-paths.sh`), `security` (gitleaks + `pnpm audit` + osv-scanner, всегда), итог — `CI result`. В branch protection требуется только `CI result`; пропущенный `ts`/`dart` не мешает.
 - Покрытие по строкам изменений: `scripts/ci/coverage-gate.sh` (`packages/config` и `sfa_config` ≥ 95 %, остальное ≥ 80 %). Новый пакет добавляется в список в этом скрипте.
-- Хуки Claude Code (`.claude/settings.json`, `.claude/hooks/`): после правки файла — форматирование и проверка типов/`analyze` в его пакете; перед `git commit` — линтер и тесты пакетов с застейдженными файлами. Красный хук надо чинить, а не обходить.
+- Хуки Claude Code (`.claude/settings.json`, `.claude/hooks/`): после правки файла — форматирование и проверка типов/`analyze` в его пакете; перед `git commit` (в т.ч. `git add … && git commit`, `commit -a`, `commit <пути>`) — линтер и тесты пакетов, чьи файлы попадут в коммит. Нет `fvm`/`corepack` — предупреждение, не блок (жёсткий гейт — CI). Красный хук надо чинить, а не обходить.
+
+Локальное окружение (Docker: Postgres, Valkey, MinIO), подробности — `infra/CLAUDE.md`:
+
+```sh
+pnpm infra:up       # поднять (создаёт .env из .env.example, ждёт health-check, создаёт бакет фото)
+pnpm infra:down     # остановить, данные сохраняются
+pnpm infra:smoke    # проверка окружения в изолированном проекте
+```
 
 Мобилка: Flutter через [fvm](https://fvm.app), версия закреплена в `apps/mobile/.fvmrc`. Всегда `fvm flutter` / `fvm dart`, не глобальный `flutter`:
 

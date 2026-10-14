@@ -12,7 +12,10 @@
     "lint:root": "biome check biome.json package.json turbo.json tsconfig.base.json scripts .claude/settings.json .claude/hooks",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
-    "test:scripts": "node --test \"scripts/**/*.test.mjs\" \".claude/hooks/*.test.mjs\""
+    "test:scripts": "node --test \"scripts/**/*.test.mjs\" \".claude/hooks/*.test.mjs\"",
+    "infra:up": "sh infra/scripts/up.sh",
+    "infra:down": "sh infra/scripts/down.sh",
+    "infra:smoke": "sh infra/scripts/smoke.sh"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.15",
