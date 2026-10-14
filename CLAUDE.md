@@ -47,13 +47,25 @@ TypeScript-часть (Node 24 LTS, см. `.nvmrc`; pnpm через corepack):
 corepack enable
 pnpm install
 pnpm build          # turbo run build во всех пакетах
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm turbo run test --filter=@sfa/config   # один пакет
+pnpm lint           # Biome (форматирование + линтер) во всех пакетах
+pnpm typecheck      # tsc --noEmit, strict
+pnpm test           # Vitest + покрытие
+pnpm format         # применить форматирование (Biome)
+pnpm lint:root      # Biome по корневым конфигам, scripts/ и .claude/
+pnpm test:scripts   # тесты CI-скриптов (scripts/*.test.mjs)
+pnpm turbo run lint typecheck test --affected   # только затронутые пакеты (как в CI)
+pnpm turbo run test --filter=@sfa/config        # один пакет
 ```
 
-Пакеты пока пустые: скрипты `build`/`lint`/`typecheck`/`test` появляются в них по мере реализации (линтер, форматирование и типы — задача 0.3).
+Общие конфиги: `biome.json` и `tsconfig.base.json` в корне, пакеты на них ссылаются. Новый TS-пакет получает скрипты `lint`/`format`/`typecheck`/`test`, `tsconfig.json` (extends базового) и `vitest.config.ts` с порогом покрытия.
+
+Dart (из `apps/mobile` и `apps/mobile/packages/sfa_config`): `fvm dart format --set-exit-if-changed .`, `fvm flutter analyze` (в `sfa_config` — `fvm dart analyze`), `fvm flutter test --coverage` (в `sfa_config` — `fvm dart test --coverage-path=coverage/lcov.info`).
+
+## CI и хуки
+
+- `.github/workflows/ci.yml`: на каждый PR и push в `main`. Jobs: `ts` и `dart` (запускаются по фильтрам путей, `scripts/ci/changed-paths.sh`), `security` (gitleaks + `pnpm audit` + osv-scanner, всегда), итог — `CI result`. В branch protection требуется только `CI result`; пропущенный `ts`/`dart` не мешает.
+- Покрытие по строкам изменений: `scripts/ci/coverage-gate.sh` (`packages/config` и `sfa_config` ≥ 95 %, остальное ≥ 80 %). Новый пакет добавляется в список в этом скрипте.
+- Хуки Claude Code (`.claude/settings.json`, `.claude/hooks/`): после правки файла — форматирование и проверка типов/`analyze` в его пакете; перед `git commit` — линтер и тесты пакетов с застейдженными файлами. Красный хук надо чинить, а не обходить.
 
 Мобилка: Flutter через [fvm](https://fvm.app), версия закреплена в `apps/mobile/.fvmrc`. Всегда `fvm flutter` / `fvm dart`, не глобальный `flutter`:
 

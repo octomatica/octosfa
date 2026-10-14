@@ -23,7 +23,8 @@ BLoC, drift + SQLCipher, dio; camera, geolocator, workmanager, flutter_secure_st
 ```sh
 fvm install          # поставить версию из .fvmrc
 fvm flutter pub get
+fvm dart format --set-exit-if-changed .   # форматирование (в CI красное при диффе)
 fvm flutter analyze
-fvm flutter test
+fvm flutter test --coverage               # отчёт: coverage/lcov.info
 fvm flutter run
 ```

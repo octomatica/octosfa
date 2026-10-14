@@ -1,0 +1,165 @@
+name: CI
+
+# Gates 1, 4 and 7 of RFC-3 (quality). Required branch-protection check: "CI result".
+# No environment secrets are used: scanners run as local binaries / public APIs.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      ts: ${{ steps.paths.outputs.ts }}
+      dart: ${{ steps.paths.outputs.dart }}
+      base: ${{ steps.base.outputs.base }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - id: base
+        name: Resolve base commit
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          base="${PR_BASE:-$PUSH_BEFORE}"
+          # New branch / forced push: before is all zeros or unknown -> compare with parent.
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            base="$(git rev-parse HEAD~1 2>/dev/null || git rev-parse HEAD)"
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+      - id: paths
+        name: Path filters
+        run: scripts/ci/changed-paths.sh "${{ steps.base.outputs.base }}" | tee -a "$GITHUB_OUTPUT"
+
+  ts:
+    name: TypeScript (format, lint, types, tests)
+    needs: changes
+    if: needs.changes.outputs.ts == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Root configs and scripts (lint)
+        run: pnpm run lint:root
+      - name: CI scripts (unit tests)
+        run: pnpm run test:scripts
+      - name: Lint, typecheck, test (affected packages only)
+        env:
+          TURBO_SCM_BASE: ${{ needs.changes.outputs.base }}
+          TURBO_SCM_HEAD: HEAD
+        run: pnpm turbo run lint typecheck test --affected
+      - name: Coverage of changed lines (gate 4)
+        run: scripts/ci/coverage-gate.sh "${{ needs.changes.outputs.base }}"
+
+  dart:
+    name: Dart (format, analyze, tests)
+    needs: changes
+    if: needs.changes.outputs.dart == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Read Flutter version from apps/mobile/.fvmrc
+        id: fvm
+        run: echo "flutter=$(jq -r .flutter apps/mobile/.fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          flutter-version: ${{ steps.fvm.outputs.flutter }}
+          channel: stable
+          cache: true
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: apps/mobile - pub get
+        working-directory: apps/mobile
+        run: flutter pub get
+      - name: apps/mobile - format
+        working-directory: apps/mobile
+        run: dart format --set-exit-if-changed .
+      - name: apps/mobile - analyze
+        working-directory: apps/mobile
+        run: flutter analyze
+      - name: apps/mobile - test
+        working-directory: apps/mobile
+        run: flutter test --coverage
+      - name: sfa_config - pub get
+        working-directory: apps/mobile/packages/sfa_config
+        run: dart pub get
+      - name: sfa_config - format
+        working-directory: apps/mobile/packages/sfa_config
+        run: dart format --set-exit-if-changed .
+      - name: sfa_config - analyze
+        working-directory: apps/mobile/packages/sfa_config
+        run: dart analyze
+      - name: sfa_config - test
+        working-directory: apps/mobile/packages/sfa_config
+        run: dart test --coverage-path=coverage/lcov.info
+      - name: Coverage of changed lines (gate 4)
+        run: scripts/ci/coverage-gate.sh "${{ needs.changes.outputs.base }}"
+
+  # Gate 7. Always runs: a leaked secret or a vulnerable lockfile can arrive in any PR.
+  security:
+    name: Secrets and dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install scanners (pinned, checksum-verified)
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          OSV_VERSION: 2.7.0
+        run: scripts/ci/install-scanners.sh
+      - name: Secret scan (commits of this PR / push)
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: scripts/ci/scan-secrets.sh "${PR_BASE:-$PUSH_BEFORE}"
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - name: npm dependencies (pnpm audit, high and above)
+        run: pnpm audit --audit-level=high
+      - name: Dart dependencies (OSV, pubspec.lock)
+        run: osv-scanner scan source --lockfile apps/mobile/pubspec.lock
+
+  # The single required check. Skipped jobs are fine (path filters); failed or cancelled are not.
+  ci-result:
+    name: CI result
+    if: always()
+    needs: [changes, ts, dart, security]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Evaluate needed jobs
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "$NEEDS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          if echo "$NEEDS" | jq -e '[.[] | .result] | any(. == "failure" or . == "cancelled")' > /dev/null; then
+            echo "::error::at least one required job failed or was cancelled"
+            exit 1
+          fi
+          # `changes` and `security` must actually run; only ts/dart may be skipped.
+          for j in changes security; do
+            [ "$(echo "$NEEDS" | jq -r ".$j.result")" = "success" ] || { echo "::error::$j did not succeed"; exit 1; }
+          done

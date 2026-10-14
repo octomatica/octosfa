@@ -2,5 +2,12 @@
   "name": "@sfa/api-client",
   "version": "0.0.0",
   "private": true,
-  "description": "Generated TS client for the admin API"
+  "description": "Generated TS client for the admin API",
+  "type": "module",
+  "scripts": {
+    "format": "biome format --write .",
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --coverage"
+  }
 }

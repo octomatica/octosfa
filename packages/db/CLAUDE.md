@@ -13,4 +13,11 @@ Drizzle-схема, SQL-миграции (drizzle-kit), RLS-политики ([R
 
 ## Команды
 
-Появятся в задаче 0.4. Тесты — Vitest + Testcontainers (реальный Postgres).
+```sh
+pnpm --filter @sfa/db lint        # Biome: форматирование + линтер (без записи)
+pnpm --filter @sfa/db format      # применить форматирование
+pnpm --filter @sfa/db typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)
+pnpm --filter @sfa/db test        # Vitest + покрытие (порог пакета в vitest.config.ts)
+```
+
+Тесты с реальным Postgres (Vitest + Testcontainers) появятся в задаче 0.4.

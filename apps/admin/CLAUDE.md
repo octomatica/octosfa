@@ -13,4 +13,11 @@
 
 ## Команды
 
-Появятся вместе с каркасом (0.7). E2E — Playwright.
+```sh
+pnpm --filter @sfa/admin lint        # Biome: форматирование + линтер (без записи)
+pnpm --filter @sfa/admin format      # применить форматирование
+pnpm --filter @sfa/admin typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)
+pnpm --filter @sfa/admin test        # Vitest + покрытие (порог пакета в vitest.config.ts)
+```
+
+E2E (Playwright) появятся вместе с каркасом (0.7).

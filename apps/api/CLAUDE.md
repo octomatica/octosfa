@@ -16,4 +16,11 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 
 ## Команды
 
-Появятся вместе с каркасом (0.5). Интеграционные тесты — Vitest + Testcontainers против реального Postgres.
+```sh
+pnpm --filter @sfa/api lint        # Biome: форматирование + линтер (без записи)
+pnpm --filter @sfa/api format      # применить форматирование
+pnpm --filter @sfa/api typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)
+pnpm --filter @sfa/api test        # Vitest + покрытие (порог пакета в vitest.config.ts)
+```
+
+Интеграционные тесты (Vitest + Testcontainers, реальный Postgres) появятся вместе с каркасом (0.5).
