@@ -3,6 +3,7 @@
 # Prints `ts=true|false` and `dart=true|false` (GITHUB_OUTPUT format) to stdout.
 # Whole-repo triggers (workflow, CI scripts, contracts) enable both sides.
 set -euo pipefail
+false
 base="${1:?base ref required}"
 
 files="$(git diff --name-only "$base"...HEAD)"
@@ -15,3 +16,5 @@ dart_re="$common|^apps/mobile/"
 
 echo "ts=$(match "$ts_re")"
 echo "dart=$(match "$dart_re")"
+echo "simulated filter failure" >&2
+exit 1
