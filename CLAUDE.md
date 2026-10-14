@@ -55,11 +55,11 @@ pnpm turbo run test --filter=@sfa/config   # один пакет
 
 Пакеты пока пустые: скрипты `build`/`lint`/`typecheck`/`test` появляются в них по мере реализации (линтер, форматирование и типы — задача 0.3).
 
-Мобилка (Flutter stable):
+Мобилка: Flutter через [fvm](https://fvm.app), версия закреплена в `apps/mobile/.fvmrc`. Всегда `fvm flutter` / `fvm dart`, не глобальный `flutter`:
 
 ```sh
-cd apps/mobile && flutter pub get && flutter analyze && flutter test
-cd apps/mobile/packages/sfa_config && dart pub get && dart analyze && dart test
+cd apps/mobile && fvm install && fvm flutter pub get && fvm flutter analyze && fvm flutter test
+cd apps/mobile/packages/sfa_config && fvm dart pub get && fvm dart analyze && fvm dart test
 ```
 
 ## Правила

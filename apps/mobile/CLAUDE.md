@@ -4,6 +4,8 @@
 
 **Статус:** заготовка `flutter create` (Android и iOS, `io.octomatica.sfa`). Каркас — задача 0.8.
 
+Flutter SDK закреплён через fvm в `.fvmrc`. Все команды — через `fvm flutter` / `fvm dart`; смена версии — `fvm use <версия>` отдельным PR.
+
 ## Стек
 
 BLoC, drift + SQLCipher, dio; camera, geolocator, workmanager, flutter_secure_storage. Material 3 с собственными токенами, на iOS — адаптивные (`.adaptive`) элементы.
@@ -19,8 +21,9 @@ BLoC, drift + SQLCipher, dio; camera, geolocator, workmanager, flutter_secure_st
 ## Команды
 
 ```sh
-flutter pub get
-flutter analyze
-flutter test
-flutter run
+fvm install          # поставить версию из .fvmrc
+fvm flutter pub get
+fvm flutter analyze
+fvm flutter test
+fvm flutter run
 ```

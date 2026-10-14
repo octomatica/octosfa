@@ -6,7 +6,7 @@ Dart-аналог `@sfa/config` ([RFC-2](../../../../docs/rfc/0002-visit-config.
 
 ## Правила
 
-- Чистый Dart, без Flutter: тесты гоняются `dart test`.
+- Чистый Dart, без Flutter: тесты гоняются `fvm dart test` (SDK из `apps/mobile/.fvmrc`).
 - Модели генерируются из `contracts/visit-config.schema.json`.
 - Поведение обязано совпадать с `@sfa/config`: общие фикстуры `contracts/fixtures/` проходят и здесь, и в TS.
 - Покрытие не ниже 95%.
@@ -14,7 +14,7 @@ Dart-аналог `@sfa/config` ([RFC-2](../../../../docs/rfc/0002-visit-config.
 ## Команды
 
 ```sh
-dart pub get
-dart analyze
-dart test
+fvm dart pub get
+fvm dart analyze
+fvm dart test
 ```
