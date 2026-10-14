@@ -1,0 +1,11 @@
+name: sfa_config
+description: Dart counterpart of @sfa/config — visit config models, condition evaluator, answer validator (RFC-2).
+version: 0.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.5
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.6
