@@ -53,6 +53,14 @@ pnpm test
 pnpm turbo run test --filter=@sfa/config   # один пакет
 ```
 
+Локальное окружение (Docker: Postgres, Valkey, MinIO), подробности — `infra/CLAUDE.md`:
+
+```sh
+pnpm infra:up       # поднять (создаёт .env из .env.example, ждёт health-check, создаёт бакет фото)
+pnpm infra:down     # остановить, данные сохраняются
+pnpm infra:smoke    # проверка окружения в изолированном проекте
+```
+
 Пакеты пока пустые: скрипты `build`/`lint`/`typecheck`/`test` появляются в них по мере реализации (линтер, форматирование и типы — задача 0.3).
 
 Мобилка: Flutter через [fvm](https://fvm.app), версия закреплена в `apps/mobile/.fvmrc`. Всегда `fvm flutter` / `fvm dart`, не глобальный `flutter`:

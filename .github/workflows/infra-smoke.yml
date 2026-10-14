@@ -1,0 +1,27 @@
+name: infra-smoke
+
+on:
+  pull_request:
+    paths:
+      - "infra/**"
+      - ".env.example"
+      - "package.json"
+      - ".github/workflows/infra-smoke.yml"
+  push:
+    branches: [main]
+    paths:
+      - "infra/**"
+      - ".env.example"
+      - "package.json"
+      - ".github/workflows/infra-smoke.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sh infra/scripts/smoke.sh
