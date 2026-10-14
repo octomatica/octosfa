@@ -9,5 +9,8 @@
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "lodash": "4.17.20"
   }
 }
