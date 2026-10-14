@@ -13,6 +13,8 @@ cleanup() {
   rm -f "$ENV_FILE"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 cp .env.example "$ENV_FILE"
 # последнее значение в файле побеждает; порты смещены, чтобы не конфликтовать с рабочим окружением
 {
@@ -54,8 +56,9 @@ echo "bucket $S3_BUCKET_PHOTOS: exists"
 
 echo "== persistence"
 dc exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 \
-  -c "create table smoke_t(v text); insert into smoke_t values ('kept');" >/dev/null
-dc down
+  -c "create table smoke_t(v text); insert into smoke_t values ('kept');" >/dev/null \
+  || fail "psql create table"
+dc down || fail "compose down"
 up_all || fail "compose restart"
 val="$(dc exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc 'select v from smoke_t')"
 [ "$val" = "kept" ] || fail "data lost after restart (got '$val')"

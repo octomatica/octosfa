@@ -5,12 +5,15 @@ on:
     paths:
       - "infra/**"
       - ".env.example"
+      - "package.json"
       - ".github/workflows/infra-smoke.yml"
   push:
     branches: [main]
     paths:
       - "infra/**"
       - ".env.example"
+      - "package.json"
+      - ".github/workflows/infra-smoke.yml"
 
 permissions:
   contents: read

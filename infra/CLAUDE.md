@@ -7,7 +7,7 @@
 | Сервис | Образ | Порт на хосте | Том |
 |---|---|---|---|
 | postgres | `postgres:16.10-alpine` | 5432 | `postgres-data` |
-| valkey | `valkey/valkey:8.1-alpine` (AOF включён) | 6379 | `valkey-data` |
+| valkey | `valkey/valkey:8.1.10-alpine` (AOF включён) | 6379 | `valkey-data` |
 | minio (S3, замена B2) | `bitnamilegacy/minio:2025.7.23-debian-12-r3` | 9000 (API), 9001 (консоль) | `minio-data` |
 | minio-init | тот же образ, одноразовый | нет | нет |
 
@@ -29,6 +29,8 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 
 ## Правила
 
+- Голый `docker compose up` из `infra/` не читает корневой `.env`: используй `pnpm infra:up` (или `docker compose --env-file .env -f infra/compose.yaml ...` из корня).
+- Порты опубликованы только на 127.0.0.1.
 - Все значения в `.env.example` — заведомо тестовые, только для локали. `.env` в `.gitignore`, не коммитить. Реальные секреты сюда не попадают (staging — GitHub Environments, ADR-0006).
 - Строки подключения для приложений: `DATABASE_URL`, `REDIS_URL`, `S3_*` из `.env.example`.
 - Образы пинятся по версии. Новый сервис в compose — только по задаче; API, воркер и админка в compose не входят.
