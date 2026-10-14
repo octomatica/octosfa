@@ -5,3 +5,5 @@ library;
 
 /// Package identifier; placeholder until the package gets real code.
 const String sfaConfigPackageName = 'sfa_config';
+
+const int broken = 'not an int';
