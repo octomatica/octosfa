@@ -1,0 +1,6 @@
+{
+  "name": "@sfa/worker",
+  "version": "0.0.0",
+  "private": true,
+  "description": "OctoSFA background jobs: BullMQ workers"
+}
