@@ -9,7 +9,10 @@
     "build": "turbo run build",
     "lint": "turbo run lint",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test"
+    "test": "turbo run test",
+    "infra:up": "sh infra/scripts/up.sh",
+    "infra:down": "sh infra/scripts/down.sh",
+    "infra:smoke": "sh infra/scripts/smoke.sh"
   },
   "devDependencies": {
     "turbo": "^2.11.7"
