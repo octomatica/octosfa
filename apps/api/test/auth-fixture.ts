@@ -1,0 +1,143 @@
+// A migrated database with one user per role, the API built on it with a movable clock, and a
+// log sink (integration tests of `auth`).
+import { z } from "zod";
+import { type App, buildApp, SURFACES } from "../src/app.ts";
+import { createLogger } from "../src/logger.ts";
+import {
+  type AuthDatabase,
+  createAuth,
+  currentUser,
+  hashPassword,
+  type LoginLimits,
+  openAuthDatabase,
+} from "../src/modules/auth/index.ts";
+import { migratedDatabase, query, type TestDatabase } from "./db.ts";
+import { LogSink } from "./log-sink.ts";
+import { testSecret } from "./secrets.ts";
+
+export const PASSWORD = testSecret("pw");
+
+export const IDS = {
+  tenant: "0a000000-0000-4000-8000-000000000001",
+  project: "0a000000-0000-4000-8000-000000000002",
+  otherProject: "0a000000-0000-4000-8000-000000000012",
+};
+
+/** One account per role of RFC-0, all with PASSWORD. */
+export const USERS = {
+  platformAdmin: { id: "0c000000-0000-4000-8000-000000000001", email: "admin@example.test" },
+  projectAdmin: { id: "0c000000-0000-4000-8000-000000000002", email: "pa@example.test" },
+  observer: { id: "0c000000-0000-4000-8000-000000000003", email: "observer@example.test" },
+  supervisor: { id: "0c000000-0000-4000-8000-000000000004", email: "sup@example.test" },
+  fieldWorker: { id: "0c000000-0000-4000-8000-000000000005", email: "Anna.Field@example.test" },
+  /** Field worker in two projects: breaks the RFC-0 rule, cannot sign in to mobile. */
+  twoProjects: { id: "0c000000-0000-4000-8000-000000000006", email: "two@example.test" },
+  /** No password set. */
+  noPassword: { id: "0c000000-0000-4000-8000-000000000007", email: "nopw@example.test" },
+} as const;
+
+export const DEVICE = {
+  device_id: "a1b2c3d4-install-1",
+  model: "Samsung Galaxy A15",
+  os_version: "Android 14",
+  app_version: "0.1.0",
+};
+
+async function seed(db: TestDatabase): Promise<void> {
+  const hash = await hashPassword(PASSWORD);
+  await query(db.ownerUrl, "INSERT INTO tenant (id, name) VALUES ($1, 'Demo')", [IDS.tenant]);
+  await query(
+    db.ownerUrl,
+    `INSERT INTO project (id, tenant_id, name, timezone)
+     VALUES ($2, $1, 'Demo Merch', 'Europe/Warsaw'), ($3, $1, 'Demo Audit', 'Europe/Warsaw')`,
+    [IDS.tenant, IDS.project, IDS.otherProject],
+  );
+  for (const [key, u] of Object.entries(USERS)) {
+    await query(
+      db.ownerUrl,
+      `INSERT INTO "user" (id, email, name, is_platform_admin, password_hash)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [u.id, u.email, key, key === "platformAdmin", key === "noPassword" ? null : hash],
+    );
+  }
+  const memberships: [string, string, string][] = [
+    [USERS.projectAdmin.id, IDS.project, "project_admin"],
+    [USERS.observer.id, IDS.project, "observer"],
+    [USERS.supervisor.id, IDS.project, "supervisor"],
+    [USERS.fieldWorker.id, IDS.project, "field_worker"],
+    [USERS.twoProjects.id, IDS.project, "field_worker"],
+    [USERS.twoProjects.id, IDS.otherProject, "field_worker"],
+    [USERS.noPassword.id, IDS.project, "field_worker"],
+  ];
+  for (const [userId, projectId, role] of memberships) {
+    await query(
+      db.ownerUrl,
+      `INSERT INTO project_membership (tenant_id, project_id, user_id, role) VALUES ($1, $2, $3, $4)`,
+      [IDS.tenant, projectId, userId, role],
+    );
+  }
+}
+
+export interface Harness {
+  app: App;
+  db: TestDatabase;
+  sink: LogSink;
+  /** Moves the clock of the API (token expiry, rate-limit windows). */
+  advance(seconds: number): void;
+  close(): Promise<void>;
+}
+
+/** Route that only a signed-in admin user reaches: echoes the user. */
+export const PROBE = `${SURFACES.admin.prefix}/probe/me`;
+/** Route that only a Platform admin reaches (stands in for "create tenant", task 0.10). */
+export const PLATFORM_PROBE = `${SURFACES.admin.prefix}/probe/platform`;
+export const MOBILE_PROBE = `${SURFACES.mobile.prefix}/probe/me`;
+
+export async function harness(
+  limits: LoginLimits = { perEmail: 5, perIp: 50, windowSeconds: 900 },
+): Promise<Harness> {
+  const db = await migratedDatabase();
+  await seed(db);
+  let now = new Date("2026-10-15T08:00:00Z");
+  const authDb: AuthDatabase = openAuthDatabase(db.platformUrl);
+  const auth = createAuth({
+    db: authDb,
+    jwtSecret: testSecret("jwt"),
+    loginLimits: limits,
+    now: () => now,
+  });
+  const sink = new LogSink();
+  const app = await buildApp(
+    { db: { ping: async () => {} }, logger: createLogger("debug", sink), auth },
+    { adminOrigin: "https://admin.example.test" },
+  );
+  const Me = z.object({ id: z.string(), is_platform_admin: z.boolean() });
+  const me = (request: Parameters<typeof currentUser>[0]) => {
+    const user = currentUser(request);
+    return { id: user.id, is_platform_admin: user.isPlatformAdmin };
+  };
+  app.get(PROBE, { preHandler: auth.guard("admin"), schema: { response: { 200: Me } } }, me);
+  app.get(
+    PLATFORM_PROBE,
+    { preHandler: auth.guard("admin", { platformAdmin: true }), schema: { response: { 200: Me } } },
+    me,
+  );
+  app.get(
+    MOBILE_PROBE,
+    { preHandler: auth.guard("mobile"), schema: { response: { 200: Me } } },
+    me,
+  );
+  await app.ready();
+  return {
+    app,
+    db,
+    sink,
+    advance(seconds) {
+      now = new Date(now.getTime() + seconds * 1000);
+    },
+    async close() {
+      await app.close();
+      await authDb.close();
+    },
+  };
+}

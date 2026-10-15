@@ -2,7 +2,7 @@
 
 Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)). Протокол синхронизации — [RFC-1](../../docs/rfc/0001-offline-sync.md).
 
-**Статус:** каркас (задача 0.5): конфигурация, логи, health-check, генерация OpenAPI. Маршрутов API ещё нет — аутентификация в 0.6.
+**Статус:** каркас (0.5) и аутентификация (0.6, [ADR-0002](../../docs/adr/0002-user-authentication.md)): вход, refresh с ротацией, устройства, роли, служебные команды.
 
 ## Что внутри
 
@@ -14,8 +14,10 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 | `src/health.ts` | `GET /health`: 200 если Postgres отвечает (`AppDatabase.ping`, ≤ 2 с), иначе 503. Не входит в OpenAPI |
 | `src/main.ts`, `bin/server.ts` | Запуск: конфигурация → пул `sfa_app` → `listen`; `bin/server.ts` — точка входа процесса (сигналы, код выхода) |
 | `src/openapi.ts`, `scripts/openapi.ts` | Генерация `contracts/openapi/{mobile,admin}.yaml` (OpenAPI 3.0.3) |
-| `src/modules/<имя>/index.ts` | Публичный сервис модуля; пока пустые |
-| `test/` | Помощники тестов (`LogSink` — pino в память) |
+| `src/modules/<имя>/index.ts` | Публичный сервис модуля |
+| `src/modules/auth/` | Вход и токены: `routes.ts` (HTTP), `service.ts` (вход, ротация, выход), `store.ts` (таблицы через `sfa_platform`), `tokens.ts` (JWT HS256, `jose`), `password.ts` (argon2id из `node:crypto`), `rate-limit.ts`, `roles.ts` (роль → приложение), `commands.ts` (служебные команды) |
+| `scripts/create-platform-admin.ts`, `scripts/reset-password.ts` | Служебные команды оператора (обёртки над `commands.ts`) |
+| `test/` | Помощники тестов: `LogSink` (pino в память), `global-setup.ts` + `db.ts` (Testcontainers: мигрированный шаблон, своя база на файл), `auth-fixture.ts` (пользователи всех ролей, API с подвижными часами) |
 
 ## Правила
 
@@ -29,6 +31,10 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 - Схема БД и миграции живут в `@sfa/db`, логика конфигурации визита — в `@sfa/config`. Не дублируй их здесь.
 - Каждое соединение с БД выставляет `tenant_id` и `project_id` сессии (RLS — второй рубеж после проверок в коде).
 - Логи — pino, JSON, с `request_id` (тот же — в заголовке ответа `x-request-id`; безопасный входящий `x-request-id` сохраняется). Тела запросов и заголовки Fastify не логирует; не логируй их сам, `REDACT_PATHS` — страховка, а не разрешение. Новое секретное поле — добавь ключ в `SECRET_KEYS`.
+- Защищённый маршрут: `preHandler: auth.guard("mobile" | "admin", { platformAdmin? })`, пользователь — `currentUser(request)` из `modules/auth/index.ts` (id, Platform admin, членства из access-токена). Токен одного приложения в другом не принимается.
+- Пул `sfa_platform` открывает только модуль `auth` (`openAuthDatabase`); `main.ts` получает его оттуда. Таблицы `device`, `auth_session`, `refresh_token` и запись в `user` — только через `modules/auth/store.ts`.
+- Ожидаемые отказы `auth` отвечают `ErrorResponse` (`statusCode`, `error`, `message`) и не раскрывают, существует ли email. В логи — события `auth.*` с `user_id`/`session_id`, без email, паролей и токенов.
+- Лимит попыток входа — в памяти процесса: один процесс API на окружение. Несколько процессов — сначала общий счётчик (Valkey).
 - От `apps/*` не зависит.
 - Чувствительно: auth, RLS, sync/outbox, мобильный OpenAPI (см. корневой `CLAUDE.md`).
 
@@ -42,9 +48,23 @@ pnpm --filter @sfa/api test        # Vitest + Testcontainers (нужен Docker)
 pnpm --filter @sfa/api openapi     # contracts/openapi/{mobile,admin}.yaml из Zod-схем
 pnpm --filter @sfa/api start       # API против локального окружения (корневой .env; pnpm infra:up и db:migrate до этого)
 curl -i localhost:3000/health
+
+# Служебные команды (через sfa_platform, DATABASE_URL_PLATFORM; пароль — только из env или stdin)
+pnpm --filter @sfa/api auth:create-platform-admin                   # PLATFORM_ADMIN_EMAIL, PLATFORM_ADMIN_PASSWORD[, PLATFORM_ADMIN_NAME]; идемпотентна
+NEW_PASSWORD=… pnpm --filter @sfa/api auth:reset-password <email>   # или пароль в stdin; отзывает все сессии пользователя
 ```
 
-Переменные окружения: `DATABASE_URL_APP` (обязательна, роль `sfa_app`), `HOST` (`0.0.0.0`), `PORT` (`3000`; `0` — случайный свободный порт, для тестов), `LOG_LEVEL` (`info`).
+Переменные окружения:
+
+| Переменная | По умолчанию | Что |
+|---|---|---|
+| `DATABASE_URL_APP` | обязательна | роль `sfa_app` |
+| `DATABASE_URL_PLATFORM` | обязательна | роль `sfa_platform`, только модуль `auth` |
+| `JWT_SECRET` | обязательна | ключ HS256 access-токенов, ≥ 32 символов |
+| `ADMIN_ORIGIN` | — | единственный origin для CORS админки (`https://admin…`); не задан — CORS выключен |
+| `LOGIN_LIMIT_PER_EMAIL`, `LOGIN_LIMIT_PER_IP`, `LOGIN_LIMIT_WINDOW_SECONDS` | `5`, `20`, `900` | неудачных входов за окно до 429 |
+| `TRUST_PROXY` | `false` | `true` за обратным прокси: IP клиента из `X-Forwarded-For` |
+| `HOST`, `PORT`, `LOG_LEVEL` | `0.0.0.0`, `3000`, `info` | `PORT=0` — случайный свободный порт (тесты) |
 
 Проверка совместимости локально (нужен [oasdiff](https://github.com/oasdiff/oasdiff), `brew install oasdiff`):
 

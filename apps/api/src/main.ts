@@ -3,6 +3,7 @@ import type { DestinationStream } from "pino";
 import { type App, buildApp } from "./app.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { createLogger } from "./logger.ts";
+import { createAuth, openAuthDatabase } from "./modules/auth/index.ts";
 
 export interface Running {
   app: App;
@@ -37,20 +38,29 @@ export async function start(
     },
     { onError: (err) => logger.warn({ err }, "database connection lost") },
   );
-  const app = await buildApp({ db, logger });
+  const authDb = openAuthDatabase(
+    { connectionString: config.databaseUrlPlatform, connectionTimeoutMillis: 3_000 },
+    { onError: (err) => logger.warn({ err }, "database connection lost (sfa_platform)") },
+  );
+  const auth = createAuth({
+    db: authDb,
+    jwtSecret: config.jwtSecret,
+    loginLimits: config.loginLimits,
+  });
+  const app = await buildApp(
+    { db, logger, auth },
+    { adminOrigin: config.adminOrigin, trustProxy: config.trustProxy },
+  );
+  const stop = async () => {
+    await app.close();
+    await Promise.all([db.close(), authDb.close()]);
+  };
   try {
     await app.listen({ host: config.host, port: config.port });
   } catch (err) {
     logger.fatal({ err }, "failed to start");
-    await app.close();
-    await db.close();
+    await stop();
     return undefined;
   }
-  return {
-    app,
-    async stop() {
-      await app.close();
-      await db.close();
-    },
-  };
+  return { app, stop };
 }

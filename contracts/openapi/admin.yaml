@@ -4,5 +4,157 @@ info:
   title: OctoSFA admin API
   version: "1"
 components:
-  schemas: {}
-paths: {}
+  schemas:
+    AdminLoginRequestInput:
+      type: object
+      properties:
+        email:
+          type: string
+          minLength: 1
+          maxLength: 320
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+      required:
+        - email
+        - password
+    ErrorResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+      required:
+        - statusCode
+        - error
+        - message
+      additionalProperties: false
+    AdminSession:
+      type: object
+      properties:
+        access_token:
+          type: string
+        access_expires_in:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+              pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+            name:
+              type: string
+            email:
+              type: string
+            is_platform_admin:
+              type: boolean
+            memberships:
+              type: array
+              items:
+                type: object
+                properties:
+                  tenant_id:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  project_id:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  role:
+                    type: string
+                    enum:
+                      - project_admin
+                      - observer
+                      - supervisor
+                      - field_worker
+                required:
+                  - tenant_id
+                  - project_id
+                  - role
+                additionalProperties: false
+          required:
+            - id
+            - name
+            - email
+            - is_platform_admin
+            - memberships
+          additionalProperties: false
+      required:
+        - access_token
+        - access_expires_in
+        - user
+      additionalProperties: false
+paths:
+  /api/admin/v1/auth/login:
+    post:
+      summary: Sign in to the admin app; the refresh token is set as an httpOnly cookie
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLoginRequestInput"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/auth/refresh:
+    post:
+      summary: New access token from the refresh cookie; the cookie is rotated
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminSession"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/auth/logout:
+    post:
+      summary: "Sign out: revokes the session of the refresh cookie and clears it"
+      responses:
+        "204":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: string
+                nullable: true
+                enum:
+                  - null

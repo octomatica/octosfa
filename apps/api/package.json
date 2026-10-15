@@ -7,22 +7,28 @@
   "scripts": {
     "start": "node --env-file-if-exists=../../.env bin/server.ts",
     "openapi": "node scripts/openapi.ts",
+    "auth:create-platform-admin": "node --env-file-if-exists=../../.env scripts/create-platform-admin.ts",
+    "auth:reset-password": "node --env-file-if-exists=../../.env scripts/reset-password.ts",
     "format": "biome format --write .",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage"
   },
   "dependencies": {
+    "@fastify/cors": "11.3.1",
     "@fastify/swagger": "9.9.2",
     "@sfa/db": "workspace:*",
     "fastify": "5.12.7",
     "fastify-type-provider-zod": "7.0.0",
+    "jose": "6.2.12",
     "pino": "10.4.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@testcontainers/postgresql": "12.2.1",
     "@types/node": "^24.19.2",
+    "@types/pg": "8.23.1",
+    "pg": "8.23.1",
     "testcontainers": "12.2.1"
   }
 }

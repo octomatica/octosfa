@@ -4,11 +4,13 @@ import { z } from "zod";
 import { LogSink } from "../test/log-sink.ts";
 import { type AppDeps, buildApp, REQUEST_ID_HEADER, SURFACES } from "./app.ts";
 import { createLogger } from "./logger.ts";
+import { offlineAuth } from "./openapi.ts";
 
 const okDb: AppDeps["db"] = { ping: async () => {} };
+const auth = offlineAuth();
 
 async function appWithProbe(sink: LogSink) {
-  const app = await buildApp({ db: okDb, logger: createLogger("info", sink) });
+  const app = await buildApp({ db: okDb, logger: createLogger("info", sink), auth });
   // Misbehaving code that logs the whole request: redaction still applies.
   app.post(
     `${SURFACES.admin.prefix}/probe`,
@@ -66,7 +68,7 @@ test("errors carry the request_id too", async () => {
 
 test("a safe caller-supplied request id is kept, an unsafe one is replaced", async () => {
   const sink = new LogSink();
-  const app = await buildApp({ db: okDb, logger: createLogger("info", sink) });
+  const app = await buildApp({ db: okDb, logger: createLogger("info", sink), auth });
   const kept = await app.inject({ url: "/health", headers: { [REQUEST_ID_HEADER]: "mob-42.a_b" } });
   const replaced = await app.inject({
     url: "/health",
@@ -86,7 +88,7 @@ test("health-check: 200 when the database answers, 503 when it does not", async 
       if (!up) throw new Error("connect ECONNREFUSED");
     },
   };
-  const app = await buildApp({ db, logger: createLogger("info", sink) });
+  const app = await buildApp({ db, logger: createLogger("info", sink), auth });
 
   const ok = await app.inject({ url: "/health" });
   expect(ok.statusCode).toBe(200);
@@ -104,7 +106,7 @@ test("health-check: 200 when the database answers, 503 when it does not", async 
 
 describe("errors", () => {
   async function appWithFailures(sink: LogSink) {
-    const app = await buildApp({ db: okDb, logger: createLogger("info", sink) });
+    const app = await buildApp({ db: okDb, logger: createLogger("info", sink), auth });
     app.get(`${SURFACES.admin.prefix}/boom`, async () => {
       throw new Error('relation "secret_table" does not exist');
     });

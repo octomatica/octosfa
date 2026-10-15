@@ -1,5 +1,7 @@
+import { randomBytes } from "node:crypto";
 import { pino } from "pino";
 import { type App, buildApp, SURFACES, type Surface } from "./app.ts";
+import { type AuthDatabase, createAuth } from "./modules/auth/index.ts";
 
 export { SURFACES, type Surface };
 
@@ -12,12 +14,29 @@ export async function renderOpenApi(app: App): Promise<string> {
   return GENERATED_HEADER + app.swagger({ yaml: true });
 }
 
+/** `auth` whose routes exist but never reach a database (OpenAPI generation, app tests). */
+export function offlineAuth() {
+  const db: AuthDatabase = {
+    transaction: () => Promise.reject(new Error("no database: offline auth")),
+    close: async () => {},
+  };
+  return createAuth({
+    db,
+    // Random per process: nothing it signs is ever checked.
+    jwtSecret: randomBytes(32).toString("hex"),
+    loginLimits: { perEmail: 1, perIp: 1, windowSeconds: 1 },
+  });
+}
+
 /** OpenAPI document of a surface of the real API. Needs no database: nothing is called. */
 export async function generateOpenApi(surface: Surface): Promise<string> {
   const db = {
     ping: () => Promise.reject(new Error("OpenAPI generation does not touch the database")),
   };
-  const app = await buildApp({ db, logger: pino({ enabled: false }) }, { openapi: surface });
+  const app = await buildApp(
+    { db, logger: pino({ enabled: false }), auth: offlineAuth() },
+    { openapi: surface },
+  );
   try {
     return await renderOpenApi(app);
   } finally {

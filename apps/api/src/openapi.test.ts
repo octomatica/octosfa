@@ -4,7 +4,7 @@ import { pino } from "pino";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { buildApp } from "./app.ts";
-import { generateOpenApi, renderOpenApi, SURFACES, type Surface } from "./openapi.ts";
+import { generateOpenApi, offlineAuth, renderOpenApi, SURFACES, type Surface } from "./openapi.ts";
 
 const surfaces = Object.keys(SURFACES) as Surface[];
 
@@ -22,7 +22,7 @@ test("each document holds only the routes of its surface", async () => {
   const docs: Record<string, string> = {};
   for (const surface of surfaces) {
     const app = await buildApp(
-      { db: { ping: async () => {} }, logger: pino({ enabled: false }) },
+      { db: { ping: async () => {} }, logger: pino({ enabled: false }), auth: offlineAuth() },
       { openapi: surface },
     );
     const Item = z.object({ id: z.uuid(), name: z.string() });
@@ -58,4 +58,15 @@ test("each document holds only the routes of its surface", async () => {
   expect(docs.admin).toContain("/api/admin/v1/items:");
   expect(docs.admin).not.toContain("/api/mobile/v1");
   expect(docs.admin).not.toContain("/health");
+});
+
+test("a document keeps only the components its paths reference (the Zod registry is global)", async () => {
+  const [mobile, admin] = await Promise.all([generateOpenApi("mobile"), generateOpenApi("admin")]);
+  expect(mobile).toContain("MobileLoginResponse:");
+  expect(mobile).not.toContain("AdminSession");
+  expect(admin).toContain("AdminSession:");
+  expect(admin).not.toContain("MobileLoginResponse");
+  // Only the variant actually used is kept: request bodies as `…Input`, responses plain.
+  expect(mobile).toContain("MobileLoginRequestInput:");
+  expect(mobile).not.toMatch(/\n {4}MobileLoginRequest:\n/);
 });

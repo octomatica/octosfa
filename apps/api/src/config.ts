@@ -13,12 +13,42 @@ function isPostgresUrl(value: string): boolean {
   }
 }
 
+function isOrigin(value: string): boolean {
+  try {
+    const u = new URL(value);
+    return ["http:", "https:"].includes(u.protocol) && u.origin === value;
+  } catch {
+    return false;
+  }
+}
+
 const EnvSchema = z.object({
   /** `sfa_app` role (ADR-0001). Secret: never printed. */
   DATABASE_URL_APP: z.preprocess(
     unsetIfEmpty,
     z.string().refine(isPostgresUrl, "must be a postgres:// URL"),
   ),
+  /** `sfa_platform` role, used only by the `auth` module (ADR-0001). Secret. */
+  DATABASE_URL_PLATFORM: z.preprocess(
+    unsetIfEmpty,
+    z.string().refine(isPostgresUrl, "must be a postgres:// URL"),
+  ),
+  /** HS256 key of access tokens (ADR-0006: secret of the environment). */
+  JWT_SECRET: z.preprocess(unsetIfEmpty, z.string().min(32, "must be at least 32 characters")),
+  /** Origin of the admin app (`https://admin.example`): the only origin allowed by CORS. */
+  ADMIN_ORIGIN: z.preprocess(
+    unsetIfEmpty,
+    z.string().refine(isOrigin, "must be an origin like https://admin.example.com").optional(),
+  ),
+  /** Failed sign-ins per email / per IP within the window before 429 (ADR-0002). */
+  LOGIN_LIMIT_PER_EMAIL: z.preprocess(unsetIfEmpty, z.coerce.number().int().min(1).default(5)),
+  LOGIN_LIMIT_PER_IP: z.preprocess(unsetIfEmpty, z.coerce.number().int().min(1).default(20)),
+  LOGIN_LIMIT_WINDOW_SECONDS: z.preprocess(
+    unsetIfEmpty,
+    z.coerce.number().int().min(1).default(900),
+  ),
+  /** `true` behind a reverse proxy: the client IP is taken from X-Forwarded-For. */
+  TRUST_PROXY: z.preprocess(unsetIfEmpty, z.enum(["true", "false"]).default("false")),
   HOST: z.preprocess(unsetIfEmpty, z.string().default("0.0.0.0")),
   PORT: z.preprocess(unsetIfEmpty, z.coerce.number().int().min(0).max(65535).default(3000)),
   LOG_LEVEL: z.preprocess(unsetIfEmpty, z.enum(LOG_LEVELS).default("info")),
@@ -28,6 +58,11 @@ export type LogLevel = (typeof LOG_LEVELS)[number];
 
 export interface AppConfig {
   databaseUrlApp: string;
+  databaseUrlPlatform: string;
+  jwtSecret: string;
+  adminOrigin: string | undefined;
+  loginLimits: { perEmail: number; perIp: number; windowSeconds: number };
+  trustProxy: boolean;
   host: string;
   port: number;
   logLevel: LogLevel;
@@ -57,5 +92,19 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     throw new ConfigError(problems);
   }
   const e = parsed.data;
-  return { databaseUrlApp: e.DATABASE_URL_APP, host: e.HOST, port: e.PORT, logLevel: e.LOG_LEVEL };
+  return {
+    databaseUrlApp: e.DATABASE_URL_APP,
+    databaseUrlPlatform: e.DATABASE_URL_PLATFORM,
+    jwtSecret: e.JWT_SECRET,
+    adminOrigin: e.ADMIN_ORIGIN,
+    loginLimits: {
+      perEmail: e.LOGIN_LIMIT_PER_EMAIL,
+      perIp: e.LOGIN_LIMIT_PER_IP,
+      windowSeconds: e.LOGIN_LIMIT_WINDOW_SECONDS,
+    },
+    trustProxy: e.TRUST_PROXY === "true",
+    host: e.HOST,
+    port: e.PORT,
+    logLevel: e.LOG_LEVEL,
+  };
 }
