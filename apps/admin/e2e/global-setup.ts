@@ -1,19 +1,23 @@
-// The stack of the e2e run: Postgres in a container (Testcontainers), migrated and seeded, and the
-// API (apps/api) as a process against it. The admin itself is served by `webServer` of the config.
-// Accounts get their passwords through the operator command of the API, like in an environment.
-import { type ChildProcess, spawn } from "node:child_process";
+// The stack of the e2e run: Postgres and the API image (apps/api/Dockerfile) in containers on one
+// network, as in environments. The admin itself is served by `webServer` of the config.
+// The image also runs the migrations and the operator command that gives accounts their passwords.
+// Image: E2E_API_IMAGE (CI builds it once); unset — built here from the working tree.
+import { spawn } from "node:child_process";
 import { createWriteStream, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import pg from "pg";
-import { ADMIN_URL, API_PORT, API_URL, PASSWORD, USERS } from "./env";
+import { GenericContainer, Network, Wait } from "testcontainers";
+import { ADMIN_URL, API_PORT, PASSWORD, USERS } from "./env";
 
-const repo = (path: string) => fileURLToPath(new URL(`../../../${path}`, import.meta.url));
+const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const LOG_DIR = fileURLToPath(new URL("../test-results", import.meta.url));
 
 /** Test-only passwords of the database roles. */
 const OWNER_PASSWORD = "e2e-owner-password";
 const ROLE_PASSWORD = "e2e-role-password";
+/** Postgres as the API containers see it on the run's network. */
+const DB_HOST = "postgres";
 
 const TENANT = "0e000000-0000-4000-8000-000000000001";
 const RETAIL = "0e000000-0000-4000-8000-000000000002";
@@ -27,20 +31,29 @@ function withUser(url: string, user: string, password: string, database = "sfa")
   return u.toString();
 }
 
-/** Runs `node <script> …args` of the repository; fails with its output. */
-function run(script: string, args: string[], env: Record<string, string>): Promise<void> {
+const inNetwork = (user: string, password: string) =>
+  `postgres://${user}:${password}@${DB_HOST}:5432/sfa`;
+
+/** Runs `docker …args`; fails with its output. */
+function docker(args: string[]): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [repo(script), ...args], {
-      env: { ...process.env, ...env },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    const child = spawn("docker", args, { stdio: ["ignore", "pipe", "pipe"] });
     let output = "";
     child.stdout.on("data", (d) => (output += d));
     child.stderr.on("data", (d) => (output += d));
+    child.on("error", reject);
     child.on("exit", (code) =>
-      code === 0 ? resolve() : reject(new Error(`${script} exited ${code}:\n${output}`)),
+      code === 0 ? resolve() : reject(new Error(`docker ${args[0]} exited ${code}:\n${output}`)),
     );
   });
+}
+
+async function apiImage(): Promise<string> {
+  const given = process.env.E2E_API_IMAGE;
+  if (given) return given;
+  const tag = "octosfa-api:e2e";
+  await docker(["build", "-f", `${ROOT}apps/api/Dockerfile`, "-t", tag, ROOT]);
+  return tag;
 }
 
 async function sql(url: string, statements: [string, unknown[]?][]): Promise<void> {
@@ -53,106 +66,107 @@ async function sql(url: string, statements: [string, unknown[]?][]): Promise<voi
   }
 }
 
-async function waitForHealth(api: ChildProcess): Promise<void> {
-  for (let i = 0; i < 100; i++) {
-    if (api.exitCode !== null)
-      throw new Error(`API exited ${api.exitCode}, see test-results/api.log`);
-    try {
-      if ((await fetch(`${API_URL}/health`)).ok) return;
-    } catch {
-      // not listening yet
-    }
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  throw new Error("API did not become healthy, see test-results/api.log");
-}
-
 export default async function globalSetup() {
-  // Same version as infra/compose.yaml.
-  const container = await new PostgreSqlContainer("postgres:16.10-alpine").start();
-  const superuser = container.getConnectionUri();
-  // Schema owner as in environments (ADR-0007): no superuser, BYPASSRLS.
-  await sql(superuser, [
-    [
-      `CREATE ROLE sfa_owner LOGIN NOSUPERUSER BYPASSRLS CREATEROLE NOCREATEDB PASSWORD '${OWNER_PASSWORD}'`,
-    ],
-    ["CREATE DATABASE sfa OWNER sfa_owner"],
-  ]);
-  const owner = withUser(superuser, "sfa_owner", OWNER_PASSWORD);
-  const platform = withUser(superuser, "sfa_platform", ROLE_PASSWORD);
-  await run("packages/db/scripts/migrate.ts", [], {
-    DATABASE_URL: owner,
-    SFA_APP_DB_PASSWORD: ROLE_PASSWORD,
-    SFA_PLATFORM_DB_PASSWORD: ROLE_PASSWORD,
-  });
+  const image = await apiImage();
+  const network = await new Network().start();
+  // One-off command of the API image on the run's network (migrations, operator commands).
+  const runOnce = (env: Record<string, string>, command: string[]) =>
+    docker([
+      "run",
+      "--rm",
+      `--network=${network.getName()}`,
+      ...Object.entries(env).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
+      image,
+      ...command,
+    ]);
 
-  // A client with two projects; each member sees only their own project (S0-W3).
-  const user = (email: string, admin = false): [string, unknown[]] => [
-    `INSERT INTO "user" (email, name, is_platform_admin) VALUES ($1, $1, $2)`,
-    [email, admin],
-  ];
-  const member = (email: string, project: string, role: string): [string, unknown[]] => [
-    `INSERT INTO project_membership (tenant_id, project_id, user_id, role)
-     SELECT $1, $2, id, $4 FROM "user" WHERE email = $3`,
-    [TENANT, project, email, role],
-  ];
-  await sql(owner, [
-    ["INSERT INTO tenant (id, name) VALUES ($1, 'Acme')", [TENANT]],
-    [
-      `INSERT INTO project (id, tenant_id, name, timezone)
-       VALUES ($2, $1, 'Acme Retail', 'Europe/Warsaw'), ($3, $1, 'Acme Audit', 'Europe/Berlin')`,
-      [TENANT, RETAIL, AUDIT],
-    ],
-    user(USERS.platformAdmin, true),
-    user(USERS.projectAdmin),
-    user(USERS.observer),
-    user(USERS.supervisor),
-    user(USERS.fieldWorker),
-    member(USERS.projectAdmin, RETAIL, "project_admin"),
-    member(USERS.observer, RETAIL, "observer"),
-    member(USERS.supervisor, AUDIT, "supervisor"),
-    member(USERS.fieldWorker, RETAIL, "field_worker"),
-  ]);
-  for (const email of Object.values(USERS)) {
-    await run("apps/api/scripts/reset-password.ts", [email], {
-      DATABASE_URL_PLATFORM: platform,
-      NEW_PASSWORD: PASSWORD,
-    });
-  }
-
-  mkdirSync(LOG_DIR, { recursive: true });
-  const log = createWriteStream(`${LOG_DIR}/api.log`);
-  const api = spawn(process.execPath, [repo("apps/api/bin/server.ts")], {
-    env: {
-      ...process.env,
-      DATABASE_URL_APP: withUser(superuser, "sfa_app", ROLE_PASSWORD),
-      DATABASE_URL_PLATFORM: platform,
-      JWT_SECRET: "e2e-only-jwt-secret-0123456789abcdef",
-      ADMIN_ORIGIN: ADMIN_URL,
-      LOGIN_LIMIT_PER_EMAIL: "50",
-      LOGIN_LIMIT_PER_IP: "500",
-      HOST: "127.0.0.1",
-      PORT: String(API_PORT),
-      LOG_LEVEL: "info",
-    },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  api.stdout?.pipe(log);
-  api.stderr?.pipe(log);
-  const stop = async () => {
-    // The API may have exited on its own already: then there is no `exit` event left to wait for.
-    if (api.exitCode === null && api.signalCode === null) {
-      const exited = new Promise((r) => api.once("exit", r));
-      api.kill("SIGTERM");
-      await exited;
-    }
+  // Same version as infra/compose.yaml and infra/staging/compose.yaml.
+  const container = await new PostgreSqlContainer("postgres:16.10-alpine")
+    .withNetwork(network)
+    .withNetworkAliases(DB_HOST)
+    .start();
+  const stopDb = async () => {
     await container.stop();
+    await network.stop();
   };
   try {
-    await waitForHealth(api);
+    const superuser = container.getConnectionUri();
+    // Schema owner as in environments (ADR-0007): no superuser, BYPASSRLS.
+    await sql(superuser, [
+      [
+        `CREATE ROLE sfa_owner LOGIN NOSUPERUSER BYPASSRLS CREATEROLE NOCREATEDB PASSWORD '${OWNER_PASSWORD}'`,
+      ],
+      ["CREATE DATABASE sfa OWNER sfa_owner"],
+    ]);
+    const owner = withUser(superuser, "sfa_owner", OWNER_PASSWORD);
+    await runOnce(
+      {
+        DATABASE_URL: inNetwork("sfa_owner", OWNER_PASSWORD),
+        SFA_APP_DB_PASSWORD: ROLE_PASSWORD,
+        SFA_PLATFORM_DB_PASSWORD: ROLE_PASSWORD,
+      },
+      ["node", "packages/db/scripts/migrate.ts"],
+    );
+
+    // A client with two projects; each member sees only their own project (S0-W3).
+    const user = (email: string, admin = false): [string, unknown[]] => [
+      `INSERT INTO "user" (email, name, is_platform_admin) VALUES ($1, $1, $2)`,
+      [email, admin],
+    ];
+    const member = (email: string, project: string, role: string): [string, unknown[]] => [
+      `INSERT INTO project_membership (tenant_id, project_id, user_id, role)
+       SELECT $1, $2, id, $4 FROM "user" WHERE email = $3`,
+      [TENANT, project, email, role],
+    ];
+    await sql(owner, [
+      ["INSERT INTO tenant (id, name) VALUES ($1, 'Acme')", [TENANT]],
+      [
+        `INSERT INTO project (id, tenant_id, name, timezone)
+         VALUES ($2, $1, 'Acme Retail', 'Europe/Warsaw'), ($3, $1, 'Acme Audit', 'Europe/Berlin')`,
+        [TENANT, RETAIL, AUDIT],
+      ],
+      user(USERS.platformAdmin, true),
+      user(USERS.projectAdmin),
+      user(USERS.observer),
+      user(USERS.supervisor),
+      user(USERS.fieldWorker),
+      member(USERS.projectAdmin, RETAIL, "project_admin"),
+      member(USERS.observer, RETAIL, "observer"),
+      member(USERS.supervisor, AUDIT, "supervisor"),
+      member(USERS.fieldWorker, RETAIL, "field_worker"),
+    ]);
+    for (const email of Object.values(USERS)) {
+      await runOnce(
+        { DATABASE_URL_PLATFORM: inNetwork("sfa_platform", ROLE_PASSWORD), NEW_PASSWORD: PASSWORD },
+        ["node", "apps/api/scripts/reset-password.ts", email],
+      );
+    }
+
+    mkdirSync(LOG_DIR, { recursive: true });
+    const log = createWriteStream(`${LOG_DIR}/api.log`);
+    const api = await new GenericContainer(image)
+      .withNetwork(network)
+      .withEnvironment({
+        DATABASE_URL_APP: inNetwork("sfa_app", ROLE_PASSWORD),
+        DATABASE_URL_PLATFORM: inNetwork("sfa_platform", ROLE_PASSWORD),
+        JWT_SECRET: "e2e-only-jwt-secret-0123456789abcdef",
+        ADMIN_ORIGIN: ADMIN_URL,
+        LOGIN_LIMIT_PER_EMAIL: "50",
+        LOGIN_LIMIT_PER_IP: "500",
+        LOG_LEVEL: "info",
+      })
+      // A fixed host port: the admin build of `webServer` is pointed at it before this runs.
+      .withExposedPorts({ container: 3000, host: API_PORT })
+      .withLogConsumer((stream) => stream.pipe(log))
+      .withWaitStrategy(Wait.forHttp("/health", 3000).forStatusCode(200))
+      .withStartupTimeout(60_000)
+      .start();
+    return async () => {
+      await api.stop();
+      await stopDb();
+    };
   } catch (err) {
-    await stop();
-    throw err;
+    await stopDb();
+    throw new Error(`e2e stack did not start (API log: test-results/api.log): ${err}`);
   }
-  return stop;
 }

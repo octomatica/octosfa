@@ -66,7 +66,8 @@ Dart (из `apps/mobile` и `apps/mobile/packages/sfa_config`): `fvm dart format
 
 ## CI и хуки
 
-- `.github/workflows/ci.yml`: на каждый PR и push в `main`. Jobs: `ts` и `dart` (запускаются по фильтрам путей, `scripts/ci/changed-paths.sh`), `e2e` (Playwright админки, по изменениям админки, API, БД и контрактов), `security` (gitleaks + `pnpm audit` + osv-scanner, всегда), итог — `CI result`. В branch protection требуется только `CI result`; пропущенный `ts`/`dart`/`e2e` не мешает.
+- `.github/workflows/ci.yml`: на каждый PR и push в `main`. Jobs: `ts` и `dart` (запускаются по фильтрам путей, `scripts/ci/changed-paths.sh`), `e2e` (Playwright админки против образа API, по изменениям админки, API, БД и контрактов), `staging` (скрипты деплоя staging против Docker раннера, по изменениям `infra/staging` и образов), `security` (gitleaks + `pnpm audit` + osv-scanner, всегда), итог — `CI result`. В branch protection требуется только `CI result`; пропущенный `ts`/`dart`/`e2e`/`staging` не мешает.
+- `.github/workflows/deploy-staging.yml`: деплой staging после зелёного CI на push в `main` (Environment `staging`, [infra/CLAUDE.md](infra/CLAUDE.md#staging)).
 - Гейт 2 (в job `ts`): `scripts/ci/contracts-check.sh` — перегенерация OpenAPI и клиента без диффа; `scripts/ci/openapi-compat.sh` — ломающее изменение `mobile.yaml` против базового коммита = красный CI.
 - Покрытие по строкам изменений: `scripts/ci/coverage-gate.sh` (`packages/config` и `sfa_config` ≥ 95 %, остальное ≥ 80 %). Новый пакет добавляется в список в этом скрипте.
 - Хуки Claude Code (`.claude/settings.json`, `.claude/hooks/`): после правки файла — форматирование и проверка типов/`analyze` в его пакете; перед `git commit` (в т.ч. `git add … && git commit`, `commit -a`, `commit <пути>`) — линтер и тесты пакетов, чьи файлы попадут в коммит. Нет `fvm`/`corepack` — предупреждение, не блок (жёсткий гейт — CI). Красный хук надо чинить, а не обходить.

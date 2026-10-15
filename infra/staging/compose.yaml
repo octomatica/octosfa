@@ -1,0 +1,121 @@
+# Staging (task 0.9, ADR-0010): rootless Docker of the `deploy` user on the shared server.
+# Run only through deploy.sh: it sets API_IMAGE / ADMIN_IMAGE and the env file (.env, mode 600)
+# that the deploy workflow writes from GitHub Environment `staging` (ADR-0006).
+# TLS and the domains are the server's nginx (nginx/octosfa-staging.conf): only 127.0.0.1 ports here.
+#
+# Each service gets only the variables it needs: the superuser password reaches postgres and
+# db-owner, the schema owner's only migrate (ADR-0007), the first admin's only platform-admin.
+# `${VAR:?…}` makes compose refuse to start anything when a variable is missing; the message names
+# the variable, never a value.
+
+services:
+  postgres:
+    image: postgres:16.10-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: sfa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?is not set}
+    # No ports: only the containers of this project reach it.
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sfa"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # One-off (deploy.sh): schema owner sfa_owner without superuser (ADR-0007), idempotent.
+  db-owner:
+    profiles: [ops]
+    image: postgres:16.10-alpine
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD:?is not set}
+      SFA_OWNER_DB_PASSWORD: ${SFA_OWNER_DB_PASSWORD:?is not set}
+    volumes:
+      - ./owner.sql:/owner.sql:ro
+    # The password goes from the environment into a psql variable: it is not on the command line.
+    command:
+      - psql
+      - --quiet
+      - --host=postgres
+      - --username=postgres
+      - --dbname=sfa
+      - --command=\getenv owner_password SFA_OWNER_DB_PASSWORD
+      - --file=/owner.sql
+
+  # One-off (deploy.sh): migrations as sfa_owner, then LOGIN and passwords of sfa_app / sfa_platform.
+  migrate:
+    profiles: [ops]
+    image: ${API_IMAGE:?is not set}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: ${DATABASE_URL_OWNER:?is not set}
+      SFA_APP_DB_PASSWORD: ${SFA_APP_DB_PASSWORD:?is not set}
+      SFA_PLATFORM_DB_PASSWORD: ${SFA_PLATFORM_DB_PASSWORD:?is not set}
+    command: ["node", "packages/db/scripts/migrate.ts"]
+
+  # One-off (deploy.sh): the first Platform admin, command of task 0.6; idempotent.
+  platform-admin:
+    profiles: [ops]
+    image: ${API_IMAGE:?is not set}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL_PLATFORM: ${DATABASE_URL_PLATFORM:?is not set}
+      PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL:?is not set}
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:?is not set}
+    command: ["node", "apps/api/scripts/create-platform-admin.ts"]
+
+  api:
+    image: ${API_IMAGE:?is not set}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL_APP: ${DATABASE_URL_APP:?is not set}
+      DATABASE_URL_PLATFORM: ${DATABASE_URL_PLATFORM:?is not set}
+      JWT_SECRET: ${JWT_SECRET:?is not set}
+      ADMIN_ORIGIN: ${ADMIN_ORIGIN:?is not set}
+      # Behind the server's nginx, which overwrites X-Forwarded-For with the client address.
+      TRUST_PROXY: "true"
+      HOST: 0.0.0.0
+      PORT: "3000"
+    ports:
+      - "127.0.0.1:${API_LOCAL_PORT:?is not set}:3000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
+  admin:
+    image: ${ADMIN_IMAGE:?is not set}
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${ADMIN_LOCAL_PORT:?is not set}:8080"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  postgres-data:

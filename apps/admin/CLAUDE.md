@@ -18,7 +18,8 @@
 | `src/pages/` | Экраны: вход, клиенты, проекты клиента, свои проекты |
 | `src/components/ui/` | Компоненты shadcn/ui (исходники в репозитории, `components.json`) |
 | `src/testing/fake-api.ts` | Фейковый API для unit-тестов |
-| `e2e/` | Playwright: `global-setup.ts` (Postgres в Testcontainers, миграции, тестовые пользователи, API процессом), `admin.spec.ts` (S0-1, S0-W1…S0-W4) |
+| `e2e/` | Playwright: `global-setup.ts` (Postgres и образ API в контейнерах на одной сети; миграции и пароли пользователей — командами того же образа), `admin.spec.ts` (S0-1, S0-W1…S0-W4) |
+| `Dockerfile`, `nginx.conf` | Образ для окружений: статическая сборка в nginx без root на `:8080`, адрес API — `--build-arg VITE_API_BASE_URL` (задача 0.9) |
 
 ## Правила
 
@@ -29,7 +30,7 @@
 - Тексты интерфейса — на английском.
 - Конфигурация визита — через `@sfa/config` (те же схемы и вычислитель условий, что и в API).
 - Сводные таблицы считает сервер; AG Grid Enterprise не используем.
-- От `apps/*` не зависит в коде. E2E запускает `apps/api` и миграции `packages/db` как процессы, ничего из них не импортирует.
+- От `apps/*` не зависит в коде. E2E запускает образ API (`apps/api/Dockerfile`), ничего из него не импортирует.
 
 ## Команды
 
@@ -40,12 +41,12 @@ pnpm --filter @sfa/admin lint        # Biome: форматирование + л�
 pnpm --filter @sfa/admin format      # применить форматирование
 pnpm --filter @sfa/admin typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)
 pnpm --filter @sfa/admin test        # Vitest (jsdom) + отчёт coverage/lcov.info (порог — по строкам изменений, в CI)
-pnpm --filter @sfa/admin e2e         # Playwright: сборка + preview :4173, API :3100, Postgres в контейнере (нужен Docker)
+pnpm --filter @sfa/admin e2e         # Playwright: сборка + preview :4173, образ API на :3100, Postgres в контейнере (нужен Docker)
 ```
 
 E2E:
 
 - Браузер — Chromium Playwright: `pnpm --filter @sfa/admin exec playwright install chromium`. Другой Chromium — `E2E_CHROMIUM_PATH=/путь/к/chrome`.
-- Порт API — `E2E_API_PORT` (по умолчанию 3100). Лог API прогона — `test-results/api.log`, отчёт — `playwright-report/`.
+- Образ API — `E2E_API_IMAGE`; не задан — `global-setup.ts` собирает `octosfa-api:e2e` из рабочего дерева. Порт API на хосте — `E2E_API_PORT` (по умолчанию 3100). Лог API прогона — `test-results/api.log`, отчёт — `playwright-report/`.
 - Один воркер, без повторов: сценарии делят одну базу (S0-1 создаёт «Demo»).
-- В CI — job `Admin e2e (Playwright)` в `.github/workflows/ci.yml`, запускается по изменениям админки, API, `packages/{db,api-client,config}` и контрактов; при падении выкладывает отчёт, трейсы и лог API.
+- В CI — job `Admin e2e (Playwright)` в `.github/workflows/ci.yml`: собирает образ API (тот же, что идёт на staging) и передаёт его в `E2E_API_IMAGE`. Запускается по изменениям админки, API, `packages/{db,api-client,config}`, контрактов и `.dockerignore`; при падении выкладывает отчёт, трейсы и лог API.
