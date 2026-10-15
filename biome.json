@@ -6,7 +6,13 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!**/pnpm-lock.yaml", "!apps/mobile", "!**/generated"]
+    "includes": [
+      "**",
+      "!**/pnpm-lock.yaml",
+      "!apps/mobile",
+      "!**/generated",
+      "!packages/db/drizzle/meta"
+    ]
   },
   "formatter": {
     "enabled": true,
