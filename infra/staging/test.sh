@@ -16,6 +16,7 @@ LOG="$WORK/deploy.log"
 export DEPLOY_DIR COMPOSE_PROJECT="$PROJECT" WAIT_SECONDS=60
 API_PORT="${STAGING_TEST_API_PORT:-18300}"
 ADMIN_PORT="${STAGING_TEST_ADMIN_PORT:-18301}"
+STRAY_PORT="${STAGING_TEST_STRAY_PORT:-18302}"
 
 # Test-only secrets, random per run (nothing secret-looking is committed for the scanner of CI).
 # Characters that need URL encoding prove the connection strings are built right.
@@ -40,6 +41,7 @@ cleanup() {
     API_IMAGE=x ADMIN_IMAGE=x docker compose --project-name "$PROJECT" --env-file "$DEPLOY_DIR/.env" \
       -f "$DEPLOY_DIR/releases/good/compose.yaml" down -v --remove-orphans >/dev/null 2>&1 || true
   fi
+  docker rm -f "$PROJECT-stray" "$PROJECT-api-precheck" >/dev/null 2>&1 || true
   [ "${#images[@]}" -eq 0 ] || docker image rm "${images[@]}" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
@@ -103,12 +105,18 @@ tag good "$API_SRC" "$ADMIN_SRC"
 docker tag "$ADMIN_SRC" octosfa-admin:broken-health
 docker tag "$ADMIN_SRC" octosfa-admin:broken-migration
 images+=(octosfa-admin:broken-health octosfa-admin:broken-migration)
-for r in good broken-health broken-migration; do upload "$r"; done
+# A release that starts fine but fails the S0-S4 checks once rolled out: API published on 0.0.0.0.
+tag bad-port "$API_SRC" "$ADMIN_SRC"
+for r in good broken-health broken-migration bad-port; do upload "$r"; done
+# shellcheck disable=SC2016 # the literal ${API_LOCAL_PORT} of compose.yaml
+sed -i 's/"127.0.0.1:${API_LOCAL_PORT/"0.0.0.0:${API_LOCAL_PORT/' "$DEPLOY_DIR/releases/bad-port/compose.yaml"
+grep -qF '"0.0.0.0:$' "$DEPLOY_DIR/releases/bad-port/compose.yaml" || fail "bad-port release not prepared"
 
 step "S0-S1: first deploy (migrations, API, admin, first Platform admin)"
 deploy good up || fail "deploy of a good release failed"
 api_ok || fail "API health is not 200 after deploy"
-curl -fsS "http://127.0.0.1:$ADMIN_PORT/login" | grep -q '<div id="root">' || fail "admin does not serve the app"
+page="$(curl -fsS "http://127.0.0.1:$ADMIN_PORT/login")" || fail "admin does not answer"
+grep -q '<div id="root">' <<<"$page" || fail "admin does not serve the app"
 grep -q "first Platform admin created" "$LOG" || fail "first Platform admin was not created"
 code="$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/json' \
   --data "{\"email\":\"$PLATFORM_ADMIN_EMAIL\",\"password\":\"$PLATFORM_ADMIN_PASSWORD\"}" \
@@ -121,17 +129,39 @@ grep -qi "access-control-allow-origin: $ADMIN_ORIGIN" <<<"$cors" || fail "API do
 step "S0-S4: verify (127.0.0.1 ports, API roles, env file)"
 deploy good verify || fail "verify failed"
 
+step "S0-S4: verify catches a port outside 127.0.0.1 and a role with BYPASSRLS"
+docker run -d --rm --name "$PROJECT-stray" --label "com.docker.compose.project=$PROJECT" \
+  -p "0.0.0.0:$STRAY_PORT:8080" "$ADMIN_SRC" >/dev/null
+if deploy good verify; then fail "verify missed a port on 0.0.0.0"; fi
+grep -q "publishes 0.0.0.0:$STRAY_PORT" "$LOG" || fail "verify does not name the published port"
+docker rm -f "$PROJECT-stray" >/dev/null
+pg() { docker exec "$PROJECT-postgres-1" psql -q -U postgres -d sfa -c "$1"; }
+pg "ALTER ROLE sfa_app BYPASSRLS"
+if deploy good verify; then fail "verify missed sfa_app with BYPASSRLS"; fi
+grep -q "are not plain login roles" "$LOG" || fail "verify does not explain the role problem"
+pg "ALTER ROLE sfa_app NOBYPASSRLS"
+deploy good verify || fail "verify fails after the role is restored"
+
 step "repeat deploy is idempotent"
 deploy good up || fail "second deploy of the same release failed"
 grep -q "first Platform admin already exists" "$LOG" || fail "second deploy did not keep the Platform admin"
 good_api="$(running_api)"
 
-step "S0-S3: API never becomes healthy -> rollback"
+step "S0-S3: new API never becomes healthy -> running API untouched"
 if deploy broken-health up; then fail "deploy of an unhealthy API succeeded"; fi
+grep -q "release broken-health does not start; API and admin of good keep running" "$LOG" ||
+  fail "no message about the release that does not start"
+[ "$(running_api)" = "$good_api" ] || fail "API container changed although the new API never started"
+api_ok || fail "API is down after a failed deploy"
+[ "$(docker ps -a --filter "name=$PROJECT-api-precheck" -q)" = "" ] || fail "precheck container left behind"
+
+step "S0-S3: rolled out release fails the S0-S4 checks -> rollback"
+if deploy bad-port up; then fail "deploy of a release publishing 0.0.0.0 succeeded"; fi
 grep -q "good is running again" "$LOG" || fail "no rollback to the previous release"
-api_ok || fail "API is down after a failed rollout"
+api_ok || fail "API is down after a rollback"
 [[ "$(running_api)" == *" octosfa-api:good" ]] || fail "running API is not the previous release"
 [ "$(cat "$DEPLOY_DIR/current")" = good ] || fail "current release changed after a failed rollout"
+deploy good verify || fail "verify fails after the rollback"
 
 good_api="$(running_api)"
 step "S0-S3: failed migration -> API untouched"

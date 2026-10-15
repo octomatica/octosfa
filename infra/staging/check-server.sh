@@ -39,17 +39,32 @@ fi
 if [ -z "$cpu" ] || [ "$cpu" = infinity ]; then
   problems+=("no CPU quota on $slice (setup-root.sh)")
 fi
-# Applied, not only configured: the kernel's value for the slice (cgroup v1 or v2).
-applied=""
-for file in "/sys/fs/cgroup/memory/user.slice/$slice/memory.limit_in_bytes" \
-  "/sys/fs/cgroup/user.slice/$slice/memory.max"; do
-  if [ -r "$file" ]; then
-    applied="$(cat "$file")"
-    break
+# Applied, not only configured: the kernel's values for the slice (cgroup v1 or v2).
+read_first() {
+  local file
+  for file in "$@"; do
+    if [ -r "$file" ]; then
+      cat "$file"
+      return 0
+    fi
+  done
+  return 1
+}
+if [ -n "$memory" ] && [ "$memory" != infinity ]; then
+  if ! applied="$(read_first "/sys/fs/cgroup/memory/user.slice/$slice/memory.limit_in_bytes" \
+    "/sys/fs/cgroup/user.slice/$slice/memory.max")"; then
+    problems+=("cannot read the applied memory limit of $slice")
+  elif [ "$applied" != "$memory" ]; then
+    problems+=("memory limit of $slice is configured ($memory) but the kernel has $applied")
   fi
-done
-if [ -n "$memory" ] && [ "$memory" != infinity ] && [ -n "$applied" ] && [ "$applied" != "$memory" ]; then
-  problems+=("memory limit of $slice is configured ($memory) but the kernel has $applied")
+fi
+if [ -n "$cpu" ] && [ "$cpu" != infinity ]; then
+  if ! quota="$(read_first "/sys/fs/cgroup/cpu,cpuacct/user.slice/$slice/cpu.cfs_quota_us" \
+    "/sys/fs/cgroup/cpu/user.slice/$slice/cpu.cfs_quota_us" "/sys/fs/cgroup/user.slice/$slice/cpu.max")"; then
+    problems+=("cannot read the applied CPU quota of $slice")
+  elif [ "$quota" = -1 ] || [[ "$quota" == max* ]]; then
+    problems+=("CPU quota of $slice is configured ($cpu) but the kernel has none")
+  fi
 fi
 
 if [ "${#problems[@]}" -gt 0 ]; then

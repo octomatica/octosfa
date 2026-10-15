@@ -7,8 +7,9 @@
 # Images are octosfa-api:<release> and octosfa-admin:<release>, loaded with `load`.
 #
 #   deploy.sh load             load images from stdin (output of `docker save`, gzip is fine)
-#   deploy.sh up <release>     migrations, then API and admin of <release>; on a failed rollout
-#                              the previous release is started again
+#   deploy.sh up <release>     migrations; the new API must start in a throwaway container;
+#                              then API and admin of <release> and the checks of S0-S4; on a failed
+#                              rollout or check the previous release is started again
 #   deploy.sh rollback         `up` of the previous release
 #   deploy.sh verify           checks of S0-S4 on the running release
 #
@@ -77,6 +78,27 @@ rollout() {
   dc "$release" up --detach --wait --wait-timeout "$WAIT_SECONDS" api admin && healthy
 }
 
+# The new API in a throwaway container (same env and network, no published port) must answer
+# /health before the running one is replaced: a release that cannot start never takes staging down.
+precheck() {
+  local release="$1" name="$PROJECT-api-precheck" waited=0
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  dc "$release" run --detach --no-deps --name "$name" api >/dev/null || return 1
+  until docker exec "$name" node -e \
+    "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))" \
+    >/dev/null 2>&1; do
+    if [ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null)" != true ] || [ "$waited" -ge "$WAIT_SECONDS" ]; then
+      printf '[deploy] new API did not become healthy, its last log lines:\n' >&2
+      docker logs --tail 30 "$name" >&2 2>&1 || true
+      docker rm -f "$name" >/dev/null 2>&1 || true
+      return 1
+    fi
+    sleep 2
+    waited=$((waited + 2))
+  done
+  docker rm -f "$name" >/dev/null
+}
+
 create_platform_admin() {
   local release="$1" out status=0
   # The command prints the email; keep it out of the deploy log.
@@ -91,14 +113,16 @@ create_platform_admin() {
   fi
 }
 
+# Old releases (files and images), failed ones included. Kept: <release> being deployed, current,
+# previous and the KEEP newest others.
 prune() {
-  local current previous keep=0 release
+  local deploying="${1-}" current previous keep=0 release
   current="$(cat "$DEPLOY_DIR/current" 2>/dev/null || true)"
   previous="$(cat "$DEPLOY_DIR/previous" 2>/dev/null || true)"
-  # Newest first; current and previous are always kept. Release names are [A-Za-z0-9._-] only.
+  # Newest first. Release names are [A-Za-z0-9._-] only.
   # shellcheck disable=SC2045
   for release in $(ls -1t "$DEPLOY_DIR/releases"); do
-    if [ "$release" = "$current" ] || [ "$release" = "$previous" ]; then continue; fi
+    case "$release" in "$deploying" | "$current" | "$previous") continue ;; esac
     keep=$((keep + 1))
     [ "$keep" -gt "$KEEP" ] || continue
     log "removing old release $release"
@@ -116,6 +140,7 @@ cmd_up() {
   check_env_file
   current="$(cat "$DEPLOY_DIR/current" 2>/dev/null || true)"
   log "release $release (running: ${current:-none})"
+  prune "$release"
 
   log "database"
   dc "$release" up --detach --wait --wait-timeout "$WAIT_SECONDS" postgres ||
@@ -126,8 +151,11 @@ cmd_up() {
   dc "$release" run --rm --no-TTY migrate ||
     die "migrations failed; API and admin of ${current:-none} keep running"
 
+  log "new API starts and answers /health (the running one is not touched yet)"
+  precheck "$release" || die "release $release does not start; API and admin of ${current:-none} keep running"
+
   log "rollout of API and admin"
-  if ! rollout "$release"; then
+  if ! rollout "$release" || ! verify_release "$release"; then
     printf '[deploy] rollout of %s failed, last API log lines:\n' "$release" >&2
     dc "$release" logs --no-color --tail 30 api >&2 || true
     if [ -n "$current" ] && [ "$current" != "$release" ] && [ -d "$DEPLOY_DIR/releases/$current" ]; then
@@ -135,15 +163,16 @@ cmd_up() {
       rollout "$current" || die "rollout failed and rollback to $current failed too"
       die "rollout of $release failed; $current is running again"
     fi
-    die "rollout of $release failed; there is no previous release to return to"
+    die "rollout of $release failed; there is no other release to return to"
   fi
-
-  create_platform_admin "$release"
+  # Recorded as soon as it runs: later steps must not leave current pointing at another release.
   if [ "$current" != "$release" ]; then
     [ -z "$current" ] || printf '%s\n' "$current" >"$DEPLOY_DIR/previous"
     printf '%s\n' "$release" >"$DEPLOY_DIR/current"
   fi
-  prune
+  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform (no superuser, no BYPASSRLS), env file 600"
+
+  create_platform_admin "$release"
   log "release $release is running"
 }
 
@@ -154,11 +183,10 @@ cmd_rollback() {
   cmd_up "$previous"
 }
 
-cmd_verify() {
-  local release problems=() line usernames count env_names name
+# S0-S4 on the running containers of <release>; prints problems, returns 1 if any.
+verify_release() {
+  local release="$1" problems=() line mapping usernames count env_names name
   check_env_file
-  release="$(cat "$DEPLOY_DIR/current" 2>/dev/null || true)"
-  [ -n "$release" ] || die "no release is running"
 
   # Published ports of this project: only 127.0.0.1 (Postgres: none at all).
   while read -r line; do
@@ -190,8 +218,15 @@ cmd_verify() {
 
   if [ "${#problems[@]}" -gt 0 ]; then
     printf '[deploy] verify: %s\n' "${problems[@]}" >&2
-    exit 1
+    return 1
   fi
+}
+
+cmd_verify() {
+  local release
+  release="$(cat "$DEPLOY_DIR/current" 2>/dev/null || true)"
+  [ -n "$release" ] || die "no release is running"
+  verify_release "$release" || exit 1
   log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform (no superuser, no BYPASSRLS), env file 600"
 }
 

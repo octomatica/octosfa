@@ -36,11 +36,43 @@ env:
   DEPLOY_DIR: octosfa-staging
 
 jobs:
-  deploy:
-    name: Deploy to staging
+  # Which commit, and whether to deploy it at all. No secrets here.
+  resolve:
+    name: Commit to deploy
     if: >-
       github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+      deploy: ${{ steps.commit.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: commit
+        env:
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          head="$(git rev-parse HEAD)"
+          sha="$(git rev-parse --verify "${RUN_SHA:-${INPUT_SHA:-$head}}^{commit}")"
+          git merge-base --is-ancestor "$sha" "$head" || { echo "::error::$sha is not a commit of main"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # CI of an older push can finish after a newer one: never deploy it over newer code.
+          if [ -n "$RUN_SHA" ] && [ "$sha" != "$head" ]; then
+            echo "::notice::$sha is no longer the head of main ($head); its deploy is skipped"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    name: Deploy to staging
+    needs: resolve
+    if: needs.resolve.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:
@@ -54,19 +86,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: main
-          fetch-depth: 0
+          ref: ${{ needs.resolve.outputs.sha }}
+          persist-credentials: false
 
-      - name: Commit to deploy
+      - name: Deploy log
         id: commit
         env:
-          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
-          INPUT_SHA: ${{ inputs.sha }}
+          SHA: ${{ needs.resolve.outputs.sha }}
         run: |
-          sha="${RUN_SHA:-${INPUT_SHA:-$(git rev-parse HEAD)}}"
-          sha="$(git rev-parse --verify "$sha^{commit}")"
-          git merge-base --is-ancestor "$sha" HEAD || { echo "::error::$sha is not a commit of main"; exit 1; }
-          git checkout --quiet "$sha"
+          sha="$SHA"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           # Everything the deploy prints also goes here; the last step scans it for secret values.
           echo "LOG=$RUNNER_TEMP/deploy.log" >> "$GITHUB_ENV"
@@ -151,12 +179,12 @@ jobs:
           docker save "octosfa-api:$SHA" "octosfa-admin:$SHA" | gzip -1 |
             ssh staging "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' load" 2>&1 | tee -a "$LOG"
 
-      - name: Migrations, then API and admin (previous release stays on failure)
+      - name: Migrations, new API precheck, rollout, S0-S4 checks (previous release stays on failure)
         env:
           SHA: ${{ steps.commit.outputs.sha }}
         run: ssh staging "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' up '$SHA'" 2>&1 | tee -a "$LOG"
 
-      - name: "S0-S4: ports only on 127.0.0.1, API as sfa_app/sfa_platform, env file 600"
+      - name: "S0-S4 once more, on its own: ports only on 127.0.0.1, API as sfa_app/sfa_platform, env file 600"
         env:
           SHA: ${{ steps.commit.outputs.sha }}
         run: ssh staging "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' verify" 2>&1 | tee -a "$LOG"
@@ -166,7 +194,8 @@ jobs:
           {
             curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$API_ORIGIN/health"
             echo
-            curl -fsS "$ADMIN_ORIGIN/login" | grep -q '<div id="root">' || { echo "::error::admin does not serve the app"; exit 1; }
+            page="$(curl -fsS "$ADMIN_ORIGIN/login")"
+            grep -q '<div id="root">' <<<"$page" || { echo "::error::admin does not serve the app"; exit 1; }
             echo "admin: login page served"
             headers="$(curl -fsS -o /dev/null -D - -X OPTIONS -H "Origin: $ADMIN_ORIGIN" \
               -H 'Access-Control-Request-Method: POST' "$API_ORIGIN/api/admin/v1/auth/login")"

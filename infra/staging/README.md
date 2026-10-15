@@ -46,7 +46,7 @@ bash check-server.sh     # из infra/staging/
 
 ## 4. GitHub Environment `staging`
 
-Имена — [ADR-0010](../../docs/adr/0010-staging-shared-server.md). Переменные: `SSH_HOST`, `SSH_USER`, `API_LOCAL_PORT`, `ADMIN_LOCAL_PORT`. Секреты: `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS` (`ssh-keyscan <host>`), `POSTGRES_PASSWORD`, `SFA_OWNER_DB_PASSWORD`, `SFA_APP_DB_PASSWORD`, `SFA_PLATFORM_DB_PASSWORD`, `JWT_SECRET` (≥ 32 символов), `PLATFORM_ADMIN_EMAIL`, `PLATFORM_ADMIN_PASSWORD`.
+Имена — [ADR-0010](../../docs/adr/0010-staging-shared-server.md). Переменные: `SSH_HOST`, `SSH_USER`, `API_LOCAL_PORT`, `ADMIN_LOCAL_PORT`. Секреты: `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS` (`ssh-keyscan <host>`; отпечаток сверьте с `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` на самом сервере, иначе можно записать ключ подменённого сервера), `POSTGRES_PASSWORD`, `SFA_OWNER_DB_PASSWORD`, `SFA_APP_DB_PASSWORD`, `SFA_PLATFORM_DB_PASSWORD`, `JWT_SECRET` (≥ 32 символов), `PLATFORM_ADMIN_EMAIL`, `PLATFORM_ADMIN_PASSWORD`.
 
 Ограничения значений (деплой проверяет и называет переменную, не печатая значение): без одинарной кавычки и переводов строки; пароли БД — только печатные ASCII. Удобно генерировать так: `openssl rand -base64 32 | tr -d '\n/+='`.
 
