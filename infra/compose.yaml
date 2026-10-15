@@ -69,9 +69,17 @@ services:
     entrypoint:
       - /bin/sh
       - -c
+      # Bitnami MinIO на старте поднимает сервер для настройки, останавливает и запускает заново;
+      # health-check может стать зелёным до этой остановки. Поэтому ждём ответа до 60 с.
       - |
         set -e
-        mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        i=0
+        until mc alias set local http://minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD" >/dev/null 2>&1; do
+          i=$$((i + 1))
+          [ "$$i" -lt 60 ] || { echo "MinIO не ответил за 60 с" >&2; exit 1; }
+          sleep 1
+        done
+        echo "MinIO доступен"
         mc mb --ignore-existing "local/$$S3_BUCKET_PHOTOS"
 
 volumes:

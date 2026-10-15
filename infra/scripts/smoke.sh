@@ -1,7 +1,8 @@
 #!/usr/bin/env sh
 # Интеграционная проверка локального окружения (S0-L1, S0-L2):
 # 1) поднять; 2) health-check всех сервисов зелёный; 3) бакет MinIO есть;
-# 4) роль-владелец схемы sfa_owner без суперпользователя (ADR-0007); 5) данные Postgres переживают stop/start.
+# 4) роль-владелец схемы sfa_owner без суперпользователя (ADR-0007); 5) minio-init дожидается MinIO;
+# 6) данные Postgres переживают stop/start.
 # Прогон изолирован от рабочего окружения: свой проект и тома (octosfa-smoke), свои порты.
 set -eu
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -64,6 +65,17 @@ owner="$(dc exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc \
 dc exec -T postgres sh -c 'PGPASSWORD="$SFA_OWNER_DB_PASSWORD" psql -h 127.0.0.1 -U sfa_owner -d "$POSTGRES_DB" -tAc "select 1"' >/dev/null \
   || fail "sfa_owner cannot log in"
 echo "sfa_owner: not superuser, BYPASSRLS, owns $POSTGRES_DB, can log in"
+
+echo "== minio-init waits for MinIO"
+# MinIO остановлен, когда minio-init стартует, и поднимается через несколько секунд:
+# minio-init должен дождаться его, а не упасть (гонка с перезапуском Bitnami MinIO).
+dc stop minio >/dev/null 2>&1 || fail "stop minio"
+dc run --rm --no-deps minio-init >/dev/null 2>&1 &
+init_pid=$!
+sleep 5
+dc start minio >/dev/null 2>&1 || fail "start minio"
+wait "$init_pid" || fail "minio-init did not wait for MinIO"
+echo "minio-init: waited and succeeded"
 
 echo "== persistence"
 dc exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 \
