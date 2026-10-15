@@ -164,7 +164,7 @@ describe("S0-P1: Platform admin creates a client and a project", () => {
   });
 });
 
-describe("S0-U5: only Platform admin manages clients", () => {
+describe("0.10: only Platform admin manages clients (Project admin creating a client: 403)", () => {
   test.each(["projectAdmin", "observer", "supervisor"] as const)("%s gets 403", async (who) => {
     const create = await call(h, tokens[who], "POST", "/tenants", { name: `By ${who}` });
     expect(create.statusCode).toBe(403);
@@ -261,7 +261,10 @@ describe("S0-P3: with the checks in code switched off, RLS alone hides client B"
   /** Lets everything through, reading in the user's own tenant: what a bug in the checks would do. */
   const letEverythingThrough: ProjectAccess = {
     canManageTenants: () => false,
-    projectsOf: () => ({ all: true }),
+    projectsOf: (user) => {
+      const tenantId = user.memberships[0]?.tenantId;
+      return tenantId ? { tenantId } : undefined;
+    },
     tenantOfProject: (user) => user.memberships[0]?.tenantId,
   };
   let open: Harness;
@@ -275,6 +278,12 @@ describe("S0-P3: with the checks in code switched off, RLS alone hides client B"
   test("project of B by id: 404, not B's data", async () => {
     const res = await call(open, paToken, "GET", `/projects/${B.project}`);
     expect(res.statusCode).toBe(404);
+  });
+
+  test("project list of B: nothing of B", async () => {
+    const res = await call(open, paToken, "GET", `/tenants/${B.tenant}/projects`);
+    expect(res.body).not.toContain(B.project);
+    expect(res.body).not.toContain("B Merch");
   });
 
   test("the switched-off checks are really off: P3 of the own client is now visible", async () => {

@@ -9,8 +9,15 @@ export const ADMIN_PROJECT_ROLES: readonly MembershipRole[] = [
   "supervisor",
 ];
 
-/** Projects of a tenant the user may see: every project, or only these ids. */
-export type ProjectFilter = { all: true } | { all: false; ids: string[] };
+/**
+ * Projects the user may see in a tenant list: the tenant to read under (the RLS context) and,
+ * unless every project is visible, only these ids. For anyone but Platform admin the tenant comes
+ * from the user's memberships, never from the URL: a bug in the ids cannot reach another tenant.
+ */
+export interface ProjectFilter {
+  tenantId: string;
+  ids?: string[];
+}
 
 /**
  * Rules of the `projects` service. An interface so that tests can swap it for one that lets
@@ -35,11 +42,10 @@ export const projectAccess: ProjectAccess = {
   canManageTenants: (user) => user.isPlatformAdmin,
 
   projectsOf(user, tenantId) {
-    if (user.isPlatformAdmin) return { all: true };
-    const ids = adminMemberships(user)
-      .filter((m) => m.tenantId === tenantId)
-      .map((m) => m.projectId);
-    return ids.length > 0 ? { all: false, ids } : undefined;
+    if (user.isPlatformAdmin) return { tenantId };
+    const own = adminMemberships(user).filter((m) => m.tenantId === tenantId);
+    const [first] = own;
+    return first ? { tenantId: first.tenantId, ids: own.map((m) => m.projectId) } : undefined;
   },
 
   tenantOfProject(user, projectId) {

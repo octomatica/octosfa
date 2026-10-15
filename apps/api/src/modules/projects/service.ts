@@ -60,10 +60,10 @@ export class ProjectsService {
   async listProjects(user: CurrentUser, tenantId: string): Promise<Result<ProjectRow[]>> {
     const filter = this.deps.access.projectsOf(user, tenantId);
     if (!filter) return notFound;
-    const ctx = { tenantId, userId: user.id };
+    const ctx = { tenantId: filter.tenantId, userId: user.id };
     // An empty list of an existing tenant and a missing tenant are different answers.
-    if (filter.all && !(await this.projects.tenantExists(ctx))) return notFound;
-    return { ok: true, value: await this.projects.list(ctx, filter.all ? undefined : filter.ids) };
+    if (!filter.ids && !(await this.projects.tenantExists(ctx))) return notFound;
+    return { ok: true, value: await this.projects.list(ctx, filter.ids) };
   }
 
   async createProject(

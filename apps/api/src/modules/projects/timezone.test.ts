@@ -20,6 +20,8 @@ test.each([
   "+01:00",
   "-0300",
   "europe/warsaw",
+  "Europe/WARSAW",
+  "EUROPE/Warsaw",
   "Europe/Warsaw ",
   "Europe//Warsaw",
   "GMT+3",

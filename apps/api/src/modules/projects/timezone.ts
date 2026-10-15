@@ -10,10 +10,13 @@ const IANA_SHAPE = /^[A-Z][A-Za-z0-9_+-]*(?:\/[A-Z][A-Za-z0-9_+-]*)*$/;
 /** True if `name` is a time zone of the IANA database shipped with the runtime (ICU tzdata). */
 export function isIanaTimeZone(name: string): boolean {
   if (!IANA_SHAPE.test(name)) return false;
+  let resolved: string;
   try {
-    new Intl.DateTimeFormat("en", { timeZone: name });
-    return true;
+    resolved = new Intl.DateTimeFormat("en", { timeZone: name }).resolvedOptions().timeZone;
   } catch {
     return false;
   }
+  // ICU ignores case: `Europe/WARSAW` resolves to `Europe/Warsaw`. Only the exact spelling is
+  // stored. Different names (`Europe/Kyiv` → `Europe/Kiev`) are IANA links and stay as given.
+  return resolved === name || resolved.toLowerCase() !== name.toLowerCase();
 }

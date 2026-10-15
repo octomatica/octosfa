@@ -23,8 +23,8 @@ describe("Platform admin", () => {
   const admin = user([], true);
   test("manages tenants and sees every project of any tenant", () => {
     expect(projectAccess.canManageTenants(admin)).toBe(true);
-    expect(projectAccess.projectsOf(admin, A)).toEqual({ all: true });
-    expect(projectAccess.projectsOf(admin, B)).toEqual({ all: true });
+    expect(projectAccess.projectsOf(admin, A)).toEqual({ tenantId: A });
+    expect(projectAccess.projectsOf(admin, B)).toEqual({ tenantId: B });
   });
   test("has no membership tenant: the project's tenant is looked up by the service", () => {
     expect(projectAccess.tenantOfProject(admin, P1)).toBeUndefined();
@@ -37,8 +37,8 @@ describe.each(["project_admin", "observer", "supervisor"] as const)("%s", (role)
     expect(projectAccess.canManageTenants(u)).toBe(false);
   });
   test("sees only the projects of its memberships, per tenant", () => {
-    expect(projectAccess.projectsOf(u, A)).toEqual({ all: false, ids: [P1] });
-    expect(projectAccess.projectsOf(u, B)).toEqual({ all: false, ids: [PB] });
+    expect(projectAccess.projectsOf(u, A)).toEqual({ tenantId: A, ids: [P1] });
+    expect(projectAccess.projectsOf(u, B)).toEqual({ tenantId: B, ids: [PB] });
     expect(projectAccess.projectsOf(u, "0c000000-0000-4000-8000-000000000001")).toBeUndefined();
   });
   test("opens a project of its membership in that project's tenant, nothing else", () => {
