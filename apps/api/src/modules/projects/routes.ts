@@ -1,0 +1,185 @@
+// HTTP of `projects` under the admin prefix (`/api/admin/v1`): tenants and projects (task 0.10).
+import type { FastifyReply } from "fastify";
+import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import { z } from "zod";
+import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
+import type { ProjectRow, ProjectsService, Result, TenantRow } from "./service.ts";
+import { isIanaTimeZone } from "./timezone.ts";
+
+const STATUS = {
+  forbidden: [403, "Forbidden", "Platform admin only"],
+  not_found: [404, "Not Found", "Not found"],
+} as const;
+
+const NAME_TAKEN = {
+  tenant: "A client with this name already exists",
+  project: "This client already has a project with this name",
+};
+
+/** Sends the failure of a service result; the message never carries data of the request. */
+function sendFailure(
+  reply: FastifyReply,
+  result: Exclude<Result<unknown>, { ok: true }>,
+  entity: keyof typeof NAME_TAKEN,
+) {
+  const [status, error, message] =
+    result.reason === "name_taken"
+      ? ([409, "Conflict", NAME_TAKEN[entity]] as const)
+      : STATUS[result.reason];
+  return reply.code(status).send({ statusCode: status, error, message });
+}
+
+const name = z.string().trim().min(1).max(200);
+
+const TIMEZONE_HINT = "an IANA time zone, e.g. Europe/Warsaw";
+const timezone = z
+  .string({ error: `Required: ${TIMEZONE_HINT}` })
+  .refine(isIanaTimeZone, { error: `Not ${TIMEZONE_HINT}` })
+  .meta({ description: "IANA time zone of the project, e.g. Europe/Warsaw (ADR-0003)" });
+
+const Tenant = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    /** ADR-0003: `archived` — contract ended, users cannot sign in, data is kept. */
+    status: z.enum(["active", "archived"]),
+    created_at: z.iso.datetime(),
+  })
+  .meta({ id: "Tenant" });
+
+const CreateTenantRequest = z.object({ name }).meta({ id: "CreateTenantRequest" });
+
+const Project = z
+  .object({
+    id: z.uuid(),
+    tenant_id: z.uuid(),
+    name: z.string(),
+    /** Slice 0 creates projects in `draft` only; transitions come in slices 1–2 (ADR-0003). */
+    status: z.enum(["draft", "active", "archived"]),
+    /** IANA name; the default for outlets without coordinates (ADR-0003). */
+    timezone: z.string(),
+    language: z.string(),
+    photo_retention_months: z.number().int(),
+    created_at: z.iso.datetime(),
+  })
+  .meta({ id: "Project" });
+
+const CreateProjectRequest = z.object({ name, timezone }).meta({ id: "CreateProjectRequest" });
+
+const TenantParams = z.object({ tenantId: z.uuid() });
+const ProjectParams = z.object({ projectId: z.uuid() });
+
+const tenantBody = (t: TenantRow) => ({
+  id: t.id,
+  name: t.name,
+  status: t.status,
+  created_at: t.createdAt.toISOString(),
+});
+
+const projectBody = (p: ProjectRow) => ({
+  id: p.id,
+  tenant_id: p.tenantId,
+  name: p.name,
+  status: p.status,
+  timezone: p.timezone,
+  language: p.language,
+  photo_retention_months: p.photoRetentionMonths,
+  created_at: p.createdAt.toISOString(),
+});
+
+export function adminRoutes(service: ProjectsService, auth: Auth): FastifyPluginAsyncZod {
+  return async (app) => {
+    const signedIn = auth.guard("admin");
+    const platformAdmin = auth.guard("admin", { platformAdmin: true });
+    const denied = { 401: ErrorResponse, 403: ErrorResponse };
+
+    app.get(
+      "/tenants",
+      {
+        preHandler: platformAdmin,
+        schema: {
+          summary: "All clients (Platform admin)",
+          response: { 200: z.array(Tenant), ...denied },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.listTenants(currentUser(request));
+        if (!result.ok) return sendFailure(reply, result, "tenant");
+        return result.value.map(tenantBody);
+      },
+    );
+
+    app.post(
+      "/tenants",
+      {
+        preHandler: platformAdmin,
+        schema: {
+          summary: "Create a client in status `active` (Platform admin)",
+          body: CreateTenantRequest,
+          response: { 201: Tenant, ...denied, 409: ErrorResponse },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.createTenant(currentUser(request), request.body.name);
+        if (!result.ok) return sendFailure(reply, result, "tenant");
+        return reply.code(201).send(tenantBody(result.value));
+      },
+    );
+
+    app.get(
+      "/tenants/:tenantId/projects",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Projects of a client the user may see: all for Platform admin, else own ones",
+          params: TenantParams,
+          response: { 200: z.array(Project), 401: ErrorResponse, 404: ErrorResponse },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.listProjects(currentUser(request), request.params.tenantId);
+        if (!result.ok) return sendFailure(reply, result, "project");
+        return result.value.map(projectBody);
+      },
+    );
+
+    app.post(
+      "/tenants/:tenantId/projects",
+      {
+        preHandler: platformAdmin,
+        schema: {
+          summary: "Create a project of a client in status `draft` (Platform admin)",
+          params: TenantParams,
+          body: CreateProjectRequest,
+          response: { 201: Project, ...denied, 404: ErrorResponse, 409: ErrorResponse },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.createProject(
+          currentUser(request),
+          request.params.tenantId,
+          request.body,
+        );
+        if (!result.ok) return sendFailure(reply, result, "project");
+        return reply.code(201).send(projectBody(result.value));
+      },
+    );
+
+    app.get(
+      "/projects/:projectId",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "A project the user may see; any other id — 404",
+          params: ProjectParams,
+          response: { 200: Project, 401: ErrorResponse, 404: ErrorResponse },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.getProject(currentUser(request), request.params.projectId);
+        if (!result.ok) return sendFailure(reply, result, "project");
+        return projectBody(result.value);
+      },
+    );
+  };
+}

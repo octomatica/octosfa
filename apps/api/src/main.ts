@@ -4,6 +4,7 @@ import { type App, buildApp } from "./app.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { createLogger } from "./logger.ts";
 import { createAuth, openAuthDatabase } from "./modules/auth/index.ts";
+import { createProjects, projectDirectory } from "./modules/projects/index.ts";
 
 export interface Running {
   app: App;
@@ -46,9 +47,12 @@ export async function start(
     db: authDb,
     jwtSecret: config.jwtSecret,
     loginLimits: config.loginLimits,
+    projects: projectDirectory,
   });
+  // The sfa_platform pool of `auth` also serves the platform part of `projects` (ADR-0001).
+  const projects = createProjects({ appDb: db, platformDb: authDb, auth });
   const app = await buildApp(
-    { db, logger, auth },
+    { db, logger, auth, projects },
     { adminOrigin: config.adminOrigin, trustProxy: config.trustProxy },
   );
   const stop = async () => {

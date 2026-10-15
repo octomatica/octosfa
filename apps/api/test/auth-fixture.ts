@@ -1,5 +1,6 @@
 // A migrated database with one user per role, the API built on it with a movable clock, and a
-// log sink (integration tests of `auth`).
+// log sink (integration tests of `auth` and `projects`).
+import { createAppDatabase } from "@sfa/db";
 import { z } from "zod";
 import { type App, buildApp, SURFACES } from "../src/app.ts";
 import { createLogger } from "../src/logger.ts";
@@ -11,6 +12,11 @@ import {
   type LoginLimits,
   openAuthDatabase,
 } from "../src/modules/auth/index.ts";
+import {
+  createProjects,
+  type ProjectAccess,
+  projectDirectory,
+} from "../src/modules/projects/index.ts";
 import { migratedDatabase, query, type TestDatabase } from "./db.ts";
 import { LogSink } from "./log-sink.ts";
 import { testSecret } from "./secrets.ts";
@@ -95,20 +101,25 @@ export const MOBILE_PROBE = `${SURFACES.mobile.prefix}/probe/me`;
 
 export async function harness(
   limits: LoginLimits = { perEmail: 5, perIp: 50, windowSeconds: 900 },
+  options: { access?: ProjectAccess; seed?: (db: TestDatabase) => Promise<void> } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
   await seed(db);
+  await options.seed?.(db);
   let now = new Date("2026-10-15T08:00:00Z");
   const authDb: AuthDatabase = openAuthDatabase(db.platformUrl);
+  const appDb = createAppDatabase(db.appUrl);
   const auth = createAuth({
     db: authDb,
     jwtSecret: testSecret("jwt"),
     loginLimits: limits,
     now: () => now,
+    projects: projectDirectory,
   });
+  const projects = createProjects({ appDb, platformDb: authDb, auth, access: options.access });
   const sink = new LogSink();
   const app = await buildApp(
-    { db: { ping: async () => {} }, logger: createLogger("debug", sink), auth },
+    { db: { ping: async () => {} }, logger: createLogger("debug", sink), auth, projects },
     { adminOrigin: "https://admin.example.test" },
   );
   const Me = z.object({ id: z.string(), is_platform_admin: z.boolean() });
@@ -137,7 +148,7 @@ export async function harness(
     },
     async close() {
       await app.close();
-      await authDb.close();
+      await Promise.all([authDb.close(), appDb.close()]);
     },
   };
 }

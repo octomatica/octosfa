@@ -1,6 +1,7 @@
 // Sign-in, refresh with rotation, sign-out (RFC-1 «Аутентификация», ADR-0002).
 // Results are plain values; routes.ts turns them into HTTP responses.
 import type { FastifyBaseLogger } from "fastify";
+import type { ProjectDirectory } from "../projects/index.ts";
 import { dummyHash, verifyPassword } from "./password.ts";
 import type { LoginLimiter } from "./rate-limit.ts";
 import { type App, type CurrentUser, canSignIn, type Membership, mobileProject } from "./roles.ts";
@@ -59,6 +60,8 @@ export interface AuthServiceDeps {
   limiter: LoginLimiter;
   refreshTtlSeconds: number;
   now: () => Date;
+  /** Project name for the mobile sign-in response, from the `projects` module. */
+  projects: ProjectDirectory;
 }
 
 export class AuthService {
@@ -99,7 +102,9 @@ export class AuthService {
       if (app === "mobile") {
         const membership = mobileProject(memberships);
         if (!membership || !input.device) return { ok: false, reason: "app_not_allowed" };
-        project = { id: membership.projectId, name: membership.projectName };
+        const name = await this.deps.projects.projectName(tx, membership.projectId);
+        if (name === undefined) throw new Error("membership of a missing project");
+        project = { id: membership.projectId, name };
         deviceId = await upsertDevice(tx, account.id, input.device);
         // A new sign-in on the device ends its previous session.
         await revokeSessions(tx, { deviceId }, this.deps.now());

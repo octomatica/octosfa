@@ -4,7 +4,13 @@ import { pino } from "pino";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { buildApp } from "./app.ts";
-import { generateOpenApi, offlineAuth, renderOpenApi, SURFACES, type Surface } from "./openapi.ts";
+import {
+  generateOpenApi,
+  offlineModules,
+  renderOpenApi,
+  SURFACES,
+  type Surface,
+} from "./openapi.ts";
 
 const surfaces = Object.keys(SURFACES) as Surface[];
 
@@ -22,7 +28,7 @@ test("each document holds only the routes of its surface", async () => {
   const docs: Record<string, string> = {};
   for (const surface of surfaces) {
     const app = await buildApp(
-      { db: { ping: async () => {} }, logger: pino({ enabled: false }), auth: offlineAuth() },
+      { db: { ping: async () => {} }, logger: pino({ enabled: false }), ...offlineModules() },
       { openapi: surface },
     );
     const Item = z.object({ id: z.uuid(), name: z.string() });

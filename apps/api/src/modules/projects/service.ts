@@ -1,0 +1,104 @@
+// Tenants and projects (task 0.10, RFC-0 «Тенантность и доступ», ADR-0001, ADR-0003).
+// Results are plain values; routes.ts turns them into HTTP responses.
+import type { AppDatabase } from "@sfa/db";
+import type { CurrentUser } from "../auth/index.ts";
+import type { ProjectAccess } from "./access.ts";
+import {
+  createTenant,
+  listTenants,
+  type PlatformDatabase,
+  type TenantRow,
+  tenantIdOfProject,
+} from "./platform/store.ts";
+import { ProjectRepository, type ProjectRow } from "./repository.ts";
+
+export type { ProjectRow, TenantRow };
+
+export type Result<T> =
+  | { ok: true; value: T }
+  /** Not Platform admin. */
+  | { ok: false; reason: "forbidden" }
+  /** The tenant or project does not exist or is not visible to the user: one answer for both. */
+  | { ok: false; reason: "not_found" }
+  /** The name is taken (ADR-0003). */
+  | { ok: false; reason: "name_taken" };
+
+export interface ProjectsServiceDeps {
+  appDb: AppDatabase;
+  platformDb: PlatformDatabase;
+  access: ProjectAccess;
+}
+
+const forbidden = { ok: false, reason: "forbidden" } as const;
+const notFound = { ok: false, reason: "not_found" } as const;
+const nameTaken = { ok: false, reason: "name_taken" } as const;
+
+export class ProjectsService {
+  private readonly deps: ProjectsServiceDeps;
+  private readonly projects: ProjectRepository;
+
+  constructor(deps: ProjectsServiceDeps) {
+    this.deps = deps;
+    this.projects = new ProjectRepository(deps.appDb);
+  }
+
+  async listTenants(user: CurrentUser): Promise<Result<TenantRow[]>> {
+    if (!this.deps.access.canManageTenants(user)) return forbidden;
+    return { ok: true, value: await listTenants(this.deps.platformDb) };
+  }
+
+  async createTenant(user: CurrentUser, name: string): Promise<Result<TenantRow>> {
+    if (!this.deps.access.canManageTenants(user)) return forbidden;
+    try {
+      return { ok: true, value: await createTenant(this.deps.platformDb, name) };
+    } catch (err) {
+      if (isUniqueViolation(err, "tenant_name_unique")) return nameTaken;
+      throw err;
+    }
+  }
+
+  async listProjects(user: CurrentUser, tenantId: string): Promise<Result<ProjectRow[]>> {
+    const filter = this.deps.access.projectsOf(user, tenantId);
+    if (!filter) return notFound;
+    const ctx = { tenantId, userId: user.id };
+    // An empty list of an existing tenant and a missing tenant are different answers.
+    if (filter.all && !(await this.projects.tenantExists(ctx))) return notFound;
+    return { ok: true, value: await this.projects.list(ctx, filter.all ? undefined : filter.ids) };
+  }
+
+  async createProject(
+    user: CurrentUser,
+    tenantId: string,
+    values: { name: string; timezone: string },
+  ): Promise<Result<ProjectRow>> {
+    if (!this.deps.access.canManageTenants(user)) return forbidden;
+    const ctx = { tenantId, userId: user.id };
+    if (!(await this.projects.tenantExists(ctx))) return notFound;
+    try {
+      return { ok: true, value: await this.projects.create(ctx, values) };
+    } catch (err) {
+      if (isUniqueViolation(err, "project_tenant_name_unique")) return nameTaken;
+      throw err;
+    }
+  }
+
+  async getProject(user: CurrentUser, projectId: string): Promise<Result<ProjectRow>> {
+    // Platform admin works with any tenant (ADR-0001): its tenant is looked up across tenants, the
+    // project itself is read under sfa_app with that tenant, like for everyone else.
+    const tenantId = this.deps.access.canManageTenants(user)
+      ? await tenantIdOfProject(this.deps.platformDb, projectId)
+      : this.deps.access.tenantOfProject(user, projectId);
+    if (!tenantId) return notFound;
+    const row = await this.projects.get({ tenantId, projectId, userId: user.id }, projectId);
+    return row ? { ok: true, value: row } : notFound;
+  }
+}
+
+/** Postgres unique violation (23505) of `constraint`; drizzle wraps driver errors in `cause`. */
+export function isUniqueViolation(err: unknown, constraint: string): boolean {
+  for (let e = err; e instanceof Error; e = e.cause) {
+    const { code, constraint: name } = e as Error & { code?: unknown; constraint?: unknown };
+    if (code === "23505" && name === constraint) return true;
+  }
+  return false;
+}
