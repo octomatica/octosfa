@@ -28,12 +28,19 @@ export function browserTimeZone(): string {
 }
 
 /**
- * The time zone must be picked from the list (ADR-0003: an IANA name). The API checks it again
- * against the tzdata of Postgres and may still refuse a name the browser knows.
+ * Shape of an IANA identifier, as the API checks it first (`UTC`, `Europe/Kyiv`, `Etc/GMT+3`):
+ * rules out UTC offsets (`+01:00`) and lower-case spellings.
  */
-export function validateTimeZone(value: string, known: readonly string[]): string | undefined {
+const IANA_SHAPE = /^[A-Z][A-Za-z0-9_+-]*(?:\/[A-Z][A-Za-z0-9_+-]*)*$/;
+
+/**
+ * The time zone is required and must look like an IANA name (ADR-0003). Whether the zone exists
+ * is decided by the API against the tzdata of Postgres: the browser's list (CLDR) misses current
+ * IANA names such as `Europe/Kyiv`, so it only suggests values and does not judge them.
+ */
+export function validateTimeZone(value: string): string | undefined {
   const zone = value.trim();
   if (zone.length === 0) return "Time zone is required";
-  if (!known.includes(zone)) return "Choose an IANA time zone from the list, e.g. Europe/Warsaw";
+  if (!IANA_SHAPE.test(zone)) return "Not an IANA time zone, e.g. Europe/Warsaw";
   return undefined;
 }

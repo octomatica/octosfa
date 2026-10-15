@@ -139,11 +139,20 @@ export default async function globalSetup() {
   });
   api.stdout?.pipe(log);
   api.stderr?.pipe(log);
-  await waitForHealth(api);
-
-  return async () => {
-    api.kill("SIGTERM");
-    await new Promise((r) => api.once("exit", r));
+  const stop = async () => {
+    // The API may have exited on its own already: then there is no `exit` event left to wait for.
+    if (api.exitCode === null && api.signalCode === null) {
+      const exited = new Promise((r) => api.once("exit", r));
+      api.kill("SIGTERM");
+      await exited;
+    }
     await container.stop();
   };
+  try {
+    await waitForHealth(api);
+  } catch (err) {
+    await stop();
+    throw err;
+  }
+  return stop;
 }

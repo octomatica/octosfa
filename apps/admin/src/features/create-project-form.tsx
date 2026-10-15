@@ -34,7 +34,7 @@ export function CreateProjectForm({
     event.preventDefault();
     const invalid: FormErrors = {};
     const nameError = validateName(name);
-    const zoneError = validateTimeZone(timezone, zones);
+    const zoneError = validateTimeZone(timezone);
     if (nameError) invalid.name = nameError;
     if (zoneError) invalid.timezone = zoneError;
     if (nameError || zoneError) return setErrors(invalid);

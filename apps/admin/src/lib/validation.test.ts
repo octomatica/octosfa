@@ -25,22 +25,29 @@ describe("validateName", () => {
 });
 
 describe("validateTimeZone", () => {
-  const zones = ["Europe/Warsaw", "UTC"];
-
   test.each([
     ["", "Time zone is required"],
-    ["Mars/Olympus_Mons", "Choose an IANA time zone from the list, e.g. Europe/Warsaw"],
-    ["europe/warsaw", "Choose an IANA time zone from the list, e.g. Europe/Warsaw"],
-    ["+01:00", "Choose an IANA time zone from the list, e.g. Europe/Warsaw"],
+    ["+01:00", "Not an IANA time zone, e.g. Europe/Warsaw"],
+    ["europe/warsaw", "Not an IANA time zone, e.g. Europe/Warsaw"],
+    ["Europe/", "Not an IANA time zone, e.g. Europe/Warsaw"],
   ])("%j: %s", (value, error) => {
-    expect(validateTimeZone(value, zones)).toBe(error);
+    expect(validateTimeZone(value)).toBe(error);
   });
 
-  test("a zone of the list is valid", () => {
-    expect(validateTimeZone(" Europe/Warsaw ", zones)).toBeUndefined();
+  // Current IANA names the browser's list (CLDR) does not have: the API decides, not the list.
+  test.each([
+    " Europe/Warsaw ",
+    "Europe/Kyiv",
+    "Asia/Kolkata",
+    "America/Nuuk",
+    "Etc/UTC",
+    "UTC",
+    "Etc/GMT+3",
+  ])("%j is accepted", (value) => {
+    expect(validateTimeZone(value)).toBeUndefined();
   });
 
-  test("the list has the regional zones, UTC and the browser's own zone", () => {
+  test("the suggestions have the regional zones, UTC and the browser's own zone", () => {
     const known = knownTimeZones();
     expect(known).toEqual(expect.arrayContaining(["Europe/Warsaw", "UTC", browserTimeZone()]));
     expect(new Set(known).size).toBe(known.length);

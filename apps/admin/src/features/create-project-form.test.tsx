@@ -36,14 +36,23 @@ describe("CreateProjectForm", () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
-  test("a time zone outside the IANA list is refused", async () => {
+  test("a UTC offset is refused before any request", async () => {
     const { onCreate, name, zone, submit } = setup();
     await userEvent.type(name, "Demo Merch");
     await userEvent.clear(zone);
     await userEvent.type(zone, "+01:00");
     await userEvent.click(submit);
-    expect(screen.getByText(/Choose an IANA time zone/)).toBeTruthy();
+    expect(screen.getByText("Not an IANA time zone, e.g. Europe/Warsaw")).toBeTruthy();
     expect(onCreate).not.toHaveBeenCalled();
+  });
+
+  test("a current IANA name missing from the browser's list is sent to the API", async () => {
+    const { onCreate, name, zone, submit } = setup();
+    await userEvent.type(name, "Kyiv");
+    await userEvent.clear(zone);
+    await userEvent.type(zone, "Europe/Kyiv");
+    await userEvent.click(submit);
+    expect(onCreate).toHaveBeenCalledWith({ name: "Kyiv", timezone: "Europe/Kyiv" });
   });
 
   test("the name field takes at most 200 characters, like the API", () => {

@@ -1,4 +1,5 @@
 import type * as React from "react";
+import { Alert } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
@@ -30,8 +31,8 @@ export function Field({
 
 export function FormError({ message }: { message?: string | undefined }) {
   return message ? (
-    <p role="alert" className="text-sm text-destructive">
+    <Alert variant="destructive" className="py-2">
       {message}
-    </p>
+    </Alert>
   ) : null;
 }
