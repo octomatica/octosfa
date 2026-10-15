@@ -160,7 +160,7 @@ cmd_up() {
     dc "$release" logs --no-color --tail 30 api >&2 || true
     if [ -n "$current" ] && [ "$current" != "$release" ] && [ -d "$DEPLOY_DIR/releases/$current" ]; then
       log "rolling back to $current"
-      rollout "$current" || die "rollout failed and rollback to $current failed too"
+      { rollout "$current" && verify_release "$current"; } || die "rollout failed and rollback to $current failed too"
       die "rollout of $release failed; $current is running again"
     fi
     die "rollout of $release failed; there is no other release to return to"
