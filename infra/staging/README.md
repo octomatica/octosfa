@@ -1,0 +1,53 @@
+# Staging: подготовка сервера
+
+Инструкция для владельца и администратора общего сервера ([ADR-0010](../../docs/adr/0010-staging-shared-server.md)). Как устроен деплой и как откатить — [infra/CLAUDE.md](../CLAUDE.md#staging).
+
+Всё ниже делается один раз. Деплой root не использует, nginx и системный Docker не трогает.
+
+## 1. Пользователь и Docker (root)
+
+Пользователь `deploy` уже создан: вход только по ключу, без пароля и `sudo`, не в группе `docker`. Скопируйте на сервер `infra/staging/server/setup-root.sh` и запустите:
+
+```sh
+sudo bash setup-root.sh deploy 3G 200%
+```
+
+Скрипт идемпотентный. Он:
+
+- ставит `uidmap`, `dbus-user-session` и `docker-ce-rootless-extras` той же версии, что установленный `docker-ce`, и закрепляет extras (`apt-mark hold`). Обновлять `docker-ce` — только вместе с extras;
+- включает `loginctl enable-linger deploy`: контейнеры работают без открытой SSH-сессии;
+- задаёт лимит всему пользователю: `systemctl set-property user-<uid>.slice MemoryLimit=3G CPUQuota=200%` (на cgroup v2 — `MemoryMax`). Значения можно поменять повторным запуском;
+- ставит и запускает rootless Docker пользователя, если он ещё не запущен.
+
+Скрипт отказывается работать, если `deploy` состоит в группах `docker`, `sudo`, `admin` или `wheel`.
+
+## 2. Проверка (под `deploy`)
+
+```sh
+bash check-server.sh     # из infra/staging/
+```
+
+Ожидается `[check-server] ok: rootless Docker, linger, user-<uid>.slice memory limit … bytes, CPU …`. Ту же проверку деплой выполняет перед каждой выкаткой.
+
+## 3. Порты и nginx (root)
+
+1. Выберите два свободных порта (`ss -ltn`) и запишите их в переменные Environment `staging`: `API_LOCAL_PORT`, `ADMIN_LOCAL_PORT`. Контейнеры слушают их только на `127.0.0.1`.
+2. Получите сертификаты для `staging.sfa.octomatica.io` и `api.staging.sfa.octomatica.io` тем способом, что принят на сервере (например, `certbot certonly --nginx -d staging.sfa.octomatica.io -d api.staging.sfa.octomatica.io` или по отдельности). Пути в шаблоне — Let's Encrypt по умолчанию, при другом расположении поправьте их.
+3. Установите конфиг из шаблона `nginx/octosfa-staging.conf`:
+
+   ```sh
+   API_LOCAL_PORT=… ADMIN_LOCAL_PORT=… envsubst '${API_LOCAL_PORT} ${ADMIN_LOCAL_PORT}' \
+     < octosfa-staging.conf > /etc/nginx/sites-available/octosfa-staging.conf
+   ln -s /etc/nginx/sites-available/octosfa-staging.conf /etc/nginx/sites-enabled/
+   nginx -t && systemctl reload nginx
+   ```
+
+Шаблон перезаписывает `X-Forwarded-For` адресом клиента: API доверяет этому заголовку (`TRUST_PROXY=true`) при подсчёте неудачных входов, и клиент не должен его подменять. До первого деплоя nginx отвечает 502 — это нормально.
+
+## 4. GitHub Environment `staging`
+
+Имена — [ADR-0010](../../docs/adr/0010-staging-shared-server.md). Переменные: `SSH_HOST`, `SSH_USER`, `API_LOCAL_PORT`, `ADMIN_LOCAL_PORT`. Секреты: `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS` (`ssh-keyscan <host>`), `POSTGRES_PASSWORD`, `SFA_OWNER_DB_PASSWORD`, `SFA_APP_DB_PASSWORD`, `SFA_PLATFORM_DB_PASSWORD`, `JWT_SECRET` (≥ 32 символов), `PLATFORM_ADMIN_EMAIL`, `PLATFORM_ADMIN_PASSWORD`.
+
+Ограничения значений (деплой проверяет и называет переменную, не печатая значение): без одинарной кавычки и переводов строки; пароли БД — только печатные ASCII. Удобно генерировать так: `openssl rand -base64 32 | tr -d '\n/+='`.
+
+В настройках Environment включите «Deployment branches: только `main`».

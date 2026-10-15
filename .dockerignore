@@ -1,0 +1,16 @@
+# Context of the images in apps/*/Dockerfile (built from the repository root).
+# Only sources and lockfiles: dependencies are installed inside the image.
+**/node_modules
+**/dist
+**/coverage
+**/playwright-report
+**/test-results
+**/.turbo
+.git
+.github
+.claude
+.env
+.env.*
+apps/mobile
+docs
+infra

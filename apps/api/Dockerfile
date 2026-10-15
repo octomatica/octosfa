@@ -1,0 +1,32 @@
+# API image (task 0.9). The same image runs the migrations step (`node packages/db/scripts/migrate.ts`)
+# and the operator commands (`node apps/api/scripts/*.ts`), so all of them ship the same code.
+# Build from the repository root: docker build -f apps/api/Dockerfile -t octosfa-api .
+# Node runs the TypeScript sources directly (type stripping); there is no compile step.
+
+FROM node:24.22.0-alpine3.24 AS deps
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+WORKDIR /app
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
+COPY apps/api/package.json apps/api/
+COPY packages/db/package.json packages/db/
+# Production dependencies of @sfa/api and its workspace packages only.
+RUN pnpm install --frozen-lockfile --prod --filter "@sfa/api..."
+
+FROM deps AS sources
+COPY apps/api/bin apps/api/bin
+COPY apps/api/src apps/api/src
+COPY apps/api/scripts apps/api/scripts
+COPY packages/db/src packages/db/src
+COPY packages/db/drizzle packages/db/drizzle
+COPY packages/db/scripts/migrate.ts packages/db/scripts/
+RUN find apps packages -name "*.test.ts" -delete
+
+FROM node:24.22.0-alpine3.24
+ENV NODE_ENV=production
+WORKDIR /app
+COPY --from=sources /app /app
+# Unprivileged user of the base image; the code is owned by root and read-only for it.
+USER node
+EXPOSE 3000
+CMD ["node", "apps/api/bin/server.ts"]

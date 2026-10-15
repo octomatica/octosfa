@@ -1,0 +1,195 @@
+name: Deploy staging
+
+# Task 0.9: staging from `main` (RFC-3 «Окружения и доставка»), secrets of GitHub Environment
+# `staging` (ADR-0006, names — ADR-0010), shared server with rootless Docker of `deploy` (ADR-0010).
+# Runs after CI is green on a push to main; by hand (workflow_dispatch from main) to redeploy a
+# commit of main. Images go to the server over SSH (docker save | docker load): no registry
+# credentials live on the server.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit of main to deploy (empty: the head of main)"
+        required: false
+
+permissions:
+  contents: read
+
+# One deploy at a time, none cancelled half-way.
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  ADMIN_ORIGIN: https://staging.sfa.octomatica.io
+  API_ORIGIN: https://api.staging.sfa.octomatica.io
+  # Relative to the home of the deploy user on the server; deploy.sh uses the same default.
+  DEPLOY_DIR: octosfa-staging
+
+jobs:
+  deploy:
+    name: Deploy to staging
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: staging
+      url: https://staging.sfa.octomatica.io
+    env:
+      SSH_HOST: ${{ vars.SSH_HOST }}
+      SSH_USER: ${{ vars.SSH_USER }}
+      API_LOCAL_PORT: ${{ vars.API_LOCAL_PORT }}
+      ADMIN_LOCAL_PORT: ${{ vars.ADMIN_LOCAL_PORT }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Commit to deploy
+        id: commit
+        env:
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_SHA: ${{ inputs.sha }}
+        run: |
+          sha="${RUN_SHA:-${INPUT_SHA:-$(git rev-parse HEAD)}}"
+          sha="$(git rev-parse --verify "$sha^{commit}")"
+          git merge-base --is-ancestor "$sha" HEAD || { echo "::error::$sha is not a commit of main"; exit 1; }
+          git checkout --quiet "$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          # Everything the deploy prints also goes here; the last step scans it for secret values.
+          echo "LOG=$RUNNER_TEMP/deploy.log" >> "$GITHUB_ENV"
+          echo "deploying $sha" | tee -a "$RUNNER_TEMP/deploy.log"
+
+      - name: Variables and secrets of Environment staging are set (names only)
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          missing=()
+          for name in SSH_HOST SSH_USER API_LOCAL_PORT ADMIN_LOCAL_PORT SSH_PRIVATE_KEY SSH_KNOWN_HOSTS; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::not set in Environment staging: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Env file (built on the runner, mode 600, never printed)
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          SFA_OWNER_DB_PASSWORD: ${{ secrets.SFA_OWNER_DB_PASSWORD }}
+          SFA_APP_DB_PASSWORD: ${{ secrets.SFA_APP_DB_PASSWORD }}
+          SFA_PLATFORM_DB_PASSWORD: ${{ secrets.SFA_PLATFORM_DB_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
+          PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
+        run: |
+          umask 077
+          infra/staging/make-env.sh > "$RUNNER_TEMP/staging.env" 2> >(tee -a "$LOG" >&2)
+
+      - name: Build images
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          docker build -f apps/api/Dockerfile -t "octosfa-api:$SHA" . 2>&1 | tee -a "$LOG"
+          docker build -f apps/admin/Dockerfile --build-arg "VITE_API_BASE_URL=$API_ORIGIN" \
+            -t "octosfa-admin:$SHA" . 2>&1 | tee -a "$LOG"
+
+      - name: SSH key of the deploy user
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key)
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host staging
+            HostName $SSH_HOST
+            User $SSH_USER
+            IdentityFile ~/.ssh/deploy_key
+            IdentitiesOnly yes
+            BatchMode yes
+            StrictHostKeyChecking yes
+            ServerAliveInterval 30
+          EOF
+
+      - name: Upload release files
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          tar -cz -C infra/staging compose.yaml deploy.sh check-server.sh -C ../postgres owner.sql |
+            ssh staging "mkdir -p '$DEPLOY_DIR/releases/$SHA' && tar -xz -C '$DEPLOY_DIR/releases/$SHA'" 2>&1 | tee -a "$LOG"
+
+      - name: Server is ready (rootless Docker, linger, resource limit)
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: ssh staging "bash '$DEPLOY_DIR/releases/$SHA/check-server.sh'" 2>&1 | tee -a "$LOG"
+
+      - name: Env file to the server (mode 600)
+        run: |
+          ssh staging "umask 077 && cat > '$DEPLOY_DIR/.env.new' && chmod 600 '$DEPLOY_DIR/.env.new' && mv '$DEPLOY_DIR/.env.new' '$DEPLOY_DIR/.env'" \
+            < "$RUNNER_TEMP/staging.env" 2>&1 | tee -a "$LOG"
+          rm -f "$RUNNER_TEMP/staging.env"
+
+      - name: Images to the server
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: |
+          docker save "octosfa-api:$SHA" "octosfa-admin:$SHA" | gzip -1 |
+            ssh staging "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' load" 2>&1 | tee -a "$LOG"
+
+      - name: Migrations, then API and admin (previous release stays on failure)
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: ssh staging "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' up '$SHA'" 2>&1 | tee -a "$LOG"
+
+      - name: "S0-S4: ports only on 127.0.0.1, API as sfa_app/sfa_platform, env file 600"
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+        run: ssh staging "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' verify" 2>&1 | tee -a "$LOG"
+
+      - name: "S0-S1, S0-S2: health over HTTPS, admin page, CORS"
+        run: |
+          {
+            curl -fsS --retry 5 --retry-all-errors --retry-delay 3 "$API_ORIGIN/health"
+            echo
+            curl -fsS "$ADMIN_ORIGIN/login" | grep -q '<div id="root">' || { echo "::error::admin does not serve the app"; exit 1; }
+            echo "admin: login page served"
+            headers="$(curl -fsS -o /dev/null -D - -X OPTIONS -H "Origin: $ADMIN_ORIGIN" \
+              -H 'Access-Control-Request-Method: POST' "$API_ORIGIN/api/admin/v1/auth/login")"
+            grep -qi "^access-control-allow-origin: $ADMIN_ORIGIN" <<<"$headers" ||
+              { echo "::error::API does not allow CORS from $ADMIN_ORIGIN"; exit 1; }
+            echo "API: CORS allows $ADMIN_ORIGIN"
+          } 2>&1 | tee -a "$LOG"
+
+      - name: No secret values in the deploy log
+        if: always()
+        env:
+          POSTGRES_PASSWORD: ${{ secrets.POSTGRES_PASSWORD }}
+          SFA_OWNER_DB_PASSWORD: ${{ secrets.SFA_OWNER_DB_PASSWORD }}
+          SFA_APP_DB_PASSWORD: ${{ secrets.SFA_APP_DB_PASSWORD }}
+          SFA_PLATFORM_DB_PASSWORD: ${{ secrets.SFA_PLATFORM_DB_PASSWORD }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
+          PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
+        run: |
+          [ -f "$LOG" ] || { echo "no deploy log"; exit 0; }
+          infra/staging/scan-log.sh "$LOG" POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD \
+            SFA_PLATFORM_DB_PASSWORD JWT_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD
+
+      - name: Remove the key and the env file from the runner
+        if: always()
+        run: rm -f ~/.ssh/deploy_key "$RUNNER_TEMP/staging.env"

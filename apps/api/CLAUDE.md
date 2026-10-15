@@ -18,6 +18,7 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 | `src/modules/auth/` | Вход и токены: `routes.ts` (HTTP), `service.ts` (вход, ротация, выход), `store.ts` (таблицы через `sfa_platform`), `tokens.ts` (JWT HS256, `jose`), `password.ts` (argon2id из `node:crypto`), `rate-limit.ts`, `roles.ts` (роль → приложение), `commands.ts` (служебные команды) |
 | `src/modules/projects/` | Клиенты и проекты (admin API): `routes.ts` (HTTP), `service.ts`, `access.ts` (кто что видит — первый рубеж), `repository.ts` (`tenant`/`project` под `sfa_app` с контекстом клиента), `platform/store.ts` (операции поверх клиентов под `sfa_platform`), `timezone.ts` (проверка пояса IANA) |
 | `scripts/create-platform-admin.ts`, `scripts/reset-password.ts` | Служебные команды оператора (обёртки над `commands.ts`) |
+| `Dockerfile` | Образ для окружений (0.9): исходники TS запускаются Node напрямую, без сборки; тот же образ выполняет миграции (`node packages/db/scripts/migrate.ts`) и служебные команды. Пользователь `node`, без root. Сборка из корня: `docker build -f apps/api/Dockerfile -t octosfa-api .` |
 | `test/` | Помощники тестов: `LogSink` (pino в память), `global-setup.ts` + `db.ts` (Testcontainers: мигрированный шаблон, своя база на файл), `auth-fixture.ts` (пользователи всех ролей, API с подвижными часами; `access` — подмена правил `projects` для проверки одного RLS) |
 
 ## Правила
