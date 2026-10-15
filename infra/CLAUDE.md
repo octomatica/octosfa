@@ -11,7 +11,7 @@
 | minio (S3, замена B2) | `bitnamilegacy/minio:2025.7.23-debian-12-r3` | 9000 (API), 9001 (консоль) | `minio-data` |
 | minio-init | тот же образ, одноразовый | нет | нет |
 
-`minio-init` создаёт бакет `S3_BUCKET_PHOTOS` (по умолчанию `sfa-photos`) и завершается; повторный запуск безопасен. У postgres, valkey и minio есть health-check.
+`minio-init` ждёт ответа MinIO (до 60 с: Bitnami MinIO на старте перезапускается, health-check может позеленеть раньше), создаёт бакет `S3_BUCKET_PHOTOS` (по умолчанию `sfa-photos`) и завершается; повторный запуск безопасен. У postgres, valkey и minio есть health-check.
 
 Образ MinIO: официальные `minio/minio` и `quay.io/minio/minio` больше не скачиваются без авторизации, поэтому взят архивный `bitnamilegacy/minio` (пин по версии, без обновлений безопасности). Для локали с тестовыми данными допустимо; при смене образа менять только `infra/compose.yaml` (путь данных, health-check).
 
