@@ -25,10 +25,11 @@ describe("tenant", () => {
 });
 
 describe("project", () => {
-  test("name is unique within a tenant, not across tenants", async () => {
+  test("name is unique within a tenant ignoring case, not across tenants", async () => {
     const insert = (tenantId: string, name: string) =>
       q(`INSERT INTO project (tenant_id, name, timezone) VALUES ($1, $2, 'UTC')`, [tenantId, name]);
     expect(await rejectionCode(insert(A.tenant, "Gate project"))).toBe("23505");
+    expect(await rejectionCode(insert(A.tenant, "GATE PROJECT"))).toBe("23505");
     await insert(A.tenant, "Only in A");
     await insert(B.tenant, "Only in A");
   });

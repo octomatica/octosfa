@@ -301,13 +301,24 @@ describe("S0-P5: checks on create (ADR-0003)", () => {
     expect(otherCase.statusCode).toBe(409);
   });
 
-  test("a project name taken in the same client: 409; in another client: created", async () => {
+  test("a project name taken in the same client, in any case: 409; in another client: created", async () => {
     const same = await call(h, tokens.platformAdmin, "POST", `/tenants/${IDS.tenant}/projects`, {
       name: "Demo Merch",
       timezone: "Europe/Warsaw",
     });
     expect(same.statusCode).toBe(409);
     expect(same.json().message).toBe("This client already has a project with this name");
+    const otherCase = await call(
+      h,
+      tokens.platformAdmin,
+      "POST",
+      `/tenants/${IDS.tenant}/projects`,
+      {
+        name: "demo merch",
+        timezone: "Europe/Warsaw",
+      },
+    );
+    expect(otherCase.statusCode).toBe(409);
     const other = await call(h, tokens.platformAdmin, "POST", `/tenants/${B.tenant}/projects`, {
       name: "Demo Merch",
       timezone: "Europe/Berlin",

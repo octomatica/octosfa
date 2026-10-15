@@ -1,5 +1,5 @@
 {
-  "id": "52c83758-933f-47b0-97c5-2f2411d4db65",
+  "id": "d3efa763-6743-4745-9f89-5eb61db13bfa",
   "prevId": "e2fdba86-bc8e-4443-9ab8-5639229319e5",
   "version": "7",
   "dialect": "postgresql",
@@ -278,7 +278,29 @@
           "default": "now()"
         }
       },
-      "indexes": {},
+      "indexes": {
+        "project_tenant_name_unique": {
+          "name": "project_tenant_name_unique",
+          "columns": [
+            {
+              "expression": "tenant_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "lower(\"name\")",
+              "asc": true,
+              "isExpression": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
       "foreignKeys": {
         "project_tenant_id_tenant_id_fk": {
           "name": "project_tenant_id_tenant_id_fk",
@@ -296,14 +318,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "project_tenant_name_unique": {
-          "name": "project_tenant_name_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "name"
-          ]
-        },
         "project_tenant_id_id_unique": {
           "name": "project_tenant_id_id_unique",
           "nullsNotDistinct": false,
