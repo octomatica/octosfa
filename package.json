@@ -9,7 +9,7 @@
     "build": "turbo run build",
     "format": "biome format --write .",
     "lint": "turbo run lint",
-    "lint:root": "biome check biome.json package.json turbo.json tsconfig.base.json scripts .claude/settings.json .claude/hooks",
+    "lint:root": "biome check biome.json package.json turbo.json tsconfig.base.json .pnpmfile.cjs scripts .claude/settings.json .claude/hooks",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "test:scripts": "node --test \"scripts/**/*.test.mjs\" \".claude/hooks/*.test.mjs\"",

@@ -8,7 +8,7 @@ Drizzle-схема, SQL-миграции (drizzle-kit), роли и RLS-поли
 |---|---|
 | `src/schema.ts` | Таблицы Drizzle: `tenant`, `project`, `user` (глобальный, без `tenant_id`), `project_membership` |
 | `drizzle/` | Миграции. Таблицы — генерирует drizzle-kit из схемы; роли, `GRANT`, RLS — рукописные (`*_rls.sql`) |
-| `src/app.ts` | `createAppDatabase` — пул `sfa_app`; запросы только через `withContext(ctx, fn)` |
+| `src/app.ts` | `createAppDatabase` — пул `sfa_app`; запросы только через `withContext(ctx, fn)`; `ping(timeoutMs)` для health-check. Второй аргумент `createAppDatabase`/`createPlatformDatabase` — `{ onError }`: соединение, разорванное сервером (лог; процесс не падает) |
 | `src/platform.ts` | `createPlatformDatabase` — пул `sfa_platform`, экспорт только `@sfa/db/platform` |
 | `src/migrate.ts`, `scripts/migrate.ts` | Применение миграций и паролей ролей |
 | `src/gate.ts`, `scripts/migration-gate.ts`, `gate/seed.sql` | Гейт 6: миграции PR поверх схемы `main` с данными ([ADR-0005](../../docs/adr/0005-unowned-rfc-3-items.md)) |

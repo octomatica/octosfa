@@ -1,0 +1,26 @@
+# Revision of base.yaml: removes POST /visits.
+openapi: 3.0.3
+info:
+  title: OctoSFA mobile API
+  version: "1"
+paths:
+  /api/mobile/v1/me:
+    get:
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  phone:
+                    type: string
+                required:
+                  - id
+                  - name

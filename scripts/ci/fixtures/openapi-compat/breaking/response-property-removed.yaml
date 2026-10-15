@@ -1,0 +1,44 @@
+# Revision of base.yaml: removes the required response property `name`.
+openapi: 3.0.3
+info:
+  title: OctoSFA mobile API
+  version: "1"
+paths:
+  /api/mobile/v1/me:
+    get:
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  phone:
+                    type: string
+                required:
+                  - id
+  /api/mobile/v1/visits:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                outlet_id:
+                  type: string
+                  format: uuid
+                comment:
+                  type: string
+                duration:
+                  type: integer
+              required:
+                - outlet_id
+      responses:
+        "200":
+          description: Default Response

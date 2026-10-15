@@ -2,7 +2,11 @@
 
 TS-клиент админского API, сгенерированный из `contracts/openapi/admin.yaml`.
 
-**Статус:** пусто.
+**Статус:** генерация настроена (задача 0.5); эндпоинтов в `admin.yaml` пока нет.
+
+- `src/generated/admin.ts` — типы из `admin.yaml` ([openapi-typescript](https://openapi-ts.dev)), только генерация.
+- `src/index.ts` — `createAdminClient(options)`: [openapi-fetch](https://openapi-ts.dev/openapi-fetch/) над сгенерированными типами. Единственный рукописный файл, контракт не дублирует.
+- openapi-typescript работает через JS API TypeScript, которого нет в нативном TypeScript 7 рабочего пространства. Корневой `.pnpmfile.cjs` даёт ему свой TypeScript 5 как обычную зависимость; проверка типов пакетов остаётся на TypeScript 7.
 
 ## Правила
 
@@ -16,6 +20,8 @@ pnpm --filter @sfa/api-client lint        # Biome: форматирование 
 pnpm --filter @sfa/api-client format      # применить форматирование
 pnpm --filter @sfa/api-client typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)
 pnpm --filter @sfa/api-client test        # Vitest + отчёт coverage/lcov.info (порог — по строкам изменений, в CI)
+
+pnpm --filter @sfa/api-client generate    # src/generated/admin.ts из contracts/openapi/admin.yaml
 ```
 
-Команда генерации появится в задаче 0.5.
+Сначала `pnpm --filter @sfa/api openapi`, потом `generate`. CI повторяет обе команды и падает на любом диффе (`scripts/ci/contracts-check.sh`).

@@ -1,0 +1,58 @@
+# Revision of base.yaml: adds GET /outlets.
+openapi: 3.0.3
+info:
+  title: OctoSFA mobile API
+  version: "1"
+paths:
+  /api/mobile/v1/me:
+    get:
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  phone:
+                    type: string
+                required:
+                  - id
+                  - name
+  /api/mobile/v1/visits:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                outlet_id:
+                  type: string
+                  format: uuid
+                comment:
+                  type: string
+                duration:
+                  type: integer
+              required:
+                - outlet_id
+      responses:
+        "200":
+          description: Default Response
+  /api/mobile/v1/outlets:
+    get:
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: string
