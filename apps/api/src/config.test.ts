@@ -3,7 +3,11 @@ import { describe, expect, test } from "vitest";
 import { ConfigError, loadConfig } from "./config.ts";
 
 const SECRET = "s3cr3t-value-never-printed";
-const valid = { DATABASE_URL_APP: `postgres://sfa_app:${SECRET}@db:5432/sfa` };
+const valid = {
+  DATABASE_URL_APP: `postgres://sfa_app:${SECRET}@db:5432/sfa`,
+  DATABASE_URL_PLATFORM: `postgres://sfa_platform:${SECRET}@db:5432/sfa`,
+  JWT_SECRET: `${SECRET}-padded-to-32-chars`,
+};
 
 function problemsOf(env: Record<string, string | undefined>): string[] {
   try {
@@ -20,6 +24,11 @@ describe("loadConfig", () => {
   test("defaults for optional variables", () => {
     expect(loadConfig(valid)).toEqual({
       databaseUrlApp: valid.DATABASE_URL_APP,
+      databaseUrlPlatform: valid.DATABASE_URL_PLATFORM,
+      jwtSecret: valid.JWT_SECRET,
+      adminOrigin: undefined,
+      loginLimits: { perEmail: 5, perIp: 20, windowSeconds: 900 },
+      trustProxy: false,
       host: "0.0.0.0",
       port: 3000,
       logLevel: "info",
@@ -27,22 +36,52 @@ describe("loadConfig", () => {
   });
 
   test("explicit values", () => {
-    const config = loadConfig({ ...valid, HOST: "127.0.0.1", PORT: "8080", LOG_LEVEL: "debug" });
-    expect(config).toMatchObject({ host: "127.0.0.1", port: 8080, logLevel: "debug" });
+    const config = loadConfig({
+      ...valid,
+      HOST: "127.0.0.1",
+      PORT: "8080",
+      LOG_LEVEL: "debug",
+      ADMIN_ORIGIN: "https://admin.staging.sfa.octomatica.io",
+      LOGIN_LIMIT_PER_EMAIL: "3",
+      LOGIN_LIMIT_PER_IP: "10",
+      LOGIN_LIMIT_WINDOW_SECONDS: "60",
+      TRUST_PROXY: "true",
+    });
+    expect(config).toMatchObject({
+      host: "127.0.0.1",
+      port: 8080,
+      logLevel: "debug",
+      adminOrigin: "https://admin.staging.sfa.octomatica.io",
+      loginLimits: { perEmail: 3, perIp: 10, windowSeconds: 60 },
+      trustProxy: true,
+    });
   });
 
-  test("missing database URL names the variable", () => {
-    expect(problemsOf({})).toEqual(["DATABASE_URL_APP is not set"]);
+  test("missing required variables are named", () => {
+    expect(problemsOf({})).toEqual([
+      "DATABASE_URL_APP is not set",
+      "DATABASE_URL_PLATFORM is not set",
+      "JWT_SECRET is not set",
+    ]);
   });
 
   test("empty value counts as not set", () => {
-    expect(problemsOf({ DATABASE_URL_APP: "" })).toEqual(["DATABASE_URL_APP is not set"]);
+    expect(problemsOf({ ...valid, DATABASE_URL_APP: "" })).toEqual(["DATABASE_URL_APP is not set"]);
+  });
+
+  test("a short JWT secret and an admin origin with a path are rejected without values", () => {
+    expect(
+      problemsOf({ ...valid, JWT_SECRET: "s3cr3t", ADMIN_ORIGIN: "https://admin.example/app" }),
+    ).toEqual([
+      "JWT_SECRET must be at least 32 characters",
+      "ADMIN_ORIGIN must be an origin like https://admin.example.com",
+    ]);
   });
 
   test("invalid secret is reported without its value", () => {
-    const problems = problemsOf({ DATABASE_URL_APP: `mysql://root:${SECRET}@db/sfa` });
+    const problems = problemsOf({ ...valid, DATABASE_URL_APP: `mysql://root:${SECRET}@db/sfa` });
     expect(problems).toEqual(["DATABASE_URL_APP must be a postgres:// URL"]);
-    expect(problemsOf({ DATABASE_URL_APP: SECRET })).toEqual([
+    expect(problemsOf({ ...valid, DATABASE_URL_APP: SECRET })).toEqual([
       "DATABASE_URL_APP must be a postgres:// URL",
     ]);
   });

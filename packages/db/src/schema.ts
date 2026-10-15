@@ -84,6 +84,8 @@ export const user = pgTable(
     email: text("email").notNull(),
     name: text("name").notNull(),
     isPlatformAdmin: boolean("is_platform_admin").notNull().default(false),
+    /** argon2id hash in PHC format (ADR-0002). Empty: the account cannot sign in. */
+    passwordHash: text("password_hash"),
     ...timestamps,
   },
   (t) => [uniqueIndex("user_email_unique").on(sql`lower(${t.email})`)],
@@ -115,4 +117,74 @@ export const projectMembership = pgTable(
     // Sign-in lookup and the `user` visibility policy go from the user to memberships.
     index("project_membership_user_idx").on(t.userId),
   ],
+);
+
+/** Application a sign-in session belongs to (ADR-0002). */
+export const authApp = pgEnum("auth_app", ["mobile", "admin"]);
+
+/**
+ * Phone of a user, registered at mobile sign-in (RFC-1 «Аутентификация»). Belongs to the global
+ * account, not to a client: no `tenant_id`, only the `auth` module reads it (via `sfa_platform`).
+ */
+export const device = pgTable(
+  "device",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id),
+    /** `device_id` sent by the app: stable per installation. */
+    clientDeviceId: text("client_device_id").notNull(),
+    model: text("model").notNull(),
+    osVersion: text("os_version").notNull(),
+    appVersion: text("app_version").notNull(),
+    ...timestamps,
+  },
+  (t) => [unique("device_user_client_device_unique").on(t.userId, t.clientDeviceId)],
+);
+
+/**
+ * Sign-in session: a mobile device or an admin browser session (ADR-0002). Revoking it revokes all
+ * its refresh tokens.
+ */
+export const authSession = pgTable(
+  "auth_session",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id),
+    app: authApp("app").notNull(),
+    /** Set for mobile sessions only. */
+    deviceId: uuid("device_id").references(() => device.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [
+    check(
+      "auth_session_device_iff_mobile",
+      sql`(${t.app} = 'mobile') = (${t.deviceId} IS NOT NULL)`,
+    ),
+    index("auth_session_user_idx").on(t.userId),
+    index("auth_session_device_idx").on(t.deviceId),
+  ],
+);
+
+/**
+ * Refresh token of a session, rotated on every refresh (ADR-0002). Only the SHA-256 of the token is
+ * stored. A token with `used_at` set has been exchanged; presenting it again revokes the session.
+ */
+export const refreshToken = pgTable(
+  "refresh_token",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    sessionId: uuid("session_id")
+      .notNull()
+      .references(() => authSession.id),
+    tokenHash: text("token_hash").notNull().unique("refresh_token_hash_unique"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("refresh_token_session_idx").on(t.sessionId)],
 );

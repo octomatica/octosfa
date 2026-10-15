@@ -17,7 +17,9 @@ import type { SessionContext } from "./context.ts";
 import type { Transaction } from "./pool.ts";
 
 /** Tables without a tenant: each must have its own visibility test below. */
-const GLOBAL_TABLES = ["user"];
+const GLOBAL_TABLES = ["user", "device", "auth_session", "refresh_token"];
+/** Global tables used only through sfa_platform by the `auth` module: invisible to sfa_app. */
+const AUTH_TABLES = ["device", "auth_session", "refresh_token"];
 /**
  * Tables filtered by tenant only (ADR-0001 «Уровни контекста», ADR-0008). Every other table with
  * a tenant must have `project_id` and hide rows of other projects of the same tenant.
@@ -167,6 +169,19 @@ describe("user (global account, ADR-0001)", () => {
       tx.execute(sql`UPDATE "user" SET is_platform_admin = true WHERE id = ${A.user}`),
     );
     expect(await rejectionCode(update)).toBe("42501");
+  });
+});
+
+describe.each(AUTH_TABLES)("%s (auth, global)", (name) => {
+  test("sfa_app can neither read nor write it, whatever the context", async () => {
+    const table = sql.identifier(name);
+    for (const ctx of [ctxA, { userId: A.user }, {}]) {
+      expect(
+        await rejectionCode(app.withContext(ctx, (tx) => tx.execute(sql`SELECT 1 FROM ${table}`))),
+      ).toBe("42501");
+    }
+    const del = app.withContext(ctxA, (tx) => tx.execute(sql`DELETE FROM ${table}`));
+    expect(await rejectionCode(del)).toBe("42501");
   });
 });
 

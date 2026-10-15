@@ -6,7 +6,10 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testconta
 import { getContainerRuntimeClient } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { LogSink } from "../test/log-sink.ts";
+import { testSecret } from "../test/secrets.ts";
 import { start } from "./main.ts";
+
+const JWT_SECRET = testSecret("jwt");
 
 describe("health-check against Postgres", () => {
   let pg: StartedPostgreSqlContainer;
@@ -21,7 +24,13 @@ describe("health-check against Postgres", () => {
   test("200 while Postgres is up, 503 while it hangs or is gone", async () => {
     const sink = new LogSink();
     const running = await start(
-      { DATABASE_URL_APP: pg.getConnectionUri(), HOST: "127.0.0.1", PORT: "0" },
+      {
+        DATABASE_URL_APP: pg.getConnectionUri(),
+        DATABASE_URL_PLATFORM: pg.getConnectionUri(),
+        JWT_SECRET: JWT_SECRET,
+        HOST: "127.0.0.1",
+        PORT: "0",
+      },
       sink,
     );
     if (!running) throw new Error("API did not start");
@@ -62,7 +71,15 @@ describe("startup with an invalid environment", () => {
 
   test("does not start, logs the missing variable as JSON", async () => {
     const sink = new LogSink();
-    const running = await start({ PORT: "3000", SFA_PLATFORM_DB_PASSWORD: secret }, sink);
+    const running = await start(
+      {
+        PORT: "3000",
+        SFA_PLATFORM_DB_PASSWORD: secret,
+        DATABASE_URL_PLATFORM: "postgres://sfa_platform:x@db/sfa",
+        JWT_SECRET,
+      },
+      sink,
+    );
     expect(running).toBeUndefined();
     expect(sink.lines).toHaveLength(1);
     expect(sink.lines[0]).toMatchObject({
@@ -74,7 +91,12 @@ describe("startup with an invalid environment", () => {
 
   test("a busy port: fatal log line, no running server", async () => {
     // The pool is lazy: nothing connects to this URL before listen() fails.
-    const env = { DATABASE_URL_APP: "postgres://sfa_app:x@127.0.0.1:1/sfa", HOST: "127.0.0.1" };
+    const env = {
+      DATABASE_URL_APP: "postgres://sfa_app:x@127.0.0.1:1/sfa",
+      DATABASE_URL_PLATFORM: "postgres://sfa_platform:x@127.0.0.1:1/sfa",
+      JWT_SECRET,
+      HOST: "127.0.0.1",
+    };
     const first = await start({ ...env, PORT: "0" }, new LogSink());
     if (!first) throw new Error("API did not start");
     try {
@@ -94,7 +116,12 @@ describe("startup with an invalid environment", () => {
   test("the process exits with a non-zero code and prints no secret values", async () => {
     const server = fileURLToPath(new URL("../bin/server.ts", import.meta.url));
     const run = promisify(execFile)(process.execPath, [server], {
-      env: { PATH: process.env.PATH, DATABASE_URL_APP: `mysql://root:${secret}@db/sfa` },
+      env: {
+        PATH: process.env.PATH,
+        DATABASE_URL_APP: `mysql://root:${secret}@db/sfa`,
+        DATABASE_URL_PLATFORM: "postgres://sfa_platform:x@db/sfa",
+        JWT_SECRET,
+      },
     });
     const failure = await run.then(
       () => {

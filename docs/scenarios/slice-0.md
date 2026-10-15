@@ -437,7 +437,7 @@
 ### 0.6 Аутентификация
 
 #### Контекст
-Ссылки: RFC-1 §«Аутентификация и безопасность офлайн», §«API» (`POST /auth/login`, `POST /auth/refresh` без project в пути); RFC-0 §«Тенантность и доступ» (роли); RFC-3 §«Наблюдаемость и безопасность»; сценарии [S0-U1](#s0-auth-login)…[S0-U11](#s0-auth-password-reset); [ADR-0001](../adr/0001-rls-session-context.md), [ADR-0002](../adr/0002-user-authentication.md).
+Ссылки: RFC-1 §«Аутентификация и безопасность офлайн», §«API» (`POST /auth/login`, `POST /auth/refresh` без project в пути); RFC-0 §«Тенантность и доступ» (роли); RFC-3 §«Наблюдаемость и безопасность»; сценарии [S0-U1](#s0-auth-login)…[S0-U11](#s0-auth-password-reset); [ADR-0001](../adr/0001-rls-session-context.md), [ADR-0002](../adr/0002-user-authentication.md), [ADR-0009](../adr/0009-auth-implementation-decisions.md).
 
 #### Что сделать
 - Модуль `auth` в `apps/api`: `POST /api/mobile/v1/auth/login`, `POST /api/mobile/v1/auth/refresh`; вход, обновление и выход админки под `/api/admin/v1`, refresh админки — в cookie `httpOnly`, `Secure`, `SameSite=Strict`; CORS только для домена админки.
@@ -705,6 +705,7 @@
 | [ADR-0006](../adr/0006-staging-secrets.md) | Секреты staging: GitHub Environment `staging` → файл окружения `600` на VPS → переменные контейнеров | 0.9 |
 | [ADR-0007](../adr/0007-schema-owner-role.md) | Роль-владелец схемы `sfa_owner`: без суперпользователя, с `BYPASSRLS`; миграции, тесты и гейт 6 — под ней | 0.4, 0.9; срез 7 |
 | [ADR-0008](../adr/0008-membership-tenant-level.md) | `project_membership` — таблица уровня клиента (RLS только по `tenant_id`) | 0.4; срез 4 |
+| [ADR-0009](../adr/0009-auth-implementation-decisions.md) | Реализация аутентификации: права `sfa_platform` на `user` по столбцам, роли в access-токене, одна сессия на устройство, два мобильных членства — отказ, лимит попыток в памяти; требования к паролю — срез 4; членства архивного клиента не дают входа | 0.6, 0.13; срез 4; перевод клиента в `archived` |
 
 ## Что нужно от владельца для среза 0
 

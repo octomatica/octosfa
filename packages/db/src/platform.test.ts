@@ -15,12 +15,36 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     project_membership: ["SELECT", "INSERT", "UPDATE", "DELETE"],
     user: ["SELECT"],
   },
-  // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects.
+  // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
+  // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.
   sfa_platform: {
     tenant: ["SELECT", "INSERT"],
     project: ["SELECT", "INSERT"],
     project_membership: ["SELECT"],
     user: ["SELECT"],
+    device: ["SELECT", "INSERT"],
+    auth_session: ["SELECT", "INSERT"],
+    refresh_token: ["SELECT", "INSERT"],
+  },
+};
+
+/**
+ * Column-level grants on top of EXPECTED (privilege → columns). ADR-0002 operator commands create
+ * accounts and set passwords; sessions are revoked and tokens marked used, nothing else changes.
+ */
+const EXPECTED_COLUMNS: Record<
+  "sfa_app" | "sfa_platform",
+  Record<string, Record<string, string[]>>
+> = {
+  sfa_app: {},
+  sfa_platform: {
+    user: {
+      INSERT: ["email", "is_platform_admin", "name", "password_hash"],
+      UPDATE: ["password_hash", "updated_at"],
+    },
+    device: { UPDATE: ["app_version", "model", "os_version", "updated_at"] },
+    auth_session: { UPDATE: ["revoked_at"] },
+    refresh_token: { UPDATE: ["used_at"] },
   },
 };
 
@@ -42,6 +66,28 @@ describe.each(["sfa_app", "sfa_platform"] as const)("%s table privileges", (role
       expect({ table: name, granted }).toEqual({
         table: name,
         granted: EXPECTED[role][name] ?? [],
+      });
+    }
+  });
+
+  test("column grants match the allow-list for every table", async () => {
+    const tables = await publicTables(db.ownerUrl);
+    for (const { name } of tables) {
+      const rows = await ownerQuery<{ p: string; columns: string[] }>(
+        db.ownerUrl,
+        `SELECT p, array_agg(a.attname::text ORDER BY a.attname) AS columns
+           FROM unnest($3::text[]) AS p
+           JOIN pg_attribute a ON a.attrelid = format('public.%I', $2::text)::regclass
+          WHERE a.attnum > 0 AND NOT a.attisdropped
+            AND has_column_privilege($1, a.attrelid, a.attnum, p)
+            AND NOT has_table_privilege($1, a.attrelid, p)
+          GROUP BY p`,
+        [role, name, ["SELECT", "INSERT", "UPDATE", "REFERENCES"]],
+      );
+      const granted = Object.fromEntries(rows.map((r) => [r.p, r.columns]));
+      expect({ table: name, granted }).toEqual({
+        table: name,
+        granted: EXPECTED_COLUMNS[role][name] ?? {},
       });
     }
   });
@@ -73,12 +119,36 @@ describe("sfa_platform operations", () => {
     expect(rows).toEqual([A.project]);
   });
 
+  test("creates an account and sets its password (operator commands, ADR-0002)", async () => {
+    const id = await platform.transaction(async (tx) => {
+      const rows = await tx.execute<{ id: string }>(
+        sql`INSERT INTO "user" (email, name, is_platform_admin, password_hash)
+            VALUES ('ops@example.test', 'Ops', true, 'h1') RETURNING id`,
+      );
+      const created = rows.rows[0]?.id;
+      await tx.execute(sql`UPDATE "user" SET password_hash = 'h2' WHERE id = ${created}`);
+      return created;
+    });
+    const [row] = await ownerQuery(db.ownerUrl, `SELECT password_hash FROM "user" WHERE id = $1`, [
+      id,
+    ]);
+    expect(row?.password_hash).toBe("h2");
+  });
+
   test.each([
     ["UPDATE tenant", sql`UPDATE tenant SET name = 'x' WHERE id = ${A.tenant}`],
     ["DELETE project", sql`DELETE FROM project WHERE id = ${A.project}`],
     ["UPDATE project", sql`UPDATE project SET name = 'x' WHERE id = ${A.project}`],
-    ["INSERT user", sql`INSERT INTO "user" (email, name) VALUES ('p@example.test', 'P')`],
-    ["UPDATE user", sql`UPDATE "user" SET is_platform_admin = true`],
+    [
+      "INSERT user with a chosen id",
+      sql`INSERT INTO "user" (id, email, name) VALUES (${A.user}, 'p@example.test', 'P')`,
+    ],
+    ["UPDATE user flag", sql`UPDATE "user" SET is_platform_admin = true`],
+    ["UPDATE user email", sql`UPDATE "user" SET email = 'x@example.test'`],
+    ["DELETE user", sql`DELETE FROM "user"`],
+    ["DELETE refresh_token", sql`DELETE FROM refresh_token`],
+    ["UPDATE refresh_token hash", sql`UPDATE refresh_token SET token_hash = 'x'`],
+    ["UPDATE auth_session user", sql`UPDATE auth_session SET user_id = ${B.user}`],
     [
       "INSERT membership",
       sql`INSERT INTO project_membership (tenant_id, project_id, user_id, role)

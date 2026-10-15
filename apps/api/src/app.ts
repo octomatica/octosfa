@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
+import cors from "@fastify/cors";
 import swagger from "@fastify/swagger";
 import type { AppDatabase } from "@sfa/db";
 import Fastify, {
@@ -17,6 +18,7 @@ import {
   type ZodTypeProvider,
 } from "fastify-type-provider-zod";
 import { healthRoutes } from "./health.ts";
+import type { Auth } from "./modules/auth/index.ts";
 
 /**
  * API surfaces (RFC-1 §«API», ADR-0002). Each has its own OpenAPI document in
@@ -40,9 +42,14 @@ export type App = FastifyInstance<
 export interface AppDeps {
   db: Pick<AppDatabase, "ping">;
   logger: FastifyBaseLogger;
+  auth: Auth;
 }
 
 export interface AppOptions {
+  /** The only origin allowed by CORS, for the admin API only. Unset: no cross-origin access. */
+  adminOrigin?: string | undefined;
+  /** Behind a reverse proxy: client IP (sign-in limits) from X-Forwarded-For. */
+  trustProxy?: boolean;
   /** Registers @fastify/swagger producing the document of this surface (OpenAPI generation). */
   openapi?: Surface;
 }
@@ -56,6 +63,35 @@ function requestId(req: IncomingMessage): string {
   return typeof incoming === "string" && SAFE_REQUEST_ID.test(incoming) ? incoming : randomUUID();
 }
 
+type OpenApiDoc = ReturnType<typeof jsonSchemaTransformObject>;
+const SCHEMA_REF = "#/components/schemas/";
+
+/** Drops components/schemas not reachable from the paths (a component may reference others). */
+export function pruneUnusedSchemas(doc: OpenApiDoc): OpenApiDoc {
+  const { components = {} } = doc as { components?: { schemas?: Record<string, unknown> } };
+  const schemas = components.schemas ?? {};
+  const used = new Set<string>();
+  const visit = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      node.forEach(visit);
+      return;
+    }
+    if (node === null || typeof node !== "object") return;
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "$ref" && typeof value === "string" && value.startsWith(SCHEMA_REF)) {
+        const name = value.slice(SCHEMA_REF.length);
+        if (!used.has(name)) {
+          used.add(name);
+          visit(schemas[name]);
+        }
+      } else visit(value);
+    }
+  };
+  visit(doc.paths);
+  const kept = Object.fromEntries(Object.entries(schemas).filter(([name]) => used.has(name)));
+  return { ...doc, components: { ...components, schemas: kept } } as OpenApiDoc;
+}
+
 /**
  * Builds the API without listening. The instance is not ready yet: tests may add routes before
  * `ready()` / `inject()`.
@@ -64,6 +100,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
   const app = Fastify({
     loggerInstance: deps.logger,
     genReqId: requestId,
+    trustProxy: options.trustProxy ?? false,
     logController: new LogController({ requestIdLogLabel: "request_id" }),
   }).withTypeProvider<ZodTypeProvider>();
 
@@ -103,22 +140,29 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
         route.url.startsWith(`${surface.prefix}/`)
           ? jsonSchemaTransform(route)
           : { schema: { hide: true }, url: route.url },
-      // Schemas with an id (`.meta({ id })`) become components/schemas, referenced by `$ref`.
-      transformObject: jsonSchemaTransformObject,
+      // Schemas with an id (`.meta({ id })`) become components/schemas, referenced by `$ref`. The
+      // registry is global: keep only the components this surface references.
+      transformObject: (doc) => pruneUnusedSchemas(jsonSchemaTransformObject(doc)),
     });
   }
 
   await app.register(healthRoutes, { db: deps.db });
 
+  // Mobile routes of the modules. The app is native: no CORS.
   await app.register(
-    async (_mobile) => {
-      // Mobile routes of the modules are registered here (from task 0.6).
+    async (mobile) => {
+      await mobile.register(deps.auth.mobileRoutes);
     },
     { prefix: SURFACES.mobile.prefix },
   );
+  // Admin routes of the modules. CORS only for the admin origin, with credentials (refresh cookie).
   await app.register(
-    async (_admin) => {
-      // Admin routes of the modules are registered here (from task 0.6).
+    async (admin) => {
+      if (options.adminOrigin) {
+        // A list, not a string: other origins get no CORS headers at all.
+        await admin.register(cors, { origin: [options.adminOrigin], credentials: true });
+      }
+      await admin.register(deps.auth.adminRoutes);
     },
     { prefix: SURFACES.admin.prefix },
   );

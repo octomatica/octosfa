@@ -4,5 +4,200 @@ info:
   title: OctoSFA mobile API
   version: "1"
 components:
-  schemas: {}
-paths: {}
+  schemas:
+    DeviceRegistrationInput:
+      type: object
+      properties:
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 200
+        model:
+          type: string
+          minLength: 1
+          maxLength: 200
+        os_version:
+          type: string
+          minLength: 1
+          maxLength: 100
+        app_version:
+          type: string
+          minLength: 1
+          maxLength: 50
+      required:
+        - device_id
+        - model
+        - os_version
+        - app_version
+    MobileLoginRequestInput:
+      type: object
+      properties:
+        email:
+          type: string
+          minLength: 1
+          maxLength: 320
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        device:
+          $ref: "#/components/schemas/DeviceRegistrationInput"
+      required:
+        - email
+        - password
+        - device
+    MobileRefreshRequestInput:
+      type: object
+      properties:
+        refresh_token:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+        - refresh_token
+    ErrorResponse:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+      required:
+        - statusCode
+        - error
+        - message
+      additionalProperties: false
+    MobileLoginResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        access_expires_in:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        refresh_token:
+          type: string
+        refresh_expires_in:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+              pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+            name:
+              type: string
+            email:
+              type: string
+          required:
+            - id
+            - name
+            - email
+          additionalProperties: false
+        project:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+              pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+            name:
+              type: string
+          required:
+            - id
+            - name
+          additionalProperties: false
+      required:
+        - access_token
+        - access_expires_in
+        - refresh_token
+        - refresh_expires_in
+        - user
+        - project
+      additionalProperties: false
+    MobileTokens:
+      type: object
+      properties:
+        access_token:
+          type: string
+        access_expires_in:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        refresh_token:
+          type: string
+        refresh_expires_in:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - access_token
+        - access_expires_in
+        - refresh_token
+        - refresh_expires_in
+      additionalProperties: false
+paths:
+  /api/mobile/v1/auth/login:
+    post:
+      summary: Sign in from the mobile app and register the device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileLoginRequestInput"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MobileLoginResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/mobile/v1/auth/refresh:
+    post:
+      summary: Exchange a refresh token for a new token pair (rotation)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileRefreshRequestInput"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MobileTokens"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
