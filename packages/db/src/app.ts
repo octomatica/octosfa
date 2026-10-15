@@ -8,6 +8,8 @@ import { type ConnectionConfig, openPool, type Transaction } from "./pool.ts";
  */
 export interface AppDatabase {
   withContext<T>(ctx: SessionContext, fn: (tx: Transaction) => Promise<T>): Promise<T>;
+  /** Round trip to the server without touching any table (health-check). Rejects if unreachable. */
+  ping(): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -23,6 +25,9 @@ export function createAppDatabase(config: ConnectionConfig): AppDatabase {
         }
         return fn(tx);
       });
+    },
+    async ping() {
+      await db.execute(sql`select 1`);
     },
     close: () => pool.end(),
   };

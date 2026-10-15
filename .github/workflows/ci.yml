@@ -1,7 +1,8 @@
 name: CI
 
-# Gates 1, 4, 5, 6 and 7 of RFC-3 (quality). Gate 5 (tenant isolation, Testcontainers) is part of
-# the @sfa/db tests in the `ts` job. Required branch-protection check: "CI result".
+# Gates 1, 2, 4, 5, 6 and 7 of RFC-3 (quality). Gate 2 (generated contracts, compatibility of the
+# mobile API) and gate 5 (tenant isolation, Testcontainers, part of the @sfa/db tests) run in the
+# `ts` job. Required branch-protection check: "CI result".
 # No environment secrets are used: scanners run as local binaries / public APIs.
 
 on:
@@ -66,6 +67,8 @@ jobs:
           node-version-file: .nvmrc
       - run: corepack enable
       - run: pnpm install --frozen-lockfile
+      - name: Install oasdiff (pinned version and sha256)
+        run: scripts/ci/install-oasdiff.sh
       - name: Root configs and scripts (lint)
         run: pnpm run lint:root
       - name: CI scripts and hooks (unit tests)
@@ -75,6 +78,12 @@ jobs:
           TURBO_SCM_BASE: ${{ needs.changes.outputs.base }}
           TURBO_SCM_HEAD: HEAD
         run: pnpm turbo run lint typecheck test --affected
+      - name: Generated contracts match the code (gate 2)
+        run: scripts/ci/contracts-check.sh
+      - name: OpenAPI compatibility with the base commit (gate 2, mobile API blocks)
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: scripts/ci/openapi-compat.sh "$BASE"
       - name: Coverage of changed lines (gate 4)
         env:
           BASE: ${{ needs.changes.outputs.base }}

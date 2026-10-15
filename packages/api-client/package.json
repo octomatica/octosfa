@@ -4,10 +4,20 @@
   "private": true,
   "description": "Generated TS client for the admin API",
   "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
   "scripts": {
+    "generate": "openapi-typescript ../../contracts/openapi/admin.yaml --output src/generated/admin.ts",
     "format": "biome format --write .",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0"
   }
 }

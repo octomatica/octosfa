@@ -1,0 +1,54 @@
+// S0-A3: contracts/openapi/*.yaml are exactly what the code generates; routes are split by surface.
+import { readFile } from "node:fs/promises";
+import { pino } from "pino";
+import { describe, expect, test } from "vitest";
+import { z } from "zod";
+import { buildApp } from "./app.ts";
+import { generateOpenApi, renderOpenApi, SURFACES, type Surface } from "./openapi.ts";
+
+const surfaces = Object.keys(SURFACES) as Surface[];
+
+describe.each(surfaces)("contracts/openapi/%s.yaml", (surface) => {
+  test("matches the code (run `pnpm --filter @sfa/api openapi` after changing a route)", async () => {
+    const committed = await readFile(
+      new URL(`../../../contracts/openapi/${surface}.yaml`, import.meta.url),
+      "utf8",
+    );
+    expect(committed).toBe(await generateOpenApi(surface));
+  });
+});
+
+test("each document holds only the routes of its surface", async () => {
+  const docs: Record<string, string> = {};
+  for (const surface of surfaces) {
+    const app = await buildApp(
+      { db: { ping: async () => {} }, logger: pino({ enabled: false }) },
+      { openapi: surface },
+    );
+    const Item = z.object({ id: z.uuid(), name: z.string() });
+    app.get(`${SURFACES.mobile.prefix}/items`, { schema: { response: { 200: Item } } }, () => ({
+      id: "0a000000-0000-4000-8000-000000000001",
+      name: "x",
+    }));
+    app.post(
+      `${SURFACES.admin.prefix}/items`,
+      { schema: { body: Item.omit({ id: true }) } },
+      () => ({}),
+    );
+    // Same prefix text, different surface: must not leak into the mobile document.
+    app.get(`${SURFACES.mobile.prefix}-legacy/items`, () => ({}));
+    docs[surface] = await renderOpenApi(app);
+    await app.close();
+  }
+
+  expect(docs.mobile).toContain("/api/mobile/v1/items:");
+  expect(docs.mobile).toMatch(/openapi: 3\.0\.3/);
+  expect(docs.mobile).toContain("format: uuid");
+  expect(docs.mobile).not.toContain("/api/admin/v1");
+  expect(docs.mobile).not.toContain("legacy");
+  expect(docs.mobile).not.toContain("/health");
+
+  expect(docs.admin).toContain("/api/admin/v1/items:");
+  expect(docs.admin).not.toContain("/api/mobile/v1");
+  expect(docs.admin).not.toContain("/health");
+});

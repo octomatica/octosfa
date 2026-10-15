@@ -11,7 +11,7 @@ files="$(git diff --name-only "$base"...HEAD)"
 match() { printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
 
 common='^(\.github/workflows/ci\.yml|scripts/ci/|scripts/coverage-changed-lines|contracts/|\.nvmrc$)'
-ts_re="$common|^(apps/(admin|api|worker)/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|turbo\.json$|tsconfig\.base\.json$|biome\.json$|\.claude/)"
+ts_re="$common|^(apps/(admin|api|worker)/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|turbo\.json$|tsconfig\.base\.json$|biome\.json$|\.claude/)"
 dart_re="$common|^apps/mobile/"
 db_re='^(\.github/workflows/ci\.yml|\.nvmrc$|pnpm-lock\.yaml$|packages/db/|infra/postgres/)'
 

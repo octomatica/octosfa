@@ -1,0 +1,51 @@
+import { createAppDatabase } from "@sfa/db";
+import type { DestinationStream } from "pino";
+import { type App, buildApp } from "./app.ts";
+import { ConfigError, loadConfig } from "./config.ts";
+import { createLogger } from "./logger.ts";
+
+export interface Running {
+  app: App;
+  /** Stops accepting requests, waits for in-flight ones, closes the database pool. */
+  stop(): Promise<void>;
+}
+
+/**
+ * Loads the configuration, connects to the database and starts listening. Returns `undefined`
+ * (after a `fatal` log line naming the variables, never their values) if the environment is
+ * invalid: the caller exits with a non-zero code.
+ */
+export async function start(
+  env: Record<string, string | undefined>,
+  destination?: DestinationStream,
+): Promise<Running | undefined> {
+  let config: ReturnType<typeof loadConfig>;
+  try {
+    config = loadConfig(env);
+  } catch (err) {
+    if (!(err instanceof ConfigError)) throw err;
+    createLogger("info", destination).fatal({ problems: err.problems }, "invalid configuration");
+    return undefined;
+  }
+
+  const logger = createLogger(config.logLevel, destination);
+  const db = createAppDatabase({
+    connectionString: config.databaseUrlApp,
+    // A health-check must answer quickly when Postgres is gone.
+    connectionTimeoutMillis: 3_000,
+  });
+  const app = await buildApp({ db, logger });
+  try {
+    await app.listen({ host: config.host, port: config.port });
+  } catch (err) {
+    await db.close();
+    throw err;
+  }
+  return {
+    app,
+    async stop() {
+      await app.close();
+      await db.close();
+    },
+  };
+}

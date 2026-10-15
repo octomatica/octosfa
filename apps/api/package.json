@@ -5,9 +5,24 @@
   "description": "OctoSFA API: Fastify modular monolith",
   "type": "module",
   "scripts": {
+    "start": "node --env-file-if-exists=../../.env src/server.ts",
+    "openapi": "node scripts/openapi.ts",
     "format": "biome format --write .",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@fastify/swagger": "9.9.2",
+    "@sfa/db": "workspace:*",
+    "fastify": "5.12.7",
+    "fastify-type-provider-zod": "7.0.0",
+    "pino": "10.4.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "12.2.1",
+    "@types/node": "^24.19.2",
+    "testcontainers": "12.2.1"
   }
 }

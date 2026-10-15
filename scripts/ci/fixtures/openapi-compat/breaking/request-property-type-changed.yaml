@@ -1,0 +1,47 @@
+# Revision of base.yaml: changes the type of the request property `duration` to string.
+openapi: 3.0.3
+info:
+  title: OctoSFA mobile API
+  version: "1"
+paths:
+  /api/mobile/v1/me:
+    get:
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
+                  phone:
+                    type: string
+                required:
+                  - id
+                  - name
+  /api/mobile/v1/visits:
+    post:
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                outlet_id:
+                  type: string
+                  format: uuid
+                comment:
+                  type: string
+                duration:
+                  type: string
+              required:
+                - outlet_id
+      responses:
+        "200":
+          description: Default Response
