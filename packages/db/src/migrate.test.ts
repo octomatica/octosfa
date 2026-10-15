@@ -1,0 +1,110 @@
+// S0-D1: migrations on an empty database.
+import { PostgreSqlContainer } from "@testcontainers/postgresql";
+import pg from "pg";
+import { describe, expect, test } from "vitest";
+import { asOwner, CREATE_OWNER_SQL, OWNER_ROLE, withDatabase } from "../test/constants.ts";
+import { asRole, createDatabase, ownerQuery, pgCode, publicTables } from "../test/db.ts";
+import { IMAGE } from "../test/global-setup.ts";
+import { runMigrations, scramSha256Verifier, setRolePasswords } from "./migrate.ts";
+
+describe("migrations on an empty database (S0-D1)", () => {
+  test("create the tables, both roles and RLS with FORCE on every table", async () => {
+    const ownerUrl = await createDatabase();
+    await runMigrations(ownerUrl);
+
+    const tables = await publicTables(ownerUrl);
+    expect(tables.map((t) => t.name)).toEqual(["project", "project_membership", "tenant", "user"]);
+    for (const t of tables) {
+      expect({ table: t.name, rls: t.rls, force: t.force }).toEqual({
+        table: t.name,
+        rls: true,
+        force: true,
+      });
+    }
+
+    const userColumns = await ownerQuery(
+      ownerUrl,
+      `SELECT column_name FROM information_schema.columns WHERE table_name = 'user'`,
+    );
+    expect(userColumns.map((c) => c.column_name)).not.toContain("tenant_id");
+
+    // Applying again is a no-op.
+    await runMigrations(ownerUrl);
+  });
+
+  test("application roles are not superusers and do not bypass RLS", async () => {
+    const ownerUrl = await createDatabase();
+    await runMigrations(ownerUrl);
+    const roles = await ownerQuery(
+      ownerUrl,
+      `SELECT rolname, rolsuper, rolbypassrls, rolcreaterole, rolcreatedb
+         FROM pg_roles WHERE rolname IN ('sfa_app', 'sfa_platform') ORDER BY rolname`,
+    );
+    expect(roles).toEqual(
+      ["sfa_app", "sfa_platform"].map((rolname) => ({
+        rolname,
+        rolsuper: false,
+        rolbypassrls: false,
+        rolcreaterole: false,
+        rolcreatedb: false,
+      })),
+    );
+  });
+
+  test("setRolePasswords enables login; roles without a password are skipped", async () => {
+    const ownerUrl = await createDatabase();
+    await runMigrations(ownerUrl);
+    // Same password as the global setup: roles are cluster-wide and shared by all test files.
+    await setRolePasswords(ownerUrl, { sfa_app: "test-only-role-password", sfa_platform: "" });
+    const [row] = await ownerQuery(asRole(ownerUrl, "sfa_app"), "SELECT current_user AS who");
+    expect(row?.who).toBe("sfa_app");
+  });
+});
+
+describe("schema owner (ADR-0007)", () => {
+  test("tests and migrations run as a NOSUPERUSER owner with BYPASSRLS", async () => {
+    const ownerUrl = await createDatabase();
+    const [me] = await ownerQuery(
+      ownerUrl,
+      `SELECT current_user AS who, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`,
+    );
+    expect(me).toEqual({ who: "sfa_owner", rolsuper: false, rolbypassrls: true });
+  });
+
+  test("migrations refuse an existing sfa_app that bypasses RLS", async () => {
+    // Own cluster: altering the shared roles would break the other test files.
+    const container = await new PostgreSqlContainer(IMAGE).start();
+    try {
+      const client = new pg.Client({ connectionString: container.getConnectionUri() });
+      await client.connect();
+      await client.query("CREATE ROLE sfa_app NOLOGIN BYPASSRLS");
+      await client.query(CREATE_OWNER_SQL);
+      await client.query(`CREATE DATABASE m1 OWNER ${OWNER_ROLE}`);
+      await client.end();
+      const ownerUrl = asOwner(withDatabase(container.getConnectionUri(), "m1"));
+      await expect(runMigrations(ownerUrl)).rejects.toSatisfy(
+        (e) => pgCode(e) === "P0001" && /NOBYPASSRLS/.test(String((e as Error).cause ?? e)),
+      );
+    } finally {
+      await container.stop();
+    }
+  });
+});
+
+describe("scramSha256Verifier", () => {
+  test("has the Postgres SCRAM format and does not contain the password", () => {
+    const salt = Buffer.alloc(16, 1);
+    const verifier = scramSha256Verifier("s3cret-Password", salt);
+    expect(verifier).toMatch(
+      /^SCRAM-SHA-256\$4096:[A-Za-z0-9+/=]{24}\$[A-Za-z0-9+/=]{44}:[A-Za-z0-9+/=]{44}$/,
+    );
+    expect(verifier).not.toContain("s3cret");
+    expect(scramSha256Verifier("s3cret-Password", salt)).toBe(verifier);
+    expect(scramSha256Verifier("s3cret-Password")).not.toBe(verifier);
+  });
+
+  test("rejects passwords that SASLprep could change", () => {
+    expect(() => scramSha256Verifier("пароль")).toThrow(/printable ASCII/);
+    expect(() => scramSha256Verifier("tab\tinside")).toThrow(/printable ASCII/);
+  });
+});

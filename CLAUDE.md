@@ -73,6 +73,7 @@ Dart (из `apps/mobile` и `apps/mobile/packages/sfa_config`): `fvm dart format
 pnpm infra:up       # поднять (создаёт .env из .env.example, ждёт health-check, создаёт бакет фото)
 pnpm infra:down     # остановить, данные сохраняются
 pnpm infra:smoke    # проверка окружения в изолированном проекте
+pnpm --filter @sfa/db db:migrate   # миграции + пароли ролей sfa_app/sfa_platform (env из .env)
 ```
 
 Мобилка: Flutter через [fvm](https://fvm.app), версия закреплена в `apps/mobile/.fvmrc`. Всегда `fvm flutter` / `fvm dart`, не глобальный `flutter`:

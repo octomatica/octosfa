@@ -1,0 +1,178 @@
+// Tenant isolation as a CI gate (RFC-3 gate 5): S0-D2, S0-D3, S0-D4 and the SQL part of S0-2.
+// Table-driven over the live schema: a new table without RLS, without a tenant key or without
+// rows in gate/seed.sql fails here.
+import { type SQL, sql } from "drizzle-orm";
+import { afterAll, describe, expect, test } from "vitest";
+import {
+  A,
+  ADMIN_USER,
+  B,
+  migratedDatabase,
+  ownerQuery,
+  publicTables,
+  rejectionCode,
+} from "../test/db.ts";
+import { createAppDatabase } from "./app.ts";
+import type { SessionContext } from "./context.ts";
+import type { Transaction } from "./pool.ts";
+
+/** Tables without a tenant: each must have its own visibility test below. */
+const GLOBAL_TABLES = ["user"];
+/**
+ * Tables filtered by tenant only (ADR-0001 «Уровни контекста», ADR-0008). Every other table with
+ * a tenant must have `project_id` and hide rows of other projects of the same tenant.
+ */
+const TENANT_LEVEL_TABLES = ["tenant", "project", "project_membership"];
+
+const db = await migratedDatabase();
+// One connection: proves that a context does not survive its transaction on a pooled connection.
+const app = createAppDatabase({ connectionString: db.appUrl, max: 1 });
+afterAll(() => app.close());
+
+const tables = await publicTables(db.ownerUrl);
+const tenantTables = tables.flatMap((t) => (t.tenantKey ? [{ ...t, key: t.tenantKey }] : []));
+
+const ctxA: SessionContext = { tenantId: A.tenant, projectId: A.project, userId: A.user };
+const count = async (tx: Transaction, query: SQL) =>
+  (await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM (${query}) q`)).rows[0]?.n;
+
+test("every table is tenant-scoped or listed as global", () => {
+  const unclassified = tables.filter((t) => !t.tenantKey && !GLOBAL_TABLES.includes(t.name));
+  expect(unclassified.map((t) => t.name)).toEqual([]);
+  expect(tables.filter((t) => !t.rls || !t.force).map((t) => t.name)).toEqual([]);
+});
+
+test("every tenant-scoped table is tenant-level (listed) or project-level (has project_id)", () => {
+  const unclassified = tenantTables.filter(
+    (t) => !TENANT_LEVEL_TABLES.includes(t.name) && !t.hasProjectId,
+  );
+  expect(unclassified.map((t) => t.name)).toEqual([]);
+});
+
+// Project-level tables appear in slice 1; until then this checks nothing, by design.
+test("project-level tables hide rows of other projects of the same tenant", async () => {
+  const projectTables = tenantTables.filter((t) => !TENANT_LEVEL_TABLES.includes(t.name));
+  const otherProject = "0a000000-0000-4000-8000-0000000000ff";
+  for (const { name } of projectTables) {
+    const table = sql.identifier(name);
+    await app.withContext(ctxA, async (tx) => {
+      expect(await count(tx, sql`SELECT 1 FROM ${table} WHERE project_id <> ${A.project}`)).toBe(0);
+    });
+    for (const ctx of [{ tenantId: A.tenant }, { tenantId: A.tenant, projectId: otherProject }]) {
+      await app.withContext(ctx, async (tx) => {
+        expect({ name, n: await count(tx, sql`SELECT 1 FROM ${table}`) }).toEqual({ name, n: 0 });
+      });
+    }
+  }
+});
+
+describe.each(tenantTables)("$name", ({ name, key }) => {
+  const table = sql.identifier(name);
+  const column = sql.identifier(key);
+
+  test("gate/seed.sql has rows of both tenants", async () => {
+    const rows = await ownerQuery(
+      db.ownerUrl,
+      `SELECT count(*) FILTER (WHERE "${key}" = $1)::int AS a,
+              count(*) FILTER (WHERE "${key}" = $2)::int AS b FROM "${name}"`,
+      [A.tenant, B.tenant],
+    );
+    expect(rows[0]).toEqual({ a: expect.any(Number), b: expect.any(Number) });
+    expect(rows[0]?.a).toBeGreaterThan(0);
+    expect(rows[0]?.b).toBeGreaterThan(0);
+  });
+
+  test("S0-D2: context of tenant A sees its rows and no rows of tenant B", async () => {
+    await app.withContext(ctxA, async (tx) => {
+      expect(await count(tx, sql`SELECT 1 FROM ${table}`)).toBeGreaterThan(0);
+      expect(await count(tx, sql`SELECT 1 FROM ${table} WHERE ${column} <> ${A.tenant}`)).toBe(0);
+    });
+  });
+
+  test("S0-D4: no context, no rows — also right after a context on the same connection", async () => {
+    await app.withContext({}, async (tx) => {
+      expect(await count(tx, sql`SELECT 1 FROM ${table}`)).toBe(0);
+    });
+    await app.withContext(ctxA, async () => {});
+    await app.withContext({ userId: A.user }, async (tx) => {
+      expect(await count(tx, sql`SELECT 1 FROM ${table}`)).toBe(0);
+    });
+  });
+
+  test("S0-D3: INSERT of a tenant B row under tenant A is rejected", async () => {
+    const [row] = await ownerQuery(
+      db.ownerUrl,
+      `SELECT row_to_json(t) AS r FROM "${name}" t WHERE "${key}" = $1 LIMIT 1`,
+      [B.tenant],
+    );
+    const insert = app.withContext(ctxA, (tx) =>
+      tx.execute(
+        sql`INSERT INTO ${table} SELECT * FROM json_populate_record(null::${table}, ${JSON.stringify(row?.r)}::json)`,
+      ),
+    );
+    expect(await rejectionCode(insert)).toBe("42501");
+  });
+
+  test("S0-D3: UPDATE moving a row of tenant A to tenant B is rejected", async () => {
+    const update = app.withContext(ctxA, (tx) =>
+      tx.execute(sql`UPDATE ${table} SET ${column} = ${B.tenant} WHERE ${column} = ${A.tenant}`),
+    );
+    expect(await rejectionCode(update)).toBe("42501");
+  });
+
+  test("UPDATE and DELETE of tenant B rows under tenant A touch nothing", async () => {
+    for (const statement of [
+      sql`UPDATE ${table} SET ${column} = ${column} WHERE ${column} = ${B.tenant}`,
+      sql`DELETE FROM ${table} WHERE ${column} = ${B.tenant}`,
+    ]) {
+      // Either no privilege at all (42501) or the rows are invisible (0 rows).
+      const result = await app.withContext(ctxA, (tx) => tx.execute(statement)).catch((e) => e);
+      if (result instanceof Error)
+        expect(await rejectionCode(Promise.reject(result))).toBe("42501");
+      else expect(result.rowCount).toBe(0);
+    }
+    const [rows] = await ownerQuery(
+      db.ownerUrl,
+      `SELECT count(*)::int AS n FROM "${name}" WHERE "${key}" = $1`,
+      [B.tenant],
+    );
+    expect(rows?.n).toBeGreaterThan(0);
+  });
+});
+
+describe("user (global account, ADR-0001)", () => {
+  const visibleUsers = (ctx: SessionContext) =>
+    app.withContext(ctx, async (tx) =>
+      (await tx.execute<{ id: string }>(sql`SELECT id FROM "user" ORDER BY id`)).rows.map(
+        (r) => r.id,
+      ),
+    );
+
+  test("sfa_app sees the current user and members of the current tenant only", async () => {
+    expect(await visibleUsers({ tenantId: A.tenant, userId: ADMIN_USER })).toEqual([
+      A.user,
+      ADMIN_USER,
+    ]);
+    expect(await visibleUsers({ tenantId: B.tenant })).toEqual([B.user]);
+    expect(await visibleUsers({ userId: A.user })).toEqual([A.user]);
+    expect(await visibleUsers({})).toEqual([]);
+  });
+
+  test("sfa_app cannot create or change accounts", async () => {
+    const insert = app.withContext(ctxA, (tx) =>
+      tx.execute(sql`INSERT INTO "user" (email, name) VALUES ('x@example.test', 'X')`),
+    );
+    expect(await rejectionCode(insert)).toBe("42501");
+    const update = app.withContext(ctxA, (tx) =>
+      tx.execute(sql`UPDATE "user" SET is_platform_admin = true WHERE id = ${A.user}`),
+    );
+    expect(await rejectionCode(update)).toBe("42501");
+  });
+});
+
+test("S0-2 (SQL part): project of tenant B is not found under a session of tenant A", async () => {
+  const found = await app.withContext(ctxA, async (tx) =>
+    count(tx, sql`SELECT 1 FROM project WHERE id = ${B.project}`),
+  );
+  expect(found).toBe(0);
+});
