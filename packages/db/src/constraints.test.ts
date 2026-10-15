@@ -6,8 +6,11 @@ const db = await migratedDatabase();
 const q = (text: string, params: unknown[] = []) => ownerQuery(db.ownerUrl, text, params);
 
 describe("tenant", () => {
-  test("name is unique across the system", async () => {
+  test("name is unique across the system, ignoring case", async () => {
     expect(await rejectionCode(q(`INSERT INTO tenant (name) VALUES ('Gate tenant A')`))).toBe(
+      "23505",
+    );
+    expect(await rejectionCode(q(`INSERT INTO tenant (name) VALUES ('GATE TENANT a')`))).toBe(
       "23505",
     );
   });

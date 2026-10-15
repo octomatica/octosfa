@@ -293,10 +293,12 @@ describe("S0-P3: with the checks in code switched off, RLS alone hides client B"
 });
 
 describe("S0-P5: checks on create (ADR-0003)", () => {
-  test("a client name that already exists: 409", async () => {
+  test("a client name that already exists, in any case: 409", async () => {
     const res = await call(h, tokens.platformAdmin, "POST", "/tenants", { name: "Demo" });
     expect(res.statusCode).toBe(409);
     expect(res.json().message).toBe("A client with this name already exists");
+    const otherCase = await call(h, tokens.platformAdmin, "POST", "/tenants", { name: "dEMO" });
+    expect(otherCase.statusCode).toBe(409);
   });
 
   test("a project name taken in the same client: 409; in another client: created", async () => {

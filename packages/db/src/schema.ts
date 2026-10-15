@@ -39,13 +39,20 @@ export const membershipRole = pgEnum("membership_role", [
   "field_worker",
 ]);
 
-/** Client. Name is unique across the system; no limits in MVP (ADR-0003). */
-export const tenant = pgTable("tenant", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull().unique("tenant_name_unique"),
-  status: tenantStatus("status").notNull().default("active"),
-  ...timestamps,
-});
+/**
+ * Client. Name is unique across the system ignoring case: `Demo` and `demo` are one client
+ * (ADR-0003). No limits in MVP.
+ */
+export const tenant = pgTable(
+  "tenant",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    status: tenantStatus("status").notNull().default("active"),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("tenant_name_unique").on(sql`lower(${t.name})`)],
+);
 
 /** Project of a client. Name is unique within the client (ADR-0003). */
 export const project = pgTable(
