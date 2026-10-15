@@ -1,6 +1,6 @@
 // Tables `tenant` and `project` inside one tenant, through the sfa_app pool: every query runs in
 // `withContext` with the tenant of the request, so RLS hides the rows of other tenants (ADR-0001).
-import { type AppDatabase, eq, inArray, project, type SessionContext, tenant } from "@sfa/db";
+import { type AppDatabase, eq, inArray, project, type SessionContext, sql, tenant } from "@sfa/db";
 
 export interface ProjectRow {
   id: string;
@@ -61,20 +61,26 @@ export class ProjectRepository {
   }
 
   /**
-   * A new project in `draft` with the defaults of the table (ADR-0003). Rejects with the Postgres
-   * unique violation `project_tenant_name_unique` if the tenant already has a project of that name.
+   * A new project in `draft` with the defaults of the table (ADR-0003); `undefined` if the time
+   * zone is not a name of the tzdata of Postgres, spelled exactly (links such as `Europe/Kiev`
+   * included). Rejects with the Postgres unique violation `project_tenant_name_unique` if the
+   * tenant already has a project of that name.
    */
   async create(
     ctx: SessionContext & { tenantId: string },
     values: { name: string; timezone: string },
-  ): Promise<ProjectRow> {
-    const [row] = await this.db.withContext(ctx, (tx) =>
-      tx
+  ): Promise<ProjectRow | undefined> {
+    return this.db.withContext(ctx, async (tx) => {
+      const zone = await tx.execute(
+        sql`SELECT 1 FROM pg_timezone_names WHERE name = ${values.timezone}`,
+      );
+      if (zone.rows.length === 0) return undefined;
+      const [row] = await tx
         .insert(project)
         .values({ tenantId: ctx.tenantId, name: values.name, timezone: values.timezone })
-        .returning(projectColumns),
-    );
-    if (!row) throw new Error("project insert returned no row");
-    return row;
+        .returning(projectColumns);
+      if (!row) throw new Error("project insert returned no row");
+      return row;
+    });
   }
 }

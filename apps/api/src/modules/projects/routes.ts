@@ -4,11 +4,14 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import type { ProjectRow, ProjectsService, Result, TenantRow } from "./service.ts";
-import { isIanaTimeZone } from "./timezone.ts";
+import { hasIanaShape } from "./timezone.ts";
+
+const TIMEZONE_HINT = "an IANA time zone, e.g. Europe/Warsaw";
 
 const STATUS = {
   forbidden: [403, "Forbidden", "Platform admin only"],
   not_found: [404, "Not Found", "Not found"],
+  invalid_timezone: [400, "Bad Request", `body/timezone Not ${TIMEZONE_HINT}`],
 } as const;
 
 const NAME_TAKEN = {
@@ -31,10 +34,9 @@ function sendFailure(
 
 const name = z.string().trim().min(1).max(200);
 
-const TIMEZONE_HINT = "an IANA time zone, e.g. Europe/Warsaw";
 const timezone = z
   .string({ error: `Required: ${TIMEZONE_HINT}` })
-  .refine(isIanaTimeZone, { error: `Not ${TIMEZONE_HINT}` })
+  .refine(hasIanaShape, { error: `Not ${TIMEZONE_HINT}` })
   .meta({ description: "IANA time zone of the project, e.g. Europe/Warsaw (ADR-0003)" });
 
 const Tenant = z
@@ -151,7 +153,13 @@ export function adminRoutes(service: ProjectsService, auth: Auth): FastifyPlugin
           summary: "Create a project of a client in status `draft` (Platform admin)",
           params: TenantParams,
           body: CreateProjectRequest,
-          response: { 201: Project, ...denied, 404: ErrorResponse, 409: ErrorResponse },
+          response: {
+            201: Project,
+            400: ErrorResponse,
+            ...denied,
+            404: ErrorResponse,
+            409: ErrorResponse,
+          },
         },
       },
       async (request, reply) => {

@@ -21,7 +21,9 @@ export type Result<T> =
   /** The tenant or project does not exist or is not visible to the user: one answer for both. */
   | { ok: false; reason: "not_found" }
   /** The name is taken (ADR-0003). */
-  | { ok: false; reason: "name_taken" };
+  | { ok: false; reason: "name_taken" }
+  /** The time zone is not in the IANA database (ADR-0003). */
+  | { ok: false; reason: "invalid_timezone" };
 
 export interface ProjectsServiceDeps {
   appDb: AppDatabase;
@@ -32,6 +34,7 @@ export interface ProjectsServiceDeps {
 const forbidden = { ok: false, reason: "forbidden" } as const;
 const notFound = { ok: false, reason: "not_found" } as const;
 const nameTaken = { ok: false, reason: "name_taken" } as const;
+const invalidTimezone = { ok: false, reason: "invalid_timezone" } as const;
 
 export class ProjectsService {
   private readonly deps: ProjectsServiceDeps;
@@ -75,7 +78,8 @@ export class ProjectsService {
     const ctx = { tenantId, userId: user.id };
     if (!(await this.projects.tenantExists(ctx))) return notFound;
     try {
-      return { ok: true, value: await this.projects.create(ctx, values) };
+      const row = await this.projects.create(ctx, values);
+      return row ? { ok: true, value: row } : invalidTimezone;
     } catch (err) {
       if (isUniqueViolation(err, "project_tenant_name_unique")) return nameTaken;
       throw err;

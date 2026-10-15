@@ -329,6 +329,13 @@ describe("S0-P5: checks on create (ADR-0003)", () => {
   test.each([
     [{ name: "TZ 1", timezone: "Mars/Olympus_Mons" }, /IANA time zone/],
     [{ name: "TZ 2", timezone: "+01:00" }, /IANA time zone/],
+    // Links of IANA in the wrong case: ICU would accept them, tzdata does not.
+    [{ name: "TZ 4", timezone: "Europe/KYIV" }, /IANA time zone/],
+    [{ name: "TZ 5", timezone: "Asia/KOLKATA" }, /IANA time zone/],
+    [{ name: "TZ 6", timezone: "US/EASTERN" }, /IANA time zone/],
+    // Removed from tzdata in 2020b, still known to ICU.
+    [{ name: "TZ 7", timezone: "US/Pacific-New" }, /IANA time zone/],
+    [{ name: "TZ 8", timezone: "SystemV/AST4" }, /IANA time zone/],
     [{ name: "TZ 3" }, /Required: an IANA time zone/],
     [{ name: "   ", timezone: "Europe/Warsaw" }, /name/],
     [{ timezone: "Europe/Warsaw" }, /name/],
@@ -343,6 +350,18 @@ describe("S0-P5: checks on create (ADR-0003)", () => {
     expect(res.statusCode).toBe(400);
     expect(res.json().message).toMatch(message);
   });
+
+  test.each(["Europe/Kyiv", "Europe/Kiev", "US/Eastern", "Etc/GMT+3", "UTC"])(
+    "%s: created and stored as spelled",
+    async (timezone) => {
+      const res = await call(h, tokens.platformAdmin, "POST", `/tenants/${IDS.tenant}/projects`, {
+        name: `Zone ${timezone}`,
+        timezone,
+      });
+      expect(res.statusCode).toBe(201);
+      expect(res.json().timezone).toBe(timezone);
+    },
+  );
 
   test("an empty client name: 400", async () => {
     const res = await call(h, tokens.platformAdmin, "POST", "/tenants", { name: "" });
