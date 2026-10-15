@@ -2,7 +2,7 @@
 
 Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)). Протокол синхронизации — [RFC-1](../../docs/rfc/0001-offline-sync.md).
 
-**Статус:** каркас (0.5) и аутентификация (0.6, [ADR-0002](../../docs/adr/0002-user-authentication.md)): вход, refresh с ротацией, устройства, роли, служебные команды.
+**Статус:** каркас (0.5) и аутентификация (0.6, [ADR-0002](../../docs/adr/0002-user-authentication.md), решения реализации — [ADR-0009](../../docs/adr/0009-auth-implementation-decisions.md)): вход, refresh с ротацией, устройства, роли, служебные команды.
 
 ## Что внутри
 
