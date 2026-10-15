@@ -1,5 +1,5 @@
 // S0-A2: structured logs with request_id; secrets never reach the log.
-import { expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import { LogSink } from "../test/log-sink.ts";
 import { type AppDeps, buildApp, REQUEST_ID_HEADER, SURFACES } from "./app.ts";
@@ -100,4 +100,48 @@ test("health-check: 200 when the database answers, 503 when it does not", async 
   expect(down.statusCode).toBe(503);
   expect(down.json()).toEqual({ status: "unavailable", checks: { database: "unavailable" } });
   expect(sink.lines.map((l) => l.msg)).toContain("health-check: database unavailable");
+});
+
+describe("errors", () => {
+  async function appWithFailures(sink: LogSink) {
+    const app = await buildApp({ db: okDb, logger: createLogger("info", sink) });
+    app.get(`${SURFACES.admin.prefix}/boom`, async () => {
+      throw new Error('relation "secret_table" does not exist');
+    });
+    app.get(`${SURFACES.admin.prefix}/teapot`, async () => {
+      throw Object.assign(new Error("Brewing tea"), { statusCode: 418 });
+    });
+    return app;
+  }
+
+  test("a server error is logged in full but answered with a generic body", async () => {
+    const sink = new LogSink();
+    const app = await appWithFailures(sink);
+    const res = await app.inject({ url: `${SURFACES.admin.prefix}/boom` });
+    await app.close();
+
+    expect(res.statusCode).toBe(500);
+    const id = res.headers[REQUEST_ID_HEADER];
+    expect(res.json()).toEqual({
+      statusCode: 500,
+      error: "Internal Server Error",
+      message: "Internal server error",
+      request_id: id,
+    });
+    expect(res.body).not.toContain("secret_table");
+    const logged = sink.lines.find((l) => l.msg === "request failed");
+    expect(logged).toMatchObject({ level: 50, request_id: id });
+    expect(JSON.stringify(logged)).toContain("secret_table");
+  });
+
+  test("a client error keeps its status and message", async () => {
+    const sink = new LogSink();
+    const app = await appWithFailures(sink);
+    const res = await app.inject({ url: `${SURFACES.admin.prefix}/teapot` });
+    await app.close();
+
+    expect(res.statusCode).toBe(418);
+    expect(res.json()).toMatchObject({ statusCode: 418, message: "Brewing tea" });
+    expect(sink.lines.find((l) => l.msg === "request rejected")).toMatchObject({ level: 30 });
+  });
 });

@@ -3,6 +3,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
+import { getContainerRuntimeClient } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { LogSink } from "../test/log-sink.ts";
 import { start } from "./main.ts";
@@ -17,7 +18,7 @@ describe("health-check against Postgres", () => {
     await pg?.stop();
   });
 
-  test("200 while Postgres is up, 503 once it is gone", async () => {
+  test("200 while Postgres is up, 503 while it hangs or is gone", async () => {
     const sink = new LogSink();
     const running = await start(
       { DATABASE_URL_APP: pg.getConnectionUri(), HOST: "127.0.0.1", PORT: "0" },
@@ -32,6 +33,16 @@ describe("health-check against Postgres", () => {
       expect(up.status).toBe(200);
       expect(up.headers.get("x-request-id")).toBeTruthy();
 
+      // Frozen server: the pooled connection stays open but nothing answers.
+      const docker = (await getContainerRuntimeClient()).container.getById(pg.getId());
+      await docker.pause();
+      const startedAt = Date.now();
+      const hung = await fetch(url);
+      await docker.unpause();
+      expect(hung.status).toBe(503);
+      expect(Date.now() - startedAt).toBeLessThan(5_000);
+      expect((await fetch(url)).status).toBe(200);
+
       await pg.stop();
       const down = await fetch(url);
       expect(down.status).toBe(503);
@@ -39,6 +50,7 @@ describe("health-check against Postgres", () => {
         status: "unavailable",
         checks: { database: "unavailable" },
       });
+      expect(sink.lines.map((l) => l.msg)).toContain("database connection lost");
     } finally {
       await running.stop();
     }
@@ -60,14 +72,20 @@ describe("startup with an invalid environment", () => {
     });
   });
 
-  test("a busy port fails the start (the database pool is closed, nothing keeps running)", async () => {
+  test("a busy port: fatal log line, no running server", async () => {
     // The pool is lazy: nothing connects to this URL before listen() fails.
     const env = { DATABASE_URL_APP: "postgres://sfa_app:x@127.0.0.1:1/sfa", HOST: "127.0.0.1" };
     const first = await start({ ...env, PORT: "0" }, new LogSink());
     if (!first) throw new Error("API did not start");
     try {
       const port = String(first.app.addresses()[0]?.port);
-      await expect(start({ ...env, PORT: port }, new LogSink())).rejects.toThrow(/EADDRINUSE/);
+      const sink = new LogSink();
+      expect(await start({ ...env, PORT: port }, sink)).toBeUndefined();
+      expect(sink.lines.at(-1)).toMatchObject({
+        level: 60,
+        msg: "failed to start",
+        err: { code: "EADDRINUSE" },
+      });
     } finally {
       await first.stop();
     }

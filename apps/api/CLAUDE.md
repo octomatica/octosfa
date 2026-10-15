@@ -10,8 +10,8 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 |---|---|
 | `src/config.ts` | Переменные окружения → `AppConfig` (Zod). Ошибка называет переменные, но не печатает значения |
 | `src/logger.ts` | pino, JSON; `REDACT_PATHS` — пароли, токены, `Authorization`, cookie до 3 уровней вложенности |
-| `src/app.ts` | `buildApp` — Fastify + Zod type provider, `request_id`, поверхности `SURFACES` (`/api/mobile/v1`, `/api/admin/v1`) |
-| `src/health.ts` | `GET /health`: 200 если Postgres отвечает (`AppDatabase.ping`), иначе 503. Не входит в OpenAPI |
+| `src/app.ts` | `buildApp` — Fastify + Zod type provider, `request_id`, обработчик ошибок, поверхности `SURFACES` (`/api/mobile/v1`, `/api/admin/v1`) |
+| `src/health.ts` | `GET /health`: 200 если Postgres отвечает (`AppDatabase.ping`, ≤ 2 с), иначе 503. Не входит в OpenAPI |
 | `src/main.ts`, `bin/server.ts` | Запуск: конфигурация → пул `sfa_app` → `listen`; `bin/server.ts` — точка входа процесса (сигналы, код выхода) |
 | `src/openapi.ts`, `scripts/openapi.ts` | Генерация `contracts/openapi/{mobile,admin}.yaml` (OpenAPI 3.0.3) |
 | `src/modules/<имя>/index.ts` | Публичный сервис модуля; пока пустые |
@@ -24,6 +24,8 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 - Вход валидируется Zod; OpenAPI генерируется из Zod-схем и коммитится в `contracts/openapi/` (`mobile.yaml`, `admin.yaml`). Маршрут попадает в документ по префиксу: `SURFACES.mobile.prefix` или `SURFACES.admin.prefix`; остальное (health) — ни в один.
 - Поменял схему или маршрут — перегенерируй: `pnpm --filter @sfa/api openapi && pnpm --filter @sfa/api-client generate`. Иначе красные `src/openapi.test.ts` и CI (`scripts/ci/contracts-check.sh`).
 - `mobile.yaml` нельзя ломать: удалить эндпоинт, удалить или переименовать поле ответа (даже необязательное), сделать поле запроса обязательным, сменить тип — красный CI (`scripts/ci/openapi-compat.sh`, oasdiff против базового коммита). Добавлять эндпоинты и необязательные поля можно. Изменения `admin.yaml` CI только показывает.
+- Ошибки 5xx клиент видит только как `{"message":"Internal server error","request_id":…}`; полная ошибка — в логе с тем же `request_id`. Ожидаемый отказ — ошибка с `statusCode` 4xx, её сообщение уходит клиенту как есть: не клади туда данные.
+- Именованная схема (`.meta({ id: "Name" })`) попадает в `components/schemas` документа OpenAPI; имена уникальны во всём API.
 - Схема БД и миграции живут в `@sfa/db`, логика конфигурации визита — в `@sfa/config`. Не дублируй их здесь.
 - Каждое соединение с БД выставляет `tenant_id` и `project_id` сессии (RLS — второй рубеж после проверок в коде).
 - Логи — pino, JSON, с `request_id` (тот же — в заголовке ответа `x-request-id`; безопасный входящий `x-request-id` сохраняется). Тела запросов и заголовки Fastify не логирует; не логируй их сам, `REDACT_PATHS` — страховка, а не разрешение. Новое секретное поле — добавь ключ в `SECRET_KEYS`.
@@ -42,7 +44,7 @@ pnpm --filter @sfa/api start       # API против локального ок�
 curl -i localhost:3000/health
 ```
 
-Переменные окружения: `DATABASE_URL_APP` (обязательна, роль `sfa_app`), `HOST` (`0.0.0.0`), `PORT` (`3000`), `LOG_LEVEL` (`info`).
+Переменные окружения: `DATABASE_URL_APP` (обязательна, роль `sfa_app`), `HOST` (`0.0.0.0`), `PORT` (`3000`; `0` — случайный свободный порт, для тестов), `LOG_LEVEL` (`info`).
 
 Проверка совместимости локально (нужен [oasdiff](https://github.com/oasdiff/oasdiff), `brew install oasdiff`):
 

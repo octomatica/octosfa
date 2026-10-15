@@ -4,12 +4,14 @@ import swagger from "@fastify/swagger";
 import type { AppDatabase } from "@sfa/db";
 import Fastify, {
   type FastifyBaseLogger,
+  type FastifyError,
   type FastifyInstance,
   LogController,
   type RawServerDefault,
 } from "fastify";
 import {
   jsonSchemaTransform,
+  jsonSchemaTransformObject,
   serializerCompiler,
   validatorCompiler,
   type ZodTypeProvider,
@@ -72,6 +74,23 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
     reply.header(REQUEST_ID_HEADER, request.id);
   });
 
+  app.setErrorHandler<FastifyError>((err, request, reply) => {
+    const status = err.statusCode ?? 500;
+    if (status >= 400 && status < 500) {
+      // Client errors (validation, malformed body, ...) describe the request, not the server.
+      request.log.info({ err }, "request rejected");
+      return reply.code(status).send(err);
+    }
+    // Server errors may carry SQL, table names or data: logged in full, never sent to the client.
+    request.log.error({ err }, "request failed");
+    return reply.code(500).send({
+      statusCode: 500,
+      error: "Internal Server Error",
+      message: "Internal server error",
+      request_id: request.id,
+    });
+  });
+
   if (options.openapi) {
     const surface = SURFACES[options.openapi];
     await app.register(swagger, {
@@ -84,6 +103,8 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
         route.url.startsWith(`${surface.prefix}/`)
           ? jsonSchemaTransform(route)
           : { schema: { hide: true }, url: route.url },
+      // Schemas with an id (`.meta({ id })`) become components/schemas, referenced by `$ref`.
+      transformObject: jsonSchemaTransformObject,
     });
   }
 

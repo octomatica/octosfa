@@ -26,6 +26,10 @@ test("each document holds only the routes of its surface", async () => {
       { openapi: surface },
     );
     const Item = z.object({ id: z.uuid(), name: z.string() });
+    const Me = z.object({ id: z.uuid() }).meta({ id: "Me" });
+    app.get(`${SURFACES.mobile.prefix}/me`, { schema: { response: { 200: Me } } }, () => ({
+      id: "0a000000-0000-4000-8000-000000000001",
+    }));
     app.get(`${SURFACES.mobile.prefix}/items`, { schema: { response: { 200: Item } } }, () => ({
       id: "0a000000-0000-4000-8000-000000000001",
       name: "x",
@@ -44,6 +48,9 @@ test("each document holds only the routes of its surface", async () => {
   expect(docs.mobile).toContain("/api/mobile/v1/items:");
   expect(docs.mobile).toMatch(/openapi: 3\.0\.3/);
   expect(docs.mobile).toContain("format: uuid");
+  // A schema with an id is a component, and the reference to it resolves.
+  expect(docs.mobile).toContain('$ref: "#/components/schemas/Me"');
+  expect(docs.mobile).toMatch(/\ncomponents:\n {2}schemas:\n(?: {4}.*\n| {6}.*\n)* {4}Me:\n/);
   expect(docs.mobile).not.toContain("/api/admin/v1");
   expect(docs.mobile).not.toContain("legacy");
   expect(docs.mobile).not.toContain("/health");

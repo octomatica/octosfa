@@ -9,11 +9,20 @@ export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 /** Connection settings: a URL or node-postgres pool options. */
 export type ConnectionConfig = string | pg.PoolConfig;
 
-export function openPool(config: ConnectionConfig): { pool: pg.Pool; db: Database } {
+export interface PoolOptions {
+  /**
+   * An idle connection was dropped by the server (restart, failover, admin kill). The pool has
+   * already discarded it; the next query opens a new one. Meant for a log line.
+   */
+  onError?: (err: Error) => void;
+}
+
+export function openPool(
+  config: ConnectionConfig,
+  options: PoolOptions = {},
+): { pool: pg.Pool; db: Database } {
   const pool = new pg.Pool(typeof config === "string" ? { connectionString: config } : config);
-  // An idle connection dropped by the server (restart, failover, admin kill) is emitted here;
-  // without a listener it would crash the process. The pool already discards that connection and
-  // the next query opens a new one, failing on its own if the server is still unreachable.
-  pool.on("error", () => {});
+  // Always listened to: an `error` event without a listener would crash the process.
+  pool.on("error", (err) => options.onError?.(err));
   return { pool, db: drizzle(pool, { schema }) };
 }

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
+import type { QueryConfig } from "pg";
 import { contextSettings, type SessionContext } from "./context.ts";
-import { type ConnectionConfig, openPool, type Transaction } from "./pool.ts";
+import { type ConnectionConfig, openPool, type PoolOptions, type Transaction } from "./pool.ts";
 
 /**
  * Pool of the `sfa_app` role. Every query runs inside `withContext`: there is no way to query
@@ -8,14 +9,18 @@ import { type ConnectionConfig, openPool, type Transaction } from "./pool.ts";
  */
 export interface AppDatabase {
   withContext<T>(ctx: SessionContext, fn: (tx: Transaction) => Promise<T>): Promise<T>;
-  /** Round trip to the server without touching any table (health-check). Rejects if unreachable. */
-  ping(): Promise<void>;
+  /**
+   * Round trip to the server without touching any table (health-check). Rejects if the server is
+   * unreachable or does not answer within `timeoutMs` once connected. Waiting for a connection is
+   * bounded by `connectionTimeoutMillis` of the pool config.
+   */
+  ping(timeoutMs?: number): Promise<void>;
   close(): Promise<void>;
 }
 
 /** `config` must connect as `sfa_app` (DATABASE_URL_APP). */
-export function createAppDatabase(config: ConnectionConfig): AppDatabase {
-  const { pool, db } = openPool(config);
+export function createAppDatabase(config: ConnectionConfig, options?: PoolOptions): AppDatabase {
+  const { pool, db } = openPool(config, options);
   return {
     withContext(ctx, fn) {
       const settings = contextSettings(ctx);
@@ -26,8 +31,14 @@ export function createAppDatabase(config: ConnectionConfig): AppDatabase {
         return fn(tx);
       });
     },
-    async ping() {
-      await db.execute(sql`select 1`);
+    async ping(timeoutMs = 2_000) {
+      // `query_timeout` (client-side read timeout) is supported per query by pg but missing from
+      // the QueryConfig type.
+      const query: QueryConfig & { query_timeout: number } = {
+        text: "select 1",
+        query_timeout: timeoutMs,
+      };
+      await pool.query(query);
     },
     close: () => pool.end(),
   };

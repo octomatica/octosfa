@@ -55,6 +55,8 @@ pnpm lint:root      # Biome по корневым конфигам, scripts/ и 
 pnpm test:scripts   # тесты CI-скриптов (scripts/*.test.mjs)
 pnpm turbo run lint typecheck test --affected   # только затронутые пакеты (как в CI)
 pnpm turbo run test --filter=@sfa/config        # один пакет
+pnpm --filter @sfa/api openapi && pnpm --filter @sfa/api-client generate   # контракты OpenAPI и TS-клиент после правки маршрутов
+scripts/ci/openapi-compat.sh main               # совместимость mobile.yaml с main (нужен oasdiff: brew install oasdiff)
 ```
 
 Общие конфиги: `biome.json` и `tsconfig.base.json` в корне, пакеты на них ссылаются. Новый TS-пакет получает скрипты `lint`/`format`/`typecheck`/`test`, `tsconfig.json` (extends базового) и `vitest.config.ts` с генерацией lcov; порог покрытия считает CI по строкам изменений, а не по пакету.
@@ -64,6 +66,7 @@ Dart (из `apps/mobile` и `apps/mobile/packages/sfa_config`): `fvm dart format
 ## CI и хуки
 
 - `.github/workflows/ci.yml`: на каждый PR и push в `main`. Jobs: `ts` и `dart` (запускаются по фильтрам путей, `scripts/ci/changed-paths.sh`), `security` (gitleaks + `pnpm audit` + osv-scanner, всегда), итог — `CI result`. В branch protection требуется только `CI result`; пропущенный `ts`/`dart` не мешает.
+- Гейт 2 (в job `ts`): `scripts/ci/contracts-check.sh` — перегенерация OpenAPI и клиента без диффа; `scripts/ci/openapi-compat.sh` — ломающее изменение `mobile.yaml` против базового коммита = красный CI.
 - Покрытие по строкам изменений: `scripts/ci/coverage-gate.sh` (`packages/config` и `sfa_config` ≥ 95 %, остальное ≥ 80 %). Новый пакет добавляется в список в этом скрипте.
 - Хуки Claude Code (`.claude/settings.json`, `.claude/hooks/`): после правки файла — форматирование и проверка типов/`analyze` в его пакете; перед `git commit` (в т.ч. `git add … && git commit`, `commit -a`, `commit <пути>`) — линтер и тесты пакетов, чьи файлы попадут в коммит. Нет `fvm`/`corepack` — предупреждение, не блок (жёсткий гейт — CI). Красный хук надо чинить, а не обходить.
 

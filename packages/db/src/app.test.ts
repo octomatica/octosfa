@@ -1,9 +1,13 @@
 import { afterAll, expect, inject, test } from "vitest";
-import { migratedDatabase, ownerQuery, withDatabase } from "../test/db.ts";
+import { migratedDatabase, ownerQuery, pgCode, withDatabase } from "../test/db.ts";
 import { createAppDatabase } from "./app.ts";
 
 const db = await migratedDatabase({ seed: false });
-const app = createAppDatabase({ connectionString: db.appUrl, max: 1 });
+const dropped: Error[] = [];
+const app = createAppDatabase(
+  { connectionString: db.appUrl, max: 1 },
+  { onError: (err) => dropped.push(err) },
+);
 afterAll(() => app.close());
 
 test("ping succeeds as sfa_app without any session context", async () => {
@@ -23,7 +27,7 @@ test("ping rejects when the server is unreachable", async () => {
   }
 });
 
-test("an idle connection killed by the server does not crash the process", async () => {
+test("an idle connection killed by the server is reported, not a crash", async () => {
   await app.ping();
   // Superuser: only it may terminate backends of another role.
   const database = new URL(db.ownerUrl).pathname.slice(1);
@@ -33,5 +37,6 @@ test("an idle connection killed by the server does not crash the process", async
   );
   // Let the pool observe the termination of its idle connection.
   await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(dropped.map((err) => pgCode(err))).toEqual(["57P01"]); // admin_shutdown
   await expect(app.ping()).resolves.toBeUndefined();
 });
