@@ -18,6 +18,11 @@ import type { Transaction } from "./pool.ts";
 
 /** Tables without a tenant: each must have its own visibility test below. */
 const GLOBAL_TABLES = ["user"];
+/**
+ * Tables filtered by tenant only (ADR-0001 «Уровни контекста», ADR-0008). Every other table with
+ * a tenant must have `project_id` and hide rows of other projects of the same tenant.
+ */
+const TENANT_LEVEL_TABLES = ["tenant", "project", "project_membership"];
 
 const db = await migratedDatabase();
 // One connection: proves that a context does not survive its transaction on a pooled connection.
@@ -35,6 +40,30 @@ test("every table is tenant-scoped or listed as global", () => {
   const unclassified = tables.filter((t) => !t.tenantKey && !GLOBAL_TABLES.includes(t.name));
   expect(unclassified.map((t) => t.name)).toEqual([]);
   expect(tables.filter((t) => !t.rls || !t.force).map((t) => t.name)).toEqual([]);
+});
+
+test("every tenant-scoped table is tenant-level (listed) or project-level (has project_id)", () => {
+  const unclassified = tenantTables.filter(
+    (t) => !TENANT_LEVEL_TABLES.includes(t.name) && !t.hasProjectId,
+  );
+  expect(unclassified.map((t) => t.name)).toEqual([]);
+});
+
+// Project-level tables appear in slice 1; until then this checks nothing, by design.
+test("project-level tables hide rows of other projects of the same tenant", async () => {
+  const projectTables = tenantTables.filter((t) => !TENANT_LEVEL_TABLES.includes(t.name));
+  const otherProject = "0a000000-0000-4000-8000-0000000000ff";
+  for (const { name } of projectTables) {
+    const table = sql.identifier(name);
+    await app.withContext(ctxA, async (tx) => {
+      expect(await count(tx, sql`SELECT 1 FROM ${table} WHERE project_id <> ${A.project}`)).toBe(0);
+    });
+    for (const ctx of [{ tenantId: A.tenant }, { tenantId: A.tenant, projectId: otherProject }]) {
+      await app.withContext(ctx, async (tx) => {
+        expect({ name, n: await count(tx, sql`SELECT 1 FROM ${table}`) }).toEqual({ name, n: 0 });
+      });
+    }
+  }
 });
 
 describe.each(tenantTables)("$name", ({ name, key }) => {

@@ -10,3 +10,4 @@ fi
 # minio-init одноразовый: --wait считает его завершение ошибкой, поэтому запускаем отдельно.
 docker compose --env-file .env -f infra/compose.yaml up -d --wait postgres valkey minio
 docker compose --env-file .env -f infra/compose.yaml run --rm --no-deps minio-init
+sh infra/scripts/db-owner.sh .env

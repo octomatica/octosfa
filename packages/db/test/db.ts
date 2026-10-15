@@ -4,7 +4,14 @@ import { fileURLToPath } from "node:url";
 import pg from "pg";
 import { inject } from "vitest";
 import { runSqlFile } from "../src/migrate.ts";
-import { ROLE_PASSWORD, TEMPLATE_DB, withDatabase } from "./constants.ts";
+import {
+  asOwner,
+  asUser,
+  OWNER_ROLE,
+  ROLE_PASSWORD,
+  TEMPLATE_DB,
+  withDatabase,
+} from "./constants.ts";
 
 export { withDatabase };
 
@@ -25,18 +32,19 @@ export const B = {
 export const ADMIN_USER = "0c000000-0000-4000-8000-000000000003";
 
 export function asRole(url: string, role: "sfa_app" | "sfa_platform"): string {
-  const u = new URL(url);
-  u.username = role;
-  u.password = ROLE_PASSWORD;
-  return u.toString();
+  return asUser(url, role, ROLE_PASSWORD);
 }
 
-/** New empty database (or a copy of the migrated template); returns its owner URL. */
+/**
+ * New empty database (or a copy of the migrated template) owned by sfa_owner; returns the
+ * owner URL. The superuser is used only here.
+ */
 export async function createDatabase(template?: string): Promise<string> {
   const pgUrl = inject("pgUrl");
   const name = `t_${randomBytes(6).toString("hex")}`;
-  await ownerQuery(pgUrl, `CREATE DATABASE ${name}${template ? ` TEMPLATE ${template}` : ""}`);
-  return withDatabase(pgUrl, name);
+  const from = template ? ` TEMPLATE ${template}` : "";
+  await ownerQuery(pgUrl, `CREATE DATABASE ${name}${from} OWNER ${OWNER_ROLE}`);
+  return asOwner(withDatabase(pgUrl, name));
 }
 
 export interface TestDatabase {
@@ -56,6 +64,7 @@ export async function migratedDatabase({ seed = true } = {}): Promise<TestDataba
   };
 }
 
+/** Runs a query on `url` (owner URL in tests, superuser URL only in createDatabase). */
 export async function ownerQuery<R extends pg.QueryResultRow = pg.QueryResultRow>(
   url: string,
   text: string,
@@ -93,13 +102,21 @@ export async function rejectionCode(promise: Promise<unknown>): Promise<string |
 
 /** Tables of the public schema with their RLS flags. */
 export async function publicTables(ownerUrl: string) {
-  return ownerQuery<{ name: string; rls: boolean; force: boolean; tenantKey: string | null }>(
+  return ownerQuery<{
+    name: string;
+    rls: boolean;
+    force: boolean;
+    tenantKey: string | null;
+    hasProjectId: boolean;
+  }>(
     ownerUrl,
     `SELECT c.relname AS name, c.relrowsecurity AS rls, c.relforcerowsecurity AS force,
             CASE WHEN c.relname = 'tenant' THEN 'id'
                  WHEN EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid
                               AND a.attname = 'tenant_id' AND NOT a.attisdropped) THEN 'tenant_id'
-            END AS "tenantKey"
+            END AS "tenantKey",
+            EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid
+                    AND a.attname = 'project_id' AND NOT a.attisdropped) AS "hasProjectId"
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
       ORDER BY c.relname`,

@@ -15,6 +15,13 @@
       "when": 1792023038265,
       "tag": "0001_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1792035879609,
+      "tag": "0002_membership_user_idx",
+      "breakpoints": true
     }
   ]
 }

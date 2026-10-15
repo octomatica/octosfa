@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # Интеграционная проверка локального окружения (S0-L1, S0-L2):
 # 1) поднять; 2) health-check всех сервисов зелёный; 3) бакет MinIO есть;
-# 4) данные Postgres переживают stop/start.
+# 4) роль-владелец схемы sfa_owner без суперпользователя (ADR-0007); 5) данные Postgres переживают stop/start.
 # Прогон изолирован от рабочего окружения: свой проект и тома (octosfa-smoke), свои порты.
 set -eu
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -53,6 +53,17 @@ dc run --rm --no-deps --entrypoint /bin/sh minio-init -c \
   'mc alias set local http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null && mc ls "local/$S3_BUCKET_PHOTOS" >/dev/null' \
   || fail "bucket $S3_BUCKET_PHOTOS missing"
 echo "bucket $S3_BUCKET_PHOTOS: exists"
+
+echo "== schema owner"
+sh infra/scripts/db-owner.sh "$ENV_FILE" || fail "db-owner.sh"
+sh infra/scripts/db-owner.sh "$ENV_FILE" || fail "db-owner.sh (repeat)"
+owner="$(dc exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc \
+  "select r.rolsuper::text || ',' || r.rolbypassrls::text || ',' || (d.datdba = r.oid)::text
+     from pg_roles r, pg_database d where r.rolname = 'sfa_owner' and d.datname = current_database()")"
+[ "$owner" = "false,true,true" ] || fail "sfa_owner attributes/ownership: '$owner'"
+dc exec -T postgres sh -c 'PGPASSWORD="$SFA_OWNER_DB_PASSWORD" psql -h 127.0.0.1 -U sfa_owner -d "$POSTGRES_DB" -tAc "select 1"' >/dev/null \
+  || fail "sfa_owner cannot log in"
+echo "sfa_owner: not superuser, BYPASSRLS, owns $POSTGRES_DB, can log in"
 
 echo "== persistence"
 dc exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -v ON_ERROR_STOP=1 \

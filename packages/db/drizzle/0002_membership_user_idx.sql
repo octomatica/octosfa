@@ -1,0 +1,1 @@
+CREATE INDEX "project_membership_user_idx" ON "project_membership" USING btree ("user_id");

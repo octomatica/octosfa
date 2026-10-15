@@ -1,7 +1,11 @@
 // S0-D1: migrations on an empty database.
+import { PostgreSqlContainer } from "@testcontainers/postgresql";
+import pg from "pg";
 import { describe, expect, test } from "vitest";
-import { asRole, createDatabase, ownerQuery, publicTables } from "../test/db.ts";
-import { runMigrations, setRolePasswords } from "./migrate.ts";
+import { asOwner, CREATE_OWNER_SQL, OWNER_ROLE, withDatabase } from "../test/constants.ts";
+import { asRole, createDatabase, ownerQuery, pgCode, publicTables } from "../test/db.ts";
+import { IMAGE } from "../test/global-setup.ts";
+import { runMigrations, scramSha256Verifier, setRolePasswords } from "./migrate.ts";
 
 describe("migrations on an empty database (S0-D1)", () => {
   test("create the tables, both roles and RLS with FORCE on every table", async () => {
@@ -54,5 +58,53 @@ describe("migrations on an empty database (S0-D1)", () => {
     await setRolePasswords(ownerUrl, { sfa_app: "test-only-role-password", sfa_platform: "" });
     const [row] = await ownerQuery(asRole(ownerUrl, "sfa_app"), "SELECT current_user AS who");
     expect(row?.who).toBe("sfa_app");
+  });
+});
+
+describe("schema owner (ADR-0007)", () => {
+  test("tests and migrations run as a NOSUPERUSER owner with BYPASSRLS", async () => {
+    const ownerUrl = await createDatabase();
+    const [me] = await ownerQuery(
+      ownerUrl,
+      `SELECT current_user AS who, rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user`,
+    );
+    expect(me).toEqual({ who: "sfa_owner", rolsuper: false, rolbypassrls: true });
+  });
+
+  test("migrations refuse an existing sfa_app that bypasses RLS", async () => {
+    // Own cluster: altering the shared roles would break the other test files.
+    const container = await new PostgreSqlContainer(IMAGE).start();
+    try {
+      const client = new pg.Client({ connectionString: container.getConnectionUri() });
+      await client.connect();
+      await client.query("CREATE ROLE sfa_app NOLOGIN BYPASSRLS");
+      await client.query(CREATE_OWNER_SQL);
+      await client.query(`CREATE DATABASE m1 OWNER ${OWNER_ROLE}`);
+      await client.end();
+      const ownerUrl = asOwner(withDatabase(container.getConnectionUri(), "m1"));
+      await expect(runMigrations(ownerUrl)).rejects.toSatisfy(
+        (e) => pgCode(e) === "P0001" && /NOBYPASSRLS/.test(String((e as Error).cause ?? e)),
+      );
+    } finally {
+      await container.stop();
+    }
+  });
+});
+
+describe("scramSha256Verifier", () => {
+  test("has the Postgres SCRAM format and does not contain the password", () => {
+    const salt = Buffer.alloc(16, 1);
+    const verifier = scramSha256Verifier("s3cret-Password", salt);
+    expect(verifier).toMatch(
+      /^SCRAM-SHA-256\$4096:[A-Za-z0-9+/=]{24}\$[A-Za-z0-9+/=]{44}:[A-Za-z0-9+/=]{44}$/,
+    );
+    expect(verifier).not.toContain("s3cret");
+    expect(scramSha256Verifier("s3cret-Password", salt)).toBe(verifier);
+    expect(scramSha256Verifier("s3cret-Password")).not.toBe(verifier);
+  });
+
+  test("rejects passwords that SASLprep could change", () => {
+    expect(() => scramSha256Verifier("пароль")).toThrow(/printable ASCII/);
+    expect(() => scramSha256Verifier("tab\tinside")).toThrow(/printable ASCII/);
   });
 });

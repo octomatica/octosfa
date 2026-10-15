@@ -703,6 +703,8 @@
 | [ADR-0004](../adr/0004-slice-0-users-and-demo-data.md) | Служебная команда добавления пользователя в проект; демо-данные — в срез 1 | 0.13; срез 1 |
 | [ADR-0005](../adr/0005-unowned-rfc-3-items.md) | Preview — срез 1; гейт 6 — в 0.4 против `main`; журнал доступа Platform admin — срез 7 | 0.4; срезы 1, 7 |
 | [ADR-0006](../adr/0006-staging-secrets.md) | Секреты staging: GitHub Environment `staging` → файл окружения `600` на VPS → переменные контейнеров | 0.9 |
+| [ADR-0007](../adr/0007-schema-owner-role.md) | Роль-владелец схемы `sfa_owner`: без суперпользователя, с `BYPASSRLS`; миграции, тесты и гейт 6 — под ней | 0.4, 0.9; срез 7 |
+| [ADR-0008](../adr/0008-membership-tenant-level.md) | `project_membership` — таблица уровня клиента (RLS только по `tenant_id`) | 0.4; срез 4 |
 
 ## Что нужно от владельца для среза 0
 

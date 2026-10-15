@@ -1,6 +1,6 @@
 # packages/db — @sfa/db
 
-Drizzle-схема, SQL-миграции (drizzle-kit), роли и RLS-политики ([RFC-0](../../docs/rfc/0000-domain-model.md) §«Тенантность и доступ», [RFC-3](../../docs/rfc/0003-architecture-and-process.md), [ADR-0001](../../docs/adr/0001-rls-session-context.md), [ADR-0003](../../docs/adr/0003-tenant-project-fields-and-timezones.md)).
+Drizzle-схема, SQL-миграции (drizzle-kit), роли и RLS-политики ([RFC-0](../../docs/rfc/0000-domain-model.md) §«Тенантность и доступ», [RFC-3](../../docs/rfc/0003-architecture-and-process.md), [ADR-0001](../../docs/adr/0001-rls-session-context.md), [ADR-0003](../../docs/adr/0003-tenant-project-fields-and-timezones.md), [ADR-0007](../../docs/adr/0007-schema-owner-role.md), [ADR-0008](../../docs/adr/0008-membership-tenant-level.md)).
 
 ## Что внутри
 
@@ -12,17 +12,17 @@ Drizzle-схема, SQL-миграции (drizzle-kit), роли и RLS-поли
 | `src/platform.ts` | `createPlatformDatabase` — пул `sfa_platform`, экспорт только `@sfa/db/platform` |
 | `src/migrate.ts`, `scripts/migrate.ts` | Применение миграций и паролей ролей |
 | `src/gate.ts`, `scripts/migration-gate.ts`, `gate/seed.sql` | Гейт 6: миграции PR поверх схемы `main` с данными ([ADR-0005](../../docs/adr/0005-unowned-rfc-3-items.md)) |
-| `test/` | Testcontainers: один Postgres на прогон, своя база на тестовый файл |
+| `test/` | Testcontainers: один Postgres на прогон, своя база на тестовый файл; всё под `sfa_owner`, суперпользователь только создаёт базы |
 
 ## Правила
 
 - **Новая таблица с данными клиента — сразу с RLS + FORCE, политиками `USING` и `WITH CHECK`, строками обоих клиентов в `gate/seed.sql` и записью в списке прав `src/platform.test.ts`.** Табличные тесты `src/isolation.test.ts` и `src/platform.test.ts` падают, если что-то из этого забыто.
-- Уровни контекста (ADR-0001): данные проекта — совпадают `tenant_id` и `project_id` (`sfa_current_project_id()`); таблицы уровня клиента (`project`, `project_membership`) — только `tenant_id`. Таблица без `tenant_id` — только явно глобальная (`GLOBAL_TABLES` в тесте изоляции) со своим тестом видимости.
+- Уровни контекста (ADR-0001): данные проекта — совпадают `tenant_id` и `project_id` (`sfa_current_project_id()`); таблицы уровня клиента (`project`, `project_membership` — ADR-0008) — только `tenant_id`, они перечислены в `TENANT_LEVEL_TABLES` теста изоляции; любая другая таблица с `tenant_id` обязана иметь `project_id` и скрывать строки чужого проекта. Таблица без `tenant_id` — только явно глобальная (`GLOBAL_TABLES`) со своим тестом видимости.
 - Контекст — только через `withContext` (`set_config(..., true)` = `SET LOCAL`). Нет контекста — нет строк.
 - `sfa_platform`: только перечисленные в ADR-0001 таблицы и действия. Импортируют её пул только `apps/api/src/modules/auth/**` и `apps/api/src/modules/projects/platform/**` — правило `noRestrictedImports` в корневом `biome.json`. Расширение — PR с меткой `sensitive`.
-- Обе роли без `SUPERUSER` и `BYPASSRLS`; создаются миграцией без пароля (`NOLOGIN`), пароль — из секрета окружения при `db:migrate`. Миграции — ролью-владельцем схемы, приложение ей не пользуется.
+- `sfa_app` и `sfa_platform` без `SUPERUSER` и `BYPASSRLS` (миграция падает, если существующая роль иначе); создаются без пароля (`NOLOGIN`), пароль — из секрета окружения при `db:migrate`, на сервер уходит только SCRAM-хеш.
+- Миграции — ролью-владельцем `sfa_owner`: `NOSUPERUSER`, `BYPASSRLS`, `CREATEROLE` (ADR-0007), поэтому миграции с переносом данных видят все строки. Приложение ей не пользуется; её учётные данные — отдельный секрет только для шага миграций.
 - Миграции обратно совместимы с предыдущей версией API: expand → migrate → contract. Применённые в `main` миграции не меняются — только новая миграция (гейт 6 это проверяет).
-- Владелец схемы тоже под FORCE RLS: миграция, переносящая данные, увидит строки, только если у владельца есть `BYPASSRLS` или она временно выставит контекст. Решать в задаче, где такая миграция появится.
 - Чувствительно: миграции, меняющие или удаляющие данные; роли, `GRANT`, RLS-политики.
 
 ## Команды
@@ -37,7 +37,7 @@ pnpm --filter @sfa/db db:generate --name <name>            # миграция и
 pnpm --filter @sfa/db db:generate --custom --name <name>   # пустая рукописная миграция (RLS, GRANT)
 pnpm --filter @sfa/db db:migrate  # миграции; env: DATABASE_URL (владелец), SFA_APP_DB_PASSWORD,
                                   # SFA_PLATFORM_DB_PASSWORD; локально читает корневой .env
-DATABASE_URL=<владелец ПУСТОЙ базы> pnpm --filter @sfa/db db:gate --base <checkout main>/packages/db
+DATABASE_URL=<sfa_owner, ПУСТАЯ база> pnpm --filter @sfa/db db:gate --base <checkout main>/packages/db
 ```
 
 Приложение подключается `DATABASE_URL_APP` (`sfa_app`) и `DATABASE_URL_PLATFORM` (`sfa_platform`), см. `.env.example`.

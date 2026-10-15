@@ -163,10 +163,18 @@ jobs:
         env:
           BASE: ${{ needs.changes.outputs.base }}
         run: git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
+      # Same rights as production (ADR-0007): the superuser only creates the database and the
+      # owner role; migrations and the seed run as sfa_owner (NOSUPERUSER, BYPASSRLS).
+      - name: Schema owner without superuser
+        env:
+          PG: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$PG" psql -U postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE gate"
+          docker exec -i "$PG" psql -U postgres -d gate -f - < infra/postgres/owner.sql
       - name: Base migrations, base seed, then migrations of this commit
         working-directory: packages/db
         env:
-          DATABASE_URL: postgres://postgres@localhost:5432/postgres
+          DATABASE_URL: postgres://sfa_owner@localhost:5432/gate
         run: pnpm db:gate --base "$RUNNER_TEMP/base/packages/db"
 
   # Gate 7. Always runs: a leaked secret or a vulnerable lockfile can arrive in any PR.

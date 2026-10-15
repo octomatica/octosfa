@@ -6,6 +6,7 @@ import {
   boolean,
   check,
   foreignKey,
+  index,
   integer,
   pgEnum,
   pgTable,
@@ -88,7 +89,10 @@ export const user = pgTable(
   (t) => [uniqueIndex("user_email_unique").on(sql`lower(${t.email})`)],
 );
 
-/** User ↔ project + system role. Org structure ("reports to") comes in slice 4. */
+/**
+ * User ↔ project + system role. Tenant-level table (ADR-0008): RLS filters by `tenant_id` only.
+ * Org structure ("reports to") comes in slice 4.
+ */
 export const projectMembership = pgTable(
   "project_membership",
   {
@@ -108,5 +112,7 @@ export const projectMembership = pgTable(
       foreignColumns: [project.tenantId, project.id],
     }),
     unique("project_membership_project_user_unique").on(t.projectId, t.userId),
+    // Sign-in lookup and the `user` visibility policy go from the user to memberships.
+    index("project_membership_user_idx").on(t.userId),
   ],
 );

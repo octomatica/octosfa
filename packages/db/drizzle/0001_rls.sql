@@ -4,7 +4,8 @@
 --              (SET LOCAL app.tenant_id / app.project_id / app.user_id). No context -> no rows.
 -- sfa_platform narrow role for cross-tenant operations; only the GRANTs and `TO sfa_platform`
 --              policies below. Extending it is a sensitive change.
--- Migrations run as the schema owner; the application never uses it.
+-- Migrations run as the schema owner sfa_owner (NOSUPERUSER, BYPASSRLS — ADR-0007); the
+-- application never uses it.
 --
 -- Roles are created without LOGIN and without a password: the password is set per environment
 -- from a secret (`pnpm db:migrate` with SFA_APP_DB_PASSWORD / SFA_PLATFORM_DB_PASSWORD).
@@ -15,6 +16,14 @@ BEGIN
   END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sfa_platform') THEN
     CREATE ROLE sfa_platform NOLOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOINHERIT;
+  END IF;
+  -- Roles are cluster-wide and may predate this database: refuse to build RLS on top of a role
+  -- that would bypass it.
+  IF EXISTS (
+    SELECT 1 FROM pg_roles
+    WHERE rolname IN ('sfa_app', 'sfa_platform') AND (rolsuper OR rolbypassrls)
+  ) THEN
+    RAISE EXCEPTION 'sfa_app and sfa_platform must be NOSUPERUSER and NOBYPASSRLS (ADR-0001)';
   END IF;
 END
 $$;
@@ -59,7 +68,8 @@ CREATE POLICY project_app ON "project" TO sfa_app
   USING (tenant_id = sfa_current_tenant_id())
   WITH CHECK (tenant_id = sfa_current_tenant_id());--> statement-breakpoint
 
--- project_membership: tenant-level, so that users of the client's projects are visible (ADR-0001).
+-- project_membership: tenant-level (ADR-0008), so that users of the client's projects are visible
+-- (ADR-0001).
 GRANT SELECT, INSERT, UPDATE, DELETE ON "project_membership" TO sfa_app;--> statement-breakpoint
 CREATE POLICY project_membership_app ON "project_membership" TO sfa_app
   USING (tenant_id = sfa_current_tenant_id())

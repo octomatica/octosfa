@@ -34,4 +34,5 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 - Все значения в `.env.example` — заведомо тестовые, только для локали. `.env` в `.gitignore`, не коммитить. Реальные секреты сюда не попадают (staging — GitHub Environments, ADR-0006).
 - Строки подключения для приложений: `DATABASE_URL`, `REDIS_URL`, `S3_*` из `.env.example`.
 - Образы пинятся по версии. Новый сервис в compose — только по задаче; API, воркер и админка в compose не входят.
-- Роль приложения в Postgres и миграции — в `packages/db` (0.4), не здесь.
+- Роль-владелец схемы `sfa_owner` (`NOSUPERUSER`, `BYPASSRLS`, владелец базы, [ADR-0007](../docs/adr/0007-schema-owner-role.md)) создаётся `pnpm infra:up` через `infra/scripts/db-owner.sh` (`infra/postgres/owner.sql`, идемпотентно). Тот же `owner.sql` использует гейт 6 в CI. `DATABASE_URL` в `.env.example` — это `sfa_owner`; если `.env` создан раньше, допиши из `.env.example` `SFA_OWNER_DB_PASSWORD` и новые `DATABASE_URL*`.
+- Роли приложения `sfa_app`/`sfa_platform` и миграции — в `packages/db` (`pnpm --filter @sfa/db db:migrate`), не здесь.
