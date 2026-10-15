@@ -229,6 +229,7 @@ export function adminRoutes(service: AuthService): FastifyPluginAsyncZod {
           body: AdminLoginRequest,
           response: {
             200: AdminSession,
+            400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
             429: ErrorResponse,

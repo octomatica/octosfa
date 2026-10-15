@@ -118,7 +118,7 @@ export function adminRoutes(service: ProjectsService, auth: Auth): FastifyPlugin
         schema: {
           summary: "Create a client in status `active` (Platform admin)",
           body: CreateTenantRequest,
-          response: { 201: Tenant, ...denied, 409: ErrorResponse },
+          response: { 201: Tenant, 400: ErrorResponse, ...denied, 409: ErrorResponse },
         },
       },
       async (request, reply) => {

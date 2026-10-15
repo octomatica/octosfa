@@ -2,22 +2,50 @@
 
 Веб-админка и отчёты: React, Vite, TanStack Router + Query, shadcn/ui; гриды — AG Grid Community, графики — ECharts; конструктор визита — dnd-kit, react-hook-form ([RFC-3](../../docs/rfc/0003-architecture-and-process.md), UX — [RFC-4](../../docs/rfc/0004-ux.md), отчёты — [RFC-5](../../docs/rfc/0005-reporting.md)).
 
-**Статус:** пусто. Каркас — задача 0.7.
+**Статус:** каркас (0.7): вход и сессия ([ADR-0002](../../docs/adr/0002-user-authentication.md)), Platform admin — клиенты и проекты клиента с созданием ([ADR-0003](../../docs/adr/0003-tenant-project-fields-and-timezones.md)), Project admin / наблюдатель / супервайзер — список своих проектов без действий. Интерфейс только на английском (RFC-0).
+
+## Что внутри
+
+| Путь | Что |
+|---|---|
+| `src/main.tsx`, `src/app.tsx` | Запуск: восстановление сессии из cookie, затем роутер; смена сессии перезапускает guard'ы, выход чистит кэш запросов |
+| `src/router.tsx` | Маршруты (TanStack Router, в коде, без генерации) и guard'ы `beforeLoad` по роли |
+| `src/lib/api.ts` | `createApi`: клиент `@sfa/api-client` + сессия. Access — только в памяти; refresh — cookie `httpOnly` API (`credentials: "include"`). На 401 — один refresh и повтор запроса; refresh один на всю страницу и под Web Lock для всех вкладок (повтор использованного refresh API считает кражей) |
+| `src/lib/access.ts` | Кто куда: `redirectFor` (guard), `homePath`, `ownProjects` (членства с ролями админки) |
+| `src/lib/validation.ts` | Правила полей форм создания; пределы — как в `admin.yaml` (тест сверяет с файлом) |
+| `src/lib/errors.ts` | `ApiError`, `unwrap`, отказ API → ошибка у нужного поля |
+| `src/features/` | Формы создания, запросы TanStack Query (`queries.ts`) |
+| `src/pages/` | Экраны: вход, клиенты, проекты клиента, свои проекты |
+| `src/components/ui/` | Компоненты shadcn/ui (исходники в репозитории, `components.json`) |
+| `src/testing/fake-api.ts` | Фейковый API для unit-тестов |
+| `e2e/` | Playwright: `global-setup.ts` (Postgres в Testcontainers, миграции, тестовые пользователи, API процессом), `admin.spec.ts` (S0-1, S0-W1…S0-W4) |
 
 ## Правила
 
-- API вызывается только через сгенерированный `@sfa/api-client`; ручных типов ответов API нет.
+- API вызывается только через сгенерированный `@sfa/api-client`; ручных типов ответов API нет (типы — `components["schemas"][…]`).
+- Токены не попадают в `localStorage`, `sessionStorage`, URL и логи. Refresh скрипт не видит вообще.
+- Права решает API; guard'ы и скрытые кнопки только не пускают на экран, который API всё равно отклонит.
+- Адрес API — `VITE_API_BASE_URL` при сборке (не задан — тот же origin; dev-сервер по умолчанию ходит в `http://localhost:3000`). Origin админки должен совпадать с `ADMIN_ORIGIN` API: CORS только для него.
+- Тексты интерфейса — на английском.
 - Конфигурация визита — через `@sfa/config` (те же схемы и вычислитель условий, что и в API).
 - Сводные таблицы считает сервер; AG Grid Enterprise не используем.
-- От `apps/*` не зависит.
+- От `apps/*` не зависит в коде. E2E запускает `apps/api` и миграции `packages/db` как процессы, ничего из них не импортирует.
 
 ## Команды
 
 ```sh
+pnpm --filter @sfa/admin dev         # dev-сервер :5173 против API на :3000 (pnpm infra:up, db:migrate, pnpm --filter @sfa/api start)
+pnpm --filter @sfa/admin build       # сборка в dist/ (VITE_API_BASE_URL — адрес API)
 pnpm --filter @sfa/admin lint        # Biome: форматирование + линтер (без записи)
 pnpm --filter @sfa/admin format      # применить форматирование
 pnpm --filter @sfa/admin typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)
-pnpm --filter @sfa/admin test        # Vitest + отчёт coverage/lcov.info (порог — по строкам изменений, в CI)
+pnpm --filter @sfa/admin test        # Vitest (jsdom) + отчёт coverage/lcov.info (порог — по строкам изменений, в CI)
+pnpm --filter @sfa/admin e2e         # Playwright: сборка + preview :4173, API :3100, Postgres в контейнере (нужен Docker)
 ```
 
-E2E (Playwright) появятся вместе с каркасом (0.7).
+E2E:
+
+- Браузер — Chromium Playwright: `pnpm --filter @sfa/admin exec playwright install chromium`. Другой Chromium — `E2E_CHROMIUM_PATH=/путь/к/chrome`.
+- Порт API — `E2E_API_PORT` (по умолчанию 3100). Лог API прогона — `test-results/api.log`, отчёт — `playwright-report/`.
+- Один воркер, без повторов: сценарии делят одну базу (S0-1 создаёт «Demo»).
+- В CI — job `Admin e2e (Playwright)` в `.github/workflows/ci.yml`, запускается по изменениям админки, API, `packages/{db,api-client,config}` и контрактов; при падении выкладывает отчёт, трейсы и лог API.

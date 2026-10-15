@@ -1,0 +1,65 @@
+// Who sees what in the admin (RFC-0 «Роли MVP», ADR-0002). The API decides access; these rules
+// only pick screens and buttons, so a user never lands on a page the API will refuse.
+import type { SessionUser } from "./session";
+
+export type Role = SessionUser["memberships"][number]["role"];
+
+/** Membership roles that work in the admin app; a field worker works only in the mobile app. */
+export const ADMIN_ROLES: readonly Role[] = ["project_admin", "observer", "supervisor"];
+
+/** What a route requires of the user. */
+export type Area = "guest" | "signed_in" | "platform_admin";
+
+export const PATHS = {
+  login: "/login",
+  tenants: "/tenants",
+  projects: "/projects",
+} as const;
+
+/** First screen after sign-in: clients for a Platform admin, own projects for everyone else. */
+export function homePath(user: SessionUser): string {
+  return user.is_platform_admin ? PATHS.tenants : PATHS.projects;
+}
+
+/** Where to send the user instead of a route of `area`; `undefined` — the route is theirs. */
+export function redirectFor(area: Area, user: SessionUser | undefined): string | undefined {
+  switch (area) {
+    case "guest":
+      return user ? homePath(user) : undefined;
+    case "signed_in":
+      return user ? undefined : PATHS.login;
+    case "platform_admin":
+      if (!user) return PATHS.login;
+      return user.is_platform_admin ? undefined : homePath(user);
+  }
+}
+
+export interface OwnProject {
+  projectId: string;
+  tenantId: string;
+  roles: Role[];
+}
+
+/** Projects the user works in through the admin app: one entry per project, with its roles. */
+export function ownProjects(user: SessionUser): OwnProject[] {
+  const byProject = new Map<string, OwnProject>();
+  for (const m of user.memberships) {
+    if (!ADMIN_ROLES.includes(m.role)) continue;
+    const entry = byProject.get(m.project_id);
+    if (entry) entry.roles.push(m.role);
+    else
+      byProject.set(m.project_id, {
+        projectId: m.project_id,
+        tenantId: m.tenant_id,
+        roles: [m.role],
+      });
+  }
+  return [...byProject.values()];
+}
+
+export const ROLE_LABELS: Record<Role, string> = {
+  project_admin: "Project admin",
+  observer: "Observer",
+  supervisor: "Supervisor",
+  field_worker: "Field worker",
+};

@@ -1,0 +1,59 @@
+import { Link, Outlet } from "@tanstack/react-router";
+import { useSyncExternalStore } from "react";
+import { Button } from "@/components/ui/button";
+import { useApi } from "@/lib/api-context";
+
+/** Frame of the signed-in screens: navigation, the user, sign-out. */
+export function AppLayout() {
+  const api = useApi();
+  const user = useSyncExternalStore(
+    (listener) => api.session.subscribe(listener),
+    () => api.session.get()?.user,
+  );
+  return (
+    <div className="min-h-svh">
+      <header className="border-b">
+        <div className="mx-auto flex h-14 max-w-5xl items-center gap-6 px-6">
+          <span className="font-semibold">OctoSFA Admin</span>
+          <nav className="flex gap-4 text-sm">
+            {user?.is_platform_admin && (
+              <Link to="/tenants" className="[&.active]:font-semibold">
+                Clients
+              </Link>
+            )}
+            {!user?.is_platform_admin && (
+              <Link to="/projects" className="[&.active]:font-semibold">
+                Projects
+              </Link>
+            )}
+          </nav>
+          <div className="ml-auto flex items-center gap-3 text-sm">
+            <span className="text-muted-foreground">{user?.email}</span>
+            <Button variant="outline" size="sm" onClick={() => void api.signOut()}>
+              Sign out
+            </Button>
+          </div>
+        </div>
+      </header>
+      <main className="mx-auto grid max-w-5xl gap-6 p-6">
+        <Outlet />
+      </main>
+    </div>
+  );
+}
+
+export function PageTitle({ children }: { children: React.ReactNode }) {
+  return <h1 className="text-2xl font-semibold">{children}</h1>;
+}
+
+/** Loading and error states of a list. */
+export function LoadState({ isPending, error }: { isPending: boolean; error: Error | null }) {
+  if (isPending) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (error)
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        Could not load: {error.message}
+      </p>
+    );
+  return null;
+}

@@ -363,9 +363,17 @@ describe("S0-P5: checks on create (ADR-0003)", () => {
     },
   );
 
-  test("an empty client name: 400", async () => {
-    const res = await call(h, tokens.platformAdmin, "POST", "/tenants", { name: "" });
+  test.each([
+    ["empty", ""],
+    ["longer than 200 characters", "x".repeat(201)],
+  ])("a client name %s: 400 in the ErrorResponse shape of admin.yaml", async (_, name) => {
+    const res = await call(h, tokens.platformAdmin, "POST", "/tenants", { name });
     expect(res.statusCode).toBe(400);
+    expect(res.json()).toEqual({
+      statusCode: 400,
+      error: "Bad Request",
+      message: expect.stringMatching(/name/),
+    });
   });
 });
 
