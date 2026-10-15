@@ -36,6 +36,13 @@
       "when": 1792046790511,
       "tag": "0004_auth_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792060520506,
+      "tag": "0005_names_case_insensitive",
+      "breakpoints": true
     }
   ]
 }

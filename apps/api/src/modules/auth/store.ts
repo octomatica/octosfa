@@ -8,7 +8,6 @@ import {
   eq,
   isNull,
   type PoolOptions,
-  project,
   projectMembership,
   refreshToken,
   sql,
@@ -57,20 +56,14 @@ export async function findAccount(tx: Transaction, id: string) {
   return row as Account | undefined;
 }
 
-export interface MembershipWithProject extends Membership {
-  projectName: string;
-}
-
-export function membershipsOf(tx: Transaction, userId: string): Promise<MembershipWithProject[]> {
+export function membershipsOf(tx: Transaction, userId: string): Promise<Membership[]> {
   return tx
     .select({
       tenantId: projectMembership.tenantId,
       projectId: projectMembership.projectId,
       role: projectMembership.role,
-      projectName: project.name,
     })
     .from(projectMembership)
-    .innerJoin(project, eq(project.id, projectMembership.projectId))
     .where(eq(projectMembership.userId, userId))
     .orderBy(projectMembership.projectId);
 }

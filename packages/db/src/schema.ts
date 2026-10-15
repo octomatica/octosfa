@@ -39,15 +39,22 @@ export const membershipRole = pgEnum("membership_role", [
   "field_worker",
 ]);
 
-/** Client. Name is unique across the system; no limits in MVP (ADR-0003). */
-export const tenant = pgTable("tenant", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull().unique("tenant_name_unique"),
-  status: tenantStatus("status").notNull().default("active"),
-  ...timestamps,
-});
+/**
+ * Client. Name is unique across the system ignoring case: `Demo` and `demo` are one client
+ * (ADR-0003). No limits in MVP.
+ */
+export const tenant = pgTable(
+  "tenant",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    status: tenantStatus("status").notNull().default("active"),
+    ...timestamps,
+  },
+  (t) => [uniqueIndex("tenant_name_unique").on(sql`lower(${t.name})`)],
+);
 
-/** Project of a client. Name is unique within the client (ADR-0003). */
+/** Project of a client. Name is unique within the client, ignoring case (ADR-0003). */
 export const project = pgTable(
   "project",
   {
@@ -66,7 +73,8 @@ export const project = pgTable(
     ...timestamps,
   },
   (t) => [
-    unique("project_tenant_name_unique").on(t.tenantId, t.name),
+    // ADR-0003 addendum: unique within the tenant ignoring case.
+    uniqueIndex("project_tenant_name_unique").on(t.tenantId, sql`lower(${t.name})`),
     // Target of composite foreign keys: a child row cannot point to a project of another tenant.
     unique("project_tenant_id_id_unique").on(t.tenantId, t.id),
     check("project_photo_retention_positive", sql`${t.photoRetentionMonths} > 0`),

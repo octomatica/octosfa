@@ -3,6 +3,7 @@
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import type { ProjectDirectory } from "../projects/index.ts";
 import { LoginLimiter, type LoginLimits } from "./rate-limit.ts";
 import type { App, CurrentUser } from "./roles.ts";
 import { adminRoutes, mobileRoutes, sendError } from "./routes.ts";
@@ -26,6 +27,8 @@ export interface AuthOptions {
   /** HS256 key of access tokens (secret, ≥ 32 characters). */
   jwtSecret: string;
   loginLimits: LoginLimits;
+  /** Project name for the mobile sign-in response (`projectDirectory` of the `projects` module). */
+  projects: ProjectDirectory;
   /** Clock; tests move it. */
   now?: () => Date;
 }
@@ -62,6 +65,7 @@ export function createAuth(options: AuthOptions): Auth {
     limiter: new LoginLimiter(options.loginLimits, now),
     refreshTtlSeconds: REFRESH_TTL_SECONDS,
     now,
+    projects: options.projects,
   });
 
   return {

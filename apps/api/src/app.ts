@@ -19,6 +19,7 @@ import {
 } from "fastify-type-provider-zod";
 import { healthRoutes } from "./health.ts";
 import type { Auth } from "./modules/auth/index.ts";
+import type { Projects } from "./modules/projects/index.ts";
 
 /**
  * API surfaces (RFC-1 §«API», ADR-0002). Each has its own OpenAPI document in
@@ -43,6 +44,7 @@ export interface AppDeps {
   db: Pick<AppDatabase, "ping">;
   logger: FastifyBaseLogger;
   auth: Auth;
+  projects: Projects;
 }
 
 export interface AppOptions {
@@ -163,6 +165,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
         await admin.register(cors, { origin: [options.adminOrigin], credentials: true });
       }
       await admin.register(deps.auth.adminRoutes);
+      await admin.register(deps.projects.adminRoutes);
     },
     { prefix: SURFACES.admin.prefix },
   );

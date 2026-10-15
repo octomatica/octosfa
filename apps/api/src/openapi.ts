@@ -1,7 +1,9 @@
 import { randomBytes } from "node:crypto";
+import type { AppDatabase } from "@sfa/db";
 import { pino } from "pino";
 import { type App, buildApp, SURFACES, type Surface } from "./app.ts";
 import { type AuthDatabase, createAuth } from "./modules/auth/index.ts";
+import { createProjects, projectDirectory } from "./modules/projects/index.ts";
 
 export { SURFACES, type Surface };
 
@@ -14,18 +16,28 @@ export async function renderOpenApi(app: App): Promise<string> {
   return GENERATED_HEADER + app.swagger({ yaml: true });
 }
 
-/** `auth` whose routes exist but never reach a database (OpenAPI generation, app tests). */
-export function offlineAuth() {
-  const db: AuthDatabase = {
-    transaction: () => Promise.reject(new Error("no database: offline auth")),
+/**
+ * Modules whose routes exist but never reach a database (OpenAPI generation, app tests): `auth`
+ * and `projects`.
+ */
+export function offlineModules() {
+  const platformDb: AuthDatabase = {
+    transaction: () => Promise.reject(new Error("no database: offline modules")),
     close: async () => {},
   };
-  return createAuth({
-    db,
+  const appDb: AppDatabase = {
+    withContext: () => Promise.reject(new Error("no database: offline modules")),
+    ping: () => Promise.reject(new Error("no database: offline modules")),
+    close: async () => {},
+  };
+  const auth = createAuth({
+    db: platformDb,
     // Random per process: nothing it signs is ever checked.
     jwtSecret: randomBytes(32).toString("hex"),
     loginLimits: { perEmail: 1, perIp: 1, windowSeconds: 1 },
+    projects: projectDirectory,
   });
+  return { auth, projects: createProjects({ appDb, platformDb, auth }) };
 }
 
 /** OpenAPI document of a surface of the real API. Needs no database: nothing is called. */
@@ -34,7 +46,7 @@ export async function generateOpenApi(surface: Surface): Promise<string> {
     ping: () => Promise.reject(new Error("OpenAPI generation does not touch the database")),
   };
   const app = await buildApp(
-    { db, logger: pino({ enabled: false }), auth: offlineAuth() },
+    { db, logger: pino({ enabled: false }), ...offlineModules() },
     { openapi: surface },
   );
   try {
