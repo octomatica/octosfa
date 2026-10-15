@@ -1,0 +1,107 @@
+// Routes of the admin and their guards by role (code-based TanStack Router). Each guard asks
+// `redirectFor` (lib/access.ts) whether the route is the user's; the API still checks every call.
+import type { QueryClient } from "@tanstack/react-query";
+import {
+  createRootRouteWithContext,
+  createRoute,
+  createRouter,
+  Link,
+  Outlet,
+  type RouterHistory,
+  redirect,
+} from "@tanstack/react-router";
+import { type Area, homePath, redirectFor } from "./lib/access";
+import type { Api } from "./lib/api";
+import { AppLayout } from "./pages/app-layout";
+import { LoginPage } from "./pages/login-page";
+import { MyProjectsPage } from "./pages/my-projects-page";
+import { TenantProjectsPage } from "./pages/tenant-projects-page";
+import { TenantsPage } from "./pages/tenants-page";
+
+export interface RouterContext {
+  api: Api;
+  queryClient: QueryClient;
+}
+
+/** `beforeLoad` of a route of `area`: sends the user elsewhere if the route is not theirs. */
+const guard =
+  (area: Area) =>
+  ({ context }: { context: RouterContext }) => {
+    const to = redirectFor(area, context.api.session.get()?.user);
+    if (to) throw redirect({ to: to as "/", replace: true });
+  };
+
+function NotFound() {
+  return (
+    <main className="grid gap-2 p-6">
+      <h1 className="text-2xl font-semibold">Page not found</h1>
+      <Link to="/" className="text-sm underline">
+        Go to the start page
+      </Link>
+    </main>
+  );
+}
+
+const rootRoute = createRootRouteWithContext<RouterContext>()({
+  component: Outlet,
+  notFoundComponent: NotFound,
+});
+
+const loginRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/login",
+  beforeLoad: guard("guest"),
+  component: LoginPage,
+});
+
+/** Layout of the signed-in screens. */
+const appRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  id: "app",
+  beforeLoad: guard("signed_in"),
+  component: AppLayout,
+});
+
+const indexRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/",
+  beforeLoad: ({ context }) => {
+    const user = context.api.session.get()?.user;
+    if (user) throw redirect({ to: homePath(user) as "/", replace: true });
+  },
+});
+
+const tenantsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/tenants",
+  beforeLoad: guard("platform_admin"),
+  component: TenantsPage,
+});
+
+const tenantProjectsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/tenants/$tenantId",
+  beforeLoad: guard("platform_admin"),
+  component: TenantProjectsPage,
+});
+
+const projectsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects",
+  component: MyProjectsPage,
+});
+
+const routeTree = rootRoute.addChildren([
+  loginRoute,
+  appRoute.addChildren([indexRoute, tenantsRoute, tenantProjectsRoute, projectsRoute]),
+]);
+
+export function createAppRouter(context: RouterContext, history?: RouterHistory) {
+  return createRouter({ routeTree, context, ...(history ? { history } : {}) });
+}
+
+declare module "@tanstack/react-router" {
+  interface Register {
+    router: ReturnType<typeof createAppRouter>;
+  }
+}

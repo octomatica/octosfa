@@ -271,6 +271,17 @@ describe("S0-U4 device registration", () => {
     expect((await mobileRefresh(second.body.refresh_token)).status).toBe(200);
   });
 
+  test("admin sign-in with an empty email: 400 in the ErrorResponse shape of admin.yaml", async () => {
+    const res = await adminLogin("", PASSWORD);
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      statusCode: 400,
+      error: "Bad Request",
+      message: expect.stringMatching(/email/),
+    });
+    expect(res.cookie).toBeUndefined();
+  });
+
   test("mobile sign-in without device data is rejected by validation", async () => {
     const res = await h.app.inject({
       method: "POST",

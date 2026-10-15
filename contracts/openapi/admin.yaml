@@ -198,6 +198,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AdminSession"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Default Response
           content:
@@ -284,6 +290,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Tenant"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Default Response
           content:
