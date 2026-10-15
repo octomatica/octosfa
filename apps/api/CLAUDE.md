@@ -12,7 +12,7 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 | `src/logger.ts` | pino, JSON; `REDACT_PATHS` — пароли, токены, `Authorization`, cookie до 3 уровней вложенности |
 | `src/app.ts` | `buildApp` — Fastify + Zod type provider, `request_id`, поверхности `SURFACES` (`/api/mobile/v1`, `/api/admin/v1`) |
 | `src/health.ts` | `GET /health`: 200 если Postgres отвечает (`AppDatabase.ping`), иначе 503. Не входит в OpenAPI |
-| `src/main.ts`, `src/server.ts` | Запуск: конфигурация → пул `sfa_app` → `listen`; `server.ts` — точка входа процесса (сигналы, код выхода) |
+| `src/main.ts`, `bin/server.ts` | Запуск: конфигурация → пул `sfa_app` → `listen`; `bin/server.ts` — точка входа процесса (сигналы, код выхода) |
 | `src/openapi.ts`, `scripts/openapi.ts` | Генерация `contracts/openapi/{mobile,admin}.yaml` (OpenAPI 3.0.3) |
 | `src/modules/<имя>/index.ts` | Публичный сервис модуля; пока пустые |
 | `test/` | Помощники тестов (`LogSink` — pino в память) |

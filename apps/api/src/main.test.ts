@@ -74,7 +74,7 @@ describe("startup with an invalid environment", () => {
   });
 
   test("the process exits with a non-zero code and prints no secret values", async () => {
-    const server = fileURLToPath(new URL("./server.ts", import.meta.url));
+    const server = fileURLToPath(new URL("../bin/server.ts", import.meta.url));
     const run = promisify(execFile)(process.execPath, [server], {
       env: { PATH: process.env.PATH, DATABASE_URL_APP: `mysql://root:${secret}@db/sfa` },
     });

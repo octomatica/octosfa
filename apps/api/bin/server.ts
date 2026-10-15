@@ -1,5 +1,6 @@
-// Process entry point: `node src/server.ts`. Logic lives in main.ts (tested in-process).
-import { start } from "./main.ts";
+// Process entry point: `node bin/server.ts`. Logic lives in src/main.ts (tested in-process);
+// src/main.test.ts runs this file as a child process for the exit code.
+import { start } from "../src/main.ts";
 
 const running = await start(process.env);
 if (running) {

@@ -9,9 +9,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["src/**/*.ts"],
-      // server.ts is the process entry point (signals, exit code); main.test.ts runs it as a
-      // child process, which v8 coverage of the test run does not see.
-      exclude: ["src/**/*.test.ts", "src/server.ts"],
+      exclude: ["src/**/*.test.ts"],
       reporter: ["text", "lcov"],
     },
   },
