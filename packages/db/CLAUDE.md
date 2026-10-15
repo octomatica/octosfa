@@ -6,7 +6,7 @@ Drizzle-схема, SQL-миграции (drizzle-kit), роли и RLS-поли
 
 | Путь | Что |
 |---|---|
-| `src/schema.ts` | Таблицы Drizzle: `tenant`, `project`, `user` (глобальный, без `tenant_id`), `project_membership` |
+| `src/schema.ts` | Таблицы Drizzle: `tenant`, `project`, `user` (глобальный, без `tenant_id`), `project_membership`; таблицы `auth` (глобальные): `device`, `auth_session`, `refresh_token` |
 | `drizzle/` | Миграции. Таблицы — генерирует drizzle-kit из схемы; роли, `GRANT`, RLS — рукописные (`*_rls.sql`) |
 | `src/app.ts` | `createAppDatabase` — пул `sfa_app`; запросы только через `withContext(ctx, fn)`; `ping(timeoutMs)` для health-check. Второй аргумент `createAppDatabase`/`createPlatformDatabase` — `{ onError }`: соединение, разорванное сервером (лог; процесс не падает) |
 | `src/platform.ts` | `createPlatformDatabase` — пул `sfa_platform`, экспорт только `@sfa/db/platform` |
@@ -17,9 +17,9 @@ Drizzle-схема, SQL-миграции (drizzle-kit), роли и RLS-поли
 ## Правила
 
 - **Новая таблица с данными клиента — сразу с RLS + FORCE, политиками `USING` и `WITH CHECK`, строками обоих клиентов в `gate/seed.sql` и записью в списке прав `src/platform.test.ts`.** Табличные тесты `src/isolation.test.ts` и `src/platform.test.ts` падают, если что-то из этого забыто.
-- Уровни контекста (ADR-0001): данные проекта — совпадают `tenant_id` и `project_id` (`sfa_current_project_id()`); таблицы уровня клиента (`project`, `project_membership` — ADR-0008) — только `tenant_id`, они перечислены в `TENANT_LEVEL_TABLES` теста изоляции; любая другая таблица с `tenant_id` обязана иметь `project_id` и скрывать строки чужого проекта. Таблица без `tenant_id` — только явно глобальная (`GLOBAL_TABLES`) со своим тестом видимости.
+- Уровни контекста (ADR-0001): данные проекта — совпадают `tenant_id` и `project_id` (`sfa_current_project_id()`); таблицы уровня клиента (`project`, `project_membership` — ADR-0008) — только `tenant_id`, они перечислены в `TENANT_LEVEL_TABLES` теста изоляции; любая другая таблица с `tenant_id` обязана иметь `project_id` и скрывать строки чужого проекта. Таблица без `tenant_id` — только явно глобальная (`GLOBAL_TABLES`) со своим тестом видимости; таблицы `auth` (`AUTH_TABLES`) роли `sfa_app` недоступны вовсе.
 - Контекст — только через `withContext` (`set_config(..., true)` = `SET LOCAL`). Нет контекста — нет строк.
-- `sfa_platform`: только перечисленные в ADR-0001 таблицы и действия. Импортируют её пул только `apps/api/src/modules/auth/**` и `apps/api/src/modules/projects/platform/**` — правило `noRestrictedImports` в корневом `biome.json`. Расширение — PR с меткой `sensitive`.
+- `sfa_platform`: только перечисленные в ADR-0001 таблицы и действия. Права по столбцам (`GRANT UPDATE (col)`) перечислены в `EXPECTED_COLUMNS` теста `src/platform.test.ts`. Drizzle `insert` перечисляет все столбцы, поэтому вставка в таблицу с правами по столбцам — сырым SQL. Импортируют её пул только `apps/api/src/modules/auth/**` и `apps/api/src/modules/projects/platform/**` — правило `noRestrictedImports` в корневом `biome.json`. Расширение — PR с меткой `sensitive`.
 - `sfa_app` и `sfa_platform` без `SUPERUSER` и `BYPASSRLS` (миграция падает, если существующая роль иначе); создаются без пароля (`NOLOGIN`), пароль — из секрета окружения при `db:migrate`, на сервер уходит только SCRAM-хеш.
 - Миграции — ролью-владельцем `sfa_owner`: `NOSUPERUSER`, `BYPASSRLS`, `CREATEROLE` (ADR-0007), поэтому миграции с переносом данных видят все строки. Приложение ей не пользуется; её учётные данные — отдельный секрет только для шага миграций.
 - Миграции обратно совместимы с предыдущей версией API: expand → migrate → contract. Применённые в `main` миграции не меняются — только новая миграция (гейт 6 это проверяет).
@@ -40,4 +40,4 @@ pnpm --filter @sfa/db db:migrate  # миграции; env: DATABASE_URL (вла�
 DATABASE_URL=<sfa_owner, ПУСТАЯ база> pnpm --filter @sfa/db db:gate --base <checkout main>/packages/db
 ```
 
-Приложение подключается `DATABASE_URL_APP` (`sfa_app`) и `DATABASE_URL_PLATFORM` (`sfa_platform`), см. `.env.example`.
+Приложение подключается `DATABASE_URL_APP` (`sfa_app`) и `DATABASE_URL_PLATFORM` (`sfa_platform`), см. `.env.example`. Операторы `drizzle-orm` (`eq`, `and`, `sql`…) для `apps/*` реэкспортирует `@sfa/db`: один экземпляр drizzle на монорепо.
