@@ -1,6 +1,7 @@
 name: CI
 
-# Gates 1, 4 and 7 of RFC-3 (quality). Required branch-protection check: "CI result".
+# Gates 1, 4, 5, 6 and 7 of RFC-3 (quality). Gate 5 (tenant isolation, Testcontainers) is part of
+# the @sfa/db tests in the `ts` job. Required branch-protection check: "CI result".
 # No environment secrets are used: scanners run as local binaries / public APIs.
 
 on:
@@ -27,6 +28,7 @@ jobs:
     outputs:
       ts: ${{ steps.paths.outputs.ts }}
       dart: ${{ steps.paths.outputs.dart }}
+      db: ${{ steps.paths.outputs.db }}
       base: ${{ steps.base.outputs.base }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -127,6 +129,46 @@ jobs:
           BASE: ${{ needs.changes.outputs.base }}
         run: scripts/ci/coverage-gate.sh "$BASE"
 
+  # Gate 6 (ADR-0005): until the first release, migrations of the PR are applied on top of the
+  # schema of the base commit (`main`) filled with its gate/seed.sql. After slice 7 the base
+  # becomes the last release tag.
+  migrations:
+    name: Migrations on top of main (gate 6)
+    needs: changes
+    if: needs.changes.outputs.db == 'true'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        # Same version as infra/compose.yaml. Throwaway, reachable only from this job.
+        image: postgres:16.10-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - name: Check out the base commit
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
+      - name: Base migrations, base seed, then migrations of this commit
+        working-directory: packages/db
+        env:
+          DATABASE_URL: postgres://postgres@localhost:5432/postgres
+        run: pnpm db:gate --base "$RUNNER_TEMP/base/packages/db"
+
   # Gate 7. Always runs: a leaked secret or a vulnerable lockfile can arrive in any PR.
   security:
     name: Secrets and dependencies
@@ -155,7 +197,7 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, ts, dart, security]
+    needs: [changes, ts, dart, migrations, security]
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate needed jobs
@@ -167,13 +209,13 @@ jobs:
             echo "::error::at least one required job failed or was cancelled"
             exit 1
           fi
-          # `changes` and `security` must actually run; only ts/dart may be skipped.
+          # `changes` and `security` must actually run; only ts/dart/migrations may be skipped.
           for j in changes security; do
             [ "$(echo "$NEEDS" | jq -r ".$j.result")" = "success" ] || { echo "::error::$j did not succeed"; exit 1; }
           done
           # Path-filter outputs must be exactly true/false. Empty means the filter step broke:
-          # skipping ts/dart on that basis would turn this check green with nothing verified.
-          for o in ts dart; do
+          # skipping ts/dart/migrations on that basis would turn this check green with nothing verified.
+          for o in ts dart db; do
             v="$(echo "$NEEDS" | jq -r ".changes.outputs.$o")"
             case "$v" in
               true | false) echo "changes.$o = $v" ;;

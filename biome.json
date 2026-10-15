@@ -1,14 +1,67 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
   "files": {
     "includes": ["**", "!**/pnpm-lock.yaml", "!apps/mobile", "!**/generated"]
   },
-  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
+  "formatter": {
+    "enabled": true,
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
   "linter": {
     "enabled": true,
-    "rules": { "preset": "recommended", "suspicious": { "noUndeclaredEnvVars": "off" } }
+    "rules": {
+      "preset": "recommended",
+      "suspicious": {
+        "noUndeclaredEnvVars": "off"
+      },
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "paths": {
+              "@sfa/db/platform": "sfa_platform pool (ADR-0001): only apps/api modules auth and projects/platform may import it. Adding an importer is a sensitive change."
+            },
+            "patterns": [
+              {
+                "group": ["**/packages/db/src/platform*"],
+                "message": "sfa_platform pool (ADR-0001): only apps/api modules auth and projects/platform may import it. Adding an importer is a sensitive change."
+              }
+            ]
+          }
+        }
+      }
+    }
   },
-  "javascript": { "formatter": { "quoteStyle": "double", "semicolons": "always" } },
-  "assist": { "actions": { "source": { "organizeImports": "on" } } }
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "double",
+      "semicolons": "always"
+    }
+  },
+  "assist": {
+    "actions": {
+      "source": {
+        "organizeImports": "on"
+      }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["apps/api/src/modules/auth/**", "apps/api/src/modules/projects/platform/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": "off"
+          }
+        }
+      }
+    }
+  ]
 }

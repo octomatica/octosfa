@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Path filters for CI. Usage: scripts/ci/changed-paths.sh <base-ref>
-# Prints `ts=true|false` and `dart=true|false` (GITHUB_OUTPUT format) to stdout.
+# Prints `ts=`, `dart=` and `db=` (true|false, GITHUB_OUTPUT format) to stdout.
+# `db` gates the migrations job (gate 6): migrations, the gate seed and the code applying them.
 # Whole-repo triggers (workflow, CI scripts, contracts) enable both sides.
 set -euo pipefail
 base="${1:?base ref required}"
@@ -12,6 +13,8 @@ match() { printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
 common='^(\.github/workflows/ci\.yml|scripts/ci/|scripts/coverage-changed-lines|contracts/|\.nvmrc$)'
 ts_re="$common|^(apps/(admin|api|worker)/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|turbo\.json$|tsconfig\.base\.json$|biome\.json$|\.claude/)"
 dart_re="$common|^apps/mobile/"
+db_re='^(\.github/workflows/ci\.yml|\.nvmrc$|pnpm-lock\.yaml$|packages/db/)'
 
 echo "ts=$(match "$ts_re")"
 echo "dart=$(match "$dart_re")"
+echo "db=$(match "$db_re")"
