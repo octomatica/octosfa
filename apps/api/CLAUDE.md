@@ -91,12 +91,12 @@ NEW_PASSWORD=… pnpm --filter @sfa/api auth:add-project-member \
    ```
 
    Email — любые ваши; повторный запуск ничего не меняет.
-3. S0-2: войдите в админку как Project admin клиента «Demo» — видны только проекты «Demo». Затем запрос проекта клиента «Other» по id под токеном этого Project admin должен дать 404. Пароли передаются через stdin, в историю shell не попадают:
+3. S0-2: войдите в админку как Project admin клиента «Demo» — видны только проекты «Demo». Затем запрос проекта клиента «Other» по id под токеном этого Project admin должен дать 404. Команды — на своей машине (нужны `curl` и `jq`), не на сервере. Пароли передаются через stdin, в историю shell не попадают:
 
    ```sh
    API=https://api.staging.sfa.octomatica.io/api/admin/v1
    login() {  # login <email> → access-токен
-     local pw; read -rsp "Пароль для $1: " pw; echo
+     local pw; read -rsp "Пароль для $1: " pw; echo >&2   # не в stdout: функция внутри $(…)
      printf '{"email":"%s","password":"%s"}' "$1" "$pw" |
        curl -s "$API/auth/login" -H 'content-type: application/json' --data @- | jq -r .access_token
      unset pw
