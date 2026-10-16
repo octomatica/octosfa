@@ -6,8 +6,10 @@ packages:
 
 # Install scripts of dependencies (pnpm fails on undecided ones). None is needed:
 # esbuild ships its binary as an optional dependency; ssh2/cpu-features native add-ons are
-# optional (Testcontainers works without them); protobufjs only prints a notice.
+# optional (Testcontainers works without them); protobufjs only prints a notice; @sentry/cli
+# (source maps upload of the admin) ships its binary as optional per-platform dependencies too.
 allowBuilds:
+  "@sentry/cli": false
   cpu-features: false
   esbuild: false
   protobufjs: false

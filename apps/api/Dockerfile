@@ -28,5 +28,9 @@ WORKDIR /app
 COPY --from=sources /app /app
 # Unprivileged user of the base image; the code is owned by root and read-only for it.
 USER node
+# Version of the code in error reports (task 0.11): the commit sha, from the deploy workflow.
+# Last, so a new sha rebuilds only this layer.
+ARG SENTRY_RELEASE=""
+ENV SENTRY_RELEASE=$SENTRY_RELEASE
 EXPOSE 3000
 CMD ["node", "apps/api/bin/server.ts"]

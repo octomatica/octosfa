@@ -3,6 +3,7 @@
 import { createAppDatabase } from "@sfa/db";
 import { z } from "zod";
 import { type App, buildApp, SURFACES } from "../src/app.ts";
+import type { ErrorReporter } from "../src/errors.ts";
 import { createLogger } from "../src/logger.ts";
 import {
   type AuthDatabase,
@@ -98,10 +99,17 @@ export const PROBE = `${SURFACES.admin.prefix}/probe/me`;
 /** Route that only a Platform admin reaches (stands in for "create tenant", task 0.10). */
 export const PLATFORM_PROBE = `${SURFACES.admin.prefix}/probe/platform`;
 export const MOBILE_PROBE = `${SURFACES.mobile.prefix}/probe/me`;
+/** Routes failing with a server error whose message names the user's email (task 0.11). */
+export const MOBILE_FAIL = `${SURFACES.mobile.prefix}/probe/fail`;
+export const ADMIN_PROJECT_FAIL = `${SURFACES.admin.prefix}/probe/projects/:projectId/fail`;
 
 export async function harness(
   limits: LoginLimits = { perEmail: 5, perIp: 50, windowSeconds: 900 },
-  options: { access?: ProjectAccess; seed?: (db: TestDatabase) => Promise<void> } = {},
+  options: {
+    access?: ProjectAccess;
+    seed?: (db: TestDatabase) => Promise<void>;
+    errors?: ErrorReporter;
+  } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
   await seed(db);
@@ -119,7 +127,13 @@ export async function harness(
   const projects = createProjects({ appDb, platformDb: authDb, auth, access: options.access });
   const sink = new LogSink();
   const app = await buildApp(
-    { db: { ping: async () => {} }, logger: createLogger("debug", sink), auth, projects },
+    {
+      db: { ping: async () => {} },
+      logger: createLogger("debug", sink),
+      auth,
+      projects,
+      errors: options.errors,
+    },
     { adminOrigin: "https://admin.example.test" },
   );
   const Me = z.object({ id: z.string(), is_platform_admin: z.boolean() });
@@ -138,6 +152,11 @@ export async function harness(
     { preHandler: auth.guard("mobile"), schema: { response: { 200: Me } } },
     me,
   );
+  const fail = (request: Parameters<typeof currentUser>[0]) => {
+    throw new Error(`lookup failed for ${currentUser(request).id}: ${USERS.fieldWorker.email}`);
+  };
+  app.get(MOBILE_FAIL, { preHandler: auth.guard("mobile") }, fail);
+  app.get(ADMIN_PROJECT_FAIL, { preHandler: auth.guard("admin") }, fail);
   await app.ready();
   return {
     app,

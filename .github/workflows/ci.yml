@@ -256,7 +256,7 @@ jobs:
         run: shellcheck infra/staging/*.sh infra/staging/server/*.sh
       - name: Images
         run: |
-          docker build -f apps/api/Dockerfile -t octosfa-api:ci .
+          docker build -f apps/api/Dockerfile --build-arg "SENTRY_RELEASE=$GITHUB_SHA" -t octosfa-api:ci .
           docker build -f apps/admin/Dockerfile --build-arg VITE_API_BASE_URL=http://127.0.0.1:18300 \
             -t octosfa-admin:ci .
       - name: Deploy, verify, rollback (S0-S1, S0-S3, S0-S4 locally)

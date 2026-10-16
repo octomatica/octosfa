@@ -47,6 +47,18 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 - `staging/compose.yaml`: `postgres`, `api`, `admin` и одноразовые `db-owner` (создаёт `sfa_owner`), `migrate` (миграции под `sfa_owner`, пароли `sfa_app`/`sfa_platform`), `platform-admin` (первый Platform admin, команда 0.6). Каждый сервис получает только свои переменные: пароль `sfa_owner` есть только у `migrate`, API подключается как `sfa_app` и `sfa_platform`.
 - Образы: `apps/api/Dockerfile` (API, миграции и служебные команды — один образ) и `apps/admin/Dockerfile` (статическая сборка в nginx; адрес API вшивается при сборке, `VITE_API_BASE_URL`).
 - Valkey, воркера и B2 на staging пока нет — появятся в срезе 1.
+- Sentry (0.11): API получает `SENTRY_DSN` из секрета `SENTRY_DSN_API` и `SENTRY_ENVIRONMENT=staging`; версия (sha) вшита в образ. Админка — DSN, окружение и sha вшиваются при сборке образа.
+
+**Sentry в Environment `staging`** (дополняют имена [ADR-0010](../docs/adr/0010-staging-shared-server.md)):
+
+| Имя | Вид | Что |
+|---|---|---|
+| `SENTRY_DSN_API` | секрет, обязателен | DSN проекта API |
+| `SENTRY_DSN_ADMIN` | секрет, обязателен | DSN проекта админки (попадает в публичный бандл) |
+| `SENTRY_AUTH_TOKEN` | секрет, необязателен | токен Sentry (organization token) для загрузки source maps админки; без него — предупреждение в деплое, стек админки минифицирован |
+| `SENTRY_ORG`, `SENTRY_PROJECT_ADMIN` | переменные | организация и проект админки в Sentry; обязательны при `SENTRY_AUTH_TOKEN` |
+
+DSN мобилки (`SENTRY_DSN_MOBILE`) понадобится сборкам 0.12.
 
 **Деплой** — `.github/workflows/deploy-staging.yml`, после зелёного CI на push в `main` (или вручную из `main`, с выбором коммита `main`):
 1. `staging/make-env.sh` собирает файл окружения из Environment `staging` (строки подключения — из паролей) и по SSH кладёт его в `~/octosfa-staging/.env` с правами `600`.
@@ -70,6 +82,6 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 
 **Служебное на сервере** (под `deploy`, из `~/octosfa-staging`): `export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock`, затем `docker compose -p octosfa-staging ps`, `docker logs octosfa-staging-api-1`. Не печатайте `.env` и `docker inspect` контейнеров (там значения секретов). Первый Platform admin повторно: `bash releases/<sha>/deploy.sh admin` (идемпотентно, email в вывод не попадает); подробная ошибка команды — `API_IMAGE=octosfa-api:<sha> ADMIN_IMAGE=octosfa-admin:<sha> docker compose -p octosfa-staging --env-file .env -f releases/<sha>/compose.yaml run --rm platform-admin` (печатает email).
 
-**Проверки в CI.** Job `Staging deploy scripts` в `ci.yml`: shellcheck, сборка обоих образов, `staging/test.sh` — деплой против Docker раннера: первый деплой, `verify`, повторный деплой, откат при нездоровом API и при упавшей миграции, отказ без переменной и при `.env` не `600`, ошибка API без переменной без значений, отсутствие секретов в логе. Локально: `infra/staging/test.sh <api-image> <admin-image>`.
+**Проверки в CI.** Job `Staging deploy scripts` в `ci.yml`: shellcheck, сборка обоих образов, `staging/test.sh` — деплой против Docker раннера: первый деплой, `verify`, повторный деплой, откат при нездоровом API и при упавшей миграции, отказ без переменной и при `.env` не `600`, настройки Sentry у API (DSN, `staging`, sha образа) и отказ `make-env.sh` на неверный DSN без печати значения, ошибка API без переменной без значений, отсутствие секретов в логе. Локально: `infra/staging/test.sh <api-image> <admin-image>`.
 
 **Смена секрета:** обновить значение в Environment `staging` и перезапустить деплой (ADR-0006). Пароли `sfa_app`/`sfa_platform` меняет шаг `migrate`; пароль `sfa_owner` — `db-owner`. Пароль суперпользователя Postgres меняется только в новой базе (образ берёт `POSTGRES_PASSWORD` при первом запуске).

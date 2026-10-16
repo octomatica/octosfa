@@ -13,6 +13,14 @@ function isPostgresUrl(value: string): boolean {
   }
 }
 
+function isHttpUrl(value: string): boolean {
+  try {
+    return ["http:", "https:"].includes(new URL(value).protocol);
+  } catch {
+    return false;
+  }
+}
+
 function isOrigin(value: string): boolean {
   try {
     const u = new URL(value);
@@ -52,6 +60,15 @@ const EnvSchema = z.object({
   HOST: z.preprocess(unsetIfEmpty, z.string().default("0.0.0.0")),
   PORT: z.preprocess(unsetIfEmpty, z.coerce.number().int().min(0).max(65535).default(3000)),
   LOG_LEVEL: z.preprocess(unsetIfEmpty, z.enum(LOG_LEVELS).default("info")),
+  /** Sentry project of the API (task 0.11). Unset: error reporting is off (local, tests). */
+  SENTRY_DSN: z.preprocess(
+    unsetIfEmpty,
+    z.string().refine(isHttpUrl, "must be a Sentry DSN URL").optional(),
+  ),
+  /** `staging`, `production`; tells environments apart in Sentry. */
+  SENTRY_ENVIRONMENT: z.preprocess(unsetIfEmpty, z.string().default("local")),
+  /** Version of the running code (commit sha, set when the image is built). */
+  SENTRY_RELEASE: z.preprocess(unsetIfEmpty, z.string().optional()),
 });
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -66,6 +83,8 @@ export interface AppConfig {
   host: string;
   port: number;
   logLevel: LogLevel;
+  /** Error reporting; undefined — off. */
+  sentry: { dsn: string; environment: string; release: string | undefined } | undefined;
 }
 
 /** Invalid environment. `problems` name the variables and never contain their values. */
@@ -106,5 +125,8 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     host: e.HOST,
     port: e.PORT,
     logLevel: e.LOG_LEVEL,
+    sentry: e.SENTRY_DSN
+      ? { dsn: e.SENTRY_DSN, environment: e.SENTRY_ENVIRONMENT, release: e.SENTRY_RELEASE }
+      : undefined,
   };
 }

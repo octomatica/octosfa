@@ -28,12 +28,14 @@ SFA_PLATFORM_DB_PASSWORD="platform-$(rnd)&="
 JWT_SECRET="jwt-$(rnd)$(rnd)"
 PLATFORM_ADMIN_EMAIL="admin-$(rnd | tr '[:upper:]' '[:lower:]')@staging.test"
 PLATFORM_ADMIN_PASSWORD="admin-$(rnd)"
+# Nothing listens on port 9: an event the API might send fails fast and goes nowhere.
+SENTRY_DSN_API="https://$(rnd)@127.0.0.1:9/1"
 export POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD JWT_SECRET \
-  PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD
+  PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD SENTRY_DSN_API
 export API_LOCAL_PORT="$API_PORT" ADMIN_LOCAL_PORT="$ADMIN_PORT"
 export ADMIN_ORIGIN="http://127.0.0.1:$ADMIN_PORT"
 SECRET_NAMES=(POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD
-  JWT_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD)
+  JWT_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD SENTRY_DSN_API)
 
 images=()
 cleanup() {
@@ -88,6 +90,11 @@ if (unset JWT_SECRET && bash "$ROOT/infra/staging/make-env.sh" >/dev/null 2>"$WO
   fail "make-env.sh accepted a missing JWT_SECRET"
 fi
 grep -q "JWT_SECRET is not set" "$WORK/err" || fail "make-env.sh does not name the missing variable"
+if SENTRY_DSN_API="not-a-dsn-$(rnd)" bash "$ROOT/infra/staging/make-env.sh" >/dev/null 2>"$WORK/err"; then
+  fail "make-env.sh accepted a malformed SENTRY_DSN_API"
+fi
+grep -q "SENTRY_DSN_API must be a Sentry DSN" "$WORK/err" || fail "make-env.sh does not explain the bad DSN"
+grep -q "not-a-dsn" "$WORK/err" && fail "make-env.sh printed the DSN value"
 
 # Broken releases: API that never becomes healthy; migration that fails.
 docker build -q -t octosfa-api:broken-health - >/dev/null <<EOF
@@ -125,6 +132,12 @@ code="$(curl -s -o /dev/null -w '%{http_code}' -H 'content-type: application/jso
 cors="$(curl -s -o /dev/null -D - -X OPTIONS -H "Origin: $ADMIN_ORIGIN" \
   -H 'Access-Control-Request-Method: POST' "http://127.0.0.1:$API_PORT/api/admin/v1/auth/login")"
 grep -qi "access-control-allow-origin: $ADMIN_ORIGIN" <<<"$cors" || fail "API does not allow CORS from ADMIN_ORIGIN"
+# S0-E1: the API reports to Sentry as staging, with the release of its image (task 0.11).
+sentry="$(docker exec "$PROJECT-api-1" node -e \
+  'const e = process.env; console.log(Boolean(e.SENTRY_DSN), e.SENTRY_ENVIRONMENT, e.SENTRY_RELEASE ?? "")')"
+release="$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$API_SRC" |
+  sed -n 's/^SENTRY_RELEASE=//p')"
+[ "$sentry" = "true staging $release" ] || fail "API Sentry settings: got '$sentry'"
 
 step "S0-S4: verify (127.0.0.1 ports, API roles, env file)"
 deploy good verify || fail "verify failed"

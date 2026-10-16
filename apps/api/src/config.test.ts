@@ -32,6 +32,7 @@ describe("loadConfig", () => {
       host: "0.0.0.0",
       port: 3000,
       logLevel: "info",
+      sentry: undefined,
     });
   });
 
@@ -46,6 +47,9 @@ describe("loadConfig", () => {
       LOGIN_LIMIT_PER_IP: "10",
       LOGIN_LIMIT_WINDOW_SECONDS: "60",
       TRUST_PROXY: "true",
+      SENTRY_DSN: "https://public@o1.ingest.sentry.io/2",
+      SENTRY_ENVIRONMENT: "staging",
+      SENTRY_RELEASE: "0123abc",
     });
     expect(config).toMatchObject({
       host: "127.0.0.1",
@@ -54,7 +58,31 @@ describe("loadConfig", () => {
       adminOrigin: "https://admin.staging.sfa.octomatica.io",
       loginLimits: { perEmail: 3, perIp: 10, windowSeconds: 60 },
       trustProxy: true,
+      sentry: {
+        dsn: "https://public@o1.ingest.sentry.io/2",
+        environment: "staging",
+        release: "0123abc",
+      },
     });
+  });
+
+  test("Sentry: DSN alone turns it on with the local environment; empty DSN keeps it off", () => {
+    expect(
+      loadConfig({ ...valid, SENTRY_DSN: "https://public@o1.ingest.sentry.io/2" }).sentry,
+    ).toEqual({
+      dsn: "https://public@o1.ingest.sentry.io/2",
+      environment: "local",
+      release: undefined,
+    });
+    expect(loadConfig({ ...valid, SENTRY_DSN: "", SENTRY_ENVIRONMENT: "staging" }).sentry).toBe(
+      undefined,
+    );
+  });
+
+  test("a DSN that is not a URL is rejected without its value", () => {
+    expect(problemsOf({ ...valid, SENTRY_DSN: SECRET })).toEqual([
+      "SENTRY_DSN must be a Sentry DSN URL",
+    ]);
   });
 
   test("missing required variables are named", () => {

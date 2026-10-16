@@ -17,6 +17,7 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from "fastify-type-provider-zod";
+import type { ErrorReporter } from "./errors.ts";
 import { healthRoutes } from "./health.ts";
 import type { Auth } from "./modules/auth/index.ts";
 import type { Projects } from "./modules/projects/index.ts";
@@ -45,6 +46,8 @@ export interface AppDeps {
   logger: FastifyBaseLogger;
   auth: Auth;
   projects: Projects;
+  /** Sentry (task 0.11); unset — server errors are only logged. */
+  errors?: ErrorReporter | undefined;
 }
 
 export interface AppOptions {
@@ -122,6 +125,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
     }
     // Server errors may carry SQL, table names or data: logged in full, never sent to the client.
     request.log.error({ err }, "request failed");
+    deps.errors?.captureRequestError(err, request);
     return reply.code(500).send({
       statusCode: 500,
       error: "Internal Server Error",

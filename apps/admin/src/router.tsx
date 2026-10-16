@@ -1,5 +1,7 @@
 // Routes of the admin and their guards by role (code-based TanStack Router). Each guard asks
 // `redirectFor` (lib/access.ts) whether the route is the user's; the API still checks every call.
+
+import * as Sentry from "@sentry/react";
 import type { QueryClient } from "@tanstack/react-query";
 import {
   createRootRouteWithContext,
@@ -97,7 +99,16 @@ const routeTree = rootRoute.addChildren([
 ]);
 
 export function createAppRouter(context: RouterContext, history?: RouterHistory) {
-  return createRouter({ routeTree, context, ...(history ? { history } : {}) });
+  return createRouter({
+    routeTree,
+    context,
+    // A screen that fails to render shows the router's error screen; the error goes to Sentry
+    // (a no-op while reporting is off).
+    defaultOnCatch: (error) => {
+      Sentry.captureException(error);
+    },
+    ...(history ? { history } : {}),
+  });
 }
 
 declare module "@tanstack/react-router" {
