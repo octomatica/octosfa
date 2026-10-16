@@ -13,6 +13,7 @@
 | `src/lib/api.ts` | `createApi`: клиент `@sfa/api-client` + сессия. Access — только в памяти; refresh — cookie `httpOnly` API (`credentials: "include"`). На 401 — один refresh и повтор запроса; refresh один на всю страницу и под Web Lock для всех вкладок (повтор использованного refresh API считает кражей) |
 | `src/lib/access.ts` | Кто куда: `redirectFor` (guard), `homePath`, `ownProjects` (членства с ролями админки) |
 | `src/lib/validation.ts` | Правила полей форм создания; пределы — как в `admin.yaml` (тест сверяет с файлом) |
+| `src/lib/error-reporting.ts` | Sentry (0.11): `initErrorReporting` (без DSN — выключен), теги `tenant`/`project` из параметров маршрута или единственного проекта пользователя, `user.id`; `scrubEvent` вычищает токены, email, ФИО, query-строки. Ошибки отрисовки экрана — через `defaultOnCatch` роутера |
 | `src/lib/errors.ts` | `ApiError`, `unwrap`, отказ API → ошибка у нужного поля |
 | `src/features/` | Формы создания, запросы TanStack Query (`queries.ts`) |
 | `src/pages/` | Экраны: вход, клиенты, проекты клиента, свои проекты |
@@ -27,6 +28,7 @@
 - Токены не попадают в `localStorage`, `sessionStorage`, URL и логи. Refresh скрипт не видит вообще.
 - Права решает API; guard'ы и скрытые кнопки только не пускают на экран, который API всё равно отклонит.
 - Адрес API — `VITE_API_BASE_URL` при сборке (не задан — тот же origin; dev-сервер по умолчанию ходит в `http://localhost:3000`). Origin админки должен совпадать с `ADMIN_ORIGIN` API: CORS только для него.
+- Sentry — `VITE_SENTRY_DSN`, `VITE_SENTRY_ENVIRONMENT`, `VITE_SENTRY_RELEASE` при сборке (DSN попадает в публичный бандл — так устроен Sentry). Source maps: сборка всегда делает скрытые (`hidden`), загружает их в Sentry только при `SENTRY_AUTH_TOKEN` (+ `SENTRY_ORG`, `SENTRY_PROJECT`), Dockerfile удаляет их до nginx. Токен — только секрет сборки (`--secret id=sentry_auth_token`), не `--build-arg`.
 - Тексты интерфейса — на английском.
 - Конфигурация визита — через `@sfa/config` (те же схемы и вычислитель условий, что и в API).
 - Сводные таблицы считает сервер; AG Grid Enterprise не используем.

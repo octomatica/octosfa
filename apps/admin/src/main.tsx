@@ -3,8 +3,12 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app";
 import { createApi } from "./lib/api";
-import { API_BASE_URL } from "./lib/config";
+import { API_BASE_URL, ERROR_REPORTING } from "./lib/config";
+import { initErrorReporting } from "./lib/error-reporting";
 import "./index.css";
+
+// First, so errors of the start-up are reported too.
+initErrorReporting(ERROR_REPORTING);
 
 const api = createApi({ baseUrl: API_BASE_URL });
 const queryClient = new QueryClient({

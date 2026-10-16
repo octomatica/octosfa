@@ -10,6 +10,7 @@
 |---|---|
 | `lib/main.dart`, `lib/app/` | Запуск: `AppDependencies.create` (БД, API-клиенты, `AuthRepository`) → `SfaApp` (тема, экран по состоянию сессии) |
 | `lib/config/app_config.dart`, `config/*.json` | Адрес API из конфигурации сборки: `--dart-define-from-file=config/local.json` или `config/staging.json` |
+| `lib/errors/error_reporting.dart` | Sentry (0.11): `ErrorReporting.run` (без `SENTRY_DSN` — выключен), окружение, версия приложения (SDK), тег `project` и `user.id` по сессии (`SfaApp`); `scrubEvent` вычищает email, токены, ФИО, имя устройства. Клиент мобилке не известен (контракт его не отдаёт) — тега `tenant` нет |
 | `lib/api/generated/` | **Сгенерировано** из `contracts/openapi/mobile.yaml` (swagger_parser + retrofit + json_serializable). Руками не правится |
 | `lib/api/http.dart` | dio без логирования тел (в них токены и персональные данные) |
 | `lib/auth/` | `AuthRepository`: вход с регистрацией устройства, refresh с ротацией (один запрос за раз), `sessionExpired`; `AuthInterceptor`: access в заголовок, на 401 — refresh и один повтор |
@@ -32,6 +33,7 @@ BLoC, drift + SQLCipher, dio; camera, geolocator, workmanager, flutter_secure_st
 - API-клиент и модели генерируются из `contracts/openapi/mobile.yaml`; ручных моделей API нет. Поменялся контракт или таблицы drift — `tool/generate.sh` и коммит результата (CI: `scripts/ci/mobile-codegen-check.sh`).
 - Шифрование БД: `hooks.user_defines.sqlite3.source: sqlcipher` в `pubspec.yaml` — `package:sqlite3` собирает SQLCipher на всех платформах, включая хост `flutter test`. Не убирать: `AppDatabase.open` откажется открывать БД без SQLCipher.
 - Токены и тела запросов не логируются. Access-токен не сохраняется на диск.
+- `SENTRY_DSN` — секрет окружения (ADR-0006): не в `config/*.json`, а `--dart-define=SENTRY_DSN=…` при сборке (0.12). `SENTRY_ENVIRONMENT` — в `config/staging.json`. Сборка без `--obfuscate`/`--split-debug-info`: стек Dart читаем без загрузки символов.
 - Интерфейс на английском; цвета и размеры — только из `lib/ui/tokens/`.
 - Логика конфигурации визита — только в `packages/sfa_config`, не в экранах.
 - Целый день без сети — штатный сценарий: всё пишется в локальную БД и уходит через outbox.

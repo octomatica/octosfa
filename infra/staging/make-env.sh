@@ -13,6 +13,7 @@ secrets=(
   JWT_SECRET
   PLATFORM_ADMIN_EMAIL
   PLATFORM_ADMIN_PASSWORD
+  SENTRY_DSN_API
 )
 settings=(API_LOCAL_PORT ADMIN_LOCAL_PORT ADMIN_ORIGIN)
 
@@ -43,6 +44,9 @@ for name in SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD SFA_OWNER_DB_PASSWORD P
 done
 if [ -n "${JWT_SECRET-}" ] && [ "${#JWT_SECRET}" -lt 32 ]; then
   problems+=("JWT_SECRET must be at least 32 characters")
+fi
+if [ -n "${SENTRY_DSN_API-}" ] && ! [[ "$SENTRY_DSN_API" =~ ^https://[^/@]+@[^/]+/[0-9]+$ ]]; then
+  problems+=("SENTRY_DSN_API must be a Sentry DSN like https://<key>@<host>/<project>")
 fi
 if [ -n "${ADMIN_ORIGIN-}" ] && ! [[ "$ADMIN_ORIGIN" =~ ^https?://[^/]+$ ]]; then
   problems+=("ADMIN_ORIGIN must be an origin like https://admin.example.com")

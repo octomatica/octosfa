@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@radix-ui/react-slot": "1.5.0",
+    "@sentry/react": "10.75.3",
     "@sfa/api-client": "workspace:*",
     "@tanstack/react-query": "5.104.2",
     "@tanstack/react-router": "1.170.44",
@@ -27,6 +28,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.64.1",
+    "@sentry/vite-plugin": "5.4.0",
     "@tailwindcss/vite": "4.3.3",
     "@testcontainers/postgresql": "12.2.1",
     "@testing-library/react": "16.3.3",

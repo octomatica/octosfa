@@ -83,6 +83,9 @@ jobs:
       SSH_USER: ${{ vars.SSH_USER }}
       API_LOCAL_PORT: ${{ vars.API_LOCAL_PORT }}
       ADMIN_LOCAL_PORT: ${{ vars.ADMIN_LOCAL_PORT }}
+      # Sentry (task 0.11): where source maps of the admin go; optional with SENTRY_AUTH_TOKEN.
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_PROJECT_ADMIN: ${{ vars.SENTRY_PROJECT_ADMIN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -104,11 +107,22 @@ jobs:
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
+          SENTRY_DSN_ADMIN: ${{ secrets.SENTRY_DSN_ADMIN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           missing=()
-          for name in SSH_HOST SSH_USER API_LOCAL_PORT ADMIN_LOCAL_PORT SSH_PRIVATE_KEY SSH_KNOWN_HOSTS; do
+          for name in SSH_HOST SSH_USER API_LOCAL_PORT ADMIN_LOCAL_PORT SSH_PRIVATE_KEY SSH_KNOWN_HOSTS \
+            SENTRY_DSN_API SENTRY_DSN_ADMIN; do
             [ -n "${!name}" ] || missing+=("$name")
           done
+          if [ -n "$SENTRY_AUTH_TOKEN" ]; then
+            for name in SENTRY_ORG SENTRY_PROJECT_ADMIN; do
+              [ -n "${!name}" ] || missing+=("$name (needed with SENTRY_AUTH_TOKEN)")
+            done
+          else
+            echo "::warning::SENTRY_AUTH_TOKEN is not set: admin source maps are not uploaded, its stack traces in Sentry stay minified"
+          fi
           if [ "${#missing[@]}" -gt 0 ]; then
             echo "::error::not set in Environment staging: ${missing[*]}"
             exit 1
@@ -123,17 +137,29 @@ jobs:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
           PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
+          SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
         run: |
           umask 077
           infra/staging/make-env.sh > "$RUNNER_TEMP/staging.env" 2> >(tee -a "$LOG" >&2)
 
+      # The commit sha is the release in Sentry (task 0.11). The admin DSN ends up in the public
+      # bundle by nature; the auth token is a build secret (no layer, no build arg) for the upload
+      # of source maps, which never reach nginx.
       - name: Build images
         env:
           SHA: ${{ steps.commit.outputs.sha }}
+          VITE_SENTRY_DSN: ${{ secrets.SENTRY_DSN_ADMIN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
-          docker build -f apps/api/Dockerfile -t "octosfa-api:$SHA" . 2>&1 | tee -a "$LOG"
+          upload=()
+          [ -z "$SENTRY_AUTH_TOKEN" ] || upload=(--secret "id=sentry_auth_token,env=SENTRY_AUTH_TOKEN")
+          docker build -f apps/api/Dockerfile --build-arg "SENTRY_RELEASE=$SHA" \
+            -t "octosfa-api:$SHA" . 2>&1 | tee -a "$LOG"
           docker build -f apps/admin/Dockerfile --build-arg "VITE_API_BASE_URL=$API_ORIGIN" \
-            -t "octosfa-admin:$SHA" . 2>&1 | tee -a "$LOG"
+            --build-arg VITE_SENTRY_DSN --build-arg VITE_SENTRY_ENVIRONMENT=staging \
+            --build-arg "VITE_SENTRY_RELEASE=$SHA" --build-arg "SENTRY_ORG=$SENTRY_ORG" \
+            --build-arg "SENTRY_PROJECT=$SENTRY_PROJECT_ADMIN" \
+            "${upload[@]}" -t "octosfa-admin:$SHA" . 2>&1 | tee -a "$LOG"
 
       - name: SSH key of the deploy user
         env:
@@ -214,10 +240,14 @@ jobs:
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
           PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
+          SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
+          SENTRY_DSN_ADMIN: ${{ secrets.SENTRY_DSN_ADMIN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: |
           [ -f "$LOG" ] || { echo "no deploy log"; exit 0; }
           infra/staging/scan-log.sh "$LOG" POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD \
-            SFA_PLATFORM_DB_PASSWORD JWT_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD
+            SFA_PLATFORM_DB_PASSWORD JWT_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD \
+            SENTRY_DSN_API SENTRY_DSN_ADMIN SENTRY_AUTH_TOKEN
 
       - name: Remove the key and the env file from the runner
         if: always()

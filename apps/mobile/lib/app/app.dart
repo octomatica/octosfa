@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../auth/auth_repository.dart';
+import '../errors/error_reporting.dart';
 import '../features/login/login_bloc.dart';
 import '../features/login/login_screen.dart';
 import '../features/project/project_screen.dart';
@@ -20,12 +21,18 @@ class SfaApp extends StatelessWidget {
       value: auth,
       child: BlocProvider(
         create: (_) => SessionBloc(auth)..add(const SessionStarted()),
-        child: MaterialApp(
-          title: 'OctoSFA',
-          debugShowCheckedModeBanner: false,
-          theme: SfaTheme.light(),
-          darkTheme: SfaTheme.dark(),
-          home: const _SessionGate(),
+        // Error reports carry the user id and the project of the session (task 0.11).
+        child: BlocListener<SessionBloc, SessionState>(
+          listener: (_, state) => ErrorReporting.setSession(
+            state is SessionSignedIn ? state.session : null,
+          ),
+          child: MaterialApp(
+            title: 'OctoSFA',
+            debugShowCheckedModeBanner: false,
+            theme: SfaTheme.light(),
+            darkTheme: SfaTheme.dark(),
+            home: const _SessionGate(),
+          ),
         ),
       ),
     );

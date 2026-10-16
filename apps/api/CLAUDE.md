@@ -11,6 +11,7 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 | `src/config.ts` | Переменные окружения → `AppConfig` (Zod). Ошибка называет переменные, но не печатает значения |
 | `src/logger.ts` | pino, JSON; `REDACT_PATHS` — пароли, токены, `Authorization`, cookie до 3 уровней вложенности |
 | `src/app.ts` | `buildApp` — Fastify + Zod type provider, `request_id`, обработчик ошибок, поверхности `SURFACES` (`/api/mobile/v1`, `/api/admin/v1`) |
+| `src/errors.ts` | Sentry (0.11): `createErrorReporter` — 5xx из обработчика ошибок с тегами `tenant`/`project` (параметры маршрута или членство пользователя), `user.id`, `request_id`, шаблон маршрута; без заголовков и тел. `scrubEvent` вычищает пароли, токены, `Authorization`, cookie, email и ФИО из любого события. Интеграция Fastify самого Sentry выключена (дублировала бы события без тегов) |
 | `src/health.ts` | `GET /health`: 200 если Postgres отвечает (`AppDatabase.ping`, ≤ 2 с), иначе 503. Не входит в OpenAPI |
 | `src/main.ts`, `bin/server.ts` | Запуск: конфигурация → пул `sfa_app` → `listen`; `bin/server.ts` — точка входа процесса (сигналы, код выхода) |
 | `src/openapi.ts`, `scripts/openapi.ts` | Генерация `contracts/openapi/{mobile,admin}.yaml` (OpenAPI 3.0.3) |
@@ -32,6 +33,7 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 - Именованная схема (`.meta({ id: "Name" })`) попадает в `components/schemas` документа OpenAPI; имена уникальны во всём API.
 - Схема БД и миграции живут в `@sfa/db`, логика конфигурации визита — в `@sfa/config`. Не дублируй их здесь.
 - Каждое соединение с БД выставляет `tenant_id` и `project_id` сессии (RLS — второй рубеж после проверок в коде).
+- Ошибки 5xx уходят в Sentry только через `ErrorReporter` (`deps.errors`); 4xx — нет. Не кладите в событие заголовки, тела и данные пользователя, кроме `id`. Новое секретное поле — добавьте и в `SECRET_KEYS` логгера, и в `SENSITIVE_KEY` `errors.ts`.
 - Логи — pino, JSON, с `request_id` (тот же — в заголовке ответа `x-request-id`; безопасный входящий `x-request-id` сохраняется). Тела запросов и заголовки Fastify не логирует; не логируй их сам, `REDACT_PATHS` — страховка, а не разрешение. Новое секретное поле — добавь ключ в `SECRET_KEYS`.
 - Защищённый маршрут: `preHandler: auth.guard("mobile" | "admin", { platformAdmin? })`, пользователь — `currentUser(request)` из `modules/auth/index.ts` (id, Platform admin, членства из access-токена). Токен одного приложения в другом не принимается.
 - Пул `sfa_platform` открывает только модуль `auth` (`openAuthDatabase`); `main.ts` получает его оттуда и передаёт платформенной части `projects`. Импортировать `@sfa/db/platform` могут только `modules/auth/**` и `modules/projects/platform/**` (правило Biome). Таблицы `device`, `auth_session`, `refresh_token` и запись в `user` — только через `modules/auth/store.ts`; `tenant` и `project` — только через `modules/projects`.
@@ -67,6 +69,9 @@ NEW_PASSWORD=… pnpm --filter @sfa/api auth:reset-password <email>   # или �
 | `ADMIN_ORIGIN` | — | единственный origin для CORS админки (`https://admin…`); не задан — CORS выключен |
 | `LOGIN_LIMIT_PER_EMAIL`, `LOGIN_LIMIT_PER_IP`, `LOGIN_LIMIT_WINDOW_SECONDS` | `5`, `20`, `900` | неудачных входов за окно до 429 |
 | `TRUST_PROXY` | `false` | `true` за обратным прокси: IP клиента из `X-Forwarded-For` |
+| `SENTRY_DSN` | — | Sentry API; не задан — отчёты об ошибках выключены (локально, тесты) |
+| `SENTRY_ENVIRONMENT` | `local` | окружение в Sentry (`staging`) |
+| `SENTRY_RELEASE` | — | версия кода; в образе — sha коммита (`--build-arg SENTRY_RELEASE`) |
 | `HOST`, `PORT`, `LOG_LEVEL` | `0.0.0.0`, `3000`, `info` | `PORT=0` — случайный свободный порт (тесты) |
 
 Проверка совместимости локально (нужен [oasdiff](https://github.com/oasdiff/oasdiff), `brew install oasdiff`):

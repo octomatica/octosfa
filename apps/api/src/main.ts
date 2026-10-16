@@ -2,6 +2,7 @@ import { createAppDatabase } from "@sfa/db";
 import type { DestinationStream } from "pino";
 import { type App, buildApp } from "./app.ts";
 import { ConfigError, loadConfig } from "./config.ts";
+import { createErrorReporter } from "./errors.ts";
 import { createLogger } from "./logger.ts";
 import { createAuth, openAuthDatabase } from "./modules/auth/index.ts";
 import { createProjects, projectDirectory } from "./modules/projects/index.ts";
@@ -31,6 +32,7 @@ export async function start(
   }
 
   const logger = createLogger(config.logLevel, destination);
+  const errors = config.sentry ? createErrorReporter(config.sentry) : undefined;
   const db = createAppDatabase(
     {
       connectionString: config.databaseUrlApp,
@@ -52,12 +54,12 @@ export async function start(
   // The sfa_platform pool of `auth` also serves the platform part of `projects` (ADR-0001).
   const projects = createProjects({ appDb: db, platformDb: authDb, auth });
   const app = await buildApp(
-    { db, logger, auth, projects },
+    { db, logger, auth, projects, errors },
     { adminOrigin: config.adminOrigin, trustProxy: config.trustProxy },
   );
   const stop = async () => {
     await app.close();
-    await Promise.all([db.close(), authDb.close()]);
+    await Promise.all([db.close(), authDb.close(), errors?.close()]);
   };
   try {
     await app.listen({ host: config.host, port: config.port });

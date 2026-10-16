@@ -2,6 +2,10 @@
 # The API address is fixed at build time (Vite inlines it), so each environment has its own image:
 #   docker build -f apps/admin/Dockerfile --build-arg VITE_API_BASE_URL=https://api.example -t octosfa-admin .
 # The API's ADMIN_ORIGIN must be the origin this image is served from, or CORS rejects requests.
+# Sentry (task 0.11), optional: --build-arg VITE_SENTRY_DSN / VITE_SENTRY_ENVIRONMENT /
+# VITE_SENTRY_RELEASE (inlined like the API address). Source maps go to Sentry only with
+#   --secret id=sentry_auth_token,env=SENTRY_AUTH_TOKEN --build-arg SENTRY_ORG=… --build-arg SENTRY_PROJECT=…
+# The token is a build secret: it is in no layer, no build arg and not in the bundle.
 
 FROM node:24.22.0-alpine3.24 AS build
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
@@ -15,7 +19,12 @@ COPY packages/api-client packages/api-client
 COPY apps/admin apps/admin
 ARG VITE_API_BASE_URL
 RUN test -n "$VITE_API_BASE_URL" || { echo "build arg VITE_API_BASE_URL is required" >&2; exit 1; }
-RUN pnpm --filter @sfa/admin build
+ARG VITE_SENTRY_DSN VITE_SENTRY_ENVIRONMENT VITE_SENTRY_RELEASE SENTRY_ORG SENTRY_PROJECT
+RUN --mount=type=secret,id=sentry_auth_token \
+    SENTRY_AUTH_TOKEN="$(cat /run/secrets/sentry_auth_token 2>/dev/null || true)" \
+    pnpm --filter @sfa/admin build
+# Source maps are for Sentry only: nginx never serves them.
+RUN find apps/admin/dist -name "*.map" -delete
 
 FROM nginxinc/nginx-unprivileged:1.31.7-alpine3.24
 COPY apps/admin/nginx.conf /etc/nginx/conf.d/default.conf

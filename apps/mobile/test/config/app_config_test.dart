@@ -29,6 +29,35 @@ void main() {
     );
   }
 
+  test(
+    'Sentry: a DSN turns reporting on; the environment defaults to local',
+    () {
+      final on = AppConfig.parse(
+        'https://api.example.test',
+        sentryDsn: 'https://public@o1.ingest.sentry.io/2',
+        sentryEnvironment: 'staging',
+      );
+      expect(on.sentryDsn, 'https://public@o1.ingest.sentry.io/2');
+      expect(on.sentryEnvironment, 'staging');
+      final off = AppConfig.parse('https://api.example.test');
+      expect(off.sentryDsn, isNull);
+      expect(off.sentryEnvironment, 'local');
+    },
+  );
+
+  test('a DSN that is not an https URL is rejected without its value', () {
+    expect(
+      () => AppConfig.parse('https://api.example.test', sentryDsn: 'secret-x'),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          allOf(contains('SENTRY_DSN'), isNot(contains('secret-x'))),
+        ),
+      ),
+    );
+  });
+
   test('a test build without --dart-define fails with a hint', () {
     expect(
       AppConfig.fromEnvironment,
