@@ -8,6 +8,9 @@
 // Only lines that are both changed (git diff base...HEAD) and instrumented count.
 // Source files (lib/**.dart, src/**.ts) that changed but are absent from the report were never
 // loaded by tests (Dart reports only loaded libraries): their changed code lines count as uncovered.
+// Generated Dart code is not counted: build_runner outputs (*.g.dart, *.freezed.dart) and Dart
+// files with the generator header `GENERATED CODE - DO NOT MODIFY BY HAND` (Dart leaves them out of
+// lcov when they also say `coverage:ignore-file`). A hand-written marker alone does not exempt code.
 // No changed code lines -> pass.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -64,6 +67,15 @@ export function isSourceFile(repoPath, root) {
   return false;
 }
 
+/** Generated code, which the gate does not count (see the header). */
+export function isGenerated(repoPath, source) {
+  if (!repoPath.endsWith(".dart")) return false;
+  return (
+    /\.(g|freezed)\.dart$/.test(repoPath) ||
+    /^\/\/ GENERATED CODE - DO NOT MODIFY BY HAND$/m.test(source)
+  );
+}
+
 /** Blank lines and comment-only lines carry no executable code. */
 const isCodeLine = (text) => {
   const t = text.trim();
@@ -82,11 +94,18 @@ export function changedLineCoverage({
   let covered = 0;
   const uncovered = [];
   const reported = new Set();
+  const sourceOf = (repoPath) => {
+    try {
+      return readSource(repoPath);
+    } catch {
+      return undefined; // deleted or unreadable
+    }
+  };
   for (const [sf, lines] of lcov) {
     const repoPath = toRepoPath(sf, root, cwd);
     reported.add(repoPath);
     const changedLines = changed.get(repoPath);
-    if (!changedLines) continue;
+    if (!changedLines || isGenerated(repoPath, sourceOf(repoPath) ?? "")) continue;
     for (const [n, hits] of lines) {
       if (!changedLines.has(n)) continue;
       total += 1;
@@ -96,12 +115,9 @@ export function changedLineCoverage({
   }
   for (const [repoPath, changedLines] of changed) {
     if (reported.has(repoPath) || !isSourceFile(repoPath, root)) continue;
-    let source;
-    try {
-      source = readSource(repoPath).split("\n");
-    } catch {
-      continue; // deleted or unreadable: nothing to cover
-    }
+    const text = sourceOf(repoPath);
+    if (text === undefined || isGenerated(repoPath, text)) continue; // nothing to cover
+    const source = text.split("\n");
     for (const n of changedLines) {
       if (!isCodeLine(source[n - 1] ?? "")) continue;
       total += 1;

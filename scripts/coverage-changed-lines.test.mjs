@@ -7,6 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
   changedLineCoverage,
+  isGenerated,
   isSourceFile,
   parseDiff,
   parseLcov,
@@ -108,6 +109,50 @@ test("changed source file absent from lcov counts as uncovered (Dart and TS)", (
   });
   assert.equal(ts.total, 2);
   assert.equal(ts.percent, 0);
+});
+
+test("generated Dart code is not counted, reported in lcov or not", () => {
+  const changed = parseDiff(
+    [
+      "+++ b/apps/mobile/lib/db.g.dart",
+      "@@ -0,0 +1,2 @@",
+      "+int a() => 1;",
+      "+int b() => 2;",
+      "+++ b/apps/mobile/lib/api/generated/model.dart",
+      "@@ -0,0 +1,2 @@",
+      "+// GENERATED CODE - DO NOT MODIFY BY HAND",
+      "+int c() => 3;",
+      "+++ b/apps/mobile/lib/app.dart",
+      "@@ -0,0 +1 @@",
+      "+int d() => 4;",
+    ].join("\n"),
+  );
+  const sources = {
+    "apps/mobile/lib/db.g.dart": "int a() => 1;\nint b() => 2;\n",
+    "apps/mobile/lib/api/generated/model.dart":
+      "// GENERATED CODE - DO NOT MODIFY BY HAND\nint c() => 3;\n",
+    "apps/mobile/lib/app.dart": "int d() => 4;\n",
+  };
+  const r = changedLineCoverage({
+    lcov: new Map([
+      [
+        "lib/db.g.dart",
+        new Map([
+          [1, 0],
+          [2, 0],
+        ]),
+      ],
+      ["lib/app.dart", new Map([[1, 1]])],
+    ]),
+    changed,
+    root: "apps/mobile",
+    cwd: "/repo",
+    readSource: (p) => sources[p],
+  });
+  assert.deepEqual([r.total, r.covered, r.uncovered], [1, 1, []]);
+  assert.equal(isGenerated("pkg/lib/a.freezed.dart", ""), true);
+  assert.equal(isGenerated("pkg/lib/a.dart", "// coverage:ignore-file\n"), false);
+  assert.equal(isGenerated("pkg/src/a.ts", "// GENERATED CODE - DO NOT MODIFY BY HAND\n"), false);
 });
 
 test("isSourceFile excludes tests, typings and files outside the package", () => {

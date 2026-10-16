@@ -1,5 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Sign-in and sync. The Flutter template grants it only to debug and profile builds. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- No cloud backup: the encrypted database is useless without its key, which stays in the
+         Keystore of this device, and personal data does not leave the phone this way. -->
     <application
+        android:allowBackup="false"
         android:label="sfa"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

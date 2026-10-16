@@ -31,6 +31,7 @@ jobs:
       dart: ${{ steps.paths.outputs.dart }}
       db: ${{ steps.paths.outputs.db }}
       e2e: ${{ steps.paths.outputs.e2e }}
+      mobile_it: ${{ steps.paths.outputs.mobile_it }}
       staging: ${{ steps.paths.outputs.staging }}
       base: ${{ steps.base.outputs.base }}
     steps:
@@ -114,6 +115,10 @@ jobs:
       - name: apps/mobile - pub get
         working-directory: apps/mobile
         run: flutter pub get
+      - name: apps/mobile - generated code is up to date (gate 2)
+        env:
+          DART: dart
+        run: scripts/ci/mobile-codegen-check.sh
       - name: apps/mobile - format
         working-directory: apps/mobile
         run: dart format --set-exit-if-changed .
@@ -172,6 +177,69 @@ jobs:
             apps/admin/playwright-report
             apps/admin/test-results
           retention-days: 7
+
+  # Task 0.8: integration tests of the mobile app on an Android emulator against the API image and
+  # Postgres in containers (apps/mobile/integration_test/stack.sh): S0-3, S0-6, S0-M1, S0-M4.
+  mobile-it:
+    name: Mobile integration (Android emulator)
+    needs: changes
+    if: needs.changes.outputs.mobile_it == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Read Flutter version from apps/mobile/.fvmrc
+        id: fvm
+        run: echo "flutter=$(jq -r .flutter apps/mobile/.fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ steps.fvm.outputs.flutter }}
+          channel: stable
+          cache: true
+      - name: apps/mobile - pub get
+        working-directory: apps/mobile
+        run: flutter pub get
+      - name: API image (the one staging runs)
+        run: docker build -f apps/api/Dockerfile -t octosfa-api:ci .
+      - name: API and Postgres in containers, seeded
+        run: apps/mobile/integration_test/stack.sh up octosfa-api:ci
+      # The emulator refused to start with ~5.5 GB free (its default userdata needs ~7 GB). Toolchains
+      # this job never uses go first, and `disk-size` below caps the AVD disk at 4 GB.
+      - name: Free disk space for the emulator
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules /usr/share/swift
+          df -h /
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # API 29 = Android 10, the oldest Android the app supports (RFC-1).
+      - name: Scenarios S0-3, S0-6, S0-M1, S0-M4 on the emulator
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          FLUTTER: flutter
+        with:
+          api-level: 29
+          arch: x86_64
+          target: default
+          disable-animations: true
+          disk-size: 4G
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          working-directory: apps/mobile
+          script: integration_test/run-android.sh
+      - name: API log of a failed run
+        if: failure()
+        run: docker logs sfa-mobile-it-api 2>&1 | tail -200
+      - name: Stop the stack
+        if: always()
+        run: apps/mobile/integration_test/stack.sh down
 
   # Task 0.9: the staging deploy scripts against the local Docker of the runner — env file, migrations,
   # rollout, rollback on a failed health check or migration (S0-S3), checks of S0-S4, no secrets in
@@ -270,7 +338,7 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, ts, dart, migrations, e2e, staging, security]
+    needs: [changes, ts, dart, migrations, e2e, mobile-it, staging, security]
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate needed jobs
@@ -282,13 +350,13 @@ jobs:
             echo "::error::at least one required job failed or was cancelled"
             exit 1
           fi
-          # `changes` and `security` must actually run; only ts/dart/migrations/e2e/staging may be skipped.
+          # `changes` and `security` must actually run; only ts/dart/migrations/e2e/mobile-it/staging may be skipped.
           for j in changes security; do
             [ "$(echo "$NEEDS" | jq -r ".$j.result")" = "success" ] || { echo "::error::$j did not succeed"; exit 1; }
           done
           # Path-filter outputs must be exactly true/false. Empty means the filter step broke:
-          # skipping ts/dart/migrations/e2e/staging on that basis would turn this check green with nothing verified.
-          for o in ts dart db e2e staging; do
+          # skipping ts/dart/migrations/e2e/mobile-it/staging on that basis would turn this check green with nothing verified.
+          for o in ts dart db e2e mobile_it staging; do
             v="$(echo "$NEEDS" | jq -r ".changes.outputs.$o")"
             case "$v" in
               true | false) echo "changes.$o = $v" ;;

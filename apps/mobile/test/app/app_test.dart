@@ -1,0 +1,191 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sfa/app/app.dart';
+import 'package:sfa/features/login/login_bloc.dart';
+import 'package:sfa/features/login/login_screen.dart';
+
+import '../helpers/fake_api.dart';
+
+/// Widget tests of the login and project screens through the whole app (task 0.8 «e2e»): real
+/// repository, encrypted database and secure store; the API is faked.
+void main() {
+  late Directory dir;
+  late AuthHarness h;
+
+  setUp(() async {
+    dir = Directory.systemTemp.createTempSync('sfa_app_test');
+    h = await AuthHarness.create(directory: dir);
+  });
+
+  tearDown(() async {
+    await h.dispose();
+    dir.deleteSync(recursive: true);
+  });
+
+  Future<void> start(WidgetTester tester, AuthHarness harness) async {
+    await tester.pumpWidget(SfaApp(auth: harness.auth));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> signIn(WidgetTester tester, {String password = 'secret'}) async {
+    await tester.enterText(
+      find.byKey(const Key('login.email')),
+      'field@example.test',
+    );
+    await tester.enterText(find.byKey(const Key('login.password')), password);
+    await tester.tap(find.byKey(const Key('login.submit')));
+    await tester.pumpAndSettle();
+  }
+
+  /// A restart: new repository and database over the same files and secure storage.
+  Future<AuthHarness> restart(WidgetTester tester, {FakeApi? api}) async {
+    await tester.pumpWidget(const SizedBox());
+    await h.dispose();
+    h = await AuthHarness.create(directory: dir, api: api, resetSecrets: false);
+    await start(tester, h);
+    return h;
+  }
+
+  testWidgets(
+    'S0-3: sign-in shows the project; after a restart the user stays signed in',
+    (tester) async {
+      h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
+      await start(tester, h);
+      expect(find.text('Sign in'), findsOneWidget);
+
+      await signIn(tester);
+
+      expect(find.text('My project'), findsOneWidget);
+      expect(find.text('Demo Merch'), findsOneWidget);
+      expect(find.text('field@example.test'), findsOneWidget);
+
+      final api = FakeApi()
+        ..routes[refreshPath] = (_, _) =>
+            FakeReply(200, tokensBody('access-2', 'refresh-2'));
+      await restart(tester, api: api);
+
+      expect(find.text('Demo Merch'), findsOneWidget);
+      expect(find.byKey(const Key('login.submit')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'S0-6: restart without network shows the project without a network error',
+    (tester) async {
+      h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
+      await start(tester, h);
+      await signIn(tester);
+
+      final offline = FakeApi()
+        ..routes[refreshPath] = (_, _) => const FakeReply.offline();
+      await restart(tester, api: offline);
+
+      expect(find.text('Demo Merch'), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline), findsNothing);
+      expect(offline.count(refreshPath), 1);
+    },
+  );
+
+  testWidgets('S0-M1: wrong password -> message, stays on the login screen', (
+    tester,
+  ) async {
+    h.api.routes[loginPath] = (_, _) =>
+        FakeReply(401, error(401, 'Invalid email or password'));
+    await start(tester, h);
+
+    await signIn(tester, password: 'wrong');
+
+    expect(find.text('Wrong email or password.'), findsOneWidget);
+    expect(find.byIcon(Icons.error_outline), findsOneWidget);
+    expect(find.byKey(const Key('login.submit')), findsOneWidget);
+    expect(find.text('Demo Merch'), findsNothing);
+  });
+
+  testWidgets(
+    'S0-M4: role without mobile access -> explained, stays on the login screen',
+    (tester) async {
+      h.api.routes[loginPath] = (_, _) =>
+          FakeReply(403, error(403, 'not allowed'));
+      await start(tester, h);
+
+      await signIn(tester);
+
+      expect(find.text(loginErrorText(LoginError.notAllowed)), findsOneWidget);
+      expect(find.byKey(const Key('login.submit')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'empty form -> asks for email and password without calling the API',
+    (tester) async {
+      await start(tester, h);
+
+      await tester.tap(find.byKey(const Key('login.submit')));
+      await tester.pumpAndSettle();
+
+      expect(find.text(loginErrorText(LoginError.emptyFields)), findsOneWidget);
+      expect(h.api.requests, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'S0-M3: refresh rejected at start -> login screen says the session has ended',
+    (tester) async {
+      h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
+      await start(tester, h);
+      await signIn(tester);
+
+      final api = FakeApi()
+        ..routes[refreshPath] = (_, _) => FakeReply(401, error(401, 'revoked'));
+      await restart(tester, api: api);
+
+      expect(find.byKey(const Key('login.expired')), findsOneWidget);
+      expect(find.text('Demo Merch'), findsNothing);
+    },
+  );
+
+  testWidgets('the button is disabled while signing in', (tester) async {
+    h.api.routes[loginPath] = (_, _) async {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      return FakeReply(200, loginBody());
+    };
+    await start(tester, h);
+    await tester.enterText(
+      find.byKey(const Key('login.email')),
+      'field@example.test',
+    );
+    await tester.enterText(find.byKey(const Key('login.password')), 'secret');
+    await tester.tap(find.byKey(const Key('login.submit')));
+    await tester.pump();
+
+    expect(find.text('Signing in…'), findsOneWidget);
+    final button = tester.widget<FilledButton>(
+      find.byKey(const Key('login.submit')),
+    );
+    expect(button.onPressed, isNull);
+
+    await tester.pumpAndSettle(const Duration(seconds: 1));
+    expect(find.text('Demo Merch'), findsOneWidget);
+  });
+
+  testWidgets(
+    'no network at sign-in is a calm warning, not a red error (RFC-4 principle 1)',
+    (tester) async {
+      h.api.routes[loginPath] = (_, _) => const FakeReply.offline();
+      await start(tester, h);
+
+      await signIn(tester);
+
+      expect(find.text(loginErrorText(LoginError.offline)), findsOneWidget);
+      expect(find.byIcon(Icons.warning_amber_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline), findsNothing);
+    },
+  );
+
+  test('every error has its own message', () {
+    final texts = LoginError.values.map(loginErrorText).toSet();
+    expect(texts, hasLength(LoginError.values.length));
+  });
+}
