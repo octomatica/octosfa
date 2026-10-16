@@ -6,9 +6,14 @@
 // argument (it would show in `ps`) and is needed only when the user does not exist yet.
 import { text } from "node:stream/consumers";
 import { runAddProjectMember } from "../src/modules/auth/index.ts";
+import { projectMembers } from "../src/modules/projects/index.ts";
 
-process.exitCode = await runAddProjectMember(process.argv.slice(2), {
-  env: process.env,
-  print: (line) => console.log(line),
-  readStdin: () => (process.stdin.isTTY ? Promise.resolve("") : text(process.stdin)),
-});
+process.exitCode = await runAddProjectMember(
+  process.argv.slice(2),
+  {
+    env: process.env,
+    print: (line) => console.log(line),
+    readStdin: () => (process.stdin.isTTY ? Promise.resolve("") : text(process.stdin)),
+  },
+  projectMembers,
+);

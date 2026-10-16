@@ -91,7 +91,24 @@ NEW_PASSWORD=… pnpm --filter @sfa/api auth:add-project-member \
    ```
 
    Email — любые ваши; повторный запуск ничего не меняет.
-3. S0-2: войдите в админку как Project admin клиента «Demo» — видны только проекты «Demo». Запрос проекта «Other Merch» по id под его токеном — 404 (id проекта виден Platform admin в ответе `GET /api/admin/v1/tenants/{tenantId}/projects`). Проверка «прямой SQL под сессией пользователя не возвращает строк клиента B» автоматическая — интеграционные тесты 0.10 (`src/modules/projects/projects.test.ts`).
+3. S0-2: войдите в админку как Project admin клиента «Demo» — видны только проекты «Demo». Затем запрос проекта клиента «Other» по id под токеном этого Project admin должен дать 404. Пароли передаются через stdin, в историю shell не попадают:
+
+   ```sh
+   API=https://api.staging.sfa.octomatica.io/api/admin/v1
+   login() {  # login <email> → access-токен
+     local pw; read -rsp "Пароль для $1: " pw; echo
+     printf '{"email":"%s","password":"%s"}' "$1" "$pw" |
+       curl -s "$API/auth/login" -H 'content-type: application/json' --data @- | jq -r .access_token
+     unset pw
+   }
+   ADMIN=$(login <email Platform admin>)
+   OTHER=$(curl -s "$API/tenants" -H "authorization: Bearer $ADMIN" | jq -r '.[] | select(.name=="Other") | .id')
+   PROJECT=$(curl -s "$API/tenants/$OTHER/projects" -H "authorization: Bearer $ADMIN" | jq -r '.[0].id')
+   PA=$(login pa.demo@example.com)
+   curl -s -o /dev/null -w '%{http_code}\n' "$API/projects/$PROJECT" -H "authorization: Bearer $PA"   # 404
+   ```
+
+   Пароль с `"` или `\` в JSON так не передать — для приёмки берите пароли без них. Вторая половина S0-2 («прямой SQL под сессией пользователя не возвращает строк клиента B») проверяется автоматически интеграционными тестами 0.10 (`src/modules/projects/projects.test.ts`).
 4. S0-3: войдите в тестовую сборку мобилки как полевой сотрудник «Demo Merch» — на экране название проекта.
 
 Переменные окружения:

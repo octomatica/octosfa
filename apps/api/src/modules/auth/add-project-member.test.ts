@@ -7,6 +7,7 @@ import { DEVICE, type Harness, harness, IDS, USERS } from "../../../test/auth-fi
 import { query } from "../../../test/db.ts";
 import { testSecret } from "../../../test/secrets.ts";
 import { SURFACES } from "../../app.ts";
+import { projectMembers } from "../projects/index.ts";
 import {
   type CommandIO,
   membershipConflict,
@@ -178,7 +179,9 @@ describe("S0-T1 operator command", () => {
     const email = "demo.merch@example.test";
     const secret = testSecret("field");
     const first = io({ NEW_PASSWORD: secret });
-    expect(await runAddProjectMember(args(email, "field_worker", IDS.project), first.io)).toBe(0);
+    expect(
+      await runAddProjectMember(args(email, "field_worker", IDS.project), first.io, projectMembers),
+    ).toBe(0);
     expect(first.out).toEqual([
       `created user ${email}`,
       `added ${email} to project "Demo Merch" as field_worker`,
@@ -198,7 +201,11 @@ describe("S0-T1 operator command", () => {
     const other = testSecret("other");
     const second = io({ NEW_PASSWORD: other });
     expect(
-      await runAddProjectMember(args(email.toUpperCase(), "field_worker", IDS.project), second.io),
+      await runAddProjectMember(
+        args(email.toUpperCase(), "field_worker", IDS.project),
+        second.io,
+        projectMembers,
+      ),
     ).toBe(0);
     expect(second.out).toEqual([
       `${email.toUpperCase()} is already field_worker of project "Demo Merch", nothing changed`,
@@ -218,7 +225,11 @@ describe("S0-T1 operator command", () => {
     const secret = testSecret("pa");
     const first = io({}, `${secret}\n`);
     expect(
-      await runAddProjectMember(args(email, "project_admin", OTHER.project, "B Admin"), first.io),
+      await runAddProjectMember(
+        args(email, "project_admin", OTHER.project, "B Admin"),
+        first.io,
+        projectMembers,
+      ),
     ).toBe(0);
     expect(first.out.at(-1)).toBe(`added ${email} to project "Other Merch" as project_admin`);
     expect((await adminLogin(email, secret)).statusCode).toBe(200);
@@ -227,7 +238,7 @@ describe("S0-T1 operator command", () => {
     // The existing account keeps its name; no password is needed for it. Project by names.
     const second = io({});
     const byName = [...args(email, "observer", "demo MERCH", "Other Name"), "--tenant", "DEMO"];
-    expect(await runAddProjectMember(byName, second.io)).toBe(0);
+    expect(await runAddProjectMember(byName, second.io, projectMembers)).toBe(0);
     expect(second.out).toEqual([
       `user ${email} exists as "B Admin", name and password not changed`,
       `added ${email} to project "Demo Merch" as observer`,
@@ -263,7 +274,7 @@ describe("S0-T1 operator command", () => {
   ])("refused: %s", async (_case, email, role, project) => {
     const before = await memberships(email);
     const run = io({ NEW_PASSWORD: testSecret("unused") });
-    expect(await runAddProjectMember(args(email, role, project), run.io)).toBe(1);
+    expect(await runAddProjectMember(args(email, role, project), run.io, projectMembers)).toBe(1);
     expect(run.out).toHaveLength(1);
     expect(run.out[0]).toMatch(new RegExp(`^error: user ${email} .*; nothing changed$`));
     expect(await memberships(email)).toEqual(before);
@@ -272,7 +283,11 @@ describe("S0-T1 operator command", () => {
   test("Platform admin role, unknown project, new user without password, missing variables", async () => {
     const platform = io({});
     expect(
-      await runAddProjectMember(args("x@example.test", "platform_admin", IDS.project), platform.io),
+      await runAddProjectMember(
+        args("x@example.test", "platform_admin", IDS.project),
+        platform.io,
+        projectMembers,
+      ),
     ).toBe(1);
     expect(platform.out).toEqual([
       "error: Platform admin is not a project role; use auth:create-platform-admin",
@@ -280,18 +295,26 @@ describe("S0-T1 operator command", () => {
 
     const missing = io({ NEW_PASSWORD: testSecret("x") });
     expect(
-      await runAddProjectMember(args("x@example.test", "observer", MISSING_PROJECT), missing.io),
+      await runAddProjectMember(
+        args("x@example.test", "observer", MISSING_PROJECT),
+        missing.io,
+        projectMembers,
+      ),
     ).toBe(1);
     expect(missing.out).toEqual([`error: no project ${MISSING_PROJECT}`]);
     // Names of another client's project under the wrong client.
     const wrongClient = io({ NEW_PASSWORD: testSecret("x") });
     const wrong = [...args("x@example.test", "observer", "Other Merch"), "--tenant", "Demo"];
-    expect(await runAddProjectMember(wrong, wrongClient.io)).toBe(1);
+    expect(await runAddProjectMember(wrong, wrongClient.io, projectMembers)).toBe(1);
     expect(wrongClient.out).toEqual(['error: no project "Other Merch" of client "Demo"']);
 
     const noPassword = io({}, "\n");
     expect(
-      await runAddProjectMember(args("x@example.test", "observer", IDS.project), noPassword.io),
+      await runAddProjectMember(
+        args("x@example.test", "observer", IDS.project),
+        noPassword.io,
+        projectMembers,
+      ),
     ).toBe(1);
     expect(noPassword.out).toEqual([
       "error: no user x@example.test yet and no password: set NEW_PASSWORD or pass it on stdin",
@@ -300,7 +323,11 @@ describe("S0-T1 operator command", () => {
 
     const noEnv = io({ DATABASE_URL_APP: "", DATABASE_URL_PLATFORM: "" });
     expect(
-      await runAddProjectMember(args("x@example.test", "observer", IDS.project), noEnv.io),
+      await runAddProjectMember(
+        args("x@example.test", "observer", IDS.project),
+        noEnv.io,
+        projectMembers,
+      ),
     ).toBe(1);
     expect(noEnv.out).toEqual(["error: not set: DATABASE_URL_PLATFORM, DATABASE_URL_APP"]);
   });

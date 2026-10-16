@@ -4,11 +4,12 @@
 // owner.
 // Passwords come from the environment or stdin — never from arguments — and are never printed.
 import { parseArgs } from "node:util";
-import { createAppDatabase } from "@sfa/db";
-import { type ProjectRef, projectMembers } from "../projects/index.ts";
+import { type AppDatabase, createAppDatabase } from "@sfa/db";
+import type { ProjectMembers, ProjectRef } from "../projects/index.ts";
 import { hashPassword } from "./password.ts";
-import { APP_ROLES, type Membership, type MembershipRole } from "./roles.ts";
+import type { Membership, MembershipRole } from "./roles.ts";
 import {
+  type AuthDatabase,
   createAccount,
   findAccountByEmail,
   membershipsOf,
@@ -183,7 +184,8 @@ export function parseAddMemberArgs(
   return { ok: true, value: { email, name, role: role as MembershipRole, project: ref } };
 }
 
-const MOBILE_ROLES: readonly MembershipRole[] = APP_ROLES.mobile;
+/** RFC-0 «Тенантность и доступ»: these roles are members of exactly one project. */
+const ONE_PROJECT_ROLES: readonly MembershipRole[] = ["field_worker", "supervisor"];
 
 /**
  * RFC-0: a field worker or supervisor is a member of exactly one project. Checked against all
@@ -200,11 +202,11 @@ export function membershipConflict(
       ? undefined
       : `already a member of this project as ${same.role}; the role is not changed`;
   }
-  const mobile = existing.find((m) => MOBILE_ROLES.includes(m.role));
+  const mobile = existing.find((m) => ONE_PROJECT_ROLES.includes(m.role));
   if (mobile) {
     return `is a ${mobile.role} of another project; a ${mobile.role} is a member of exactly one project`;
   }
-  if (MOBILE_ROLES.includes(role) && existing.length > 0) {
+  if (ONE_PROJECT_ROLES.includes(role) && existing.length > 0) {
     return `is a member of another project; a ${role} is a member of exactly one project`;
   }
   return undefined;
@@ -218,7 +220,12 @@ export function membershipConflict(
  * needed only then. An existing user keeps their name and password. Idempotent: the same membership
  * again changes nothing. Exit code: 0 added or already there, 1 refused or invalid.
  */
-export async function runAddProjectMember(args: string[], io: CommandIO): Promise<number> {
+export async function runAddProjectMember(
+  args: string[],
+  io: CommandIO,
+  /** `projectMembers` of the `projects` module; passed in so that `auth` does not import it. */
+  openProjects: (appDb: AppDatabase, platformDb: AuthDatabase) => ProjectMembers,
+): Promise<number> {
   const parsed = parseAddMemberArgs(args);
   if (!parsed.ok) {
     io.print(parsed.error);
@@ -232,7 +239,7 @@ export async function runAddProjectMember(args: string[], io: CommandIO): Promis
   const platformDb = openAuthDatabase(platformUrl);
   const appDb = createAppDatabase(appUrl);
   try {
-    const members = projectMembers(appDb, platformDb);
+    const members = openProjects(appDb, platformDb);
     const target = await members.find(project);
     if (!target) {
       io.print(
