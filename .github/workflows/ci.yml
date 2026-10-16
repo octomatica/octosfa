@@ -201,8 +201,10 @@ jobs:
           cache-dependency-path: |
             apps/mobile/android/*.gradle*
             apps/mobile/android/app/*.gradle*
+            apps/mobile/android/gradle.properties
             apps/mobile/android/gradle/wrapper/gradle-wrapper.properties
             apps/mobile/pubspec.lock
+            apps/mobile/.fvmrc
       # Task outputs go into the cached ~/.gradle too (Gradle build cache), for CI only.
       - name: Gradle build cache
         run: mkdir -p ~/.gradle && echo "org.gradle.caching=true" >> ~/.gradle/gradle.properties
@@ -239,13 +241,14 @@ jobs:
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager" --licenses > /dev/null || true
           for attempt in 1 2 3; do
-            if "$sdkmanager" --install emulator 'system-images;android-29;default;x86_64' --channel=0 > /dev/null; then
+            if "$sdkmanager" --install emulator 'platforms;android-29' 'system-images;android-29;default;x86_64' \
+              --channel=0 > /dev/null; then
               exit 0
             fi
+            [ "$attempt" = 3 ] && exit 1
             echo "::warning::sdkmanager failed (attempt $attempt), retrying"
             sleep $((attempt * 10))
           done
-          exit 1
       # API 29 = Android 10, the oldest Android the app supports (RFC-1).
       - name: Scenarios S0-3, S0-6, S0-M1, S0-M4 on the emulator
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
