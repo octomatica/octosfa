@@ -1,0 +1,190 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sfa/auth/auth_errors.dart';
+
+import '../helpers/fake_api.dart';
+
+void main() {
+  late Directory dir;
+  late AuthHarness h;
+
+  setUp(() async {
+    dir = Directory.systemTemp.createTempSync('sfa_auth_test');
+    h = await AuthHarness.create(directory: dir);
+  });
+
+  tearDown(() async {
+    await h.dispose();
+    dir.deleteSync(recursive: true);
+  });
+
+  void loginReplies(FakeReply reply) =>
+      h.api.routes[loginPath] = (_, _) => reply;
+
+  group('login', () {
+    test('sends credentials and the device, keeps refresh in secure storage, user and project '
+        'in the database', () async {
+      loginReplies(FakeReply(200, loginBody()));
+
+      final session = await h.auth.login('  field@example.test ', 'secret');
+
+      expect(session.project.name, 'Demo Merch');
+      expect(session.user.email, 'field@example.test');
+      expect(h.api.bodies.single, {
+        'email': 'field@example.test',
+        'password': 'secret',
+        'device': {
+          'device_id': 'install-1',
+          'model': 'Test Phone',
+          'os_version': 'Android 14 (SDK 34)',
+          'app_version': '1.0.0+1',
+        },
+      });
+      expect(await h.store.readRefreshToken(), 'refresh-1');
+      expect(h.auth.currentAccessToken, 'access-1');
+      expect(await h.database.loadSession(), (session.user, session.project));
+    });
+
+    for (final (status, failure) in [
+      (401, LoginFailure.invalidCredentials),
+      (403, LoginFailure.notAllowed),
+      (429, LoginFailure.tooManyAttempts),
+      (500, LoginFailure.unexpected),
+    ]) {
+      test('$status -> ${failure.name}, nothing is stored', () async {
+        loginReplies(FakeReply(status, error(status, 'no')));
+
+        await expectLater(
+          h.auth.login('a@example.test', 'x'),
+          throwsA(
+            isA<LoginException>().having((e) => e.failure, 'failure', failure),
+          ),
+        );
+        expect(await h.store.readRefreshToken(), isNull);
+        expect(await h.database.loadSession(), isNull);
+      });
+    }
+
+    test('no network -> offline', () async {
+      loginReplies(const FakeReply.offline());
+
+      await expectLater(
+        h.auth.login('a@example.test', 'x'),
+        throwsA(
+          isA<LoginException>().having(
+            (e) => e.failure,
+            'failure',
+            LoginFailure.offline,
+          ),
+        ),
+      );
+    });
+  });
+
+  group('restore', () {
+    test('nothing stored -> no session', () async {
+      expect(await h.auth.restore(), isNull);
+    });
+
+    test('after sign-in -> the stored session, without network', () async {
+      loginReplies(FakeReply(200, loginBody()));
+      final session = await h.auth.login('field@example.test', 'secret');
+      h.api.routes.clear();
+
+      expect(await h.auth.restore(), session);
+      expect(h.api.requests, hasLength(1));
+    });
+
+    test('refresh token without a stored project -> no session', () async {
+      await h.store.writeRefreshToken('refresh-1');
+      expect(await h.auth.restore(), isNull);
+    });
+  });
+
+  group('tokens', () {
+    setUp(() async {
+      loginReplies(FakeReply(200, loginBody()));
+      await h.auth.login('field@example.test', 'secret');
+    });
+
+    test(
+      'the access token is reused until shortly before it expires',
+      () async {
+        h.clock.now = h.clock.now.add(const Duration(minutes: 14));
+        expect(await h.auth.accessToken(), 'access-1');
+
+        h.clock.now = h.clock.now.add(const Duration(seconds: 31));
+        expect(h.auth.currentAccessToken, isNull);
+      },
+    );
+
+    test('an expired access token is refreshed; the new refresh token replaces the old one', () async {
+      h.api.routes[refreshPath] = (_, body) {
+        expect(body, {'refresh_token': 'refresh-1'});
+        return FakeReply(200, tokensBody('access-2', 'refresh-2'));
+      };
+      h.clock.now = h.clock.now.add(const Duration(minutes: 15));
+
+      expect(await h.auth.accessToken(), 'access-2');
+      expect(await h.store.readRefreshToken(), 'refresh-2');
+    });
+
+    test('parallel refreshes send one request (a reused refresh token ends the session)', () async {
+      final gate = Completer<void>();
+      h.api.routes[refreshPath] = (_, _) async {
+        await gate.future;
+        return FakeReply(200, tokensBody('access-2', 'refresh-2'));
+      };
+
+      final both = Future.wait([h.auth.refresh(), h.auth.refresh()]);
+      gate.complete();
+
+      expect(await both, ['access-2', 'access-2']);
+      expect(h.api.count(refreshPath), 1);
+    });
+
+    test('a rejected refresh ends the session: tokens forgotten, data kept, event sent', () async {
+      h.api.routes[refreshPath] = (_, _) =>
+          FakeReply(401, error(401, 'revoked'));
+      final expired = expectLater(h.auth.sessionExpired, emits(null));
+
+      await expectLater(
+        h.auth.refresh(),
+        throwsA(isA<SessionExpiredException>()),
+      );
+      await expired;
+      expect(await h.store.readRefreshToken(), isNull);
+      expect(h.auth.currentAccessToken, isNull);
+      expect(await h.database.loadSession(), isNotNull);
+      expect(await h.auth.restore(), isNull);
+    });
+
+    test('a refresh without network keeps the session', () async {
+      h.api.routes[refreshPath] = (_, _) => const FakeReply.offline();
+
+      await expectLater(h.auth.refresh(), throwsA(isA<Exception>()));
+      expect(await h.store.readRefreshToken(), 'refresh-1');
+      expect(await h.auth.restore(), isNotNull);
+    });
+
+    test('a server error on refresh keeps the session', () async {
+      h.api.routes[refreshPath] = (_, _) => FakeReply(503, error(503, 'down'));
+
+      await expectLater(
+        h.auth.refresh(),
+        throwsA(isNot(isA<SessionExpiredException>())),
+      );
+      expect(await h.store.readRefreshToken(), 'refresh-1');
+    });
+  });
+
+  test('refresh without a stored refresh token -> session expired', () async {
+    await expectLater(
+      h.auth.refresh(),
+      throwsA(isA<SessionExpiredException>()),
+    );
+    expect(h.api.requests, isEmpty);
+  });
+}
