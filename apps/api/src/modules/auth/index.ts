@@ -11,7 +11,7 @@ import { AuthService } from "./service.ts";
 import type { AuthDatabase } from "./store.ts";
 import { AccessTokens } from "./tokens.ts";
 
-export { runCreatePlatformAdmin, runResetPassword } from "./commands.ts";
+export { runAddProjectMember, runCreatePlatformAdmin, runResetPassword } from "./commands.ts";
 export { hashPassword } from "./password.ts";
 export type { LoginLimits } from "./rate-limit.ts";
 export type { App, CurrentUser, Membership, MembershipRole } from "./roles.ts";
