@@ -1,0 +1,126 @@
+import 'dart:math';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sfa/ui/tokens/tokens.dart';
+
+/// WCAG contrast ratio of two opaque colours.
+double contrast(Color a, Color b) {
+  double luminance(Color c) {
+    double channel(double v) =>
+        v <= 0.03928 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4).toDouble();
+    return 0.2126 * channel(c.r) +
+        0.7152 * channel(c.g) +
+        0.0722 * channel(c.b);
+  }
+
+  final la = luminance(a);
+  final lb = luminance(b);
+  return (max(la, lb) + 0.05) / (min(la, lb) + 0.05);
+}
+
+void main() {
+  for (final (name, c) in [
+    ('light', SfaColors.light),
+    ('dark', SfaColors.dark),
+  ]) {
+    group('$name theme: text contrast at least 7:1 (RFC-4 principle 5)', () {
+      final texts = {
+        'primary': c.textPrimary,
+        'secondary': c.textSecondary,
+        'success': c.success,
+        'warning': c.warning,
+        'error': c.error,
+        'pending': c.pending,
+        'accent': c.accent,
+      };
+      for (final background in {
+        'background': c.background,
+        'surface': c.surface,
+      }.entries) {
+        for (final text in texts.entries) {
+          test('${text.key} on ${background.key}', () {
+            expect(
+              contrast(text.value, background.value),
+              greaterThanOrEqualTo(7),
+            );
+          });
+        }
+      }
+      test('button text on accent', () {
+        expect(contrast(c.onAccent, c.accent), greaterThanOrEqualTo(7));
+      });
+    });
+  }
+
+  test('every status has its own icon', () {
+    final icons = SfaStatus.values.map((s) => s.icon).toSet();
+    expect(icons, hasLength(SfaStatus.values.length));
+    for (final s in SfaStatus.values) {
+      expect(s.color(SfaColors.light), isNot(SfaColors.light.textPrimary));
+    }
+  });
+
+  test('scales follow RFC-4', () {
+    expect(
+      [
+        SfaTypeScale.caption,
+        SfaTypeScale.small,
+        SfaTypeScale.body,
+        SfaTypeScale.title,
+        SfaTypeScale.headline,
+      ],
+      [12, 14, 16, 20, 24],
+    );
+    expect(
+      [
+        SfaSpacing.xs,
+        SfaSpacing.s,
+        SfaSpacing.m,
+        SfaSpacing.l,
+        SfaSpacing.xl,
+        SfaSpacing.xxl,
+      ],
+      [4, 8, 12, 16, 24, 32],
+    );
+    expect([SfaRadius.control, SfaRadius.card, SfaRadius.sheet], [8, 12, 16]);
+    expect(SfaSize.minTouchTarget, greaterThanOrEqualTo(48));
+    expect(SfaSize.listRow, greaterThanOrEqualTo(56));
+    expect(SfaSize.bottomBar, 72);
+  });
+
+  test('themes carry the tokens; the theme extension interpolates', () {
+    expect(SfaTheme.light().extension<SfaColors>(), SfaColors.light);
+    expect(SfaTheme.dark().extension<SfaColors>(), SfaColors.dark);
+    expect(SfaTheme.light().textTheme.bodyLarge?.fontSize, SfaTypeScale.body);
+    expect(
+      SfaColors.light.lerp(SfaColors.dark, 1).background,
+      SfaColors.dark.background,
+    );
+    expect(SfaColors.light.lerp(null, 0.5), SfaColors.light);
+    expect(
+      SfaColors.light.copyWith(accent: SfaColors.dark.accent).accent,
+      SfaColors.dark.accent,
+    );
+    expect(SfaColors.light.copyWith(), isA<SfaColors>());
+  });
+
+  testWidgets('dark theme follows the system setting', (tester) async {
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    late SfaColors seen;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SfaTheme.light(),
+        darkTheme: SfaTheme.dark(),
+        home: Builder(
+          builder: (context) {
+            seen = SfaColors.of(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(seen, SfaColors.dark);
+  });
+}

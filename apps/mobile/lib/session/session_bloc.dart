@@ -1,0 +1,104 @@
+import 'dart:async';
+
+import 'package:equatable/equatable.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../auth/auth_errors.dart';
+import '../auth/auth_repository.dart';
+import '../auth/session.dart';
+
+sealed class SessionEvent {
+  const SessionEvent();
+}
+
+/// App start: restore the stored session.
+final class SessionStarted extends SessionEvent {
+  const SessionStarted();
+}
+
+final class SessionLoggedIn extends SessionEvent {
+  const SessionLoggedIn(this.session);
+
+  final Session session;
+}
+
+final class _SessionExpired extends SessionEvent {
+  const _SessionExpired();
+}
+
+sealed class SessionState extends Equatable {
+  const SessionState();
+
+  @override
+  List<Object?> get props => [];
+}
+
+/// Not known yet: the stored session is being read.
+final class SessionUnknown extends SessionState {
+  const SessionUnknown();
+}
+
+final class SessionSignedOut extends SessionState {
+  const SessionSignedOut({this.expired = false});
+
+  /// The refresh token was rejected: the login screen says the session has ended.
+  final bool expired;
+
+  @override
+  List<Object?> get props => [expired];
+}
+
+final class SessionSignedIn extends SessionState {
+  const SessionSignedIn(this.session);
+
+  final Session session;
+
+  @override
+  List<Object?> get props => [session];
+}
+
+/// Who is signed in. The app opens from the local database, without waiting for the network (RFC-4
+/// principle 1); with network it then renews the tokens in the background, and a rejected refresh
+/// token sends the user to sign in again (S0-M3).
+class SessionBloc extends Bloc<SessionEvent, SessionState> {
+  SessionBloc(this._auth) : super(const SessionUnknown()) {
+    on<SessionStarted>(_onStarted);
+    on<SessionLoggedIn>((event, emit) => emit(SessionSignedIn(event.session)));
+    on<_SessionExpired>(
+      (_, emit) => emit(const SessionSignedOut(expired: true)),
+    );
+    _expired = _auth.sessionExpired.listen((_) => add(const _SessionExpired()));
+  }
+
+  final AuthRepository _auth;
+  late final StreamSubscription<void> _expired;
+
+  Future<void> _onStarted(
+    SessionStarted event,
+    Emitter<SessionState> emit,
+  ) async {
+    final session = await _auth.restore();
+    if (session == null) {
+      emit(const SessionSignedOut());
+      return;
+    }
+    emit(SessionSignedIn(session));
+    unawaited(_renewTokens());
+  }
+
+  Future<void> _renewTokens() async {
+    try {
+      await _auth.accessToken();
+    } on SessionExpiredException {
+      // Handled through AuthRepository.sessionExpired.
+    } catch (_) {
+      // No network or the API is down: the app keeps working offline, no error is shown (S0-6).
+    }
+  }
+
+  @override
+  Future<void> close() async {
+    await _expired.cancel();
+    return super.close();
+  }
+}
