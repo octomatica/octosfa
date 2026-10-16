@@ -3,13 +3,22 @@
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
-import type { Auth } from "../auth/index.ts";
+import type { Auth, MembershipRole } from "../auth/index.ts";
 import { type ProjectAccess, projectAccess } from "./access.ts";
-import { type PlatformDatabase, projectName, type Transaction } from "./platform/store.ts";
+import {
+  findProject,
+  type PlatformDatabase,
+  type ProjectRef,
+  type ProjectSummary,
+  projectName,
+  type Transaction,
+} from "./platform/store.ts";
+import { ProjectRepository } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
 import { ProjectsService } from "./service.ts";
 
 export { ADMIN_PROJECT_ROLES, type ProjectAccess, type ProjectFilter } from "./access.ts";
+export type { ProjectRef, ProjectSummary } from "./platform/store.ts";
 
 /**
  * What `auth` needs from `projects` at mobile sign-in: the project name for the response
@@ -20,6 +29,31 @@ export interface ProjectDirectory {
 }
 
 export const projectDirectory: ProjectDirectory = { projectName };
+
+/**
+ * What the operator command «add a user to a project» (ADR-0004, task 0.13) needs from
+ * `projects`: the project by id across tenants (sfa_platform), and the membership written inside
+ * the project's tenant (sfa_app with the tenant context — no new rights for sfa_platform).
+ */
+export interface ProjectMembers {
+  /** The project by id or by client and project names; `undefined` if there is no such project. */
+  find(ref: ProjectRef): Promise<ProjectSummary | undefined>;
+  /** `false` if the user is already a member of the project (any role): nothing is changed. */
+  add(member: {
+    tenantId: string;
+    projectId: string;
+    userId: string;
+    role: MembershipRole;
+  }): Promise<boolean>;
+}
+
+export function projectMembers(appDb: AppDatabase, platformDb: PlatformDatabase): ProjectMembers {
+  const repository = new ProjectRepository(appDb);
+  return {
+    find: (ref) => findProject(platformDb, ref),
+    add: ({ tenantId, ...member }) => repository.addMember({ tenantId }, member),
+  };
+}
 
 export interface ProjectsOptions {
   /** sfa_app pool: everything inside one tenant. */

@@ -1,6 +1,16 @@
-// Tables `tenant` and `project` inside one tenant, through the sfa_app pool: every query runs in
+// Tables `tenant`, `project` and `project_membership` inside one tenant, through the sfa_app pool: every query runs in
 // `withContext` with the tenant of the request, so RLS hides the rows of other tenants (ADR-0001).
-import { type AppDatabase, eq, inArray, project, type SessionContext, sql, tenant } from "@sfa/db";
+import {
+  type AppDatabase,
+  eq,
+  inArray,
+  project,
+  projectMembership,
+  type SessionContext,
+  sql,
+  tenant,
+} from "@sfa/db";
+import type { MembershipRole } from "../auth/index.ts";
 
 export interface ProjectRow {
   id: string;
@@ -82,5 +92,23 @@ export class ProjectRepository {
       if (!row) throw new Error("project insert returned no row");
       return row;
     });
+  }
+
+  /**
+   * Membership of a user in a project of the context tenant (tenant-level table, ADR-0008).
+   * `false` if the user is already a member of the project (any role): nothing is changed.
+   */
+  async addMember(
+    ctx: SessionContext & { tenantId: string },
+    member: { projectId: string; userId: string; role: MembershipRole },
+  ): Promise<boolean> {
+    const rows = await this.db.withContext(ctx, (tx) =>
+      tx
+        .insert(projectMembership)
+        .values({ tenantId: ctx.tenantId, ...member })
+        .onConflictDoNothing({ target: [projectMembership.projectId, projectMembership.userId] })
+        .returning({ id: projectMembership.id }),
+    );
+    return rows.length > 0;
   }
 }

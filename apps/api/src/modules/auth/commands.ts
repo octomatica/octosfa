@@ -1,10 +1,18 @@
-// Operator commands of `auth` (ADR-0002): the first Platform admin and a password reset. They run
-// on the server through the sfa_platform role (ADR-0001, ADR-0004), never as the schema owner.
+// Operator commands of `auth` (ADR-0002, ADR-0004): the first Platform admin, a password reset and
+// adding a user to a project. They run on the server through the application roles (ADR-0001):
+// sfa_platform for accounts, sfa_app with the tenant context for memberships — never as the schema
+// owner.
 // Passwords come from the environment or stdin — never from arguments — and are never printed.
+import { parseArgs } from "node:util";
+import { type AppDatabase, createAppDatabase } from "@sfa/db";
+import type { ProjectMembers, ProjectRef } from "../projects/index.ts";
 import { hashPassword } from "./password.ts";
+import type { Membership, MembershipRole } from "./roles.ts";
 import {
+  type AuthDatabase,
   createAccount,
   findAccountByEmail,
+  membershipsOf,
   openAuthDatabase,
   revokeSessions,
   setPasswordHash,
@@ -107,5 +115,189 @@ export async function runResetPassword(args: string[], io: CommandIO): Promise<n
     return 0;
   } finally {
     await db.close();
+  }
+}
+
+const ROLES: readonly MembershipRole[] = [
+  "project_admin",
+  "observer",
+  "supervisor",
+  "field_worker",
+];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ADD_MEMBER_USAGE =
+  "usage: add-project-member --email <email> --name <name> --role <role>" +
+  " (--tenant <client name> --project <project name> | --project <project id>)" +
+  `  (role: ${ROLES.join(" | ")}; password of a new user from NEW_PASSWORD or stdin)`;
+
+export interface AddMemberArgs {
+  email: string;
+  name: string;
+  role: MembershipRole;
+  project: ProjectRef;
+}
+
+/** Arguments of `add-project-member`, or the error line for the operator. */
+export function parseAddMemberArgs(
+  args: string[],
+): { ok: true; value: AddMemberArgs } | { ok: false; error: string } {
+  let values: Record<string, string | undefined>;
+  try {
+    ({ values } = parseArgs({
+      args,
+      strict: true,
+      allowPositionals: false,
+      options: {
+        email: { type: "string" },
+        name: { type: "string" },
+        role: { type: "string" },
+        tenant: { type: "string" },
+        project: { type: "string" },
+      },
+    }) as { values: Record<string, string | undefined> });
+  } catch {
+    // The message of parseArgs quotes the unknown argument: it may be a misplaced password.
+    return { ok: false, error: ADD_MEMBER_USAGE };
+  }
+  const email = values.email?.trim();
+  const name = values.name?.trim();
+  const role = values.role?.trim();
+  const tenant = values.tenant?.trim();
+  const project = values.project?.trim();
+  if (!email || !name || !role || !project || tenant === "") {
+    return { ok: false, error: ADD_MEMBER_USAGE };
+  }
+  if (!EMAIL.test(email)) return { ok: false, error: "error: --email is not an email address" };
+  if (role === "platform_admin") {
+    return {
+      ok: false,
+      error: "error: Platform admin is not a project role; use auth:create-platform-admin",
+    };
+  }
+  if (!(ROLES as readonly string[]).includes(role)) {
+    return { ok: false, error: `error: --role must be one of: ${ROLES.join(", ")}` };
+  }
+  if (tenant === undefined && !UUID.test(project)) {
+    return { ok: false, error: "error: --project is not a project id; give --tenant with a name" };
+  }
+  const ref: ProjectRef = tenant === undefined ? { id: project } : { tenant, name: project };
+  return { ok: true, value: { email, name, role: role as MembershipRole, project: ref } };
+}
+
+/** RFC-0 «Тенантность и доступ»: these roles are members of exactly one project. */
+const ONE_PROJECT_ROLES: readonly MembershipRole[] = ["field_worker", "supervisor"];
+
+/**
+ * RFC-0: a field worker or supervisor is a member of exactly one project. Checked against all
+ * memberships of the user, in every tenant. `undefined` — the membership may be added.
+ */
+export function membershipConflict(
+  existing: readonly Pick<Membership, "projectId" | "role">[],
+  projectId: string,
+  role: MembershipRole,
+): string | undefined {
+  const same = existing.find((m) => m.projectId === projectId);
+  if (same) {
+    return same.role === role
+      ? undefined
+      : `already a member of this project as ${same.role}; the role is not changed`;
+  }
+  const mobile = existing.find((m) => ONE_PROJECT_ROLES.includes(m.role));
+  if (mobile) {
+    return `is a ${mobile.role} of another project; a ${mobile.role} is a member of exactly one project`;
+  }
+  if (ONE_PROJECT_ROLES.includes(role) && existing.length > 0) {
+    return `is a member of another project; a ${role} is a member of exactly one project`;
+  }
+  return undefined;
+}
+
+/**
+ * Adds a user to an existing project with a project role (ADR-0004, S0-T1):
+ * `add-project-member --email … --name … --role … --tenant <client> --project <project>` (names,
+ * case-insensitive) or `--project <id>`. A user with that email that
+ * does not exist yet is created as a global account; the password is NEW_PASSWORD or stdin and is
+ * needed only then. An existing user keeps their name and password. Idempotent: the same membership
+ * again changes nothing. Exit code: 0 added or already there, 1 refused or invalid.
+ */
+export async function runAddProjectMember(
+  args: string[],
+  io: CommandIO,
+  /** `projectMembers` of the `projects` module; passed in so that `auth` does not import it. */
+  openProjects: (appDb: AppDatabase, platformDb: AuthDatabase) => ProjectMembers,
+): Promise<number> {
+  const parsed = parseAddMemberArgs(args);
+  if (!parsed.ok) {
+    io.print(parsed.error);
+    return 1;
+  }
+  const vars = required(io, ["DATABASE_URL_PLATFORM", "DATABASE_URL_APP"]);
+  if (!vars) return 1;
+  const [platformUrl, appUrl] = vars as [string, string];
+  const { email, name, role, project } = parsed.value;
+
+  const platformDb = openAuthDatabase(platformUrl);
+  const appDb = createAppDatabase(appUrl);
+  try {
+    const members = openProjects(appDb, platformDb);
+    const target = await members.find(project);
+    if (!target) {
+      io.print(
+        "id" in project
+          ? `error: no project ${project.id}`
+          : `error: no project "${project.name}" of client "${project.tenant}"`,
+      );
+      return 1;
+    }
+    const projectId = target.id;
+
+    // The password is read only for a new user: an existing account keeps its own.
+    let account = await platformDb.transaction((tx) => findAccountByEmail(tx, email));
+    let created = false;
+    if (!account) {
+      const password = io.env.NEW_PASSWORD || (await io.readStdin?.())?.replace(/\r?\n$/, "");
+      if (!password) {
+        io.print(
+          `error: no user ${email} yet and no password: set NEW_PASSWORD or pass it on stdin`,
+        );
+        return 1;
+      }
+      const passwordHash = await hashPassword(password);
+      const outcome = await platformDb.transaction(async (tx) => {
+        const raced = await findAccountByEmail(tx, email);
+        if (raced) return { account: raced, created: false };
+        const id = await createAccount(tx, { email, name, isPlatformAdmin: false, passwordHash });
+        return {
+          account: { id, email, name, isPlatformAdmin: false, passwordHash },
+          created: true,
+        };
+      });
+      ({ account, created } = outcome);
+    }
+
+    const existing = await platformDb.transaction((tx) => membershipsOf(tx, account.id));
+    const conflict = membershipConflict(existing, projectId, role);
+    if (conflict) {
+      io.print(`error: user ${email} ${conflict}; nothing changed`);
+      return 1;
+    }
+    if (created) io.print(`created user ${email}`);
+    else if (account.name !== name) {
+      io.print(`user ${email} exists as "${account.name}", name and password not changed`);
+    }
+    const added = await members.add({
+      tenantId: target.tenantId,
+      projectId,
+      userId: account.id,
+      role,
+    });
+    io.print(
+      added
+        ? `added ${email} to project "${target.name}" as ${role}`
+        : `${email} is already ${role} of project "${target.name}", nothing changed`,
+    );
+    return 0;
+  } finally {
+    await Promise.all([platformDb.close(), appDb.close()]);
   }
 }

@@ -2,7 +2,7 @@
 
 Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)). Протокол синхронизации — [RFC-1](../../docs/rfc/0001-offline-sync.md).
 
-**Статус:** каркас (0.5), аутентификация (0.6, [ADR-0002](../../docs/adr/0002-user-authentication.md), решения реализации — [ADR-0009](../../docs/adr/0009-auth-implementation-decisions.md)): вход, refresh с ротацией, устройства, роли, служебные команды; клиенты и проекты (0.10, [ADR-0003](../../docs/adr/0003-tenant-project-fields-and-timezones.md)).
+**Статус:** каркас (0.5), аутентификация (0.6, [ADR-0002](../../docs/adr/0002-user-authentication.md), решения реализации — [ADR-0009](../../docs/adr/0009-auth-implementation-decisions.md)): вход, refresh с ротацией, устройства, роли, служебные команды; клиенты и проекты (0.10, [ADR-0003](../../docs/adr/0003-tenant-project-fields-and-timezones.md)); служебная команда «добавить пользователя в проект» (0.13, [ADR-0004](../../docs/adr/0004-slice-0-users-and-demo-data.md)).
 
 ## Что внутри
 
@@ -17,8 +17,8 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 | `src/openapi.ts`, `scripts/openapi.ts` | Генерация `contracts/openapi/{mobile,admin}.yaml` (OpenAPI 3.0.3) |
 | `src/modules/<имя>/index.ts` | Публичный сервис модуля |
 | `src/modules/auth/` | Вход и токены: `routes.ts` (HTTP), `service.ts` (вход, ротация, выход), `store.ts` (таблицы через `sfa_platform`), `tokens.ts` (JWT HS256, `jose`), `password.ts` (argon2id из `node:crypto`), `rate-limit.ts`, `roles.ts` (роль → приложение), `commands.ts` (служебные команды) |
-| `src/modules/projects/` | Клиенты и проекты (admin API): `routes.ts` (HTTP), `service.ts`, `access.ts` (кто что видит — первый рубеж), `repository.ts` (`tenant`/`project` под `sfa_app` с контекстом клиента), `platform/store.ts` (операции поверх клиентов под `sfa_platform`), `timezone.ts` (проверка пояса IANA) |
-| `scripts/create-platform-admin.ts`, `scripts/reset-password.ts` | Служебные команды оператора (обёртки над `commands.ts`) |
+| `src/modules/projects/` | Клиенты и проекты (admin API): `routes.ts` (HTTP), `service.ts`, `access.ts` (кто что видит — первый рубеж), `repository.ts` (`tenant`/`project`/`project_membership` под `sfa_app` с контекстом клиента), `platform/store.ts` (операции поверх клиентов под `sfa_platform`), `timezone.ts` (проверка пояса IANA) |
+| `scripts/create-platform-admin.ts`, `scripts/reset-password.ts`, `scripts/add-project-member.ts` | Служебные команды оператора (обёртки над `commands.ts`) |
 | `Dockerfile` | Образ для окружений (0.9): исходники TS запускаются Node напрямую, без сборки; тот же образ выполняет миграции (`node packages/db/scripts/migrate.ts`) и служебные команды. Пользователь `node`, без root. Сборка из корня: `docker build -f apps/api/Dockerfile -t octosfa-api .` |
 | `test/` | Помощники тестов: `LogSink` (pino в память), `global-setup.ts` + `db.ts` (Testcontainers: мигрированный шаблон, своя база на файл), `auth-fixture.ts` (пользователи всех ролей, API с подвижными часами; `access` — подмена правил `projects` для проверки одного RLS) |
 
@@ -36,7 +36,7 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 - Ошибки 5xx уходят в Sentry только через `ErrorReporter` (`deps.errors`); 4xx — нет. Не кладите в событие заголовки, тела и данные пользователя, кроме `id`. Новое секретное поле — добавьте и в `SECRET_KEYS` логгера, и в `SENSITIVE_KEY` `errors.ts`.
 - Логи — pino, JSON, с `request_id` (тот же — в заголовке ответа `x-request-id`; безопасный входящий `x-request-id` сохраняется). Тела запросов и заголовки Fastify не логирует; не логируй их сам, `REDACT_PATHS` — страховка, а не разрешение. Новое секретное поле — добавь ключ в `SECRET_KEYS`.
 - Защищённый маршрут: `preHandler: auth.guard("mobile" | "admin", { platformAdmin? })`, пользователь — `currentUser(request)` из `modules/auth/index.ts` (id, Platform admin, членства из access-токена). Токен одного приложения в другом не принимается.
-- Пул `sfa_platform` открывает только модуль `auth` (`openAuthDatabase`); `main.ts` получает его оттуда и передаёт платформенной части `projects`. Импортировать `@sfa/db/platform` могут только `modules/auth/**` и `modules/projects/platform/**` (правило Biome). Таблицы `device`, `auth_session`, `refresh_token` и запись в `user` — только через `modules/auth/store.ts`; `tenant` и `project` — только через `modules/projects`.
+- Пул `sfa_platform` открывает только модуль `auth` (`openAuthDatabase`); `main.ts` получает его оттуда и передаёт платформенной части `projects`. Импортировать `@sfa/db/platform` могут только `modules/auth/**` и `modules/projects/platform/**` (правило Biome). Таблицы `device`, `auth_session`, `refresh_token` и запись в `user` — только через `modules/auth/store.ts`; `tenant`, `project` и запись в `project_membership` — только через `modules/projects`.
 - `projects`: список и создание клиентов — `sfa_platform`; всё внутри клиента — `sfa_app` с контекстом клиента. Platform admin видит всех; Project admin, наблюдатель и супервайзер — только проекты своих членств. Чужой или невидимый клиент/проект — 404, не своё действие (создание) — 403, занятое название — 409. Название проекта для ответа входа в мобилку `auth` берёт у `projects` (`projectDirectory`), а не из таблицы.
 - Ожидаемые отказы `auth` отвечают `ErrorResponse` (`statusCode`, `error`, `message`) и не раскрывают, существует ли email. В логи — события `auth.*` с `user_id`/`session_id`, без email, паролей и токенов.
 - Лимит попыток входа — в памяти процесса: один процесс API на окружение. Несколько процессов — сначала общий счётчик (Valkey).
@@ -57,7 +57,59 @@ curl -i localhost:3000/health
 # Служебные команды (через sfa_platform, DATABASE_URL_PLATFORM; пароль — только из env или stdin)
 pnpm --filter @sfa/api auth:create-platform-admin                   # PLATFORM_ADMIN_EMAIL, PLATFORM_ADMIN_PASSWORD[, PLATFORM_ADMIN_NAME]; идемпотентна
 NEW_PASSWORD=… pnpm --filter @sfa/api auth:reset-password <email>   # или пароль в stdin; отзывает все сессии пользователя
+NEW_PASSWORD=… pnpm --filter @sfa/api auth:add-project-member \
+  --email <email> --name <имя> --role <роль> --tenant <клиент> --project <проект>   # или --project <id проекта>
 ```
+
+`auth:add-project-member` ([ADR-0004](../../docs/adr/0004-slice-0-users-and-demo-data.md), S0-T1) — добавить пользователя в существующий проект:
+- Нужны `DATABASE_URL_PLATFORM` и `DATABASE_URL_APP`: учётная запись и чтение членств — `sfa_platform` (права ADR-0009), само членство пишется под `sfa_app` с контекстом клиента проекта. Новых прав у `sfa_platform` нет.
+- Роли: `project_admin`, `observer`, `supervisor`, `field_worker`. Platform admin — не роль проекта, для него `auth:create-platform-admin`.
+- Проект — по названиям клиента и проекта (без учёта регистра) или по id.
+- Пользователя с таким email нет — создаётся глобальная учётная запись; пароль — `NEW_PASSWORD` или stdin, нужен только в этом случае. Существующий пользователь сохраняет имя и пароль (сменить пароль — `auth:reset-password`).
+- Идемпотентна: то же членство повторно — «nothing changed», код 0. Другая роль в том же проекте — отказ, роль не меняется.
+- RFC-0: полевой сотрудник и супервайзер — ровно в одном проекте, по всем клиентам. Отказ, если такой пользователь уже состоит в другом проекте или если в другой проект добавляют полевого сотрудника/супервайзера. Две параллельные команды для одного email могут обойти проверку; тогда вход в мобилку откажет (ADR-0009 п. 4) — запускайте по одной.
+- Вывод — email, название проекта, роль; пароль не печатается и не логируется.
+
+### Подготовка staging к приёмке S0-2 и S0-3
+
+На сервере под `deploy` ([infra/CLAUDE.md](../../infra/CLAUDE.md#staging), «Служебное на сервере»). Команда выполняется в работающем контейнере API: у него уже есть `DATABASE_URL_APP` и `DATABASE_URL_PLATFORM`, `.env` открывать не нужно.
+
+1. В админке staging под Platform admin создайте клиентов «Demo» и «Other», в каждом — проект: «Demo Merch» у «Demo», «Other Merch» у «Other» (S0-1).
+2. Добавьте пользователей. Пароль вводится без эха и уходит в stdin команды; в истории shell и в `ps` его нет:
+
+   ```sh
+   export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock
+   add_member() {  # add_member <email> <имя> <роль> <клиент> <проект>
+     local pw; read -rsp "Пароль для $1 (для существующего — Enter): " pw; echo
+     printf '%s\n' "$pw" | docker exec -i octosfa-staging-api-1 node apps/api/scripts/add-project-member.ts \
+       --email "$1" --name "$2" --role "$3" --tenant "$4" --project "$5"
+     unset pw
+   }
+   add_member pa.demo@example.com "Demo Admin" project_admin Demo "Demo Merch"   # клиент A, S0-2
+   add_member merch@example.com   "Demo Merch" field_worker  Demo "Demo Merch"   # S0-3
+   add_member pa.other@example.com "Other Admin" project_admin Other "Other Merch" # клиент B, для проверки «наоборот»
+   ```
+
+   Email — любые ваши; повторный запуск ничего не меняет.
+3. S0-2: войдите в админку как Project admin клиента «Demo» — видны только проекты «Demo». Затем запрос проекта клиента «Other» по id под токеном этого Project admin должен дать 404. Команды — на своей машине (нужны `curl` и `jq`), не на сервере. Пароли передаются через stdin, в историю shell не попадают:
+
+   ```sh
+   API=https://api.staging.sfa.octomatica.io/api/admin/v1
+   login() {  # login <email> → access-токен
+     local pw; read -rsp "Пароль для $1: " pw; echo >&2   # не в stdout: функция внутри $(…)
+     printf '{"email":"%s","password":"%s"}' "$1" "$pw" |
+       curl -s "$API/auth/login" -H 'content-type: application/json' --data @- | jq -r .access_token
+     unset pw
+   }
+   ADMIN=$(login <email Platform admin>)
+   OTHER=$(curl -s "$API/tenants" -H "authorization: Bearer $ADMIN" | jq -r '.[] | select(.name=="Other") | .id')
+   PROJECT=$(curl -s "$API/tenants/$OTHER/projects" -H "authorization: Bearer $ADMIN" | jq -r '.[0].id')
+   PA=$(login pa.demo@example.com)
+   curl -s -o /dev/null -w '%{http_code}\n' "$API/projects/$PROJECT" -H "authorization: Bearer $PA"   # 404
+   ```
+
+   Пароль с `"` или `\` в JSON так не передать — для приёмки берите пароли без них. Вторая половина S0-2 («прямой SQL под сессией пользователя не возвращает строк клиента B») проверяется автоматически интеграционными тестами 0.10 (`src/modules/projects/projects.test.ts`).
+4. S0-3: войдите в тестовую сборку мобилки как полевой сотрудник «Demo Merch» — на экране название проекта.
 
 Переменные окружения:
 

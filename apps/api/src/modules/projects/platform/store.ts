@@ -1,7 +1,7 @@
 // Platform part of `projects` (ADR-0001): the operations across tenants, through the sfa_platform
 // pool — list and create tenants, find the tenant of a project, the project name for mobile sign-in.
 // Everything inside one tenant goes through sfa_app with the tenant context (../repository.ts).
-import { eq, project, tenant } from "@sfa/db";
+import { and, eq, project, sql, tenant } from "@sfa/db";
 import type { PlatformDatabase, Transaction } from "@sfa/db/platform";
 
 export type { PlatformDatabase, Transaction };
@@ -44,6 +44,40 @@ export async function tenantIdOfProject(
     tx.select({ tenantId: project.tenantId }).from(project).where(eq(project.id, projectId)),
   );
   return row?.tenantId;
+}
+
+/** A project by id, or by the names of its client and the project (both unique ignoring case). */
+export type ProjectRef = { id: string } | { tenant: string; name: string };
+
+export interface ProjectSummary {
+  id: string;
+  tenantId: string;
+  name: string;
+}
+
+/**
+ * A project in any tenant, for the operator command that adds a user to a project (ADR-0004): the
+ * operator knows the names or the id, not the tenant.
+ */
+export async function findProject(
+  db: PlatformDatabase,
+  ref: ProjectRef,
+): Promise<ProjectSummary | undefined> {
+  const [row] = await db.transaction((tx) =>
+    tx
+      .select({ id: project.id, tenantId: project.tenantId, name: project.name })
+      .from(project)
+      .innerJoin(tenant, eq(tenant.id, project.tenantId))
+      .where(
+        "id" in ref
+          ? eq(project.id, ref.id)
+          : and(
+              sql`lower(${tenant.name}) = lower(${ref.tenant})`,
+              sql`lower(${project.name}) = lower(${ref.name})`,
+            ),
+      ),
+  );
+  return row;
 }
 
 /** Name of a project inside a transaction of the `auth` sign-in (same sfa_platform pool). */
