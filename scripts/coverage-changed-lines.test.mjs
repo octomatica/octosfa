@@ -120,7 +120,7 @@ test("generated Dart code is not counted, reported in lcov or not", () => {
       "+int b() => 2;",
       "+++ b/apps/mobile/lib/api/generated/model.dart",
       "@@ -0,0 +1,2 @@",
-      "+// coverage:ignore-file",
+      "+// GENERATED CODE - DO NOT MODIFY BY HAND",
       "+int c() => 3;",
       "+++ b/apps/mobile/lib/app.dart",
       "@@ -0,0 +1 @@",
@@ -129,7 +129,8 @@ test("generated Dart code is not counted, reported in lcov or not", () => {
   );
   const sources = {
     "apps/mobile/lib/db.g.dart": "int a() => 1;\nint b() => 2;\n",
-    "apps/mobile/lib/api/generated/model.dart": "// coverage:ignore-file\nint c() => 3;\n",
+    "apps/mobile/lib/api/generated/model.dart":
+      "// GENERATED CODE - DO NOT MODIFY BY HAND\nint c() => 3;\n",
     "apps/mobile/lib/app.dart": "int d() => 4;\n",
   };
   const r = changedLineCoverage({
@@ -150,7 +151,8 @@ test("generated Dart code is not counted, reported in lcov or not", () => {
   });
   assert.deepEqual([r.total, r.covered, r.uncovered], [1, 1, []]);
   assert.equal(isGenerated("pkg/lib/a.freezed.dart", ""), true);
-  assert.equal(isGenerated("pkg/lib/a.dart", "// coverage:ignore-line\n"), false);
+  assert.equal(isGenerated("pkg/lib/a.dart", "// coverage:ignore-file\n"), false);
+  assert.equal(isGenerated("pkg/src/a.ts", "// GENERATED CODE - DO NOT MODIFY BY HAND\n"), false);
 });
 
 test("isSourceFile excludes tests, typings and files outside the package", () => {

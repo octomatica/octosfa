@@ -72,6 +72,14 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
       emit(LoginState(status: LoginStatus.success, session: session));
     } on LoginException catch (e) {
       emit(LoginState(status: LoginStatus.failure, error: _errorOf(e.failure)));
+    } catch (_) {
+      // Secure storage or database failed: the form must not stay locked.
+      emit(
+        const LoginState(
+          status: LoginStatus.failure,
+          error: LoginError.unexpected,
+        ),
+      );
     }
   }
 

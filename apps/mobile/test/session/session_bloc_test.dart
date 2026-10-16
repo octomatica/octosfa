@@ -101,6 +101,18 @@ void main() {
   );
 
   blocTest<SessionBloc, SessionState>(
+    'local storage unreadable at start -> signed out, not a blank screen',
+    setUp: () async {
+      await signIn();
+      await h.database.close();
+    },
+    build: () => SessionBloc(h.auth),
+    act: (bloc) => bloc.add(const SessionStarted()),
+    wait: const Duration(milliseconds: 50),
+    expect: () => [const SessionSignedOut()],
+  );
+
+  blocTest<SessionBloc, SessionState>(
     'sign-in opens the project',
     setUp: signIn,
     build: () => SessionBloc(h.auth),

@@ -22,6 +22,9 @@ abstract final class SfaRadius {
 abstract final class SfaSize {
   /// Smallest tap target on any platform (RFC-4 principle 4).
   static const double minTouchTarget = 48;
+
+  /// Status and inline icons.
+  static const double icon = 24;
   static const double listRow = 56;
   static const double button = 48;
 

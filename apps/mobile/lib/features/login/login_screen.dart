@@ -97,7 +97,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             const SizedBox(height: SfaSpacing.l),
                             StatusMessage(
                               key: const Key('login.error'),
-                              status: SfaStatus.error,
+                              status: loginErrorStatus(error),
                               text: loginErrorText(error),
                             ),
                           ] else if (widget.sessionExpired) ...[
@@ -129,6 +129,10 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
+
+/// No network is not an error (RFC-4 principle 1): a calm warning, not red.
+SfaStatus loginErrorStatus(LoginError error) =>
+    error == LoginError.offline ? SfaStatus.warning : SfaStatus.error;
 
 /// The message for each sign-in error (S0-M1, S0-M4). The interface is in English (task 0.8).
 String loginErrorText(LoginError error) => switch (error) {

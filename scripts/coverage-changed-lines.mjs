@@ -8,8 +8,9 @@
 // Only lines that are both changed (git diff base...HEAD) and instrumented count.
 // Source files (lib/**.dart, src/**.ts) that changed but are absent from the report were never
 // loaded by tests (Dart reports only loaded libraries): their changed code lines count as uncovered.
-// Generated code is not counted: build_runner outputs (*.g.dart, *.freezed.dart) and files marked
-// `// coverage:ignore-file` (the Dart convention; such files are also left out of the lcov report).
+// Generated Dart code is not counted: build_runner outputs (*.g.dart, *.freezed.dart) and Dart
+// files with the generator header `GENERATED CODE - DO NOT MODIFY BY HAND` (Dart leaves them out of
+// lcov when they also say `coverage:ignore-file`). A hand-written marker alone does not exempt code.
 // No changed code lines -> pass.
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -68,7 +69,11 @@ export function isSourceFile(repoPath, root) {
 
 /** Generated code, which the gate does not count (see the header). */
 export function isGenerated(repoPath, source) {
-  return /\.(g|freezed)\.dart$/.test(repoPath) || /^\s*\/\/\s*coverage:ignore-file\b/m.test(source);
+  if (!repoPath.endsWith(".dart")) return false;
+  return (
+    /\.(g|freezed)\.dart$/.test(repoPath) ||
+    /^\/\/ GENERATED CODE - DO NOT MODIFY BY HAND$/m.test(source)
+  );
 }
 
 /** Blank lines and comment-only lines carry no executable code. */

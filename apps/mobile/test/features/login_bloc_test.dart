@@ -78,6 +78,24 @@ void main() {
   }
 
   blocTest<LoginBloc, LoginState>(
+    'a local failure after the API answered -> unexpected, the form is not locked',
+    setUp: () async {
+      h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
+      await h.database.close();
+    },
+    build: () => LoginBloc(h.auth),
+    act: (bloc) => bloc.add(submit),
+    wait: settle,
+    expect: () => [
+      const LoginState(status: LoginStatus.submitting),
+      const LoginState(
+        status: LoginStatus.failure,
+        error: LoginError.unexpected,
+      ),
+    ],
+  );
+
+  blocTest<LoginBloc, LoginState>(
     'a second tap while signing in is ignored',
     setUp: () =>
         h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody()),

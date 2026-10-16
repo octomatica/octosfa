@@ -40,6 +40,24 @@ void main() {
     },
   );
 
+  test(
+    'other SQLite errors do not delete anything (only a wrong key does)',
+    () async {
+      // A directory where the database file should be: SQLite cannot open it (not NOTADB).
+      final file = File('${dir.path}/sfa.db');
+      Directory(file.path).createSync();
+      final store = SecureStore(const FlutterSecureStorage());
+      await store.writeRefreshToken('refresh-1');
+
+      await expectLater(
+        openDatabase(file, store),
+        throwsA(isNot(isA<DatabaseKeyException>())),
+      );
+      expect(Directory(file.path).existsSync(), isTrue);
+      expect(await store.readRefreshToken(), 'refresh-1');
+    },
+  );
+
   test('a database unreadable with the stored key is replaced, the session secrets are dropped', () async {
     final file = File('${dir.path}/sfa.db');
     final foreign = await AppDatabase.open(file, 'ab' * 32);

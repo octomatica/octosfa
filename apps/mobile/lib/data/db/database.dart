@@ -26,14 +26,19 @@ class Projects extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// The local database could not be opened with the given key (wrong key or not a database).
+/// The local database could not be decrypted with the given key (SQLITE_NOTADB).
+///
+/// Other SQLite errors (full disk, I/O, locked file) are not this: they are rethrown as they are,
+/// so that nobody deletes a database that is only temporarily unreadable.
 class DatabaseKeyException implements Exception {
-  DatabaseKeyException(this.cause);
+  const DatabaseKeyException();
 
-  final Object cause;
+  /// SQLite result code «file is not a database»: wrong key or not an SQLCipher file.
+  static const notADatabase = 26;
 
+  // No cause in the message: the failing statement may contain the key.
   @override
-  String toString() => 'DatabaseKeyException: $cause';
+  String toString() => 'DatabaseKeyException: wrong key or not a database';
 }
 
 /// Local database: SQLite via drift, encrypted with SQLCipher (RFC-1 «Данные на устройстве»).
@@ -74,7 +79,10 @@ class AppDatabase extends _$AppDatabase {
       await db.customSelect('SELECT 1').get();
     } on SqliteException catch (e) {
       await db.close();
-      throw DatabaseKeyException(e);
+      if (e.resultCode == DatabaseKeyException.notADatabase) {
+        throw const DatabaseKeyException();
+      }
+      rethrow;
     }
     return db;
   }

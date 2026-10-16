@@ -170,6 +170,20 @@ void main() {
     expect(find.text('Demo Merch'), findsOneWidget);
   });
 
+  testWidgets(
+    'no network at sign-in is a calm warning, not a red error (RFC-4 principle 1)',
+    (tester) async {
+      h.api.routes[loginPath] = (_, _) => const FakeReply.offline();
+      await start(tester, h);
+
+      await signIn(tester);
+
+      expect(find.text(loginErrorText(LoginError.offline)), findsOneWidget);
+      expect(find.byIcon(Icons.warning_amber_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.error_outline), findsNothing);
+    },
+  );
+
   test('every error has its own message', () {
     final texts = LoginError.values.map(loginErrorText).toSet();
     expect(texts, hasLength(LoginError.values.length));

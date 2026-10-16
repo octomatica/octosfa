@@ -207,8 +207,8 @@ jobs:
         run: docker build -f apps/api/Dockerfile -t octosfa-api:ci .
       - name: API and Postgres in containers, seeded
         run: apps/mobile/integration_test/stack.sh up octosfa-api:ci
-      # The emulator needs ~7 GB for its userdata partition; the runner has ~5.5 GB left after the
-      # SDKs, Docker images and Flutter. Toolchains this job never uses go first.
+      # The emulator refused to start with ~5.5 GB free (its default userdata needs ~7 GB). Toolchains
+      # this job never uses go first, and `disk-size` below caps the AVD disk at 4 GB.
       - name: Free disk space for the emulator
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \

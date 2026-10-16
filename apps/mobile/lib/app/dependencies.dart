@@ -71,7 +71,10 @@ class AppDependencies {
 /// If the database cannot be read with the stored key (the key was lost, e.g. the OS storage was
 /// reset), the file is deleted together with the session secrets and a new database is created:
 /// the user signs in again. In slice 0 the database holds only the user and the project, which the
-/// next sign-in restores. TODO(slice 1): revisit before the outbox lives here.
+/// next sign-in restores. Only a wrong key leads here (SQLITE_NOTADB), not other SQLite errors.
+/// TODO(slice 1): revisit before the outbox lives here. Note that flutter_secure_storage on Android
+/// erases all secrets on a Keystore decryption error (`resetOnError`, on by default), which also
+/// ends here.
 Future<AppDatabase> openDatabase(File file, SecureStore store) async {
   try {
     return await AppDatabase.open(file, await store.databaseKey());

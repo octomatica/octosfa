@@ -41,7 +41,8 @@ class SecureStore {
     ).join();
   });
 
-  /// Random id of this installation: stable until the app is reinstalled, not a hardware id.
+  /// Random id of this installation, not a hardware id. Android drops it with the app; on iOS the
+  /// Keychain keeps it (and the refresh token) across a reinstall.
   Future<String> installationId() =>
       _readOrCreate(_installationId, () => const Uuid().v4());
 

@@ -17,7 +17,7 @@ class StatusMessage extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(status.icon, color: color, size: 24),
+          Icon(status.icon, color: color, size: SfaSize.icon),
           const SizedBox(width: SfaSpacing.s),
           Expanded(
             child: Text(

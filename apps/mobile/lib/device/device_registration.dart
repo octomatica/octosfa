@@ -48,7 +48,8 @@ class PlatformDeviceRegistration implements DeviceRegistrationSource {
 }
 
 /// Builds the registration within the contract's limits: blank values become `unknown`, long ones
-/// are cut to the maximum length of `DeviceRegistrationInput`.
+/// are cut to the maximum length of `DeviceRegistrationInput`. The limits repeat `maxLength` of
+/// that schema in contracts/openapi/mobile.yaml: change them together.
 DeviceRegistrationInput deviceRegistration({
   required String deviceId,
   required String model,

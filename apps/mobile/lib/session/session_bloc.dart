@@ -77,7 +77,13 @@ class SessionBloc extends Bloc<SessionEvent, SessionState> {
     SessionStarted event,
     Emitter<SessionState> emit,
   ) async {
-    final session = await _auth.restore();
+    Session? session;
+    try {
+      session = await _auth.restore();
+    } catch (_) {
+      // Secure storage unreadable: ask to sign in rather than hang on a blank screen.
+      session = null;
+    }
     if (session == null) {
       emit(const SessionSignedOut());
       return;
