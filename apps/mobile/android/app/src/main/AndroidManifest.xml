@@ -5,7 +5,7 @@
          Keystore of this device, and personal data does not leave the phone this way. -->
     <application
         android:allowBackup="false"
-        android:label="sfa"
+        android:label="${appLabel}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

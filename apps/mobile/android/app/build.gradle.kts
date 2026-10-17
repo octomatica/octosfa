@@ -15,7 +15,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "io.octomatica.sfa"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -27,6 +26,23 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+    }
+
+    // App identity per Flutter flavor (`--flavor`, default in pubspec.yaml: production). The API
+    // address and the Sentry environment come from `--dart-define-from-file=config/<env>.json`.
+    // The flavor names match the Xcode schemes in ios/Runner.xcodeproj.
+    flavorDimensions += "environment"
+    productFlavors {
+        create("production") {
+            dimension = "environment"
+            manifestPlaceholders["appLabel"] = "sfa"
+        }
+        // Test builds for the owner's phones, next to the normal app (RFC-3, ADR-0013).
+        create("staging") {
+            dimension = "environment"
+            applicationIdSuffix = ".staging"
+            manifestPlaceholders["appLabel"] = "SFA Staging"
+        }
     }
 
     buildTypes {
