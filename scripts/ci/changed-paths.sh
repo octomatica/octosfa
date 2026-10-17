@@ -11,7 +11,10 @@ base="${1:?base ref required}"
 
 # Markdown (CLAUDE.md, README, docs) never changes what a job builds or tests, so it triggers nothing;
 # `security` runs anyway. Labels on the PR play no part, only the changed files do.
-files="$(git diff --name-only "$base"...HEAD | grep -Ev '\.md$' || true)"
+# A failing `git diff` (unknown base, no merge base) must fail the job, not read as "nothing changed".
+# --no-renames lists the old path too, so code renamed to .md still triggers its jobs.
+all="$(git diff --no-renames --name-only "$base"...HEAD)"
+files="$(printf '%s\n' "$all" | grep -Ev '\.md$' || true)"
 
 match() { [ -n "$files" ] && printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
 
