@@ -9,9 +9,11 @@
 set -euo pipefail
 base="${1:?base ref required}"
 
-files="$(git diff --name-only "$base"...HEAD)"
+# Markdown (CLAUDE.md, README, docs) never changes what a job builds or tests, so it triggers nothing;
+# `security` runs anyway. Labels on the PR play no part, only the changed files do.
+files="$(git diff --name-only "$base"...HEAD | grep -Ev '\.md$' || true)"
 
-match() { printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
+match() { [ -n "$files" ] && printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
 
 common='^(\.github/workflows/ci\.yml|scripts/ci/|scripts/coverage-changed-lines|contracts/|\.nvmrc$)'
 ts_re="$common|^(apps/(admin|api|worker)/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|turbo\.json$|tsconfig\.base\.json$|biome\.json$|\.claude/)"
