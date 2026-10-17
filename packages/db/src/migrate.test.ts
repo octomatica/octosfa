@@ -14,13 +14,20 @@ describe("migrations on an empty database (S0-D1)", () => {
 
     const tables = await publicTables(ownerUrl);
     expect(tables.map((t) => t.name)).toEqual([
+      "answer",
+      "assignment",
       "auth_session",
+      "config_version",
       "device",
+      "outlet",
+      "outlet_attribute",
+      "photo",
       "project",
       "project_membership",
       "refresh_token",
       "tenant",
       "user",
+      "visit",
     ]);
     for (const t of tables) {
       expect({ table: t.name, rls: t.rls, force: t.force }).toEqual({
