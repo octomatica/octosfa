@@ -14,7 +14,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 read -r -a flutter <<<"${FLUTTER:-fvm flutter}"
 
-usage='usage: tool/staging.sh <build <target>|run|install> [flutter options]'
+usage='usage: tool/staging.sh <build <target>|run> [flutter options]'
 [ $# -ge 1 ] || { echo "$usage" >&2; exit 2; }
 command=("$1")
 shift
