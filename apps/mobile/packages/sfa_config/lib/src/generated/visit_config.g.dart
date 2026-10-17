@@ -13,8 +13,8 @@ final class VisitConfig {
   });
 
   factory VisitConfig.fromJson(Map<String, Object?> json) => VisitConfig(
-    schemaVersion: _as<int>(json['schema_version'], 'schema_version'),
-    configVersion: _as<int>(json['config_version'], 'config_version'),
+    schemaVersion: _int(json['schema_version'], 'schema_version'),
+    configVersion: _int(json['config_version'], 'config_version'),
     publishedAt: _as<String>(json['published_at'], 'published_at'),
     currency: _as<String>(json['currency'], 'currency'),
     templates: _list(json['templates'], 'templates').indexed
@@ -105,7 +105,7 @@ final class Gps {
     required: _as<bool>(json['required'], 'required'),
     radiusM: json['radius_m'] == null
         ? null
-        : _as<int>(json['radius_m'], 'radius_m'),
+        : _int(json['radius_m'], 'radius_m'),
   );
 
   final bool required;
@@ -122,10 +122,10 @@ final class Duration {
   factory Duration.fromJson(Map<String, Object?> json) => Duration(
     minMinutes: json['min_minutes'] == null
         ? null
-        : _as<int>(json['min_minutes'], 'min_minutes'),
+        : _int(json['min_minutes'], 'min_minutes'),
     maxMinutes: json['max_minutes'] == null
         ? null
-        : _as<int>(json['max_minutes'], 'max_minutes'),
+        : _int(json['max_minutes'], 'max_minutes'),
   );
 
   final int? minMinutes;
@@ -496,7 +496,7 @@ final class TextQuestion extends Question {
         : Condition.fromJson(_map(json['visible_if'], 'visible_if')),
     maxLength: json['max_length'] == null
         ? null
-        : _as<int>(json['max_length'], 'max_length'),
+        : _int(json['max_length'], 'max_length'),
     multiline: json['multiline'] == null
         ? false
         : _as<bool>(json['multiline'], 'multiline'),
@@ -622,10 +622,10 @@ final class MultiselectQuestion extends Question {
             .toList(),
         minSelected: json['min_selected'] == null
             ? null
-            : _as<int>(json['min_selected'], 'min_selected'),
+            : _int(json['min_selected'], 'min_selected'),
         maxSelected: json['max_selected'] == null
             ? null
-            : _as<int>(json['max_selected'], 'max_selected'),
+            : _int(json['max_selected'], 'max_selected'),
       );
 
   @override
@@ -690,10 +690,10 @@ final class PhotoQuestion extends Question {
         : Condition.fromJson(_map(json['visible_if'], 'visible_if')),
     minCount: json['min_count'] == null
         ? null
-        : _as<int>(json['min_count'], 'min_count'),
+        : _int(json['min_count'], 'min_count'),
     maxCount: json['max_count'] == null
         ? null
-        : _as<int>(json['max_count'], 'max_count'),
+        : _int(json['max_count'], 'max_count'),
     allowGallery: json['allow_gallery'] == null
         ? false
         : _as<bool>(json['allow_gallery'], 'allow_gallery'),
@@ -824,7 +824,7 @@ final class DaterangeQuestion extends Question {
         max: json['max'] == null ? null : _as<String>(json['max'], 'max'),
         maxDays: json['max_days'] == null
             ? null
-            : _as<int>(json['max_days'], 'max_days'),
+            : _int(json['max_days'], 'max_days'),
       );
 
   @override
@@ -1038,6 +1038,14 @@ final class NotCondition extends Condition {
 T _as<T>(Object? value, String path) {
   if (value is T) return value;
   throw FormatException('$path: expected $T, got ${value.runtimeType}');
+}
+
+// JSON does not tell 150 from 150.0, and the server accepts both, so a whole double is an int.
+int _int(Object? value, String path) {
+  if (value is double && value.isFinite && value == value.truncateToDouble()) {
+    return value.toInt();
+  }
+  return _as<int>(value, path);
 }
 
 Map<String, Object?> _map(Object? value, String path) =>

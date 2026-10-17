@@ -141,6 +141,21 @@ void main() {
       expect(appliesTo.any.last, isA<NotCondition>());
     });
 
+    test('reads a whole double as an integer and rejects a fraction', () {
+      final fixture = _readJson('schema/valid-integer-as-float.json')! as Map;
+      final document = fixture['document']! as Map<String, Object?>;
+      final config = parseVisitConfig(jsonEncode(document));
+      expect(config.templates.single.gps?.radiusM, 150);
+      expect(config.templates.single.duration?.minMinutes, 5);
+
+      final gps = (document['templates']! as List).single['gps'] as Map;
+      gps['radius_m'] = 150.5;
+      expect(
+        () => parseVisitConfig(jsonEncode(document)),
+        throwsFormatException,
+      );
+    });
+
     test('rejects a document that is not a JSON object', () {
       expect(() => parseVisitConfig('[]'), throwsFormatException);
     });

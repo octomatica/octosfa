@@ -7,7 +7,7 @@ Dart-аналог `@sfa/config` ([RFC-2](../../../../docs/rfc/0002-visit-config.
 | Путь | Что |
 |---|---|
 | `lib/src/generated/visit_config.g.dart` | **Сгенерировано** из `contracts/visit-config.schema.json` генератором `tool/generate.dart`. Руками не правится |
-| `tool/generate.dart` | генератор: понимает только подмножество JSON Schema, которое использует контракт, и падает на новой конструкции |
+| `tool/generate.dart` | генератор: понимает только подмножество JSON Schema, которое использует контракт; падает на конструкции, которую не может отобразить в типы (`oneOf`, `allOf`…), а ключевые слова проверки (`pattern`, `minimum`…) пропускает: их проверяет сервер |
 
 ## Правила
 

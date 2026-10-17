@@ -41,6 +41,13 @@ export type Op =
  */
 export type Literal = string | number | boolean | (string | number | boolean)[];
 /**
+ * Name of data outside the config: an outlet or product attribute, a product list. Its format is set by import, not by RFC-2.
+ *
+ * This interface was referenced by `VisitConfig`'s JSON-Schema
+ * via the `definition` "Name".
+ */
+export type Name = string;
+/**
  * This interface was referenced by `VisitConfig`'s JSON-Schema
  * via the `definition` "Repeat".
  */
@@ -126,7 +133,7 @@ export interface QuestionCompare {
  * via the `definition` "OutletAttrCompare".
  */
 export interface OutletAttrCompare {
-  attr: Key;
+  attr: Name;
   op: Op;
   value?: Literal;
 }
@@ -135,7 +142,7 @@ export interface OutletAttrCompare {
  * via the `definition` "ProductAttrCompare".
  */
 export interface ProductAttrCompare {
-  product_attr: Key;
+  product_attr: Name;
   op: Op;
   value?: Literal;
 }
@@ -213,7 +220,7 @@ export interface RepeatSingle {
  */
 export interface RepeatPerProduct {
   mode: "per_product";
-  product_list: Key;
+  product_list: Name;
   product_filter?: Condition;
 }
 /**
@@ -409,6 +416,11 @@ export const visitConfigJsonSchema = {
       "pattern": "^[a-z][a-z0-9_]*$",
       "maxLength": 64
     },
+    "Name": {
+      "description": "Name of data outside the config: an outlet or product attribute, a product list. Its format is set by import, not by RFC-2.",
+      "type": "string",
+      "minLength": 1
+    },
     "Template": {
       "type": "object",
       "additionalProperties": false,
@@ -548,7 +560,7 @@ export const visitConfigJsonSchema = {
           "const": "per_product"
         },
         "product_list": {
-          "$ref": "#/$defs/Key"
+          "$ref": "#/$defs/Name"
         },
         "product_filter": {
           "$ref": "#/$defs/Condition"
@@ -1065,7 +1077,7 @@ export const visitConfigJsonSchema = {
       ],
       "properties": {
         "attr": {
-          "$ref": "#/$defs/Key"
+          "$ref": "#/$defs/Name"
         },
         "op": {
           "$ref": "#/$defs/Op"
@@ -1084,7 +1096,7 @@ export const visitConfigJsonSchema = {
       ],
       "properties": {
         "product_attr": {
-          "$ref": "#/$defs/Key"
+          "$ref": "#/$defs/Name"
         },
         "op": {
           "$ref": "#/$defs/Op"

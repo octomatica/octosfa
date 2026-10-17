@@ -50,12 +50,17 @@ describe("parseVisitConfig", () => {
     });
   });
 
-  test("keeps a valid document unchanged apart from defaults", () => {
-    const result = parseVisitConfig(standard);
-    expect(result.ok && result.config.templates[0].blocks[1]?.repeat).toEqual({
+  test("round-trips the RFC-2 example through JSON", () => {
+    const first = parseVisitConfig(standard);
+    if (!first.ok) throw new Error("standard_visit must parse");
+    // Parsing only adds schema defaults: everything in the source is kept as written.
+    expect(first.config).toMatchObject(standard as object);
+    expect(first.config.templates[0].blocks[1]?.repeat).toEqual({
       mode: "per_product",
       product_list: "core_assortment",
     });
+    const second = parseVisitConfig(JSON.parse(JSON.stringify(first.config)));
+    expect(second).toEqual(first);
   });
 
   test("reports where a document is wrong", () => {

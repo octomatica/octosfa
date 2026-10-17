@@ -15,6 +15,11 @@
   },
   "$defs": {
     "Key": { "description": "Stable snake_case key.", "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64 },
+    "Name": {
+      "description": "Name of data outside the config: an outlet or product attribute, a product list. Its format is set by import, not by RFC-2.",
+      "type": "string",
+      "minLength": 1
+    },
     "Template": {
       "type": "object",
       "additionalProperties": false,
@@ -74,7 +79,7 @@
       "required": ["mode", "product_list"],
       "properties": {
         "mode": { "const": "per_product" },
-        "product_list": { "$ref": "#/$defs/Key" },
+        "product_list": { "$ref": "#/$defs/Name" },
         "product_filter": { "$ref": "#/$defs/Condition" }
       }
     },
@@ -271,13 +276,13 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["attr", "op"],
-      "properties": { "attr": { "$ref": "#/$defs/Key" }, "op": { "$ref": "#/$defs/Op" }, "value": { "$ref": "#/$defs/Literal" } }
+      "properties": { "attr": { "$ref": "#/$defs/Name" }, "op": { "$ref": "#/$defs/Op" }, "value": { "$ref": "#/$defs/Literal" } }
     },
     "ProductAttrCompare": {
       "type": "object",
       "additionalProperties": false,
       "required": ["product_attr", "op"],
-      "properties": { "product_attr": { "$ref": "#/$defs/Key" }, "op": { "$ref": "#/$defs/Op" }, "value": { "$ref": "#/$defs/Literal" } }
+      "properties": { "product_attr": { "$ref": "#/$defs/Name" }, "op": { "$ref": "#/$defs/Op" }, "value": { "$ref": "#/$defs/Literal" } }
     },
     "AllCondition": {
       "type": "object",

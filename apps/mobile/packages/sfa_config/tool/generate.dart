@@ -4,8 +4,10 @@
 //
 // Run from the package directory: `fvm dart run tool/generate.dart`.
 //
-// The generator understands exactly the JSON Schema subset the contract uses and fails on anything
-// else, so a schema change it cannot express is noticed here and not in the app:
+// The generator understands only the JSON Schema subset the contract uses. It fails on the
+// constructs it cannot map (`oneOf`, `allOf`, a list in `type`, unknown types), but it ignores
+// validation-only keywords (`pattern`, `minimum`, `if`/`then`, a schema in `additionalProperties`):
+// those are checked on the server. What it maps:
 //   - objects with `properties`, `required` and `default` -> final classes with fromJson/toJson;
 //   - `anyOf` of objects that share a `const` property -> a sealed class switched on that property;
 //   - `anyOf` of objects that each have their own required key -> a sealed class switched on which
@@ -224,6 +226,7 @@ class _Generator {
     if (_isClass(type)) return "$type.fromJson(_map($expr, '$path'))";
     if (_isEnum(type)) return "$type.fromJson(_as<String>($expr, '$path'))";
     if (type == 'Object') return "_literal($expr, '$path')";
+    if (type == 'int') return "_int($expr, '$path')";
     return "_as<$type>($expr, '$path')";
   }
 
@@ -448,6 +451,14 @@ const _helpers = r'''
 T _as<T>(Object? value, String path) {
   if (value is T) return value;
   throw FormatException('$path: expected $T, got ${value.runtimeType}');
+}
+
+// JSON does not tell 150 from 150.0, and the server accepts both, so a whole double is an int.
+int _int(Object? value, String path) {
+  if (value is double && value.isFinite && value == value.truncateToDouble()) {
+    return value.toInt();
+  }
+  return _as<int>(value, path);
 }
 
 Map<String, Object?> _map(Object? value, String path) =>
