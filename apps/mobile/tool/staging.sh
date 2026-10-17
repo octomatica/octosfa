@@ -12,7 +12,10 @@
 # build reports no errors.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-read -r -a flutter <<<"${FLUTTER:-fvm flutter}"
+flutter_cmd=${FLUTTER:-fvm flutter}
+# Some setups export FLUTTER as the SDK directory, not a command: fall back to fvm then.
+[ -d "$flutter_cmd" ] && flutter_cmd='fvm flutter'
+read -r -a flutter <<<"$flutter_cmd"
 
 usage='usage: tool/staging.sh <build <target>|run> [flutter options]'
 [ $# -ge 1 ] || { echo "$usage" >&2; exit 2; }
