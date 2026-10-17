@@ -5,6 +5,7 @@
 # branch). Its first parent is the base it was merged into. pull_request.base.sha from the event can
 # be older: when main moved after the event, comparing with it counts other PRs' changes as this
 # one's (docs-only PR #56 ran the emulator because of mobile PR #55 merged a minute earlier).
+# Relies on the default checkout (github.sha = the merge commit); with `ref: head.sha` HEAD^1 is not the base.
 set -euo pipefail
 pr_base="${1:-}"
 push_before="${2:-}"
