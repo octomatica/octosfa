@@ -189,6 +189,14 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The emulator refused to start with ~5.5 GB free (its default userdata needs ~7 GB), and with
+      # the staging APK build the API image ran out of disk (PR #48). Toolchains this job never uses
+      # go first, before any build, and `disk-size` below caps the AVD disk at 4 GB.
+      - name: Free disk space for the emulator
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules /usr/share/swift
+          df -h /
       - name: Read Flutter version from apps/mobile/.fvmrc
         id: fvm
         run: echo "flutter=$(jq -r .flutter apps/mobile/.fvmrc)" >> "$GITHUB_OUTPUT"
@@ -227,13 +235,6 @@ jobs:
         run: docker build -f apps/api/Dockerfile -t octosfa-api:ci .
       - name: API and Postgres in containers, seeded
         run: apps/mobile/integration_test/stack.sh up octosfa-api:ci
-      # The emulator refused to start with ~5.5 GB free (its default userdata needs ~7 GB). Toolchains
-      # this job never uses go first, and `disk-size` below caps the AVD disk at 4 GB.
-      - name: Free disk space for the emulator
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
-            /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules /usr/share/swift
-          df -h /
       - name: Enable KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
@@ -276,6 +277,20 @@ jobs:
       - name: Stop the stack
         if: always()
         run: apps/mobile/integration_test/stack.sh down
+      # ADR-0013: the owner builds the staging test app on his machine; CI only checks that the
+      # Android variant still builds and is `io.octomatica.sfa.staging`. Debug build: no signing
+      # key, no upload. Last step, after the emulator build has warmed Gradle. The iOS variant
+      # needs a Mac (test/config/flavors_test.dart checks its project files).
+      - name: Staging variant builds (S0-B1, Android)
+        working-directory: apps/mobile
+        env:
+          FLUTTER: flutter
+        run: |
+          tool/staging.sh build apk --debug
+          aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
+          badging="$("$aapt2" dump badging build/app/outputs/flutter-apk/app-staging-debug.apk)"
+          grep -E "^package: name='io\.octomatica\.sfa\.staging'" <<<"$badging"
+          grep -E "^application-label:'SFA Staging'" <<<"$badging"
 
   # Task 0.9: the staging deploy scripts against the local Docker of the runner — env file, migrations,
   # rollout, rollback on a failed health check or migration (S0-S3), checks of S0-S4, no secrets in

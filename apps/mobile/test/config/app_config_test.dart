@@ -71,6 +71,52 @@ void main() {
     );
   });
 
+  Map<String, Object?> readConfig(String name) =>
+      jsonDecode(File('config/$name.json').readAsStringSync())
+          as Map<String, Object?>;
+
+  AppConfig parseFile(String name, {String? flavor}) {
+    final values = readConfig(name);
+    return AppConfig.parse(
+      values['API_BASE_URL']! as String,
+      sentryEnvironment: (values['SENTRY_ENVIRONMENT'] as String?) ?? '',
+      flavor: flavor,
+    );
+  }
+
+  test('the staging flavor takes the staging API and Sentry environment', () {
+    final config = parseFile('staging', flavor: AppConfig.stagingFlavor);
+    expect(config.apiBaseUrl, 'https://api.staging.sfa.octomatica.io');
+    expect(config.sentryEnvironment, 'staging');
+  });
+
+  test('the staging flavor with another configuration does not start', () {
+    expect(
+      () => parseFile('local', flavor: AppConfig.stagingFlavor),
+      throwsA(
+        isA<StateError>().having(
+          (e) => e.message,
+          'message',
+          contains('config/staging.json'),
+        ),
+      ),
+    );
+    expect(
+      () => AppConfig.parse(
+        'https://api.staging.sfa.octomatica.io',
+        flavor: AppConfig.stagingFlavor,
+      ),
+      throwsStateError,
+    );
+  });
+
+  test('the normal app may point at staging or at a local API', () {
+    for (final flavor in [null, 'production']) {
+      expect(parseFile('staging', flavor: flavor).sentryEnvironment, 'staging');
+      expect(parseFile('local', flavor: flavor).sentryEnvironment, 'local');
+    }
+  });
+
   for (final name in ['local', 'staging']) {
     test('config/$name.json is a valid build configuration', () {
       final values =
