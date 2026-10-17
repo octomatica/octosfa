@@ -3,7 +3,25 @@
 /// fixtures in `contracts/fixtures/`.
 library;
 
-/// Package identifier; placeholder until the package gets real code.
-String sfaConfigPackageName() {
-  return 'sfa_config';
+import 'dart:convert';
+
+import 'src/generated/visit_config.g.dart';
+
+export 'src/generated/visit_config.g.dart';
+
+/// Highest `schema_version` this app understands (RFC-2 «Эволюция схемы»).
+/// A newer config is not used for new visits; the app asks to update.
+const maxSchemaVersion = 1;
+
+/// Parses a visit config document as published by the server.
+///
+/// Throws [FormatException] when the document does not have the shape of
+/// the contract. Unknown properties are ignored: a newer server may add
+/// optional fields this app does not know yet.
+VisitConfig parseVisitConfig(String document) {
+  final json = jsonDecode(document);
+  if (json is! Map<String, Object?>) {
+    throw const FormatException('visit config: expected a JSON object');
+  }
+  return VisitConfig.fromJson(json);
 }

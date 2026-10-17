@@ -1,2 +1,7 @@
-/** Package identifier; placeholder until the package gets real code. */
-export const packageName = "@sfa/config";
+export * from "./generated/visit-config";
+export {
+  MAX_SCHEMA_VERSION,
+  type ParseResult,
+  parseVisitConfig,
+  visitConfigSchema,
+} from "./visit-config";

@@ -1,0 +1,35 @@
+{
+  "name": "published_at is an RFC 3339 date-time",
+  "document": {
+    "schema_version": 1,
+    "config_version": 1,
+    "published_at": "yesterday",
+    "currency": "EUR",
+    "templates": [
+      {
+        "key": "t",
+        "title": "T",
+        "blocks": [
+          {
+            "key": "b",
+            "title": "B",
+            "repeat": {
+              "mode": "single"
+            },
+            "questions": [
+              {
+                "key": "q1",
+                "type": "boolean",
+                "label": "Q"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "device_parses": true
+  }
+}

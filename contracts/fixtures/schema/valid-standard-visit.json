@@ -1,0 +1,8 @@
+{
+  "name": "the RFC-2 example is a valid config",
+  "config": "configs/standard_visit.json",
+  "expect": {
+    "valid": true,
+    "device_parses": true
+  }
+}
