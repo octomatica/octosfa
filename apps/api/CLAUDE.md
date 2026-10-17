@@ -91,20 +91,20 @@ NEW_PASSWORD=… pnpm --filter @sfa/api auth:add-project-member \
    ```
 
    Email — любые ваши; повторный запуск ничего не меняет.
-3. S0-2: войдите в админку как Project admin клиента «Demo» — видны только проекты «Demo». Затем запрос проекта клиента «Other» по id под токеном этого Project admin должен дать 404. Команды — на своей машине (нужны `curl` и `jq`), не на сервере. Пароли передаются через stdin, в историю shell не попадают:
+3. S0-2: войдите в админку как Project admin клиента «Demo» — видны только проекты «Demo»; как Project admin клиента «Other» — только «Other Merch». Затем запрос проекта «Other Merch» по id под токеном Project admin «Demo» должен дать 404. Platform admin не нужен: id проекта приходит в ответе входа Project admin «Other» (`user.memberships`). Нужны `curl` и `jq` (проверено и на сервере под `deploy`). Пароли передаются через stdin, в историю shell не попадают:
 
    ```sh
    API=https://api.staging.sfa.octomatica.io/api/admin/v1
-   login() {  # login <email> → access-токен
-     local pw; read -rsp "Пароль для $1: " pw; echo >&2   # не в stdout: функция внутри $(…)
-     printf '{"email":"%s","password":"%s"}' "$1" "$pw" |
-       curl -s "$API/auth/login" -H 'content-type: application/json' --data @- | jq -r .access_token
+   login_json() {  # login_json <email> → весь ответ входа; при ошибке — её текст в stderr
+     local pw out; read -rsp "Пароль для $1: " pw; echo >&2   # не в stdout: функция внутри $(…)
+     out=$(printf '{"email":"%s","password":"%s"}' "$1" "$pw" |
+       curl -s "$API/auth/login" -H 'content-type: application/json' --data @-)
      unset pw
+     jq -e .access_token >/dev/null <<<"$out" || { echo "вход $1 не удался: $out" >&2; return 1; }
+     printf '%s' "$out"
    }
-   ADMIN=$(login <email Platform admin>)
-   OTHER=$(curl -s "$API/tenants" -H "authorization: Bearer $ADMIN" | jq -r '.[] | select(.name=="Other") | .id')
-   PROJECT=$(curl -s "$API/tenants/$OTHER/projects" -H "authorization: Bearer $ADMIN" | jq -r '.[0].id')
-   PA=$(login pa.demo@example.com)
+   PROJECT=$(login_json pa.other@example.com | jq -r '.user.memberships[0].project_id')   # «Other Merch»
+   PA=$(login_json pa.demo@example.com | jq -r .access_token)                            # Project admin «Demo»
    curl -s -o /dev/null -w '%{http_code}\n' "$API/projects/$PROJECT" -H "authorization: Bearer $PA"   # 404
    ```
 
