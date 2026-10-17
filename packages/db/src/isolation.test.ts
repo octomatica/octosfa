@@ -116,6 +116,28 @@ describe.each(projectTables)("$name (project-level)", ({ name }) => {
     );
     expect(await rejectionCode(insert)).toBe("42501");
   });
+
+  test("UPDATE moving a row of project A to project A2 is rejected", async () => {
+    const update = app.withContext(ctxA, (tx) =>
+      tx.execute(
+        sql`UPDATE ${table} SET project_id = ${A2.project} WHERE project_id = ${A.project}`,
+      ),
+    );
+    expect(await rejectionCode(update)).toBe("42501");
+  });
+
+  test("UPDATE and DELETE of project A2 rows under project A touch nothing", async () => {
+    for (const statement of [
+      sql`UPDATE ${table} SET project_id = project_id WHERE project_id = ${A2.project}`,
+      sql`DELETE FROM ${table} WHERE project_id = ${A2.project}`,
+    ]) {
+      // Either no privilege at all (42501) or the rows are invisible (0 rows).
+      const result = await app.withContext(ctxA, (tx) => tx.execute(statement)).catch((e) => e);
+      if (result instanceof Error)
+        expect(await rejectionCode(Promise.reject(result))).toBe("42501");
+      else expect(result.rowCount).toBe(0);
+    }
+  });
 });
 
 test("partitions are under RLS with FORCE and unreachable for the application roles", async () => {
