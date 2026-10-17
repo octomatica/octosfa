@@ -53,7 +53,7 @@ RFC-4 (UX конструктора и мобильного визита) и RFC-
 | 0.6 | Аутентификация: login и refresh с ротацией, роли Platform admin и Project admin, регистрация устройства | 0.5 | да |
 | 0.7 | Каркас админки: React, вход, список клиентов и проектов, создание клиента и проекта | 0.6 | нет |
 | 0.8 | Каркас мобилки: BLoC, drift + SQLCipher, сгенерированный API-клиент, вход, экран «мой проект» | 0.6 | нет |
-| 0.9 | Staging на VPS: docker compose, деплой через SSH из `main`, домены и TLS, Sentry во всех частях; тестовые сборки в TestFlight и App Distribution | 0.7, 0.8 | да |
+| 0.9 | Staging на VPS: docker compose, деплой через SSH из `main`, домены и TLS, Sentry во всех частях; тестовые сборки — вариант staging, до среза 7 собираются локально ([ADR-0013](adr/0013-manual-test-builds.md)) | 0.7, 0.8 | да |
 
 **Приёмочные сценарии среза 0:**
 
@@ -70,7 +70,7 @@ RFC-4 (UX конструктора и мобильного визита) и RFC-
 - [ ] Backblaze B2: аккаунт, EU-регион, ключи для бакета `octosfa-staging-photos`.
 - [ ] DNS: доступ к зоне `octomatica.io` или готовые записи для `*.staging.sfa.octomatica.io`.
 - [ ] Sentry: организация и проект (бесплатного плана на старте хватит).
-- [ ] Apple и Google: зарегистрировать `io.octomatica.sfa` и `io.octomatica.sfa.staging`, добавить себя тестером.
+- [ ] Apple и Google: зарегистрировать `io.octomatica.sfa` и `io.octomatica.sfa.staging`; добавить себя тестером — к срезу 7 ([ADR-0013](adr/0013-manual-test-builds.md)).
 - [ ] Тестовый Android: бюджетный телефон, похожий на телефоны пилота (Samsung Galaxy A-серии или Xiaomi Redmi), для ручной приёмки.
 - [ ] Провайдер тайлов OpenStreetMap (MapTiler или Stadia Maps): аккаунт и ключ — к срезу 3.
 
