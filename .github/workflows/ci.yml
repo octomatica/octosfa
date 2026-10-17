@@ -216,6 +216,19 @@ jobs:
       - name: apps/mobile - pub get
         working-directory: apps/mobile
         run: flutter pub get
+      # ADR-0013: the owner builds the staging test app on his machine; CI only checks that the
+      # Android variant still builds and is `io.octomatica.sfa.staging`. Debug build: no signing
+      # key, no upload. The iOS variant needs a Mac (test/config/flavors_test.dart checks its files).
+      - name: Staging variant builds (S0-B1, Android)
+        working-directory: apps/mobile
+        env:
+          FLUTTER: flutter
+        run: |
+          tool/staging.sh build apk --debug
+          aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
+          badging="$("$aapt2" dump badging build/app/outputs/flutter-apk/app-staging-debug.apk)"
+          grep -E "^package: name='io\.octomatica\.sfa\.staging'" <<<"$badging"
+          grep -E "^application-label:'SFA Staging'" <<<"$badging"
       - name: API image (the one staging runs)
         run: docker build -f apps/api/Dockerfile -t octosfa-api:ci .
       - name: API and Postgres in containers, seeded

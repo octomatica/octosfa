@@ -45,7 +45,7 @@
 
 Основание: план MVP §«Платформа MVP» — каждый срез с мобильной частью проверяется на iPhone и на бюджетном Android.
 
-**Дано** полевой сотрудник проекта «Demo Merch» и тестовая сборка из Firebase App Distribution на тестовом Android (Samsung Galaxy A или Xiaomi Redmi). **Когда** он проходит [S0-3](#s0-mobile-login). **Тогда** результат тот же, что на iPhone.
+**Дано** полевой сотрудник проекта «Demo Merch» и тестовая сборка staging ([S0-B1](#s0-builds-distribution), [ADR-0013](../adr/0013-manual-test-builds.md)) на тестовом Android (Samsung Galaxy A или Xiaomi Redmi). **Когда** он проходит [S0-3](#s0-mobile-login). **Тогда** результат тот же, что на iPhone.
 
 ### <a id="s0-mobile-offline-reopen"></a>S0-6 (доп.). Повторное открытие без сети
 
@@ -283,9 +283,11 @@
 
 ### 0.12 Тестовые сборки мобилки
 
-#### <a id="s0-builds-distribution"></a>S0-B1. Сборка из main у тестеров
+По [ADR-0013](../adr/0013-manual-test-builds.md): до среза 7 тестовые сборки собирает локально владелец, CI-доставки нет.
 
-**Дано** PR, затрагивающий `apps/mobile/`, слит в `main`. **Тогда** новая сборка `io.octomatica.sfa.staging`, смотрящая на `api.staging.sfa.octomatica.io`, появляется у тестеров в TestFlight и Firebase App Distribution с номером сборки больше предыдущего.
+#### <a id="s0-builds-distribution"></a>S0-B1. Локальная сборка staging
+
+**Дано** `main` и Flutter из `apps/mobile/.fvmrc`. **Когда** владелец выполняет команду сборки staging из `apps/mobile/CLAUDE.md` для Android или iOS (с DSN Sentry в параметре сборки). **Тогда** получается приложение `io.octomatica.sfa.staging` с названием, отличимым от обычной сборки, которое ходит в `api.staging.sfa.octomatica.io` и шлёт ошибки в Sentry с окружением `staging`. Оно ставится на телефон рядом с обычной сборкой `io.octomatica.sfa`, не заменяя её. DSN в репозиторий не попадает.
 
 ### 0.13 Пользователи для приёмки
 
@@ -314,7 +316,7 @@
 | 0.8 | Каркас мобилки | 0.10 | да | ADR-0002, ADR-0012 | **сделано** (PR #33) |
 | 0.9 | Staging на VPS | 0.7, 0.10 | да | ADR-0006, ADR-0007, ADR-0010, ADR-0011 | **сделано** (PR #30) |
 | 0.11 | Sentry во всех частях | 0.8, 0.9 | да | — | **сделано** (PR #36) |
-| 0.12 | Тестовые сборки мобилки | 0.8, 0.9 | да | — | issue #27 |
+| 0.12 | Тестовые сборки мобилки | 0.8, 0.9 | да | ADR-0013 | issue #27 |
 | 0.13 | Пользователи для приёмки | 0.10 | нет | ADR-0004, ADR-0009 | **сделано** (PR #39, #45) |
 
 Параллельно можно вести: 0.2 ∥ 0.3; после 0.10 — 0.7 ∥ 0.8; после 0.9 — 0.11 ∥ 0.12 ∥ 0.13.
@@ -563,7 +565,7 @@
 - `apps/mobile/CLAUDE.md`: команды генерации и тестов.
 
 #### Вне задачи
-- Flavor `io.octomatica.sfa.staging`, подпись и выкладка тестерам (0.12); Sentry (0.11).
+- Flavor `io.octomatica.sfa.staging` и локальная сборка staging (0.12, [ADR-0013](../adr/0013-manual-test-builds.md)); Sentry (0.11).
 - Синхронизация, outbox, таблицы справочников и визитов — срез 1; очистка БД при смене пользователя, деактивация, минимальная версия — срез 3.
 - «Мой день», `SyncBadge` и прочие экраны RFC-4 — срезы 1–3.
 
@@ -644,27 +646,27 @@
 Выделена из 0.9.
 
 #### Контекст
-Ссылки: RFC-3 §«Окружения и доставка» (сборка из `main` → Firebase App Distribution и TestFlight, смотрит на staging; `io.octomatica.sfa.staging`); план MVP §«Платформа MVP»; сценарии [S0-B1](#s0-builds-distribution), [S0-3](#s0-mobile-login), [S0-5](#s0-mobile-login-android).
+Ссылки: RFC-3 §«Окружения и доставка» (`io.octomatica.sfa.staging`, смотрит на staging); [ADR-0013](../adr/0013-manual-test-builds.md) (до среза 7 сборки локально, без CI-доставки — решение владельца 2026-10-17 вместо Firebase App Distribution и TestFlight из RFC-3); план MVP §«Платформа MVP»; сценарии [S0-B1](#s0-builds-distribution), [S0-3](#s0-mobile-login), [S0-5](#s0-mobile-login-android).
 
 #### Что сделать
-- Вариант сборки staging: `io.octomatica.sfa.staging` для Android и iOS, адрес `api.staging.sfa.octomatica.io`, отличимое название/иконка.
-- Workflow на push в `main` с изменениями в `apps/mobile/**`: подписанные сборки Android → Firebase App Distribution, iOS → TestFlight; растущий номер сборки.
-- Ключи подписи и доступы к сторам — только GitHub Secrets.
-- `apps/mobile/CLAUDE.md`: как собрать staging локально.
+- Вариант сборки staging для Android и iOS: `io.octomatica.sfa.staging`, отличимое название, адрес и окружение Sentry из `config/staging.json`; обычная сборка `io.octomatica.sfa` не меняется и ставится рядом.
+- `apps/mobile/CLAUDE.md`: как собрать и установить staging для Android (APK/AAB) и iOS (на свой iPhone через Xcode), с `SENTRY_DSN` в параметре сборки.
+- CI проверяет, что вариант staging для Android собирается (без подписи релизным ключом и без выкладки).
 
 #### Вне задачи
+- Workflow выкладки тестерам (TestFlight, Firebase App Distribution), ключи подписи и доступы к сторам в CI — срез 7 ([ADR-0013](../adr/0013-manual-test-builds.md)).
 - Production-сборки и публикация в сторах — срез 7.
 
 #### Приёмочные сценарии
 - [S0-B1](#s0-builds-distribution); итог — [S0-3](#s0-mobile-login) на iPhone и [S0-5](#s0-mobile-login-android) на Android.
 
 #### Обязательные тесты
-- unit: —
-- интеграционные: workflow собирает обе платформы на PR без выкладки (проверка сборки); выкладка — только из `main`.
-- e2e: S0-3 и S0-5 вручную владельцем.
+- unit: сборка staging берёт staging-конфигурацию (адрес API и окружение Sentry), сборка с чужой конфигурацией не запускается.
+- интеграционные: CI собирает Android-вариант staging; iOS — ручной сборкой владельцем.
+- e2e: S0-B1, S0-3 и S0-5 вручную владельцем на своих телефонах.
 
 #### Чувствительное изменение
-да — инфраструктура и секреты (ключи подписи, доступы App Store Connect и Firebase).
+да — меняется процесс доставки (ADR-0013); секретов в CI задача не добавляет.
 
 ### 0.13 Пользователи для приёмки — сделано
 
@@ -733,11 +735,12 @@
 | [ADR-0010](../adr/0010-staging-shared-server.md) | Staging на общем корпоративном сервере: rootless Docker пользователя `deploy` без root, TLS через существующий nginx, лимит ресурсов пользователя; имена переменных и секретов Environment `staging`; доступ администраторов сервера — принятый риск | 0.9 |
 | [ADR-0011](../adr/0011-staging-rollout-pause.md) | На staging выкатка допускает паузу в секунды (один порт за nginx сервера); сломанный релиз отсекает предварительная проверка; выкатка без простоя — production, срез 7 | 0.9; срез 7 |
 | [ADR-0012](../adr/0012-local-db-key-loss.md) | Потеря ключа локальной БД не теряет визиты: без стирания секретов при сбое хранилища (срез 1), копия ключа на сервере по `db_id` (срез 3); карантин файла отклонён | 0.8; срезы 1, 3 |
+| [ADR-0013](../adr/0013-manual-test-builds.md) (предложен) | До среза 7 тестовые сборки мобилки собирает локально владелец; CI проверяет только сборку Android-варианта staging; CI-доставка тестерам — срез 7 | 0.12; срез 7 |
 
 ## Что нужно от владельца для среза 0
 
 - Утвердить сценарии этого файла (решения — в ADR-0001…0006).
 - Из чек-листа плана MVP к 0.9: VPS с пользователем деплоя и SSH-ключом в GitHub Secrets; DNS для `staging.sfa.octomatica.io` и `api.staging.sfa.octomatica.io`; GitHub Environment `staging` с секретами из [ADR-0006](../adr/0006-staging-secrets.md). Сделано 2026-10-15: пользователь `deploy` с rootless Docker, DNS, Environment. Сделано 2026-10-16: лимит ресурсов `deploy`, переменные и секреты по ADR-0010, Environment ограничен веткой `main`; ручной деплой прошёл (run 38862051716). Автодеплой после CI проверен 2026-10-16 на слиянии PR #31 (run 38869132090). S0-1 на staging владелец принял 2026-10-16.
 - К 0.11: организация Sentry и три проекта (API — Node, админка — React, мобилка — Flutter); в Environment `staging` — секреты `SENTRY_DSN_API`, `SENTRY_DSN_ADMIN` (обязательны: без них деплой остановится) и, для читаемого стека админки, `SENTRY_AUTH_TOKEN` с переменными `SENTRY_ORG`, `SENTRY_PROJECT_ADMIN` ([infra/CLAUDE.md](../../infra/CLAUDE.md#staging)); DSN мобилки — к 0.12. Сделано 2026-10-16: проекты, секреты и переменные; деплой с загрузкой source maps прошёл (run 38928050793).
-- К 0.12: `io.octomatica.sfa.staging` в Apple и Google; **проект Firebase для App Distribution** (в чек-листе плана его нет); ключ App Store Connect API и ключи подписи Android в GitHub Secrets; себя — тестером; тестовый бюджетный Android.
+- К 0.12: `io.octomatica.sfa.staging` в Apple и Google; DSN мобилки в Sentry (передаётся при сборке, не в репозитории); тестовый бюджетный Android. Секреты в GitHub, проект Firebase и ключ App Store Connect API не нужны до среза 7 ([ADR-0013](../adr/0013-manual-test-builds.md)). Сделано 2026-10-17: bundle ID в Apple и Google, DSN мобилки.
 - После 0.3: включить branch protection на `main` с обязательной проверкой CI. Сделано, проверено 2026-10-16: ruleset `main protection` — PR обязателен (без обязательных одобрений), обязательна проверка `CI result`, ветка перед слиянием должна быть актуальна с `main`, force push и удаление ветки запрещены; обход — только у администратора и только через PR.

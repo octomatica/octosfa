@@ -2,14 +2,15 @@
 
 Офлайн-приложение полевых сотрудников ([RFC-1](../../docs/rfc/0001-offline-sync.md), UX — [RFC-4](../../docs/rfc/0004-ux.md)). Управляется pub, не pnpm.
 
-**Статус:** каркас (0.8): вход, токены, зашифрованная локальная БД, экран «мой проект». Android и iOS, `io.octomatica.sfa`.
+**Статус:** каркас (0.8): вход, токены, зашифрованная локальная БД, экран «мой проект». Android и iOS, `io.octomatica.sfa`; тестовая сборка staging `io.octomatica.sfa.staging` (0.12, [ADR-0013](../../docs/adr/0013-manual-test-builds.md)).
 
 ## Что внутри
 
 | Путь | Что |
 |---|---|
 | `lib/main.dart`, `lib/app/` | Запуск: `AppDependencies.create` (БД, API-клиенты, `AuthRepository`) → `SfaApp` (тема, экран по состоянию сессии) |
-| `lib/config/app_config.dart`, `config/*.json` | Адрес API из конфигурации сборки: `--dart-define-from-file=config/local.json` или `config/staging.json` |
+| `lib/config/app_config.dart`, `config/*.json` | Адрес API из конфигурации сборки: `--dart-define-from-file=config/local.json` или `config/staging.json`. Flavor `staging` запускается только с `config/staging.json` |
+| Flavors: `android/app/build.gradle.kts`, `ios/Runner.xcodeproj` (схемы `production`, `staging`; конфигурации `*-staging`), `default-flavor` в `pubspec.yaml` | Идентичность приложения: `production` (по умолчанию) — `io.octomatica.sfa`, «sfa»; `staging` — `io.octomatica.sfa.staging`, «SFA Staging», ставится рядом. Адрес API flavor не задаёт — его задаёт `config/*.json` |
 | `lib/errors/error_reporting.dart` | Sentry (0.11): `ErrorReporting.run` (без `SENTRY_DSN` — выключен), окружение, версия приложения (SDK), тег `project` и `user.id` по сессии (`SfaApp`); `scrubEvent` вычищает email, токены, ФИО, имя устройства. Клиент мобилке не известен (контракт его не отдаёт) — тега `tenant` нет |
 | `lib/api/generated/` | **Сгенерировано** из `contracts/openapi/mobile.yaml` (swagger_parser + retrofit + json_serializable). Руками не правится |
 | `lib/api/http.dart` | dio без логирования тел (в них токены и персональные данные) |
@@ -21,6 +22,7 @@
 | `lib/ui/tokens/` | Токены стиля RFC-4: цвета (контраст текста ≥ 7:1 проверяет тест), шкалы, темы. Экраны используют только их |
 | `integration_test/` | Интеграционные тесты на эмуляторе/устройстве против API в контейнере (`stack.sh`) |
 | `tool/generate.sh` | Перегенерация клиента API и `*.g.dart` |
+| `tool/staging.sh` | Команда Flutter для сборки staging: `--flavor staging`, `config/staging.json`, `SENTRY_DSN` из окружения |
 
 Flutter SDK закреплён через fvm в `.fvmrc`. Все команды — через `fvm flutter` / `fvm dart`; смена версии — `fvm use <версия>` отдельным PR.
 
@@ -33,12 +35,14 @@ BLoC, drift + SQLCipher, dio; camera, geolocator, workmanager, flutter_secure_st
 - API-клиент и модели генерируются из `contracts/openapi/mobile.yaml`; ручных моделей API нет. Поменялся контракт или таблицы drift — `tool/generate.sh` и коммит результата (CI: `scripts/ci/mobile-codegen-check.sh`).
 - Шифрование БД: `hooks.user_defines.sqlite3.source: sqlcipher` в `pubspec.yaml` — `package:sqlite3` собирает SQLCipher на всех платформах, включая хост `flutter test`. Не убирать: `AppDatabase.open` откажется открывать БД без SQLCipher.
 - Токены и тела запросов не логируются. Access-токен не сохраняется на диск.
-- `SENTRY_DSN` — секрет окружения (ADR-0006): не в `config/*.json`, а `--dart-define=SENTRY_DSN=…` при сборке (0.12). `SENTRY_ENVIRONMENT` — в `config/staging.json`. Сборка без `--obfuscate`/`--split-debug-info`: стек Dart читаем без загрузки символов.
+- `SENTRY_DSN` — секрет окружения (ADR-0006): не в `config/*.json`, а `--dart-define=SENTRY_DSN=…` при сборке (`tool/staging.sh` берёт его из переменной окружения). `SENTRY_ENVIRONMENT` — в `config/staging.json`. Сборка без `--obfuscate`/`--split-debug-info`: стек Dart читаем без загрузки символов.
 - Интерфейс на английском; цвета и размеры — только из `lib/ui/tokens/`.
 - Логика конфигурации визита — только в `packages/sfa_config`, не в экранах.
 - Целый день без сети — штатный сценарий: всё пишется в локальную БД и уходит через outbox.
 - Синхронизация и outbox — чувствительные изменения.
 - Платформенный нативный код (Kotlin/Swift) — только если Flutter не справляется, и только для этого куска.
+- Имена flavors одинаковы в Gradle и в схемах Xcode (Flutter сопоставляет `--flavor` с обоими); новая конфигурация Xcode для staging — в трёх списках (проект, `Runner`, `RunnerTests`). Проверяет `test/config/flavors_test.dart`; Android-вариант staging собирает CI (`mobile-it`), iOS — только сборка на Mac.
+- CI не подписывает релизным ключом и не выкладывает сборки (ADR-0013, до среза 7).
 
 ## Команды
 
@@ -58,3 +62,31 @@ integration_test/run-android.sh           # Android: adb reverse + flutter test 
 fvm flutter test integration_test --dart-define-from-file=integration_test/stack.json   # iOS-симулятор
 integration_test/stack.sh down
 ```
+
+## Тестовая сборка staging
+
+До среза 7 её собирает владелец на своей машине и ставит сам ([ADR-0013](../../docs/adr/0013-manual-test-builds.md)), CI-выкладки нет. Сборка `io.octomatica.sfa.staging` с названием «SFA Staging» ходит в `api.staging.sfa.octomatica.io` и шлёт ошибки в Sentry с окружением `staging`; на телефоне она стоит рядом с обычной `io.octomatica.sfa`. DSN мобильного проекта Sentry — в переменной окружения, не в репозитории и не в истории shell (например, `read -rs SENTRY_DSN && export SENTRY_DSN`). Без него сборка работает, но ошибки в Sentry не уходят (скрипт предупредит).
+
+Номер сборки — из `version` в `pubspec.yaml`; чтобы отличать сборки на телефоне, добавь `--build-number <N>` (растущее число).
+
+**Android** (из `apps/mobile`; подпись — отладочным ключом этой машины, как у `release` в `build.gradle.kts`):
+
+```sh
+tool/staging.sh build apk                  # build/app/outputs/flutter-apk/app-staging-release.apk
+adb install -r build/app/outputs/flutter-apk/app-staging-release.apk   # телефон по USB с отладкой
+tool/staging.sh build appbundle            # AAB: build/app/outputs/bundle/stagingRelease/app-staging-release.aab
+tool/staging.sh run --release -d <device>  # или собрать, поставить и запустить одной командой
+```
+
+APK можно и переслать на телефон файлом: установка из неизвестных источников. Обновление поверх ставится, только если сборка подписана тем же ключом: собирай на одной машине или удали прежнюю.
+
+**iOS** (Mac с Xcode; подпись — автоматическая, команда разработчика `DEVELOPMENT_TEAM` в проекте; iPhone по кабелю, в режиме разработчика):
+
+```sh
+fvm flutter devices                        # id iPhone
+tool/staging.sh run --release -d <iPhone>  # собрать, подписать, поставить и запустить
+```
+
+Если подпись не проходит (нет профиля для `io.octomatica.sfa.staging`): `open ios/Runner.xcworkspace` → схема `staging` → таргет Runner → Signing & Capabilities → для конфигураций `*-staging` выбрать команду, затем повторить команду. Из Xcode можно и запускать: после `tool/staging.sh build ios` выбрать схему `staging`, свой iPhone и Product → Run (Xcode возьмёт адрес и DSN из последней сборки Flutter). Сборка для раздачи — `tool/staging.sh build ipa` (нужен профиль Ad Hoc или Development с UDID телефона).
+
+Отладочный запуск против staging с горячей перезагрузкой: `tool/staging.sh run -d <device>`. Без скрипта — то же самое руками: `fvm flutter build apk --flavor staging --dart-define-from-file=config/staging.json --dart-define=SENTRY_DSN="$SENTRY_DSN"`.

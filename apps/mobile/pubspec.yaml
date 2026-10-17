@@ -88,6 +88,9 @@ swagger_parser:
 
 # The following section is specific to Flutter packages.
 flutter:
+  # A build without `--flavor` is the normal app `io.octomatica.sfa`; `--flavor staging` is the test
+  # build `io.octomatica.sfa.staging` (android/app/build.gradle.kts, Xcode scheme `staging`).
+  default-flavor: production
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in
