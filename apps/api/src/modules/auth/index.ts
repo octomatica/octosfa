@@ -27,6 +27,11 @@ export interface AuthOptions {
   /** HS256 key of access tokens (secret, ≥ 32 characters). */
   jwtSecret: string;
   loginLimits: LoginLimits;
+  /**
+   * ADR-0014: a used refresh token retried within this many seconds of its use is forgiven when
+   * the reply to that use was evidently lost (`REFRESH_RETRY_WINDOW_SECONDS`); 0 — never.
+   */
+  refreshRetryWindowSeconds: number;
   /** Project name for the mobile sign-in response (`projectDirectory` of the `projects` module). */
   projects: ProjectDirectory;
   /** Clock; tests move it. */
@@ -64,6 +69,7 @@ export function createAuth(options: AuthOptions): Auth {
     tokens,
     limiter: new LoginLimiter(options.loginLimits, now),
     refreshTtlSeconds: REFRESH_TTL_SECONDS,
+    refreshRetryWindowSeconds: options.refreshRetryWindowSeconds,
     now,
     projects: options.projects,
   });

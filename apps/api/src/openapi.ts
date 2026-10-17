@@ -35,6 +35,7 @@ export function offlineModules() {
     // Random per process: nothing it signs is ever checked.
     jwtSecret: randomBytes(32).toString("hex"),
     loginLimits: { perEmail: 1, perIp: 1, windowSeconds: 1 },
+    refreshRetryWindowSeconds: 0,
     projects: projectDirectory,
   });
   return { auth, projects: createProjects({ appDb, platformDb, auth }) };

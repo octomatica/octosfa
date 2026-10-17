@@ -180,7 +180,9 @@ export const authSession = pgTable(
 
 /**
  * Refresh token of a session, rotated on every refresh (ADR-0002). Only the SHA-256 of the token is
- * stored. A token with `used_at` set has been exchanged; presenting it again revokes the session.
+ * stored. A token with `used_at` set has been exchanged; presenting it again revokes the session,
+ * unless the reply to that exchange was evidently lost (ADR-0014): then the head of the chain is
+ * voided (`voided_at`) and a new token is issued for the same parent.
  */
 export const refreshToken = pgTable(
   "refresh_token",
@@ -193,6 +195,17 @@ export const refreshToken = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     usedAt: timestamp("used_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** The token this one was issued in exchange for; null for the first token of a session. */
+    parentId: uuid("parent_id"),
+    /** Set when a forgiven retry of the parent replaced this token (ADR-0014). */
+    voidedAt: timestamp("voided_at", { withTimezone: true }),
   },
-  (t) => [index("refresh_token_session_idx").on(t.sessionId)],
+  (t) => [
+    index("refresh_token_session_idx").on(t.sessionId),
+    foreignKey({
+      name: "refresh_token_parent_id_refresh_token_id_fk",
+      columns: [t.parentId],
+      foreignColumns: [t.id],
+    }),
+  ],
 );

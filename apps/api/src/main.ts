@@ -49,6 +49,7 @@ export async function start(
     db: authDb,
     jwtSecret: config.jwtSecret,
     loginLimits: config.loginLimits,
+    refreshRetryWindowSeconds: config.refreshRetryWindowSeconds,
     projects: projectDirectory,
   });
   // The sfa_platform pool of `auth` also serves the platform part of `projects` (ADR-0001).

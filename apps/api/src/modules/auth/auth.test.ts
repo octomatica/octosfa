@@ -122,7 +122,7 @@ describe("S0-U1 sign-in", () => {
 });
 
 describe("S0-U2 refresh with rotation", () => {
-  test("R1 gives a new pair; R1 again is 401 and revokes R2 too; a security event is logged", async () => {
+  test("R1 gives a new pair; R1 again once R2 is used is 401 and revokes R3 too; a security event is logged", async () => {
     const device = { ...DEVICE, device_id: "rotation-device" };
     const login = await mobileLogin(USERS.supervisor.email, PASSWORD, device);
     const r1 = login.body.refresh_token as string;
@@ -137,10 +137,12 @@ describe("S0-U2 refresh with rotation", () => {
     });
     const r2 = first.body.refresh_token as string;
     expect(r2).not.toBe(r1);
+    // R2 reached the client and was used: R1 is no longer a lost-reply retry (ADR-0014).
+    const r3 = (await mobileRefresh(r2)).body.refresh_token as string;
 
     const reuse = await mobileRefresh(r1);
     expect(reuse.status).toBe(401);
-    expect((await mobileRefresh(r2)).status).toBe(401);
+    expect((await mobileRefresh(r3)).status).toBe(401);
 
     const event = h.sink.lines.find((l) => l.event === "auth.refresh_token_reuse");
     expect(event).toMatchObject({ level: 40, user_id: USERS.supervisor.id, app: "mobile" });
@@ -152,7 +154,8 @@ describe("S0-U2 refresh with rotation", () => {
     const tablet = { ...DEVICE, device_id: "reuse-tablet" };
     const onPhone = (await mobileLogin(USERS.fieldWorker.email, PASSWORD, phone)).body;
     const onTablet = (await mobileLogin(USERS.fieldWorker.email, PASSWORD, tablet)).body;
-    await mobileRefresh(onPhone.refresh_token);
+    const next = (await mobileRefresh(onPhone.refresh_token)).body.refresh_token;
+    await mobileRefresh(next);
     expect((await mobileRefresh(onPhone.refresh_token)).status).toBe(401);
     expect((await mobileRefresh(onTablet.refresh_token)).status).toBe(200);
   });
