@@ -53,6 +53,9 @@ fvm dart format --set-exit-if-changed .   # форматирование (в CI 
 fvm flutter analyze
 fvm flutter test --coverage               # unit и виджет-тесты; отчёт: coverage/lcov.info
 tool/generate.sh                          # клиент API из mobile.yaml + build_runner (drift, json, retrofit)
+# Firebase-конфиг (google-services.json, GoogleService-Info.plist, lib/firebase_options.dart) не в git:
+# получить у владельца или `flutterfire configure --project=octosfa`; без google-services.json
+# Android не собирается. В CI пишется из GitHub Secrets (base64): scripts/ci/firebase-config.sh
 fvm flutter run --dart-define-from-file=config/local.json   # API на localhost:3000
 # Android-эмулятор против локального API: adb reverse tcp:3000 tcp:3000
 

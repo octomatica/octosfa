@@ -3,7 +3,8 @@ name: CI
 # Gates 1, 2, 4, 5, 6 and 7 of RFC-3 (quality). Gate 2 (generated contracts, compatibility of the
 # mobile API) and gate 5 (tenant isolation, Testcontainers, part of the @sfa/db tests) run in the
 # `ts` job. Required branch-protection check: "CI result".
-# No environment secrets are used: scanners run as local binaries / public APIs.
+# No environment secrets are used: scanners run as local binaries / public APIs. The only repository
+# secret is the Firebase app config of the mobile app (mobile-it, scripts/ci/firebase-config.sh).
 
 on:
   pull_request:
@@ -224,6 +225,12 @@ jobs:
       - name: apps/mobile - pub get
         working-directory: apps/mobile
         run: flutter pub get
+      # Task 0.12: the Google Services Gradle plugin fails the APK build without google-services.json,
+      # which is gitignored and comes from a secret.
+      - name: apps/mobile - Firebase config (Android)
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: scripts/ci/firebase-config.sh android
       - name: API image (the one staging runs)
         run: docker build -f apps/api/Dockerfile -t octosfa-api:ci .
       - name: API and Postgres in containers, seeded
