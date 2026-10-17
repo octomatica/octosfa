@@ -31,3 +31,7 @@ Bundle ID `io.octomatica.sfa.staging` у владельца уже заведе�
 - Сценарии S0-B1, S0-5 и задача 0.12 в [slice-0.md](../scenarios/slice-0.md) переписаны под локальную сборку.
 - Строку RFC-3 о доставке и план MVP (задача 0.9 «тестовые сборки в TestFlight и App Distribution», пункт чек-листа «добавить себя тестером») приведены к решению отдельным PR после утверждения (как RFC-1 после ADR-0012): до среза 7 — локальная сборка владельцем, CI-доставка — срез 7.
 - В срезе 7: workflow сборки и выкладки (TestFlight, App Distribution или внутренний трек Google Play), ключи подписи и доступы к сторам — в GitHub Secrets.
+
+## Дополнение · 2026-10-17
+
+После утверждения владелец подключил проект Firebase к мобилке (PR #52): FlutterFire-конфиг, файлы `google-services.json`, `GoogleService-Info.plist` и `firebase_options.dart` не в git, CI пишет их из GitHub Secrets перед сборкой (`scripts/ci/firebase-config.sh`). Решение ADR не меняется: CI-выкладки тестерам до среза 7 нет.
