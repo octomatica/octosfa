@@ -110,6 +110,18 @@ async function liveTokens(h: Harness, token: string): Promise<number> {
   return row?.n ?? -1;
 }
 
+/** Unused, unvoided tokens of the session, revoked or not: more than one means the chain forked. */
+async function unspentTokens(h: Harness, token: string): Promise<number> {
+  const [row] = await query<{ n: number }>(
+    h.db.ownerUrl,
+    `SELECT count(*)::int AS n FROM refresh_token
+      WHERE session_id = (SELECT session_id FROM refresh_token WHERE token_hash = $1)
+        AND used_at IS NULL AND voided_at IS NULL`,
+    [refreshTokenHash(token)],
+  );
+  return row?.n ?? -1;
+}
+
 function events(h: Harness, event: string, sessionId: string) {
   return h.sink.lines.filter((l) => l.event === event && l.session_id === sessionId);
 }
@@ -273,6 +285,7 @@ describe("retry window 24 h (default)", () => {
       expect(results.map((r) => r.status).sort()).toEqual([200, 401]);
       expect(await tokenRow(h, r1)).toMatchObject({ revoked_at: expect.any(Date) });
       expect(await liveTokens(h, r1)).toBe(0);
+      expect(await unspentTokens(h, r1)).toBeLessThanOrEqual(1);
       for (const r of results) {
         if (r.token) expect((await c.mobileRefresh(r.token)).status).toBe(401);
       }
@@ -326,6 +339,7 @@ describe("retry window 24 h (default)", () => {
         expect([200, 401]).toContain(retry.status);
         expect(await tokenRow(h, c1)).toMatchObject({ revoked_at: expect.any(Date) });
         expect(await liveTokens(h, c1)).toBe(0);
+        expect(await unspentTokens(h, c1)).toBeLessThanOrEqual(1);
         if (retry.cookie) expect((await c.adminRefresh(retry.cookie)).status).toBe(401);
       }
       expect(h.sink.lines.filter((l) => (l.level as number) >= 50)).toEqual([]);
