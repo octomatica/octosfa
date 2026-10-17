@@ -1,5 +1,6 @@
 // Foreign keys of the auth tables (ADR-0002): a device and a session belong to an account, a
-// refresh token to a session. Reads drizzle's table config, which resolves the references.
+// refresh token to a session and to the token it was issued for (ADR-0014). Reads drizzle's table
+// config, which resolves the references.
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import { expect, test } from "vitest";
 import { authSession, device, refreshToken } from "./schema.ts";
@@ -17,5 +18,8 @@ function references(table: PgTable) {
 test("auth tables reference accounts, devices and sessions", () => {
   expect(references(device)).toEqual(["user_id -> user.id"]);
   expect(references(authSession)).toEqual(["device_id -> device.id", "user_id -> user.id"]);
-  expect(references(refreshToken)).toEqual(["session_id -> auth_session.id"]);
+  expect(references(refreshToken)).toEqual([
+    "parent_id -> refresh_token.id",
+    "session_id -> auth_session.id",
+  ]);
 });

@@ -30,7 +30,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
 
 /**
  * Column-level grants on top of EXPECTED (privilege → columns). ADR-0002 operator commands create
- * accounts and set passwords; sessions are revoked and tokens marked used, nothing else changes.
+ * accounts and set passwords; sessions are revoked and tokens marked used or voided (ADR-0014),
+ * nothing else changes.
  */
 const EXPECTED_COLUMNS: Record<
   "sfa_app" | "sfa_platform",
@@ -44,7 +45,7 @@ const EXPECTED_COLUMNS: Record<
     },
     device: { UPDATE: ["app_version", "model", "os_version", "updated_at"] },
     auth_session: { UPDATE: ["revoked_at"] },
-    refresh_token: { UPDATE: ["used_at"] },
+    refresh_token: { UPDATE: ["used_at", "voided_at"] },
   },
 };
 
@@ -148,6 +149,7 @@ describe("sfa_platform operations", () => {
     ["DELETE user", sql`DELETE FROM "user"`],
     ["DELETE refresh_token", sql`DELETE FROM refresh_token`],
     ["UPDATE refresh_token hash", sql`UPDATE refresh_token SET token_hash = 'x'`],
+    ["UPDATE refresh_token parent", sql`UPDATE refresh_token SET parent_id = NULL`],
     ["UPDATE auth_session user", sql`UPDATE auth_session SET user_id = ${B.user}`],
     [
       "INSERT membership",

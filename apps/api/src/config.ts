@@ -55,6 +55,14 @@ const EnvSchema = z.object({
     unsetIfEmpty,
     z.coerce.number().int().min(1).default(900),
   ),
+  /**
+   * ADR-0014: a used refresh token retried within this many seconds is forgiven when the reply to
+   * its exchange was evidently lost. 0 turns forgiveness off (plain ADR-0002 reuse rule).
+   */
+  REFRESH_RETRY_WINDOW_SECONDS: z.preprocess(
+    unsetIfEmpty,
+    z.coerce.number().int().min(0).default(86_400),
+  ),
   /** `true` behind a reverse proxy: the client IP is taken from X-Forwarded-For. */
   TRUST_PROXY: z.preprocess(unsetIfEmpty, z.enum(["true", "false"]).default("false")),
   HOST: z.preprocess(unsetIfEmpty, z.string().default("0.0.0.0")),
@@ -79,6 +87,8 @@ export interface AppConfig {
   jwtSecret: string;
   adminOrigin: string | undefined;
   loginLimits: { perEmail: number; perIp: number; windowSeconds: number };
+  /** Seconds; 0 — retries of a used refresh token are never forgiven. */
+  refreshRetryWindowSeconds: number;
   trustProxy: boolean;
   host: string;
   port: number;
@@ -121,6 +131,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
       perIp: e.LOGIN_LIMIT_PER_IP,
       windowSeconds: e.LOGIN_LIMIT_WINDOW_SECONDS,
     },
+    refreshRetryWindowSeconds: e.REFRESH_RETRY_WINDOW_SECONDS,
     trustProxy: e.TRUST_PROXY === "true",
     host: e.HOST,
     port: e.PORT,

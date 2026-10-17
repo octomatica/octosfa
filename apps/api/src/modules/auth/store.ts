@@ -4,8 +4,10 @@ import {
   and,
   authSession,
   type ConnectionConfig,
+  desc,
   device,
   eq,
+  inArray,
   isNull,
   type PoolOptions,
   projectMembership,
@@ -109,27 +111,81 @@ export async function insertRefreshToken(
   sessionId: string,
   tokenHash: string,
   expiresAt: Date,
+  /** The token this one is issued in exchange for (ADR-0014); null at sign-in. */
+  parentId: string | null,
 ) {
-  await tx.insert(refreshToken).values({ sessionId, tokenHash, expiresAt });
+  await tx.insert(refreshToken).values({ sessionId, tokenHash, expiresAt, parentId });
 }
 
-/** The token row with its session, locked until the end of the transaction. */
-export async function lockRefreshToken(tx: Transaction, tokenHash: string) {
-  const [row] = await tx
+export interface LockedRefreshToken {
+  tokenId: string;
+  expiresAt: Date;
+  usedAt: Date | null;
+  voidedAt: Date | null;
+  sessionId: string;
+  userId: string;
+  app: App;
+  deviceId: string | null;
+  revokedAt: Date | null;
+}
+
+/**
+ * The token row with its session, both locked until the end of the transaction. Lock order of
+ * every path with a refresh token is "session, then tokens" (ADR-0014): the session is found
+ * without a lock, locked, and only then the token is locked and read. All refreshes and sign-outs
+ * of one session therefore run one after another and cannot fork its chain.
+ */
+export async function lockRefreshToken(
+  tx: Transaction,
+  tokenHash: string,
+): Promise<LockedRefreshToken | undefined> {
+  const [found] = await tx
+    .select({ sessionId: refreshToken.sessionId })
+    .from(refreshToken)
+    .where(eq(refreshToken.tokenHash, tokenHash));
+  if (!found) return undefined;
+  const [session] = await tx
     .select({
-      tokenId: refreshToken.id,
-      expiresAt: refreshToken.expiresAt,
-      usedAt: refreshToken.usedAt,
-      sessionId: authSession.id,
       userId: authSession.userId,
       app: authSession.app,
       deviceId: authSession.deviceId,
       revokedAt: authSession.revokedAt,
     })
+    .from(authSession)
+    .where(eq(authSession.id, found.sessionId))
+    .for("update");
+  const [token] = await tx
+    .select({
+      tokenId: refreshToken.id,
+      expiresAt: refreshToken.expiresAt,
+      usedAt: refreshToken.usedAt,
+      voidedAt: refreshToken.voidedAt,
+    })
     .from(refreshToken)
-    .innerJoin(authSession, eq(authSession.id, refreshToken.sessionId))
     .where(eq(refreshToken.tokenHash, tokenHash))
-    .for("update", { of: refreshToken });
+    .for("update");
+  if (!session || !token) return undefined;
+  return { ...token, ...session, sessionId: found.sessionId };
+}
+
+/**
+ * Head of the session's chain: its last issued token, neither used nor voided (ADR-0014), locked.
+ * Call only with the session locked (`lockRefreshToken`).
+ */
+export async function lockChainHead(tx: Transaction, sessionId: string) {
+  const [row] = await tx
+    .select({ id: refreshToken.id, parentId: refreshToken.parentId })
+    .from(refreshToken)
+    .where(
+      and(
+        eq(refreshToken.sessionId, sessionId),
+        isNull(refreshToken.usedAt),
+        isNull(refreshToken.voidedAt),
+      ),
+    )
+    .orderBy(desc(refreshToken.createdAt), desc(refreshToken.id))
+    .limit(1)
+    .for("update");
   return row;
 }
 
@@ -137,7 +193,14 @@ export async function markRefreshTokenUsed(tx: Transaction, tokenId: string, at:
   await tx.update(refreshToken).set({ usedAt: at }).where(eq(refreshToken.id, tokenId));
 }
 
-/** Revokes the live sessions selected by `scope`; returns their ids. */
+export async function voidRefreshToken(tx: Transaction, tokenId: string, at: Date) {
+  await tx.update(refreshToken).set({ voidedAt: at }).where(eq(refreshToken.id, tokenId));
+}
+
+/**
+ * Revokes the live sessions selected by `scope`; returns their ids. The sessions are locked in
+ * `id` order first, so two revocations of overlapping sets cannot deadlock (ADR-0014).
+ */
 export async function revokeSessions(
   tx: Transaction,
   scope: { sessionId: string } | { deviceId: string } | { userId: string },
@@ -149,12 +212,16 @@ export async function revokeSessions(
       : "deviceId" in scope
         ? eq(authSession.deviceId, scope.deviceId)
         : eq(authSession.userId, scope.userId);
-  const rows = await tx
-    .update(authSession)
-    .set({ revokedAt: at })
+  const locked = await tx
+    .select({ id: authSession.id })
+    .from(authSession)
     .where(and(where, isNull(authSession.revokedAt)))
-    .returning({ id: authSession.id });
-  return rows.map((r) => r.id);
+    .orderBy(authSession.id)
+    .for("update");
+  const ids = locked.map((r) => r.id);
+  if (ids.length === 0) return [];
+  await tx.update(authSession).set({ revokedAt: at }).where(inArray(authSession.id, ids));
+  return ids;
 }
 
 /**

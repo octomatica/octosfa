@@ -109,6 +109,8 @@ export async function harness(
     access?: ProjectAccess;
     seed?: (db: TestDatabase) => Promise<void>;
     errors?: ErrorReporter;
+    /** ADR-0014 retry window; the production default unless a test says otherwise. */
+    refreshRetryWindowSeconds?: number;
   } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
@@ -121,6 +123,7 @@ export async function harness(
     db: authDb,
     jwtSecret: testSecret("jwt"),
     loginLimits: limits,
+    refreshRetryWindowSeconds: options.refreshRetryWindowSeconds ?? 86_400,
     now: () => now,
     projects: projectDirectory,
   });

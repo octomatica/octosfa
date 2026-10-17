@@ -2,7 +2,7 @@
 
 Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)). Протокол синхронизации — [RFC-1](../../docs/rfc/0001-offline-sync.md).
 
-**Статус:** каркас (0.5), аутентификация (0.6, [ADR-0002](../../docs/adr/0002-user-authentication.md), решения реализации — [ADR-0009](../../docs/adr/0009-auth-implementation-decisions.md)): вход, refresh с ротацией, устройства, роли, служебные команды; клиенты и проекты (0.10, [ADR-0003](../../docs/adr/0003-tenant-project-fields-and-timezones.md)); служебная команда «добавить пользователя в проект» (0.13, [ADR-0004](../../docs/adr/0004-slice-0-users-and-demo-data.md)).
+**Статус:** каркас (0.5), аутентификация (0.6, [ADR-0002](../../docs/adr/0002-user-authentication.md), решения реализации — [ADR-0009](../../docs/adr/0009-auth-implementation-decisions.md)): вход, refresh с ротацией (прощение повтора после потерянного ответа — [ADR-0014](../../docs/adr/0014-refresh-retry-window.md)), устройства, роли, служебные команды; клиенты и проекты (0.10, [ADR-0003](../../docs/adr/0003-tenant-project-fields-and-timezones.md)); служебная команда «добавить пользователя в проект» (0.13, [ADR-0004](../../docs/adr/0004-slice-0-users-and-demo-data.md)).
 
 ## Что внутри
 
@@ -39,6 +39,7 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 - Пул `sfa_platform` открывает только модуль `auth` (`openAuthDatabase`); `main.ts` получает его оттуда и передаёт платформенной части `projects`. Импортировать `@sfa/db/platform` могут только `modules/auth/**` и `modules/projects/platform/**` (правило Biome). Таблицы `device`, `auth_session`, `refresh_token` и запись в `user` — только через `modules/auth/store.ts`; `tenant`, `project` и запись в `project_membership` — только через `modules/projects`.
 - `projects`: список и создание клиентов — `sfa_platform`; всё внутри клиента — `sfa_app` с контекстом клиента. Platform admin видит всех; Project admin, наблюдатель и супервайзер — только проекты своих членств. Чужой или невидимый клиент/проект — 404, не своё действие (создание) — 403, занятое название — 409. Название проекта для ответа входа в мобилку `auth` берёт у `projects` (`projectDirectory`), а не из таблицы.
 - Ожидаемые отказы `auth` отвечают `ErrorResponse` (`statusCode`, `error`, `message`) и не раскрывают, существует ли email. В логи — события `auth.*` с `user_id`/`session_id`, без email, паролей и токенов.
+- Пути с refresh-токеном (`refresh`, `logout`) блокируют сначала строку `auth_session`, потом токены (`lockRefreshToken` в `store.ts`); несколько сессий сразу — в порядке `id` (`revokeSessions`). Новый путь с refresh-токеном — тот же порядок, иначе возможны взаимные блокировки и разветвление цепочки (ADR-0014).
 - Лимит попыток входа — в памяти процесса: один процесс API на окружение. Несколько процессов — сначала общий счётчик (Valkey).
 - От `apps/*` не зависит.
 - Чувствительно: auth, RLS, sync/outbox, мобильный OpenAPI (см. корневой `CLAUDE.md`).
@@ -120,6 +121,7 @@ NEW_PASSWORD=… pnpm --filter @sfa/api auth:add-project-member \
 | `JWT_SECRET` | обязательна | ключ HS256 access-токенов, ≥ 32 символов |
 | `ADMIN_ORIGIN` | — | единственный origin для CORS админки (`https://admin…`); не задан — CORS выключен |
 | `LOGIN_LIMIT_PER_EMAIL`, `LOGIN_LIMIT_PER_IP`, `LOGIN_LIMIT_WINDOW_SECONDS` | `5`, `20`, `900` | неудачных входов за окно до 429 |
+| `REFRESH_RETRY_WINDOW_SECONDS` | `86400` | окно прощения повтора использованного refresh-токена после потерянного ответа ([ADR-0014](../../docs/adr/0014-refresh-retry-window.md)); `0` — выключено, любой повтор отзывает сессии (ADR-0002) |
 | `TRUST_PROXY` | `false` | `true` за обратным прокси: IP клиента из `X-Forwarded-For` |
 | `SENTRY_DSN` | — | Sentry API; не задан — отчёты об ошибках выключены (локально, тесты) |
 | `SENTRY_ENVIRONMENT` | `local` | окружение в Sentry (`staging`) |

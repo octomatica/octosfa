@@ -28,6 +28,7 @@ describe("loadConfig", () => {
       jwtSecret: valid.JWT_SECRET,
       adminOrigin: undefined,
       loginLimits: { perEmail: 5, perIp: 20, windowSeconds: 900 },
+      refreshRetryWindowSeconds: 86_400,
       trustProxy: false,
       host: "0.0.0.0",
       port: 3000,
@@ -77,6 +78,23 @@ describe("loadConfig", () => {
     expect(loadConfig({ ...valid, SENTRY_DSN: "", SENTRY_ENVIRONMENT: "staging" }).sentry).toBe(
       undefined,
     );
+  });
+
+  test("refresh retry window (ADR-0014): seconds, 0 turns it off, negative or fractional is rejected", () => {
+    expect(
+      loadConfig({ ...valid, REFRESH_RETRY_WINDOW_SECONDS: "60" }).refreshRetryWindowSeconds,
+    ).toBe(60);
+    expect(
+      loadConfig({ ...valid, REFRESH_RETRY_WINDOW_SECONDS: "0" }).refreshRetryWindowSeconds,
+    ).toBe(0);
+    expect(
+      loadConfig({ ...valid, REFRESH_RETRY_WINDOW_SECONDS: "" }).refreshRetryWindowSeconds,
+    ).toBe(86_400);
+    for (const bad of ["-1", "1.5", "day"]) {
+      expect(problemsOf({ ...valid, REFRESH_RETRY_WINDOW_SECONDS: bad })).toEqual([
+        expect.stringMatching(/^REFRESH_RETRY_WINDOW_SECONDS /),
+      ]);
+    }
   });
 
   test("a DSN that is not a URL is rejected without its value", () => {

@@ -13,12 +13,15 @@ import {
   findAccount,
   findAccountByEmail,
   insertRefreshToken,
+  type LockedRefreshToken,
+  lockChainHead,
   lockRefreshToken,
   markRefreshTokenUsed,
   membershipsOf,
   revokeSessions,
   type Transaction,
   upsertDevice,
+  voidRefreshToken,
 } from "./store.ts";
 import { type AccessTokens, newRefreshToken, refreshTokenHash } from "./tokens.ts";
 
@@ -59,6 +62,8 @@ export interface AuthServiceDeps {
   tokens: AccessTokens;
   limiter: LoginLimiter;
   refreshTtlSeconds: number;
+  /** ADR-0014: a used refresh token retried within this many seconds may be forgiven; 0 — never. */
+  refreshRetryWindowSeconds: number;
   now: () => Date;
   /** Project name for the mobile sign-in response, from the `projects` module. */
   projects: ProjectDirectory;
@@ -111,7 +116,7 @@ export class AuthService {
       }
       const sessionId = await createSession(tx, account.id, app, deviceId);
       const user = currentUser(account, sessionId, app, memberships);
-      const tokens = await this.#issue(tx, user);
+      const tokens = await this.#issue(tx, user, null);
       return { ok: true, value: { ...tokens, account: publicAccount(account), user, project } };
     });
 
@@ -129,14 +134,21 @@ export class AuthService {
   /**
    * Exchanges a refresh token for a new pair. A token presented a second time is treated as
    * stolen (ADR-0002): every session of its device (mobile) or the session itself (admin) is
-   * revoked, and a security event is logged without the token.
+   * revoked, and a security event is logged without the token. Exception (ADR-0014): the reply to
+   * the exchange was evidently lost — the head of the chain was issued for this token and is
+   * unused, the token was used within the retry window, and a normal refresh would pass. Then the
+   * head is voided and a new pair is issued for the same token.
    */
   async refresh(app: App, token: string, log: FastifyBaseLogger): Promise<RefreshResult> {
     const now = this.deps.now();
     const outcome = await this.deps.db.transaction(async (tx) => {
       const row = await lockRefreshToken(tx, refreshTokenHash(token));
       if (!row || row.app !== app) return { kind: "invalid" as const };
-      if (row.usedAt) {
+      if (row.usedAt || row.voidedAt) {
+        // A voided token is never forgiven: its retry already was (ADR-0014).
+        const retry =
+          row.usedAt && !row.voidedAt ? await this.#retry(tx, row, row.usedAt, now) : undefined;
+        if (retry) return { kind: "retry" as const, row, value: retry };
         const scope = row.deviceId ? { deviceId: row.deviceId } : { sessionId: row.sessionId };
         const revoked = await revokeSessions(tx, scope, now);
         return { kind: "reused" as const, row, revoked };
@@ -144,19 +156,28 @@ export class AuthService {
       if (row.revokedAt || row.expiresAt <= now) return { kind: "invalid" as const };
       await markRefreshTokenUsed(tx, row.tokenId, now);
 
-      const account = await findAccount(tx, row.userId);
-      const memberships = await membershipsOf(tx, row.userId);
-      if (!account || !canSignIn(app, { isPlatformAdmin: account.isPlatformAdmin, memberships })) {
+      const signedIn = await this.#signIn(tx, row);
+      if (!signedIn) {
         await revokeSessions(tx, { sessionId: row.sessionId }, now);
         return { kind: "denied" as const, row };
       }
-      const user = currentUser(account, row.sessionId, app, memberships);
-      const tokens = await this.#issue(tx, user);
-      return { kind: "ok" as const, value: { ...tokens, account: publicAccount(account), user } };
+      return { kind: "ok" as const, value: signedIn };
     });
 
     switch (outcome.kind) {
       case "ok":
+        return { ok: true, value: outcome.value };
+      case "retry":
+        log.warn(
+          {
+            event: "auth.refresh_retry",
+            app,
+            user_id: outcome.row.userId,
+            session_id: outcome.row.sessionId,
+            device: outcome.row.deviceId,
+          },
+          "used refresh token retried within the window: chain head voided, new pair issued",
+        );
         return { ok: true, value: outcome.value };
       case "reused":
         log.warn(
@@ -199,11 +220,62 @@ export class AuthService {
     }
   }
 
-  async #issue(tx: Transaction, user: CurrentUser): Promise<Tokens> {
+  /**
+   * The forgiven retry of used token `row` (ADR-0014), or undefined when the reuse rule applies.
+   * The session is locked by the caller, so the head read here cannot change under us.
+   */
+  async #retry(
+    tx: Transaction,
+    row: LockedRefreshToken,
+    usedAt: Date,
+    now: Date,
+  ): Promise<SignedIn | undefined> {
+    // 2. Within the window from the first use, by the API clock; 0 turns forgiveness off.
+    const windowMs = this.deps.refreshRetryWindowSeconds * 1000;
+    if (windowMs <= 0 || now.getTime() - usedAt.getTime() > windowMs) return undefined;
+    // 1. The head was issued for this token and is unused: its reply evidently never arrived.
+    const head = await lockChainHead(tx, row.sessionId);
+    if (head?.parentId !== row.tokenId) return undefined;
+    // 3. Every check of a normal refresh. A failure here keeps the head and applies the reuse rule.
+    if (row.revokedAt || row.expiresAt <= now) return undefined;
+    return this.#signIn(tx, row, () => voidRefreshToken(tx, head.id, now));
+  }
+
+  /**
+   * Re-reads the account and roles of the session and issues a pair for `row`'s session with
+   * `row` as parent. Undefined when the roles no longer allow the app (ADR-0009 p. 2); then
+   * nothing is written. `beforeIssue` runs once the roles allow it, before the new token.
+   */
+  async #signIn(
+    tx: Transaction,
+    row: LockedRefreshToken,
+    beforeIssue?: () => Promise<void>,
+  ): Promise<SignedIn | undefined> {
+    const account = await findAccount(tx, row.userId);
+    const memberships = await membershipsOf(tx, row.userId);
+    if (
+      !account ||
+      !canSignIn(row.app, { isPlatformAdmin: account.isPlatformAdmin, memberships })
+    ) {
+      return undefined;
+    }
+    await beforeIssue?.();
+    const user = currentUser(account, row.sessionId, row.app, memberships);
+    const tokens = await this.#issue(tx, user, row.tokenId);
+    return { ...tokens, account: publicAccount(account), user };
+  }
+
+  async #issue(tx: Transaction, user: CurrentUser, parentId: string | null): Promise<Tokens> {
     const { tokens, refreshTtlSeconds, now } = this.deps;
     const refreshToken = newRefreshToken();
     const expiresAt = new Date(now().getTime() + refreshTtlSeconds * 1000);
-    await insertRefreshToken(tx, user.sessionId, refreshTokenHash(refreshToken), expiresAt);
+    await insertRefreshToken(
+      tx,
+      user.sessionId,
+      refreshTokenHash(refreshToken),
+      expiresAt,
+      parentId,
+    );
     return {
       accessToken: await tokens.issue(user),
       accessExpiresIn: tokens.ttlSeconds,
