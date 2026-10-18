@@ -13,6 +13,7 @@ import {
   type LoginLimits,
   openAuthDatabase,
 } from "../src/modules/auth/index.ts";
+import { createConfig } from "../src/modules/config/index.ts";
 import {
   createProjects,
   type ProjectAccess,
@@ -128,6 +129,7 @@ export async function harness(
     projects: projectDirectory,
   });
   const projects = createProjects({ appDb, platformDb: authDb, auth, access: options.access });
+  const config = createConfig({ appDb, auth, projects, now: () => now });
   const sink = new LogSink();
   const app = await buildApp(
     {
@@ -135,6 +137,7 @@ export async function harness(
       logger: createLogger("debug", sink),
       auth,
       projects,
+      config,
       errors: options.errors,
     },
     { adminOrigin: "https://admin.example.test" },

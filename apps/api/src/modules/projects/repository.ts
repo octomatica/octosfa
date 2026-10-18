@@ -8,6 +8,7 @@ import {
   projectMembership,
   type SessionContext,
   sql,
+  type Transaction,
   tenant,
 } from "@sfa/db";
 import type { MembershipRole } from "../auth/index.ts";
@@ -111,4 +112,36 @@ export class ProjectRepository {
     );
     return rows.length > 0;
   }
+}
+
+/**
+ * The project's current published visit-config version (RFC-0 «Версионирование»): `undefined` — no
+ * such project under the context of `tx`; `null` — nothing published yet. With `lock`, the project
+ * row stays locked until the end of `tx`, so that publications of one project run one after
+ * another. Owned by `projects` because the column is in `project`; `config` calls it inside its
+ * own transaction.
+ */
+export async function currentConfigVersionId(
+  tx: Transaction,
+  projectId: string,
+  options: { lock?: boolean } = {},
+): Promise<string | null | undefined> {
+  const query = tx
+    .select({ id: project.currentConfigVersionId })
+    .from(project)
+    .where(eq(project.id, projectId));
+  const [row] = options.lock ? await query.for("update") : await query;
+  return row === undefined ? undefined : row.id;
+}
+
+/** Points the project to `versionId` (a row of `config_version` of the same project). */
+export async function setCurrentConfigVersion(
+  tx: Transaction,
+  projectId: string,
+  versionId: string,
+): Promise<void> {
+  await tx
+    .update(project)
+    .set({ currentConfigVersionId: versionId, updatedAt: sql`now()` })
+    .where(eq(project.id, projectId));
 }

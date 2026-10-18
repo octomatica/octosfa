@@ -3,6 +3,7 @@ import type { AppDatabase } from "@sfa/db";
 import { pino } from "pino";
 import { type App, buildApp, SURFACES, type Surface } from "./app.ts";
 import { type AuthDatabase, createAuth } from "./modules/auth/index.ts";
+import { createConfig } from "./modules/config/index.ts";
 import { createProjects, projectDirectory } from "./modules/projects/index.ts";
 
 export { SURFACES, type Surface };
@@ -17,8 +18,8 @@ export async function renderOpenApi(app: App): Promise<string> {
 }
 
 /**
- * Modules whose routes exist but never reach a database (OpenAPI generation, app tests): `auth`
- * and `projects`.
+ * Modules whose routes exist but never reach a database (OpenAPI generation, app tests): `auth`,
+ * `projects` and `config`.
  */
 export function offlineModules() {
   const platformDb: AuthDatabase = {
@@ -38,7 +39,8 @@ export function offlineModules() {
     refreshRetryWindowSeconds: 0,
     projects: projectDirectory,
   });
-  return { auth, projects: createProjects({ appDb, platformDb, auth }) };
+  const projects = createProjects({ appDb, platformDb, auth });
+  return { auth, projects, config: createConfig({ appDb, auth, projects }) };
 }
 
 /** OpenAPI document of a surface of the real API. Needs no database: nothing is called. */

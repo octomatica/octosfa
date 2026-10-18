@@ -280,6 +280,9 @@ importers:
       '@sentry/node':
         specifier: 10.75.3
         version: 10.75.3(@opentelemetry/core@2.12.0(@opentelemetry/api@1.9.1))(supports-color@10.2.2)
+      '@sfa/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@sfa/db':
         specifier: workspace:*
         version: link:../../packages/db

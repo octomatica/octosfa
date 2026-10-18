@@ -4,7 +4,7 @@ import type {
   Question,
   Template,
   VisitConfig,
-} from "./generated/visit-config";
+} from "./generated/visit-config.ts";
 
 // Answer validation (RFC-2 «Валидация», steps 3–5; ADR-0016). sfa_config implements the same
 // algorithm; both run the shared fixtures in contracts/fixtures/answers/.
