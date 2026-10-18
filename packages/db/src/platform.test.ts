@@ -14,6 +14,15 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     project: ["SELECT", "INSERT", "UPDATE"],
     project_membership: ["SELECT", "INSERT", "UPDATE", "DELETE"],
     user: ["SELECT"],
+    // Slice 1 (task 1.3): catalog is deactivated, never deleted; config versions are immutable;
+    // visits and answers are only received in slice 1. Photo updates are column grants.
+    outlet: ["SELECT", "INSERT", "UPDATE"],
+    outlet_attribute: ["SELECT", "INSERT", "UPDATE"],
+    assignment: ["SELECT", "INSERT", "UPDATE"],
+    config_version: ["SELECT", "INSERT"],
+    visit: ["SELECT", "INSERT"],
+    answer: ["SELECT", "INSERT"],
+    photo: ["SELECT", "INSERT"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
   // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.
@@ -37,7 +46,10 @@ const EXPECTED_COLUMNS: Record<
   "sfa_app" | "sfa_platform",
   Record<string, Record<string, string[]>>
 > = {
-  sfa_app: {},
+  sfa_app: {
+    // RFC-1 «Фото»: `complete` marks the upload; nothing else of a photo changes.
+    photo: { UPDATE: ["expires_at", "sha256", "size_bytes", "upload_status", "uploaded_at"] },
+  },
   sfa_platform: {
     user: {
       INSERT: ["email", "is_platform_admin", "name", "password_hash"],
@@ -92,6 +104,23 @@ describe.each(["sfa_app", "sfa_platform"] as const)("%s table privileges", (role
       });
     }
   });
+});
+
+test("sequence privileges: only sfa_app may take change_seq values", async () => {
+  const rows = await ownerQuery<{ name: string; role: string; usage: boolean; update: boolean }>(
+    db.ownerUrl,
+    `SELECT c.relname AS name, r AS role,
+            has_sequence_privilege(r, c.oid, 'USAGE') AS usage,
+            has_sequence_privilege(r, c.oid, 'UPDATE') AS update
+       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace,
+            unnest(array['sfa_app', 'sfa_platform']) AS r
+      WHERE n.nspname = 'public' AND c.relkind = 'S'
+      ORDER BY 1, 2`,
+  );
+  expect(rows).toEqual([
+    { name: "change_seq", role: "sfa_app", usage: true, update: false },
+    { name: "change_seq", role: "sfa_platform", usage: false, update: false },
+  ]);
 });
 
 describe("sfa_platform operations", () => {

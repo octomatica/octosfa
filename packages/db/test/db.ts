@@ -28,6 +28,21 @@ export const B = {
   project: "0b000000-0000-4000-8000-000000000002",
   user: "0b000000-0000-4000-8000-000000000003",
 };
+/** Second project of tenant A with its own field worker (slice 1 rows in every new table). */
+export const A2 = {
+  tenant: A.tenant,
+  project: "0a000000-0000-4000-8000-000000000012",
+  user: "0a000000-0000-4000-8000-000000000013",
+};
+/** Slice 1 rows of project A in gate/seed.sql. */
+export const A_ROWS = {
+  outlet: "0a000000-0000-4000-8000-000000000021",
+  configVersion: "0a000000-0000-4000-8000-000000000024",
+  visit: "0a000000-0000-4000-8000-000000000025",
+  photo: "0a000000-0000-4000-8000-000000000026",
+};
+/** Outlet of project A2. */
+export const A2_OUTLET = "0a000000-0000-4000-8000-000000000031";
 /** Platform admin without memberships. */
 export const ADMIN_USER = "0c000000-0000-4000-8000-000000000003";
 
@@ -100,7 +115,10 @@ export async function rejectionCode(promise: Promise<unknown>): Promise<string |
   throw new Error("expected the query to be rejected");
 }
 
-/** Tables of the public schema with their RLS flags. */
+/**
+ * Tables of the public schema with their RLS flags. Partitions are left out: the application
+ * reaches their rows only through the partitioned parent (see `partitions`).
+ */
 export async function publicTables(ownerUrl: string) {
   return ownerQuery<{
     name: string;
@@ -118,7 +136,22 @@ export async function publicTables(ownerUrl: string) {
             EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid
                     AND a.attname = 'project_id' AND NOT a.attisdropped) AS "hasProjectId"
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
+      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+      ORDER BY c.relname`,
+  );
+}
+
+/** Partitions of the public schema with their parent and RLS flags. */
+export async function partitions(ownerUrl: string) {
+  return ownerQuery<{ name: string; parent: string; rls: boolean; force: boolean }>(
+    ownerUrl,
+    `SELECT c.relname AS name, p.relname AS parent,
+            c.relrowsecurity AS rls, c.relforcerowsecurity AS force
+       FROM pg_inherits i
+       JOIN pg_class c ON c.oid = i.inhrelid
+       JOIN pg_class p ON p.oid = i.inhparent
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE n.nspname = 'public' AND c.relispartition AND c.relkind = 'r'
       ORDER BY c.relname`,
   );
 }

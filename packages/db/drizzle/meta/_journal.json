@@ -57,6 +57,20 @@
       "when": 1792254548681,
       "tag": "0007_refresh_token_chain_grant",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1792264198276,
+      "tag": "0008_slice1_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1792264213287,
+      "tag": "0009_slice1_rls",
+      "breakpoints": true
     }
   ]
 }

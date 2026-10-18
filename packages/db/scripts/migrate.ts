@@ -1,7 +1,8 @@
 // `pnpm --filter @sfa/db db:migrate` — separate step before the API rollout (RFC-3).
+// Also creates the monthly partitions of the next twelve months (ensureMonthPartitions).
 // DATABASE_URL: schema owner. SFA_APP_DB_PASSWORD / SFA_PLATFORM_DB_PASSWORD: optional, enable
 // LOGIN for the application roles with these passwords (secrets of the environment).
-import { runMigrations, setRolePasswords } from "../src/migrate.ts";
+import { ensureMonthPartitions, runMigrations, setRolePasswords } from "../src/migrate.ts";
 
 const ownerUrl = process.env.DATABASE_URL;
 if (!ownerUrl) {
@@ -9,6 +10,7 @@ if (!ownerUrl) {
   process.exit(1);
 }
 await runMigrations(ownerUrl);
+await ensureMonthPartitions(ownerUrl);
 await setRolePasswords(ownerUrl, {
   sfa_app: process.env.SFA_APP_DB_PASSWORD,
   sfa_platform: process.env.SFA_PLATFORM_DB_PASSWORD,
