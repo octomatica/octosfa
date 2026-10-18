@@ -2,12 +2,13 @@
 
 Zod-схемы конфигурации визита, вычислитель условий, валидатор ответов ([RFC-2](../../docs/rfc/0002-visit-config.md)). Используется API и админкой. Dart-аналог — `apps/mobile/packages/sfa_config`.
 
-**Статус:** схема конфигурации (1.1): `parseVisitConfig` — проверка документа по JSON Schema с заполнением значений по умолчанию, типы `VisitConfig`, `MAX_SCHEMA_VERSION`. Вычислитель условий и валидатор ответов — следующие задачи.
+**Статус:** схема конфигурации (1.1): `parseVisitConfig` — проверка документа по JSON Schema с заполнением значений по умолчанию, типы `VisitConfig`, `MAX_SCHEMA_VERSION`. Валидатор ответов среза 1 (1.2): `validateAnswers` для `boolean` и `photo` ([ADR-0016](../../docs/adr/0016-answer-validation-codes.md)), `slice1Unsupported` — что конфиг использует сверх среза 1 (для публикации). Вычислитель условий и остальные типы — срез 2.
 
 | Путь | Что |
 |---|---|
 | `src/generated/visit-config.ts` | **Сгенерировано** из `contracts/visit-config.schema.json` (json-schema-to-typescript): типы и схема константой. Руками не правится |
 | `src/visit-config.ts` | Zod-схема `z.fromJSONSchema` из этой константы и `parseVisitConfig` |
+| `src/answers.ts` | `validateAnswers`, `slice1Unsupported` |
 | `scripts/generate.mjs` | генератор |
 
 ## Правила

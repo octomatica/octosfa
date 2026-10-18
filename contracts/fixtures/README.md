@@ -4,8 +4,9 @@
 
 | Каталог | Что |
 | --- | --- |
-| `configs/` | готовые документы конфигурации; на них ссылаются фикстуры (`standard_visit.json` — пример из RFC-2) |
+| `configs/` | готовые документы конфигурации; на них ссылаются фикстуры (`standard_visit.json` — пример из RFC-2, `slice1_visit.json` — визит среза 1) |
 | `schema/` | документ и ожидаемый результат проверки схемой |
+| `answers/` | ответы визита и ожидаемые ошибки валидатора ([ADR-0016](../../docs/adr/0016-answer-validation-codes.md)) |
 
 ## `schema/*.json`
 
@@ -23,3 +24,21 @@
 - Валидный документ у мобилки ещё проходит `toJson` → `fromJson` без потерь.
 
 Новый случай — новый файл; имя начинается с `valid-` или `invalid-`.
+
+## `answers/*.json`
+
+```json
+{
+  "name": "a required block without answers gives one error on the block",
+  "config": "configs/slice1_visit.json",
+  "template": "slice1_visit",
+  "answers": [ { "key": "shelf_photo_before", "value": ["0b6f1c1e-6a0e-4c47-9d0a-6f1f8f4d2a01"] } ],
+  "expect": { "errors": [ { "key": "checks", "code": "required" } ] }
+}
+```
+
+- `config` — путь к конфигу от этого каталога, `template` — ключ шаблона в нём.
+- `answers` — ответы `{key, product?, value}` в порядке поступления.
+- `errors` — результат `validateAnswers` целиком и по порядку: коды и порядок — [ADR-0016](../../docs/adr/0016-answer-validation-codes.md).
+
+Новый случай — новый файл; имя говорит, что проверяется (`photo-too-few`, `valid-everything`).

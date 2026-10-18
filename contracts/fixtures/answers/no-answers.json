@@ -1,0 +1,22 @@
+{
+  "name": "an empty visit misses every required block",
+  "config": "configs/slice1_visit.json",
+  "template": "slice1_visit",
+  "answers": [],
+  "expect": {
+    "errors": [
+      {
+        "key": "before",
+        "code": "required"
+      },
+      {
+        "key": "checks",
+        "code": "required"
+      },
+      {
+        "key": "after",
+        "code": "required"
+      }
+    ]
+  }
+}

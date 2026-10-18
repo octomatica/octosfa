@@ -1,0 +1,20 @@
+{
+  "name": "an empty list does not take the place of a later answer",
+  "config": "configs/slice1_visit.json",
+  "template": "photo_check",
+  "answers": [
+    {
+      "key": "left_shelf_photo",
+      "value": []
+    },
+    {
+      "key": "left_shelf_photo",
+      "value": [
+        "0b6f1c1e-6a0e-4c47-9d0a-6f1f8f4d2a01"
+      ]
+    }
+  ],
+  "expect": {
+    "errors": []
+  }
+}

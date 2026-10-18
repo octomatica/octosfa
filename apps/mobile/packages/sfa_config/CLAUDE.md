@@ -2,11 +2,12 @@
 
 Dart-аналог `@sfa/config` ([RFC-2](../../../../docs/rfc/0002-visit-config.md)): модели конфигурации визита, вычислитель условий, валидатор ответов.
 
-**Статус:** модели конфигурации (1.1): `parseVisitConfig`, sealed-классы `Question`, `Repeat`, `Condition`, `maxSchemaVersion`. Вычислитель условий и валидатор ответов — следующие задачи.
+**Статус:** модели конфигурации (1.1): `parseVisitConfig`, sealed-классы `Question`, `Repeat`, `Condition`, `maxSchemaVersion`. Валидатор ответов среза 1 (1.2): `validateAnswers` для `boolean` и `photo` ([ADR-0016](../../../../docs/adr/0016-answer-validation-codes.md)). Вычислитель условий и остальные типы — срез 2.
 
 | Путь | Что |
 |---|---|
 | `lib/src/generated/visit_config.g.dart` | **Сгенерировано** из `contracts/visit-config.schema.json` генератором `tool/generate.dart`. Руками не правится |
+| `lib/src/answers.dart` | `validateAnswers`, `Answer`, `AnswerError` |
 | `tool/generate.dart` | генератор: понимает только подмножество JSON Schema, которое использует контракт; падает на конструкции, которую не может отобразить в типы (`oneOf`, `allOf`…), а ключевые слова проверки (`pattern`, `minimum`…) пропускает: их проверяет сервер |
 
 ## Правила
