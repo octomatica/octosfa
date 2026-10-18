@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:sfa/background/background_tasks.dart';
 import 'package:sfa/background/os_background_tasks.dart';
@@ -144,6 +145,13 @@ void main() {
     test(
       'ADR-0022 p. 5: its events are tagged background, Sentry closed after',
       () async {
+        PackageInfo.setMockInitialValues(
+          appName: 'sfa',
+          packageName: 'io.octomatica.sfa',
+          version: '1.0.0',
+          buildNumber: '7',
+          buildSignature: '',
+        );
         final transport = _Transport();
         final config = AppConfig.parse(
           'https://api.example.test',
@@ -160,6 +168,7 @@ void main() {
         for (final event in transport.events) {
           expect(event['tags'], containsPair('background', 'true'));
           expect(event['environment'], 'staging');
+          expect(event['release'], 'io.octomatica.sfa@1.0.0+7');
         }
         expect(
           jsonEncode(transport.events.first),

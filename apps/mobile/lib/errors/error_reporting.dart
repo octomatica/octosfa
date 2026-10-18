@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../auth/session.dart';
@@ -30,7 +31,8 @@ abstract final class ErrorReporting {
   }
 
   /// Runs [task] of a background isolate under Sentry, its events tagged `background`
-  /// (ADR-0022 p. 5); without a DSN just runs it.
+  /// (ADR-0022 p. 5); without a DSN just runs it. Only the Dart SDK of this isolate: the native
+  /// SDK belongs to the whole process, the app's isolate included, and stays untouched.
   static Future<void> runBackground(
     AppConfig config,
     Future<void> Function() task, {
@@ -40,8 +42,12 @@ abstract final class ErrorReporting {
       await task();
       return;
     }
-    await SentryFlutter.init((options) {
+    final package = await _package();
+    await Sentry.init((options) {
       configure(options, config);
+      options
+        ..release = package?.release
+        ..dist = package?.buildNumber;
       if (transport != null) options.transport = transport;
     });
     await Sentry.configureScope((scope) => scope.setTag('background', 'true'));
@@ -49,6 +55,19 @@ abstract final class ErrorReporting {
       await task();
     } finally {
       await Sentry.close();
+    }
+  }
+
+  /// The release as the app's events name it: `<package>@<version>+<build>`.
+  static Future<({String release, String buildNumber})?> _package() async {
+    try {
+      final p = await PackageInfo.fromPlatform();
+      return (
+        release: '${p.packageName}@${p.version}+${p.buildNumber}',
+        buildNumber: p.buildNumber,
+      );
+    } catch (_) {
+      return null; // Events without a release rather than none.
     }
   }
 

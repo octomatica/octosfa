@@ -36,8 +36,9 @@ class AppDependencies {
   ///
   /// Throws [KeyStoreException] if the secure storage cannot be read: nothing is deleted, the app
   /// offers to retry. [onDatabaseReset] reports a database deleted for a lost key; [onSyncError]
-  /// reports unexpected errors of the sync and the field screens. [lock] makes sync sessions wait
-  /// for a background task's and [background] schedules the upload task (ADR-0022). Other parameters replace platform parts in tests.
+  /// reports unexpected errors of the sync and the field screens. [lock] makes sync sessions and
+  /// refreshes wait for a background task's and [background] schedules the upload task
+  /// (ADR-0022). Other parameters replace platform parts in tests.
   static Future<AppDependencies> create(
     AppConfig config, {
     SecureStore? store,
@@ -130,6 +131,7 @@ class _Core {
       store: secrets,
       database: database,
       device: device ?? PlatformDeviceRegistration(secrets),
+      lock: lock,
     );
     // Authorised endpoints (sync from slice 1): access token, refresh on 401.
     apiDio = createDio(config.apiBaseUrl);
@@ -167,7 +169,7 @@ class BackgroundDependencies {
 
   /// Opens the existing database for a background task, or null when there is nothing a task may
   /// do: no database, or its key is missing or wrong (ADR-0022 p. 4: only the app, when opened,
-  /// handles that; [onSkipped] reports why). Never deletes nor creates a database or a key.
+  /// handles that; [onSkipped] reports each case). Never deletes nor creates a database or a key.
   /// Throws [KeyStoreException] if the secure storage cannot be read. [http] and [storageHttp]
   /// replace the network in tests.
   static Future<BackgroundDependencies?> open(
@@ -184,7 +186,11 @@ class BackgroundDependencies {
     final secrets = store ?? SecureStore();
     final directory = dataDirectory ?? await getApplicationSupportDirectory();
     final file = File('${directory.path}/sfa.db');
-    if (!file.existsSync()) return null;
+    if (!file.existsSync()) {
+      // The task is scheduled only with something in the outbox: a database gone since is news.
+      onSkipped?.call('database_missing');
+      return null;
+    }
     final key = await secrets.readDatabaseKey();
     if (key == null) {
       onSkipped?.call('key_missing');

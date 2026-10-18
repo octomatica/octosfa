@@ -88,6 +88,8 @@ class AppDatabase extends _$AppDatabase {
           raw.execute("PRAGMA key = \"x'$keyHex'\"");
           // Fails right here with "file is not a database" when the key is wrong.
           raw.select('SELECT count(*) FROM sqlite_master');
+          // A background task may hold a write of its own connection for a moment (ADR-0022).
+          raw.execute('PRAGMA busy_timeout = 5000');
         },
       ),
     );

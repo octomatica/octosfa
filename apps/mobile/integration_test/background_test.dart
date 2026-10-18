@@ -149,8 +149,13 @@ void main() {
 
   test('S1-9: with the app in the background, the task has the app send the outbox', () async {
     final app = deps!;
+    // Upload sessions of the app: after the pause only the task asks for one, through the port.
+    var appUploads = 0;
     final scheduler = SyncScheduler(
-      app.sync.sync,
+      ({upOnly = false, manual = false}) {
+        if (upOnly) appUploads++;
+        return app.sync.sync(upOnly: upOnly, manual: manual);
+      },
       background: BackgroundHooks(
         tasks: const OsBackgroundTasks(),
         settled: app.sync.uploadSettled,
@@ -164,6 +169,7 @@ void main() {
     scheduler.didChangeAppLifecycleState(AppLifecycleState.paused);
 
     await delivered(visitId, <T>(query) => query(app.database));
+    expect(appUploads, greaterThan(0), reason: 'the app sent, not the task');
     scheduler.stop();
   }, timeout: const Timeout(Duration(minutes: 5)));
 }

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/sync/process_ports.dart';
@@ -139,6 +140,50 @@ void main() {
       expect(await lock.run(() async => 1), 1);
     });
 
+    test(
+      'reentrant: a run inside a run of the same isolate goes at once',
+      () async {
+        final lock = SessionLock(ports);
+
+        expect(await lock.run(() => lock.run(() async => 'inner')), 'inner');
+        expect(ports.names, isEmpty);
+      },
+    );
+
+    test('the default ack timeout does not take a busy holder for dead', () {
+      expect(SessionLock(ports).ackTimeout, const Duration(seconds: 15));
+    });
+
+    test(
+      'a real isolate holds it through the process names; this one waits',
+      () async {
+        const name = 'io.octomatica.sfa.test.lock';
+        final lock = SessionLock(const IsolatePortRegistry(), name: name);
+        final fromHolder = ReceivePort();
+        final messages = StreamIterator(fromHolder);
+        final holder = await Isolate.spawn(_holdLock, [
+          fromHolder.sendPort,
+          name,
+        ]);
+        expect(await messages.moveNext(), isTrue);
+        final release = messages.current as SendPort;
+        expect(await messages.moveNext(), isTrue);
+        expect(messages.current, 'in');
+
+        var ran = false;
+        final mine = lock.run(() async => ran = true);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(ran, isFalse);
+
+        release.send('release');
+        await mine;
+        expect(ran, isTrue);
+        await messages.cancel();
+        fromHolder.close();
+        holder.kill();
+      },
+    );
+
     test('a waiter rechecks a holder that takes long', () async {
       final lock = SessionLock(ports, recheck: fast);
       final release = Completer<void>();
@@ -154,4 +199,17 @@ void main() {
       expect(ran, isTrue);
     });
   });
+}
+
+/// Another isolate of the process: takes the lock and holds it until told to release.
+Future<void> _holdLock(List<Object> args) async {
+  final out = args[0] as SendPort;
+  final release = ReceivePort();
+  out.send(release.sendPort);
+  await SessionLock(const IsolatePortRegistry(), name: args[1] as String).run(
+    () async {
+      out.send('in');
+      await release.first;
+    },
+  );
 }

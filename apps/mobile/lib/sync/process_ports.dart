@@ -145,16 +145,20 @@ Future<Object?> callPort(
 
 /// One sync session at a time in the whole process (ADR-0022 p. 3): the app's isolate and a
 /// background task take the same lock, so two refreshes of one token never run side by side.
+/// Reentrant: code that already runs under the lock (a refresh inside a session) runs at once.
 class SessionLock {
   SessionLock(
     this._registry, {
     this.name = 'io.octomatica.sfa.sync.lock',
-    this.ackTimeout = PortService.defaultAckTimeout,
+    this.ackTimeout = const Duration(seconds: 15),
     this.recheck = const Duration(seconds: 30),
   });
 
   final PortRegistry _registry;
   final String name;
+
+  /// How long a holder may take to acknowledge before it counts as dead. Long: a busy main
+  /// thread of a budget phone must not pass for a dead holder, that would be two sessions.
   final Duration ackTimeout;
 
   /// How long a waiter waits before it checks that the holder is still alive.
@@ -162,20 +166,22 @@ class SessionLock {
 
   /// Runs [body] holding the lock; waits while another isolate holds it.
   Future<T> run<T>(Future<T> Function() body) async {
+    final held = _Held(name);
+    if (Zone.current[held] == true) return body();
     final released = Completer<void>();
     while (true) {
-      final held = await PortService.start(
+      final service = await PortService.start(
         _registry,
         name,
         (_) => released.future,
         ackTimeout: ackTimeout,
       );
-      if (held != null) {
+      if (service != null) {
         try {
-          return await body();
+          return await runZoned(body, zoneValues: {held: true});
         } finally {
           released.complete();
-          held.stop();
+          service.stop();
         }
       }
       // Wait for the holder to finish; whatever the answer, try again.
@@ -188,4 +194,17 @@ class SessionLock {
       );
     }
   }
+}
+
+/// Zone key: this isolate holds the lock [name].
+final class _Held {
+  const _Held(this.name);
+
+  final String name;
+
+  @override
+  bool operator ==(Object other) => other is _Held && other.name == name;
+
+  @override
+  int get hashCode => name.hashCode;
 }

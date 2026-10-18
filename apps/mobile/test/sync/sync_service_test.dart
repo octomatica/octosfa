@@ -1030,6 +1030,40 @@ void main() {
         await locked.dispose();
       },
     );
+
+    test(
+      'the indicator of the app re-reads, after its next session, what a background task sent',
+      () async {
+        await h.addVisit(v1);
+        final locked = SyncService(
+          database: h.db,
+          api: h.auth.apiDio,
+          storage: Dio()..httpClientAdapter = h.storage,
+          clock: h.clock.call,
+          lock: SessionLock(FakePorts()),
+        );
+        final statuses = <SyncStatus>[];
+        final watching = locked.watchStatus().listen(statuses.add);
+        await pumpEventQueue();
+        expect(statuses.last.pendingVisits, 1);
+
+        // The background task's own connection sent the visit.
+        final background = await AppDatabase.open(
+          File('${h.dir.path}/sfa.db'),
+          (await h.auth.store.readDatabaseKey())!,
+        );
+        await background.delete(background.outbox).go();
+        await background.close();
+        await pumpEventQueue();
+        expect(statuses.last.pendingVisits, 1);
+
+        await locked.sync(upOnly: true);
+        await pumpEventQueue();
+        expect(statuses.last.pendingVisits, 0);
+        await watching.cancel();
+        await locked.dispose();
+      },
+    );
   });
 }
 

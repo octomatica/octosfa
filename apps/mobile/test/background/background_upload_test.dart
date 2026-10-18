@@ -139,6 +139,23 @@ void main() {
     app.stop();
   });
 
+  test(
+    'the app failed to answer: retry, no second connection next to it',
+    () async {
+      await visitWaiting();
+      final app = (await PortService.start(
+        ports,
+        appSyncPort,
+        (_) async => throw StateError('app sync failed'),
+      ))!;
+
+      expect(await run(), isFalse);
+
+      expect(h.api.requests, isEmpty);
+      app.stop();
+    },
+  );
+
   test('a session of the app holds the lock: the task waits for it', () async {
     await visitWaiting();
     final release = Completer<void>();
@@ -179,7 +196,7 @@ void main() {
   );
 
   group('ADR-0022 p. 4: the database is never deleted nor created', () {
-    test('no database: done, none created', () async {
+    test('no database: done, none created, reported', () async {
       await h.dispose();
       for (final f in dir.listSync()) {
         f.deleteSync(recursive: true);
@@ -187,7 +204,7 @@ void main() {
 
       expect(await run(), isTrue);
       expect(File('${dir.path}/sfa.db').existsSync(), isFalse);
-      expect(skipped, isEmpty);
+      expect(skipped, ['database_missing']);
     });
 
     test('no key: done, database and its outbox kept, reported', () async {

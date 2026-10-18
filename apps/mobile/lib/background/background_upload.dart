@@ -29,8 +29,9 @@ Future<bool> backgroundUpload(
   HttpClientAdapter? storageHttp,
 }) async {
   final delegated = await callPort(ports, appSyncPort, 'upload');
-  if (delegated is bool) return delegated;
-  if (delegated is PortTimeout) return false;
+  // The app answered: its result, or retry when it failed or took too long. Never a second
+  // database connection next to a live app.
+  if (delegated is! PortUnavailable) return delegated == true;
 
   final BackgroundDependencies? deps;
   try {
