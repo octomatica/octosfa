@@ -53,6 +53,14 @@ void main() {
     });
   }
 
+  test('camera text on the scrim, over a white picture: at least 7:1', () {
+    final worst = Color.alphaBlend(SfaCameraColors.scrim, Colors.white);
+    expect(
+      contrast(SfaCameraColors.foreground, worst),
+      greaterThanOrEqualTo(7),
+    );
+  });
+
   test('every status has its own icon', () {
     final icons = SfaStatus.values.map((s) => s.icon).toSet();
     expect(icons, hasLength(SfaStatus.values.length));
