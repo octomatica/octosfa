@@ -10,6 +10,7 @@
     "auth:create-platform-admin": "node --env-file-if-exists=../../.env scripts/create-platform-admin.ts",
     "auth:reset-password": "node --env-file-if-exists=../../.env scripts/reset-password.ts",
     "auth:add-project-member": "node --env-file-if-exists=../../.env scripts/add-project-member.ts",
+    "demo:generate": "node scripts/generate-demo-data.ts",
     "format": "biome format --write .",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",

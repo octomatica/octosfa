@@ -21,6 +21,7 @@
     ".nvmrc",
     "pnpm-lock.yaml",
     "contracts/visit-config.schema.json",
-    "contracts/fixtures/**"
+    "contracts/fixtures/**",
+    "demo/**"
   ]
 }

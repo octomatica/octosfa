@@ -26,6 +26,7 @@ docs/rfc/                  RFC — источник решений
 docs/adr/                  записи об изменённых решениях
 docs/scenarios/            приёмочные сценарии по срезам
 contracts/                 JSON Schema, OpenAPI, общие фикстуры (TS и Dart)
+demo/                      демо-набор: точки (CSV, XLSX) и шаблон визита для staging и тестов
 packages/config/           @sfa/config: Zod-схемы, вычислитель условий, валидатор ответов
 packages/db/               @sfa/db: Drizzle-схема, миграции, RLS-политики
 packages/api-client/       @sfa/api-client: сгенерированный TS-клиент для админки

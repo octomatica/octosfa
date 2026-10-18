@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "config_version": 1,
+  "published_at": "2026-10-19T09:00:00Z",
+  "currency": "PLN",
+  "templates": [
+    {
+      "key": "merch_visit",
+      "title": "Merchandising visit",
+      "allow_unplanned": true,
+      "blocks": [
+        {
+          "key": "before",
+          "title": "Before work",
+          "required": true,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "shelf_photo_before",
+              "type": "photo",
+              "label": "Shelf photo before",
+              "required": true,
+              "min_count": 1,
+              "max_count": 3
+            }
+          ]
+        },
+        {
+          "key": "checks",
+          "title": "Checks",
+          "required": true,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "planogram_compliant",
+              "type": "boolean",
+              "label": "Planogram compliant?",
+              "required": true
+            },
+            {
+              "key": "pos_materials_present",
+              "type": "boolean",
+              "label": "POS materials present?",
+              "required": true
+            }
+          ]
+        },
+        {
+          "key": "after",
+          "title": "After work",
+          "required": true,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "shelf_photo_after",
+              "type": "photo",
+              "label": "Shelf photo after",
+              "required": true,
+              "min_count": 1,
+              "max_count": 3
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

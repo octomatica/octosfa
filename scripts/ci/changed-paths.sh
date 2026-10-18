@@ -6,6 +6,7 @@
 # `mobile_it` gates the mobile integration tests: the app and the API image they run against.
 # `staging` gates the staging deploy scripts job: infra/staging, the images and what they contain.
 # Whole-repo triggers (workflow, CI scripts, contracts) enable both sides.
+# The demo set (demo/) is read by the API tests and by the shared fixtures: `ts` and `dart` only.
 set -euo pipefail
 base="${1:?base ref required}"
 
@@ -19,8 +20,8 @@ files="$(printf '%s\n' "$all" | grep -Ev '\.md$' || true)"
 match() { [ -n "$files" ] && printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
 
 common='^(\.github/workflows/ci\.yml|scripts/ci/|scripts/coverage-changed-lines|contracts/|\.nvmrc$)'
-ts_re="$common|^(apps/(admin|api|worker)/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|turbo\.json$|tsconfig\.base\.json$|biome\.json$|\.claude/)"
-dart_re="$common|^apps/mobile/"
+ts_re="$common|^(demo/|apps/(admin|api|worker)/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|turbo\.json$|tsconfig\.base\.json$|biome\.json$|\.claude/)"
+dart_re="$common|^(demo/|apps/mobile/)"
 e2e_re="$common|^(apps/(admin|api)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_it_re="$common|^(apps/(mobile|api)/|packages/(db|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 staging_re="$common|^(infra/staging/|infra/postgres/|\.github/workflows/deploy-staging\.yml$|apps/(admin|api)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
