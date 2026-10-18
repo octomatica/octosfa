@@ -5,7 +5,8 @@ import { ConfigError, loadConfig } from "./config.ts";
 import { createErrorReporter } from "./errors.ts";
 import { createLogger } from "./logger.ts";
 import { createAuth, openAuthDatabase } from "./modules/auth/index.ts";
-import { createProjects, projectDirectory } from "./modules/projects/index.ts";
+import { createProjects, projectDirectory, projectSettings } from "./modules/projects/index.ts";
+import { createS3PhotoStorage, createVisits } from "./modules/visits/index.ts";
 
 export interface Running {
   app: App;
@@ -54,8 +55,15 @@ export async function start(
   });
   // The sfa_platform pool of `auth` also serves the platform part of `projects` (ADR-0001).
   const projects = createProjects({ appDb: db, platformDb: authDb, auth });
+  const visits = createVisits({
+    appDb: db,
+    auth,
+    projects: projectSettings,
+    storage: config.photoStorage ? createS3PhotoStorage(config.photoStorage) : undefined,
+  });
+  if (!config.photoStorage) logger.warn("photo storage is not configured: photo routes answer 503");
   const app = await buildApp(
-    { db, logger, auth, projects, errors },
+    { db, logger, auth, projects, visits, errors },
     { adminOrigin: config.adminOrigin, trustProxy: config.trustProxy },
   );
   const stop = async () => {

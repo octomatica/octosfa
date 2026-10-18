@@ -77,7 +77,25 @@ const EnvSchema = z.object({
   SENTRY_ENVIRONMENT: z.preprocess(unsetIfEmpty, z.string().default("local")),
   /** Version of the running code (commit sha, set when the image is built). */
   SENTRY_RELEASE: z.preprocess(unsetIfEmpty, z.string().optional()),
+  /**
+   * Photo storage, S3-compatible (RFC-1 «Фото»): MinIO locally and in CI, B2 on staging (task
+   * 1.13). Bucket and keys are set together or not at all; unset — the photo routes answer 503.
+   */
+  S3_ENDPOINT: z.preprocess(
+    unsetIfEmpty,
+    z.string().refine(isHttpUrl, "must be an http(s) URL").optional(),
+  ),
+  S3_REGION: z.preprocess(unsetIfEmpty, z.string().default("us-east-1")),
+  S3_BUCKET_PHOTOS: z.preprocess(unsetIfEmpty, z.string().optional()),
+  /** `true` for MinIO: bucket in the path, not in the host name. */
+  S3_FORCE_PATH_STYLE: z.preprocess(unsetIfEmpty, z.enum(["true", "false"]).default("false")),
+  S3_ACCESS_KEY_ID: z.preprocess(unsetIfEmpty, z.string().optional()),
+  /** Secret of the environment (ADR-0006): never printed. */
+  S3_SECRET_ACCESS_KEY: z.preprocess(unsetIfEmpty, z.string().optional()),
 });
+
+/** Variables that configure the photo storage together: all of them or none. */
+const STORAGE_VARIABLES = ["S3_BUCKET_PHOTOS", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const;
 
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
@@ -95,6 +113,19 @@ export interface AppConfig {
   logLevel: LogLevel;
   /** Error reporting; undefined — off. */
   sentry: { dsn: string; environment: string; release: string | undefined } | undefined;
+  /** Photo storage; undefined — not configured, the photo routes answer 503. */
+  photoStorage: PhotoStorageConfig | undefined;
+}
+
+export interface PhotoStorageConfig {
+  /** Unset: the AWS endpoint of the region. */
+  endpoint: string | undefined;
+  region: string;
+  bucket: string;
+  forcePathStyle: boolean;
+  accessKeyId: string;
+  /** Secret: never printed. */
+  secretAccessKey: string;
 }
 
 /** Invalid environment. `problems` name the variables and never contain their values. */
@@ -121,6 +152,14 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     throw new ConfigError(problems);
   }
   const e = parsed.data;
+  const storageSet = STORAGE_VARIABLES.filter((name) => e[name] !== undefined);
+  if (storageSet.length > 0 && storageSet.length < STORAGE_VARIABLES.length) {
+    throw new ConfigError(
+      STORAGE_VARIABLES.filter((name) => e[name] === undefined).map(
+        (name) => `${name} is not set (photo storage needs ${STORAGE_VARIABLES.join(", ")})`,
+      ),
+    );
+  }
   return {
     databaseUrlApp: e.DATABASE_URL_APP,
     databaseUrlPlatform: e.DATABASE_URL_PLATFORM,
@@ -139,5 +178,16 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     sentry: e.SENTRY_DSN
       ? { dsn: e.SENTRY_DSN, environment: e.SENTRY_ENVIRONMENT, release: e.SENTRY_RELEASE }
       : undefined,
+    photoStorage:
+      e.S3_BUCKET_PHOTOS && e.S3_ACCESS_KEY_ID && e.S3_SECRET_ACCESS_KEY
+        ? {
+            endpoint: e.S3_ENDPOINT,
+            region: e.S3_REGION,
+            bucket: e.S3_BUCKET_PHOTOS,
+            forcePathStyle: e.S3_FORCE_PATH_STYLE === "true",
+            accessKeyId: e.S3_ACCESS_KEY_ID,
+            secretAccessKey: e.S3_SECRET_ACCESS_KEY,
+          }
+        : undefined,
   };
 }

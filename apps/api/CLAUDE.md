@@ -2,7 +2,7 @@
 
 Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)). Протокол синхронизации — [RFC-1](../../docs/rfc/0001-offline-sync.md).
 
-**Статус:** каркас (0.5), аутентификация (0.6, [ADR-0002](../../docs/adr/0002-user-authentication.md), решения реализации — [ADR-0009](../../docs/adr/0009-auth-implementation-decisions.md)): вход, refresh с ротацией (прощение повтора после потерянного ответа — [ADR-0014](../../docs/adr/0014-refresh-retry-window.md)), устройства, роли, служебные команды; клиенты и проекты (0.10, [ADR-0003](../../docs/adr/0003-tenant-project-fields-and-timezones.md)); служебная команда «добавить пользователя в проект» (0.13, [ADR-0004](../../docs/adr/0004-slice-0-users-and-demo-data.md)).
+**Статус:** каркас (0.5), аутентификация (0.6, [ADR-0002](../../docs/adr/0002-user-authentication.md), решения реализации — [ADR-0009](../../docs/adr/0009-auth-implementation-decisions.md)): вход, refresh с ротацией (прощение повтора после потерянного ответа — [ADR-0014](../../docs/adr/0014-refresh-retry-window.md)), устройства, роли, служебные команды; клиенты и проекты (0.10, [ADR-0003](../../docs/adr/0003-tenant-project-fields-and-timezones.md)); служебная команда «добавить пользователя в проект» (0.13, [ADR-0004](../../docs/adr/0004-slice-0-users-and-demo-data.md)); загрузка фото принятых визитов и чтение визитов для админки (1.7, часть; приём визита `PUT /visits/{uuid}` ещё не сделан).
 
 ## Что внутри
 
@@ -18,9 +18,10 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 | `src/modules/<имя>/index.ts` | Публичный сервис модуля |
 | `src/modules/auth/` | Вход и токены: `routes.ts` (HTTP), `service.ts` (вход, ротация, выход), `store.ts` (таблицы через `sfa_platform`), `tokens.ts` (JWT HS256, `jose`), `password.ts` (argon2id из `node:crypto`), `rate-limit.ts`, `roles.ts` (роль → приложение), `commands.ts` (служебные команды) |
 | `src/modules/projects/` | Клиенты и проекты (admin API): `routes.ts` (HTTP), `service.ts`, `access.ts` (кто что видит — первый рубеж), `repository.ts` (`tenant`/`project`/`project_membership` под `sfa_app` с контекстом клиента), `platform/store.ts` (операции поверх клиентов под `sfa_platform`), `timezone.ts` (проверка пояса IANA) |
+| `src/modules/visits/` | Визиты и фото (RFC-1 «Фото»): `routes.ts` (мобильные `upload-url`, `complete`), `service.ts`, `repository.ts` (`visit`/`answer`/`photo` под `sfa_app` с контекстом проекта; чтение для админки — `reader` в `index.ts`), `storage.ts` (S3: presigned PUT на 15 минут с подписанным `content-type: image/jpeg`, HEAD) |
 | `scripts/create-platform-admin.ts`, `scripts/reset-password.ts`, `scripts/add-project-member.ts` | Служебные команды оператора (обёртки над `commands.ts`) |
 | `Dockerfile` | Образ для окружений (0.9): исходники TS запускаются Node напрямую, без сборки; тот же образ выполняет миграции (`node packages/db/scripts/migrate.ts`) и служебные команды. Пользователь `node`, без root. Сборка из корня: `docker build -f apps/api/Dockerfile -t octosfa-api .` |
-| `test/` | Помощники тестов: `LogSink` (pino в память), `global-setup.ts` + `db.ts` (Testcontainers: мигрированный шаблон, своя база на файл), `auth-fixture.ts` (пользователи всех ролей, API с подвижными часами; `access` — подмена правил `projects` для проверки одного RLS) |
+| `test/` | Помощники тестов: `LogSink` (pino в память), `global-setup.ts` + `db.ts` (Testcontainers: мигрированный шаблон, своя база на файл), `auth-fixture.ts` (пользователи всех ролей, API с подвижными часами; `access` — подмена правил `projects` для проверки одного RLS; `storage`, `start` — хранилище фото и начало часов), `minio.ts` (MinIO в контейнере, образ из `infra/compose.yaml`), `visits-fixture.ts` (принятые визиты с фото в двух клиентах) |
 
 ## Правила
 
@@ -41,6 +42,8 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 - Ожидаемые отказы `auth` отвечают `ErrorResponse` (`statusCode`, `error`, `message`) и не раскрывают, существует ли email. В логи — события `auth.*` с `user_id`/`session_id`, без email, паролей и токенов.
 - Пути с refresh-токеном (`refresh`, `logout`) блокируют сначала строку `auth_session`, потом токены (`lockRefreshToken` в `store.ts`); несколько сессий сразу — в порядке `id` (`revokeSessions`). Новый путь с refresh-токеном — тот же порядок, иначе возможны взаимные блокировки и разветвление цепочки (ADR-0014).
 - Лимит попыток входа — в памяти процесса: один процесс API на окружение. Несколько процессов — сначала общий счётчик (Valkey).
+- Фото (`visits`): мобильный маршрут — только проект своего мобильного членства (иначе 403), фото — только своего визита (иначе 404, как и фото непринятого визита). Ссылка на загрузку подписывает `content-type`, файл через API не идёт; `complete` сверяет размер по HEAD, SHA-256 сохраняет (хранилище его не проверяет). `expires_at` = время загрузки + `photo_retention_months` проекта (`projectSettings` модуля `projects`). Ссылки presigned — временные учётные данные: не логировать.
+- Первичный ключ `photo` — `(local_date, id)` по всем проектам: одинаковый UUID фото на ту же дату в двух проектах невозможен (23505 на невидимую под RLS строку), так же как `visit.id` уникален глобально. Приём визита обязан отвечать на это отказом.
 - От `apps/*` не зависит.
 - Чувствительно: auth, RLS, sync/outbox, мобильный OpenAPI (см. корневой `CLAUDE.md`).
 
@@ -126,6 +129,8 @@ NEW_PASSWORD=… pnpm --filter @sfa/api auth:add-project-member \
 | `SENTRY_DSN` | — | Sentry API; не задан — отчёты об ошибках выключены (локально, тесты) |
 | `SENTRY_ENVIRONMENT` | `local` | окружение в Sentry (`staging`) |
 | `SENTRY_RELEASE` | — | версия кода; в образе — sha коммита (`--build-arg SENTRY_RELEASE`) |
+| `S3_BUCKET_PHOTOS`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | — | хранилище фото: все три или ни одной; нет — маршруты фото отвечают 503 (staging до 1.13). Ключ — секрет |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_FORCE_PATH_STYLE` | AWS региона, `us-east-1`, `false` | MinIO локально: `http://localhost:9000`, `true`; B2 — endpoint региона бакета. Адрес в ссылке на загрузку должен быть доступен телефону |
 | `HOST`, `PORT`, `LOG_LEVEL` | `0.0.0.0`, `3000`, `info` | `PORT=0` — случайный свободный порт (тесты) |
 
 Проверка совместимости локально (нужен [oasdiff](https://github.com/oasdiff/oasdiff), `brew install oasdiff`):

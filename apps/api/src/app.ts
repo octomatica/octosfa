@@ -21,6 +21,7 @@ import type { ErrorReporter } from "./errors.ts";
 import { healthRoutes } from "./health.ts";
 import type { Auth } from "./modules/auth/index.ts";
 import type { Projects } from "./modules/projects/index.ts";
+import type { Visits } from "./modules/visits/index.ts";
 
 /**
  * API surfaces (RFC-1 §«API», ADR-0002). Each has its own OpenAPI document in
@@ -46,6 +47,7 @@ export interface AppDeps {
   logger: FastifyBaseLogger;
   auth: Auth;
   projects: Projects;
+  visits: Visits;
   /** Sentry (task 0.11); unset — server errors are only logged. */
   errors?: ErrorReporter | undefined;
 }
@@ -158,6 +160,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
   await app.register(
     async (mobile) => {
       await mobile.register(deps.auth.mobileRoutes);
+      await mobile.register(deps.visits.mobileRoutes);
     },
     { prefix: SURFACES.mobile.prefix },
   );

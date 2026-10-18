@@ -17,7 +17,9 @@ import {
   createProjects,
   type ProjectAccess,
   projectDirectory,
+  projectSettings,
 } from "../src/modules/projects/index.ts";
+import { createVisits, type PhotoStorage, type Visits } from "../src/modules/visits/index.ts";
 import { migratedDatabase, query, type TestDatabase } from "./db.ts";
 import { LogSink } from "./log-sink.ts";
 import { testSecret } from "./secrets.ts";
@@ -87,6 +89,8 @@ async function seed(db: TestDatabase): Promise<void> {
 
 export interface Harness {
   app: App;
+  /** Read side of `visits` (task 1.11) on the same database. */
+  visits: Visits;
   db: TestDatabase;
   sink: LogSink;
   /** Moves the clock of the API (token expiry, rate-limit windows). */
@@ -111,12 +115,16 @@ export async function harness(
     errors?: ErrorReporter;
     /** ADR-0014 retry window; the production default unless a test says otherwise. */
     refreshRetryWindowSeconds?: number;
+    /** Photo storage of `visits`; unset — not configured. */
+    storage?: PhotoStorage;
+    /** Start of the API clock; 2026-10-15T08:00:00Z unless a test needs real time (storage). */
+    start?: Date;
   } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
   await seed(db);
   await options.seed?.(db);
-  let now = new Date("2026-10-15T08:00:00Z");
+  let now = options.start ?? new Date("2026-10-15T08:00:00Z");
   const authDb: AuthDatabase = openAuthDatabase(db.platformUrl);
   const appDb = createAppDatabase(db.appUrl);
   const auth = createAuth({
@@ -128,6 +136,13 @@ export async function harness(
     projects: projectDirectory,
   });
   const projects = createProjects({ appDb, platformDb: authDb, auth, access: options.access });
+  const visits = createVisits({
+    appDb,
+    auth,
+    projects: projectSettings,
+    storage: options.storage,
+    now: () => now,
+  });
   const sink = new LogSink();
   const app = await buildApp(
     {
@@ -135,6 +150,7 @@ export async function harness(
       logger: createLogger("debug", sink),
       auth,
       projects,
+      visits,
       errors: options.errors,
     },
     { adminOrigin: "https://admin.example.test" },
@@ -163,6 +179,7 @@ export async function harness(
   await app.ready();
   return {
     app,
+    visits,
     db,
     sink,
     advance(seconds) {

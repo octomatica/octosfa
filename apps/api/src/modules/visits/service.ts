@@ -1,0 +1,158 @@
+// Photo upload of accepted visits (RFC-1 «Фото», task 1.7) and reading of visits for the admin app
+// (task 1.11). Results are plain values; routes.ts turns them into HTTP responses.
+import type { AppDatabase } from "@sfa/db";
+import type { FastifyBaseLogger } from "fastify";
+import type { CurrentUser, MembershipRole } from "../auth/index.ts";
+import type { ProjectSettings } from "../projects/index.ts";
+import {
+  type PhotoRow,
+  type ProjectContext,
+  type VisitCursor,
+  type VisitDetail,
+  type VisitFilter,
+  VisitRepository,
+  type VisitRow,
+} from "./repository.ts";
+import type { PhotoStorage, UploadUrl } from "./storage.ts";
+
+export type Failure =
+  /** The project is not the user's mobile project (RFC-1: 403 stops sending, «no access»). */
+  | "forbidden"
+  /** No such photo of the user's accepted visit in the project: one answer for all cases. */
+  | "not_found"
+  /** `upload-url` for a photo already uploaded: nothing more to upload. */
+  | "already_uploaded"
+  /** `complete` before the object is in storage (never uploaded, or the link expired). */
+  | "not_uploaded"
+  /** `complete` with a size other than that of the stored object. */
+  | "size_mismatch"
+  /** `complete` of an uploaded photo with another size or SHA-256. */
+  | "conflict"
+  /** No photo storage is configured (environment). */
+  | "storage_unavailable";
+
+export type Result<T> = { ok: true; value: T } | { ok: false; reason: Failure };
+
+const fail = (reason: Failure) => ({ ok: false, reason }) as const;
+
+/** Roles that work in the mobile app and send visits (ADR-0002). */
+const MOBILE_ROLES: readonly MembershipRole[] = ["field_worker", "supervisor"];
+
+/** Context of a mobile request: the project only if it is the user's own mobile project. */
+export function mobileContext(user: CurrentUser, projectId: string): ProjectContext | undefined {
+  const membership = user.memberships.find(
+    (m) => m.projectId === projectId && MOBILE_ROLES.includes(m.role),
+  );
+  return membership && user.app === "mobile"
+    ? { tenantId: membership.tenantId, projectId, userId: user.id }
+    : undefined;
+}
+
+export interface VisitsServiceDeps {
+  appDb: AppDatabase;
+  storage: PhotoStorage | undefined;
+  projects: ProjectSettings;
+  now: () => Date;
+}
+
+export interface UploadedPhoto {
+  id: string;
+  uploadedAt: Date;
+  expiresAt: Date;
+}
+
+const uploaded = (row: PhotoRow): UploadedPhoto => {
+  if (!row.uploadedAt || !row.expiresAt) throw new Error(`photo ${row.id}: uploaded without dates`);
+  return { id: row.id, uploadedAt: row.uploadedAt, expiresAt: row.expiresAt };
+};
+
+export class VisitsService {
+  private readonly deps: VisitsServiceDeps;
+  private readonly visits: VisitRepository;
+
+  constructor(deps: VisitsServiceDeps) {
+    this.deps = deps;
+    this.visits = new VisitRepository(deps.appDb);
+  }
+
+  /** RFC-1 «Фото» step 1: a presigned PUT on the key stored with the photo, for 15 minutes. */
+  async uploadUrl(
+    user: CurrentUser,
+    projectId: string,
+    photoId: string,
+  ): Promise<Result<UploadUrl>> {
+    const ctx = mobileContext(user, projectId);
+    if (!ctx) return fail("forbidden");
+    const { storage } = this.deps;
+    if (!storage) return fail("storage_unavailable");
+    const photo = await this.visits.findOwnPhoto(ctx, photoId, user.id);
+    if (!photo) return fail("not_found");
+    if (photo.uploadStatus === "uploaded") return fail("already_uploaded");
+    return { ok: true, value: await storage.uploadUrl(photo.storageKey, this.deps.now()) };
+  }
+
+  /**
+   * RFC-1 «Фото» step 3: checks the stored object (HEAD, size), marks the photo uploaded with
+   * `expires_at` by the project's retention. Repeating it with the same size and SHA-256 returns
+   * the same result.
+   */
+  async complete(
+    user: CurrentUser,
+    projectId: string,
+    photoId: string,
+    file: { sizeBytes: number; sha256: string },
+    log: FastifyBaseLogger,
+  ): Promise<Result<UploadedPhoto>> {
+    const ctx = mobileContext(user, projectId);
+    if (!ctx) return fail("forbidden");
+    const { storage } = this.deps;
+    if (!storage) return fail("storage_unavailable");
+    const photo = await this.visits.findOwnPhoto(ctx, photoId, user.id);
+    if (!photo) return fail("not_found");
+    if (photo.uploadStatus === "uploaded") return repeated(photo, file);
+
+    const size = await storage.objectSize(photo.storageKey);
+    if (size === undefined) return fail("not_uploaded");
+    if (size !== file.sizeBytes) return fail("size_mismatch");
+
+    const row = await this.visits.markUploaded(ctx, photo, {
+      ...file,
+      uploadedAt: this.deps.now(),
+      retentionMonths: async (tx) => {
+        const months = await this.deps.projects.photoRetentionMonths(tx, projectId);
+        if (months === undefined)
+          throw new Error(`project ${projectId} not visible in its context`);
+        return months;
+      },
+    });
+    if (!row) {
+      // A concurrent `complete` marked it first: answer as to a repeat.
+      const winner = await this.visits.findOwnPhoto(ctx, photoId, user.id);
+      if (winner?.uploadStatus !== "uploaded") throw new Error(`photo ${photoId} vanished`);
+      return repeated(winner, file);
+    }
+    log.info({ photo_id: row.id, visit_id: row.visitId }, "visits.photo_uploaded");
+    return { ok: true, value: uploaded(row) };
+  }
+
+  /** Visits of a project for the admin app (task 1.11); the caller checks who may see them. */
+  listVisits(ctx: ProjectContext, filter: VisitFilter): Promise<VisitRow[]> {
+    return this.visits.listVisits(ctx, filter);
+  }
+
+  /** One visit with answers and photos for the admin app (task 1.11). */
+  getVisit(ctx: ProjectContext, visitId: string): Promise<VisitDetail | undefined> {
+    return this.visits.getVisit(ctx, visitId);
+  }
+}
+
+function repeated(
+  photo: PhotoRow,
+  file: { sizeBytes: number; sha256: string },
+): Result<UploadedPhoto> {
+  return photo.sizeBytes === file.sizeBytes && photo.sha256 === file.sha256
+    ? { ok: true, value: uploaded(photo) }
+    : fail("conflict");
+}
+
+export type { VisitCursor, VisitDetail, VisitFilter, VisitRow };

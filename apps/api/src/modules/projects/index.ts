@@ -1,7 +1,7 @@
 // Module `projects`: tenants and projects (task 0.10, ADR-0001, ADR-0003).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
-import type { AppDatabase } from "@sfa/db";
+import type { AppDatabase, Transaction as AppTransaction } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth, MembershipRole } from "../auth/index.ts";
 import { type ProjectAccess, projectAccess } from "./access.ts";
@@ -16,6 +16,7 @@ import {
 import { ProjectRepository } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
 import { ProjectsService } from "./service.ts";
+import { photoRetentionMonths } from "./settings.ts";
 
 export { ADMIN_PROJECT_ROLES, type ProjectAccess, type ProjectFilter } from "./access.ts";
 export type { ProjectRef, ProjectSummary } from "./platform/store.ts";
@@ -29,6 +30,17 @@ export interface ProjectDirectory {
 }
 
 export const projectDirectory: ProjectDirectory = { projectName };
+
+/**
+ * Project settings for other modules, read inside their transaction of the sfa_app pool with the
+ * project context (RLS hides other projects).
+ */
+export interface ProjectSettings {
+  /** Photo retention in months (`expires_at` of an uploaded photo, RFC-1 «Фото»). */
+  photoRetentionMonths(tx: AppTransaction, projectId: string): Promise<number | undefined>;
+}
+
+export const projectSettings: ProjectSettings = { photoRetentionMonths };
 
 /**
  * What the operator command «add a user to a project» (ADR-0004, task 0.13) needs from
