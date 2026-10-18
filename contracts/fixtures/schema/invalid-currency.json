@@ -1,0 +1,35 @@
+{
+  "name": "currency is an upper-case ISO 4217 code",
+  "document": {
+    "schema_version": 1,
+    "config_version": 1,
+    "published_at": "2026-10-17T09:00:00Z",
+    "currency": "pln",
+    "templates": [
+      {
+        "key": "t",
+        "title": "T",
+        "blocks": [
+          {
+            "key": "b",
+            "title": "B",
+            "repeat": {
+              "mode": "single"
+            },
+            "questions": [
+              {
+                "key": "q1",
+                "type": "boolean",
+                "label": "Q"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "device_parses": true
+  }
+}

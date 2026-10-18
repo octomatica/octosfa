@@ -1,0 +1,40 @@
+{
+  "name": "an unknown operator is rejected",
+  "document": {
+    "schema_version": 1,
+    "config_version": 1,
+    "published_at": "2026-10-17T09:00:00Z",
+    "currency": "EUR",
+    "templates": [
+      {
+        "key": "t",
+        "title": "T",
+        "blocks": [
+          {
+            "key": "b",
+            "title": "B",
+            "repeat": {
+              "mode": "single"
+            },
+            "questions": [
+              {
+                "key": "q1",
+                "type": "boolean",
+                "label": "Q",
+                "visible_if": {
+                  "attr": "format",
+                  "op": "like",
+                  "value": "x"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "device_parses": false
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "name": "attribute and product list names are not keys: any non-empty string is valid",
+  "document": {
+    "schema_version": 1,
+    "config_version": 1,
+    "published_at": "2026-10-17T09:00:00Z",
+    "currency": "EUR",
+    "templates": [
+      {
+        "key": "t",
+        "title": "T",
+        "blocks": [
+          {
+            "key": "b",
+            "title": "B",
+            "repeat": {
+              "mode": "per_product",
+              "product_list": "Core Assortment 2026",
+              "product_filter": {
+                "product_attr": "brand-name",
+                "op": "eq",
+                "value": "X"
+              }
+            },
+            "questions": [
+              {
+                "key": "q1",
+                "type": "boolean",
+                "label": "Q"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "valid": true,
+    "device_parses": true
+  }
+}
