@@ -181,7 +181,9 @@ describe("Visit template page", () => {
     expect(anchor.href).toBe("blob:template");
     const blob = (createObjectURL.mock.calls[0] as unknown as [Blob])[0];
     expect(JSON.parse(await blob.text())).toEqual(DOCUMENT);
-    expect(revokeObjectURL).toHaveBeenCalledWith("blob:template");
+    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:template"), {
+      timeout: 2_000,
+    });
   });
 
   test("a failed download says so", async () => {

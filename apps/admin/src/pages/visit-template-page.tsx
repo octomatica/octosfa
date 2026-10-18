@@ -71,7 +71,8 @@ function download(fileName: string, document: unknown) {
   a.href = url;
   a.download = fileName;
   a.click();
-  URL.revokeObjectURL(url);
+  // Some browsers start the download after `click` returns: free the URL a little later.
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
 }
 
 function UploadForm({

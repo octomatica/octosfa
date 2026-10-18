@@ -59,7 +59,10 @@ const PublishRejected = ErrorResponse.extend({ issues: z.array(PublishIssue) }).
 });
 
 const ProjectParams = z.object({ projectId: z.uuid() });
-const VersionParams = ProjectParams.extend({ version: z.coerce.number().int().positive() });
+const VersionParams = ProjectParams.extend({
+  // Postgres `integer`: a larger number would fail in the query instead of a 400.
+  version: z.coerce.number().int().positive().max(2_147_483_647),
+});
 
 const STATUS = {
   not_found: [404, "Not Found", "Not found"],

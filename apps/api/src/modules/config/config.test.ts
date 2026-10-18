@@ -290,6 +290,7 @@ describe("requests", () => {
   test("a version that does not exist: 404; not a number: 400", async () => {
     expect((await get(h, tokens.projectAdmin, 99)).statusCode).toBe(404);
     expect((await get(h, tokens.projectAdmin, "latest")).statusCode).toBe(400);
+    expect((await get(h, tokens.projectAdmin, 99_999_999_999)).statusCode).toBe(400);
   });
 
   test("signed out: 401", async () => {
