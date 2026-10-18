@@ -7,6 +7,7 @@ import 'dart:convert';
 
 import 'src/generated/visit_config.g.dart';
 
+export 'src/answers.dart';
 export 'src/generated/visit_config.g.dart';
 
 /// Highest `schema_version` this app understands (RFC-2 «Эволюция схемы»).

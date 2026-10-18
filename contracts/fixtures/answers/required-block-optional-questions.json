@@ -1,0 +1,25 @@
+{
+  "name": "a required block with only optional questions still has to be started",
+  "config": "configs/slice1_visit.json",
+  "template": "slice1_visit",
+  "answers": [
+    {
+      "key": "shelf_photo_before",
+      "value": [
+        "0b6f1c1e-6a0e-4c47-9d0a-6f1f8f4d2a01"
+      ]
+    },
+    {
+      "key": "display_ok",
+      "value": true
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "after",
+        "code": "required"
+      }
+    ]
+  }
+}

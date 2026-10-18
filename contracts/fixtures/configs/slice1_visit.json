@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "config_version": 1,
+  "published_at": "2026-10-18T09:00:00Z",
+  "currency": "EUR",
+  "templates": [
+    {
+      "key": "slice1_visit",
+      "title": "Slice 1 visit",
+      "blocks": [
+        {
+          "key": "before",
+          "title": "Before work",
+          "required": true,
+          "repeat": { "mode": "single" },
+          "questions": [
+            { "key": "shelf_photo_before", "type": "photo", "label": "Shelf before", "required": true, "min_count": 1, "max_count": 3 }
+          ]
+        },
+        {
+          "key": "checks",
+          "title": "Checks",
+          "required": true,
+          "repeat": { "mode": "single" },
+          "questions": [
+            { "key": "display_ok", "type": "boolean", "label": "Display in place?", "required": true },
+            { "key": "price_tags_ok", "type": "boolean", "label": "Price tags in place?" }
+          ]
+        },
+        {
+          "key": "promo",
+          "title": "Promo",
+          "repeat": { "mode": "single" },
+          "questions": [
+            { "key": "promo_present", "type": "boolean", "label": "Promo stand present?", "required": true },
+            { "key": "promo_photo", "type": "photo", "label": "Promo stand", "min_count": 2, "max_count": 4 }
+          ]
+        },
+        {
+          "key": "after",
+          "title": "After work",
+          "required": true,
+          "repeat": { "mode": "single" },
+          "questions": [
+            { "key": "shelf_photo_after", "type": "photo", "label": "Shelf after", "min_count": 1, "max_count": 3 }
+          ]
+        }
+      ]
+    }
+  ]
+}
