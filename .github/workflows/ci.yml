@@ -233,7 +233,7 @@ jobs:
         run: scripts/ci/firebase-config.sh android
       - name: API image (the one staging runs)
         run: docker build -f apps/api/Dockerfile -t octosfa-api:ci .
-      - name: API and Postgres in containers, seeded
+      - name: API, Postgres and MinIO in containers, seeded
         run: apps/mobile/integration_test/stack.sh up octosfa-api:ci
       - name: Enable KVM for the emulator
         run: |
@@ -258,7 +258,7 @@ jobs:
             sleep $((attempt * 10))
           done
       # API 29 = Android 10, the oldest Android the app supports (RFC-1).
-      - name: Scenarios S0-3, S0-6, S0-M1, S0-M4 on the emulator
+      - name: Scenarios S0-3, S0-6, S0-M1, S0-M4, S1-M1, S1-M2, S1-5 on the emulator
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         env:
           FLUTTER: flutter

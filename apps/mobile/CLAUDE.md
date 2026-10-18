@@ -2,25 +2,27 @@
 
 Офлайн-приложение полевых сотрудников ([RFC-1](../../docs/rfc/0001-offline-sync.md), UX — [RFC-4](../../docs/rfc/0004-ux.md)). Управляется pub, не pnpm.
 
-**Статус:** каркас (0.8): вход, токены, зашифрованная локальная БД, экран «мой проект». Android и iOS, `io.octomatica.sfa`; тестовая сборка staging `io.octomatica.sfa.staging` (0.12, [ADR-0013](../../docs/adr/0013-manual-test-builds.md)).
+**Статус:** каркас (0.8): вход, токены, зашифрованная локальная БД, экран «мой проект»; синхронизация и outbox (1.8, [ADR-0021](../../docs/adr/0021-mobile-sync-client.md)), экранов визита ещё нет (1.9). Android и iOS, `io.octomatica.sfa`; тестовая сборка staging `io.octomatica.sfa.staging` (0.12, [ADR-0013](../../docs/adr/0013-manual-test-builds.md)).
 
 ## Что внутри
 
 | Путь | Что |
 |---|---|
-| `lib/main.dart`, `lib/app/` | Запуск: `AppDependencies.create` (БД, API-клиенты, `AuthRepository`) → `SfaApp` (тема, экран по состоянию сессии) |
+| `lib/main.dart`, `lib/app/` | Запуск: `AppLoader` → `AppDependencies.create` (БД, API-клиенты, `AuthRepository`, `SyncService`) → `SfaApp` (тема, экран по состоянию сессии, триггеры синхронизации, пока пользователь вошёл). Сбой хранилища ключей — экран с «Try again», ничего не удаляется (ADR-0012 п. 1) |
 | `lib/config/app_config.dart`, `config/*.json` | Адрес API из конфигурации сборки: `--dart-define-from-file=config/local.json` или `config/staging.json`. Flavor `staging` запускается только с `config/staging.json` |
 | Flavors: `android/app/build.gradle.kts`, `ios/Runner.xcodeproj` (схемы `production`, `staging`; конфигурации `*-staging`), `default-flavor` в `pubspec.yaml` | Идентичность приложения: `production` (по умолчанию) — `io.octomatica.sfa`, «sfa»; `staging` — `io.octomatica.sfa.staging`, «SFA Staging», ставится рядом. Адрес API flavor не задаёт — его задаёт `config/*.json` |
 | `lib/errors/error_reporting.dart` | Sentry (0.11): `ErrorReporting.run` (без `SENTRY_DSN` — выключен), окружение, версия приложения (SDK), тег `project` и `user.id` по сессии (`SfaApp`); `scrubEvent` вычищает email, токены, ФИО, имя устройства. Клиент мобилке не известен (контракт его не отдаёт) — тега `tenant` нет |
 | `lib/api/generated/` | **Сгенерировано** из `contracts/openapi/mobile.yaml` (swagger_parser + retrofit + json_serializable). Руками не правится |
 | `lib/api/http.dart` | dio без логирования тел (в них токены и персональные данные) |
 | `lib/auth/` | `AuthRepository`: вход с регистрацией устройства, refresh с ротацией (один запрос за раз), `sessionExpired`; `AuthInterceptor`: access в заголовок, на 401 — refresh и один повтор |
-| `lib/security/secure_store.dart` | Keychain / Android Keystore (`flutter_secure_storage`): refresh-токен, ключ БД, id установки (`device_id`). Access — только в памяти |
-| `lib/data/db/` | drift + SQLCipher: таблицы `users`, `projects` (одна строка). Ключ — 256 бит из `SecureStore`; без SQLCipher БД не открывается |
+| `lib/security/secure_store.dart` | Keychain / Android Keystore (`flutter_secure_storage`, на Android `resetOnError: false`): refresh-токен, ключ БД, id установки (`device_id`). Access — только в памяти. Ошибка хранилища — `KeyStoreException`, не «ключа нет» |
+| `lib/data/db/` | drift + SQLCipher, схема 2: `users`, `projects` (одна строка) и таблицы синхронизации `sync_tables.dart` (`config_versions`, `outlets`, `visits`, `answers`, `photos`, `outbox`, `sync_state`; `outlet_attributes` нет — ADR-0021 п. 10). Ключ — 256 бит из `SecureStore`; без SQLCipher БД не открывается. Файл без ключа или с чужим ключом удаляется с событием в Sentry — до копии ключа на сервере (срез 3) |
+| `lib/data/visits.dart` | `VisitStore`: черновик, ответы, фото; `complete` в одной транзакции ставит визит и его фото в outbox |
+| `lib/sync/` | `SyncService`: одна сессия за раз (pull → визиты → фото), срок повтора у каждой записи outbox, ответы по RFC-1, ADR-0018/0019/0020/0021, очистка через 7 дней, `watchStatus()` для индикатора. `SyncScheduler`: запуск и возврат, каждые 15 минут на переднем плане, «визит завершён» (только вверх), ручной. Фон ОС — 1.10 |
 | `lib/device/` | Сведения об устройстве для входа (модель, ОС, версия приложения) |
 | `lib/session/`, `lib/features/` | BLoC сессии и входа; экраны входа и «мой проект» |
 | `lib/ui/tokens/` | Токены стиля RFC-4: цвета (контраст текста ≥ 7:1 проверяет тест), шкалы, темы. Экраны используют только их |
-| `integration_test/` | Интеграционные тесты на эмуляторе/устройстве против API в контейнере (`stack.sh`) |
+| `integration_test/` | Интеграционные тесты на эмуляторе/устройстве против API и MinIO в контейнерах (`stack.sh`): вход (`app_test.dart`), синхронизация с обрывами на каждом шаге (`sync_test.dart`) |
 | `tool/generate.sh` | Перегенерация клиента API и `*.g.dart` |
 | `tool/staging.sh` | Команда Flutter для сборки staging: `--flavor staging`, `config/staging.json`, `SENTRY_DSN` из окружения |
 
@@ -60,8 +62,8 @@ fvm flutter run --dart-define-from-file=config/local.json   # API на localhost
 # Android-эмулятор против локального API: adb reverse tcp:3000 tcp:3000
 
 # Интеграционные тесты (нужны Docker и запущенный эмулятор/симулятор), как в CI-джобе mobile-it:
-integration_test/stack.sh up              # Postgres + образ API, проект «Demo Merch», stack.json
-integration_test/run-android.sh           # Android: adb reverse + flutter test integration_test
+integration_test/stack.sh up              # Postgres, MinIO, образ API; проект «Demo Merch», точка и конфиг; stack.json
+integration_test/run-android.sh           # Android: adb reverse (API и хранилище фото) + flutter test integration_test
 fvm flutter test integration_test --dart-define-from-file=integration_test/stack.json   # iOS-симулятор
 integration_test/stack.sh down
 ```
