@@ -18,6 +18,7 @@ import { VisitUploads } from "./upload.ts";
 export { FORMER_MEMBER, VISIT_VIEWER_ROLES } from "./admin.ts";
 export type { AnswerRow, PhotoRow, ProjectContext, VisitCursor } from "./repository.ts";
 export type { VisitDetail, VisitFilter, VisitRow } from "./service.ts";
+export { PHOTO_MAX_BYTES } from "./service.ts";
 export {
   createS3PhotoStorage,
   DOWNLOAD_URL_TTL_SECONDS,
