@@ -23,6 +23,35 @@ export async function runMigrations(ownerUrl: string, folder = migrationsFolder)
   }
 }
 
+/** Partitioned tables of the schema (RFC-0 «Масштаб»): monthly partitions by `local_date`. */
+export const MONTHLY_PARTITIONED = ["answer", "photo"] as const;
+
+/**
+ * Creates the monthly partitions from the month of `now` for the next `months` months (the
+ * migrations create them through December 2027). Run on every deploy by `db:migrate`, so inserts
+ * never fall into the default partition.
+ */
+export async function ensureMonthPartitions(
+  ownerUrl: string,
+  now: Date = new Date(),
+  months = 13,
+): Promise<void> {
+  const client = new pg.Client({ connectionString: ownerUrl });
+  await client.connect();
+  try {
+    const firstMonth = `${now.toISOString().slice(0, 7)}-01`;
+    for (const table of MONTHLY_PARTITIONED) {
+      await client.query("SELECT sfa_create_month_partitions($1::regclass, $2::date, $3)", [
+        table,
+        firstMonth,
+        months,
+      ]);
+    }
+  } finally {
+    await client.end();
+  }
+}
+
 export interface RolePasswords {
   sfa_app?: string | undefined;
   sfa_platform?: string | undefined;

@@ -6,11 +6,11 @@ Drizzle-схема, SQL-миграции (drizzle-kit), роли и RLS-поли
 
 | Путь | Что |
 |---|---|
-| `src/schema.ts` | Таблицы Drizzle: `tenant`, `project`, `user` (глобальный, без `tenant_id`), `project_membership`; таблицы `auth` (глобальные): `device`, `auth_session`, `refresh_token` |
+| `src/schema.ts` | Таблицы Drizzle: `tenant`, `project`, `user` (глобальный, без `tenant_id`), `project_membership`; таблицы `auth` (глобальные): `device`, `auth_session`, `refresh_token`; среза 1 (уровень проекта): `outlet`, `outlet_attribute`, `assignment`, `config_version`, `visit`, `answer`, `photo` |
 | `drizzle/` | Миграции. Таблицы — генерирует drizzle-kit из схемы; роли, `GRANT`, RLS — рукописные (`*_rls.sql`) |
 | `src/app.ts` | `createAppDatabase` — пул `sfa_app`; запросы только через `withContext(ctx, fn)`; `ping(timeoutMs)` для health-check. Второй аргумент `createAppDatabase`/`createPlatformDatabase` — `{ onError }`: соединение, разорванное сервером (лог; процесс не падает) |
 | `src/platform.ts` | `createPlatformDatabase` — пул `sfa_platform`, экспорт только `@sfa/db/platform` |
-| `src/migrate.ts`, `scripts/migrate.ts` | Применение миграций и паролей ролей |
+| `src/migrate.ts`, `scripts/migrate.ts` | Применение миграций и паролей ролей; `ensureMonthPartitions` — партиции `answer`/`photo` на 12 месяцев вперёд при каждом `db:migrate` |
 | `src/gate.ts`, `scripts/migration-gate.ts`, `gate/seed.sql` | Гейт 6: миграции PR поверх схемы `main` с данными ([ADR-0005](../../docs/adr/0005-unowned-rfc-3-items.md)) |
 | `test/` | Testcontainers: один Postgres на прогон, своя база на тестовый файл; всё под `sfa_owner`, суперпользователь только создаёт базы |
 
@@ -22,6 +22,9 @@ Drizzle-схема, SQL-миграции (drizzle-kit), роли и RLS-поли
 - `sfa_platform`: только перечисленные в ADR-0001 и [ADR-0009](../../docs/adr/0009-auth-implementation-decisions.md) таблицы и действия. Права по столбцам (`GRANT UPDATE (col)`) перечислены в `EXPECTED_COLUMNS` теста `src/platform.test.ts`. Drizzle `insert` перечисляет все столбцы, поэтому вставка в таблицу с правами по столбцам — сырым SQL. Импортируют её пул только `apps/api/src/modules/auth/**` и `apps/api/src/modules/projects/platform/**` — правило `noRestrictedImports` в корневом `biome.json`. Расширение — PR с меткой `sensitive`.
 - `sfa_app` и `sfa_platform` без `SUPERUSER` и `BYPASSRLS` (миграция падает, если существующая роль иначе); создаются без пароля (`NOLOGIN`), пароль — из секрета окружения при `db:migrate`, на сервер уходит только SCRAM-хеш.
 - Миграции — ролью-владельцем `sfa_owner`: `NOSUPERUSER`, `BYPASSRLS`, `CREATEROLE` (ADR-0007), поэтому миграции с переносом данных видят все строки. Приложение ей не пользуется; её учётные данные — отдельный секрет только для шага миграций.
+- `change_seq` (RFC-1): у синхронизируемых таблиц (`outlet`, `assignment`) — триггер `sfa_set_change_seq`, значение из общей последовательности `change_seq` при вставке и при изменении строки; обновление без изменений значение не меняет. Новая синхронизируемая таблица — тот же триггер.
+- `config_version` неизменяема: у `sfa_app` только `SELECT`/`INSERT`, триггер `sfa_reject_change` запрещает `UPDATE`/`DELETE`/`TRUNCATE` всем, включая владельца.
+- `answer` и `photo` партиционированы по месяцу `local_date` (RFC-0 «Масштаб»). drizzle партиции не описывает: `PARTITION BY` дописан в сгенерированную миграцию руками, партиции создаёт `sfa_create_month_partitions` (только владелец) с RLS + FORCE, прав на партиции у ролей приложения нет — только через родителя. Первичный и уникальные ключи таких таблиц включают `local_date`. Строки вне созданных месяцев попадают в `*_default`.
 - Миграции обратно совместимы с предыдущей версией API: expand → migrate → contract. Применённые в `main` миграции не меняются — только новая миграция (гейт 6 это проверяет).
 - Чувствительно: миграции, меняющие или удаляющие данные; роли, `GRANT`, RLS-политики.
 
