@@ -2,7 +2,7 @@
 
 Dart-аналог `@sfa/config` ([RFC-2](../../../../docs/rfc/0002-visit-config.md)): модели конфигурации визита, вычислитель условий, валидатор ответов.
 
-**Статус:** модели конфигурации (1.1): `parseVisitConfig`, sealed-классы `Question`, `Repeat`, `Condition`, `maxSchemaVersion`. Валидатор ответов среза 1 (1.2): `validateAnswers` для `boolean` и `photo` ([ADR-0016](../../../../docs/adr/0016-answer-validation-codes.md)). Вычислитель условий и остальные типы — срез 2.
+**Статус:** модели конфигурации (1.1): `parseVisitConfig`, sealed-классы `Question`, `Repeat`, `Condition`, `maxSchemaVersion`. Валидатор ответов среза 1 (1.2): `validateAnswers` для `boolean` и `photo` ([ADR-0016](../../../../docs/adr/0016-answer-validation-codes.md)). Прогресс визита по блокам для экрана (1.9): `visitProgress`. Вычислитель условий и остальные типы — срез 2.
 
 | Путь | Что |
 |---|---|

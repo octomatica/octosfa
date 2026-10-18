@@ -357,7 +357,7 @@ void main() {
   });
 
   test(
-    'with a silent GPS a photo takes the latest position of the visit',
+    'with a silent GPS a photo is saved without coordinates, not held back',
     () async {
       final bloc = await open(await start());
       location.fix = null;
@@ -365,8 +365,10 @@ void main() {
       await takePhotos(bloc, 'shelf_photo_before', 1);
 
       final photo = await db.select(db.photos).getSingle();
-      // The start position (S1-6): the photo did not wait for the GPS beyond photoFixWait.
-      expect((photo.latitude, photo.accuracyM), (52.23, 8));
+      expect(
+        (photo.latitude, photo.longitude, photo.accuracyM),
+        (null, null, null),
+      );
       await bloc.close();
     },
     timeout: const Timeout(Duration(seconds: 30)),

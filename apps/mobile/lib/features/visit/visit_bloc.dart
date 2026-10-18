@@ -195,9 +195,6 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
 
   StreamSubscription<VisitContent?>? _content;
 
-  /// The latest position taken in this visit, for a photo whose own fix is late.
-  GeoPoint? _lastFix;
-
   /// How long a processed photo waits for its own position.
   static const photoFixWait = Duration(seconds: 2);
 
@@ -284,24 +281,14 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     }
   }
 
-  /// The photo's own fix if it comes within [photoFixWait] after processing; otherwise the latest
-  /// position of this visit (the start one at least), so a slow GPS does not hold the photo back.
+  /// The photo's own fix if it comes within [photoFixWait] after processing, else none: like the
+  /// start of a visit (S1-6), a photo without a fix has no coordinates rather than borrowed ones.
   Future<GeoPoint?> _photoPoint(Future<LocationResult> located) async {
     final result = await located.timeout(
       photoFixWait,
       onTimeout: () => const LocationUnavailable(LocationFailure.timeout),
     );
-    if (result is LocationFix) return _lastFix = result.point;
-    return _lastFix ?? _startPoint();
-  }
-
-  GeoPoint? _startPoint() {
-    final visit = state.content?.visit;
-    final lat = visit?.startLatitude;
-    final lon = visit?.startLongitude;
-    return lat == null || lon == null
-        ? null
-        : GeoPoint(lat, lon, visit!.startAccuracyM);
+    return result is LocationFix ? result.point : null;
   }
 
   void _count(Emitter<VisitState> emit, String key, int delta) {
