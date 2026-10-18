@@ -44,7 +44,7 @@ abstract class FallbackClient {
     @Body() required VisitUploadInput body,
   });
 
-  /// Presigned upload link (15 minutes) for a photo of an accepted visit
+  /// Presigned upload link (15 minutes) for a photo of an accepted visit; uploaded: true — already uploaded
   @POST('/api/mobile/v1/projects/{projectId}/photos/{photoId}/upload-url')
   Future<PhotoUploadUrl>
   postApiMobileV1ProjectsProjectIdPhotosPhotoIdUploadUrl({

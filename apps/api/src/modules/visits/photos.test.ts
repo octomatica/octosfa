@@ -95,6 +95,7 @@ describe("S1-U2: upload of a photo of an accepted visit", () => {
     expect(expiresIn).toBeGreaterThan(14 * 60_000);
     expect(expiresIn).toBeLessThanOrEqual(15 * 60_000 + 5_000);
     expect(link.headers).toEqual({ "content-type": "image/jpeg" });
+    expect(link.uploaded).toBe(false);
 
     expect((await put(link)).status).toBe(200);
 
@@ -127,32 +128,40 @@ describe("S1-U2: upload of a photo of an accepted visit", () => {
     expect(await photoRow(PHOTO.first)).toEqual(before);
   });
 
-  test("complete of an uploaded photo with another size or SHA-256: 409", async () => {
+  test("complete of an uploaded photo with another size or SHA-256: 409 conflict", async () => {
+    const before = await photoRow(PHOTO.first);
     const other = createHash("sha256").update("other").digest("hex");
-    expect((await complete(worker, PHOTO.first, { size_bytes: 1, sha256: SHA })).statusCode).toBe(
-      409,
-    );
-    expect(
-      (await complete(worker, PHOTO.first, { size_bytes: JPEG.length, sha256: other })).statusCode,
-    ).toBe(409);
+    for (const body of [
+      { size_bytes: 1, sha256: SHA },
+      { size_bytes: JPEG.length, sha256: other },
+    ]) {
+      const res = await complete(worker, PHOTO.first, body);
+      expect(res.statusCode).toBe(409);
+      expect(res.json()).toMatchObject({ statusCode: 409, error: "Conflict", code: "conflict" });
+    }
+    expect(await photoRow(PHOTO.first)).toEqual(before);
   });
 
-  test("upload-url of an uploaded photo: 409, the stored file cannot be replaced", async () => {
+  test("upload-url of an uploaded photo (complete answer lost): 200 uploaded, no link", async () => {
     const res = await uploadUrl(worker, PHOTO.first);
-    expect(res.statusCode).toBe(409);
+    expect(res.statusCode).toBe(200);
+    // ADR-0018 п. 1: nothing else in the answer, the stored file cannot be replaced.
+    expect(res.json()).toEqual({ uploaded: true });
   });
 
-  test("complete before the file is in storage: 422, the photo stays pending", async () => {
+  test("complete before the file is in storage: 409 not_uploaded, the photo stays pending", async () => {
     const res = await complete(worker, PHOTO.shared, { size_bytes: JPEG.length, sha256: SHA });
-    expect(res.statusCode).toBe(422);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ statusCode: 409, code: "not_uploaded" });
     expect((await photoRow(PHOTO.shared))?.upload_status).toBe("pending");
   });
 
-  test("complete with a size other than the stored object: 422", async () => {
+  test("complete with a size other than the stored object: 409 size_mismatch", async () => {
     const link = (await uploadUrl(worker, PHOTO.shared)).json();
     expect((await put(link)).status).toBe(200);
     const res = await complete(worker, PHOTO.shared, { size_bytes: JPEG.length + 1, sha256: SHA });
-    expect(res.statusCode).toBe(422);
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ statusCode: 409, code: "size_mismatch" });
     expect((await photoRow(PHOTO.shared))?.upload_status).toBe("pending");
     // The right size then goes through.
     const ok = await complete(worker, PHOTO.shared, { size_bytes: JPEG.length, sha256: SHA });
@@ -183,12 +192,20 @@ describe("S1-U2: upload of a photo of an accepted visit", () => {
 });
 
 describe("S1-U2: refusals", () => {
-  test("photo of a visit the server has not accepted (no such photo): 404", async () => {
+  test("photo of a visit the server has not accepted (no such photo): 404 photo_not_found", async () => {
     const unknown = "0f000000-0000-4000-8000-0000000000ff";
-    expect((await uploadUrl(worker, unknown)).statusCode).toBe(404);
-    expect(
-      (await complete(worker, unknown, { size_bytes: JPEG.length, sha256: SHA })).statusCode,
-    ).toBe(404);
+    for (const res of [
+      await uploadUrl(worker, unknown),
+      await complete(worker, unknown, { size_bytes: JPEG.length, sha256: SHA }),
+    ]) {
+      expect(res.statusCode).toBe(404);
+      expect(res.json()).toEqual({
+        statusCode: 404,
+        error: "Not Found",
+        message: "No such photo of an accepted visit",
+        code: "photo_not_found",
+      });
+    }
   });
 
   test("photo of another user's visit in the same project: 404", async () => {
@@ -221,7 +238,9 @@ describe("S1-11: other projects are not reachable", () => {
   });
 
   test("a photo id of project B asked in the user's own project: 404", async () => {
-    expect((await uploadUrl(worker, PHOTO.onlyB)).statusCode).toBe(404);
+    const res = await uploadUrl(worker, PHOTO.onlyB);
+    expect(res.statusCode).toBe(404);
+    expect(res.json().code).toBe("photo_not_found");
   });
 
   test("the same photo id in two projects: each worker reaches only his own", async () => {
@@ -230,6 +249,7 @@ describe("S1-11: other projects are not reachable", () => {
     const workerB = await mobileToken(h, B.worker.email);
     const res = await uploadUrl(workerB, PHOTO.shared, B.project);
     expect(res.statusCode).toBe(200);
+    expect(res.json().uploaded).toBe(false);
     expect(decodeURIComponent(new URL(res.json().url).pathname)).toContain(
       storageKey(B.project, "2026-10-16", VISIT.b, PHOTO.shared),
     );
@@ -303,6 +323,7 @@ describe("photo storage is not configured", () => {
       headers: auth,
     });
     expect(asked.statusCode).toBe(503);
+    expect(asked.json().code).toBeUndefined();
     const done = await bare.app.inject({
       method: "POST",
       url: photoUrl(PHOTO.first, "complete"),
@@ -379,6 +400,8 @@ describe("concurrent complete of the same photo", () => {
       [PHOTO.first, IDS.project],
     );
     sizeOf = winBy(createHash("sha256").update("another file").digest("hex"));
-    expect((await send(PHOTO.first)).statusCode).toBe(409);
+    const lost = await send(PHOTO.first);
+    expect(lost.statusCode).toBe(409);
+    expect(lost.json().code).toBe("conflict");
   });
 });

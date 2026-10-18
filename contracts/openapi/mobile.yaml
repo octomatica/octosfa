@@ -279,6 +279,30 @@ components:
         - refresh_token
         - refresh_expires_in
       additionalProperties: false
+    PhotoRejected:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - photo_not_found
+            - not_uploaded
+            - size_mismatch
+            - conflict
+      required:
+        - statusCode
+        - error
+        - message
+        - code
+      additionalProperties: false
     AnswerError:
       type: object
       properties:
@@ -352,6 +376,8 @@ components:
     PhotoUploadUrl:
       type: object
       properties:
+        uploaded:
+          type: boolean
         url:
           type: string
           format: uri
@@ -364,10 +390,11 @@ components:
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
       required:
-        - url
-        - headers
-        - expires_at
+        - uploaded
       additionalProperties: false
+      description: "uploaded: false — url, headers and expires_at are present;
+        uploaded: true — the photo is already uploaded, they are absent
+        (ADR-0018)"
     PhotoUploaded:
       type: object
       properties:
@@ -523,7 +550,8 @@ paths:
                 $ref: "#/components/schemas/VisitRejected"
   /api/mobile/v1/projects/{projectId}/photos/{photoId}/upload-url:
     post:
-      summary: Presigned upload link (15 minutes) for a photo of an accepted visit
+      summary: "Presigned upload link (15 minutes) for a photo of an accepted visit;
+        uploaded: true — already uploaded"
       parameters:
         - schema:
             type: string
@@ -563,13 +591,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "409":
-          description: Default Response
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/PhotoRejected"
         "503":
           description: Default Response
           content:
@@ -631,19 +653,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/PhotoRejected"
         "409":
           description: Default Response
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "422":
-          description: Default Response
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/PhotoRejected"
         "503":
           description: Default Response
           content:

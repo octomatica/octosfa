@@ -15,21 +15,26 @@ import {
 } from "./repository.ts";
 import type { PhotoStorage, UploadUrl } from "./storage.ts";
 
-export type Failure =
-  /** The project is not the user's mobile project (RFC-1: 403 stops sending, «no access»). */
-  | "forbidden"
+/** Refusals of the photo routes with a machine `code` in the contract (ADR-0018). */
+export type PhotoRejectionCode =
   /** No such photo of the user's accepted visit in the project: one answer for all cases. */
-  | "not_found"
-  /** `upload-url` for a photo already uploaded: nothing more to upload. */
-  | "already_uploaded"
+  | "photo_not_found"
   /** `complete` before the object is in storage (never uploaded, or the link expired). */
   | "not_uploaded"
   /** `complete` with a size other than that of the stored object. */
   | "size_mismatch"
   /** `complete` of an uploaded photo with another size or SHA-256. */
-  | "conflict"
+  | "conflict";
+
+export type Failure =
+  | PhotoRejectionCode
+  /** The project is not the user's mobile project (RFC-1: 403 stops sending, «no access»). */
+  | "forbidden"
   /** No photo storage is configured (environment). */
   | "storage_unavailable";
+
+/** `upload-url`: a link, or nothing to upload — the photo is already uploaded (ADR-0018 п. 1). */
+export type UploadLink = { uploaded: true } | ({ uploaded: false } & UploadUrl);
 
 export type Result<T> = { ok: true; value: T } | { ok: false; reason: Failure };
 
@@ -72,20 +77,24 @@ export class VisitsService {
     this.visits = new VisitRepository(deps.appDb);
   }
 
-  /** RFC-1 «Фото» step 1: a presigned PUT on the key stored with the photo, for 15 minutes. */
+  /**
+   * RFC-1 «Фото» step 1: a presigned PUT on the key stored with the photo, for 15 minutes; for an
+   * uploaded photo no link, only `uploaded: true` (ADR-0018 п. 1: the answer of `complete` was lost).
+   */
   async uploadUrl(
     user: CurrentUser,
     projectId: string,
     photoId: string,
-  ): Promise<Result<UploadUrl>> {
+  ): Promise<Result<UploadLink>> {
     const ctx = mobileContext(user, projectId);
     if (!ctx) return fail("forbidden");
     const { storage } = this.deps;
     if (!storage) return fail("storage_unavailable");
     const photo = await this.visits.findOwnPhoto(ctx, photoId, user.id);
-    if (!photo) return fail("not_found");
-    if (photo.uploadStatus === "uploaded") return fail("already_uploaded");
-    return { ok: true, value: await storage.uploadUrl(photo.storageKey, this.deps.now()) };
+    if (!photo) return fail("photo_not_found");
+    if (photo.uploadStatus === "uploaded") return { ok: true, value: { uploaded: true } };
+    const link = await storage.uploadUrl(photo.storageKey, this.deps.now());
+    return { ok: true, value: { uploaded: false, ...link } };
   }
 
   /**
@@ -105,7 +114,7 @@ export class VisitsService {
     const { storage } = this.deps;
     if (!storage) return fail("storage_unavailable");
     const photo = await this.visits.findOwnPhoto(ctx, photoId, user.id);
-    if (!photo) return fail("not_found");
+    if (!photo) return fail("photo_not_found");
     if (photo.uploadStatus === "uploaded") return repeated(photo, file);
 
     const size = await storage.objectSize(photo.storageKey);

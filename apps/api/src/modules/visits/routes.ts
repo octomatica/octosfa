@@ -5,24 +5,55 @@ import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
-import type { Failure, VisitsService } from "./service.ts";
+import type { Failure, PhotoRejectionCode, VisitsService } from "./service.ts";
 import type { RejectionCode, VisitUploads } from "./upload.ts";
 
 const FAILURES: Record<Failure, [status: number, error: string, message: string]> = {
   forbidden: [403, "Forbidden", "No access to this project"],
-  not_found: [404, "Not Found", "No such photo of an accepted visit"],
-  already_uploaded: [409, "Conflict", "The photo is already uploaded"],
+  photo_not_found: [404, "Not Found", "No such photo of an accepted visit"],
   conflict: [409, "Conflict", "The photo is already uploaded with another size or SHA-256"],
-  not_uploaded: [422, "Unprocessable Entity", "The file is not in storage: upload it again"],
-  size_mismatch: [422, "Unprocessable Entity", "The stored file has another size: upload it again"],
+  not_uploaded: [409, "Conflict", "The file is not in storage: upload it again"],
+  size_mismatch: [409, "Conflict", "The stored file has another size: upload it again"],
   storage_unavailable: [503, "Service Unavailable", "Photo storage is not configured"],
 };
 
-/** Sends the failure of a service result; the message never carries data of the request. */
+const PHOTO_REJECTION_CODES = [
+  "photo_not_found",
+  "not_uploaded",
+  "size_mismatch",
+  "conflict",
+] as const satisfies readonly PhotoRejectionCode[];
+
+const isPhotoRejection = (reason: Failure): reason is PhotoRejectionCode =>
+  (PHOTO_REJECTION_CODES as readonly string[]).includes(reason);
+
+/**
+ * Sends the failure of a service result; the message never carries data of the request. Photo
+ * refusals carry a machine `code` (ADR-0018), as the refusals of a visit do.
+ */
 function sendFailure(reply: FastifyReply, reason: Failure) {
   const [status, error, message] = FAILURES[reason];
-  return reply.code(status).send({ statusCode: status, error, message });
+  return reply.code(status).send({
+    statusCode: status,
+    error,
+    message,
+    ...(isPhotoRejection(reason) ? { code: reason } : {}),
+  });
 }
+
+/**
+ * 404 and 409 of a photo (ADR-0018): `not_uploaded` and `size_mismatch` — upload the file again
+ * (new `upload-url`, PUT, `complete`), at most 5 times; `photo_not_found` and `conflict` — the photo
+ * is rejected for good.
+ */
+const PhotoRejected = z
+  .object({
+    statusCode: z.number().int(),
+    error: z.string(),
+    message: z.string(),
+    code: z.enum(PHOTO_REJECTION_CODES),
+  })
+  .meta({ id: "PhotoRejected" });
 
 const PhotoParams = z.object({ projectId: z.uuid(), photoId: z.uuid() });
 const VisitParams = z.object({ projectId: z.uuid(), visitId: z.uuid() });
@@ -129,13 +160,23 @@ const REJECTION_MESSAGES: Record<RejectionCode, string> = {
 
 const PhotoUploadUrl = z
   .object({
-    /** Presigned PUT of the file (S3-compatible), valid until `expires_at`. */
-    url: z.url(),
-    /** Headers the PUT must carry exactly: they are signed. */
-    headers: z.record(z.string(), z.string()),
-    expires_at: z.iso.datetime(),
+    /**
+     * true — the photo is already uploaded (the answer of `complete` was lost): nothing to upload,
+     * do not send `complete`; `url`, `headers` and `expires_at` are absent. false — they are present.
+     */
+    uploaded: z.boolean(),
+    /** Presigned PUT of the file (S3-compatible), valid until `expires_at`; with `uploaded: false`. */
+    url: z.url().optional(),
+    /** Headers the PUT must carry exactly: they are signed; with `uploaded: false`. */
+    headers: z.record(z.string(), z.string()).optional(),
+    /** Expiry of the link; with `uploaded: false`. */
+    expires_at: z.iso.datetime().optional(),
   })
-  .meta({ id: "PhotoUploadUrl" });
+  .meta({
+    id: "PhotoUploadUrl",
+    description:
+      "uploaded: false — url, headers and expires_at are present; uploaded: true — the photo is already uploaded, they are absent (ADR-0018)",
+  });
 
 const PhotoUploadComplete = z
   .object({
@@ -218,14 +259,14 @@ export function mobileRoutes(
       {
         preHandler: signedIn,
         schema: {
-          summary: "Presigned upload link (15 minutes) for a photo of an accepted visit",
+          summary:
+            "Presigned upload link (15 minutes) for a photo of an accepted visit; uploaded: true — already uploaded",
           params: PhotoParams,
           response: {
             200: PhotoUploadUrl,
             401: ErrorResponse,
             403: ErrorResponse,
-            404: ErrorResponse,
-            409: ErrorResponse,
+            404: PhotoRejected,
             503: ErrorResponse,
           },
         },
@@ -234,8 +275,9 @@ export function mobileRoutes(
         const { projectId, photoId } = request.params;
         const result = await service.uploadUrl(currentUser(request), projectId, photoId);
         if (!result.ok) return sendFailure(reply, result.reason);
+        if (result.value.uploaded) return { uploaded: true };
         const { url, headers, expiresAt } = result.value;
-        return { url, headers, expires_at: expiresAt.toISOString() };
+        return { uploaded: false, url, headers, expires_at: expiresAt.toISOString() };
       },
     );
 
@@ -252,9 +294,8 @@ export function mobileRoutes(
             400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
-            404: ErrorResponse,
-            409: ErrorResponse,
-            422: ErrorResponse,
+            404: PhotoRejected,
+            409: PhotoRejected,
             503: ErrorResponse,
           },
         },
