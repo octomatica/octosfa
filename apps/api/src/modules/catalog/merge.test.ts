@@ -49,12 +49,19 @@ describe("mergeOutlet", () => {
     });
   });
 
-  test("columns missing from the file keep the stored values; the zone follows stored coordinates", () => {
+  test("columns missing from the file keep the stored values, the zone included", () => {
     expect(mergeOutlet(stored, input({ name: "Shop 2" }), zones)).toEqual({
       ...stored,
       name: "Shop 2",
-      timezone: "Zone/52.23",
     });
+    const same = { latitude: stored.latitude ?? 0, longitude: stored.longitude ?? 0 };
+    expect(mergeOutlet(stored, input({ coordinates: same }), zones).timezone).toBe("Europe/Warsaw");
+  });
+
+  test("the zone is computed again when the coordinates change or the zone cell is empty", () => {
+    const moved = { latitude: 50, longitude: 30 };
+    expect(mergeOutlet(stored, input({ coordinates: moved }), zones).timezone).toBe("Zone/50");
+    expect(mergeOutlet(stored, input({ timezone: null }), zones).timezone).toBe("Zone/52.23");
   });
 
   test("empty cells clear; attributes merge by key", () => {

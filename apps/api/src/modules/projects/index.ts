@@ -21,6 +21,7 @@ import { ProjectsService } from "./service.ts";
 export { ADMIN_PROJECT_ROLES, type ProjectAccess, type ProjectFilter } from "./access.ts";
 export type { ProjectRef, ProjectSummary } from "./platform/store.ts";
 export type { ProjectMember, ProjectRow } from "./repository.ts";
+export { hasIanaShape } from "./timezone.ts";
 
 /**
  * What `auth` needs from `projects` at mobile sign-in: the project name for the response

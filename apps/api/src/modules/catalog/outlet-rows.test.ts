@@ -96,6 +96,7 @@ describe("values", () => {
         text: { city: null },
         coordinates: null,
         geofenceRadiusM: null,
+        timezone: null,
         attributes: { Format: null },
       },
       {
@@ -105,6 +106,7 @@ describe("values", () => {
         text: { city: null },
         coordinates: null,
         geofenceRadiusM: null,
+        timezone: null,
         active: false,
         attributes: { Format: null },
       },

@@ -60,11 +60,17 @@ export function mergeOutlet(
       input.geofenceRadiusM === undefined
         ? (stored?.geofenceRadiusM ?? null)
         : input.geofenceRadiusM,
-    timezone: timezone(input.timezone, coordinates),
+    timezone:
+      stored && input.timezone === undefined && sameCoordinates(stored, coordinates)
+        ? stored.timezone
+        : timezone(input.timezone ?? undefined, coordinates),
     attributes,
     active: input.active ?? stored?.active ?? true,
   };
 }
+
+const sameCoordinates = (stored: OutletValues, c: { latitude: number; longitude: number } | null) =>
+  stored.latitude === (c?.latitude ?? null) && stored.longitude === (c?.longitude ?? null);
 
 const VALUE_KEYS: readonly (keyof OutletValues)[] = [
   "name",

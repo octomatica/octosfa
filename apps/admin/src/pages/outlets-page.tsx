@@ -1,6 +1,6 @@
 import type { components } from "@sfa/api-client";
 import { Link, useParams } from "@tanstack/react-router";
-import { type ChangeEvent, useState } from "react";
+import { type ChangeEvent, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -32,6 +32,18 @@ import { LoadState, PageTitle } from "./app-layout";
 type ImportResult = components["schemas"]["ImportOutletsResult"];
 
 export const PAGE_SIZE = 50;
+
+/** Search waits for a pause in typing: one request per word, not per key. */
+export const SEARCH_DELAY_MS = 300;
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return debounced;
+}
 
 const message = (err: unknown) => (err instanceof ApiError ? err.message : CANNOT_REACH);
 
@@ -167,7 +179,8 @@ function OutletList({ projectId }: { projectId: string }) {
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [worker, setWorker] = useState("");
   const [notice, setNotice] = useState<{ error: boolean; text: string } | undefined>();
-  const outlets = useOutlets(projectId, { search, unassigned, offset, limit: PAGE_SIZE });
+  const query = useDebounced(search, SEARCH_DELAY_MS);
+  const outlets = useOutlets(projectId, { search: query, unassigned, offset, limit: PAGE_SIZE });
   const workers = useFieldWorkers(projectId);
   const assignment = useAssignment(projectId);
 

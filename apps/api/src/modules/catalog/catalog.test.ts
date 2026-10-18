@@ -227,6 +227,24 @@ describe("S1-3: import of outlets", () => {
     expect((await byCode("E-4")).active).toBe(true);
   });
 
+  test("a file without the `timezone` column keeps the stored zone (ADR-0003: the file wins)", async () => {
+    const before = await changeSeqs();
+    const res = await importFile(
+      csv(["external_code,name,address", "T-1,Shop with a zone,Far st"]),
+    );
+    expect(res.json()).toEqual({ created: 0, updated: 0, unchanged: 1, errors: [] });
+    expect((await byCode("T-1")).timezone).toBe("Asia/Tokyo");
+    expect((await changeSeqs())["T-1"]).toBe(before["T-1"]);
+  });
+
+  test.each(["Factory", "posixrules", "+03:00", "europe/warsaw"])(
+    "time zone %j: not an IANA zone, the row is refused",
+    async (zone) => {
+      const res = await importFile(csv(["external_code,name,timezone", `Z-1,Zone shop,${zone}`]));
+      expect(res.json().errors.map((e: { code: string }) => e.code)).toEqual(["invalid_timezone"]);
+    },
+  );
+
   test("XLSX: the first worksheet; numeric codes stay codes", async () => {
     const workbook = new ExcelJS.Workbook();
     const sheet = workbook.addWorksheet("Outlets");

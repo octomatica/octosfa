@@ -57,8 +57,11 @@ export interface OutletInput {
   /** Absent if neither column is in the file; `null` — both cells empty. */
   coordinates?: { latitude: number; longitude: number } | null;
   geofenceRadiusM?: number | null;
-  /** Non-empty value of the `timezone` column; otherwise the time zone is computed (ADR-0003). */
-  timezone?: string;
+  /**
+   * Value of the `timezone` column. Absent column — the stored zone is kept unless the coordinates
+   * change; `null` (empty cell) — computed again from the coordinates or the project (ADR-0003).
+   */
+  timezone?: string | null;
   active?: boolean;
   /** Values by attribute key; `null` — empty cell: the attribute is removed from the outlet. */
   attributes: Record<string, string | null>;
@@ -196,7 +199,7 @@ export function outletRows(table: Table): OutletRows {
     }
 
     const timezone = cell("timezone");
-    if (timezone) outlet.timezone = timezone;
+    if (timezone !== undefined) outlet.timezone = timezone === "" ? null : timezone;
 
     const active = cell("active")?.toLowerCase();
     if (active) {

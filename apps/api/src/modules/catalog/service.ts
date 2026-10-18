@@ -1,7 +1,7 @@
 // Outlets and assignments of a project (task 1.5, RFC-0 «Справочники проекта», ADR-0003,
 // ADR-0015 В2). Results are plain values; routes.ts turns them into HTTP responses.
 import type { CurrentUser } from "../auth/index.ts";
-import type { ProjectLookup, ProjectMember } from "../projects/index.ts";
+import { hasIanaShape, type ProjectLookup, type ProjectMember } from "../projects/index.ts";
 import type { CatalogAccess } from "./access.ts";
 import { mergeOutlet, type OutletValues, sameOutlet } from "./merge.ts";
 import { outletRows, type RowError } from "./outlet-rows.ts";
@@ -162,7 +162,8 @@ export class CatalogService {
       let updated = 0;
       let unchanged = 0;
       for (const input of parsed.outlets) {
-        if (input.timezone && !known.has(input.timezone)) {
+        // The same check as for a project: the IANA shape, then the exact name in tzdata.
+        if (input.timezone && (!hasIanaShape(input.timezone) || !known.has(input.timezone))) {
           errors.push({
             row: input.row,
             column: "timezone",
