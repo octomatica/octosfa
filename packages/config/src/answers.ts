@@ -9,7 +9,8 @@ import type {
 // Answer validation (RFC-2 «Валидация», steps 3–5; ADR-0016). sfa_config implements the same
 // algorithm; both run the shared fixtures in contracts/fixtures/answers/.
 
-export type Answer = { key: string; product?: string; value?: unknown };
+// A missing product and `"product": null` both mean no SKU.
+export type Answer = { key: string; product?: string | null; value?: unknown };
 
 export type AnswerErrorCode =
   | "required"
@@ -76,23 +77,20 @@ export function validateAnswers(template: Template, answers: readonly Answer[]):
 
     // An answer starts a block unless it names a product or is an empty photo list.
     const started = block.questions.some((q) =>
-      (byKey.get(q.key) ?? []).some(
-        (a) => a.product === undefined && !isEmptyPhotoList(q, a.value),
-      ),
+      (byKey.get(q.key) ?? []).some((a) => a.product == null && !isEmptyPhotoList(q, a.value)),
     );
     if (!started && block.required === true) errors.push({ key: block.key, code: "required" });
 
     for (const q of block.questions) {
       let answered = false;
-      let seen = false;
       for (const a of byKey.get(q.key) ?? []) {
-        if (a.product !== undefined) {
+        if (a.product != null) {
           errors.push({ key: q.key, product: a.product, code: "unknown_product" });
-        } else if (seen) {
+        } else if (isEmptyPhotoList(q, a.value)) {
+          // No answer: it neither counts nor takes the place of a later answer.
+        } else if (answered) {
           errors.push({ key: q.key, code: "duplicate" });
         } else {
-          seen = true;
-          if (isEmptyPhotoList(q, a.value)) continue;
           answered = true;
           const code = valueError(q, a.value);
           if (code !== undefined) errors.push({ key: q.key, code });
@@ -106,7 +104,7 @@ export function validateAnswers(template: Template, answers: readonly Answer[]):
   for (const a of answers) {
     if (!known.has(a.key)) {
       errors.push(
-        a.product === undefined
+        a.product == null
           ? { key: a.key, code: "unknown_key" }
           : { key: a.key, product: a.product, code: "unknown_key" },
       );

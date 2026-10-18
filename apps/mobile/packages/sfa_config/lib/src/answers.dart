@@ -130,7 +130,6 @@ List<AnswerError> validateAnswers(Template template, List<Answer> answers) {
 
     for (final q in block.questions) {
       var answered = false;
-      var seen = false;
       for (final a in byKey[q.key] ?? const <Answer>[]) {
         if (a.product != null) {
           errors.add(
@@ -140,11 +139,11 @@ List<AnswerError> validateAnswers(Template template, List<Answer> answers) {
               product: a.product,
             ),
           );
-        } else if (seen) {
+        } else if (_isEmptyPhotoList(q, a.value)) {
+          // No answer: it neither counts nor takes the place of a later answer.
+        } else if (answered) {
           errors.add(AnswerError(q.key, AnswerErrorCode.duplicate));
         } else {
-          seen = true;
-          if (_isEmptyPhotoList(q, a.value)) continue;
           answered = true;
           final code = _valueError(q, a.value);
           if (code != null) errors.add(AnswerError(q.key, code));
