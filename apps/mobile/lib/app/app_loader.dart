@@ -36,7 +36,12 @@ class _AppLoaderState extends State<AppLoader> {
     builder: (context, snapshot) {
       final deps = snapshot.data;
       if (deps != null) {
-        return SfaApp(auth: deps.auth, work: deps.work, sync: deps.sync);
+        return SfaApp(
+          auth: deps.auth,
+          work: deps.work,
+          sync: deps.sync,
+          background: deps.background,
+        );
       }
       final error = snapshot.error;
       if (error == null) return const SizedBox.shrink();

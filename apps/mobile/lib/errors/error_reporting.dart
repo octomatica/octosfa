@@ -28,6 +28,25 @@ abstract final class ErrorReporting {
     );
   }
 
+  /// Runs [task] of a background isolate under Sentry, its events tagged `background`
+  /// (ADR-0022 p. 5); without a DSN just runs it.
+  static Future<void> runBackground(
+    AppConfig config,
+    Future<void> Function() task,
+  ) async {
+    if (config.sentryDsn == null) {
+      await task();
+      return;
+    }
+    await SentryFlutter.init((options) => configure(options, config));
+    await Sentry.configureScope((scope) => scope.setTag('background', 'true'));
+    try {
+      await task();
+    } finally {
+      await Sentry.close();
+    }
+  }
+
   /// Options shared by the app and the tests: DSN, environment, scrubbing, errors only.
   static void configure(SentryOptions options, AppConfig config) {
     options
@@ -54,6 +73,12 @@ abstract final class ErrorReporting {
   /// An unexpected error caught by the app (e.g. in a sync session). No-op without Sentry.
   static Future<void> report(Object error, StackTrace stack) =>
       Sentry.captureException(error, stackTrace: stack);
+
+  /// A background task left the database alone: its key is missing or wrong (ADR-0022 p. 4).
+  static Future<void> backgroundSkipped(String reason) => Sentry.captureMessage(
+    'background upload skipped: $reason',
+    level: SentryLevel.warning,
+  );
 
   /// The local database was deleted because its key is lost (ADR-0012, ADR-0021 p. 11).
   static Future<void> databaseReset(String reason) => Sentry.captureMessage(

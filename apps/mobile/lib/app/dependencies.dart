@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../api/generated/export.dart';
 import '../api/http.dart';
+import '../background/background_tasks.dart';
 import '../auth/auth_interceptor.dart';
 import '../auth/auth_repository.dart';
 import '../config/app_config.dart';
@@ -15,6 +16,7 @@ import '../data/field_data.dart';
 import '../data/visits.dart';
 import '../location/geolocation.dart';
 import '../photos/camera.dart';
+import '../sync/process_ports.dart';
 import '../sync/sync_service.dart';
 import 'field_work.dart';
 
@@ -27,14 +29,15 @@ class AppDependencies {
     this.sync,
     this.work,
     this._dios,
+    this.background,
   );
 
   /// Opens the encrypted database and wires the API clients for [config].
   ///
   /// Throws [KeyStoreException] if the secure storage cannot be read: nothing is deleted, the app
   /// offers to retry. [onDatabaseReset] reports a database deleted for a lost key; [onSyncError]
-  /// reports unexpected errors of the sync and the field screens. Other parameters replace
-  /// platform parts in tests.
+  /// reports unexpected errors of the sync and the field screens. [lock] makes sync sessions wait
+  /// for a background task's and [background] schedules the upload task (ADR-0022). Other parameters replace platform parts in tests.
   static Future<AppDependencies> create(
     AppConfig config, {
     SecureStore? store,
@@ -44,6 +47,8 @@ class AppDependencies {
     void Function(Object error, StackTrace stack)? onSyncError,
     LocationPlatform? location,
     CameraSource? camera,
+    SessionLock? lock,
+    BackgroundTasks? background,
   }) async {
     final secrets = store ?? SecureStore();
     final directory = dataDirectory ?? await getApplicationSupportDirectory();
@@ -52,31 +57,13 @@ class AppDependencies {
       secrets,
       onReset: onDatabaseReset,
     );
-
-    // Sign-in and refresh: without the auth interceptor.
-    final authDio = createDio(config.apiBaseUrl);
-    final auth = AuthRepository(
-      api: FallbackClient(authDio),
-      store: secrets,
-      database: database,
-      device: device ?? PlatformDeviceRegistration(secrets),
-    );
-    // Authorised endpoints (sync from slice 1): access token, refresh on 401.
-    final apiDio = createDio(config.apiBaseUrl);
-    apiDio.interceptors.add(AuthInterceptor(auth, apiDio));
-    // Presigned uploads to the photo storage: absolute URLs, no auth header, no JSON default.
-    final storageDio = Dio(
-      BaseOptions(
-        connectTimeout: const Duration(seconds: 10),
-        sendTimeout: const Duration(seconds: 60),
-        receiveTimeout: const Duration(seconds: 30),
-      ),
-    );
-    final sync = SyncService(
-      database: database,
-      api: apiDio,
-      storage: storageDio,
-      onError: onSyncError,
+    final core = _Core(
+      config,
+      database,
+      secrets,
+      device: device,
+      onSyncError: onSyncError,
+      lock: lock,
     );
     final work = FieldWork(
       data: FieldData(database),
@@ -86,11 +73,15 @@ class AppDependencies {
       photosDirectory: Directory('${directory.path}/photos'),
       onError: onSyncError,
     );
-    return AppDependencies._(database, auth, MobileApi(apiDio), sync, work, [
-      authDio,
-      apiDio,
-      storageDio,
-    ]);
+    return AppDependencies._(
+      database,
+      core.auth,
+      MobileApi(core.apiDio),
+      core.sync,
+      work,
+      core.dios,
+      background,
+    );
   }
 
   final AppDatabase database;
@@ -104,6 +95,9 @@ class AppDependencies {
   /// What the field screens work with.
   final FieldWork work;
 
+  /// Background tasks of the OS (ADR-0022); null in tests without them.
+  final BackgroundTasks? background;
+
   final List<Dio> _dios;
 
   Future<void> dispose() async {
@@ -112,6 +106,125 @@ class AppDependencies {
       dio.close(force: true);
     }
     await auth.dispose();
+    await database.close();
+  }
+}
+
+/// What the app and a background task share: the API clients, sign-in and refresh, the sync.
+class _Core {
+  _Core(
+    AppConfig config,
+    AppDatabase database,
+    SecureStore secrets, {
+    DeviceRegistrationSource? device,
+    void Function(Object error, StackTrace stack)? onSyncError,
+    SessionLock? lock,
+    HttpClientAdapter? http,
+    HttpClientAdapter? storageHttp,
+  }) {
+    // Sign-in and refresh: without the auth interceptor.
+    final authDio = createDio(config.apiBaseUrl);
+    if (http != null) authDio.httpClientAdapter = http;
+    auth = AuthRepository(
+      api: FallbackClient(authDio),
+      store: secrets,
+      database: database,
+      device: device ?? PlatformDeviceRegistration(secrets),
+    );
+    // Authorised endpoints (sync from slice 1): access token, refresh on 401.
+    apiDio = createDio(config.apiBaseUrl);
+    if (http != null) apiDio.httpClientAdapter = http;
+    apiDio.interceptors.add(AuthInterceptor(auth, apiDio));
+    // Presigned uploads to the photo storage: absolute URLs, no auth header, no JSON default.
+    final storageDio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 10),
+        sendTimeout: const Duration(seconds: 60),
+        receiveTimeout: const Duration(seconds: 30),
+      ),
+    );
+    if (storageHttp != null) storageDio.httpClientAdapter = storageHttp;
+    sync = SyncService(
+      database: database,
+      api: apiDio,
+      storage: storageDio,
+      onError: onSyncError,
+      lock: lock,
+    );
+    dios = [authDio, apiDio, storageDio];
+  }
+
+  late final AuthRepository auth;
+  late final Dio apiDio;
+  late final SyncService sync;
+  late final List<Dio> dios;
+}
+
+/// What a background task of the OS sends the outbox with (ADR-0022): the database, sign-in and
+/// the sync, no screens.
+class BackgroundDependencies {
+  BackgroundDependencies._(this.database, this.store, this._core);
+
+  /// Opens the existing database for a background task, or null when there is nothing a task may
+  /// do: no database, or its key is missing or wrong (ADR-0022 p. 4: only the app, when opened,
+  /// handles that; [onSkipped] reports why). Never deletes nor creates a database or a key.
+  /// Throws [KeyStoreException] if the secure storage cannot be read. [http] and [storageHttp]
+  /// replace the network in tests.
+  static Future<BackgroundDependencies?> open(
+    AppConfig config, {
+    SecureStore? store,
+    Directory? dataDirectory,
+    DeviceRegistrationSource? device,
+    void Function(String reason)? onSkipped,
+    void Function(Object error, StackTrace stack)? onSyncError,
+    SessionLock? lock,
+    HttpClientAdapter? http,
+    HttpClientAdapter? storageHttp,
+  }) async {
+    final secrets = store ?? SecureStore();
+    final directory = dataDirectory ?? await getApplicationSupportDirectory();
+    final file = File('${directory.path}/sfa.db');
+    if (!file.existsSync()) return null;
+    final key = await secrets.readDatabaseKey();
+    if (key == null) {
+      onSkipped?.call('key_missing');
+      return null;
+    }
+    final AppDatabase database;
+    try {
+      database = await AppDatabase.open(file, key);
+    } on DatabaseKeyException {
+      onSkipped?.call('key_mismatch');
+      return null;
+    }
+    return BackgroundDependencies._(
+      database,
+      secrets,
+      _Core(
+        config,
+        database,
+        secrets,
+        device: device,
+        onSyncError: onSyncError,
+        lock: lock,
+        http: http,
+        storageHttp: storageHttp,
+      ),
+    );
+  }
+
+  final AppDatabase database;
+  final SecureStore store;
+  final _Core _core;
+
+  SyncService get sync => _core.sync;
+
+  Future<void> dispose() async {
+    await _core.sync.dispose();
+    for (final dio in _core.dios) {
+      dio.close(force: true);
+    }
+    await _core.auth.dispose();
     await database.close();
   }
 }

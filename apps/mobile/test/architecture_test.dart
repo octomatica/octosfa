@@ -18,4 +18,23 @@ void main() {
   test('only the camera adapter uses the camera plugin', () {
     expect(importersOf('camera'), ['lib/photos/camera.dart']);
   });
+
+  test('only the OS adapter uses workmanager (ADR-0022)', () {
+    expect(importersOf('workmanager'), [
+      'lib/background/os_background_tasks.dart',
+    ]);
+  });
+
+  test('the background task id is the one of Info.plist and AppDelegate', () {
+    const id = 'io.octomatica.sfa.upload';
+    expect(
+      File('lib/background/background_tasks.dart').readAsStringSync(),
+      contains("uploadTask = '$id'"),
+    );
+    expect(File('ios/Runner/Info.plist').readAsStringSync(), contains(id));
+    expect(
+      File('ios/Runner/AppDelegate.swift').readAsStringSync(),
+      contains('registerBGProcessingTask(withIdentifier: "$id")'),
+    );
+  });
 }
