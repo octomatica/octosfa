@@ -7,6 +7,9 @@ cd "$(dirname "$0")/.."
 read -r -a flutter <<<"${FLUTTER:-fvm flutter}"
 
 port="$(jq -r '.API_BASE_URL' integration_test/stack.json | sed -E 's#.*:([0-9]+)$#\1#')"
-# The app calls http://localhost:<port> on the device: forward it to the API on the host.
+s3_port="$(jq -r '.E2E_S3_PORT' integration_test/stack.json)"
+# The app calls http://localhost:<port> on the device: forward it to the API on the host, and the
+# photo storage port of the upload links (task 1.8).
 adb reverse "tcp:$port" "tcp:$port"
-"${flutter[@]}" test integration_test --dart-define-from-file=integration_test/stack.json
+adb reverse "tcp:$s3_port" "tcp:$s3_port"
+"${flutter[@]}" test integration_test/all_test.dart --dart-define-from-file=integration_test/stack.json

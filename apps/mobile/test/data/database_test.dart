@@ -1,7 +1,10 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/data/db/database.dart';
+import 'package:sfa/data/visits.dart';
+import 'package:sqlite3/sqlite3.dart' as raw;
 
 // Test keys are built at runtime: hex literals of key length trip the secret scan (gate 7).
 final keyA = 'a1' * 32;
@@ -73,5 +76,148 @@ void main() {
   test('rejects a key that is not 256-bit hex', () async {
     await expectLater(AppDatabase.open(file, 'short'), throwsArgumentError);
     expect(file.existsSync(), isFalse);
+  });
+
+  test('migrates a database of schema 1 (0.8): the session stays, sync tables appear', () async {
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    old.execute(
+      'CREATE TABLE users (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL)',
+    );
+    old.execute(
+      'CREATE TABLE projects (id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL)',
+    );
+    old.execute(
+      "INSERT INTO users VALUES ('u1', 'Field Worker', 'field@example.test')",
+    );
+    old.execute("INSERT INTO projects VALUES ('p1', 'Demo Merch')");
+    old.execute('PRAGMA user_version = 1');
+    old.close();
+
+    final db = await AppDatabase.open(file, keyA);
+    expect(await db.loadSession(), (user, project));
+    expect(await db.select(db.outbox).get(), isEmpty);
+    expect(await db.select(db.visits).get(), isEmpty);
+    final version = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(version.read<int>('user_version'), 2);
+    await db.close();
+  });
+
+  test('another user signing in: downloaded data and sent visits of the previous one go; unsent, rejected and photos to send stay', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    final store = VisitStore(db);
+    Future<void> visit(
+      String id, {
+      VisitStatus status = VisitStatus.completed,
+      PhotoStatus photoStatus = PhotoStatus.pending,
+    }) async {
+      await store.createDraft(
+        id: id,
+        userId: user.id,
+        projectId: project.id,
+        outletId: 'o1',
+        configVersion: 1,
+        templateKey: 't',
+        startedAt: DateTime.utc(2026, 10, 16, 8),
+      );
+      final photo = File('${dir.path}/$id.jpg')..writeAsBytesSync([1]);
+      await store.addPhoto(
+        id: '$id-p',
+        visitId: id,
+        questionKey: 'q',
+        filePath: photo.path,
+        takenAt: DateTime.utc(2026, 10, 16, 8),
+        source: 'camera',
+      );
+      await store.complete(id, finishedAt: DateTime.utc(2026, 10, 16, 9));
+      // As the sync leaves them: a visit out of the queue once answered, a photo once done.
+      await (db.update(db.visits)..where((v) => v.id.equals(id))).write(
+        VisitsCompanion(status: Value(status)),
+      );
+      await (db.update(db.photos)..where((p) => p.visitId.equals(id))).write(
+        PhotosCompanion(status: Value(photoStatus)),
+      );
+      if (status != VisitStatus.completed) {
+        await (db.delete(db.outbox)..where((o) => o.entityId.equals(id))).go();
+      }
+      if (photoStatus != PhotoStatus.pending) {
+        await (db.delete(
+          db.outbox,
+        )..where((o) => o.entityId.equals('$id-p'))).go();
+      }
+    }
+
+    await visit(
+      'sent',
+      status: VisitStatus.accepted,
+      photoStatus: PhotoStatus.uploaded,
+    );
+    await visit('unsent');
+    await visit('photo-queued', status: VisitStatus.accepted);
+    await visit(
+      'photo-rejected',
+      status: VisitStatus.accepted,
+      photoStatus: PhotoStatus.rejected,
+    );
+    await visit(
+      'rejected',
+      status: VisitStatus.rejected,
+      photoStatus: PhotoStatus.rejected,
+    );
+    await db
+        .into(db.syncState)
+        .insert(
+          SyncStateCompanion.insert(
+            key: SyncState.cursor('outlets'),
+            value: const Value('c1'),
+          ),
+        );
+    await db
+        .into(db.outlets)
+        .insert(
+          OutletsCompanion.insert(
+            id: 'o1',
+            externalCode: 'E1',
+            name: 'Shop',
+            timezone: 'Europe/Warsaw',
+            attributes: '{}',
+            active: true,
+          ),
+        );
+    await db
+        .into(db.configVersions)
+        .insert(
+          ConfigVersionsCompanion.insert(
+            projectId: 'p1',
+            version: 1,
+            document: '{}',
+          ),
+        );
+
+    // The same user again keeps everything.
+    await db.saveSession(user, project);
+    expect(await db.select(db.outlets).get(), hasLength(1));
+
+    const other = UserRow(id: 'u2', name: 'Other', email: 'other@example.test');
+    await db.saveSession(other, project);
+
+    expect(await db.select(db.outlets).get(), isEmpty);
+    expect(await db.select(db.configVersions).get(), isEmpty);
+    expect(await db.select(db.syncState).get(), isEmpty);
+    final visits = await db.select(db.visits).get();
+    // Only the sent visit with its photo done goes (ADR-0021 p. 6, 8).
+    expect([for (final v in visits) v.id]..sort(), [
+      'photo-queued',
+      'photo-rejected',
+      'rejected',
+      'unsent',
+    ]);
+    expect(await db.select(db.outbox).get(), hasLength(3));
+    expect(File('${dir.path}/sent.jpg').existsSync(), isFalse);
+    for (final id in ['unsent', 'photo-queued', 'photo-rejected', 'rejected']) {
+      expect(File('${dir.path}/$id.jpg').existsSync(), isTrue, reason: id);
+    }
+    await db.close();
   });
 }

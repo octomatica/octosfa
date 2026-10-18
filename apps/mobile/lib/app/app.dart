@@ -7,31 +7,59 @@ import '../features/login/login_bloc.dart';
 import '../features/login/login_screen.dart';
 import '../features/project/project_screen.dart';
 import '../session/session_bloc.dart';
+import '../sync/sync_scheduler.dart';
+import '../sync/sync_service.dart';
 import '../ui/tokens/tokens.dart';
 
 /// Root widget: theme from the tokens and the screen for the current session.
-class SfaApp extends StatelessWidget {
-  const SfaApp({super.key, required this.auth});
+class SfaApp extends StatefulWidget {
+  const SfaApp({super.key, required this.auth, this.sync});
 
   final AuthRepository auth;
 
+  /// Synchronisation; its triggers run while a user is signed in (null in widget tests).
+  final SyncService? sync;
+
+  @override
+  State<SfaApp> createState() => _SfaAppState();
+}
+
+class _SfaAppState extends State<SfaApp> {
+  late final SyncScheduler? _scheduler = widget.sync == null
+      ? null
+      : SyncScheduler(widget.sync!.sync);
+
+  @override
+  void dispose() {
+    _scheduler?.stop();
+    super.dispose();
+  }
+
+  void _onSession(SessionState state) {
+    // Error reports carry the user id and the project of the session (task 0.11).
+    ErrorReporting.setSession(state is SessionSignedIn ? state.session : null);
+    if (state is SessionSignedIn) {
+      _scheduler?.start();
+    } else {
+      _scheduler?.stop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final auth = widget.auth;
     return RepositoryProvider.value(
       value: auth,
       child: BlocProvider(
         create: (_) => SessionBloc(auth)..add(const SessionStarted()),
-        // Error reports carry the user id and the project of the session (task 0.11).
         child: BlocListener<SessionBloc, SessionState>(
-          listener: (_, state) => ErrorReporting.setSession(
-            state is SessionSignedIn ? state.session : null,
-          ),
+          listener: (_, state) => _onSession(state),
           child: MaterialApp(
             title: 'OctoSFA',
             debugShowCheckedModeBanner: false,
             theme: SfaTheme.light(),
             darkTheme: SfaTheme.dark(),
-            home: const _SessionGate(),
+            home: _SessionGate(scheduler: _scheduler),
           ),
         ),
       ),
@@ -40,7 +68,9 @@ class SfaApp extends StatelessWidget {
 }
 
 class _SessionGate extends StatelessWidget {
-  const _SessionGate();
+  const _SessionGate({required this.scheduler});
+
+  final SyncScheduler? scheduler;
 
   @override
   Widget build(BuildContext context) {
@@ -52,7 +82,10 @@ class _SessionGate extends StatelessWidget {
           create: (context) => LoginBloc(context.read<AuthRepository>()),
           child: LoginScreen(sessionExpired: expired),
         ),
-        SessionSignedIn(:final session) => ProjectScreen(session: session),
+        SessionSignedIn(:final session) => ProjectScreen(
+          session: session,
+          onRefresh: scheduler?.manual,
+        ),
       },
     );
   }

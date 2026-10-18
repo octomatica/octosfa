@@ -1,0 +1,867 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart' as crypto;
+import 'package:dio/dio.dart';
+import 'package:drift/drift.dart';
+import 'package:sfa_config/sfa_config.dart'
+    show maxSchemaVersion, parseVisitConfig;
+
+import '../api/generated/export.dart';
+import '../auth/auth_errors.dart';
+import '../data/db/database.dart';
+import 'backoff.dart';
+import 'sync_status.dart';
+
+/// Stream names of `POST /sync/pull` (ADR-0019 p. 7).
+const outletsStream = 'outlets';
+
+/// Re-uploads after `409 not_uploaded` / `size_mismatch` before a photo is rejected (ADR-0018).
+const maxPhotoReuploads = 5;
+
+/// Finished visits stay on the device this long (RFC-1 «Очистка»).
+const visitRetention = Duration(days: 7);
+
+/// One sync session at a time (RFC-1 «Сессия синхронизации»): pull → visits → photos.
+///
+/// - Every phase can stop and the next session continues: a pull page is applied in one
+///   transaction with its cursor, an outbox entry is deleted only after the server confirmed it.
+/// - A trigger during a session queues one more session right after it; such triggers merge
+///   (ADR-0021 p. 1).
+/// - A failed pull does not stop sending; only a rejected refresh (401) and 403 stop the session
+///   (ADR-0021 p. 2).
+/// - Each outbox entry has its own retry time; automatic sessions skip entries not due yet, a manual
+///   one takes all. No server answer (offline, timeout) ends the phase (ADR-0021 p. 3).
+class SyncService {
+  SyncService({
+    required AppDatabase database,
+    required Dio api,
+    required this._storage,
+    DateTime Function()? clock,
+    Backoff? backoff,
+    this._onError,
+  }) : _db = database,
+       _apiDio = api,
+       _client = FallbackClient(api),
+       _clock = clock ?? DateTime.now,
+       _backoff = backoff ?? Backoff();
+
+  final AppDatabase _db;
+  final Dio _apiDio;
+  final FallbackClient _client;
+
+  /// Plain client for the presigned `PUT` to the photo storage: no base URL, no auth header.
+  final Dio _storage;
+  final DateTime Function() _clock;
+  final Backoff _backoff;
+  final void Function(Object error, StackTrace stack)? _onError;
+
+  Future<void>? _active;
+  _Request? _next;
+  Completer<void>? _nextDone;
+  final _running = StreamController<bool>.broadcast();
+  bool _isRunning = false;
+
+  /// Runs a session, or queues one after the session in progress. Completes when the session that
+  /// covers this call ends. Never throws.
+  ///
+  /// [upOnly]: only the phases up (the trigger «visit finished»). [manual]: ignore retry times
+  /// (pull to refresh).
+  Future<void> sync({bool upOnly = false, bool manual = false}) {
+    final request = _Request(upOnly: upOnly, manual: manual);
+    if (_active != null) {
+      _next = _next?.merge(request) ?? request;
+      return (_nextDone ??= Completer<void>()).future;
+    }
+    return _active = _drain(request);
+  }
+
+  Future<void> _drain(_Request first) async {
+    var request = first;
+    Completer<void>? done;
+    _setRunning(true);
+    try {
+      while (true) {
+        await _session(request);
+        done?.complete();
+        final next = _next;
+        if (next == null) return;
+        request = next;
+        done = _nextDone;
+        _next = null;
+        _nextDone = null;
+      }
+    } finally {
+      _active = null;
+      _setRunning(false);
+    }
+  }
+
+  void _setRunning(bool value) {
+    _isRunning = value;
+    _running.add(value);
+  }
+
+  Future<void> _session(_Request request) async {
+    var ok = true;
+    try {
+      final stored = await _db.loadSession();
+      if (stored == null) return;
+      final user = stored.$1.id;
+      final project = stored.$2.id;
+      if (!request.upOnly) ok = await _pull(project);
+      ok = await _sendVisits(user, project, request.manual) && ok;
+      ok = await _sendPhotos(user, project, request.manual) && ok;
+      await _setState(SyncState.noAccess, null);
+      if (ok && !request.upOnly) {
+        await _setState(
+          SyncState.lastSuccessAt,
+          _clock().toUtc().toIso8601String(),
+        );
+      }
+    } on _Stop catch (stop) {
+      if (stop.noAccess) await _setState(SyncState.noAccess, 'true');
+    } catch (error, stack) {
+      _onError?.call(error, stack);
+    }
+    try {
+      await _cleanup();
+    } catch (error, stack) {
+      _onError?.call(error, stack);
+    }
+  }
+
+  // --- Pull ---------------------------------------------------------------------------------
+
+  /// Pulls the stream `outlets` page by page, then the current config. True if every request got a
+  /// server answer.
+  Future<bool> _pull(String project) async {
+    int? configVersion;
+    // The server answers with has_more = false at the latest after all records; the bound only
+    // guards against a misbehaving server.
+    for (var page = 0; page < 10000; page++) {
+      final cursor = await _state(SyncState.cursor(outletsStream));
+      var generation = int.tryParse(
+        await _state(SyncState.fullFetch(outletsStream)) ?? '',
+      );
+      if (cursor == null && generation == null) {
+        generation = await _newGeneration();
+        await _setState(SyncState.fullFetch(outletsStream), '$generation');
+      }
+      final SyncPullResponse response;
+      try {
+        response = await _client.postApiMobileV1ProjectsProjectIdSyncPull(
+          projectId: project,
+          xDeviceTime: _deviceTime(),
+          body: SyncPullRequestInput(
+            streams: SyncPullStreamsInput(
+              outlets: SyncStreamCursorInput(cursor: cursor),
+            ),
+          ),
+        );
+      } on DioException catch (e) {
+        _failureOf(e);
+        return false;
+      }
+      configVersion = response.configVersion;
+      final stream = response.streams.outlets;
+      if (stream == null) break;
+      if (stream.scopeChanged) {
+        // Start the stream over; the records it does not deliver go after its last page.
+        await _db.transaction(() async {
+          await _setState(SyncState.cursor(outletsStream), null);
+          await _setState(
+            SyncState.fullFetch(outletsStream),
+            '${await _newGeneration()}',
+          );
+        });
+        continue;
+      }
+      await _applyOutlets(project, stream, generation);
+      if (!stream.hasMore) break;
+    }
+    if (configVersion == null) return true;
+    return _syncConfig(project, configVersion);
+  }
+
+  /// A generation no stored outlet has yet.
+  Future<int> _newGeneration() async {
+    final latest = _db.outlets.fetchGeneration.max();
+    final row = await (_db.selectOnly(
+      _db.outlets,
+    )..addColumns([latest])).getSingle();
+    final next = (row.read(latest) ?? 0) + 1;
+    final now = _clock().microsecondsSinceEpoch;
+    return now > next ? now : next;
+  }
+
+  Future<void> _applyOutlets(
+    String project,
+    SyncOutletsPage page,
+    int? generation,
+  ) => _db.transaction(() async {
+    await _db.batch((b) {
+      for (final o in page.records) {
+        b.insert(
+          _db.outlets,
+          OutletsCompanion.insert(
+            id: o.id.toLowerCase(),
+            externalCode: o.externalCode,
+            name: o.name,
+            address: Value(o.address),
+            city: Value(o.city),
+            region: Value(o.region),
+            chain: Value(o.chain),
+            channel: Value(o.channel),
+            latitude: Value(o.latitude?.toDouble()),
+            longitude: Value(o.longitude?.toDouble()),
+            geofenceRadiusM: Value(o.geofenceRadiusM),
+            timezone: o.timezone,
+            attributes: jsonEncode(o.attributes),
+            active: o.active,
+            fetchGeneration: generation == null
+                ? const Value.absent()
+                : Value(generation),
+          ),
+          mode: InsertMode.insertOrReplace,
+        );
+      }
+    });
+    await _setState(SyncState.cursor(outletsStream), page.nextCursor);
+    if (!page.hasMore && generation != null) {
+      // The full fetch is complete: what it did not deliver is no longer the worker's (ADR-0019
+      // p. 4). An interrupted fetch never gets here, so it never empties the list.
+      await (_db.delete(_db.outlets)..where(
+            (o) =>
+                o.fetchGeneration.isNull() |
+                o.fetchGeneration.equals(generation).not(),
+          ))
+          .go();
+      await _setState(SyncState.fullFetch(outletsStream), null);
+    }
+  });
+
+  /// Makes [version] the current config, downloading it if it is not on the device (RFC-1).
+  Future<bool> _syncConfig(String project, int version) async {
+    final current = int.tryParse(await _state(SyncState.currentConfig) ?? '');
+    if (current == version) return true;
+    // Already known to be newer than this app: not downloaded again every session.
+    if (await _state(SyncState.configUpdateRequired) == '$version') return true;
+    final stored =
+        await (_db.select(_db.configVersions)..where(
+              (c) => c.projectId.equals(project) & c.version.equals(version),
+            ))
+            .getSingleOrNull();
+    final Response<String> response;
+    try {
+      // The generated method returns no headers and treats 304 as an error: plain request.
+      response = await _apiDio.get<String>(
+        '/api/mobile/v1/projects/$project/config/$version',
+        options: Options(
+          responseType: ResponseType.plain,
+          headers: {
+            'x-device-time': _deviceTime(),
+            if (stored?.etag != null) 'if-none-match': stored!.etag,
+          },
+          validateStatus: (status) => status == 200 || status == 304,
+        ),
+      );
+    } on DioException catch (e) {
+      _failureOf(e);
+      return false;
+    }
+    if (response.statusCode == 304 && stored != null) {
+      await _makeCurrent(project, version);
+      return true;
+    }
+    final document = response.data;
+    if (document == null || response.statusCode != 200) return false;
+    final schemaVersion = _schemaVersionOf(document);
+    if (schemaVersion == null || schemaVersion > maxSchemaVersion) {
+      // Newer than this app: keep visiting on the last config it understands (ADR-0021 p. 9).
+      await _setState(SyncState.configUpdateRequired, '$version');
+      return true;
+    }
+    try {
+      parseVisitConfig(document);
+    } on FormatException catch (error, stack) {
+      _onError?.call(error, stack);
+      return false;
+    }
+    await _db.transaction(() async {
+      await _db
+          .into(_db.configVersions)
+          .insertOnConflictUpdate(
+            ConfigVersionsCompanion.insert(
+              projectId: project,
+              version: version,
+              document: document,
+              etag: Value(response.headers.value('etag')),
+            ),
+          );
+      await _makeCurrent(project, version);
+    });
+    return true;
+  }
+
+  Future<void> _makeCurrent(
+    String project,
+    int version,
+  ) => _db.transaction(() async {
+    await _setState(SyncState.currentConfig, '$version');
+    await _setState(SyncState.configUpdateRequired, null);
+    // Kept: the current version and those of drafts (RFC-1 `config_versions`).
+    final drafts = _db.selectOnly(_db.visits)
+      ..addColumns([_db.visits.configVersion])
+      ..where(
+        _db.visits.status.equalsValue(VisitStatus.draft) &
+            _db.visits.projectId.equals(project),
+      );
+    await (_db.delete(_db.configVersions)..where(
+          (c) =>
+              c.projectId.equals(project).not() |
+              (c.version.equals(version).not() &
+                  c.version.isInQuery(drafts).not()),
+        ))
+        .go();
+  });
+
+  static int? _schemaVersionOf(String document) {
+    try {
+      final json = jsonDecode(document);
+      final value = json is Map ? json['schema_version'] : null;
+      return value is int ? value : null;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  // --- Visits -------------------------------------------------------------------------------
+
+  /// Sends the finished visits of [user] in [project]; one failing visit does not block the others.
+  Future<bool> _sendVisits(String user, String project, bool manual) async {
+    var ok = true;
+    for (final entry in await _due(OutboxKind.visit, manual)) {
+      switch (await _guard(entry, () => _sendVisit(entry, user, project))) {
+        case _Outcome.done:
+          break;
+        case _Outcome.failed:
+          ok = false;
+        case _Outcome.offline:
+          return false;
+      }
+    }
+    return ok;
+  }
+
+  Future<_Outcome> _sendVisit(
+    OutboxRow entry,
+    String user,
+    String project,
+  ) async {
+    {
+      final visit =
+          await (_db.select(_db.visits)..where(
+                (v) =>
+                    v.id.equals(entry.entityId) &
+                    v.userId.equals(user) &
+                    v.projectId.equals(project),
+              ))
+              .getSingleOrNull();
+      if (visit == null) return _Outcome.done;
+      final VisitAccepted accepted;
+      try {
+        accepted = await _client.putApiMobileV1ProjectsProjectIdVisitsVisitId(
+          projectId: project,
+          visitId: visit.id,
+          xDeviceTime: _deviceTime(),
+          body: await _visitBody(visit),
+        );
+      } on DioException catch (e) {
+        final status = _failureOf(e);
+        if (status == null) {
+          await _retryLater(entry, 'offline');
+          return _Outcome.offline;
+        }
+        if (status == 400 || status == 409 || status == 422) {
+          await _rejectVisit(visit.id, _codeOf(e) ?? '$status');
+          return _Outcome.done;
+        }
+        await _retryLater(entry, '$status');
+        return _Outcome.failed;
+      }
+      await _acceptVisit(visit.id, accepted.missingPhotoIds);
+      return _Outcome.done;
+    }
+  }
+
+  Future<VisitUploadInput> _visitBody(VisitRow visit) async {
+    // A stable order: a repeat with another order is other content for the server (ADR-0017 p. 3).
+    final answers =
+        await (_db.select(_db.answers)
+              ..where((a) => a.visitId.equals(visit.id))
+              ..orderBy([(a) => OrderingTerm.asc(a.id)]))
+            .get();
+    final photos =
+        await (_db.select(_db.photos)
+              ..where((p) => p.visitId.equals(visit.id))
+              ..orderBy([(p) => OrderingTerm.asc(p.rowId)]))
+            .get();
+    return VisitUploadInput(
+      outletId: visit.outletId,
+      configVersion: visit.configVersion,
+      templateKey: visit.templateKey,
+      revision: visit.revision,
+      // UTC: the server keeps instants, local wall time would lose the offset.
+      startedAt: visit.startedAt.toUtc(),
+      finishedAt: visit.finishedAt!.toUtc(),
+      start: _location(
+        visit.startLatitude,
+        visit.startLongitude,
+        visit.startAccuracyM,
+      ),
+      finish: _location(
+        visit.finishLatitude,
+        visit.finishLongitude,
+        visit.finishAccuracyM,
+      ),
+      answers: [
+        for (final a in answers)
+          AnswerInput(
+            key: a.questionKey,
+            product: a.product,
+            value: jsonDecode(a.value),
+          ),
+      ],
+      photos: [
+        for (final p in photos)
+          PhotoMetadataInput(
+            id: p.id,
+            questionKey: p.questionKey,
+            takenAt: p.takenAt.toUtc(),
+            source: PhotoMetadataInputSource.fromJson(p.source),
+            location: _location(p.latitude, p.longitude, p.accuracyM),
+          ),
+      ],
+    );
+  }
+
+  static LocationInput? _location(double? lat, double? lon, double? accuracy) =>
+      lat == null || lon == null
+      ? null
+      : LocationInput(latitude: lat, longitude: lon, accuracyM: accuracy);
+
+  /// The server has the visit; photos it does not list as missing are already there.
+  Future<void> _acceptVisit(String visitId, List<String> missing) async {
+    final missingIds = missing.map((id) => id.toLowerCase()).toSet();
+    final files = await _db.transaction(() async {
+      await (_db.update(_db.visits)..where((v) => v.id.equals(visitId))).write(
+        const VisitsCompanion(status: Value(VisitStatus.accepted)),
+      );
+      await _deleteEntry(OutboxKind.visit, visitId);
+      final photos =
+          await (_db.select(_db.photos)..where(
+                (p) =>
+                    p.visitId.equals(visitId) &
+                    p.status.equalsValue(PhotoStatus.pending),
+              ))
+              .get();
+      final files = <String>[];
+      for (final photo in photos) {
+        if (missingIds.contains(photo.id.toLowerCase())) continue;
+        await _markUploaded(photo.id);
+        files.add(photo.filePath);
+      }
+      return files;
+    });
+    deleteFiles(files);
+  }
+
+  /// The visit and its photos go to «rejected» (RFC-1; ADR-0021 p. 5). Files stay.
+  Future<void> _rejectVisit(String visitId, String code) => _db.transaction(
+    () async {
+      await (_db.update(_db.visits)..where((v) => v.id.equals(visitId))).write(
+        VisitsCompanion(
+          status: const Value(VisitStatus.rejected),
+          rejection: Value(code),
+        ),
+      );
+      await _deleteEntry(OutboxKind.visit, visitId);
+      final photos =
+          await (_db.select(_db.photos)..where(
+                (p) =>
+                    p.visitId.equals(visitId) &
+                    p.status.equalsValue(PhotoStatus.pending),
+              ))
+              .get();
+      for (final photo in photos) {
+        await _rejectPhoto(photo.id, 'visit_rejected');
+      }
+    },
+  );
+
+  // --- Photos -------------------------------------------------------------------------------
+
+  /// Uploads photos of accepted visits (ADR-0018, ADR-0020).
+  Future<bool> _sendPhotos(String user, String project, bool manual) async {
+    var ok = true;
+    for (final entry in await _due(OutboxKind.photo, manual)) {
+      switch (await _guard(entry, () => _sendPhoto(entry, user, project))) {
+        case _Outcome.done:
+          break;
+        case _Outcome.failed:
+          ok = false;
+        case _Outcome.offline:
+          return false;
+      }
+    }
+    return ok;
+  }
+
+  Future<_Outcome> _sendPhoto(
+    OutboxRow entry,
+    String user,
+    String project,
+  ) async {
+    final photo = await _photoToSend(entry.entityId, user, project);
+    if (photo == null) return _Outcome.done;
+    switch (await _uploadPhoto(project, photo)) {
+      case _PhotoResult.done:
+        await _db.transaction(() => _markUploaded(photo.id));
+        deleteFiles([photo.filePath]);
+        return _Outcome.done;
+      case _PhotoResult.offline:
+        await _retryLater(entry, 'offline');
+        return _Outcome.offline;
+      case _PhotoResult.retry:
+        await _retryLater(entry, _lastPhotoError);
+        return _Outcome.failed;
+      case _PhotoResult.reupload:
+        final reuploads = photo.reuploads + 1;
+        if (reuploads >= maxPhotoReuploads) {
+          await _db.transaction(() => _rejectPhoto(photo.id, _lastPhotoError));
+          return _Outcome.done;
+        }
+        await (_db.update(_db.photos)..where((p) => p.id.equals(photo.id)))
+            .write(PhotosCompanion(reuploads: Value(reuploads)));
+        await _retryLater(entry, _lastPhotoError);
+        return _Outcome.failed;
+      case _PhotoResult.rejected:
+        await _db.transaction(() => _rejectPhoto(photo.id, _lastPhotoError));
+        return _Outcome.done;
+    }
+  }
+
+  /// Runs [send] for one entry. An unexpected error (a body that does not parse, broken local
+  /// data) is reported and delays only this entry, so it cannot block the queue (S1-M1).
+  Future<_Outcome> _guard(
+    OutboxRow entry,
+    Future<_Outcome> Function() send,
+  ) async {
+    try {
+      return await send();
+    } on _Stop {
+      rethrow;
+    } catch (error, stack) {
+      _onError?.call(error, stack);
+      await _retryLater(entry, 'client_error');
+      return _Outcome.failed;
+    }
+  }
+
+  /// The photo of [photoId] if its visit is of [user] in [project] and the server accepted it.
+  Future<PhotoRow?> _photoToSend(
+    String photoId,
+    String user,
+    String project,
+  ) async {
+    final query =
+        _db.select(_db.photos).join([
+          innerJoin(_db.visits, _db.visits.id.equalsExp(_db.photos.visitId)),
+        ])..where(
+          _db.photos.id.equals(photoId) &
+              _db.photos.status.equalsValue(PhotoStatus.pending) &
+              _db.visits.status.equalsValue(VisitStatus.accepted) &
+              _db.visits.userId.equals(user) &
+              _db.visits.projectId.equals(project),
+        );
+    final row = await query.getSingleOrNull();
+    return row?.readTable(_db.photos);
+  }
+
+  String _lastPhotoError = '';
+
+  Future<_PhotoResult> _uploadPhoto(String project, PhotoRow photo) async {
+    final file = File(photo.filePath);
+    if (!file.existsSync()) {
+      _lastPhotoError = 'file_missing';
+      return _PhotoResult.rejected;
+    }
+    final bytes = await file.readAsBytes();
+    var size = photo.sizeBytes;
+    var sha256 = photo.sha256;
+    if (size == null || sha256 == null) {
+      // Before the first upload-url (ADR-0020); kept, so that every attempt sends the same.
+      size = bytes.length;
+      sha256 = crypto.sha256.convert(bytes).toString();
+      await (_db.update(_db.photos)..where((p) => p.id.equals(photo.id))).write(
+        PhotosCompanion(sizeBytes: Value(size), sha256: Value(sha256)),
+      );
+    }
+    final body = PhotoUploadCompleteInput(sizeBytes: size, sha256: sha256);
+    final PhotoUploadUrl link;
+    try {
+      link = await _client
+          .postApiMobileV1ProjectsProjectIdPhotosPhotoIdUploadUrl(
+            projectId: project,
+            photoId: photo.id,
+            body: body,
+          );
+    } on DioException catch (e) {
+      return _photoFailure(e);
+    }
+    if (link.uploaded) return _PhotoResult.done;
+    final url = link.url;
+    if (url == null) {
+      _lastPhotoError = 'no_url';
+      return _PhotoResult.retry;
+    }
+    try {
+      await _storage.put<void>(
+        url,
+        data: Stream<List<int>>.value(bytes),
+        options: Options(headers: {...?link.headers}),
+      );
+    } on DioException catch (e) {
+      // Any storage answer (an expired link too) is retried with a new link (ADR-0021 p. 4).
+      if (e.response == null) return _PhotoResult.offline;
+      _lastPhotoError = 'storage_${e.response!.statusCode}';
+      return _PhotoResult.retry;
+    }
+    try {
+      await _client.postApiMobileV1ProjectsProjectIdPhotosPhotoIdComplete(
+        projectId: project,
+        photoId: photo.id,
+        body: body,
+      );
+    } on DioException catch (e) {
+      return _photoFailure(e);
+    }
+    return _PhotoResult.done;
+  }
+
+  _PhotoResult _photoFailure(DioException e) {
+    final status = _failureOf(e);
+    if (status == null) return _PhotoResult.offline;
+    final code = _codeOf(e);
+    _lastPhotoError = code ?? '$status';
+    return switch ((status, code)) {
+      (409, 'not_uploaded' || 'size_mismatch') => _PhotoResult.reupload,
+      (404, 'photo_not_found') ||
+      (409, 'conflict') ||
+      (422, 'too_large') => _PhotoResult.rejected,
+      _ => _PhotoResult.retry,
+    };
+  }
+
+  Future<void> _markUploaded(String photoId) async {
+    await (_db.update(_db.photos)..where((p) => p.id.equals(photoId))).write(
+      const PhotosCompanion(status: Value(PhotoStatus.uploaded)),
+    );
+    await _deleteEntry(OutboxKind.photo, photoId);
+  }
+
+  Future<void> _rejectPhoto(String photoId, String code) async {
+    await (_db.update(_db.photos)..where((p) => p.id.equals(photoId))).write(
+      PhotosCompanion(
+        status: const Value(PhotoStatus.rejected),
+        rejection: Value(code),
+      ),
+    );
+    await _deleteEntry(OutboxKind.photo, photoId);
+  }
+
+  // --- Outbox and state ---------------------------------------------------------------------
+
+  /// Entries of [kind] in the order they were queued; automatic sessions take only those due.
+  Future<List<OutboxRow>> _due(OutboxKind kind, bool manual) {
+    final now = _clock().toUtc();
+    return (_db.select(_db.outbox)
+          ..where(
+            (o) =>
+                o.kind.equalsValue(kind) &
+                (manual
+                    ? const Constant(true)
+                    : o.nextAttemptAt.isNull() |
+                          o.nextAttemptAt.isSmallerOrEqualValue(now)),
+          )
+          ..orderBy([(o) => OrderingTerm.asc(o.id)]))
+        .get();
+  }
+
+  Future<void> _retryLater(OutboxRow entry, String reason) async {
+    final attempts = entry.attempts + 1;
+    await (_db.update(_db.outbox)..where((o) => o.id.equals(entry.id))).write(
+      OutboxCompanion(
+        attempts: Value(attempts),
+        nextAttemptAt: Value(_clock().toUtc().add(_backoff.after(attempts))),
+        lastError: Value(reason),
+      ),
+    );
+  }
+
+  Future<void> _deleteEntry(OutboxKind kind, String entityId) => (_db.delete(
+    _db.outbox,
+  )..where((o) => o.kind.equalsValue(kind) & o.entityId.equals(entityId))).go();
+
+  /// Accepted visits older than [visitRetention] with no photo left to send or rejected
+  /// (ADR-0021 p. 6).
+  Future<void> _cleanup() async {
+    final cutoff = _clock().toUtc().subtract(visitRetention);
+    final files = await _db.transaction(
+      () => _db.deleteVisits(
+        (v) =>
+            v.status.equalsValue(VisitStatus.accepted) &
+            v.finishedAt.isSmallerThanValue(cutoff) &
+            v.id.isInQuery(_db.visitsWithPhotosToKeep()).not(),
+      ),
+    );
+    deleteFiles(files);
+  }
+
+  Future<String?> _state(String key) async => (await (_db.select(
+    _db.syncState,
+  )..where((s) => s.key.equals(key))).getSingleOrNull())?.value;
+
+  Future<void> _setState(String key, String? value) => _db
+      .into(_db.syncState)
+      .insertOnConflictUpdate(
+        SyncStateCompanion.insert(key: key, value: Value(value)),
+      );
+
+  /// `X-Device-Time` (ADR-0017 p. 6): RFC 3339 in UTC.
+  String _deviceTime() => _clock().toUtc().toIso8601String();
+
+  /// The HTTP status of a failed request, or null when no server answered. Throws [_Stop] when the
+  /// session has to end: the refresh was rejected (401) or access is denied (403).
+  static int? _failureOf(DioException e) {
+    if (e.error is SessionExpiredException) throw const _Stop(noAccess: false);
+    final status = e.response?.statusCode;
+    if (status == 401) throw const _Stop(noAccess: false);
+    if (status == 403) throw const _Stop(noAccess: true);
+    return status;
+  }
+
+  static String? _codeOf(DioException e) {
+    final data = e.response?.data;
+    final code = data is Map ? data['code'] : null;
+    return code is String ? code : null;
+  }
+
+  // --- Status -------------------------------------------------------------------------------
+
+  /// The sync indicator of the signed-in user, updated as the database changes.
+  Stream<SyncStatus> watchStatus() {
+    final counts = _db
+        .customSelect(
+          _statusQuery,
+          readsFrom: {
+            _db.users,
+            _db.visits,
+            _db.photos,
+            _db.outbox,
+            _db.syncState,
+          },
+        )
+        .watchSingle();
+    late StreamController<SyncStatus> controller;
+    StreamSubscription<QueryRow>? rows;
+    StreamSubscription<bool>? running;
+    SyncStatus? last;
+    void emit(SyncStatus status) {
+      last = status;
+      controller.add(status.copyWith(running: _isRunning));
+    }
+
+    controller = StreamController<SyncStatus>(
+      onListen: () {
+        rows = counts.listen(
+          (row) => emit(_statusOf(row)),
+          onError: controller.addError,
+        );
+        running = _running.stream.listen((_) {
+          final status = last;
+          if (status != null) emit(status);
+        });
+      },
+      onCancel: () async {
+        await rows?.cancel();
+        await running?.cancel();
+      },
+    );
+    return controller.stream;
+  }
+
+  static const _statusQuery = '''
+SELECT
+  (SELECT count(*) FROM outbox o JOIN visits v ON v.id = o.entity_id
+     WHERE o.kind = 'visit' AND v.user_id = (SELECT id FROM users)) AS pending_visits,
+  (SELECT count(*) FROM outbox o JOIN photos p ON p.id = o.entity_id
+     JOIN visits v ON v.id = p.visit_id
+     WHERE o.kind = 'photo' AND v.user_id = (SELECT id FROM users)) AS pending_photos,
+  (SELECT count(*) FROM visits v
+     WHERE v.status = 'rejected' AND v.user_id = (SELECT id FROM users)) AS rejected_visits,
+  (SELECT count(*) FROM photos p JOIN visits v ON v.id = p.visit_id
+     WHERE p.status = 'rejected' AND v.user_id = (SELECT id FROM users)) AS rejected_photos,
+  (SELECT value FROM sync_state WHERE key = 'sync.last_success_at') AS last_success_at,
+  (SELECT value FROM sync_state WHERE key = 'sync.no_access') AS no_access,
+  (SELECT value FROM sync_state WHERE key = 'config.update_required') AS update_required
+''';
+
+  static SyncStatus _statusOf(QueryRow row) {
+    final last = row.read<String?>('last_success_at');
+    return SyncStatus(
+      pendingVisits: row.read<int>('pending_visits'),
+      pendingPhotos: row.read<int>('pending_photos'),
+      rejectedVisits: row.read<int>('rejected_visits'),
+      rejectedPhotos: row.read<int>('rejected_photos'),
+      lastSuccessAt: last == null ? null : DateTime.parse(last),
+      noAccess: row.read<String?>('no_access') == 'true',
+      configUpdateRequired: row.read<String?>('update_required') != null,
+    );
+  }
+
+  Future<void> dispose() => _running.close();
+}
+
+class _Request {
+  const _Request({required this.upOnly, required this.manual});
+
+  final bool upOnly;
+  final bool manual;
+
+  _Request merge(_Request other) =>
+      _Request(upOnly: upOnly && other.upOnly, manual: manual || other.manual);
+}
+
+/// Ends the session: no point sending more (ADR-0021 p. 2).
+class _Stop implements Exception {
+  const _Stop({required this.noAccess});
+
+  final bool noAccess;
+}
+
+enum _PhotoResult { done, offline, retry, reupload, rejected }
+
+/// What one outbox entry did to its phase.
+enum _Outcome {
+  /// Confirmed or rejected for good: the entry is gone.
+  done,
+
+  /// Waits for its retry time; the phase goes on.
+  failed,
+
+  /// No server answer: the phase ends.
+  offline,
+}

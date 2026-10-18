@@ -50,6 +50,16 @@ abstract final class ErrorReporting {
           await scope.setTag('project', session.project.id);
         }
       });
+
+  /// An unexpected error caught by the app (e.g. in a sync session). No-op without Sentry.
+  static Future<void> report(Object error, StackTrace stack) =>
+      Sentry.captureException(error, stackTrace: stack);
+
+  /// The local database was deleted because its key is lost (ADR-0012, ADR-0021 p. 11).
+  static Future<void> databaseReset(String reason) => Sentry.captureMessage(
+    'local database deleted: $reason',
+    level: SentryLevel.warning,
+  );
 }
 
 const filtered = '[Filtered]';

@@ -2,7 +2,7 @@
 // (integration_test/stack.sh). Scenarios S0-3, S0-6, S0-M1, S0-M4.
 //
 //   integration_test/stack.sh up
-//   fvm flutter test integration_test --dart-define-from-file=integration_test/stack.json
+//   fvm flutter test integration_test/app_test.dart --dart-define-from-file=integration_test/stack.json
 import 'dart:io';
 
 import 'package:flutter/material.dart';

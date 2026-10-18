@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-import 'app/app.dart';
+import 'app/app_loader.dart';
 import 'app/dependencies.dart';
 import 'config/app_config.dart';
 import 'errors/error_reporting.dart';
@@ -10,7 +10,14 @@ Future<void> main() async {
   // Sentry first, so errors of the start-up are reported too (off without SENTRY_DSN).
   await ErrorReporting.run(config, () async {
     WidgetsFlutterBinding.ensureInitialized();
-    final dependencies = await AppDependencies.create(config);
-    runApp(SfaApp(auth: dependencies.auth));
+    runApp(
+      AppLoader(
+        create: () => AppDependencies.create(
+          config,
+          onDatabaseReset: ErrorReporting.databaseReset,
+          onSyncError: ErrorReporting.report,
+        ),
+      ),
+    );
   });
 }

@@ -1,0 +1,157 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart';
+
+import 'db/database.dart';
+
+/// A point of the device with its accuracy, as the visit stores it.
+class GeoPoint {
+  const GeoPoint(this.latitude, this.longitude, [this.accuracyM]);
+
+  final double latitude;
+  final double longitude;
+  final double? accuracyM;
+}
+
+/// Writes visits on the device (RFC-1 «Синхронизация вверх»). The visit screen (1.9) builds on it:
+/// a draft is saved after every answer, a finished visit goes to the outbox in the same
+/// transaction.
+class VisitStore {
+  VisitStore(this._db, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now;
+
+  final AppDatabase _db;
+  final DateTime Function() _clock;
+
+  /// Starts a draft visit with a UUID made on the device.
+  Future<void> createDraft({
+    required String id,
+    required String userId,
+    required String projectId,
+    required String outletId,
+    required int configVersion,
+    required String templateKey,
+    required DateTime startedAt,
+    GeoPoint? start,
+  }) => _db
+      .into(_db.visits)
+      .insert(
+        VisitsCompanion.insert(
+          id: id,
+          userId: userId,
+          projectId: projectId,
+          outletId: outletId,
+          configVersion: configVersion,
+          templateKey: templateKey,
+          status: VisitStatus.draft,
+          startedAt: startedAt.toUtc(),
+          startLatitude: Value(start?.latitude),
+          startLongitude: Value(start?.longitude),
+          startAccuracyM: Value(start?.accuracyM),
+        ),
+      );
+
+  /// Replaces the answer to [questionKey] of a draft; [value] is the JSON value of the answer.
+  Future<void> saveAnswer(String visitId, String questionKey, Object? value) =>
+      _db.transaction(() async {
+        await _requireDraft(visitId);
+        await (_db.delete(_db.answers)..where(
+              (a) =>
+                  a.visitId.equals(visitId) & a.questionKey.equals(questionKey),
+            ))
+            .go();
+        await _db
+            .into(_db.answers)
+            .insert(
+              AnswersCompanion.insert(
+                visitId: visitId,
+                questionKey: questionKey,
+                value: jsonEncode(value),
+              ),
+            );
+      });
+
+  /// Adds a photo file of a draft.
+  Future<void> addPhoto({
+    required String id,
+    required String visitId,
+    required String questionKey,
+    required String filePath,
+    required DateTime takenAt,
+    required String source,
+    GeoPoint? location,
+  }) => _db.transaction(() async {
+    await _requireDraft(visitId);
+    await _db
+        .into(_db.photos)
+        .insert(
+          PhotosCompanion.insert(
+            id: id,
+            visitId: visitId,
+            questionKey: questionKey,
+            filePath: filePath,
+            takenAt: takenAt.toUtc(),
+            source: source,
+            latitude: Value(location?.latitude),
+            longitude: Value(location?.longitude),
+            accuracyM: Value(location?.accuracyM),
+            status: PhotoStatus.pending,
+          ),
+        );
+  });
+
+  /// Finishes a draft: in one transaction the visit becomes completed and the outbox gets an entry
+  /// for the visit and one per photo (RFC-1). Unfinished visits never reach the server.
+  Future<void> complete(
+    String visitId, {
+    required DateTime finishedAt,
+    GeoPoint? finish,
+  }) => _db.transaction(() async {
+    await _requireDraft(visitId);
+    await (_db.update(_db.visits)..where((v) => v.id.equals(visitId))).write(
+      VisitsCompanion(
+        status: const Value(VisitStatus.completed),
+        finishedAt: Value(finishedAt.toUtc()),
+        finishLatitude: Value(finish?.latitude),
+        finishLongitude: Value(finish?.longitude),
+        finishAccuracyM: Value(finish?.accuracyM),
+      ),
+    );
+    final now = _clock().toUtc();
+    final photoIds =
+        await (_db.selectOnly(_db.photos)
+              ..addColumns([_db.photos.id])
+              ..where(_db.photos.visitId.equals(visitId)))
+            .map((r) => r.read(_db.photos.id)!)
+            .get();
+    await _db.batch((b) {
+      b.insert(
+        _db.outbox,
+        OutboxCompanion.insert(
+          kind: OutboxKind.visit,
+          entityId: visitId,
+          createdAt: now,
+        ),
+      );
+      for (final id in photoIds) {
+        b.insert(
+          _db.outbox,
+          OutboxCompanion.insert(
+            kind: OutboxKind.photo,
+            entityId: id,
+            createdAt: now,
+          ),
+        );
+      }
+    });
+  });
+
+  Future<void> _requireDraft(String visitId) async {
+    final visit = await (_db.select(
+      _db.visits,
+    )..where((v) => v.id.equals(visitId))).getSingleOrNull();
+    if (visit == null || visit.status != VisitStatus.draft) {
+      throw StateError('visit $visitId is not a draft');
+    }
+  }
+}
