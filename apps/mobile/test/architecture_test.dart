@@ -37,4 +37,22 @@ void main() {
       contains('registerBGProcessingTask(withIdentifier: "$id")'),
     );
   });
+
+  test('no notification or foreground service permission from workmanager', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
+    for (final permission in [
+      'POST_NOTIFICATIONS',
+      'FOREGROUND_SERVICE',
+      'FOREGROUND_SERVICE_SHORT_SERVICE',
+    ]) {
+      expect(
+        manifest,
+        contains(
+          '<uses-permission android:name="android.permission.$permission" '
+          'tools:node="remove"/>',
+        ),
+      );
+    }
+  });
 }
