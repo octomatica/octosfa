@@ -19,6 +19,7 @@ import { LoginPage } from "./pages/login-page";
 import { MyProjectsPage } from "./pages/my-projects-page";
 import { TenantProjectsPage } from "./pages/tenant-projects-page";
 import { TenantsPage } from "./pages/tenants-page";
+import { VisitTemplatePage } from "./pages/visit-template-page";
 
 export interface RouterContext {
   api: Api;
@@ -93,9 +94,22 @@ const projectsRoute = createRoute({
   component: MyProjectsPage,
 });
 
+/** Visit template of a project (task 1.4): anyone who sees the project; the API checks access. */
+const visitTemplateRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/template",
+  component: VisitTemplatePage,
+});
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
-  appRoute.addChildren([indexRoute, tenantsRoute, tenantProjectsRoute, projectsRoute]),
+  appRoute.addChildren([
+    indexRoute,
+    tenantsRoute,
+    tenantProjectsRoute,
+    projectsRoute,
+    visitTemplateRoute,
+  ]),
 ]);
 
 export function createAppRouter(context: RouterContext, history?: RouterHistory) {

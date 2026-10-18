@@ -19,6 +19,15 @@ components:
       required:
         - email
         - password
+    PublishConfigRequestInput:
+      type: object
+      properties:
+        document:
+          type: object
+          additionalProperties: {}
+          description: Visit config document (contracts/visit-config.schema.json, RFC-2)
+      required:
+        - document
     CreateTenantRequestInput:
       type: object
       properties:
@@ -115,6 +124,109 @@ components:
         - access_token
         - access_expires_in
         - user
+      additionalProperties: false
+    ConfigVersion:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        published_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        published_by:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - version
+        - published_at
+        - published_by
+      additionalProperties: false
+    ConfigVersionList:
+      type: object
+      properties:
+        current_version:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        versions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConfigVersion"
+      required:
+        - current_version
+        - versions
+      additionalProperties: false
+    ConfigVersionDocument:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        published_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        published_by:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        document:
+          type: object
+          additionalProperties: {}
+          description: Visit config document (contracts/visit-config.schema.json, RFC-2)
+      required:
+        - version
+        - published_at
+        - published_by
+        - document
+      additionalProperties: false
+    PublishIssue:
+      type: object
+      properties:
+        path:
+          type: string
+        code:
+          type: string
+          enum:
+            - schema
+            - schema_version
+            - duplicate_key
+            - key_type_mismatch
+            - key_type_changed
+            - unsupported
+        message:
+          type: string
+      required:
+        - path
+        - code
+        - message
+      additionalProperties: false
+    PublishRejected:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        issues:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublishIssue"
+      required:
+        - statusCode
+        - error
+        - message
+        - issues
       additionalProperties: false
     Tenant:
       type: object
@@ -418,6 +530,131 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Project"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/config-versions:
+    get:
+      summary: Published visit-config versions of a project and the current one
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigVersionList"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Publish a visit-config document as the next version (Platform admin,
+        Project admin)
+      description: The server sets `config_version` and `published_at`. Checks of
+        RFC-2 in the scope of slice 1; on failure — 422 with the issues, the
+        current version is unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishConfigRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigVersion"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishRejected"
+  /api/admin/v1/projects/{projectId}/config-versions/{version}:
+    get:
+      summary: A published version with its document (export)
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: integer
+            minimum: 0
+            exclusiveMinimum: true
+            maximum: 2147483647
+          in: path
+          name: version
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigVersionDocument"
         "401":
           description: Default Response
           content:

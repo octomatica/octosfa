@@ -1,7 +1,7 @@
 // Tenants and projects (task 0.10, RFC-0 «Тенантность и доступ», ADR-0001, ADR-0003).
 // Results are plain values; routes.ts turns them into HTTP responses.
 import type { AppDatabase } from "@sfa/db";
-import type { CurrentUser } from "../auth/index.ts";
+import type { CurrentUser, MembershipRole } from "../auth/index.ts";
 import type { ProjectAccess } from "./access.ts";
 import {
   createTenant,
@@ -13,6 +13,16 @@ import {
 import { ProjectRepository, type ProjectRow } from "./repository.ts";
 
 export type { ProjectRow, TenantRow };
+
+/** Role of a user in a project for the admin app; Platform admin is not a project role. */
+export type AdminRole = MembershipRole | "platform_admin";
+
+/** A project the user may see in the admin app: the tenant to read it under and the user's role. */
+export interface AdminProjectScope {
+  tenantId: string;
+  projectId: string;
+  role: AdminRole;
+}
 
 export type Result<T> =
   | { ok: true; value: T }
@@ -84,6 +94,20 @@ export class ProjectsService {
       if (isUniqueViolation(err, "project_tenant_name_unique")) return nameTaken;
       throw err;
     }
+  }
+
+  /**
+   * The tenant and the user's role in a project they may see in the admin app; `undefined` if the
+   * project does not exist or is not visible (one answer for both). Used by other modules' admin
+   * routes under `/projects/{projectId}/…`.
+   */
+  async adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined> {
+    if (this.deps.access.canManageTenants(user)) {
+      const tenantId = await tenantIdOfProject(this.deps.platformDb, projectId);
+      return tenantId ? { tenantId, projectId, role: "platform_admin" } : undefined;
+    }
+    const own = this.deps.access.roleInProject(user, projectId);
+    return own ? { ...own, projectId } : undefined;
   }
 
   async getProject(user: CurrentUser, projectId: string): Promise<Result<ProjectRow>> {

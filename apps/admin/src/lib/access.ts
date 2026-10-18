@@ -63,3 +63,11 @@ export const ROLE_LABELS: Record<Role, string> = {
   supervisor: "Supervisor",
   field_worker: "Field worker",
 };
+
+/** Who publishes a visit template (task 1.4): Platform admin and Project admin of the project. */
+export function canPublishConfig(user: SessionUser, projectId: string): boolean {
+  return (
+    user.is_platform_admin ||
+    user.memberships.some((m) => m.project_id === projectId && m.role === "project_admin")
+  );
+}

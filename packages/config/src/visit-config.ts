@@ -20,15 +20,50 @@ export type ParseResult =
   | { ok: true; config: VisitConfig }
   | { ok: false; issues: { path: string; message: string }[] };
 
+type Issue = { path: string; message: string };
+type ZodIssue = z.core.$ZodIssue;
+
+/** A mismatch of a literal such as `"type": "boolean"`: the branch of a union is not this one. */
+const isLiteralMiss = (issue: ZodIssue): boolean =>
+  issue.code === "invalid_value" && issue.values.length === 1;
+
+const pathOf = (prefix: string, path: readonly PropertyKey[]): string =>
+  [prefix, ...path.map(String)].filter((p) => p !== "").join(".");
+
+/**
+ * Issues of a failed union (`anyOf` in the contract) said for the branch the author meant, not
+ * for every branch: the one whose literals (`type`, `mode`) match, else the closest one. When no
+ * branch has its literal, the literal is reported with all allowed values ("expected one of").
+ */
+function readable(issue: ZodIssue, prefix: string): Issue[] {
+  if (issue.code !== "invalid_union" || issue.errors.length === 0) {
+    return [{ path: pathOf(prefix, issue.path), message: issue.message }];
+  }
+  const at = pathOf(prefix, issue.path);
+  const branches = issue.errors;
+  const matching = branches.filter((b) => !b.some(isLiteralMiss));
+  if (matching.length === 0) {
+    const misses = branches.map((b) => b.find(isLiteralMiss));
+    const paths = new Set(misses.map((m) => m?.path.join(".")));
+    if (paths.size === 1 && misses.every((m) => m !== undefined)) {
+      const values = misses.flatMap((m) => (m.code === "invalid_value" ? m.values : []));
+      const first = misses[0] as ZodIssue;
+      return [
+        {
+          path: pathOf(at, first.path),
+          message: `Invalid option: expected one of ${values.map((v) => JSON.stringify(v)).join("|")}`,
+        },
+      ];
+    }
+  }
+  const candidates = matching.length > 0 ? matching : branches;
+  const closest = candidates.reduce((a, b) => (b.length < a.length ? b : a));
+  return closest.flatMap((i) => readable(i, at));
+}
+
 /** Checks a document against the schema; issue paths look like `templates.0.blocks.1.key`. */
 export function parseVisitConfig(document: unknown): ParseResult {
   const result = visitConfigSchema.safeParse(document);
   if (result.success) return { ok: true, config: result.data };
-  return {
-    ok: false,
-    issues: result.error.issues.map((issue) => ({
-      path: issue.path.map(String).join("."),
-      message: issue.message,
-    })),
-  };
+  return { ok: false, issues: result.error.issues.flatMap((issue) => readable(issue, "")) };
 }

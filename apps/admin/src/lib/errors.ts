@@ -1,11 +1,13 @@
-/** A refused API request: status and the `message` of ErrorResponse. */
+/** A refused API request: status, the `message` of ErrorResponse and the whole error body. */
 export class ApiError extends Error {
   readonly status: number;
+  readonly body: unknown;
 
-  constructor(status: number, message: string) {
+  constructor(status: number, message: string, body?: unknown) {
     super(message || `Request failed (${status})`);
     this.name = "ApiError";
     this.status = status;
+    this.body = body;
   }
 }
 
@@ -16,7 +18,7 @@ export function unwrap<T>(result: {
   response: Response;
 }): T {
   if (result.data !== undefined) return result.data;
-  throw new ApiError(result.response.status, result.error?.message ?? "");
+  throw new ApiError(result.response.status, result.error?.message ?? "", result.error);
 }
 
 /** Errors of a create form, by field; `form` — not about a field. */

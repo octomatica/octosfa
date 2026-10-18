@@ -266,6 +266,10 @@ describe("S0-P3: with the checks in code switched off, RLS alone hides client B"
       return tenantId ? { tenantId } : undefined;
     },
     tenantOfProject: (user) => user.memberships[0]?.tenantId,
+    roleInProject: (user) => {
+      const [m] = user.memberships;
+      return m ? { tenantId: m.tenantId, role: m.role } : undefined;
+    },
   };
   let open: Harness;
   let paToken: string;

@@ -5,6 +5,12 @@ export {
 } from "./answers.ts";
 export * from "./generated/visit-answers.ts";
 export * from "./generated/visit-config.ts";
+export {
+  checkPublication,
+  type PublishCheck,
+  type PublishIssue,
+  type PublishIssueCode,
+} from "./publish.ts";
 export { ANSWER_ERROR_CODES, answerErrorSchema, answerSchema } from "./visit-answers.ts";
 export {
   MAX_SCHEMA_VERSION,
