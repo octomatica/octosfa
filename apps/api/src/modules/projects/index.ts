@@ -3,7 +3,7 @@
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase, Transaction as AppTransaction } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
-import type { Auth, CurrentUser, MembershipRole } from "../auth/index.ts";
+import { APP_ROLES, type Auth, type CurrentUser, type MembershipRole } from "../auth/index.ts";
 import { type ProjectAccess, projectAccess } from "./access.ts";
 import {
   findProject,
@@ -103,6 +103,14 @@ export interface ProjectLookup {
     ctx: { tenantId: string; userId: string },
     projectId: string,
   ): Promise<ProjectMember[]>;
+  /**
+   * Members who make visits in the mobile app (field workers and supervisors, ADR-0002), ordered by
+   * name: authors of the visits of the project (task 1.11).
+   */
+  mobileMembers(
+    ctx: { tenantId: string; userId: string },
+    projectId: string,
+  ): Promise<ProjectMember[]>;
 }
 
 export function projectLookup(appDb: AppDatabase, platformDb: PlatformDatabase): ProjectLookup {
@@ -111,6 +119,8 @@ export function projectLookup(appDb: AppDatabase, platformDb: PlatformDatabase):
     tenantOf: (projectId) => tenantIdOfProject(platformDb, projectId),
     get: (ctx, projectId) => repository.get({ ...ctx, projectId }, projectId),
     fieldWorkers: (ctx, projectId) => repository.fieldWorkers({ ...ctx, projectId }, projectId),
+    mobileMembers: (ctx, projectId) =>
+      repository.members({ ...ctx, projectId }, projectId, APP_ROLES.mobile),
   };
 }
 

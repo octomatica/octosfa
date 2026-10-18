@@ -1,5 +1,5 @@
-// The stack of the e2e run: Postgres and the API image (apps/api/Dockerfile) in containers on one
-// network, as in environments. The admin itself is served by `webServer` of the config.
+// The stack of the e2e run: Postgres, MinIO (photos) and the API image (apps/api/Dockerfile) in
+// containers on one network, as in environments. The admin itself is served by `webServer` of the config.
 // The image also runs the migrations and the operator command that gives accounts their passwords.
 // Image: E2E_API_IMAGE (CI builds it once); unset — built here from the working tree.
 import { spawn } from "node:child_process";
@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import pg from "pg";
 import { GenericContainer, Network, Wait } from "testcontainers";
-import { ADMIN_URL, API_PORT, PASSWORD, USERS } from "./env";
+import { ADMIN_URL, API_PORT, MINIO, MINIO_PORT, PASSWORD, USERS } from "./env";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 const LOG_DIR = fileURLToPath(new URL("../test-results", import.meta.url));
@@ -18,6 +18,8 @@ const OWNER_PASSWORD = "e2e-owner-password";
 const ROLE_PASSWORD = "e2e-role-password";
 /** Postgres as the API containers see it on the run's network. */
 const DB_HOST = "postgres";
+/** Same image as infra/compose.yaml (official MinIO images are not pullable, infra/CLAUDE.md). */
+const MINIO_IMAGE = "bitnamilegacy/minio:2025.7.23-debian-12-r3";
 
 const TENANT = "0e000000-0000-4000-8000-000000000001";
 const RETAIL = "0e000000-0000-4000-8000-000000000002";
@@ -85,7 +87,27 @@ export default async function globalSetup() {
     .withNetwork(network)
     .withNetworkAliases(DB_HOST)
     .start();
+  // Bitnami creates MINIO_DEFAULT_BUCKETS during its setup run, then restarts MinIO: the final
+  // start logs "** Starting MinIO **".
+  const minio = await new GenericContainer(MINIO_IMAGE)
+    .withNetwork(network)
+    .withNetworkAliases("minio")
+    .withEnvironment({
+      MINIO_ROOT_USER: MINIO.user,
+      MINIO_ROOT_PASSWORD: MINIO.password,
+      MINIO_DEFAULT_BUCKETS: MINIO.bucket,
+    })
+    .withExposedPorts({ container: 9000, host: MINIO_PORT })
+    .withWaitStrategy(
+      Wait.forAll([
+        Wait.forLogMessage(/\*\* Starting MinIO \*\*/),
+        Wait.forHttp("/minio/health/ready", 9000).forStatusCode(200),
+      ]),
+    )
+    .withStartupTimeout(120_000)
+    .start();
   const stopDb = async () => {
+    await minio.stop();
     await container.stop();
     await network.stop();
   };
@@ -153,6 +175,11 @@ export default async function globalSetup() {
         ADMIN_ORIGIN: ADMIN_URL,
         LOGIN_LIMIT_PER_EMAIL: "50",
         LOGIN_LIMIT_PER_IP: "500",
+        S3_BUCKET_PHOTOS: MINIO.bucket,
+        S3_ACCESS_KEY_ID: MINIO.user,
+        S3_SECRET_ACCESS_KEY: MINIO.password,
+        S3_ENDPOINT: "http://minio:9000",
+        S3_FORCE_PATH_STYLE: "true",
         LOG_LEVEL: "info",
       })
       // A fixed host port: the admin build of `webServer` is pointed at it before this runs.

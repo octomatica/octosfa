@@ -2,6 +2,7 @@
 // on staging (task 1.13). Files never pass through the API: the device uploads them by a presigned
 // PUT, the API only signs links and checks the stored object.
 import {
+  GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -16,6 +17,17 @@ export const UPLOAD_URL_TTL_SECONDS = 15 * 60;
 /** Photos are JPEG (RFC-1 «Фото»); the type is signed, so the device must send this header. */
 export const PHOTO_CONTENT_TYPE = "image/jpeg";
 
+/**
+ * A photo link of the admin app (task 1.11) lives as long as an upload link: the card asks for new
+ * links when it is reopened or refreshed.
+ */
+export const DOWNLOAD_URL_TTL_SECONDS = 15 * 60;
+
+export interface DownloadUrl {
+  url: string;
+  expiresAt: Date;
+}
+
 export interface UploadUrl {
   url: string;
   /** Headers the PUT must carry exactly: they are part of the signature. */
@@ -28,6 +40,8 @@ export interface PhotoStorage {
   uploadUrl(key: string, now: Date): Promise<UploadUrl>;
   /** Size in bytes of the stored object (HEAD); `undefined` if there is no such object. */
   objectSize(key: string): Promise<number | undefined>;
+  /** Presigned GET of `key`, valid for DOWNLOAD_URL_TTL_SECONDS from `now`. */
+  downloadUrl(key: string, now: Date): Promise<DownloadUrl>;
 }
 
 export function createS3PhotoStorage(config: PhotoStorageConfig): PhotoStorage {
@@ -59,6 +73,14 @@ export function createS3PhotoStorage(config: PhotoStorageConfig): PhotoStorage {
         headers: { "content-type": PHOTO_CONTENT_TYPE },
         expiresAt: new Date(now.getTime() + UPLOAD_URL_TTL_SECONDS * 1000),
       };
+    },
+    async downloadUrl(key, now) {
+      const command = new GetObjectCommand({ Bucket: config.bucket, Key: key });
+      const url = await getSignedUrl(client, command, {
+        expiresIn: DOWNLOAD_URL_TTL_SECONDS,
+        signingDate: now,
+      });
+      return { url, expiresAt: new Date(now.getTime() + DOWNLOAD_URL_TTL_SECONDS * 1000) };
     },
     async objectSize(key) {
       try {

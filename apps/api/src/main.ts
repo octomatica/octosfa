@@ -62,13 +62,16 @@ export async function start(
   });
   // The sfa_platform pool of `auth` also serves the platform part of `projects` (ADR-0001).
   const projects = createProjects({ appDb: db, platformDb: authDb, auth });
-  const catalog = createCatalog({ appDb: db, projects: projectLookup(db, authDb), auth });
+  const lookup = projectLookup(db, authDb);
+  const catalog = createCatalog({ appDb: db, projects: lookup, auth });
   const visitConfig = createConfig({ appDb: db, auth, projects });
   const visits = createVisits({
     appDb: db,
     auth,
     projects: projectSettings,
     outlets: visitOutlets,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    people: lookup,
     configs: configDocuments,
     storage: config.photoStorage ? createS3PhotoStorage(config.photoStorage) : undefined,
   });

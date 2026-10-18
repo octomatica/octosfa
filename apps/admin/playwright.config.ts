@@ -1,7 +1,7 @@
 // E2E of the admin (RFC-3 «Качество»): the built admin against the API and Postgres of
 // e2e/global-setup.ts. Run: `pnpm --filter @sfa/admin e2e` (needs Docker).
 import { defineConfig, devices } from "@playwright/test";
-import { ADMIN_PORT, ADMIN_URL, API_URL } from "./e2e/env";
+import { ADMIN_PORT, ADMIN_URL, API_URL, MINIO_PORT } from "./e2e/env";
 
 /** A Chromium other than Playwright's own (e.g. a preinstalled one); unset — Playwright's. */
 const executablePath = process.env.E2E_CHROMIUM_PATH;
@@ -19,7 +19,12 @@ export default defineConfig({
     baseURL: ADMIN_URL,
     trace: "retain-on-failure",
     ...devices["Desktop Chrome"],
-    ...(executablePath ? { launchOptions: { executablePath } } : {}),
+    launchOptions: {
+      // Photo links are signed for MinIO as the API sees it (`minio:9000`): the browser reaches it
+      // on the host port of the run.
+      args: [`--host-resolver-rules=MAP minio 127.0.0.1:${MINIO_PORT}`],
+      ...(executablePath ? { executablePath } : {}),
+    },
   },
   webServer: {
     // The production build, pointed at the API of the run (cross-origin, as in environments).
