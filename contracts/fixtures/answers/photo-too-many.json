@@ -1,0 +1,34 @@
+{
+  "name": "more photos than max_count",
+  "config": "configs/slice1_visit.json",
+  "template": "slice1_visit",
+  "answers": [
+    {
+      "key": "shelf_photo_before",
+      "value": [
+        "0b6f1c1e-6a0e-4c47-9d0a-6f1f8f4d2a01",
+        "1c7a2d2f-7b1f-4d58-8e1b-7a2a9a5e3b02",
+        "2d8b3e3a-8c2a-4e69-9f2c-8b3bab6f4c03",
+        "3e9c4f4b-9d3b-4f7a-8a3d-9c4cbc7a5d04"
+      ]
+    },
+    {
+      "key": "display_ok",
+      "value": true
+    },
+    {
+      "key": "shelf_photo_after",
+      "value": [
+        "1c7a2d2f-7b1f-4d58-8e1b-7a2a9a5e3b02"
+      ]
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "shelf_photo_before",
+        "code": "too_many"
+      }
+    ]
+  }
+}

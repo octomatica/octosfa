@@ -1,0 +1,31 @@
+{
+  "name": "a started required block needs its required questions",
+  "config": "configs/slice1_visit.json",
+  "template": "slice1_visit",
+  "answers": [
+    {
+      "key": "shelf_photo_before",
+      "value": [
+        "0b6f1c1e-6a0e-4c47-9d0a-6f1f8f4d2a01"
+      ]
+    },
+    {
+      "key": "shelf_photo_after",
+      "value": [
+        "1c7a2d2f-7b1f-4d58-8e1b-7a2a9a5e3b02"
+      ]
+    },
+    {
+      "key": "price_tags_ok",
+      "value": true
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "display_ok",
+        "code": "required"
+      }
+    ]
+  }
+}
