@@ -8,6 +8,7 @@ import {
   desc,
   eq,
   gte,
+  inArray,
   lte,
   photo,
   type SessionContext,
@@ -49,6 +50,8 @@ export interface VisitRow {
   userId: string;
   outletId: string;
   configVersion: number;
+  /** ADR-0017; empty only for rows written before the column existed. */
+  templateKey: string | null;
   status: "in_progress" | "completed" | "cancelled";
   startedAt: Date;
   startedLatitude: number | null;
@@ -115,6 +118,7 @@ const visitColumns = {
   userId: visit.userId,
   outletId: visit.outletId,
   configVersion: visit.configVersion,
+  templateKey: visit.templateKey,
   status: visit.status,
   startedAt: visit.startedAt,
   startedLatitude: visit.startedLatitude,
@@ -135,6 +139,11 @@ export class VisitRepository {
 
   constructor(db: AppDatabase) {
     this.db = db;
+  }
+
+  /** One transaction with the project context: visit acceptance reads and writes in it. */
+  transaction<T>(ctx: ProjectContext, fn: (tx: Transaction) => Promise<T>): Promise<T> {
+    return this.db.withContext(ctx, fn);
   }
 
   /**
@@ -243,4 +252,166 @@ export class VisitRepository {
       return { ...row, answers, photos };
     });
   }
+}
+
+/** A visit as stored, for the repeat check (RFC-1 шаг 3). */
+export interface StoredVisit {
+  revision: number;
+  contentHash: string;
+  localDate: string;
+}
+
+export interface NewVisit {
+  id: string;
+  tenantId: string;
+  projectId: string;
+  userId: string;
+  outletId: string;
+  configVersion: number;
+  templateKey: string;
+  startedAt: Date;
+  start: Location | null;
+  finishedAt: Date;
+  finish: Location | null;
+  localDate: string;
+  deviceTime: Date;
+  receivedAt: Date;
+  revision: number;
+  contentHash: string;
+}
+
+export interface Location {
+  latitude: number;
+  longitude: number;
+  accuracyM: number | null;
+}
+
+export interface NewPhoto {
+  id: string;
+  questionKey: string;
+  storageKey: string;
+  takenAt: Date;
+  location: Location | null;
+  source: "camera" | "gallery";
+}
+
+/** The visit `visitId` of the project of the transaction; `undefined` if there is none. */
+export async function findVisit(
+  tx: Transaction,
+  visitId: string,
+): Promise<StoredVisit | undefined> {
+  const [row] = await tx
+    .select({
+      revision: visit.revision,
+      contentHash: visit.contentHash,
+      localDate: visit.localDate,
+    })
+    .from(visit)
+    .where(eq(visit.id, visitId));
+  return row;
+}
+
+/**
+ * Inserts the visit; `false` if its id is taken: by a concurrent repeat (the caller reads it) or
+ * by a visit of another project (invisible under RLS).
+ */
+export async function insertVisit(tx: Transaction, v: NewVisit): Promise<boolean> {
+  const rows = await tx
+    .insert(visit)
+    .values({
+      id: v.id,
+      tenantId: v.tenantId,
+      projectId: v.projectId,
+      userId: v.userId,
+      outletId: v.outletId,
+      configVersion: v.configVersion,
+      templateKey: v.templateKey,
+      status: "completed",
+      startedAt: v.startedAt,
+      startedLatitude: v.start?.latitude ?? null,
+      startedLongitude: v.start?.longitude ?? null,
+      startedAccuracyM: v.start?.accuracyM ?? null,
+      finishedAt: v.finishedAt,
+      finishedLatitude: v.finish?.latitude ?? null,
+      finishedLongitude: v.finish?.longitude ?? null,
+      finishedAccuracyM: v.finish?.accuracyM ?? null,
+      localDate: v.localDate,
+      deviceTime: v.deviceTime,
+      receivedAt: v.receivedAt,
+      revision: v.revision,
+      contentHash: v.contentHash,
+    })
+    .onConflictDoNothing({ target: visit.id })
+    .returning({ id: visit.id });
+  return rows.length > 0;
+}
+
+/** Answers and photo metadata of a new visit (same project and partition key as the visit). */
+export async function insertContent(
+  tx: Transaction,
+  v: Pick<NewVisit, "id" | "tenantId" | "projectId" | "localDate">,
+  answers: readonly { questionKey: string; value: unknown }[],
+  photos: readonly NewPhoto[],
+): Promise<void> {
+  const owner = {
+    tenantId: v.tenantId,
+    projectId: v.projectId,
+    visitId: v.id,
+    localDate: v.localDate,
+  };
+  if (answers.length > 0) {
+    await tx.insert(answer).values(
+      answers.map((a) => ({
+        ...owner,
+        questionKey: a.questionKey,
+        // JSON null is a value too (`jsonb 'null'`), not SQL NULL.
+        value: sql`${JSON.stringify(a.value ?? null)}::jsonb`,
+      })),
+    );
+  }
+  if (photos.length > 0) {
+    await tx.insert(photo).values(
+      photos.map((p) => ({
+        ...owner,
+        id: p.id,
+        questionKey: p.questionKey,
+        storageKey: p.storageKey,
+        takenAt: p.takenAt,
+        latitude: p.location?.latitude ?? null,
+        longitude: p.location?.longitude ?? null,
+        accuracyM: p.location?.accuracyM ?? null,
+        source: p.source,
+      })),
+    );
+  }
+}
+
+/** Ids among `ids` already used by photos of the project of the transaction. */
+export async function takenPhotoIds(tx: Transaction, ids: readonly string[]): Promise<string[]> {
+  if (ids.length === 0) return [];
+  const rows = await tx
+    .select({ id: photo.id })
+    .from(photo)
+    .where(inArray(photo.id, [...ids]));
+  return rows.map((r) => r.id);
+}
+
+/** Photos of the visit the server has not received yet (RFC-1 шаг 5). */
+export async function pendingPhotoIds(
+  tx: Transaction,
+  visitId: string,
+  localDate: string,
+): Promise<string[]> {
+  const rows = await tx
+    .select({ id: photo.id })
+    .from(photo)
+    .where(
+      and(
+        eq(photo.localDate, localDate),
+        eq(photo.visitId, visitId),
+        eq(photo.uploadStatus, "pending"),
+      ),
+    )
+    .orderBy(asc(photo.takenAt), asc(photo.id));
+  return rows.map((r) => r.id);
 }

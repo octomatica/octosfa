@@ -13,6 +13,8 @@ import {
   type LoginLimits,
   openAuthDatabase,
 } from "../src/modules/auth/index.ts";
+import { visitOutlets } from "../src/modules/catalog/index.ts";
+import { configDocuments } from "../src/modules/config/index.ts";
 import {
   createProjects,
   type ProjectAccess,
@@ -140,6 +142,8 @@ export async function harness(
     appDb,
     auth,
     projects: projectSettings,
+    outlets: visitOutlets,
+    configs: configDocuments,
     storage: options.storage,
     now: () => now,
   });

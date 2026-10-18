@@ -3,6 +3,8 @@ import type { AppDatabase } from "@sfa/db";
 import { pino } from "pino";
 import { type App, buildApp, SURFACES, type Surface } from "./app.ts";
 import { type AuthDatabase, createAuth } from "./modules/auth/index.ts";
+import { visitOutlets } from "./modules/catalog/index.ts";
+import { configDocuments } from "./modules/config/index.ts";
 import { createProjects, projectDirectory, projectSettings } from "./modules/projects/index.ts";
 import { createVisits } from "./modules/visits/index.ts";
 
@@ -42,7 +44,14 @@ export function offlineModules() {
   return {
     auth,
     projects: createProjects({ appDb, platformDb, auth }),
-    visits: createVisits({ appDb, auth, projects: projectSettings, storage: undefined }),
+    visits: createVisits({
+      appDb,
+      auth,
+      projects: projectSettings,
+      outlets: visitOutlets,
+      configs: configDocuments,
+      storage: undefined,
+    }),
   };
 }
 

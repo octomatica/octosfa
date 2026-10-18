@@ -1,5 +1,5 @@
-// Accepted visits with photo metadata, written as the schema owner (tests of `visits`). Visit
-// acceptance itself (`PUT /visits/{uuid}`) is not in place yet: the rows stand in for it.
+// Accepted visits with photo metadata, written as the schema owner (tests of `visits`): fixed
+// rows for photo upload and reading; acceptance itself is tested in `upload.test.ts`.
 import { expect } from "vitest";
 import { SURFACES } from "../src/app.ts";
 import { DEVICE, type Harness, IDS, PASSWORD, USERS } from "./auth-fixture.ts";

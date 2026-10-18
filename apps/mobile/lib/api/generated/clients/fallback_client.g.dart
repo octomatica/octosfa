@@ -81,6 +81,40 @@ class _FallbackClient implements FallbackClient {
   }
 
   @override
+  Future<VisitAccepted> putApiMobileV1ProjectsProjectIdVisitsVisitId({
+    required String projectId,
+    required String visitId,
+    required String xDeviceTime,
+    required VisitUploadInput body,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{r'x-device-time': xDeviceTime};
+    _headers.removeWhere((k, v) => v == null);
+    final _data = <String, dynamic>{};
+    _data.addAll(body.toJson());
+    final _options = _setStreamType<VisitAccepted>(
+      Options(method: 'PUT', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/projects/${projectId}/visits/${visitId}',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late VisitAccepted _value;
+    try {
+      _value = VisitAccepted.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
   Future<PhotoUploadUrl>
   postApiMobileV1ProjectsProjectIdPhotosPhotoIdUploadUrl({
     required String projectId,

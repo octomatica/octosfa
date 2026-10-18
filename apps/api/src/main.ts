@@ -5,6 +5,8 @@ import { ConfigError, loadConfig } from "./config.ts";
 import { createErrorReporter } from "./errors.ts";
 import { createLogger } from "./logger.ts";
 import { createAuth, openAuthDatabase } from "./modules/auth/index.ts";
+import { visitOutlets } from "./modules/catalog/index.ts";
+import { configDocuments } from "./modules/config/index.ts";
 import { createProjects, projectDirectory, projectSettings } from "./modules/projects/index.ts";
 import { createS3PhotoStorage, createVisits } from "./modules/visits/index.ts";
 
@@ -59,6 +61,8 @@ export async function start(
     appDb: db,
     auth,
     projects: projectSettings,
+    outlets: visitOutlets,
+    configs: configDocuments,
     storage: config.photoStorage ? createS3PhotoStorage(config.photoStorage) : undefined,
   });
   if (!config.photoStorage) logger.warn("photo storage is not configured: photo routes answer 503");

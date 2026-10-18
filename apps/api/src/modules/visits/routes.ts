@@ -1,9 +1,12 @@
 // HTTP of `visits` under the mobile prefix (`/api/mobile/v1`): photo upload (RFC-1 «Фото»).
+
+import { answerErrorSchema, answerSchema } from "@sfa/config";
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import type { Failure, VisitsService } from "./service.ts";
+import type { RejectionCode, VisitUploads } from "./upload.ts";
 
 const FAILURES: Record<Failure, [status: number, error: string, message: string]> = {
   forbidden: [403, "Forbidden", "No access to this project"],
@@ -22,6 +25,107 @@ function sendFailure(reply: FastifyReply, reason: Failure) {
 }
 
 const PhotoParams = z.object({ projectId: z.uuid(), photoId: z.uuid() });
+const VisitParams = z.object({ projectId: z.uuid(), visitId: z.uuid() });
+
+/** RFC-1 «Время», ADR-0017 п. 6: the device clock at sending, RFC 3339 with an offset. */
+export const DEVICE_TIME_HEADER = "x-device-time";
+const rfc3339WithOffset = z.iso.datetime({ offset: true });
+const VisitHeaders = z.object({
+  // A plain string in the contract, not `format: date-time`: the device sends its own offset,
+  // which a generated DateTime header (Dart `toString`) would lose.
+  [DEVICE_TIME_HEADER]: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/)
+    .refine((v) => rfc3339WithOffset.safeParse(v).success)
+    .meta({
+      description:
+        "Device clock when the request is sent, RFC 3339 with an offset, e.g. 2026-10-17T10:31:00+02:00 (ADR-0017)",
+    }),
+});
+
+/** The answer contract of contracts/visit-answers.schema.json (ADR-0017), not redefined here. */
+const Answer = answerSchema.meta({ id: "Answer" });
+const AnswerError = answerErrorSchema.meta({ id: "AnswerError" });
+
+const Location = z
+  .object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    /** Accuracy reported by the device, metres. */
+    accuracy_m: z.number().min(0).nullish(),
+  })
+  .meta({ id: "Location" });
+
+const PhotoMetadata = z
+  .object({
+    /** Generated on the device; the file is uploaded later by `upload-url`. */
+    id: z.uuid(),
+    question_key: z.string().min(1).max(200),
+    taken_at: z.iso.datetime({ offset: true }),
+    location: Location.nullish(),
+    source: z.enum(["camera", "gallery"]),
+  })
+  .meta({ id: "PhotoMetadata" });
+
+const VisitUpload = z
+  .object({
+    outlet_id: z.uuid(),
+    config_version: z.number().int().min(1),
+    /** Template of `config_version` the visit was filled by (ADR-0017). */
+    template_key: z.string().min(1).max(200),
+    /** Starts at 1 and grows with every correction on the device (corrections: slice 3). */
+    revision: z.number().int().min(1),
+    started_at: z.iso.datetime({ offset: true }),
+    finished_at: z.iso.datetime({ offset: true }),
+    /** Location at the start; missing or null — the visit started without coordinates. */
+    start: Location.nullish(),
+    finish: Location.nullish(),
+    answers: z.array(Answer).max(5000),
+    photos: z.array(PhotoMetadata).max(500),
+  })
+  .meta({ id: "VisitUpload" });
+
+const VisitAccepted = z
+  .object({
+    /** Photos of the visit whose files the server has not received yet: upload them next. */
+    missing_photo_ids: z.array(z.uuid()),
+  })
+  .meta({ id: "VisitAccepted" });
+
+const REJECTION_CODES = [
+  "conflict",
+  "invalid_answers",
+  "unknown_outlet",
+  "unknown_config_version",
+  "unknown_template",
+  "outlet_not_assigned",
+  "correction_not_supported",
+  "invalid_photos",
+] as const satisfies readonly RejectionCode[];
+
+/** 409 and 422 of a visit: rejected for good, the device does not resend it (RFC-1). */
+const VisitRejected = z
+  .object({
+    statusCode: z.number().int(),
+    error: z.string(),
+    message: z.string(),
+    code: z.enum(REJECTION_CODES),
+    /** Violations of the answer validator (ADR-0016), with `invalid_answers` only. */
+    errors: z.array(AnswerError).optional(),
+  })
+  .meta({ id: "VisitRejected" });
+
+const REJECTION_MESSAGES: Record<RejectionCode, string> = {
+  conflict: "Another visit or photo already has this id",
+  invalid_answers: "The answers do not pass the checks of the visit template",
+  unknown_outlet: "No such outlet in the project",
+  unknown_config_version: "No such published config version in the project",
+  unknown_template: "No such template in the config version",
+  outlet_not_assigned:
+    "The outlet is not assigned to you and the template allows no unplanned visits",
+  correction_not_supported: "Correcting a visit is not supported yet",
+  invalid_photos: "The photo metadata do not match the photo answers",
+};
 
 const PhotoUploadUrl = z
   .object({
@@ -53,9 +157,61 @@ const PhotoUploaded = z
   })
   .meta({ id: "PhotoUploaded" });
 
-export function mobileRoutes(service: VisitsService, auth: Auth): FastifyPluginAsyncZod {
+export function mobileRoutes(
+  service: VisitsService,
+  uploads: VisitUploads,
+  auth: Auth,
+): FastifyPluginAsyncZod {
   return async (app) => {
     const signedIn = auth.guard("mobile");
+
+    app.put(
+      "/projects/:projectId/visits/:visitId",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary:
+            "Send a completed visit; repeating it is safe. 201 — accepted, 200 — already accepted",
+          params: VisitParams,
+          headers: VisitHeaders,
+          body: VisitUpload,
+          response: {
+            200: VisitAccepted,
+            201: VisitAccepted,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            409: VisitRejected,
+            422: VisitRejected,
+          },
+        },
+      },
+      async (request, reply) => {
+        const { projectId, visitId } = request.params;
+        const result = await uploads.accept(
+          currentUser(request),
+          projectId,
+          visitId,
+          request.body,
+          new Date(request.headers[DEVICE_TIME_HEADER]),
+          request.log,
+        );
+        if (!result.ok && result.reason === "forbidden") return sendFailure(reply, "forbidden");
+        if (!result.ok) {
+          const status = result.code === "conflict" ? 409 : 422;
+          return reply.code(status).send({
+            statusCode: status,
+            error: status === 409 ? "Conflict" : "Unprocessable Entity",
+            message: REJECTION_MESSAGES[result.code],
+            code: result.code,
+            ...(result.errors ? { errors: result.errors } : {}),
+          });
+        }
+        return reply
+          .code(result.created ? 201 : 200)
+          .send({ missing_photo_ids: result.missingPhotoIds });
+      },
+    );
 
     app.post(
       "/projects/:projectId/photos/:photoId/upload-url",

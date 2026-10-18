@@ -4,11 +4,14 @@
 import type { AppDatabase } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth } from "../auth/index.ts";
+import type { VisitOutlets } from "../catalog/index.ts";
+import type { ConfigDocuments } from "../config/index.ts";
 import type { ProjectSettings } from "../projects/index.ts";
 import type { ProjectContext } from "./repository.ts";
 import { mobileRoutes } from "./routes.ts";
 import { type VisitDetail, type VisitFilter, type VisitRow, VisitsService } from "./service.ts";
 import type { PhotoStorage } from "./storage.ts";
+import { VisitUploads } from "./upload.ts";
 
 export type { AnswerRow, PhotoRow, ProjectContext, VisitCursor } from "./repository.ts";
 export type { VisitDetail, VisitFilter, VisitRow } from "./service.ts";
@@ -26,6 +29,10 @@ export interface VisitsOptions {
   auth: Auth;
   /** Photo retention of a project (`projectSettings` of the `projects` module). */
   projects: ProjectSettings;
+  /** Outlets and assignments (`visitOutlets` of the `catalog` module). */
+  outlets: VisitOutlets;
+  /** Published config versions (`configDocuments` of the `config` module). */
+  configs: ConfigDocuments;
   /** Unset: no storage is configured, the photo routes answer 503. */
   storage: PhotoStorage | undefined;
   /** Clock; tests move it. */
@@ -41,20 +48,30 @@ export interface VisitReader {
 }
 
 export interface Visits {
-  /** `/projects/{projectId}/photos/{photoId}/upload-url` and `/complete` under the mobile prefix. */
+  /**
+   * `PUT /projects/{projectId}/visits/{visitId}`, `/projects/{projectId}/photos/{photoId}/upload-url`
+   * and `/complete` under the mobile prefix.
+   */
   mobileRoutes: FastifyPluginAsyncZod;
   reader: VisitReader;
 }
 
 export function createVisits(options: VisitsOptions): Visits {
+  const now = options.now ?? (() => new Date());
   const service = new VisitsService({
     appDb: options.appDb,
     storage: options.storage,
     projects: options.projects,
-    now: options.now ?? (() => new Date()),
+    now,
+  });
+  const uploads = new VisitUploads({
+    appDb: options.appDb,
+    outlets: options.outlets,
+    configs: options.configs,
+    now,
   });
   return {
-    mobileRoutes: mobileRoutes(service, options.auth),
+    mobileRoutes: mobileRoutes(service, uploads, options.auth),
     reader: {
       list: (ctx, filter) => service.listVisits(ctx, filter),
       get: (ctx, visitId) => service.getVisit(ctx, visitId),

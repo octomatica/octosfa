@@ -12,6 +12,8 @@ import '../models/mobile_tokens.dart';
 import '../models/photo_upload_complete_input.dart';
 import '../models/photo_upload_url.dart';
 import '../models/photo_uploaded.dart';
+import '../models/visit_accepted.dart';
+import '../models/visit_upload_input.dart';
 
 part 'fallback_client.g.dart';
 
@@ -29,6 +31,17 @@ abstract class FallbackClient {
   @POST('/api/mobile/v1/auth/refresh')
   Future<MobileTokens> postApiMobileV1AuthRefresh({
     @Body() required MobileRefreshRequestInput body,
+  });
+
+  /// Send a completed visit; repeating it is safe. 201 — accepted, 200 — already accepted.
+  ///
+  /// [xDeviceTime] - Device clock when the request is sent, RFC 3339 with an offset, e.g. 2026-10-17T10:31:00+02:00 (ADR-0017).
+  @PUT('/api/mobile/v1/projects/{projectId}/visits/{visitId}')
+  Future<VisitAccepted> putApiMobileV1ProjectsProjectIdVisitsVisitId({
+    @Path('projectId') required String projectId,
+    @Path('visitId') required String visitId,
+    @Header('x-device-time') required String xDeviceTime,
+    @Body() required VisitUploadInput body,
   });
 
   /// Presigned upload link (15 minutes) for a photo of an accepted visit
