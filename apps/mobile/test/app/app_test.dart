@@ -7,6 +7,7 @@ import 'package:sfa/features/login/login_bloc.dart';
 import 'package:sfa/features/login/login_screen.dart';
 
 import '../helpers/fake_api.dart';
+import '../helpers/field_harness.dart';
 
 /// Widget tests of the login and project screens through the whole app (task 0.8 «e2e»): real
 /// repository, encrypted database and secure store; the API is faked.
@@ -25,7 +26,9 @@ void main() {
   });
 
   Future<void> start(WidgetTester tester, AuthHarness harness) async {
-    await tester.pumpWidget(SfaApp(auth: harness.auth));
+    await tester.pumpWidget(
+      SfaApp(auth: harness.auth, work: fieldWork(harness.database, dir)),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -41,14 +44,14 @@ void main() {
 
   /// A restart: new repository and database over the same files and secure storage.
   Future<AuthHarness> restart(WidgetTester tester, {FakeApi? api}) async {
-    await tester.pumpWidget(const SizedBox());
+    await unmount(tester);
     await h.dispose();
     h = await AuthHarness.create(directory: dir, api: api, resetSecrets: false);
     await start(tester, h);
     return h;
   }
 
-  testWidgets(
+  testScreens(
     'S0-3: sign-in shows the project; after a restart the user stays signed in',
     (tester) async {
       h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
@@ -57,9 +60,8 @@ void main() {
 
       await signIn(tester);
 
-      expect(find.text('My project'), findsOneWidget);
+      expect(find.text('My day'), findsOneWidget);
       expect(find.text('Demo Merch'), findsOneWidget);
-      expect(find.text('field@example.test'), findsOneWidget);
 
       final api = FakeApi()
         ..routes[refreshPath] = (_, _) =>
@@ -71,7 +73,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testScreens(
     'S0-6: restart without network shows the project without a network error',
     (tester) async {
       h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
@@ -88,7 +90,7 @@ void main() {
     },
   );
 
-  testWidgets('S0-M1: wrong password -> message, stays on the login screen', (
+  testScreens('S0-M1: wrong password -> message, stays on the login screen', (
     tester,
   ) async {
     h.api.routes[loginPath] = (_, _) =>
@@ -103,7 +105,7 @@ void main() {
     expect(find.text('Demo Merch'), findsNothing);
   });
 
-  testWidgets(
+  testScreens(
     'S0-M4: role without mobile access -> explained, stays on the login screen',
     (tester) async {
       h.api.routes[loginPath] = (_, _) =>
@@ -117,7 +119,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testScreens(
     'empty form -> asks for email and password without calling the API',
     (tester) async {
       await start(tester, h);
@@ -130,7 +132,7 @@ void main() {
     },
   );
 
-  testWidgets(
+  testScreens(
     'S0-M3: refresh rejected at start -> login screen says the session has ended',
     (tester) async {
       h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
@@ -146,7 +148,7 @@ void main() {
     },
   );
 
-  testWidgets('the button is disabled while signing in', (tester) async {
+  testScreens('the button is disabled while signing in', (tester) async {
     h.api.routes[loginPath] = (_, _) async {
       await Future<void>.delayed(const Duration(seconds: 1));
       return FakeReply(200, loginBody());
@@ -170,7 +172,7 @@ void main() {
     expect(find.text('Demo Merch'), findsOneWidget);
   });
 
-  testWidgets(
+  testScreens(
     'no network at sign-in is a calm warning, not a red error (RFC-4 principle 1)',
     (tester) async {
       h.api.routes[loginPath] = (_, _) => const FakeReply.offline();

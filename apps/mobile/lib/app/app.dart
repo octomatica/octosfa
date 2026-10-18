@@ -5,17 +5,21 @@ import '../auth/auth_repository.dart';
 import '../errors/error_reporting.dart';
 import '../features/login/login_bloc.dart';
 import '../features/login/login_screen.dart';
-import '../features/project/project_screen.dart';
+import '../features/home/home_screen.dart';
 import '../session/session_bloc.dart';
 import '../sync/sync_scheduler.dart';
 import '../sync/sync_service.dart';
 import '../ui/tokens/tokens.dart';
+import 'field_work.dart';
 
 /// Root widget: theme from the tokens and the screen for the current session.
 class SfaApp extends StatefulWidget {
-  const SfaApp({super.key, required this.auth, this.sync});
+  const SfaApp({super.key, required this.auth, required this.work, this.sync});
 
   final AuthRepository auth;
+
+  /// Local data, location and camera of the field screens.
+  final FieldWork work;
 
   /// Synchronisation; its triggers run while a user is signed in (null in widget tests).
   final SyncService? sync;
@@ -28,6 +32,14 @@ class _SfaAppState extends State<SfaApp> {
   late final SyncScheduler? _scheduler = widget.sync == null
       ? null
       : SyncScheduler(widget.sync!.sync);
+
+  late final SyncControls? _controls = widget.sync == null
+      ? null
+      : SyncControls(
+          watchStatus: widget.sync!.watchStatus,
+          syncNow: _scheduler!.manual,
+          visitCompleted: _scheduler.visitCompleted,
+        );
 
   @override
   void dispose() {
@@ -59,7 +71,7 @@ class _SfaAppState extends State<SfaApp> {
             debugShowCheckedModeBanner: false,
             theme: SfaTheme.light(),
             darkTheme: SfaTheme.dark(),
-            home: _SessionGate(scheduler: _scheduler),
+            home: _SessionGate(work: widget.work, sync: _controls),
           ),
         ),
       ),
@@ -68,9 +80,10 @@ class _SfaAppState extends State<SfaApp> {
 }
 
 class _SessionGate extends StatelessWidget {
-  const _SessionGate({required this.scheduler});
+  const _SessionGate({required this.work, required this.sync});
 
-  final SyncScheduler? scheduler;
+  final FieldWork work;
+  final SyncControls? sync;
 
   @override
   Widget build(BuildContext context) {
@@ -82,9 +95,10 @@ class _SessionGate extends StatelessWidget {
           create: (context) => LoginBloc(context.read<AuthRepository>()),
           child: LoginScreen(sessionExpired: expired),
         ),
-        SessionSignedIn(:final session) => ProjectScreen(
+        SessionSignedIn(:final session) => HomeScreen(
           session: session,
-          onRefresh: scheduler?.manual,
+          work: work,
+          sync: sync,
         ),
       },
     );

@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'src/generated/visit_config.g.dart';
 
 export 'src/answers.dart';
+export 'src/progress.dart';
 export 'src/generated/visit_answers.g.dart';
 export 'src/generated/visit_config.g.dart';
 

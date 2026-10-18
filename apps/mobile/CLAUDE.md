@@ -2,7 +2,7 @@
 
 Офлайн-приложение полевых сотрудников ([RFC-1](../../docs/rfc/0001-offline-sync.md), UX — [RFC-4](../../docs/rfc/0004-ux.md)). Управляется pub, не pnpm.
 
-**Статус:** каркас (0.8): вход, токены, зашифрованная локальная БД, экран «мой проект»; синхронизация и outbox (1.8, [ADR-0021](../../docs/adr/0021-mobile-sync-client.md)), экранов визита ещё нет (1.9). Android и iOS, `io.octomatica.sfa`; тестовая сборка staging `io.octomatica.sfa.staging` (0.12, [ADR-0013](../../docs/adr/0013-manual-test-builds.md)).
+**Статус:** каркас (0.8): вход, токены, зашифрованная локальная БД; синхронизация и outbox (1.8, [ADR-0021](../../docs/adr/0021-mobile-sync-client.md)); экраны «Мой день», «Точки», визит, камера, «Выгрузка», обёртка геолокации (1.9). Фоновая синхронизация ОС — 1.10. Android и iOS, `io.octomatica.sfa`; тестовая сборка staging `io.octomatica.sfa.staging` (0.12, [ADR-0013](../../docs/adr/0013-manual-test-builds.md)).
 
 ## Что внутри
 
@@ -18,12 +18,17 @@
 | `lib/auth/` | `AuthRepository`: вход с регистрацией устройства, refresh с ротацией (один запрос за раз), `sessionExpired`; `AuthInterceptor`: access в заголовок, на 401 — refresh и один повтор |
 | `lib/security/secure_store.dart` | Keychain / Android Keystore (`flutter_secure_storage`, на Android `resetOnError: false`): refresh-токен, ключ БД, id установки (`device_id`). Access — только в памяти. Ошибка хранилища — `KeyStoreException`, не «ключа нет» |
 | `lib/data/db/` | drift + SQLCipher, схема 2: `users`, `projects` (одна строка) и таблицы синхронизации `sync_tables.dart` (`config_versions`, `outlets`, `visits`, `answers`, `photos`, `outbox`, `sync_state`; `outlet_attributes` нет — ADR-0021 п. 10). Ключ — 256 бит из `SecureStore`; без SQLCipher БД не открывается. Файл без ключа или с чужим ключом удаляется с событием в Sentry — до копии ключа на сервере (срез 3) |
-| `lib/data/visits.dart` | `VisitStore`: черновик, ответы, фото; `complete` в одной транзакции ставит визит и его фото в outbox |
+| `lib/data/visits.dart` | `VisitStore`: черновик, ответы, фото (`attachPhoto`/`detachPhoto` — строка фото и id в ответе одной транзакцией); `complete` в одной транзакции ставит визит и его фото в outbox |
+| `lib/data/field_data.dart` | `FieldData`: чтение для экранов — точки, визиты дня, неотправленное, текущий конфиг, визит с ответами и фото (потоки drift) |
+| `lib/location/geolocation.dart` | Единственная обёртка геолокации (mvp-plan, #53): `Geolocation.current()` — разрешение, служба, таймаут 10 с; нет координат — `LocationUnavailable`, визит идёт дальше. `geolocator` импортирует только этот файл (`test/architecture_test.dart`) |
+| `lib/photos/` | `camera.dart` — `CameraSource` поверх плагина `camera` (единственный импорт плагина); `photo_processing.dart` — в изоляте: поворот по EXIF, длинная сторона 1600 px, JPEG 80, без EXIF (геометка и модель телефона не уходят), оригинал удаляется |
+| `lib/app/field_work.dart` | `FieldWork` (данные, визиты, геолокация, камера, каталог фото) и `SyncControls` для экранов; собирается в `AppDependencies` |
 | `lib/sync/` | `SyncService`: одна сессия за раз (pull → визиты → фото), срок повтора у каждой записи outbox, ответы по RFC-1, ADR-0018/0019/0020/0021, очистка через 7 дней, `watchStatus()` для индикатора. `SyncScheduler`: запуск и возврат, каждые 15 минут на переднем плане, «визит завершён» (только вверх), ручной. Фон ОС — 1.10 |
 | `lib/device/` | Сведения об устройстве для входа (модель, ОС, версия приложения) |
-| `lib/session/`, `lib/features/` | BLoC сессии и входа; экраны входа и «мой проект» |
+| `lib/session/`, `lib/features/` | BLoC сессии и входа; экраны: вход, `home/` («Мой день», «Точки», карточка точки с запуском визита), `visit/` (`VisitBloc`, визит, блок, камера, просмотр фото; пропуски — из `validateAnswers` sfa_config), `upload/` («Выгрузка», причины отказа простыми словами) |
+| `lib/ui/widgets/` | Общие элементы RFC-4: переключатель Да/Нет, нижняя панель действия, заголовок блока с прогрессом, слот фото, индикатор синхронизации |
 | `lib/ui/tokens/` | Токены стиля RFC-4: цвета (контраст текста ≥ 7:1 проверяет тест), шкалы, темы. Экраны используют только их |
-| `integration_test/` | Интеграционные тесты на эмуляторе/устройстве против API и MinIO в контейнерах (`stack.sh`): вход (`app_test.dart`), синхронизация с обрывами на каждом шаге (`sync_test.dart`); `all_test.dart` запускает оба одной сборкой приложения |
+| `integration_test/` | Интеграционные тесты на эмуляторе/устройстве против API и MinIO в контейнерах (`stack.sh`): вход (`app_test.dart`), визит от списка точек до сервера через перезапуск, с поддельными камерой и геолокацией (`visit_test.dart`), синхронизация с обрывами на каждом шаге (`sync_test.dart`); `all_test.dart` запускает все одной сборкой приложения |
 | `tool/generate.sh` | Перегенерация клиента API и `*.g.dart` |
 | `tool/staging.sh` | Команда Flutter для сборки staging: `--flavor staging`, `config/staging.json`, `SENTRY_DSN` из окружения |
 
@@ -31,7 +36,7 @@ Flutter SDK закреплён через fvm в `.fvmrc`. Все команды
 
 ## Стек
 
-BLoC, drift + SQLCipher, dio; camera, geolocator, workmanager, flutter_secure_storage. Material 3 с собственными токенами, на iOS — адаптивные (`.adaptive`) элементы.
+BLoC, drift + SQLCipher, dio; camera, geolocator, image (обработка фото), workmanager, flutter_secure_storage. Material 3 с собственными токенами, на iOS — адаптивные (`.adaptive`) элементы.
 
 ## Правила
 
@@ -43,6 +48,7 @@ BLoC, drift + SQLCipher, dio; camera, geolocator, workmanager, flutter_secure_st
 - Логика конфигурации визита — только в `packages/sfa_config`, не в экранах.
 - Целый день без сети — штатный сценарий: всё пишется в локальную БД и уходит через outbox.
 - Синхронизация и outbox — чувствительные изменения.
+- Разрешения: камера и геолокация «при использовании» (`AndroidManifest.xml`, `Info.plist`); `RECORD_AUDIO`, который добавляет плагин `camera`, убран (`tools:node="remove"`) — видео не снимаем.
 - Платформенный нативный код (Kotlin/Swift) — только если Flutter не справляется, и только для этого куска.
 - Имена flavors одинаковы в Gradle и в схемах Xcode (Flutter сопоставляет `--flavor` с обоими); новая конфигурация Xcode для staging — в трёх списках (проект, `Runner`, `RunnerTests`). Проверяет `test/config/flavors_test.dart`; Android-вариант staging собирает CI (`mobile-it`), iOS — только сборка на Mac.
 - CI не подписывает релизным ключом и не выкладывает сборки (ADR-0013, до среза 7).

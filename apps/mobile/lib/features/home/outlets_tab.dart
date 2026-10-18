@@ -1,0 +1,248 @@
+import 'package:flutter/material.dart';
+import 'package:sfa_config/sfa_config.dart' show Template;
+
+import '../../app/field_work.dart';
+import '../../auth/session.dart';
+import '../../data/db/database.dart';
+import '../../data/field_data.dart';
+import '../../ui/tokens/tokens.dart';
+import '../visit/start_visit.dart';
+import '../visit/visit_screen.dart';
+
+/// «Outlets» (RFC-4): the outlets assigned to the worker with a search; an outlet's card starts a
+/// visit outside the plan (S1-4).
+class OutletsTab extends StatefulWidget {
+  const OutletsTab({
+    super.key,
+    required this.session,
+    required this.work,
+    required this.onRefresh,
+    this.onCompleted,
+  });
+
+  final Session session;
+  final FieldWork work;
+  final Future<void> Function() onRefresh;
+  final Future<void> Function()? onCompleted;
+
+  @override
+  State<OutletsTab> createState() => _OutletsTabState();
+}
+
+class _OutletsTabState extends State<OutletsTab> {
+  late final Stream<List<OutletRow>> _outlets = widget.work.data.watchOutlets();
+  String _query = '';
+
+  bool _matches(OutletRow o) {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return true;
+    return [
+      o.name,
+      o.externalCode,
+      o.address,
+      o.city,
+    ].any((f) => f != null && f.toLowerCase().contains(q));
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<OutletRow>>(
+    stream: _outlets,
+    builder: (context, snapshot) {
+      final all = snapshot.data;
+      final shown = all?.where(_matches).toList();
+      return RefreshIndicator.adaptive(
+        onRefresh: widget.onRefresh,
+        child: ListView(
+          key: const Key('outlets.list'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(SfaSpacing.l),
+          children: [
+            TextField(
+              key: const Key('outlets.search'),
+              decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: 'Name, code or address',
+              ),
+              textInputAction: TextInputAction.search,
+              onChanged: (v) => setState(() => _query = v),
+            ),
+            const SizedBox(height: SfaSpacing.m),
+            if (all != null && all.isEmpty)
+              const Text(
+                'No outlets yet. They arrive with the next sync: pull down '
+                'to sync now.',
+              )
+            else if (shown != null && shown.isEmpty)
+              const Text('No outlet matches the search.'),
+            for (final o in shown ?? const <OutletRow>[])
+              Card(
+                child: ListTile(
+                  key: Key('outlet.${o.id}'),
+                  minTileHeight: SfaSize.listRow,
+                  title: Text(o.name),
+                  subtitle: Text(
+                    [
+                      o.address,
+                      o.city,
+                    ].whereType<String>().join(', ').ifEmpty(o.externalCode),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _openOutlet(context, o),
+                ),
+              ),
+          ],
+        ),
+      );
+    },
+  );
+
+  Future<void> _openOutlet(BuildContext context, OutletRow outlet) async {
+    final work = widget.work;
+    final draft = await work.data.draftOf(widget.session.user.id);
+    final config = await work.data.currentConfig(widget.session.project.id);
+    if (!context.mounted) return;
+    final visitId = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (_) => OutletSheet(
+        session: widget.session,
+        work: work,
+        outlet: outlet,
+        draft: draft,
+        config: config,
+      ),
+    );
+    if (visitId != null && context.mounted) {
+      await openVisit(context, work, visitId, onCompleted: widget.onCompleted);
+    }
+  }
+}
+
+extension on String {
+  String ifEmpty(String other) => isEmpty ? other : this;
+}
+
+/// The card of an outlet with «Start visit» (RFC-4 «Начало визита»). Pops with the id of the visit
+/// to open: a new one, or the one in progress.
+class OutletSheet extends StatefulWidget {
+  const OutletSheet({
+    super.key,
+    required this.session,
+    required this.work,
+    required this.outlet,
+    required this.draft,
+    required this.config,
+  });
+
+  final Session session;
+  final FieldWork work;
+  final OutletRow outlet;
+
+  /// The visit in progress, if any; one at a time.
+  final VisitRow? draft;
+  final CurrentConfig? config;
+
+  @override
+  State<OutletSheet> createState() => _OutletSheetState();
+}
+
+class _OutletSheetState extends State<OutletSheet> {
+  bool _starting = false;
+
+  Future<void> _start(Template template) async {
+    setState(() => _starting = true);
+    final id = await startVisit(
+      widget.work,
+      session: widget.session,
+      outlet: widget.outlet,
+      config: widget.config!,
+      template: template,
+    );
+    if (mounted) Navigator.of(context).pop(id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final outlet = widget.outlet;
+    final draft = widget.draft;
+    final config = widget.config;
+    final templates = config == null
+        ? const <Template>[]
+        : unplannedTemplates(config);
+    final List<Widget> actions;
+    if (draft != null) {
+      final here = draft.outletId == outlet.id;
+      actions = [
+        if (!here)
+          const Text('Finish the visit in progress before starting another.'),
+        const SizedBox(height: SfaSpacing.m),
+        FilledButton(
+          key: const Key('outlet.continue'),
+          onPressed: () => Navigator.of(context).pop(draft.id),
+          child: Text(here ? 'Continue visit' : 'Open the visit in progress'),
+        ),
+      ];
+    } else if (config == null) {
+      actions = const [
+        Text(
+          'The visit form has not reached the phone yet. Connect to the '
+          'network and pull down to sync.',
+          key: Key('outlet.no_config'),
+        ),
+      ];
+    } else if (templates.isEmpty) {
+      actions = const [
+        Text(
+          'This project has no visits outside the plan.',
+          key: Key('outlet.no_template'),
+        ),
+      ];
+    } else if (_starting) {
+      actions = const [
+        FilledButton(
+          key: Key('outlet.starting'),
+          onPressed: null,
+          child: Text('Getting location…'),
+        ),
+      ];
+    } else {
+      actions = [
+        for (final t in templates)
+          Padding(
+            padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+            child: FilledButton(
+              key: Key('outlet.start.${t.key}'),
+              onPressed: () => _start(t),
+              child: Text(
+                templates.length == 1 ? 'Start visit' : 'Start: ${t.title}',
+              ),
+            ),
+          ),
+      ];
+    }
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          SfaSpacing.l,
+          0,
+          SfaSpacing.l,
+          SfaSpacing.l,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(outlet.name, style: text.titleLarge),
+            if (outlet.address != null) Text(outlet.address!),
+            if (outlet.city != null) Text(outlet.city!, style: text.bodyMedium),
+            Text('Code ${outlet.externalCode}', style: text.bodyMedium),
+            const SizedBox(height: SfaSpacing.l),
+            ...actions,
+          ],
+        ),
+      ),
+    );
+  }
+}

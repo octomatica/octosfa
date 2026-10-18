@@ -23,8 +23,26 @@ abstract final class SfaSize {
   /// Smallest tap target on any platform (RFC-4 principle 4).
   static const double minTouchTarget = 48;
 
+  /// Width of an outline that marks a target, such as an empty photo slot.
+  static const double border = 2;
+
+  /// Ring around the shutter button.
+  static const double shutterRing = 4;
+
   /// Status and inline icons.
   static const double icon = 24;
+
+  /// Icons inside small badges and slots.
+  static const double iconSmall = 18;
+
+  /// The icon of an empty photo slot.
+  static const double iconLarge = 32;
+
+  /// A photo slot with its thumbnail.
+  static const double photoSlot = 88;
+
+  /// The shutter button of the camera.
+  static const double shutter = 72;
   static const double listRow = 56;
   static const double button = 48;
 
