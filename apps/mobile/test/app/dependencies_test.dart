@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/app/dependencies.dart';
@@ -69,12 +70,99 @@ void main() {
     final store = SecureStore(const FlutterSecureStorage());
     await store.writeRefreshToken('refresh-1');
     final installation = await store.installationId();
+    await store.createDatabaseKey();
 
-    final db = await openDatabase(file, store);
+    final reasons = <String>[];
+    final db = await openDatabase(file, store, onReset: reasons.add);
 
     expect(await db.loadSession(), isNull);
     expect(await store.readRefreshToken(), isNull);
     expect(await store.installationId(), installation);
+    expect(reasons, ['key_mismatch']);
     await db.close();
   });
+
+  test('a database file without its key: deleted and reported (until slice 3, ADR-0021 p. 11)', () async {
+    final file = File('${dir.path}/sfa.db');
+    final store = SecureStore(const FlutterSecureStorage());
+    final old = await openDatabase(file, store);
+    await old.saveSession(
+      const UserRow(id: 'u', name: 'n', email: 'e'),
+      const ProjectRow(id: 'p', name: 'Lost'),
+    );
+    await old.close();
+    await store.deleteSessionSecrets();
+
+    final reasons = <String>[];
+    final db = await openDatabase(file, store, onReset: reasons.add);
+
+    expect(reasons, ['key_missing']);
+    expect(await db.loadSession(), isNull);
+    expect(await store.readDatabaseKey(), isNotNull);
+    await db.close();
+  });
+
+  test(
+    'S1-M3: the key storage fails — nothing is deleted, no new key',
+    () async {
+      final file = File('${dir.path}/sfa.db');
+      final good = SecureStore(const FlutterSecureStorage());
+      final db = await openDatabase(file, good);
+      await db.saveSession(
+        const UserRow(id: 'u', name: 'n', email: 'e'),
+        const ProjectRow(id: 'p', name: 'Kept'),
+      );
+      await db.close();
+      await good.writeRefreshToken('refresh-1');
+      final key = await good.readDatabaseKey();
+
+      final failing = SecureStore(_FailingStorage());
+      final reasons = <String>[];
+      await expectLater(
+        openDatabase(file, failing, onReset: reasons.add),
+        throwsA(isA<KeyStoreException>()),
+      );
+      await expectLater(
+        AppDependencies.create(
+          const AppConfig(apiBaseUrl: 'http://api.test'),
+          store: failing,
+          dataDirectory: dir,
+          device: FakeDevice(),
+        ),
+        throwsA(isA<KeyStoreException>()),
+      );
+
+      expect(reasons, isEmpty);
+      expect(file.existsSync(), isTrue);
+      expect(await good.readDatabaseKey(), key);
+      expect(await good.readRefreshToken(), 'refresh-1');
+      final reopened = await openDatabase(file, good);
+      expect((await reopened.loadSession())?.$2.name, 'Kept');
+      await reopened.close();
+    },
+  );
+
+  test(
+    'Android storage errors do not erase the secrets (resetOnError: false)',
+    () {
+      expect(
+        SecureStore.platformStorage.aOptions.toMap()['resetOnError'],
+        'false',
+      );
+    },
+  );
+}
+
+/// The OS storage failing like a broken Android Keystore.
+class _FailingStorage extends FlutterSecureStorage {
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) => throw PlatformException(code: 'KeyStoreError', message: 'secret');
 }

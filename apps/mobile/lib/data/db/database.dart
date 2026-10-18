@@ -3,6 +3,10 @@ import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:drift/native.dart';
 
+import 'sync_tables.dart';
+
+export 'sync_tables.dart';
+
 part 'database.g.dart';
 
 /// The signed-in user. One row: the device holds data of one user (RFC-1).
@@ -42,7 +46,19 @@ class DatabaseKeyException implements Exception {
 }
 
 /// Local database: SQLite via drift, encrypted with SQLCipher (RFC-1 «Данные на устройстве»).
-@DriftDatabase(tables: [Users, Projects])
+@DriftDatabase(
+  tables: [
+    Users,
+    Projects,
+    ConfigVersions,
+    Outlets,
+    Visits,
+    Answers,
+    Photos,
+    Outbox,
+    SyncState,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
@@ -87,17 +103,94 @@ class AppDatabase extends _$AppDatabase {
     return db;
   }
 
+  /// 1: user and project (0.8). 2: sync and outbox tables (1.8).
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        for (final table in <TableInfo>[
+          configVersions,
+          outlets,
+          visits,
+          answers,
+          photos,
+          outbox,
+          syncState,
+        ]) {
+          await m.createTable(table);
+        }
+      }
+    },
+    beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
+  );
 
   /// Replaces the stored user and project after sign-in.
-  Future<void> saveSession(UserRow user, ProjectRow project) =>
-      transaction(() async {
-        await delete(users).go();
-        await delete(projects).go();
-        await into(users).insert(user);
-        await into(projects).insert(project);
-      });
+  ///
+  /// When another user signs in, the downloaded data of the previous one goes (outlets, configs,
+  /// cursors), and so do their visits that are no longer queued. Their unsent visits and photos stay
+  /// until they sign in again and send them (ADR-0021 p. 8).
+  Future<void> saveSession(UserRow user, ProjectRow project) async {
+    final files = await transaction(() async {
+      var files = <String>[];
+      final previous = await select(users).getSingleOrNull();
+      if (previous != null && previous.id != user.id) {
+        await delete(outlets).go();
+        await delete(configVersions).go();
+        await delete(syncState).go();
+        files = await deleteVisits(
+          (v) =>
+              v.userId.equals(previous.id) &
+              v.status.equalsValue(VisitStatus.completed).not(),
+        );
+      }
+      await delete(users).go();
+      await delete(projects).go();
+      await into(users).insert(user);
+      await into(projects).insert(project);
+      return files;
+    });
+    deleteFiles(files);
+  }
+
+  /// Deletes the visits matching [where] with their answers, photos and outbox entries; returns
+  /// the paths of their photo files for [deleteFiles] after the transaction.
+  Future<List<String>> deleteVisits(
+    Expression<bool> Function($VisitsTable v) where,
+  ) async {
+    final ids =
+        await (selectOnly(visits)
+              ..addColumns([visits.id])
+              ..where(where(visits)))
+            .map((r) => r.read(visits.id)!)
+            .get();
+    if (ids.isEmpty) return const [];
+    final files =
+        await (selectOnly(photos)
+              ..addColumns([photos.filePath])
+              ..where(photos.visitId.isIn(ids)))
+            .map((r) => r.read(photos.filePath)!)
+            .get();
+    final photoIds =
+        await (selectOnly(photos)
+              ..addColumns([photos.id])
+              ..where(photos.visitId.isIn(ids)))
+            .map((r) => r.read(photos.id)!)
+            .get();
+    await (delete(outbox)..where(
+          (o) =>
+              (o.kind.equalsValue(OutboxKind.visit) & o.entityId.isIn(ids)) |
+              (o.kind.equalsValue(OutboxKind.photo) &
+                  o.entityId.isIn(photoIds)),
+        ))
+        .go();
+    // Answers and photos go with the visit (ON DELETE CASCADE).
+    await (delete(visits)..where((v) => v.id.isIn(ids))).go();
+    return files;
+  }
 
   /// The stored user and project, or null if there are none.
   Future<(UserRow, ProjectRow)?> loadSession() async {
@@ -105,5 +198,13 @@ class AppDatabase extends _$AppDatabase {
     final project = await select(projects).getSingleOrNull();
     if (user == null || project == null) return null;
     return (user, project);
+  }
+}
+
+/// Deletes photo files that may already be gone.
+void deleteFiles(Iterable<String> paths) {
+  for (final path in paths) {
+    final file = File(path);
+    if (file.existsSync()) file.deleteSync();
   }
 }

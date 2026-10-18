@@ -15,12 +15,13 @@ import 'package:sfa/security/secure_store.dart';
 
 /// A reply of [FakeApi]: status and JSON body, or a network failure.
 class FakeReply {
-  const FakeReply(this.status, [this.body = const {}]);
+  const FakeReply(this.status, [this.body = const {}, this.headers = const {}]);
 
-  const FakeReply.offline() : status = 0, body = const {};
+  const FakeReply.offline() : status = 0, body = const {}, headers = const {};
 
   final int status;
   final Map<String, Object?> body;
+  final Map<String, String> headers;
 
   bool get isOffline => status == 0;
 }
@@ -64,17 +65,21 @@ class FakeApi implements HttpClientAdapter {
         error: const SocketException('offline'),
       );
     }
-    return _json(reply.status, reply.body);
+    return _json(reply.status, reply.body, reply.headers);
   }
 
-  ResponseBody _json(int status, Map<String, Object?> body) =>
-      ResponseBody.fromString(
-        jsonEncode(body),
-        status,
-        headers: {
-          Headers.contentTypeHeader: [Headers.jsonContentType],
-        },
-      );
+  ResponseBody _json(
+    int status,
+    Map<String, Object?> body, [
+    Map<String, String> headers = const {},
+  ]) => ResponseBody.fromString(
+    jsonEncode(body),
+    status,
+    headers: {
+      Headers.contentTypeHeader: [Headers.jsonContentType],
+      for (final h in headers.entries) h.key: [h.value],
+    },
+  );
 
   @override
   void close({bool force = false}) {}

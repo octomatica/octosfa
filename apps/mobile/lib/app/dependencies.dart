@@ -11,25 +11,31 @@ import '../config/app_config.dart';
 import '../data/db/database.dart';
 import '../device/device_registration.dart';
 import '../security/secure_store.dart';
+import '../sync/sync_service.dart';
 
 /// Everything the app runs on, created once at start.
 class AppDependencies {
-  AppDependencies._(this.database, this.auth, this.api, this._dios);
+  AppDependencies._(this.database, this.auth, this.api, this.sync, this._dios);
 
   /// Opens the encrypted database and wires the API clients for [config].
   ///
-  /// Parameters other than [config] replace platform parts in tests.
+  /// Throws [KeyStoreException] if the secure storage cannot be read: nothing is deleted, the app
+  /// offers to retry. [onDatabaseReset] reports a database deleted for a lost key; [onSyncError]
+  /// reports unexpected errors of the sync. Other parameters replace platform parts in tests.
   static Future<AppDependencies> create(
     AppConfig config, {
     SecureStore? store,
     Directory? dataDirectory,
     DeviceRegistrationSource? device,
+    void Function(String reason)? onDatabaseReset,
+    void Function(Object error, StackTrace stack)? onSyncError,
   }) async {
     final secrets = store ?? SecureStore();
     final directory = dataDirectory ?? await getApplicationSupportDirectory();
     final database = await openDatabase(
       File('${directory.path}/sfa.db'),
       secrets,
+      onReset: onDatabaseReset,
     );
 
     // Sign-in and refresh: without the auth interceptor.
@@ -43,9 +49,24 @@ class AppDependencies {
     // Authorised endpoints (sync from slice 1): access token, refresh on 401.
     final apiDio = createDio(config.apiBaseUrl);
     apiDio.interceptors.add(AuthInterceptor(auth, apiDio));
-    return AppDependencies._(database, auth, MobileApi(apiDio), [
+    // Presigned uploads to the photo storage: absolute URLs, no auth header, no JSON default.
+    final storageDio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 10),
+        sendTimeout: const Duration(seconds: 60),
+        receiveTimeout: const Duration(seconds: 30),
+      ),
+    );
+    final sync = SyncService(
+      database: database,
+      api: apiDio,
+      storage: storageDio,
+      onError: onSyncError,
+    );
+    return AppDependencies._(database, auth, MobileApi(apiDio), sync, [
       authDio,
       apiDio,
+      storageDio,
     ]);
   }
 
@@ -55,9 +76,12 @@ class AppDependencies {
   /// Client of the authorised mobile API.
   final MobileApi api;
 
+  final SyncService sync;
+
   final List<Dio> _dios;
 
   Future<void> dispose() async {
+    await sync.dispose();
     for (final dio in _dios) {
       dio.close(force: true);
     }
@@ -66,24 +90,42 @@ class AppDependencies {
   }
 }
 
-/// Opens the local database with its key from the secure storage.
+/// Opens the local database with its key from the secure storage (ADR-0012, ADR-0021 p. 11).
 ///
-/// If the database cannot be read with the stored key (the key was lost, e.g. the OS storage was
-/// reset), the file is deleted together with the session secrets and a new database is created:
-/// the user signs in again. In slice 0 the database holds only the user and the project, which the
-/// next sign-in restores. Only a wrong key leads here (SQLITE_NOTADB), not other SQLite errors.
-/// TODO(slice 1): revisit before the outbox lives here. Note that flutter_secure_storage on Android
-/// erases all secrets on a Keystore decryption error (`resetOnError`, on by default), which also
-/// ends here.
-Future<AppDatabase> openDatabase(File file, SecureStore store) async {
-  try {
-    return await AppDatabase.open(file, await store.databaseKey());
-  } on DatabaseKeyException {
-    for (final suffix in ['', '-wal', '-shm', '-journal']) {
-      final f = File('${file.path}$suffix');
-      if (f.existsSync()) f.deleteSync();
-    }
-    await store.deleteSessionSecrets();
-    return AppDatabase.open(file, await store.databaseKey());
+/// - The storage cannot be read: [KeyStoreException], nothing is touched; the app offers to retry.
+/// - No database file: a new key and a new database.
+/// - The file exists but its key is missing or does not open it (SQLITE_NOTADB): until the server
+///   keeps a copy of the key (slice 3) the database cannot be recovered. It is deleted together
+///   with the session secrets, [onReset] reports why, and the user signs in again.
+/// - Other SQLite errors (full disk, I/O) are rethrown and delete nothing.
+Future<AppDatabase> openDatabase(
+  File file,
+  SecureStore store, {
+  void Function(String reason)? onReset,
+}) async {
+  final key = await store.readDatabaseKey();
+  if (key == null) {
+    if (file.existsSync()) await _reset(file, store, 'key_missing', onReset);
+    return AppDatabase.open(file, await store.createDatabaseKey());
   }
+  try {
+    return await AppDatabase.open(file, key);
+  } on DatabaseKeyException {
+    await _reset(file, store, 'key_mismatch', onReset);
+    return AppDatabase.open(file, await store.createDatabaseKey());
+  }
+}
+
+Future<void> _reset(
+  File file,
+  SecureStore store,
+  String reason,
+  void Function(String reason)? onReset,
+) async {
+  await store.deleteSessionSecrets();
+  for (final suffix in ['', '-wal', '-shm', '-journal']) {
+    final f = File('${file.path}$suffix');
+    if (f.existsSync()) f.deleteSync();
+  }
+  onReset?.call(reason);
 }
