@@ -9,6 +9,7 @@ RUN corepack enable
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
 COPY apps/api/package.json apps/api/
+COPY packages/config/package.json packages/config/
 COPY packages/db/package.json packages/db/
 # Production dependencies of @sfa/api and its workspace packages only.
 RUN pnpm install --frozen-lockfile --prod --filter "@sfa/api..."
@@ -17,6 +18,7 @@ FROM deps AS sources
 COPY apps/api/bin apps/api/bin
 COPY apps/api/src apps/api/src
 COPY apps/api/scripts apps/api/scripts
+COPY packages/config/src packages/config/src
 COPY packages/db/src packages/db/src
 COPY packages/db/drizzle packages/db/drizzle
 COPY packages/db/scripts/migrate.ts packages/db/scripts/

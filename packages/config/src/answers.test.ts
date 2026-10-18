@@ -9,7 +9,7 @@ import {
   type Template,
   type VisitConfig,
   validateAnswers,
-} from "./index";
+} from "./index.ts";
 
 // Shared fixtures (RFC-2 «Общие тест-фикстуры», ADR-0016); sfa_config runs the same files.
 const fixturesDir = resolve(import.meta.dirname, "../../../contracts/fixtures");

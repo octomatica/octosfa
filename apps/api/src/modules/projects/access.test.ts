@@ -46,12 +46,17 @@ describe.each(["project_admin", "observer", "supervisor"] as const)("%s", (role)
     expect(projectAccess.tenantOfProject(u, PB)).toBe(B);
     expect(projectAccess.tenantOfProject(u, P2)).toBeUndefined();
   });
+  test("has its role in a project of its membership only", () => {
+    expect(projectAccess.roleInProject(u, P1)).toEqual({ tenantId: A, role });
+    expect(projectAccess.roleInProject(u, P2)).toBeUndefined();
+  });
 });
 
 test("a field worker sees no project in the admin API", () => {
   const u = user([member(A, P1, "field_worker")]);
   expect(projectAccess.projectsOf(u, A)).toBeUndefined();
   expect(projectAccess.tenantOfProject(u, P1)).toBeUndefined();
+  expect(projectAccess.roleInProject(u, P1)).toBeUndefined();
 });
 
 test("isUniqueViolation finds the Postgres error in the cause chain", () => {
