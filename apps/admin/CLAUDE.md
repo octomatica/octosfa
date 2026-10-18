@@ -2,7 +2,7 @@
 
 Веб-админка и отчёты: React, Vite, TanStack Router + Query, shadcn/ui; гриды — AG Grid Community, графики — ECharts; конструктор визита — dnd-kit, react-hook-form ([RFC-3](../../docs/rfc/0003-architecture-and-process.md), UX — [RFC-4](../../docs/rfc/0004-ux.md), отчёты — [RFC-5](../../docs/rfc/0005-reporting.md)).
 
-**Статус:** каркас (0.7): вход и сессия ([ADR-0002](../../docs/adr/0002-user-authentication.md)), Platform admin — клиенты и проекты клиента с созданием ([ADR-0003](../../docs/adr/0003-tenant-project-fields-and-timezones.md)), Project admin / наблюдатель / супервайзер — список своих проектов без действий; шаблон визита проекта (1.4): текущая версия, история, загрузка JSON с ошибками по месту в документе, скачивание версии. Интерфейс только на английском (RFC-0).
+**Статус:** каркас (0.7): вход и сессия ([ADR-0002](../../docs/adr/0002-user-authentication.md)), Platform admin — клиенты и проекты клиента с созданием ([ADR-0003](../../docs/adr/0003-tenant-project-fields-and-timezones.md)), Project admin / наблюдатель / супервайзер — список своих проектов; шаблон визита проекта (1.4): текущая версия, история, загрузка JSON с ошибками по месту в документе, скачивание версии; точки проекта (1.5) — импорт CSV/XLSX, шаблон файла, список с поиском и фильтром «без сотрудника», назначение и снятие полевого сотрудника — для Platform admin и Project admin. Интерфейс только на английском (RFC-0).
 
 ## Что внутри
 
@@ -16,10 +16,11 @@
 | `src/lib/error-reporting.ts` | Sentry (0.11): `initErrorReporting` (без DSN — выключен), теги `tenant`/`project` из параметров маршрута или единственного проекта пользователя, `user.id`; `scrubEvent` вычищает токены, email, ФИО, query-строки. Ошибки отрисовки экрана — через `defaultOnCatch` роутера |
 | `src/lib/errors.ts` | `ApiError`, `unwrap`, отказ API → ошибка у нужного поля |
 | `src/features/` | Формы создания, запросы TanStack Query (`queries.ts`) |
-| `src/pages/` | Экраны: вход, клиенты, проекты клиента, свои проекты, шаблон визита проекта (`/projects/$projectId/template`; загружать могут Platform admin и Project admin) |
+| `src/pages/` | Экраны: вход, клиенты, проекты клиента, свои проекты, шаблон визита проекта (`/projects/$projectId/template`; загружать могут Platform admin и Project admin), точки проекта (`outlets-page.tsx`) |
+| `src/lib/outlet-file.ts` | Шаблон файла точек (столбцы сверяются с описанием `ImportOutletsRequest` в `admin.yaml`) и base64 выбранного файла |
 | `src/components/ui/` | Компоненты shadcn/ui (исходники в репозитории, `components.json`) |
 | `src/testing/fake-api.ts` | Фейковый API для unit-тестов |
-| `e2e/` | Playwright: `global-setup.ts` (Postgres и образ API в контейнерах на одной сети; миграции и пароли пользователей — командами того же образа), `admin.spec.ts` (S0-1, S0-W1…S0-W4), `visit-template.spec.ts` (S1-2, S1-P1) |
+| `e2e/` | Playwright: `global-setup.ts` (Postgres и образ API в контейнерах на одной сети; миграции и пароли пользователей — командами того же образа), `admin.spec.ts` (S0-1, S0-W1…S0-W4), `visit-template.spec.ts` (S1-2, S1-P1), `outlets.spec.ts` (S1-3, S1-I2: импорт шаблона и файла с ошибками, назначение и снятие) |
 | `Dockerfile`, `nginx.conf` | Образ для окружений: статическая сборка в nginx без root на `:8080`, адрес API — `--build-arg VITE_API_BASE_URL` (задача 0.9) |
 
 ## Правила

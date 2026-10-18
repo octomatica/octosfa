@@ -17,6 +17,7 @@ import type { Api } from "./lib/api";
 import { AppLayout } from "./pages/app-layout";
 import { LoginPage } from "./pages/login-page";
 import { MyProjectsPage } from "./pages/my-projects-page";
+import { OutletsPage } from "./pages/outlets-page";
 import { TenantProjectsPage } from "./pages/tenant-projects-page";
 import { TenantsPage } from "./pages/tenants-page";
 import { VisitTemplatePage } from "./pages/visit-template-page";
@@ -94,6 +95,13 @@ const projectsRoute = createRoute({
   component: MyProjectsPage,
 });
 
+/** Outlets of a project: Platform admin and the Project admin (the API refuses everyone else). */
+const outletsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/outlets",
+  component: OutletsPage,
+});
+
 /** Visit template of a project (task 1.4): anyone who sees the project; the API checks access. */
 const visitTemplateRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -108,6 +116,7 @@ const routeTree = rootRoute.addChildren([
     tenantsRoute,
     tenantProjectsRoute,
     projectsRoute,
+    outletsRoute,
     visitTemplateRoute,
   ]),
 ]);

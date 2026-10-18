@@ -14,7 +14,7 @@ export function MyProjectsPage() {
   const results = useProjects(own.map((p) => p.projectId));
   const rows = own.flatMap((p, i) => {
     const project = results[i]?.data;
-    return project ? [{ project, roles: p.roles }] : [];
+    return project ? [{ project, roles: p.roles, manage: p.roles.includes("project_admin") }] : [];
   });
   const pending = results.some((r) => r.isPending);
   const error = results.find((r) => r.error)?.error ?? null;

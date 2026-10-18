@@ -7,14 +7,31 @@
   "additionalProperties": false,
   "required": ["schema_version", "config_version", "published_at", "currency", "templates"],
   "properties": {
-    "schema_version": { "description": "Format version, see RFC-2 «Эволюция схемы».", "type": "integer", "minimum": 1 },
-    "config_version": { "description": "Published version number of the project.", "type": "integer", "minimum": 1 },
+    "schema_version": {
+      "description": "Format version, see RFC-2 «Эволюция схемы».",
+      "type": "integer",
+      "minimum": 1
+    },
+    "config_version": {
+      "description": "Published version number of the project.",
+      "type": "integer",
+      "minimum": 1
+    },
     "published_at": { "type": "string", "format": "date-time" },
-    "currency": { "description": "ISO 4217 code of money questions.", "type": "string", "pattern": "^[A-Z]{3}$" },
+    "currency": {
+      "description": "ISO 4217 code of money questions.",
+      "type": "string",
+      "pattern": "^[A-Z]{3}$"
+    },
     "templates": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Template" } }
   },
   "$defs": {
-    "Key": { "description": "Stable snake_case key.", "type": "string", "pattern": "^[a-z][a-z0-9_]*$", "maxLength": 64 },
+    "Key": {
+      "description": "Stable snake_case key.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$",
+      "maxLength": 64
+    },
     "Name": {
       "description": "Name of data outside the config: an outlet or product attribute, a product list. Its format is set by import, not by RFC-2.",
       "type": "string",
@@ -40,7 +57,11 @@
       "required": ["required"],
       "properties": {
         "required": { "type": "boolean" },
-        "radius_m": { "description": "Geofence radius; the outlet's radius when absent.", "type": "integer", "minimum": 1 }
+        "radius_m": {
+          "description": "Geofence radius; the outlet's radius when absent.",
+          "type": "integer",
+          "minimum": 1
+        }
       }
     },
     "Duration": {
@@ -96,7 +117,11 @@
         { "$ref": "#/$defs/DaterangeQuestion" }
       ]
     },
-    "Decimal": { "description": "Decimal number as a string, no float.", "type": "string", "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$" },
+    "Decimal": {
+      "description": "Decimal number as a string, no float.",
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+    },
     "DateBound": {
       "description": "Absolute date YYYY-MM-DD or a date relative to the visit day, e.g. -30d.",
       "type": "string",
@@ -106,7 +131,10 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["key", "label"],
-      "properties": { "key": { "$ref": "#/$defs/Key" }, "label": { "type": "string", "minLength": 1 } }
+      "properties": {
+        "key": { "$ref": "#/$defs/Key" },
+        "label": { "type": "string", "minLength": 1 }
+      }
     },
     "BooleanQuestion": {
       "type": "object",
@@ -256,45 +284,76 @@
       ]
     },
     "Op": {
-      "enum": ["eq", "neq", "in", "nin", "gt", "gte", "lt", "lte", "contains", "answered", "not_answered"]
+      "enum": [
+        "eq",
+        "neq",
+        "in",
+        "nin",
+        "gt",
+        "gte",
+        "lt",
+        "lte",
+        "contains",
+        "answered",
+        "not_answered"
+      ]
     },
     "Literal": {
       "anyOf": [
         { "type": "string" },
         { "type": "number" },
         { "type": "boolean" },
-        { "type": "array", "items": { "anyOf": [{ "type": "string" }, { "type": "number" }, { "type": "boolean" }] } }
+        {
+          "type": "array",
+          "items": { "anyOf": [{ "type": "string" }, { "type": "number" }, { "type": "boolean" }] }
+        }
       ]
     },
     "QuestionCompare": {
       "type": "object",
       "additionalProperties": false,
       "required": ["q", "op"],
-      "properties": { "q": { "$ref": "#/$defs/Key" }, "op": { "$ref": "#/$defs/Op" }, "value": { "$ref": "#/$defs/Literal" } }
+      "properties": {
+        "q": { "$ref": "#/$defs/Key" },
+        "op": { "$ref": "#/$defs/Op" },
+        "value": { "$ref": "#/$defs/Literal" }
+      }
     },
     "OutletAttrCompare": {
       "type": "object",
       "additionalProperties": false,
       "required": ["attr", "op"],
-      "properties": { "attr": { "$ref": "#/$defs/Name" }, "op": { "$ref": "#/$defs/Op" }, "value": { "$ref": "#/$defs/Literal" } }
+      "properties": {
+        "attr": { "$ref": "#/$defs/Name" },
+        "op": { "$ref": "#/$defs/Op" },
+        "value": { "$ref": "#/$defs/Literal" }
+      }
     },
     "ProductAttrCompare": {
       "type": "object",
       "additionalProperties": false,
       "required": ["product_attr", "op"],
-      "properties": { "product_attr": { "$ref": "#/$defs/Name" }, "op": { "$ref": "#/$defs/Op" }, "value": { "$ref": "#/$defs/Literal" } }
+      "properties": {
+        "product_attr": { "$ref": "#/$defs/Name" },
+        "op": { "$ref": "#/$defs/Op" },
+        "value": { "$ref": "#/$defs/Literal" }
+      }
     },
     "AllCondition": {
       "type": "object",
       "additionalProperties": false,
       "required": ["all"],
-      "properties": { "all": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Condition" } } }
+      "properties": {
+        "all": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Condition" } }
+      }
     },
     "AnyCondition": {
       "type": "object",
       "additionalProperties": false,
       "required": ["any"],
-      "properties": { "any": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Condition" } } }
+      "properties": {
+        "any": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Condition" } }
+      }
     },
     "NotCondition": {
       "type": "object",

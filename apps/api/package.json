@@ -18,9 +18,11 @@
   "dependencies": {
     "@fastify/cors": "11.3.1",
     "@fastify/swagger": "9.9.2",
+    "@photostructure/tz-lookup": "11.7.0",
     "@sentry/node": "10.75.3",
     "@sfa/config": "workspace:*",
     "@sfa/db": "workspace:*",
+    "exceljs": "4.4.0",
     "fastify": "5.12.7",
     "fastify-type-provider-zod": "7.0.0",
     "jose": "6.2.12",

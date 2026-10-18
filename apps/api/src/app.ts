@@ -20,6 +20,7 @@ import {
 import type { ErrorReporter } from "./errors.ts";
 import { healthRoutes } from "./health.ts";
 import type { Auth } from "./modules/auth/index.ts";
+import type { Catalog } from "./modules/catalog/index.ts";
 import type { Config } from "./modules/config/index.ts";
 import type { Projects } from "./modules/projects/index.ts";
 
@@ -47,6 +48,7 @@ export interface AppDeps {
   logger: FastifyBaseLogger;
   auth: Auth;
   projects: Projects;
+  catalog: Catalog;
   config: Config;
   /** Sentry (task 0.11); unset — server errors are only logged. */
   errors?: ErrorReporter | undefined;
@@ -172,6 +174,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       }
       await admin.register(deps.auth.adminRoutes);
       await admin.register(deps.projects.adminRoutes);
+      await admin.register(deps.catalog.adminRoutes);
       await admin.register(deps.config.adminRoutes);
     },
     { prefix: SURFACES.admin.prefix },

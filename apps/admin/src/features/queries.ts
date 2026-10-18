@@ -113,3 +113,90 @@ export function usePublishConfig(projectId: string) {
       queryClient.invalidateQueries({ queryKey: queryKeys.configVersions(projectId) }),
   });
 }
+
+// ---------------------------------------------------------------------------------------------
+// Outlets of a project and their field workers (task 1.5).
+
+export interface OutletQuery {
+  search: string;
+  unassigned: boolean;
+  offset: number;
+  limit: number;
+}
+
+const outletKeys = {
+  all: (projectId: string) => ["projects", projectId, "outlets"] as const,
+  page: (projectId: string, q: OutletQuery) => ["projects", projectId, "outlets", q] as const,
+  fieldWorkers: (projectId: string) => ["projects", projectId, "field-workers"] as const,
+};
+
+export function useOutlets(projectId: string, q: OutletQuery) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: outletKeys.page(projectId, q),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/outlets", {
+          params: {
+            path: { projectId },
+            query: {
+              ...(q.search.trim() ? { search: q.search.trim() } : {}),
+              ...(q.unassigned ? { unassigned: "true" as const } : {}),
+              offset: q.offset,
+              limit: q.limit,
+            },
+          },
+        }),
+      ),
+    placeholderData: (previous) => previous,
+  });
+}
+
+export function useFieldWorkers(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: outletKeys.fieldWorkers(projectId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/field-workers", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+export function useImportOutlets(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { format: "csv" | "xlsx"; content_base64: string }) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/outlets/import", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: outletKeys.all(projectId) }),
+  });
+}
+
+/** Assign a field worker to outlets (`userId`), or remove every assignment of them (`null`). */
+export function useAssignment(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ userId, outletIds }: { userId: string | null; outletIds: string[] }) =>
+      unwrap(
+        userId
+          ? await client.POST("/api/admin/v1/projects/{projectId}/assignments", {
+              params: { path: { projectId } },
+              body: { user_id: userId, outlet_ids: outletIds },
+            })
+          : await client.POST("/api/admin/v1/projects/{projectId}/assignments/remove", {
+              params: { path: { projectId } },
+              body: { outlet_ids: outletIds },
+            }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: outletKeys.all(projectId) }),
+  });
+}

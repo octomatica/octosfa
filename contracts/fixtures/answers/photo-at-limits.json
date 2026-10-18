@@ -17,9 +17,7 @@
     },
     {
       "key": "shelf_photo_after",
-      "value": [
-        "1c7a2d2f-7b1f-4d58-8e1b-7a2a9a5e3b02"
-      ]
+      "value": ["1c7a2d2f-7b1f-4d58-8e1b-7a2a9a5e3b02"]
     },
     {
       "key": "promo_present",
@@ -27,10 +25,7 @@
     },
     {
       "key": "promo_photo",
-      "value": [
-        "3e9c4f4b-9d3b-4f7a-8a3d-9c4cbc7a5d04",
-        "4fad5a5c-ae4c-4a8b-9b4e-ad5dcd8b6e05"
-      ]
+      "value": ["3e9c4f4b-9d3b-4f7a-8a3d-9c4cbc7a5d04", "4fad5a5c-ae4c-4a8b-9b4e-ad5dcd8b6e05"]
     }
   ],
   "expect": {
