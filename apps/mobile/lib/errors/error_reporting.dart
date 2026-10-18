@@ -98,7 +98,8 @@ abstract final class ErrorReporting {
   static Future<void> report(Object error, StackTrace stack) =>
       Sentry.captureException(error, stackTrace: stack);
 
-  /// A background task left the database alone: its key is missing or wrong (ADR-0022 p. 4).
+  /// A background task left the database alone: the database is missing, or its key is missing
+  /// or wrong (ADR-0022 p. 4).
   static Future<void> backgroundSkipped(String reason) => Sentry.captureMessage(
     'background upload skipped: $reason',
     level: SentryLevel.warning,

@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/visits.dart';
 import 'package:sfa/sync/backoff.dart';
+import 'package:sfa/sync/process_ports.dart';
 import 'package:sfa/sync/sync_service.dart';
 
 import 'fake_api.dart';
@@ -122,9 +123,10 @@ class SyncHarness {
     this.errors,
   );
 
-  static Future<SyncHarness> create(Directory dir) async {
+  /// [lock] is shared by the sign-in and the sync, as in the app (ADR-0022 p. 3).
+  static Future<SyncHarness> create(Directory dir, {SessionLock? lock}) async {
     final errors = <Object>[];
-    final auth = await AuthHarness.create(directory: dir);
+    final auth = await AuthHarness.create(directory: dir, lock: lock);
     auth.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
     auth.api.routes[refreshPath] = (_, _) =>
         FakeReply(200, tokensBody('access-2', 'refresh-2'));
@@ -138,6 +140,7 @@ class SyncHarness {
       clock: auth.clock.call,
       backoff: Backoff(MidRandom()),
       onError: (error, _) => errors.add(error),
+      lock: lock,
     );
     return SyncHarness._(
       auth,

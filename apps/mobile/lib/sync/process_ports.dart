@@ -164,7 +164,8 @@ class SessionLock {
   /// How long a waiter waits before it checks that the holder is still alive.
   final Duration recheck;
 
-  /// Runs [body] holding the lock; waits while another isolate holds it.
+  /// Runs [body] holding the lock; waits while another isolate holds it. Whatever [body] starts
+  /// in its zone counts as holding it too, so nothing started there may outlive [body].
   Future<T> run<T>(Future<T> Function() body) async {
     final held = _Held(name);
     if (Zone.current[held] == true) return body();

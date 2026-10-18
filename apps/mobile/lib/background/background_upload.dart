@@ -28,7 +28,13 @@ Future<bool> backgroundUpload(
   HttpClientAdapter? http,
   HttpClientAdapter? storageHttp,
 }) async {
-  final delegated = await callPort(ports, appSyncPort, 'upload');
+  // A busy main thread of a budget phone must not pass for a dead app (as for the lock).
+  final delegated = await callPort(
+    ports,
+    appSyncPort,
+    'upload',
+    ackTimeout: const Duration(seconds: 15),
+  );
   // The app answered: its result, or retry when it failed or took too long. Never a second
   // database connection next to a live app.
   if (delegated is! PortUnavailable) return delegated == true;
