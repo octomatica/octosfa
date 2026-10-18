@@ -22,8 +22,8 @@ common='^(\.github/workflows/ci\.yml|scripts/ci/|scripts/coverage-changed-lines|
 ts_re="$common|^(apps/(admin|api|worker)/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|turbo\.json$|tsconfig\.base\.json$|biome\.json$|\.claude/)"
 dart_re="$common|^apps/mobile/"
 e2e_re="$common|^(apps/(admin|api)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
-mobile_it_re="$common|^(apps/(mobile|api)/|packages/db/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
-staging_re="$common|^(infra/staging/|infra/postgres/|\.github/workflows/deploy-staging\.yml$|apps/(admin|api)/|packages/(db|api-client)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
+mobile_it_re="$common|^(apps/(mobile|api)/|packages/(db|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
+staging_re="$common|^(infra/staging/|infra/postgres/|\.github/workflows/deploy-staging\.yml$|apps/(admin|api)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
 db_re='^(\.github/workflows/ci\.yml|\.nvmrc$|pnpm-lock\.yaml$|packages/db/|infra/postgres/)'
 
 echo "ts=$(match "$ts_re")"
