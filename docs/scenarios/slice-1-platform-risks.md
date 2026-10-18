@@ -10,7 +10,7 @@
 | --- | --- | --- | --- | --- |
 | Эмулятор Android (CI `mobile-it`) | Android 10 (API 29) | debug, интеграционные тесты | по умолчанию | CI, 2026-10-18, ссылка ниже |
 | iPhone … | iOS … | staging release | по умолчанию | |
-| Samsung Galaxy A … / Xiaomi Redmi … | Android … | staging release | по умолчанию, приложение не в исключениях | |
+| Samsung Galaxy A … / Xiaomi Redmi … | Android … | staging release | по умолчанию, приложение не в исключениях | до пилота, [#96](https://github.com/champion-automatica/octosfa/issues/96) |
 
 ## Как проверять
 
@@ -46,6 +46,8 @@
 | S1-9 | | | |
 
 ### Samsung Galaxy A / Xiaomi Redmi
+
+Не проверено при слиянии 1.10: проверка вынесена в отдельную задачу до пилота ([#96](https://github.com/champion-automatica/octosfa/issues/96)), решение Aleh 2026-10-18. До неё риск энергосбережения Samsung и Xiaomi открыт.
 
 | Сценарий | Результат | Задержка | Что не сработало |
 | --- | --- | --- | --- |
