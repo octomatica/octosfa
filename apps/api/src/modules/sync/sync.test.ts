@@ -230,6 +230,7 @@ describe("S1-S2: assignments change the scope", () => {
     });
     const again = await pullAll(tokens.worker);
     expect(again.records).toHaveLength(OUTLETS + 1);
+    expect(new Set(again.records.map((r) => r.id)).size).toBe(OUTLETS + 1);
     expect(again.records.some((r) => r.id === OUTLET.a)).toBe(true);
     cursor = again.cursor;
   });
@@ -494,6 +495,8 @@ describe("ADR-0019 п. 1: concurrent writers never make a pull skip rows", () =>
     ]);
   });
 
+  // The assignment cannot start before the import commits (ADR-0019 п. 1), so there is no moment
+  // "between the two commits" to pull at: the test proves the order instead.
   test("import and assignment: the assignment waits and takes a greater change_seq", async () => {
     const release = gate();
     const held = heldImport("S-0012", "Renamed while assigning", release.opened);
