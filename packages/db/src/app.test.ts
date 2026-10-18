@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { afterAll, expect, inject, test } from "vitest";
 import { migratedDatabase, ownerQuery, pgCode, withDatabase } from "../test/db.ts";
 import { createAppDatabase } from "./app.ts";
@@ -39,4 +40,19 @@ test("an idle connection killed by the server is reported, not a crash", async (
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(dropped.map((err) => pgCode(err))).toEqual(["57P01"]); // admin_shutdown
   await expect(app.ping()).resolves.toBeUndefined();
+});
+
+test("withContext runs with the isolation and access mode asked for", async () => {
+  const ctx = { userId: "0a000000-0000-4000-8000-000000000003" };
+  const show = (tx: Parameters<Parameters<typeof app.withContext>[1]>[0]) =>
+    tx.execute<{ i: string; r: string }>(
+      sql`SELECT current_setting('transaction_isolation') AS i, current_setting('transaction_read_only') AS r`,
+    );
+  const byDefault = await app.withContext(ctx, show);
+  expect(byDefault.rows[0]).toEqual({ i: "read committed", r: "off" });
+  const snapshot = await app.withContext(ctx, show, {
+    isolationLevel: "repeatable read",
+    accessMode: "read only",
+  });
+  expect(snapshot.rows[0]).toEqual({ i: "repeatable read", r: "on" });
 });
