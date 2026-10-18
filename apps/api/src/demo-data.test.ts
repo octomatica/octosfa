@@ -12,6 +12,8 @@ const demo = (file: string) => readFileSync(resolve(import.meta.dirname, "../../
 
 let h: Harness;
 let token = "";
+/** Answer to the import of the CSV; both tests of the outlets start from it. */
+let csvImport: { statusCode: number; body: unknown };
 
 function call(method: "GET" | "POST", url: string, payload?: object) {
   return h.app.inject({
@@ -36,26 +38,32 @@ beforeAll(async () => {
     payload: { email: USERS.projectAdmin.email, password: PASSWORD },
   });
   token = res.json().access_token;
+  const imported = await importFile("outlets.csv", "csv");
+  csvImport = { statusCode: imported.statusCode, body: imported.json() };
 });
 afterAll(() => h.close());
 
 describe("demo outlets", () => {
   test("the CSV imports without errors: ~300 outlets in one region, some without coordinates", async () => {
-    const res = await importFile("outlets.csv", "csv");
-    expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ created: 300, updated: 0, unchanged: 0, errors: [] });
+    expect(csvImport).toEqual({
+      statusCode: 200,
+      body: { created: 300, updated: 0, unchanged: 0, errors: [] },
+    });
 
     const rows = await query<{
+      name: string;
       region: string;
       latitude: number | null;
       longitude: number | null;
       timezone: string;
     }>(
       h.db.ownerUrl,
-      "SELECT region, latitude, longitude, timezone FROM outlet WHERE project_id = $1",
+      "SELECT name, region, latitude, longitude, timezone FROM outlet WHERE project_id = $1",
       [IDS.project],
     );
     expect(new Set(rows.map((r) => r.region))).toEqual(new Set(["Pomorskie"]));
+    // The list on acceptance shows no two equal rows.
+    expect(new Set(rows.map((r) => r.name)).size).toBe(300);
     // By coordinates or, without them, the project's zone (ADR-0003): Warsaw either way.
     expect(new Set(rows.map((r) => r.timezone))).toEqual(new Set(["Europe/Warsaw"]));
     const located = rows.filter((r) => r.latitude !== null);
@@ -88,6 +96,8 @@ describe("demo visit template", () => {
     const res = await call("POST", `/projects/${IDS.project}/config-versions`, { document });
     expect(res.statusCode).toBe(201);
     expect(res.json()).toMatchObject({ version: 1 });
+    const versions = await call("GET", `/projects/${IDS.project}/config-versions`);
+    expect(versions.json().current_version).toBe(1);
 
     const current = await call("GET", `/projects/${IDS.project}/config-versions/1`);
     const [template] = current.json().document.templates;

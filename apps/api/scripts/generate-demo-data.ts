@@ -1,7 +1,7 @@
 // Writes the outlets of the demo set (task 1.12, MVP plan «Допущения о пилотном клиенте»):
 // demo/outlets.csv and demo/outlets.xlsx with the same rows. The rows come from a fixed seed, so a
-// rerun gives the same outlets. Chains, names and addresses are made up; no real people.
-import { writeFile } from "node:fs/promises";
+// rerun gives the same files. Chains, names and addresses are made up; no real people.
+import { readFile, writeFile } from "node:fs/promises";
 import ExcelJS from "exceljs";
 
 const dir = new URL("../../../demo/", import.meta.url);
@@ -84,20 +84,25 @@ const HEADER = [
 ];
 
 const rows: string[][] = [];
+const addresses = new Set<string>();
 for (const city of CITIES) {
   for (let i = 0; i < city.count; i++) {
     const c = pick(WEIGHTED);
-    const street = pick(STREETS);
-    // The street in the name tells apart outlets of one chain in one city, as in a real list.
-    const place = street.replace(/^(ul|al)\. /, "");
-    const name = c.chain === "" ? `Sklep ${pick(SHOP_WORDS)}` : `${c.chain} ${city.name} ${place}`;
+    // One outlet per address in a city; the address in the name tells apart outlets of one chain
+    // in one city, as in a real list.
+    let address: string;
+    do address = `${pick(STREETS)} ${1 + Math.floor(next() * 120)}`;
+    while (addresses.has(`${city.name}|${address}`));
+    addresses.add(`${city.name}|${address}`);
+    const place = `${city.name} ${address.replace(/^(ul|al)\. /, "")}`;
+    const name = c.chain === "" ? `Sklep ${pick(SHOP_WORDS)} ${place}` : `${c.chain} ${place}`;
     const located = next() >= WITHOUT_COORDINATES;
     const coordinate = (centre: number, spread: number) =>
       (centre + (next() * 2 - 1) * spread).toFixed(5);
     rows.push([
       `DEMO-${String(rows.length + 1).padStart(4, "0")}`,
       name,
-      `${street} ${1 + Math.floor(next() * 120)}`,
+      address,
       city.name,
       "Pomorskie",
       c.chain,
@@ -115,11 +120,29 @@ const csv = [HEADER, ...rows].map((r) => r.map(quote).join(",")).join("\r\n");
 // UTF-8 with BOM: Excel opens it with the Polish letters intact.
 await writeFile(new URL("outlets.csv", dir), `﻿${csv}\r\n`);
 
-const workbook = new ExcelJS.Workbook();
-// Fixed dates: a rerun changes the file only if the rows change.
-workbook.created = workbook.modified = new Date("2026-10-19T00:00:00Z");
-const sheet = workbook.addWorksheet("Outlets");
-sheet.addRows([HEADER, ...rows]);
-await writeFile(new URL("outlets.xlsx", dir), Buffer.from(await workbook.xlsx.writeBuffer()));
+// The zip inside XLSX stores the time of writing, so the file is written only if its rows change:
+// a rerun with the same rows leaves git clean.
+const xlsx = new URL("outlets.xlsx", dir);
+const lines = [HEADER, ...rows];
+if (!(await sameRows(xlsx, lines))) {
+  const workbook = new ExcelJS.Workbook();
+  workbook.created = workbook.modified = new Date("2026-10-19T00:00:00Z");
+  workbook.addWorksheet("Outlets").addRows(lines);
+  await writeFile(xlsx, Buffer.from(await workbook.xlsx.writeBuffer()));
+}
+
+async function sameRows(file: URL, expected: string[][]): Promise<boolean> {
+  const existing = new ExcelJS.Workbook();
+  try {
+    await existing.xlsx.load((await readFile(file)) as unknown as ExcelJS.Buffer);
+  } catch {
+    return false; // no file yet or not a workbook
+  }
+  const actual: string[][] = [];
+  existing.worksheets[0]?.eachRow((row) => {
+    actual.push(expected[0]?.map((_, i) => String(row.getCell(i + 1).value ?? "")) ?? []);
+  });
+  return JSON.stringify(actual) === JSON.stringify(expected);
+}
 
 console.log(`wrote ${rows.length} outlets to ${dir.pathname}`);
