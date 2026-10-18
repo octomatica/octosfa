@@ -55,6 +55,27 @@ components:
           maxLength: 200
       required:
         - refresh_token
+    SyncStreamCursorInput:
+      type: object
+      properties:
+        cursor:
+          nullable: true
+          type: string
+    SyncPullStreamsInput:
+      type: object
+      properties:
+        outlets:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
+      additionalProperties: false
+    SyncPullRequestInput:
+      type: object
+      properties:
+        streams:
+          $ref: "#/components/schemas/SyncPullStreamsInput"
+      required:
+        - streams
     AnswerInput:
       type: object
       properties:
@@ -279,6 +300,109 @@ components:
         - refresh_token
         - refresh_expires_in
       additionalProperties: false
+    SyncOutlet:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        external_code:
+          type: string
+        name:
+          type: string
+        address:
+          nullable: true
+          type: string
+        city:
+          nullable: true
+          type: string
+        region:
+          nullable: true
+          type: string
+        chain:
+          nullable: true
+          type: string
+        channel:
+          nullable: true
+          type: string
+        latitude:
+          nullable: true
+          type: number
+        longitude:
+          nullable: true
+          type: number
+        geofence_radius_m:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        timezone:
+          type: string
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+        active:
+          type: boolean
+      required:
+        - id
+        - external_code
+        - name
+        - address
+        - city
+        - region
+        - chain
+        - channel
+        - latitude
+        - longitude
+        - geofence_radius_m
+        - timezone
+        - attributes
+        - active
+      additionalProperties: false
+    SyncOutletsPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncOutlet"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncPulledStreams:
+      type: object
+      properties:
+        outlets:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncOutletsPage"
+      additionalProperties: false
+    SyncPullResponse:
+      type: object
+      properties:
+        config_version:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        streams:
+          $ref: "#/components/schemas/SyncPulledStreams"
+      required:
+        - config_version
+        - streams
+      additionalProperties: false
     PhotoRejected:
       type: object
       properties:
@@ -467,6 +591,132 @@ paths:
               schema:
                 $ref: "#/components/schemas/MobileTokens"
         "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/mobile/v1/projects/{projectId}/sync/pull:
+    post:
+      summary: Pull reference data by streams (up to 500 records per stream and page)
+        and the current config version
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SyncPullRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+          in: header
+          name: x-device-time
+          required: false
+          description: Device clock when the request is sent, RFC 3339 with an offset,
+            e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong
+            value is logged and does not fail the request (ADR-0019)
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncPullResponse"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/mobile/v1/projects/{projectId}/config/{version}:
+    get:
+      summary: A published visit config version of the project; ETag, If-None-Match →
+        304 (ADR-0019)
+      description: "Any published version of the project, as stored. ETag — strong,
+        stable for the version; Cache-Control: private, max-age=31536000,
+        immutable. If-None-Match with that ETag or * → 304 without a body. No
+        such version in the project → 404."
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 2147483647
+          in: path
+          name: version
+          required: true
+        - schema:
+            type: string
+          in: header
+          name: if-none-match
+          required: false
+          description: "ETag of a downloaded copy, or *: 304 if it is still this version"
+        - schema:
+            type: string
+          in: header
+          name: x-device-time
+          required: false
+          description: Device clock when the request is sent, RFC 3339 with an offset,
+            e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong
+            value is logged and does not fail the request (ADR-0019)
+      responses:
+        "200":
+          description: "The published visit config document as stored, defaults filled in:
+            contracts/visit-config.schema.json, parsed on the device by
+            sfa_config (ADR-0019)"
+          content:
+            application/json:
+              schema:
+                type: object
+                description: "The published visit config document as stored, defaults filled in:
+                  contracts/visit-config.schema.json, parsed on the device by
+                  sfa_config (ADR-0019)"
+        "304":
+          description: "Not modified: the downloaded copy is this version"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
           description: Default Response
           content:
             application/json:

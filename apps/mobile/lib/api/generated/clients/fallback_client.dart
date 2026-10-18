@@ -12,6 +12,8 @@ import '../models/mobile_tokens.dart';
 import '../models/photo_upload_complete_input.dart';
 import '../models/photo_upload_url.dart';
 import '../models/photo_uploaded.dart';
+import '../models/sync_pull_request_input.dart';
+import '../models/sync_pull_response.dart';
 import '../models/visit_accepted.dart';
 import '../models/visit_upload_input.dart';
 
@@ -31,6 +33,31 @@ abstract class FallbackClient {
   @POST('/api/mobile/v1/auth/refresh')
   Future<MobileTokens> postApiMobileV1AuthRefresh({
     @Body() required MobileRefreshRequestInput body,
+  });
+
+  /// Pull reference data by streams (up to 500 records per stream and page) and the current config version.
+  ///
+  /// [xDeviceTime] - Device clock when the request is sent, RFC 3339 with an offset, e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong value is logged and does not fail the request (ADR-0019).
+  @POST('/api/mobile/v1/projects/{projectId}/sync/pull')
+  Future<SyncPullResponse> postApiMobileV1ProjectsProjectIdSyncPull({
+    @Path('projectId') required String projectId,
+    @Body() required SyncPullRequestInput body,
+    @Header('x-device-time') String? xDeviceTime,
+  });
+
+  /// A published visit config version of the project; ETag, If-None-Match → 304 (ADR-0019).
+  ///
+  /// Any published version of the project, as stored. ETag — strong, stable for the version; Cache-Control: private, max-age=31536000, immutable. If-None-Match with that ETag or * → 304 without a body. No such version in the project → 404.
+  ///
+  /// [ifNoneMatch] - ETag of a downloaded copy, or *: 304 if it is still this version.
+  ///
+  /// [xDeviceTime] - Device clock when the request is sent, RFC 3339 with an offset, e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong value is logged and does not fail the request (ADR-0019).
+  @GET('/api/mobile/v1/projects/{projectId}/config/{version}')
+  Future<dynamic> getApiMobileV1ProjectsProjectIdConfigVersion({
+    @Path('projectId') required String projectId,
+    @Path('version') required int version,
+    @Header('if-none-match') String? ifNoneMatch,
+    @Header('x-device-time') String? xDeviceTime,
   });
 
   /// Send a completed visit; repeating it is safe. 201 — accepted, 200 — already accepted.

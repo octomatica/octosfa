@@ -13,7 +13,12 @@ import {
   type LoginLimits,
   openAuthDatabase,
 } from "../src/modules/auth/index.ts";
-import { type CatalogAccess, createCatalog, visitOutlets } from "../src/modules/catalog/index.ts";
+import {
+  type CatalogAccess,
+  createCatalog,
+  syncOutlets,
+  visitOutlets,
+} from "../src/modules/catalog/index.ts";
 import { configDocuments, createConfig } from "../src/modules/config/index.ts";
 import {
   createProjects,
@@ -22,6 +27,7 @@ import {
   projectLookup,
   projectSettings,
 } from "../src/modules/projects/index.ts";
+import { createSync } from "../src/modules/sync/index.ts";
 import { createVisits, type PhotoStorage, type Visits } from "../src/modules/visits/index.ts";
 import { migratedDatabase, query, type TestDatabase } from "./db.ts";
 import { LogSink } from "./log-sink.ts";
@@ -157,6 +163,13 @@ export async function harness(
     storage: options.storage,
     now: () => now,
   });
+  const sync = createSync({
+    appDb,
+    auth,
+    outlets: syncOutlets,
+    configs: configDocuments,
+    now: () => now,
+  });
   const sink = new LogSink();
   const app = await buildApp(
     {
@@ -167,6 +180,7 @@ export async function harness(
       catalog,
       config,
       visits,
+      sync,
       errors: options.errors,
     },
     { adminOrigin: "https://admin.example.test" },
