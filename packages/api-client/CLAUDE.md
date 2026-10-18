@@ -2,7 +2,7 @@
 
 TS-клиент админского API, сгенерированный из `contracts/openapi/admin.yaml`.
 
-**Статус:** генерация настроена (задача 0.5); эндпоинтов в `admin.yaml` пока нет.
+**Статус:** генерация настроена (задача 0.5); в `admin.yaml` — вход, обновление и выход админки (0.6), клиенты и проекты (0.10).
 
 - `src/generated/admin.ts` — типы из `admin.yaml` ([openapi-typescript](https://openapi-ts.dev)), только генерация.
 - `src/index.ts` — `createAdminClient(options)`: [openapi-fetch](https://openapi-ts.dev/openapi-fetch/) над сгенерированными типами. Единственный рукописный файл, контракт не дублирует.
