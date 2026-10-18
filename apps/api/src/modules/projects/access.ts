@@ -33,6 +33,14 @@ export interface ProjectAccess {
    * `undefined` — the project is not visible to the user.
    */
   tenantOfProject(user: CurrentUser, projectId: string): string | undefined;
+  /**
+   * Admin-app role of a user who is not Platform admin in project `projectId`, with the tenant to
+   * read it under; `undefined` — the project is not visible to the user.
+   */
+  roleInProject(
+    user: CurrentUser,
+    projectId: string,
+  ): { tenantId: string; role: MembershipRole } | undefined;
 }
 
 const adminMemberships = (user: CurrentUser) =>
@@ -50,5 +58,10 @@ export const projectAccess: ProjectAccess = {
 
   tenantOfProject(user, projectId) {
     return adminMemberships(user).find((m) => m.projectId === projectId)?.tenantId;
+  },
+
+  roleInProject(user, projectId) {
+    const m = adminMemberships(user).find((m) => m.projectId === projectId);
+    return m ? { tenantId: m.tenantId, role: m.role } : undefined;
   },
 };

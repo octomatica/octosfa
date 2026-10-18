@@ -59,10 +59,7 @@
             {
               "attr": "format",
               "op": "in",
-              "value": [
-                "hyper",
-                "super"
-              ]
+              "value": ["hyper", "super"]
             },
             {
               "not": {

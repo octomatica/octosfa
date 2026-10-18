@@ -13,8 +13,8 @@ import { ROLE_LABELS, type Role } from "@/lib/access";
 export type Project = components["schemas"]["Project"];
 
 /**
- * Projects with their status and time zone; with `roles` — the user's roles in each. A project the
- * user configures (`manage`) links to its outlets.
+ * Projects with their status, time zone and links to their sections; with `roles` — the user's
+ * roles in each. A project the user configures (`manage`) also links to its outlets.
  */
 export function ProjectsTable({
   rows,
@@ -22,7 +22,6 @@ export function ProjectsTable({
   rows: { project: Project; roles?: Role[]; manage?: boolean }[];
 }) {
   const withRoles = rows.some((r) => r.roles);
-  const withManage = rows.some((r) => r.manage);
   return (
     <Table aria-label="Projects">
       <TableHeader>
@@ -31,7 +30,7 @@ export function ProjectsTable({
           {withRoles && <TableHead>Your role</TableHead>}
           <TableHead>Status</TableHead>
           <TableHead>Time zone</TableHead>
-          {withManage && <TableHead />}
+          <TableHead>Sections</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -41,20 +40,26 @@ export function ProjectsTable({
             {withRoles && <TableCell>{roles?.map((r) => ROLE_LABELS[r]).join(", ")}</TableCell>}
             <TableCell>{project.status}</TableCell>
             <TableCell>{project.timezone}</TableCell>
-            {withManage && (
-              <TableCell>
-                {manage && (
-                  <Link
-                    to="/projects/$projectId/outlets"
-                    params={{ projectId: project.id }}
-                    aria-label={`Outlets of ${project.name}`}
-                    className="text-sm underline"
-                  >
-                    Outlets
-                  </Link>
-                )}
-              </TableCell>
-            )}
+            <TableCell className="space-x-3">
+              <Link
+                to="/projects/$projectId/template"
+                params={{ projectId: project.id }}
+                className="underline"
+                aria-label={`Visit template of ${project.name}`}
+              >
+                Visit template
+              </Link>
+              {manage && (
+                <Link
+                  to="/projects/$projectId/outlets"
+                  params={{ projectId: project.id }}
+                  aria-label={`Outlets of ${project.name}`}
+                  className="underline"
+                >
+                  Outlets
+                </Link>
+              )}
+            </TableCell>
           </TableRow>
         ))}
       </TableBody>

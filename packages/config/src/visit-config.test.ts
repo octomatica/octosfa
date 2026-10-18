@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
-import { MAX_SCHEMA_VERSION, parseVisitConfig } from "./index";
+import { MAX_SCHEMA_VERSION, parseVisitConfig } from "./index.ts";
 
 // Shared fixtures (RFC-2 «Общие тест-фикстуры»); sfa_config runs the same files.
 const fixturesDir = resolve(import.meta.dirname, "../../../contracts/fixtures");

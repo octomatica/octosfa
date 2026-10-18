@@ -4,6 +4,7 @@ import { pino } from "pino";
 import { type App, buildApp, SURFACES, type Surface } from "./app.ts";
 import { type AuthDatabase, createAuth } from "./modules/auth/index.ts";
 import { createCatalog } from "./modules/catalog/index.ts";
+import { createConfig } from "./modules/config/index.ts";
 import { createProjects, projectDirectory, projectLookup } from "./modules/projects/index.ts";
 
 export { SURFACES, type Surface };
@@ -19,7 +20,7 @@ export async function renderOpenApi(app: App): Promise<string> {
 
 /**
  * Modules whose routes exist but never reach a database (OpenAPI generation, app tests): `auth`,
- * `projects` and `catalog`.
+ * `projects`, `catalog` and `config`.
  */
 export function offlineModules() {
   const platformDb: AuthDatabase = {
@@ -39,10 +40,12 @@ export function offlineModules() {
     refreshRetryWindowSeconds: 0,
     projects: projectDirectory,
   });
+  const projects = createProjects({ appDb, platformDb, auth });
   return {
     auth,
-    projects: createProjects({ appDb, platformDb, auth }),
+    projects,
     catalog: createCatalog({ appDb, projects: projectLookup(appDb, platformDb), auth }),
+    config: createConfig({ appDb, auth, projects }),
   };
 }
 

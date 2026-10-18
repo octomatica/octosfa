@@ -14,6 +14,7 @@ import {
   openAuthDatabase,
 } from "../src/modules/auth/index.ts";
 import { type CatalogAccess, createCatalog } from "../src/modules/catalog/index.ts";
+import { createConfig } from "../src/modules/config/index.ts";
 import {
   createProjects,
   type ProjectAccess,
@@ -138,6 +139,7 @@ export async function harness(
     auth,
     access: options.catalogAccess,
   });
+  const config = createConfig({ appDb, auth, projects, now: () => now });
   const sink = new LogSink();
   const app = await buildApp(
     {
@@ -146,6 +148,7 @@ export async function harness(
       auth,
       projects,
       catalog,
+      config,
       errors: options.errors,
     },
     { adminOrigin: "https://admin.example.test" },

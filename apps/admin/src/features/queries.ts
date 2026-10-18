@@ -7,6 +7,7 @@ export const queryKeys = {
   tenants: ["tenants"] as const,
   tenantProjects: (tenantId: string) => ["tenants", tenantId, "projects"] as const,
   project: (projectId: string) => ["projects", projectId] as const,
+  configVersions: (projectId: string) => ["projects", projectId, "config-versions"] as const,
 };
 
 export function useTenants() {
@@ -69,6 +70,47 @@ export function useProjects(projectIds: readonly string[]) {
           }),
         ),
     })),
+  });
+}
+
+/** Published visit-config versions of a project and the current one (task 1.4). */
+export function useConfigVersions(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: queryKeys.configVersions(projectId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/config-versions", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+/** One version with its document (export); called on demand, not cached. */
+export function useFetchConfigVersion(projectId: string) {
+  const { client } = useApi();
+  return async (version: number) =>
+    unwrap(
+      await client.GET("/api/admin/v1/projects/{projectId}/config-versions/{version}", {
+        params: { path: { projectId, version } },
+      }),
+    );
+}
+
+export function usePublishConfig(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (document: Record<string, unknown>) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/config-versions", {
+          params: { path: { projectId } },
+          body: { document },
+        }),
+      ),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.configVersions(projectId) }),
   });
 }
 

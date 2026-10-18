@@ -3,7 +3,7 @@
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
-import type { Auth, MembershipRole } from "../auth/index.ts";
+import type { Auth, CurrentUser, MembershipRole } from "../auth/index.ts";
 import { type ProjectAccess, projectAccess } from "./access.ts";
 import {
   findProject,
@@ -14,14 +14,30 @@ import {
   type Transaction,
   tenantIdOfProject,
 } from "./platform/store.ts";
-import { type ProjectMember, ProjectRepository, type ProjectRow } from "./repository.ts";
+import {
+  currentConfigVersionId,
+  type ProjectMember,
+  ProjectRepository,
+  type ProjectRow,
+  setCurrentConfigVersion,
+} from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
-import { ProjectsService } from "./service.ts";
+import { type AdminProjectScope, ProjectsService } from "./service.ts";
 
 export { ADMIN_PROJECT_ROLES, type ProjectAccess, type ProjectFilter } from "./access.ts";
 export type { ProjectRef, ProjectSummary } from "./platform/store.ts";
 export type { ProjectMember, ProjectRow } from "./repository.ts";
+export type { AdminProjectScope, AdminRole } from "./service.ts";
 export { hasIanaShape } from "./timezone.ts";
+
+/**
+ * The link of a project to its current visit-config version, for `config` (task 1.4). Both run in
+ * the caller's transaction of the sfa_app pool with the project's context.
+ */
+export const currentConfigVersion = {
+  get: currentConfigVersionId,
+  set: setCurrentConfigVersion,
+};
 
 /**
  * What `auth` needs from `projects` at mobile sign-in: the project name for the response
@@ -99,6 +115,11 @@ export interface ProjectsOptions {
 export interface Projects {
   /** `/tenants`, `/tenants/{tenantId}/projects`, `/projects/{projectId}` under the admin prefix. */
   adminRoutes: FastifyPluginAsyncZod;
+  /**
+   * The tenant and the user's role in a project they may see in the admin app; `undefined` —
+   * answer 404. For admin routes of other modules under `/projects/{projectId}/…`.
+   */
+  adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
 }
 
 export function createProjects(options: ProjectsOptions): Projects {
@@ -107,5 +128,8 @@ export function createProjects(options: ProjectsOptions): Projects {
     platformDb: options.platformDb,
     access: options.access ?? projectAccess,
   });
-  return { adminRoutes: adminRoutes(service, options.auth) };
+  return {
+    adminRoutes: adminRoutes(service, options.auth),
+    adminScope: (user, projectId) => service.adminScope(user, projectId),
+  };
 }

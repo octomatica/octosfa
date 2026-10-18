@@ -9,9 +9,7 @@
     },
     {
       "key": "right_shelf_photo",
-      "value": [
-        "0b6f1c1e-6a0e-4c47-9d0a-6f1f8f4d2a01"
-      ]
+      "value": ["0b6f1c1e-6a0e-4c47-9d0a-6f1f8f4d2a01"]
     }
   ],
   "expect": {
