@@ -141,10 +141,13 @@ class AppDatabase extends _$AppDatabase {
         await delete(outlets).go();
         await delete(configVersions).go();
         await delete(syncState).go();
+        // Drafts and sent visits go; unsent and rejected ones stay with their files, as do sent
+        // visits with a photo still queued or rejected (ADR-0021 p. 6, 8).
         files = await deleteVisits(
           (v) =>
               v.userId.equals(previous.id) &
-              v.status.equalsValue(VisitStatus.completed).not(),
+              v.status.isInValues([VisitStatus.draft, VisitStatus.accepted]) &
+              v.id.isInQuery(visitsWithPhotosToKeep()).not(),
         );
       }
       await delete(users).go();
@@ -155,6 +158,14 @@ class AppDatabase extends _$AppDatabase {
     });
     deleteFiles(files);
   }
+
+  /// Visits with a photo still to send or rejected: their files are the only copy.
+  JoinedSelectStatement<$PhotosTable, PhotoRow> visitsWithPhotosToKeep() =>
+      selectOnly(photos)
+        ..addColumns([photos.visitId])
+        ..where(
+          photos.status.isInValues([PhotoStatus.pending, PhotoStatus.rejected]),
+        );
 
   /// Deletes the visits matching [where] with their answers, photos and outbox entries; returns
   /// the paths of their photo files for [deleteFiles] after the transaction.

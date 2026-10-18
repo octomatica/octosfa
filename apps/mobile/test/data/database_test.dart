@@ -103,11 +103,15 @@ void main() {
     await db.close();
   });
 
-  test('another user signing in: downloaded data and sent visits of the previous one go, unsent stay', () async {
+  test('another user signing in: downloaded data and sent visits of the previous one go; unsent, rejected and photos to send stay', () async {
     final db = await AppDatabase.open(file, keyA);
     await db.saveSession(user, project);
     final store = VisitStore(db);
-    Future<void> visit(String id, {required bool sent}) async {
+    Future<void> visit(
+      String id, {
+      VisitStatus status = VisitStatus.completed,
+      PhotoStatus photoStatus = PhotoStatus.pending,
+    }) async {
       await store.createDraft(
         id: id,
         userId: user.id,
@@ -127,16 +131,40 @@ void main() {
         source: 'camera',
       );
       await store.complete(id, finishedAt: DateTime.utc(2026, 10, 16, 9));
-      if (sent) {
-        await (db.update(db.visits)..where((v) => v.id.equals(id))).write(
-          const VisitsCompanion(status: Value(VisitStatus.accepted)),
-        );
-        await db.delete(db.outbox).go();
+      // As the sync leaves them: a visit out of the queue once answered, a photo once done.
+      await (db.update(db.visits)..where((v) => v.id.equals(id))).write(
+        VisitsCompanion(status: Value(status)),
+      );
+      await (db.update(db.photos)..where((p) => p.visitId.equals(id))).write(
+        PhotosCompanion(status: Value(photoStatus)),
+      );
+      if (status != VisitStatus.completed) {
+        await (db.delete(db.outbox)..where((o) => o.entityId.equals(id))).go();
+      }
+      if (photoStatus != PhotoStatus.pending) {
+        await (db.delete(
+          db.outbox,
+        )..where((o) => o.entityId.equals('$id-p'))).go();
       }
     }
 
-    await visit('sent', sent: true);
-    await visit('unsent', sent: false);
+    await visit(
+      'sent',
+      status: VisitStatus.accepted,
+      photoStatus: PhotoStatus.uploaded,
+    );
+    await visit('unsent');
+    await visit('photo-queued', status: VisitStatus.accepted);
+    await visit(
+      'photo-rejected',
+      status: VisitStatus.accepted,
+      photoStatus: PhotoStatus.rejected,
+    );
+    await visit(
+      'rejected',
+      status: VisitStatus.rejected,
+      photoStatus: PhotoStatus.rejected,
+    );
     await db
         .into(db.syncState)
         .insert(
@@ -178,10 +206,18 @@ void main() {
     expect(await db.select(db.configVersions).get(), isEmpty);
     expect(await db.select(db.syncState).get(), isEmpty);
     final visits = await db.select(db.visits).get();
-    expect([for (final v in visits) v.id], ['unsent']);
-    expect(await db.select(db.outbox).get(), hasLength(2));
+    // Only the sent visit with its photo done goes (ADR-0021 p. 6, 8).
+    expect([for (final v in visits) v.id]..sort(), [
+      'photo-queued',
+      'photo-rejected',
+      'rejected',
+      'unsent',
+    ]);
+    expect(await db.select(db.outbox).get(), hasLength(3));
     expect(File('${dir.path}/sent.jpg').existsSync(), isFalse);
-    expect(File('${dir.path}/unsent.jpg').existsSync(), isTrue);
+    for (final id in ['unsent', 'photo-queued', 'photo-rejected', 'rejected']) {
+      expect(File('${dir.path}/$id.jpg').existsSync(), isTrue, reason: id);
+    }
     await db.close();
   });
 }

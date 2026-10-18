@@ -389,6 +389,27 @@ void main() {
     });
 
     test(
+      'broken local data of one visit is reported and delays only it',
+      () async {
+        await h.addVisit(v1);
+        await h.addVisit(v2);
+        await (h.db.update(h.db.answers)..where((a) => a.visitId.equals(v1)))
+            .write(const AnswersCompanion(value: Value('{not json')));
+        h.api.routes[visitPath(v2)] = (_, _) => FakeReply(201, accepted());
+
+        await h.sync.sync();
+
+        expect(h.errors.single, isA<FormatException>());
+        h.errors.clear();
+        expect((await h.visit(v2)).status, VisitStatus.accepted);
+        final entry = (await h.outbox()).single;
+        expect(entry.entityId, v1);
+        expect(entry.lastError, 'client_error');
+        expect(entry.attempts, 1);
+      },
+    );
+
+    test(
       'only visits of the signed-in user are sent (ADR-0021 p. 8)',
       () async {
         await h.addVisit(v1, user: 'someone-else');
@@ -501,6 +522,27 @@ void main() {
         expect(h.api.count(uploadUrlPath(photoId)), 1);
       });
     }
+
+    test('403 on a photo stops the session; the photo stays queued', () async {
+      h.api.routes[uploadUrlPath(photoId)] = (_, _) =>
+          FakeReply(403, error(403, 'forbidden'));
+
+      await h.sync.sync();
+
+      expect(await h.state(SyncState.noAccess), 'true');
+      expect((await h.photo(photoId)).status, PhotoStatus.pending);
+      expect((await h.outbox()).single.attempts, 0);
+    });
+
+    test('403 on pull stops the session before sending', () async {
+      h.api.routes[pullPath] = (_, _) =>
+          FakeReply(403, error(403, 'forbidden'));
+
+      await h.sync.sync();
+
+      expect(h.paths, [pullPath]);
+      expect(await h.state(SyncState.noAccess), 'true');
+    });
 
     test('503 and an unknown 409 code: retried later', () async {
       h.api.routes[uploadUrlPath(photoId)] = (_, _) =>
@@ -760,9 +802,11 @@ void main() {
       });
 
       await h.sync.sync();
+      await h.sync.sync();
 
+      expect(h.api.count(configPath(2)), 1, reason: 'not downloaded again');
       expect(await h.state(SyncState.currentConfig), '1');
-      expect(await h.state(SyncState.configUpdateRequired), 'true');
+      expect(await h.state(SyncState.configUpdateRequired), '2');
       expect(await h.db.select(h.db.configVersions).get(), hasLength(1));
       expect((await h.sync.watchStatus().first).configUpdateRequired, isTrue);
     });
@@ -856,6 +900,23 @@ void main() {
           h.db.answers,
         )..where((a) => a.visitId.equals(v2))).get(),
         isEmpty,
+      );
+    });
+
+    test('an old accepted visit with a rejected photo stays: its file is the only copy', () async {
+      final old = h.clock.now.subtract(const Duration(days: 8));
+      final photos = await h.addVisit(v1, photos: 1, finishedAt: old);
+      h.api.routes[visitPath(v1)] = (_, _) => FakeReply(201, accepted(photos));
+      h.api.routes[uploadUrlPath(photos.single)] = (_, _) =>
+          FakeReply(422, rejected(422, 'too_large'));
+
+      await h.sync.sync();
+
+      expect((await h.photo(photos.single)).status, PhotoStatus.rejected);
+      expect((await h.visit(v1)).status, VisitStatus.accepted);
+      expect(
+        File((await h.photo(photos.single)).filePath).existsSync(),
+        isTrue,
       );
     });
 

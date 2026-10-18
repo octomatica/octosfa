@@ -178,6 +178,8 @@ class SyncState extends Table {
   /// cleared after its last page, which deletes the records it did not deliver (ADR-0019 p. 4).
   static String fullFetch(String stream) => 'full_fetch.$stream';
   static const currentConfig = 'config.current';
+
+  /// The published version newer than this app, if any (ADR-0021 p. 9).
   static const configUpdateRequired = 'config.update_required';
   static const lastSuccessAt = 'sync.last_success_at';
   static const noAccess = 'sync.no_access';

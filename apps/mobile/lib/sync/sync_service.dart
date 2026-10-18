@@ -104,12 +104,12 @@ class SyncService {
   }
 
   Future<void> _session(_Request request) async {
-    final stored = await _db.loadSession();
-    if (stored == null) return;
-    final user = stored.$1.id;
-    final project = stored.$2.id;
     var ok = true;
     try {
+      final stored = await _db.loadSession();
+      if (stored == null) return;
+      final user = stored.$1.id;
+      final project = stored.$2.id;
       if (!request.upOnly) ok = await _pull(project);
       ok = await _sendVisits(user, project, request.manual) && ok;
       ok = await _sendPhotos(user, project, request.manual) && ok;
@@ -246,6 +246,8 @@ class SyncService {
   Future<bool> _syncConfig(String project, int version) async {
     final current = int.tryParse(await _state(SyncState.currentConfig) ?? '');
     if (current == version) return true;
+    // Already known to be newer than this app: not downloaded again every session.
+    if (await _state(SyncState.configUpdateRequired) == '$version') return true;
     final stored =
         await (_db.select(_db.configVersions)..where(
               (c) => c.projectId.equals(project) & c.version.equals(version),
@@ -278,7 +280,7 @@ class SyncService {
     final schemaVersion = _schemaVersionOf(document);
     if (schemaVersion == null || schemaVersion > maxSchemaVersion) {
       // Newer than this app: keep visiting on the last config it understands (ADR-0021 p. 9).
-      await _setState(SyncState.configUpdateRequired, 'true');
+      await _setState(SyncState.configUpdateRequired, '$version');
       return true;
     }
     try {
@@ -341,6 +343,24 @@ class SyncService {
   Future<bool> _sendVisits(String user, String project, bool manual) async {
     var ok = true;
     for (final entry in await _due(OutboxKind.visit, manual)) {
+      switch (await _guard(entry, () => _sendVisit(entry, user, project))) {
+        case _Outcome.done:
+          break;
+        case _Outcome.failed:
+          ok = false;
+        case _Outcome.offline:
+          return false;
+      }
+    }
+    return ok;
+  }
+
+  Future<_Outcome> _sendVisit(
+    OutboxRow entry,
+    String user,
+    String project,
+  ) async {
+    {
       final visit =
           await (_db.select(_db.visits)..where(
                 (v) =>
@@ -349,7 +369,7 @@ class SyncService {
                     v.projectId.equals(project),
               ))
               .getSingleOrNull();
-      if (visit == null) continue;
+      if (visit == null) return _Outcome.done;
       final VisitAccepted accepted;
       try {
         accepted = await _client.putApiMobileV1ProjectsProjectIdVisitsVisitId(
@@ -362,28 +382,32 @@ class SyncService {
         final status = _failureOf(e);
         if (status == null) {
           await _retryLater(entry, 'offline');
-          return false;
+          return _Outcome.offline;
         }
         if (status == 400 || status == 409 || status == 422) {
           await _rejectVisit(visit.id, _codeOf(e) ?? '$status');
-        } else {
-          await _retryLater(entry, '$status');
-          ok = false;
+          return _Outcome.done;
         }
-        continue;
+        await _retryLater(entry, '$status');
+        return _Outcome.failed;
       }
       await _acceptVisit(visit.id, accepted.missingPhotoIds);
+      return _Outcome.done;
     }
-    return ok;
   }
 
   Future<VisitUploadInput> _visitBody(VisitRow visit) async {
-    final answers = await (_db.select(
-      _db.answers,
-    )..where((a) => a.visitId.equals(visit.id))).get();
-    final photos = await (_db.select(
-      _db.photos,
-    )..where((p) => p.visitId.equals(visit.id))).get();
+    // A stable order: a repeat with another order is other content for the server (ADR-0017 p. 3).
+    final answers =
+        await (_db.select(_db.answers)
+              ..where((a) => a.visitId.equals(visit.id))
+              ..orderBy([(a) => OrderingTerm.asc(a.id)]))
+            .get();
+    final photos =
+        await (_db.select(_db.photos)
+              ..where((p) => p.visitId.equals(visit.id))
+              ..orderBy([(p) => OrderingTerm.asc(p.rowId)]))
+            .get();
     return VisitUploadInput(
       outletId: visit.outletId,
       configVersion: visit.configVersion,
@@ -483,36 +507,67 @@ class SyncService {
   Future<bool> _sendPhotos(String user, String project, bool manual) async {
     var ok = true;
     for (final entry in await _due(OutboxKind.photo, manual)) {
-      final photo = await _photoToSend(entry.entityId, user, project);
-      if (photo == null) continue;
-      final result = await _uploadPhoto(project, photo);
-      switch (result) {
-        case _PhotoResult.done:
-          await _db.transaction(() => _markUploaded(photo.id));
-          deleteFiles([photo.filePath]);
-        case _PhotoResult.offline:
-          await _retryLater(entry, 'offline');
-          return false;
-        case _PhotoResult.retry:
-          await _retryLater(entry, _lastPhotoError);
+      switch (await _guard(entry, () => _sendPhoto(entry, user, project))) {
+        case _Outcome.done:
+          break;
+        case _Outcome.failed:
           ok = false;
-        case _PhotoResult.reupload:
-          final reuploads = photo.reuploads + 1;
-          if (reuploads >= maxPhotoReuploads) {
-            await _db.transaction(
-              () => _rejectPhoto(photo.id, _lastPhotoError),
-            );
-          } else {
-            await (_db.update(_db.photos)..where((p) => p.id.equals(photo.id)))
-                .write(PhotosCompanion(reuploads: Value(reuploads)));
-            await _retryLater(entry, _lastPhotoError);
-            ok = false;
-          }
-        case _PhotoResult.rejected:
-          await _db.transaction(() => _rejectPhoto(photo.id, _lastPhotoError));
+        case _Outcome.offline:
+          return false;
       }
     }
     return ok;
+  }
+
+  Future<_Outcome> _sendPhoto(
+    OutboxRow entry,
+    String user,
+    String project,
+  ) async {
+    final photo = await _photoToSend(entry.entityId, user, project);
+    if (photo == null) return _Outcome.done;
+    switch (await _uploadPhoto(project, photo)) {
+      case _PhotoResult.done:
+        await _db.transaction(() => _markUploaded(photo.id));
+        deleteFiles([photo.filePath]);
+        return _Outcome.done;
+      case _PhotoResult.offline:
+        await _retryLater(entry, 'offline');
+        return _Outcome.offline;
+      case _PhotoResult.retry:
+        await _retryLater(entry, _lastPhotoError);
+        return _Outcome.failed;
+      case _PhotoResult.reupload:
+        final reuploads = photo.reuploads + 1;
+        if (reuploads >= maxPhotoReuploads) {
+          await _db.transaction(() => _rejectPhoto(photo.id, _lastPhotoError));
+          return _Outcome.done;
+        }
+        await (_db.update(_db.photos)..where((p) => p.id.equals(photo.id)))
+            .write(PhotosCompanion(reuploads: Value(reuploads)));
+        await _retryLater(entry, _lastPhotoError);
+        return _Outcome.failed;
+      case _PhotoResult.rejected:
+        await _db.transaction(() => _rejectPhoto(photo.id, _lastPhotoError));
+        return _Outcome.done;
+    }
+  }
+
+  /// Runs [send] for one entry. An unexpected error (a body that does not parse, broken local
+  /// data) is reported and delays only this entry, so it cannot block the queue (S1-M1).
+  Future<_Outcome> _guard(
+    OutboxRow entry,
+    Future<_Outcome> Function() send,
+  ) async {
+    try {
+      return await send();
+    } on _Stop {
+      rethrow;
+    } catch (error, stack) {
+      _onError?.call(error, stack);
+      await _retryLater(entry, 'client_error');
+      return _Outcome.failed;
+    }
   }
 
   /// The photo of [photoId] if its visit is of [user] in [project] and the server accepted it.
@@ -660,18 +715,16 @@ class SyncService {
     _db.outbox,
   )..where((o) => o.kind.equalsValue(kind) & o.entityId.equals(entityId))).go();
 
-  /// Accepted visits older than [visitRetention] with no photo left to send (ADR-0021 p. 6).
+  /// Accepted visits older than [visitRetention] with no photo left to send or rejected
+  /// (ADR-0021 p. 6).
   Future<void> _cleanup() async {
     final cutoff = _clock().toUtc().subtract(visitRetention);
-    final pendingPhotos = _db.selectOnly(_db.photos)
-      ..addColumns([_db.photos.visitId])
-      ..where(_db.photos.status.equalsValue(PhotoStatus.pending));
     final files = await _db.transaction(
       () => _db.deleteVisits(
         (v) =>
             v.status.equalsValue(VisitStatus.accepted) &
             v.finishedAt.isSmallerThanValue(cutoff) &
-            v.id.isInQuery(pendingPhotos).not(),
+            v.id.isInQuery(_db.visitsWithPhotosToKeep()).not(),
       ),
     );
     deleteFiles(files);
@@ -775,7 +828,7 @@ SELECT
       rejectedPhotos: row.read<int>('rejected_photos'),
       lastSuccessAt: last == null ? null : DateTime.parse(last),
       noAccess: row.read<String?>('no_access') == 'true',
-      configUpdateRequired: row.read<String?>('update_required') == 'true',
+      configUpdateRequired: row.read<String?>('update_required') != null,
     );
   }
 
@@ -800,3 +853,15 @@ class _Stop implements Exception {
 }
 
 enum _PhotoResult { done, offline, retry, reupload, rejected }
+
+/// What one outbox entry did to its phase.
+enum _Outcome {
+  /// Confirmed or rejected for good: the entry is gone.
+  done,
+
+  /// Waits for its retry time; the phase goes on.
+  failed,
+
+  /// No server answer: the phase ends.
+  offline,
+}
