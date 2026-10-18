@@ -1,5 +1,6 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
+import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { useApi } from "@/lib/api-context";
 
@@ -14,7 +15,9 @@ export function AppLayout() {
     <div className="min-h-svh">
       <header className="border-b">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-6 px-6">
-          <span className="font-semibold">OctoSFA Admin</span>
+          <span className="font-semibold">
+            <Brand />
+          </span>
           <nav className="flex gap-4 text-sm">
             {user?.is_platform_admin && (
               <Link to="/tenants" className="[&.active]:font-semibold">
