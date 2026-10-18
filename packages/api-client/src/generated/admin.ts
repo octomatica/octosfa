@@ -1014,6 +1014,238 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Visits of a project, page by page (Platform admin, Project admin, observer)
+         * @description Filters by the local date of the outlet (ADR-0003) and by author. Newest first; `next_cursor` continues the list with the same filters.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    to?: string;
+                    user_id?: string;
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VisitPage"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/visits/{visitId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A visit with its answers by blocks and photos (presigned GET links) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    visitId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VisitDetail"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/visit-authors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Field workers and supervisors of a project: the author filter of the visits */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VisitAuthor"][];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1175,6 +1407,107 @@ export interface components {
             error: string;
             message: string;
             issues: components["schemas"]["PublishIssue"][];
+        };
+        VisitAuthor: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        VisitOutlet: {
+            /** Format: uuid */
+            id: string;
+            external_code: string;
+            name: string;
+            address: string | null;
+            city: string | null;
+            timezone: string;
+        };
+        VisitLocation: {
+            latitude: number;
+            longitude: number;
+            accuracy_m: number | null;
+        };
+        VisitSummary: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            local_date: string;
+            /** @enum {string} */
+            status: "in_progress" | "completed" | "cancelled";
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            start: components["schemas"]["VisitLocation"] | null;
+            finish: components["schemas"]["VisitLocation"] | null;
+            outlet: components["schemas"]["VisitOutlet"];
+            author: components["schemas"]["VisitAuthor"];
+        };
+        VisitPage: {
+            visits: components["schemas"]["VisitSummary"][];
+            next_cursor: string | null;
+        };
+        VisitQuestion: {
+            key: string;
+            label: string;
+            type: string;
+        };
+        VisitBlock: {
+            key: string;
+            title: string;
+            questions: components["schemas"]["VisitQuestion"][];
+        };
+        VisitTemplate: {
+            key: string;
+            title: string;
+            blocks: components["schemas"]["VisitBlock"][];
+        };
+        VisitAnswer: {
+            question_key: string;
+            value: unknown;
+        };
+        VisitPhoto: {
+            /** Format: uuid */
+            id: string;
+            question_key: string;
+            /** Format: date-time */
+            taken_at: string;
+            /** @enum {string} */
+            source: "camera" | "gallery";
+            location: components["schemas"]["VisitLocation"] | null;
+            /** @enum {string} */
+            status: "uploaded" | "pending";
+            /** Format: date-time */
+            uploaded_at: string | null;
+            size_bytes: number | null;
+            url: string | null;
+            /** Format: date-time */
+            url_expires_at: string | null;
+        };
+        VisitDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date */
+            local_date: string;
+            /** @enum {string} */
+            status: "in_progress" | "completed" | "cancelled";
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            finished_at: string | null;
+            start: components["schemas"]["VisitLocation"] | null;
+            finish: components["schemas"]["VisitLocation"] | null;
+            outlet: components["schemas"]["VisitOutlet"];
+            author: components["schemas"]["VisitAuthor"];
+            config_version: number;
+            template: components["schemas"]["VisitTemplate"] | null;
+            revision: number;
+            /** Format: date-time */
+            device_time: string;
+            /** Format: date-time */
+            received_at: string;
+            answers: components["schemas"]["VisitAnswer"][];
+            photos: components["schemas"]["VisitPhoto"][];
         };
     };
     responses: never;

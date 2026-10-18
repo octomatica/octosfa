@@ -141,9 +141,10 @@ export async function harness(
     projects: projectDirectory,
   });
   const projects = createProjects({ appDb, platformDb: authDb, auth, access: options.access });
+  const lookup = projectLookup(appDb, authDb);
   const catalog = createCatalog({
     appDb,
-    projects: projectLookup(appDb, authDb),
+    projects: lookup,
     auth,
     access: options.catalogAccess,
   });
@@ -153,6 +154,8 @@ export async function harness(
     auth,
     projects: projectSettings,
     outlets: visitOutlets,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    people: lookup,
     configs: configDocuments,
     storage: options.storage,
     now: () => now,

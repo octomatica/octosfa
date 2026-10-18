@@ -1,6 +1,6 @@
 // What visit acceptance (`visits`, ADR-0017) needs from the catalog, read inside its transaction
 // of the sfa_app pool with the project context: RLS hides outlets of other projects.
-import { and, assignment, eq, outlet, type Transaction } from "@sfa/db";
+import { and, assignment, eq, inArray, outlet, type Transaction } from "@sfa/db";
 
 /** The outlet of a visit: its time zone gives the local date (ADR-0003). */
 export async function findOutlet(
@@ -29,4 +29,33 @@ export async function wasAssigned(
     .where(and(eq(assignment.outletId, outletId), eq(assignment.userId, userId)))
     .limit(1);
   return rows.length > 0;
+}
+
+/** What the admin list and card of visits show about an outlet (task 1.11). */
+export interface OutletSummary {
+  id: string;
+  externalCode: string;
+  name: string;
+  address: string | null;
+  city: string | null;
+  timezone: string;
+}
+
+/** Outlets of the project among `ids`, active or not (a visit keeps its deactivated outlet). */
+export async function describeOutlets(
+  tx: Transaction,
+  ids: readonly string[],
+): Promise<OutletSummary[]> {
+  if (ids.length === 0) return [];
+  return tx
+    .select({
+      id: outlet.id,
+      externalCode: outlet.externalCode,
+      name: outlet.name,
+      address: outlet.address,
+      city: outlet.city,
+      timezone: outlet.timezone,
+    })
+    .from(outlet)
+    .where(inArray(outlet.id, [...ids]));
 }

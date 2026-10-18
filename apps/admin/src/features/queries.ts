@@ -1,5 +1,11 @@
 // Server state of the admin screens (TanStack Query). Every call goes through @sfa/api-client.
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { useApi } from "@/lib/api-context";
 import { unwrap } from "@/lib/errors";
 
@@ -198,5 +204,82 @@ export function useAssignment(projectId: string) {
             }),
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: outletKeys.all(projectId) }),
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Visits of a project and the card of a visit (task 1.11).
+
+export interface VisitQuery {
+  /** Local dates of the outlet, `YYYY-MM-DD`, inclusive; empty — no bound. */
+  from: string;
+  to: string;
+  /** Author; empty — everyone. */
+  userId: string;
+}
+
+export const VISITS_PAGE_SIZE = 50;
+
+/**
+ * Photo links of the card are presigned for 15 minutes (API): the card is read again before they
+ * expire, so an open card keeps showing its photos.
+ */
+export const VISIT_REFRESH_MS = 10 * 60 * 1000;
+
+const visitKeys = {
+  list: (projectId: string, q: VisitQuery) => ["projects", projectId, "visits", q] as const,
+  one: (projectId: string, visitId: string) => ["projects", projectId, "visit", visitId] as const,
+  authors: (projectId: string) => ["projects", projectId, "visit-authors"] as const,
+};
+
+/** Pages of the visit list; the next page continues from the cursor of the previous one. */
+export function useVisits(projectId: string, q: VisitQuery) {
+  const { client } = useApi();
+  return useInfiniteQuery({
+    queryKey: visitKeys.list(projectId, q),
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/visits", {
+          params: {
+            path: { projectId },
+            query: {
+              ...(q.from ? { from: q.from } : {}),
+              ...(q.to ? { to: q.to } : {}),
+              ...(q.userId ? { user_id: q.userId } : {}),
+              ...(pageParam ? { cursor: pageParam } : {}),
+              limit: VISITS_PAGE_SIZE,
+            },
+          },
+        }),
+      ),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+  });
+}
+
+export function useVisitAuthors(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: visitKeys.authors(projectId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/visit-authors", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+export function useVisit(projectId: string, visitId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: visitKeys.one(projectId, visitId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/visits/{visitId}", {
+          params: { path: { projectId, visitId } },
+        }),
+      ),
+    refetchInterval: VISIT_REFRESH_MS,
   });
 }

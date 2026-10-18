@@ -71,3 +71,17 @@ export function canPublishConfig(user: SessionUser, projectId: string): boolean 
     user.memberships.some((m) => m.project_id === projectId && m.role === "project_admin")
   );
 }
+
+/**
+ * Who sees the visits of a project (task 1.11): Platform admin, its Project admin and observer.
+ * A supervisor will see the visits of their team once teams exist (slice 4); the API refuses until
+ * then.
+ */
+export function canViewVisits(user: SessionUser, projectId: string): boolean {
+  return (
+    user.is_platform_admin ||
+    user.memberships.some(
+      (m) => m.project_id === projectId && (m.role === "project_admin" || m.role === "observer"),
+    )
+  );
+}
