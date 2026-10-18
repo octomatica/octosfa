@@ -7,9 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'app_test.dart' as app;
 import 'sync_test.dart' as sync;
+import 'visit_test.dart' as visit;
 
 void main() {
-  // app_test first: sync_test swaps the secure storage for an in-memory one.
+  // app_test and visit_test first: sync_test swaps the secure storage for an in-memory one.
   group('app', app.main);
+  group('visit', visit.main);
   group('sync', sync.main);
 }

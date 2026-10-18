@@ -11,17 +11,29 @@ import '../config/app_config.dart';
 import '../data/db/database.dart';
 import '../device/device_registration.dart';
 import '../security/secure_store.dart';
+import '../data/field_data.dart';
+import '../data/visits.dart';
+import '../location/geolocation.dart';
+import '../photos/camera.dart';
 import '../sync/sync_service.dart';
+import 'field_work.dart';
 
 /// Everything the app runs on, created once at start.
 class AppDependencies {
-  AppDependencies._(this.database, this.auth, this.api, this.sync, this._dios);
+  AppDependencies._(
+    this.database,
+    this.auth,
+    this.api,
+    this.sync,
+    this.work,
+    this._dios,
+  );
 
   /// Opens the encrypted database and wires the API clients for [config].
   ///
   /// Throws [KeyStoreException] if the secure storage cannot be read: nothing is deleted, the app
   /// offers to retry. [onDatabaseReset] reports a database deleted for a lost key; [onSyncError]
-  /// reports unexpected errors of the sync. Other parameters replace platform parts in tests.
+  /// reports unexpected errors of the sync and the field screens. Other parameters replace platform parts in tests.
   static Future<AppDependencies> create(
     AppConfig config, {
     SecureStore? store,
@@ -29,6 +41,8 @@ class AppDependencies {
     DeviceRegistrationSource? device,
     void Function(String reason)? onDatabaseReset,
     void Function(Object error, StackTrace stack)? onSyncError,
+    LocationPlatform? location,
+    CameraSource? camera,
   }) async {
     final secrets = store ?? SecureStore();
     final directory = dataDirectory ?? await getApplicationSupportDirectory();
@@ -63,7 +77,15 @@ class AppDependencies {
       storage: storageDio,
       onError: onSyncError,
     );
-    return AppDependencies._(database, auth, MobileApi(apiDio), sync, [
+    final work = FieldWork(
+      data: FieldData(database),
+      visits: VisitStore(database),
+      location: Geolocation(location ?? const GeolocatorPlatformLocation()),
+      camera: camera ?? const PluginCameraSource(),
+      photosDirectory: Directory('${directory.path}/photos'),
+      onError: onSyncError,
+    );
+    return AppDependencies._(database, auth, MobileApi(apiDio), sync, work, [
       authDio,
       apiDio,
       storageDio,
@@ -77,6 +99,9 @@ class AppDependencies {
   final MobileApi api;
 
   final SyncService sync;
+
+  /// What the field screens work with.
+  final FieldWork work;
 
   final List<Dio> _dios;
 

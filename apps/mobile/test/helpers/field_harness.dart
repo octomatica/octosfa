@@ -1,0 +1,231 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:drift/drift.dart' show Value;
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
+import 'package:sfa/app/field_work.dart';
+import 'package:sfa/data/db/database.dart';
+import 'package:sfa/data/field_data.dart';
+import 'package:sfa/data/visits.dart';
+import 'package:sfa/location/geolocation.dart';
+import 'package:sfa/photos/camera.dart';
+import 'package:sfa/photos/photo_processing.dart';
+
+import 'fake_api.dart' show projectId, userId;
+
+/// Location of the phone in tests: [fix] answers at once, null never answers (GPS silent).
+class FakeLocation implements LocationPlatform {
+  FakeLocation({
+    this.enabled = true,
+    this.granted = LocationAccess.granted,
+    this.afterRequest,
+    this.fix = const GeoPoint(52.23, 21.01, 8),
+  });
+
+  bool enabled;
+  LocationAccess granted;
+
+  /// What the OS dialog answers; null keeps [granted].
+  LocationAccess? afterRequest;
+  GeoPoint? fix;
+  int requests = 0;
+  int reads = 0;
+
+  @override
+  Future<bool> serviceEnabled() async => enabled;
+
+  @override
+  Future<LocationAccess> access() async => granted;
+
+  @override
+  Future<LocationAccess> requestAccess() async {
+    requests++;
+    return granted = afterRequest ?? granted;
+  }
+
+  @override
+  Future<LocationFix> currentPosition(Duration timeLimit) {
+    reads++;
+    final point = fix;
+    if (point == null) return Completer<LocationFix>().future;
+    return Future.value(LocationFix(point, DateTime.utc(2026, 10, 18, 9)));
+  }
+}
+
+/// A JPEG of [width] × [height], with an EXIF block carrying a GPS position and an orientation
+/// when [exif] is set.
+List<int> testJpeg({int width = 64, int height = 48, bool exif = false}) {
+  final image = img.Image(width: width, height: height)
+    ..clear(img.ColorRgb8(200, 120, 40));
+  if (exif) {
+    image.exif.imageIfd['Orientation'] = 6;
+    image.exif.imageIfd['Make'] = 'TestPhone';
+    image.exif.gpsIfd['GPSLatitude'] = [52.0, 13.0, 0.0];
+  }
+  return img.encodeJpg(image);
+}
+
+/// The camera in tests: every shot is a small JPEG in [dir].
+class FakeCamera implements CameraSource {
+  FakeCamera(this.dir, {this.unavailable});
+
+  final Directory dir;
+
+  /// Set: [open] fails with this code.
+  String? unavailable;
+  int opened = 0;
+  int closed = 0;
+  final List<String> shots = [];
+
+  @override
+  Future<CameraSession> open() async {
+    final code = unavailable;
+    if (code != null) throw CameraUnavailableException(code);
+    opened++;
+    return _FakeSession(this);
+  }
+}
+
+class _FakeSession implements CameraSession {
+  _FakeSession(this._camera);
+
+  final FakeCamera _camera;
+
+  @override
+  Widget preview() => const SizedBox(key: Key('camera.preview'));
+
+  @override
+  Future<String> takePicture() async {
+    final path = '${_camera.dir.path}/shot-${_camera.shots.length}.jpg';
+    File(path).writeAsBytesSync(testJpeg());
+    _camera.shots.add(path);
+    return path;
+  }
+
+  @override
+  Future<void> close() async => _camera.closed++;
+}
+
+/// Photo processing in the test isolate (fake async does not wait for other isolates).
+Future<void> processInTest(String source, String target) async =>
+    processPhotoSync(source, target);
+
+/// [FieldWork] over [db] with fakes for the platform parts.
+FieldWork fieldWork(
+  AppDatabase db,
+  Directory dir, {
+  FakeLocation? location,
+  FakeCamera? camera,
+  PhotoProcessor processPhoto = processInTest,
+  DateTime Function()? clock,
+  void Function(Object, StackTrace)? onError,
+}) {
+  var n = 0;
+  return FieldWork(
+    data: FieldData(db),
+    visits: VisitStore(db, clock: clock),
+    location: Geolocation(
+      location ?? FakeLocation(),
+      timeout: const Duration(seconds: 10),
+    ),
+    camera: camera ?? FakeCamera(dir),
+    photosDirectory: Directory('${dir.path}/photos'),
+    processPhoto: processPhoto,
+    clock: clock,
+    onError: onError,
+    newId: () => '00000000-0000-4000-8000-${(++n).toString().padLeft(12, '0')}',
+  );
+}
+
+const outletA = '33333333-3333-4333-8333-333333333333';
+const outletB = '44444444-4444-4444-8444-444444444444';
+
+/// The shared slice 1 fixture; [unplanned] lets its templates start outside the plan.
+String slice1Config({bool unplanned = true, List<String>? templates}) {
+  final file = [
+    '../../contracts/fixtures/configs/slice1_visit.json',
+    '../../../../contracts/fixtures/configs/slice1_visit.json',
+  ].map(File.new).firstWhere((f) => f.existsSync());
+  final json = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+  final all = (json['templates']! as List).cast<Map<String, Object?>>();
+  json['templates'] = [
+    for (final t in all)
+      if (templates == null || templates.contains(t['key']))
+        {...t, 'allow_unplanned': unplanned},
+  ];
+  return jsonEncode(json);
+}
+
+/// A signed-in user, outlets and the current config, as a sync leaves them.
+Future<void> seedField(
+  AppDatabase db, {
+  String? config,
+  bool withConfig = true,
+  List<(String, String)> outlets = const [
+    (outletA, 'Corner Shop'),
+    (outletB, 'Big Market'),
+  ],
+}) async {
+  await db.saveSession(
+    const UserRow(id: userId, name: 'Field Worker', email: 'f@example.test'),
+    const ProjectRow(id: projectId, name: 'Demo Merch'),
+  );
+  for (final (id, name) in outlets) {
+    await db
+        .into(db.outlets)
+        .insert(
+          OutletsCompanion.insert(
+            id: id,
+            externalCode: 'EXT-${id.substring(0, 4)}',
+            name: name,
+            address: Value('1 $name Street'),
+            city: const Value('Warsaw'),
+            timezone: 'Europe/Warsaw',
+            attributes: '{}',
+            active: true,
+          ),
+        );
+  }
+  if (withConfig) {
+    await db
+        .into(db.configVersions)
+        .insert(
+          ConfigVersionsCompanion.insert(
+            projectId: projectId,
+            version: 1,
+            document: config ?? slice1Config(),
+          ),
+        );
+    await db
+        .into(db.syncState)
+        .insert(
+          SyncStateCompanion.insert(
+            key: SyncState.currentConfig,
+            value: const Value('1'),
+          ),
+        );
+  }
+}
+
+/// Unmounts the app and lets drift close the query streams of its screens: drift waits one
+/// zero-length timer before closing a stream nobody listens to, and a widget test must end without
+/// pending timers.
+Future<void> unmount(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox());
+  await tester.pump(Duration.zero);
+}
+
+/// [testWidgets] that unmounts the app at the end (see [unmount]).
+void testScreens(
+  String description,
+  Future<void> Function(WidgetTester) body,
+) => testWidgets(description, (tester) async {
+  try {
+    await body(tester);
+  } finally {
+    await unmount(tester);
+  }
+});

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The API of the mobile integration tests (tasks 0.8, 1.8): Postgres, MinIO and the API image in
+# The API of the mobile integration tests (tasks 0.8, 1.8, 1.9): Postgres, MinIO and the API image in
 # containers, migrated and seeded with a project «Demo Merch», its field worker and its observer, an
 # outlet assigned to the worker and a published visit config.
 #
@@ -91,10 +91,12 @@ SQL
       "$image" node apps/api/scripts/reset-password.ts "$email" >/dev/null
   done
 
-  # Slice 1 (task 1.8): an outlet assigned to the field worker and the published config of the
-  # shared fixture (contracts/fixtures/configs/slice1_visit.json) as version 1.
+  # Slice 1 (tasks 1.8, 1.9): an outlet assigned to the field worker and the published config of the
+  # shared fixture (contracts/fixtures/configs/slice1_visit.json) as version 1, its templates
+  # allowed outside the plan: the app starts a visit from the outlet list (no plans until slice 4).
   docker exec -i "$name-db" psql -q -U sfa_owner -d sfa -v ON_ERROR_STOP=1 \
-    -v config="$(cat "$root/contracts/fixtures/configs/slice1_visit.json")" <<SQL
+    -v config="$(jq -c '.templates |= map(. + {allow_unplanned: true})' \
+      "$root/contracts/fixtures/configs/slice1_visit.json")" <<SQL
 INSERT INTO outlet (id, tenant_id, project_id, external_code, name, city, latitude, longitude, timezone)
   VALUES ('$outlet', '$tenant', '$project', 'IT-1', 'Integration Shop', 'Warsaw', 52.23, 21.01, 'Europe/Warsaw');
 INSERT INTO assignment (tenant_id, project_id, user_id, outlet_id)
