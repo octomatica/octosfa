@@ -1,0 +1,115 @@
+{
+  "name": "every question type with all its parameters is valid",
+  "document": {
+    "schema_version": 1,
+    "config_version": 1,
+    "published_at": "2026-10-17T09:00:00Z",
+    "currency": "EUR",
+    "templates": [
+      {
+        "key": "t",
+        "title": "T",
+        "blocks": [
+          {
+            "key": "b",
+            "title": "B",
+            "repeat": {
+              "mode": "single"
+            },
+            "questions": [
+              {
+                "key": "q_bool",
+                "type": "boolean",
+                "label": "Boolean",
+                "hint": "Hint",
+                "required": true
+              },
+              {
+                "key": "q_num",
+                "type": "number",
+                "label": "Number",
+                "min": 0,
+                "max": 100,
+                "integer": true,
+                "unit": "pcs"
+              },
+              {
+                "key": "q_money",
+                "type": "money",
+                "label": "Money",
+                "min": "0.01",
+                "max": "9999.99"
+              },
+              {
+                "key": "q_text",
+                "type": "text",
+                "label": "Text",
+                "max_length": 500,
+                "multiline": true
+              },
+              {
+                "key": "q_select",
+                "type": "select",
+                "label": "Select",
+                "options": [
+                  {
+                    "key": "a",
+                    "label": "A"
+                  },
+                  {
+                    "key": "b",
+                    "label": "B"
+                  }
+                ]
+              },
+              {
+                "key": "q_multi",
+                "type": "multiselect",
+                "label": "Multi",
+                "options": [
+                  {
+                    "key": "x",
+                    "label": "X"
+                  },
+                  {
+                    "key": "y",
+                    "label": "Y"
+                  }
+                ],
+                "min_selected": 1,
+                "max_selected": 2
+              },
+              {
+                "key": "q_photo",
+                "type": "photo",
+                "label": "Photo",
+                "min_count": 1,
+                "max_count": 5,
+                "allow_gallery": true
+              },
+              {
+                "key": "q_date",
+                "type": "date",
+                "label": "Date",
+                "min": "-30d",
+                "max": "2027-12-31"
+              },
+              {
+                "key": "q_range",
+                "type": "daterange",
+                "label": "Range",
+                "min": "+0d",
+                "max": "+90d",
+                "max_days": 60
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "valid": true,
+    "device_parses": true
+  }
+}

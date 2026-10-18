@@ -15,5 +15,12 @@
       "outputs": ["coverage/**"]
     }
   },
-  "globalDependencies": ["biome.json", "tsconfig.base.json", ".nvmrc", "pnpm-lock.yaml"]
+  "globalDependencies": [
+    "biome.json",
+    "tsconfig.base.json",
+    ".nvmrc",
+    "pnpm-lock.yaml",
+    "contracts/visit-config.schema.json",
+    "contracts/fixtures/**"
+  ]
 }

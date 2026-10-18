@@ -1,0 +1,130 @@
+{
+  "schema_version": 1,
+  "config_version": 7,
+  "published_at": "2026-10-14T10:00:00Z",
+  "currency": "PLN",
+  "templates": [
+    {
+      "key": "standard_visit",
+      "title": "Standard visit",
+      "allow_unplanned": true,
+      "gps": {
+        "required": true
+      },
+      "duration": {
+        "min_minutes": 5,
+        "max_minutes": 120
+      },
+      "blocks": [
+        {
+          "key": "before",
+          "title": "Before work",
+          "required": true,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "shelf_photo_before",
+              "type": "photo",
+              "label": "Shelf before",
+              "required": true,
+              "min_count": 1,
+              "max_count": 3
+            }
+          ]
+        },
+        {
+          "key": "availability",
+          "title": "Availability",
+          "required": true,
+          "repeat": {
+            "mode": "per_product",
+            "product_list": "core_assortment"
+          },
+          "questions": [
+            {
+              "key": "on_shelf",
+              "type": "boolean",
+              "label": "On shelf?",
+              "required": true
+            },
+            {
+              "key": "shelf_price",
+              "type": "money",
+              "label": "Price",
+              "required": true,
+              "min": "0.01",
+              "visible_if": {
+                "q": "on_shelf",
+                "op": "eq",
+                "value": true
+              }
+            },
+            {
+              "key": "oos_reason",
+              "type": "select",
+              "label": "Reason",
+              "required": true,
+              "options": [
+                {
+                  "key": "no_stock",
+                  "label": "No stock"
+                },
+                {
+                  "key": "delisted",
+                  "label": "Delisted"
+                }
+              ],
+              "visible_if": {
+                "q": "on_shelf",
+                "op": "eq",
+                "value": false
+              }
+            }
+          ]
+        },
+        {
+          "key": "promo",
+          "title": "Promo",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "visible_if": {
+            "attr": "format",
+            "op": "eq",
+            "value": "hyper"
+          },
+          "questions": [
+            {
+              "key": "promo_period",
+              "type": "daterange",
+              "label": "Promo period",
+              "required": true,
+              "max_days": 60
+            }
+          ]
+        },
+        {
+          "key": "after",
+          "title": "After work",
+          "required": true,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "shelf_photo_after",
+              "type": "photo",
+              "label": "Shelf after",
+              "required": true,
+              "min_count": 1,
+              "max_count": 3
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

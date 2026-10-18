@@ -2,11 +2,18 @@
 
 Zod-схемы конфигурации визита, вычислитель условий, валидатор ответов ([RFC-2](../../docs/rfc/0002-visit-config.md)). Используется API и админкой. Dart-аналог — `apps/mobile/packages/sfa_config`.
 
-**Статус:** пусто.
+**Статус:** схема конфигурации (1.1): `parseVisitConfig` — проверка документа по JSON Schema с заполнением значений по умолчанию, типы `VisitConfig`, `MAX_SCHEMA_VERSION`. Вычислитель условий и валидатор ответов — следующие задачи.
+
+| Путь | Что |
+|---|---|
+| `src/generated/visit-config.ts` | **Сгенерировано** из `contracts/visit-config.schema.json` (json-schema-to-typescript): типы и схема константой. Руками не правится |
+| `src/visit-config.ts` | Zod-схема `z.fromJSONSchema` из этой константы и `parseVisitConfig` |
+| `scripts/generate.mjs` | генератор |
 
 ## Правила
 
-- Схемы генерируются из `contracts/visit-config.schema.json`, не пишутся руками.
+- Схемы генерируются из `contracts/visit-config.schema.json`, не пишутся руками: `pnpm --filter @sfa/config generate` и коммит результата (CI: `scripts/ci/contracts-check.sh`).
+- `z.fromJSONSchema` в Zod помечен как «semi-experimental»: Zod закреплён точной версией, обновлять его — только вместе с прогоном фикстур `contracts/fixtures/schema`.
 - Поведение обязано совпадать с `sfa_config`: любое изменение логики сопровождается фикстурами в `contracts/fixtures/`, которые проходят и в TS, и в Dart.
 - Покрытие не ниже 95%.
 - Чистая логика: без БД, сети и Node-специфичных API — пакет работает и в браузере.
@@ -15,6 +22,7 @@ Zod-схемы конфигурации визита, вычислитель у�
 ## Команды
 
 ```sh
+pnpm --filter @sfa/config generate    # типы и схема из contracts/visit-config.schema.json
 pnpm --filter @sfa/config lint        # Biome: форматирование + линтер (без записи)
 pnpm --filter @sfa/config format      # применить форматирование
 pnpm --filter @sfa/config typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)

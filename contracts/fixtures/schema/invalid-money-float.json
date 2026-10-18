@@ -1,0 +1,36 @@
+{
+  "name": "money bounds are decimal strings, not numbers",
+  "document": {
+    "schema_version": 1,
+    "config_version": 1,
+    "published_at": "2026-10-17T09:00:00Z",
+    "currency": "EUR",
+    "templates": [
+      {
+        "key": "t",
+        "title": "T",
+        "blocks": [
+          {
+            "key": "b",
+            "title": "B",
+            "repeat": {
+              "mode": "single"
+            },
+            "questions": [
+              {
+                "key": "price",
+                "type": "money",
+                "label": "Price",
+                "min": 0.01
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "device_parses": false
+  }
+}

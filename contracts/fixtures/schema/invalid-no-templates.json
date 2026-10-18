@@ -1,0 +1,14 @@
+{
+  "name": "a config has at least one template",
+  "document": {
+    "schema_version": 1,
+    "config_version": 1,
+    "published_at": "2026-10-17T09:00:00Z",
+    "currency": "EUR",
+    "templates": []
+  },
+  "expect": {
+    "valid": false,
+    "device_parses": true
+  }
+}

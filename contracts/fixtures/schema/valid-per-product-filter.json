@@ -1,0 +1,41 @@
+{
+  "name": "a per_product block with a product_filter is valid",
+  "document": {
+    "schema_version": 1,
+    "config_version": 1,
+    "published_at": "2026-10-17T09:00:00Z",
+    "currency": "EUR",
+    "templates": [
+      {
+        "key": "t",
+        "title": "T",
+        "blocks": [
+          {
+            "key": "b",
+            "title": "B",
+            "repeat": {
+              "mode": "per_product",
+              "product_list": "core_assortment",
+              "product_filter": {
+                "product_attr": "brand",
+                "op": "eq",
+                "value": "X"
+              }
+            },
+            "questions": [
+              {
+                "key": "q1",
+                "type": "boolean",
+                "label": "Q"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "valid": true,
+    "device_parses": true
+  }
+}

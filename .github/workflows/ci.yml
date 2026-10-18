@@ -128,6 +128,10 @@ jobs:
       - name: sfa_config - pub get
         working-directory: apps/mobile/packages/sfa_config
         run: dart pub get
+      - name: sfa_config - generated models are up to date (gate 2)
+        env:
+          DART: dart
+        run: scripts/ci/sfa-config-codegen-check.sh
       - name: sfa_config - format
         working-directory: apps/mobile/packages/sfa_config
         run: dart format --set-exit-if-changed .
