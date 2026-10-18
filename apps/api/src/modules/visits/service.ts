@@ -2,7 +2,7 @@
 // (task 1.11). Results are plain values; routes.ts turns them into HTTP responses.
 import type { AppDatabase } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
-import type { CurrentUser, MembershipRole } from "../auth/index.ts";
+import { APP_ROLES, type CurrentUser } from "../auth/index.ts";
 import type { ProjectSettings } from "../projects/index.ts";
 import {
   type PhotoRow,
@@ -35,13 +35,10 @@ export type Result<T> = { ok: true; value: T } | { ok: false; reason: Failure };
 
 const fail = (reason: Failure) => ({ ok: false, reason }) as const;
 
-/** Roles that work in the mobile app and send visits (ADR-0002). */
-const MOBILE_ROLES: readonly MembershipRole[] = ["field_worker", "supervisor"];
-
 /** Context of a mobile request: the project only if it is the user's own mobile project. */
 export function mobileContext(user: CurrentUser, projectId: string): ProjectContext | undefined {
   const membership = user.memberships.find(
-    (m) => m.projectId === projectId && MOBILE_ROLES.includes(m.role),
+    (m) => m.projectId === projectId && APP_ROLES.mobile.includes(m.role),
   );
   return membership && user.app === "mobile"
     ? { tenantId: membership.tenantId, projectId, userId: user.id }

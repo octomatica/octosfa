@@ -6,7 +6,7 @@ import {
   canonicalJson,
   contentHash,
   localDate,
-  lowerUuids,
+  lowerIds,
   photoKey,
   photosMatchAnswers,
 } from "./accept.ts";
@@ -14,15 +14,37 @@ import {
 const U1 = "0F000000-0000-4000-8000-0000000000AA";
 const U2 = "0f000000-0000-4000-8000-0000000000bb";
 
-describe("lowerUuids", () => {
-  test("lower-cases UUIDs at every level and leaves other strings", () => {
-    expect(lowerUuids({ id: U1, list: [U1, "Text", { x: U1 }], n: 1, b: null })).toEqual({
-      id: U1.toLowerCase(),
-      list: [U1.toLowerCase(), "Text", { x: U1.toLowerCase() }],
-      n: 1,
-      b: null,
+describe("lowerIds", () => {
+  test("lower-cases the outlet, the photo ids and their mentions in answers, nothing else", () => {
+    const text = "AB000000-0000-4000-8000-0000000000CD";
+    const body = {
+      outlet_id: U1,
+      template_key: "T",
+      answers: [
+        { key: "photo", value: [U1, U2.toUpperCase()] },
+        { key: "choice", value: ["A", text] },
+        { key: "comment", value: text },
+        { key: "SKU", product: text, value: 1 },
+      ],
+      photos: [
+        { id: U1, question_key: "photo" },
+        { id: U2, question_key: "photo" },
+      ],
+    };
+    expect(lowerIds(body)).toEqual({
+      outlet_id: U1.toLowerCase(),
+      template_key: "T",
+      answers: [
+        { key: "photo", value: [U1.toLowerCase(), U2] },
+        { key: "choice", value: ["A", text] },
+        { key: "comment", value: text },
+        { key: "SKU", product: text, value: 1 },
+      ],
+      photos: [
+        { id: U1.toLowerCase(), question_key: "photo" },
+        { id: U2, question_key: "photo" },
+      ],
     });
-    expect(lowerUuids(`${U1}-suffix`)).toBe(`${U1}-suffix`);
   });
 });
 

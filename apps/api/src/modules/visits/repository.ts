@@ -386,7 +386,12 @@ export async function insertContent(
   }
 }
 
-/** Ids among `ids` already used by photos of the project of the transaction. */
+/**
+ * Ids among `ids` already used by photos of the project of the transaction. Not a lock: two
+ * concurrent visits of the project with the same photo id on different local dates both pass
+ * (the key of `photo` is `(local_date, id)`). Accepted risk: photo ids are UUID v4 made by the
+ * device, a collision is a client bug, not a race the server has to win.
+ */
 export async function takenPhotoIds(tx: Transaction, ids: readonly string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   const rows = await tx

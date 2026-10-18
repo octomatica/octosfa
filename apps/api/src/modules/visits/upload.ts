@@ -7,7 +7,7 @@ import type { FastifyBaseLogger } from "fastify";
 import type { CurrentUser } from "../auth/index.ts";
 import type { VisitOutlets } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
-import { contentHash, localDate, lowerUuids, photoKey, photosMatchAnswers } from "./accept.ts";
+import { contentHash, localDate, lowerIds, photoKey, photosMatchAnswers } from "./accept.ts";
 import {
   findVisit,
   insertContent,
@@ -116,7 +116,7 @@ export class VisitUploads {
     const ctx = mobileContext(user, projectId);
     if (!ctx) return { ok: false, reason: "forbidden" };
     const id = visitId.toLowerCase();
-    const body = lowerUuids(upload);
+    const body = lowerIds(upload);
     const hash = contentHash(body);
     const receivedAt = this.deps.now();
     try {

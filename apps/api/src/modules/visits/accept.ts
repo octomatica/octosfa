@@ -3,16 +3,27 @@
 import { createHash } from "node:crypto";
 import type { Answer, Template } from "@sfa/config";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** Every string that is a UUID in lower case (RFC 9562: UUIDs compare case-insensitively). */
-export function lowerUuids<T>(value: T): T {
-  if (typeof value === "string") return (UUID.test(value) ? value.toLowerCase() : value) as T;
-  if (Array.isArray(value)) return value.map(lowerUuids) as T;
-  if (value !== null && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, lowerUuids(v)])) as T;
-  }
-  return value;
+/**
+ * ADR-0017 п. 3: the identifiers of the body in lower case (RFC 9562: UUIDs compare
+ * case-insensitively) — the outlet, the photos and the photo ids listed in the answers of photo
+ * questions. Other strings, answer values among them, stay as sent.
+ */
+export function lowerIds<
+  T extends { outlet_id: string; answers: readonly Answer[]; photos: readonly { id: string }[] },
+>(body: T): T {
+  const photoIds = new Set(body.photos.map((p) => p.id.toLowerCase()));
+  // An element of an answer value is a photo id when the photo metadata names it; any other
+  // string (a choice, a text) is not an identifier.
+  const lowerPhotoId = (v: unknown) =>
+    typeof v === "string" && photoIds.has(v.toLowerCase()) ? v.toLowerCase() : v;
+  return {
+    ...body,
+    outlet_id: body.outlet_id.toLowerCase(),
+    answers: body.answers.map((a) =>
+      Array.isArray(a.value) ? { ...a, value: a.value.map(lowerPhotoId) } : a,
+    ),
+    photos: body.photos.map((p) => ({ ...p, id: p.id.toLowerCase() })),
+  } as T;
 }
 
 /** JSON with object keys sorted at every level; arrays keep their order. */

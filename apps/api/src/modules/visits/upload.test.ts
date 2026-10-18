@@ -322,7 +322,7 @@ describe("S1-U1: acceptance of a new visit", () => {
   });
 });
 
-describe("S1-10: repeated sending is idempotent", () => {
+describe("S1-U1: repeated sending is idempotent", () => {
   test("same body: 200, same visit, the missing photos only", async () => {
     const id = randomUUID();
     const body = visitBody();
@@ -344,6 +344,53 @@ describe("S1-10: repeated sending is idempotent", () => {
     const reordered = Object.fromEntries(Object.entries(lowerToUpper(body)).reverse());
     const res = await putVisit(id.toUpperCase(), reordered);
     expect(res.statusCode, res.body).toBe(200);
+  });
+
+  test("identifiers sent in upper case are stored in lower case; the repeat in lower case is the same", async () => {
+    // Slice 1 answers are booleans and photos only; that strings other than identifiers keep their
+    // case is checked by the unit test of lowerIds (accept.test.ts).
+    const id = randomUUID();
+    const body = visitBody();
+    const res = await putVisit(id, lowerToUpper(body));
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json()).toEqual({ missing_photo_ids: body.photos.map((p) => p.id) });
+    expect((await visitRow(id))?.outlet_id).toBe(OUTLET.a);
+    const answers = await query(
+      h.db.ownerUrl,
+      "SELECT question_key, value FROM answer WHERE visit_id = $1 AND question_key LIKE 'shelf%' ORDER BY question_key",
+      [id],
+    );
+    expect(answers).toEqual([
+      { question_key: "shelf_photo_after", value: [body.photos[1]?.id] },
+      { question_key: "shelf_photo_before", value: [body.photos[0]?.id] },
+    ]);
+    expect((await putVisit(id, body)).statusCode).toBe(200);
+  });
+
+  test("ADR-0017 п. 4: a repeat is answered before the checks, even if they fail now", async () => {
+    // An outlet of its own: the test removes its assignment.
+    const outlet = randomUUID();
+    await query(
+      h.db.ownerUrl,
+      `INSERT INTO outlet (id, tenant_id, project_id, external_code, name, timezone)
+       VALUES ($1, $2, $3, $4, 'Outlet', 'Europe/Warsaw')`,
+      [outlet, IDS.tenant, IDS.project, `O-${outlet}`],
+    );
+    await query(
+      h.db.ownerUrl,
+      `INSERT INTO assignment (tenant_id, project_id, user_id, outlet_id, active)
+       VALUES ($1, $2, $3, $4, true)`,
+      [IDS.tenant, IDS.project, USERS.fieldWorker.id, outlet],
+    );
+    const id = randomUUID();
+    const body = visitBody({ outlet });
+    expect((await putVisit(id, body)).statusCode).toBe(201);
+    // The assignment is gone (not even a removed one is left): a new visit there is rejected.
+    await query(h.db.ownerUrl, "DELETE FROM assignment WHERE outlet_id = $1", [outlet]);
+    expectRejected(await putVisit(randomUUID(), visitBody({ outlet })), 422, "outlet_not_assigned");
+    // The repeat of the accepted visit is still accepted.
+    const again = await putVisit(id, body);
+    expect(again.statusCode, again.body).toBe(200);
   });
 
   test("another order of answers is other content: 409", async () => {
@@ -391,7 +438,9 @@ describe("S1-10: repeated sending is idempotent", () => {
 });
 
 /** The body with every UUID upper-cased (ids of the visit, the outlet and the photos). */
-function lowerToUpper(body: Body): Body {
+function lowerToUpper<
+  T extends { outlet_id: string; answers: { value?: unknown }[]; photos: { id: string }[] },
+>(body: T): T {
   const up = (s: string) => s.toUpperCase();
   return {
     ...body,
@@ -400,7 +449,7 @@ function lowerToUpper(body: Body): Body {
       Array.isArray(a.value) ? { ...a, value: (a.value as string[]).map(up) } : a,
     ),
     photos: body.photos.map((p) => ({ ...p, id: up(p.id) })),
-  };
+  } as T;
 }
 
 describe("rejections of a new visit (ADR-0017 п. 5)", () => {
@@ -410,6 +459,29 @@ describe("rejections of a new visit (ADR-0017 п. 5)", () => {
       422,
       "correction_not_supported",
     );
+  });
+
+  test("RFC-1 «Конфликты»: a visit of an older published version is accepted", async () => {
+    // Version 3 becomes the current one of project A; the visit is made by version 2.
+    const [newer] = await query(
+      h.db.ownerUrl,
+      `INSERT INTO config_version (tenant_id, project_id, version, document, published_by)
+       VALUES ($1, $2, 3, $3::jsonb, $4) RETURNING id`,
+      [
+        IDS.tenant,
+        IDS.project,
+        JSON.stringify({ ...configDocument(), config_version: 3 }),
+        USERS.projectAdmin.id,
+      ],
+    );
+    await query(h.db.ownerUrl, "UPDATE project SET current_config_version_id = $1 WHERE id = $2", [
+      newer?.id,
+      IDS.project,
+    ]);
+    const id = randomUUID();
+    const res = await putVisit(id, visitBody());
+    expect(res.statusCode, res.body).toBe(201);
+    expect((await visitRow(id))?.config_version).toBe(CONFIG);
   });
 
   test("unknown outlet, config version and template: 422 with their codes", async () => {

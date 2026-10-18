@@ -26,7 +26,7 @@
 7. **Месяц ключа фото — по местной дате визита** (`local_date`), как и партиция.
 8. **201** на первый приём, **200** на повтор; тело одинаковое: `{ missing_photo_ids: [uuid] }` — фото визита в статусе `pending`.
 
-Ответ и коды ошибок описываются в `mobile.yaml`: `Answer` (`{key, product?, value}`), `AnswerError`, `AnswerErrorCode` (enum ADR-0016). Вход `validateAnswers` в `@sfa/config` становится прямым алиасом на тип, сгенерированный из `mobile.yaml` (openapi-typescript в `src/generated/`), тест сверяет enum с таблицей ADR-0016.
+Ответ и коды ошибок описываются в `mobile.yaml`: `Answer` (`{key, product?, value}`), `AnswerError`, `AnswerErrorCode` (enum ADR-0016). `Answer`, `AnswerError` и `AnswerErrorCode` описаны JSON Schema `contracts/visit-answers.schema.json`; модели в `@sfa/config` и `sfa_config` получаются из неё существующими генераторами (1.1), вход `validateAnswers` в `@sfa/config` — прямой алиас на сгенерированный тип, тест сверяет enum с таблицей ADR-0016. `mobile.yaml` встраивает ту же схему через Zod-схемы API.
 
 ## Последствия
 
