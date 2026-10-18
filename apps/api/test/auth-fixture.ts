@@ -13,10 +13,12 @@ import {
   type LoginLimits,
   openAuthDatabase,
 } from "../src/modules/auth/index.ts";
+import { type CatalogAccess, createCatalog } from "../src/modules/catalog/index.ts";
 import {
   createProjects,
   type ProjectAccess,
   projectDirectory,
+  projectLookup,
 } from "../src/modules/projects/index.ts";
 import { migratedDatabase, query, type TestDatabase } from "./db.ts";
 import { LogSink } from "./log-sink.ts";
@@ -107,6 +109,8 @@ export async function harness(
   limits: LoginLimits = { perEmail: 5, perIp: 50, windowSeconds: 900 },
   options: {
     access?: ProjectAccess;
+    /** Rules of `catalog`; tests replace them to check RLS alone. */
+    catalogAccess?: CatalogAccess;
     seed?: (db: TestDatabase) => Promise<void>;
     errors?: ErrorReporter;
     /** ADR-0014 retry window; the production default unless a test says otherwise. */
@@ -128,6 +132,12 @@ export async function harness(
     projects: projectDirectory,
   });
   const projects = createProjects({ appDb, platformDb: authDb, auth, access: options.access });
+  const catalog = createCatalog({
+    appDb,
+    projects: projectLookup(appDb, authDb),
+    auth,
+    access: options.catalogAccess,
+  });
   const sink = new LogSink();
   const app = await buildApp(
     {
@@ -135,6 +145,7 @@ export async function harness(
       logger: createLogger("debug", sink),
       auth,
       projects,
+      catalog,
       errors: options.errors,
     },
     { adminOrigin: "https://admin.example.test" },

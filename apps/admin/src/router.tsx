@@ -17,6 +17,7 @@ import type { Api } from "./lib/api";
 import { AppLayout } from "./pages/app-layout";
 import { LoginPage } from "./pages/login-page";
 import { MyProjectsPage } from "./pages/my-projects-page";
+import { OutletsPage } from "./pages/outlets-page";
 import { TenantProjectsPage } from "./pages/tenant-projects-page";
 import { TenantsPage } from "./pages/tenants-page";
 
@@ -93,9 +94,22 @@ const projectsRoute = createRoute({
   component: MyProjectsPage,
 });
 
+/** Outlets of a project: Platform admin and the Project admin (the API refuses everyone else). */
+const outletsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/outlets",
+  component: OutletsPage,
+});
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
-  appRoute.addChildren([indexRoute, tenantsRoute, tenantProjectsRoute, projectsRoute]),
+  appRoute.addChildren([
+    indexRoute,
+    tenantsRoute,
+    tenantProjectsRoute,
+    projectsRoute,
+    outletsRoute,
+  ]),
 ]);
 
 export function createAppRouter(context: RouterContext, history?: RouterHistory) {

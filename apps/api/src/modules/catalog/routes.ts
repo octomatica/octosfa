@@ -1,0 +1,278 @@
+// HTTP of `catalog` under the admin prefix (`/api/admin/v1`): outlets of a project, their import
+// and the assignment of field workers (task 1.5).
+import type { FastifyReply } from "fastify";
+import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import { z } from "zod";
+import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
+import { OUTLET_COLUMNS } from "./outlet-rows.ts";
+import type { CatalogService, OutletPage, Result } from "./service.ts";
+
+/** Largest import file; base64 makes the request body a third bigger. */
+export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+const MAX_BASE64 = Math.ceil(MAX_FILE_BYTES / 3) * 4;
+
+/** Outlets one assignment request may touch: a page of the list, with room to spare. */
+const MAX_OUTLETS_PER_REQUEST = 1000;
+
+const STATUS = {
+  not_found: [404, "Not Found", "Not found"],
+  forbidden: [403, "Forbidden", "Only Platform admin and the Project admin manage outlets"],
+  not_field_worker: [400, "Bad Request", "body/user_id Not a field worker of this project"],
+  unknown_outlet: [400, "Bad Request", "body/outlet_ids Not outlets of this project"],
+} as const;
+
+function sendFailure(reply: FastifyReply, result: Exclude<Result<unknown>, { ok: true }>) {
+  if (result.reason === "invalid_file") {
+    return reply.code(400).send({ statusCode: 400, error: "Bad Request", message: result.message });
+  }
+  const [status, error, message] = STATUS[result.reason];
+  return reply.code(status).send({ statusCode: status, error, message });
+}
+
+const ProjectParams = z.object({ projectId: z.uuid() });
+
+const FieldWorker = z.object({ id: z.uuid(), name: z.string() }).meta({ id: "FieldWorker" });
+
+const Outlet = z
+  .object({
+    id: z.uuid(),
+    external_code: z.string(),
+    name: z.string(),
+    address: z.string().nullable(),
+    city: z.string().nullable(),
+    region: z.string().nullable(),
+    chain: z.string().nullable(),
+    channel: z.string().nullable(),
+    latitude: z.number().nullable(),
+    longitude: z.number().nullable(),
+    geofence_radius_m: z.number().int().nullable(),
+    /** IANA name: from the file, else by the coordinates, else the project's (ADR-0003). */
+    timezone: z.string(),
+    /** Extra columns of the import by attribute key. */
+    attributes: z.record(z.string(), z.string()),
+    active: z.boolean(),
+    /** Field workers with an active assignment. */
+    assignees: z.array(FieldWorker),
+  })
+  .meta({ id: "Outlet" });
+
+const OutletPageBody = z
+  .object({ total: z.number().int(), outlets: z.array(Outlet) })
+  .meta({ id: "OutletPage" });
+
+const OutletQuery = z.object({
+  search: z.string().max(200).optional(),
+  /** `true` — only outlets without an assigned field worker. */
+  unassigned: z.enum(["true", "false"]).optional(),
+  offset: z.coerce.number().int().min(0).default(0),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+const ImportOutletsRequest = z
+  .object({
+    /** `csv` — UTF-8, delimiter `,`, `;` or tab; `xlsx` — the first worksheet. */
+    format: z.enum(["csv", "xlsx"]),
+    /** The file, base64-encoded; at most 10 MB before encoding. */
+    content_base64: z.string().min(1).max(MAX_BASE64),
+  })
+  .meta({
+    id: "ImportOutletsRequest",
+    description: `Known columns (the header row; case and spaces ignored): ${OUTLET_COLUMNS.join(", ")}. Any other column is an outlet attribute named by its header.`,
+  });
+
+const ImportRowError = z
+  .object({
+    /** Row of the file; the header is row 1. */
+    row: z.number().int(),
+    column: z.string().optional(),
+    code: z.enum([
+      "required",
+      "duplicate_code",
+      "invalid_number",
+      "invalid_coordinates",
+      "invalid_radius",
+      "invalid_timezone",
+      "invalid_active",
+      "too_long",
+    ]),
+    message: z.string(),
+  })
+  .meta({ id: "ImportRowError" });
+
+const ImportOutletsResult = z
+  .object({
+    created: z.number().int(),
+    updated: z.number().int(),
+    /** Rows matching a stored outlet exactly: not written. */
+    unchanged: z.number().int(),
+    /** Skipped rows; the other rows are imported. */
+    errors: z.array(ImportRowError),
+  })
+  .meta({ id: "ImportOutletsResult" });
+
+const outletIds = z.array(z.uuid()).min(1).max(MAX_OUTLETS_PER_REQUEST);
+
+const AssignRequest = z
+  .object({ user_id: z.uuid(), outlet_ids: outletIds })
+  .meta({ id: "AssignRequest" });
+
+const UnassignRequest = z.object({ outlet_ids: outletIds }).meta({ id: "UnassignRequest" });
+
+const AssignmentResult = z
+  .object({
+    /** Outlets whose assignments changed; already assigned (or unassigned) ones are not counted. */
+    changed: z.number().int(),
+  })
+  .meta({ id: "AssignmentResult" });
+
+const outletBody = (o: OutletPage["outlets"][number]) => ({
+  id: o.id,
+  external_code: o.externalCode,
+  name: o.name,
+  address: o.address,
+  city: o.city,
+  region: o.region,
+  chain: o.chain,
+  channel: o.channel,
+  latitude: o.latitude,
+  longitude: o.longitude,
+  geofence_radius_m: o.geofenceRadiusM,
+  timezone: o.timezone,
+  attributes: o.attributes,
+  active: o.active,
+  assignees: o.assignees,
+});
+
+const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+export function adminRoutes(service: CatalogService, auth: Auth): FastifyPluginAsyncZod {
+  return async (app) => {
+    const signedIn = auth.guard("admin");
+    const denied = { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse };
+
+    app.get(
+      "/projects/:projectId/outlets",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Outlets of a project, by code (Platform admin, Project admin)",
+          params: ProjectParams,
+          querystring: OutletQuery,
+          response: { 200: OutletPageBody, ...denied },
+        },
+      },
+      async (request, reply) => {
+        const { search, unassigned, offset, limit } = request.query;
+        const result = await service.listOutlets(currentUser(request), request.params.projectId, {
+          search,
+          unassigned: unassigned === "true",
+          offset,
+          limit,
+        });
+        if (!result.ok) return sendFailure(reply, result);
+        return { total: result.value.total, outlets: result.value.outlets.map(outletBody) };
+      },
+    );
+
+    app.post(
+      "/projects/:projectId/outlets/import",
+      {
+        preHandler: signedIn,
+        bodyLimit: MAX_BASE64 + 1024,
+        schema: {
+          summary:
+            "Import outlets from CSV or XLSX: upsert by external_code, extra columns become attributes",
+          params: ProjectParams,
+          body: ImportOutletsRequest,
+          response: { 200: ImportOutletsResult, 400: ErrorResponse, ...denied },
+        },
+      },
+      async (request, reply) => {
+        const { format, content_base64 } = request.body;
+        if (!BASE64.test(content_base64)) {
+          return sendFailure(reply, {
+            ok: false,
+            reason: "invalid_file",
+            message: "body/content_base64 Not base64",
+          });
+        }
+        const content = Buffer.from(content_base64, "base64");
+        if (content.length > MAX_FILE_BYTES) {
+          return sendFailure(reply, {
+            ok: false,
+            reason: "invalid_file",
+            message: "The file is larger than 10 MB",
+          });
+        }
+        const result = await service.importOutlets(currentUser(request), request.params.projectId, {
+          format,
+          content,
+        });
+        if (!result.ok) return sendFailure(reply, result);
+        return result.value;
+      },
+    );
+
+    app.get(
+      "/projects/:projectId/field-workers",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Field workers of a project, to assign to outlets",
+          params: ProjectParams,
+          response: { 200: z.array(FieldWorker), ...denied },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.fieldWorkers(currentUser(request), request.params.projectId);
+        if (!result.ok) return sendFailure(reply, result);
+        return result.value;
+      },
+    );
+
+    app.post(
+      "/projects/:projectId/assignments",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Assign a field worker of the project to outlets",
+          params: ProjectParams,
+          body: AssignRequest,
+          response: { 200: AssignmentResult, 400: ErrorResponse, ...denied },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.assign(
+          currentUser(request),
+          request.params.projectId,
+          request.body.user_id,
+          request.body.outlet_ids,
+        );
+        if (!result.ok) return sendFailure(reply, result);
+        return { changed: result.value };
+      },
+    );
+
+    app.post(
+      "/projects/:projectId/assignments/remove",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Remove every assignment of the outlets",
+          params: ProjectParams,
+          body: UnassignRequest,
+          response: { 200: AssignmentResult, 400: ErrorResponse, ...denied },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.unassign(
+          currentUser(request),
+          request.params.projectId,
+          request.body.outlet_ids,
+        );
+        if (!result.ok) return sendFailure(reply, result);
+        return { changed: result.value };
+      },
+    );
+  };
+}
