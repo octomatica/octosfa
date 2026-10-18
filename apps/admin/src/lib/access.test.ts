@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { IDS, platformAdmin, projectAdmin, user } from "@/testing/fake-api";
-import { homePath, ownProjects, redirectFor } from "./access";
+import { canViewVisits, homePath, ownProjects, redirectFor } from "./access";
 
 describe("redirectFor: route guard by role", () => {
   const admin = platformAdmin();
@@ -42,5 +42,19 @@ describe("ownProjects", () => {
 
   test("a Platform admin without memberships has no own projects", () => {
     expect(ownProjects(platformAdmin())).toEqual([]);
+  });
+});
+
+describe("canViewVisits (task 1.11)", () => {
+  const as = (role: "project_admin" | "observer" | "supervisor" | "field_worker") =>
+    user({ memberships: [{ tenant_id: IDS.tenant, project_id: IDS.project, role }] });
+
+  test("Platform admin and Project admin of the project; not observer or supervisor yet", () => {
+    expect(canViewVisits(platformAdmin(), IDS.otherProject)).toBe(true);
+    expect(canViewVisits(as("project_admin"), IDS.project)).toBe(true);
+    expect(canViewVisits(as("observer"), IDS.project)).toBe(false);
+    expect(canViewVisits(as("supervisor"), IDS.project)).toBe(false);
+    expect(canViewVisits(as("field_worker"), IDS.project)).toBe(false);
+    expect(canViewVisits(as("project_admin"), IDS.otherProject)).toBe(false);
   });
 });

@@ -14,12 +14,13 @@ export type Project = components["schemas"]["Project"];
 
 /**
  * Projects with their status, time zone and links to their sections; with `roles` — the user's
- * roles in each. A project the user configures (`manage`) also links to its outlets.
+ * roles in each. A project the user configures (`manage`) also links to its outlets, one whose visits
+ * the user sees (`visits`) — to its visits.
  */
 export function ProjectsTable({
   rows,
 }: {
-  rows: { project: Project; roles?: Role[]; manage?: boolean }[];
+  rows: { project: Project; roles?: Role[]; manage?: boolean; visits?: boolean }[];
 }) {
   const withRoles = rows.some((r) => r.roles);
   return (
@@ -34,7 +35,7 @@ export function ProjectsTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map(({ project, roles, manage }) => (
+        {rows.map(({ project, roles, manage, visits }) => (
           <TableRow key={project.id}>
             <TableCell className="font-medium">{project.name}</TableCell>
             {withRoles && <TableCell>{roles?.map((r) => ROLE_LABELS[r]).join(", ")}</TableCell>}
@@ -57,6 +58,16 @@ export function ProjectsTable({
                   className="underline"
                 >
                   Outlets
+                </Link>
+              )}
+              {visits && (
+                <Link
+                  to="/projects/$projectId/visits"
+                  params={{ projectId: project.id }}
+                  aria-label={`Visits of ${project.name}`}
+                  className="underline"
+                >
+                  Visits
                 </Link>
               )}
             </TableCell>

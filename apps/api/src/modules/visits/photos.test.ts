@@ -360,6 +360,7 @@ describe("concurrent complete of the same photo", () => {
     const storage: PhotoStorage = {
       uploadUrl: () => Promise.reject(new Error("not used")),
       objectSize: (key) => sizeOf(key),
+      downloadUrl: () => Promise.reject(new Error("not used")),
     };
     raced = await harness(undefined, { seed: seedVisits, storage });
   });

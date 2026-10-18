@@ -179,6 +179,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       await admin.register(deps.projects.adminRoutes);
       await admin.register(deps.catalog.adminRoutes);
       await admin.register(deps.config.adminRoutes);
+      await admin.register(deps.visits.adminRoutes);
     },
     { prefix: SURFACES.admin.prefix },
   );
