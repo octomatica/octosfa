@@ -8,6 +8,7 @@ import {
   createRoute,
   createRouter,
   Link,
+  lazyRouteComponent,
   Outlet,
   type RouterHistory,
   redirect,
@@ -109,6 +110,22 @@ const visitTemplateRoute = createRoute({
   component: VisitTemplatePage,
 });
 
+/**
+ * Visits of a project (task 1.11): Platform admin and Project admin; the API checks access.
+ * Loaded on demand: AG Grid would more than double the bundle of every other screen.
+ */
+const visitsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/visits",
+  component: lazyRouteComponent(() => import("./pages/visits-page"), "VisitsPage"),
+});
+
+const visitRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/visits/$visitId",
+  component: lazyRouteComponent(() => import("./pages/visit-page"), "VisitPage"),
+});
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   appRoute.addChildren([
@@ -118,6 +135,8 @@ const routeTree = rootRoute.addChildren([
     projectsRoute,
     outletsRoute,
     visitTemplateRoute,
+    visitsRoute,
+    visitRoute,
   ]),
 ]);
 

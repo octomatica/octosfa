@@ -126,6 +126,15 @@ export class ProjectRepository {
    * from `user`, which sfa_app sees only for members of the context tenant (RLS).
    */
   fieldWorkers(ctx: SessionContext, projectId: string): Promise<ProjectMember[]> {
+    return this.members(ctx, projectId, ["field_worker"]);
+  }
+
+  /** Members of a project of the context tenant with one of `roles`, ordered by name. */
+  members(
+    ctx: SessionContext,
+    projectId: string,
+    roles: readonly MembershipRole[],
+  ): Promise<ProjectMember[]> {
     return this.db.withContext(ctx, (tx) =>
       tx
         .select({ id: user.id, name: user.name })
@@ -134,7 +143,7 @@ export class ProjectRepository {
         .where(
           and(
             eq(projectMembership.projectId, projectId),
-            eq(projectMembership.role, "field_worker"),
+            inArray(projectMembership.role, [...roles]),
           ),
         )
         .orderBy(user.name, user.id),

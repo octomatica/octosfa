@@ -1,0 +1,387 @@
+// Visits of a project and the card of a visit (task 1.11, S1-A1, S1-6) on a fake API.
+import type { components } from "@sfa/api-client";
+import { QueryClient } from "@tanstack/react-query";
+import { createMemoryHistory } from "@tanstack/react-router";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, test } from "vitest";
+import { App } from "@/app";
+import { VISITS_PAGE_SIZE } from "@/features/queries";
+import type { Api } from "@/lib/api";
+import type { SessionUser } from "@/lib/session";
+import {
+  FakeServer,
+  fakeApi,
+  IDS,
+  json,
+  platformAdmin,
+  projectAdmin,
+  refused,
+  sessionBody,
+  user,
+} from "@/testing/fake-api";
+
+type VisitSummary = components["schemas"]["VisitSummary"];
+type VisitDetail = components["schemas"]["VisitDetail"];
+
+const API = "/api/admin/v1";
+const PROJECT = {
+  id: IDS.project,
+  tenant_id: IDS.tenant,
+  name: "Demo Merch",
+  status: "draft",
+  timezone: "Europe/Warsaw",
+  language: "en",
+  photo_retention_months: 12,
+  created_at: "2026-10-15T08:00:00.000Z",
+};
+const ANNA = { id: "0c000000-0000-4000-8000-000000000005", name: "Anna Field" };
+const BOB = { id: "0c000000-0000-4000-8000-000000000006", name: "Bob Super" };
+
+const summary = (n: number, overrides: Partial<VisitSummary> = {}): VisitSummary => ({
+  id: `0e000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+  local_date: "2026-10-17",
+  status: "completed",
+  started_at: "2026-10-17T07:00:00.000Z",
+  finished_at: "2026-10-17T07:25:00.000Z",
+  start: { latitude: 52.23, longitude: 21.01, accuracy_m: 8 },
+  finish: { latitude: 52.23, longitude: 21.01, accuracy_m: null },
+  outlet: {
+    id: "0d000000-0000-4000-8000-000000000001",
+    external_code: `SHOP-${n}`,
+    name: `Shop ${n}`,
+    address: "Main st 1",
+    city: "Warsaw",
+    timezone: "Europe/Warsaw",
+  },
+  author: ANNA,
+  ...overrides,
+});
+
+const PHOTO_URL = "https://photos.example.test/p/1.jpg?X-Amz-Signature=abc";
+
+const detail = (overrides: Partial<VisitDetail> = {}): VisitDetail => ({
+  ...summary(1),
+  config_version: 3,
+  template: {
+    key: "slice1_visit",
+    title: "Slice 1 visit",
+    blocks: [
+      {
+        key: "before",
+        title: "Before work",
+        questions: [{ key: "shelf_photo_before", label: "Shelf before", type: "photo" }],
+      },
+      {
+        key: "checks",
+        title: "Checks",
+        questions: [
+          { key: "display_ok", label: "Display in place?", type: "boolean" },
+          { key: "price_tags_ok", label: "Price tags in place?", type: "boolean" },
+          { key: "promo_photo", label: "Promo stand", type: "photo" },
+        ],
+      },
+    ],
+  },
+  revision: 1,
+  device_time: "2026-10-17T07:26:00.000Z",
+  received_at: "2026-10-17T07:27:00.000Z",
+  answers: [
+    { question_key: "shelf_photo_before", value: ["p1", "p2"] },
+    { question_key: "display_ok", value: false },
+    { question_key: "legacy_question", value: "kept" },
+    { question_key: "legacy_count", value: { count: 3 } },
+  ],
+  photos: [
+    {
+      id: "0f000000-0000-4000-8000-000000000001",
+      question_key: "shelf_photo_before",
+      taken_at: "2026-10-17T07:02:00.000Z",
+      source: "camera",
+      location: null,
+      status: "uploaded",
+      uploaded_at: "2026-10-17T08:00:00.000Z",
+      size_bytes: 1000,
+      url: PHOTO_URL,
+      url_expires_at: "2026-10-17T08:15:00.000Z",
+    },
+    {
+      id: "0f000000-0000-4000-8000-000000000002",
+      question_key: "shelf_photo_before",
+      taken_at: "2026-10-17T07:03:00.000Z",
+      source: "camera",
+      location: null,
+      status: "pending",
+      uploaded_at: null,
+      size_bytes: null,
+      url: null,
+      url_expires_at: null,
+    },
+    {
+      id: "0f000000-0000-4000-8000-000000000003",
+      question_key: "orphan_photo",
+      taken_at: "2026-10-17T07:04:00.000Z",
+      source: "camera",
+      location: null,
+      status: "uploaded",
+      uploaded_at: "2026-10-17T08:00:00.000Z",
+      size_bytes: 1000,
+      // Storage not configured: uploaded, but no link.
+      url: null,
+      url_expires_at: null,
+    },
+  ],
+  ...overrides,
+});
+
+const VISITS = `GET ${API}/projects/${IDS.project}/visits`;
+const card = (id: string) => `GET ${API}/projects/${IDS.project}/visits/${id}`;
+
+function server(visits: VisitSummary[] = [summary(1), summary(2, { start: null, author: BOB })]) {
+  return new FakeServer()
+    .on(`GET ${API}/projects/${IDS.project}`, () => json(200, PROJECT))
+    .on(`GET ${API}/tenants/${IDS.tenant}/projects`, () => json(200, [PROJECT]))
+    .on(`GET ${API}/tenants`, () => json(200, []))
+    .on(VISITS, () => json(200, { visits, next_cursor: null }))
+    .on(`GET ${API}/projects/${IDS.project}/visit-authors`, () => json(200, [ANNA, BOB]))
+    .on(card(summary(1).id), () => json(200, detail()));
+}
+
+async function open(
+  fake: FakeServer,
+  path = `/projects/${IDS.project}/visits`,
+  who: SessionUser = projectAdmin(),
+) {
+  const body = sessionBody(who);
+  fake.on(`POST ${API}/auth/login`, () => json(200, body));
+  const api: Api = fakeApi(fake);
+  await api.signIn(body.user.email, "pw");
+  const history = createMemoryHistory({ initialEntries: [path] });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<App api={api} queryClient={queryClient} history={history} />);
+  return history;
+}
+
+const listRequests = (fake: FakeServer) =>
+  fake.requests
+    .filter((r) => `${r.method} ${new URL(r.url).pathname}` === VISITS)
+    .map((r) => new URL(r.url).searchParams);
+
+const member = (role: SessionUser["memberships"][number]["role"]) =>
+  user({ memberships: [{ tenant_id: IDS.tenant, project_id: IDS.project, role }] });
+
+describe("navigation", () => {
+  test("Project admin: own projects link to their visits", async () => {
+    const history = await open(server(), "/projects");
+    await userEvent.click(await screen.findByRole("link", { name: "Visits of Demo Merch" }));
+    expect(await screen.findByRole("heading", { name: "Visits: Demo Merch" })).toBeTruthy();
+    expect(history.location.pathname).toBe(`/projects/${IDS.project}/visits`);
+  });
+
+  test("an observer gets no link (slice 5)", async () => {
+    await open(server(), "/projects", member("observer"));
+    expect(await screen.findByText("Demo Merch")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Visits of/ })).toBeNull();
+  });
+
+  test("a supervisor gets no link (slice 4)", async () => {
+    await open(server(), "/projects", member("supervisor"));
+    expect(await screen.findByText("Demo Merch")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Visits of/ })).toBeNull();
+  });
+
+  test("Platform admin: projects of a client link to their visits", async () => {
+    await open(server(), `/tenants/${IDS.tenant}`, platformAdmin());
+    expect(await screen.findByRole("link", { name: "Visits of Demo Merch" })).toBeTruthy();
+  });
+});
+
+describe("list", () => {
+  test("rows with local times, outlet, employee and coordinates", async () => {
+    await open(server());
+    const grid = await screen.findByRole("region", { name: "Visits" });
+    const first = await within(grid).findByRole("link", {
+      name: "Open visit at SHOP-1 on 2026-10-17",
+    });
+    expect(first.textContent).toBe("SHOP-1 · Shop 1");
+    // 07:00Z is 09:00 in Warsaw (CEST).
+    expect(within(grid).getAllByText("09:00")).toHaveLength(2);
+    expect(within(grid).getAllByText("09:25")).toHaveLength(2);
+    expect(within(grid).getByText("Anna Field")).toBeTruthy();
+    expect(within(grid).getByText("Bob Super")).toBeTruthy();
+    expect(within(grid).getByText("52.23000, 21.01000 (±8 m)")).toBeTruthy();
+    expect(within(grid).getByText("No coordinates")).toBeTruthy();
+    expect(within(grid).getAllByText("Completed")).toHaveLength(2);
+    expect(screen.getByText("2 visits")).toBeTruthy();
+  });
+
+  test("filters by local date and employee go to the API; clearing them resets", async () => {
+    const fake = server();
+    await open(fake);
+    await screen.findByRole("region", { name: "Visits" });
+    await userEvent.type(screen.getByLabelText("From"), "2026-10-15");
+    await userEvent.type(screen.getByLabelText("To"), "2026-10-16");
+    await userEvent.selectOptions(screen.getByLabelText("Employee"), BOB.id);
+    await waitFor(() => {
+      const last = listRequests(fake).at(-1);
+      expect(last?.get("from")).toBe("2026-10-15");
+      expect(last?.get("to")).toBe("2026-10-16");
+      expect(last?.get("user_id")).toBe(BOB.id);
+      expect(last?.get("limit")).toBe(String(VISITS_PAGE_SIZE));
+      expect(last?.has("cursor")).toBe(false);
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await waitFor(() => {
+      const last = listRequests(fake).at(-1);
+      expect([...(last?.keys() ?? [])]).toEqual(["limit"]);
+    });
+    expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
+  test("Load more continues from the cursor of the previous page", async () => {
+    const fake = server().on(VISITS, (r) => {
+      const cursor = new URL(r.url).searchParams.get("cursor");
+      return cursor === "c1"
+        ? json(200, { visits: [summary(3)], next_cursor: null })
+        : json(200, { visits: [summary(1), summary(2)], next_cursor: "c1" });
+    });
+    await open(fake);
+    expect(await screen.findByText("2 visits shown")).toBeTruthy();
+    await userEvent.click(screen.getByRole("button", { name: "Load more" }));
+    expect(await screen.findByText("3 visits")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+    expect(listRequests(fake).map((q) => q.get("cursor"))).toEqual([null, "c1"]);
+  });
+
+  test("no visits yet, or none matching the filters", async () => {
+    await open(server([]));
+    expect(await screen.findByText("No visits yet.")).toBeTruthy();
+    await userEvent.type(screen.getByLabelText("From"), "2026-10-15");
+    expect(await screen.findByText("No visits match.")).toBeTruthy();
+  });
+
+  test("an unfinished visit has no end; one visit is «1 visit»", async () => {
+    await open(server([summary(1, { finished_at: null, status: "in_progress" })]));
+    const grid = await screen.findByRole("region", { name: "Visits" });
+    expect(await within(grid).findByText("In progress")).toBeTruthy();
+    expect(within(grid).queryByText("09:25")).toBeNull();
+    expect(screen.getByText("1 visit")).toBeTruthy();
+  });
+
+  test("a refused list says why", async () => {
+    const fake = server().on(VISITS, () =>
+      refused(403, "Only Platform admin and the Project admin see the visits of the project"),
+    );
+    await open(fake, undefined, member("supervisor"));
+    expect(
+      await screen.findByText(
+        "Could not load: Only Platform admin and the Project admin see the visits of the project",
+      ),
+    ).toBeTruthy();
+  });
+
+  test("a row opens the card of the visit", async () => {
+    const history = await open(server());
+    await userEvent.click(
+      await screen.findByRole("link", { name: "Open visit at SHOP-1 on 2026-10-17" }),
+    );
+    expect(await screen.findByRole("heading", { name: "Visit: SHOP-1 · Shop 1" })).toBeTruthy();
+    expect(history.location.pathname).toBe(`/projects/${IDS.project}/visits/${summary(1).id}`);
+  });
+});
+
+describe("card", () => {
+  const cardPath = `/projects/${IDS.project}/visits/${summary(1).id}`;
+
+  test("outlet, employee, local times, coordinates and the template", async () => {
+    await open(server(), cardPath);
+    const facts = await screen.findByLabelText("Visit details");
+    const text = facts.textContent ?? "";
+    expect(text).toContain("SHOP-1 · Shop 1");
+    expect(text).toContain("Main st 1, Warsaw");
+    expect(text).toContain("Anna Field");
+    expect(text).toContain("2026-10-17");
+    expect(text).toContain("17 Oct 2026, 09:00 (Europe/Warsaw)");
+    expect(text).toContain("17 Oct 2026, 09:25 (Europe/Warsaw)");
+    expect(text).toContain("52.23000, 21.01000 (±8 m)");
+    expect(text).toContain("52.23000, 21.01000");
+    expect(text).toContain("Slice 1 visit, config version 3");
+  });
+
+  test("answers by blocks; photos uploaded or waiting for upload", async () => {
+    await open(server(), cardPath);
+    const before = await screen.findByRole("list", { name: "Before work" });
+    const shots = within(before).getAllByRole("figure");
+    expect(shots.map((f) => f.getAttribute("aria-label"))).toEqual([
+      "Photo Shelf before 1",
+      "Photo Shelf before 2",
+    ]);
+    const [uploaded, pending] = shots;
+    expect(within(uploaded as HTMLElement).getByText("Uploaded")).toBeTruthy();
+    expect(
+      (
+        within(uploaded as HTMLElement).getByRole("img", {
+          name: "Shelf before 1",
+        }) as HTMLImageElement
+      ).src,
+    ).toBe(PHOTO_URL);
+    expect(within(pending as HTMLElement).getByText("Waiting for upload")).toBeTruthy();
+    expect(within(pending as HTMLElement).queryByRole("img")).toBeNull();
+
+    const checks = screen.getByRole("list", { name: "Checks" });
+    const items = within(checks).getAllByRole("listitem");
+    expect(items.map((i) => i.textContent)).toEqual([
+      "Display in place?No",
+      "Price tags in place?—",
+      "Promo standNo photos",
+    ]);
+
+    const other = screen.getByRole("list", { name: "Other answers" });
+    expect(within(other).getByText("kept")).toBeTruthy();
+    expect(within(other).getByText('{"count":3}')).toBeTruthy();
+    const orphan = within(other).getByRole("figure", { name: "Photo orphan_photo 1" });
+    expect(within(orphan).getByText("No preview")).toBeTruthy();
+    expect(within(orphan).getByText("Uploaded")).toBeTruthy();
+  });
+
+  test("S1-6: a visit without coordinates says so; an unknown template keeps the answers", async () => {
+    const fake = server().on(card(summary(1).id), () =>
+      json(
+        200,
+        detail({
+          start: null,
+          finish: null,
+          finished_at: null,
+          template: null,
+          outlet: { ...summary(1).outlet, address: null, city: null },
+        }),
+      ),
+    );
+    await open(fake, cardPath);
+    const facts = await screen.findByLabelText("Visit details");
+    expect(within(facts).getAllByText("No coordinates")).toHaveLength(2);
+    expect(facts.textContent).toContain("Unknown template, config version 3");
+    expect(facts.textContent).toContain("Address—");
+    const other = screen.getByRole("list", { name: "Other answers" });
+    expect(within(other).getByText("display_ok")).toBeTruthy();
+    expect(within(other).getByText("No")).toBeTruthy();
+  });
+
+  test("an unknown visit: not found", async () => {
+    await open(server(), `/projects/${IDS.project}/visits/0e000000-0000-4000-8000-0000000000ff`);
+    expect(await screen.findByText("No such visit in this project.")).toBeTruthy();
+  });
+
+  test("another refusal: its message", async () => {
+    const fake = server().on(card(summary(1).id), () => refused(403, "No access"));
+    await open(fake, cardPath);
+    expect(await screen.findByText("Could not load: No access")).toBeTruthy();
+  });
+
+  test("back to the list", async () => {
+    const history = await open(server(), cardPath);
+    await userEvent.click(await screen.findByRole("link", { name: "← Visits" }));
+    expect(await screen.findByRole("heading", { name: "Visits: Demo Merch" })).toBeTruthy();
+    expect(history.location.pathname).toBe(`/projects/${IDS.project}/visits`);
+  });
+});

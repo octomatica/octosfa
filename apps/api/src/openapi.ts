@@ -48,10 +48,11 @@ export function offlineModules() {
     projects: projectDirectory,
   });
   const projects = createProjects({ appDb, platformDb, auth });
+  const lookup = projectLookup(appDb, platformDb);
   return {
     auth,
     projects,
-    catalog: createCatalog({ appDb, projects: projectLookup(appDb, platformDb), auth }),
+    catalog: createCatalog({ appDb, projects: lookup, auth }),
     config: createConfig({ appDb, auth, projects }),
     sync: createSync({ appDb, auth, outlets: syncOutlets, configs: configDocuments }),
     visits: createVisits({
@@ -59,6 +60,8 @@ export function offlineModules() {
       auth,
       projects: projectSettings,
       outlets: visitOutlets,
+      adminScope: (user, projectId) => projects.adminScope(user, projectId),
+      people: lookup,
       configs: configDocuments,
       storage: undefined,
     }),

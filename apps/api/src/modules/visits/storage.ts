@@ -2,6 +2,8 @@
 // on staging (task 1.13). Files never pass through the API: the device uploads them by a presigned
 // PUT, the API only signs links and checks the stored object.
 import {
+  DeleteObjectCommand,
+  GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -16,6 +18,17 @@ export const UPLOAD_URL_TTL_SECONDS = 15 * 60;
 /** Photos are JPEG (RFC-1 «Фото»); the type is signed, so the device must send this header. */
 export const PHOTO_CONTENT_TYPE = "image/jpeg";
 
+/**
+ * A photo link of the admin app (task 1.11) lives as long as an upload link: the card asks for new
+ * links when it is reopened or refreshed.
+ */
+export const DOWNLOAD_URL_TTL_SECONDS = 15 * 60;
+
+export interface DownloadUrl {
+  url: string;
+  expiresAt: Date;
+}
+
 export interface UploadUrl {
   url: string;
   /** Headers the PUT must carry exactly: they are part of the signature. */
@@ -24,10 +37,20 @@ export interface UploadUrl {
 }
 
 export interface PhotoStorage {
-  /** Presigned PUT of `key`, valid for UPLOAD_URL_TTL_SECONDS from `now`. */
-  uploadUrl(key: string, now: Date): Promise<UploadUrl>;
+  /**
+   * Presigned PUT of `key`, valid for UPLOAD_URL_TTL_SECONDS from `now`. With `sizeBytes` the
+   * length is signed too (ADR-0020): storage accepts only a file of exactly this size.
+   */
+  uploadUrl(key: string, now: Date, sizeBytes?: number): Promise<UploadUrl>;
   /** Size in bytes of the stored object (HEAD); `undefined` if there is no such object. */
   objectSize(key: string): Promise<number | undefined>;
+  /**
+   * Deletes the object (ADR-0020 п. 3). Without versioning (MinIO) it is gone; a versioned bucket
+   * (B2) only hides it, the rule «Keep only the last version» of the bucket removes the versions.
+   */
+  deleteObject(key: string): Promise<void>;
+  /** Presigned GET of `key`, valid for DOWNLOAD_URL_TTL_SECONDS from `now`. */
+  downloadUrl(key: string, now: Date): Promise<DownloadUrl>;
 }
 
 export function createS3PhotoStorage(config: PhotoStorageConfig): PhotoStorage {
@@ -42,23 +65,38 @@ export function createS3PhotoStorage(config: PhotoStorageConfig): PhotoStorage {
     responseChecksumValidation: "WHEN_REQUIRED",
   });
   return {
-    async uploadUrl(key, now) {
+    async uploadUrl(key, now, sizeBytes) {
       const command = new PutObjectCommand({
         Bucket: config.bucket,
         Key: key,
         ContentType: PHOTO_CONTENT_TYPE,
+        ...(sizeBytes === undefined ? {} : { ContentLength: sizeBytes }),
       });
+      const headers: Record<string, string> = { "content-type": PHOTO_CONTENT_TYPE };
+      if (sizeBytes !== undefined) headers["content-length"] = String(sizeBytes);
       const url = await getSignedUrl(client, command, {
         expiresIn: UPLOAD_URL_TTL_SECONDS,
         signingDate: now,
-        // Signed, not just sent: storage refuses a PUT with another type.
-        signableHeaders: new Set(["content-type"]),
+        // Signed, not just sent: storage refuses a PUT with another type or length (ADR-0020).
+        // `x-amz-checksum-sha256` is not signed until staging shows that B2 checks it (ADR-0020 п. 2).
+        signableHeaders: new Set(Object.keys(headers)),
       });
       return {
         url,
-        headers: { "content-type": PHOTO_CONTENT_TYPE },
+        headers,
         expiresAt: new Date(now.getTime() + UPLOAD_URL_TTL_SECONDS * 1000),
       };
+    },
+    async deleteObject(key) {
+      await client.send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }));
+    },
+    async downloadUrl(key, now) {
+      const command = new GetObjectCommand({ Bucket: config.bucket, Key: key });
+      const url = await getSignedUrl(client, command, {
+        expiresIn: DOWNLOAD_URL_TTL_SECONDS,
+        signingDate: now,
+      });
+      return { url, expiresAt: new Date(now.getTime() + DOWNLOAD_URL_TTL_SECONDS * 1000) };
     },
     async objectSize(key) {
       try {

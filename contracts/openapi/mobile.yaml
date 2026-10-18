@@ -427,6 +427,27 @@ components:
         - message
         - code
       additionalProperties: false
+    PhotoTooLarge:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - too_large
+      required:
+        - statusCode
+        - error
+        - message
+        - code
+      additionalProperties: false
     AnswerError:
       type: object
       properties:
@@ -802,6 +823,12 @@ paths:
     post:
       summary: "Presigned upload link (15 minutes) for a photo of an accepted visit;
         uploaded: true — already uploaded"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoUploadCompleteInput"
       parameters:
         - schema:
             type: string
@@ -824,6 +851,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PhotoUploadUrl"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Default Response
           content:
@@ -842,6 +875,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PhotoRejected"
+        "422":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoTooLarge"
         "503":
           description: Default Response
           content:
@@ -910,6 +949,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PhotoRejected"
+        "422":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoTooLarge"
         "503":
           description: Default Response
           content:

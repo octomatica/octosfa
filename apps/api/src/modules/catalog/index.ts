@@ -10,11 +10,12 @@ import { CatalogRepository } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
 import { CatalogService } from "./service.ts";
 import { outletPage, outletScope, type SyncOutletRow } from "./sync-outlets.ts";
-import { findOutlet, wasAssigned } from "./visit-outlets.ts";
+import { describeOutlets, findOutlet, type OutletSummary, wasAssigned } from "./visit-outlets.ts";
 
 export type { CatalogAccess, CatalogAccessDecision } from "./access.ts";
 export { OUTLET_COLUMNS } from "./outlet-rows.ts";
 export type { SyncOutletRow } from "./sync-outlets.ts";
+export type { OutletSummary } from "./visit-outlets.ts";
 
 export interface CatalogOptions {
   /** sfa_app pool: everything runs with the tenant and project of the request. */
@@ -40,16 +41,24 @@ export function createCatalog(options: CatalogOptions): Catalog {
   return { adminRoutes: adminRoutes(service, options.auth) };
 }
 
-/** Outlets for visit acceptance (ADR-0017), inside the caller's transaction with project context. */
+/**
+ * Outlets for visit acceptance (ADR-0017) and for reading visits in the admin app (task 1.11),
+ * inside the caller's transaction with project context.
+ */
 export interface VisitOutlets {
   /** The outlet of the project; `undefined` if there is none. */
   find(tx: Transaction, outletId: string): Promise<{ timezone: string } | undefined>;
   /** Whether the outlet is or was assigned to the user. */
   wasAssigned(tx: Transaction, outletId: string, userId: string): Promise<boolean>;
+  /** Outlets of the project among `ids`, deactivated ones included. */
+  describe(tx: Transaction, ids: readonly string[]): Promise<OutletSummary[]>;
 }
 
-export const visitOutlets: VisitOutlets = { find: findOutlet, wasAssigned };
-
+export const visitOutlets: VisitOutlets = {
+  find: findOutlet,
+  wasAssigned,
+  describe: describeOutlets,
+};
 /**
  * Stream `outlets` of the mobile pull (ADR-0019 п. 3, 5), inside the caller's snapshot transaction
  * with project context.

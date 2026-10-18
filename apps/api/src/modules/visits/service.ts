@@ -24,7 +24,12 @@ export type PhotoRejectionCode =
   /** `complete` with a size other than that of the stored object. */
   | "size_mismatch"
   /** `complete` of an uploaded photo with another size or SHA-256. */
-  | "conflict";
+  | "conflict"
+  /**
+   * The file is larger than PHOTO_MAX_BYTES (ADR-0020): declared to `upload-url`, or stored and
+   * found by `complete`. A response schema of its own, `PhotoTooLarge`, not a `PhotoRejected` code.
+   */
+  | "too_large";
 
 export type Failure =
   | PhotoRejectionCode
@@ -32,6 +37,18 @@ export type Failure =
   | "forbidden"
   /** No photo storage is configured (environment). */
   | "storage_unavailable";
+
+/**
+ * Largest photo file the device may upload (ADR-0020): 6–7 times a usual photo compressed on the
+ * device (about 300 KB at 1600 px, RFC-1), so a normal photo always fits.
+ */
+export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+
+/** Size and SHA-256 of the photo file, as the device computed them (`upload-url`, `complete`). */
+export interface PhotoFile {
+  sizeBytes: number;
+  sha256: string;
+}
 
 /** `upload-url`: a link, or nothing to upload — the photo is already uploaded (ADR-0018 п. 1). */
 export type UploadLink = { uploaded: true } | ({ uploaded: false } & UploadUrl);
@@ -70,11 +87,18 @@ export class VisitsService {
   /**
    * RFC-1 «Фото» step 1: a presigned PUT on the key stored with the photo, for 15 minutes; for an
    * uploaded photo no link, only `uploaded: true` (ADR-0018 п. 1: the answer of `complete` was lost).
+   * With the file declared (ADR-0020) a size over PHOTO_MAX_BYTES is refused, and the link signs
+   * the size: storage accepts only a file of exactly this length. Without it — the link of 1.7.
+   *
+   * Order: access, storage, the photo (404), already uploaded, then the size. An uploaded photo
+   * answers `uploaded: true` whatever is declared: there is nothing to upload, and the stored file
+   * is not replaced.
    */
   async uploadUrl(
     user: CurrentUser,
     projectId: string,
     photoId: string,
+    file?: PhotoFile,
   ): Promise<Result<UploadLink>> {
     const ctx = mobileContext(user, projectId);
     if (!ctx) return fail("forbidden");
@@ -83,7 +107,8 @@ export class VisitsService {
     const photo = await this.visits.findOwnPhoto(ctx, photoId, user.id);
     if (!photo) return fail("photo_not_found");
     if (photo.uploadStatus === "uploaded") return { ok: true, value: { uploaded: true } };
-    const link = await storage.uploadUrl(photo.storageKey, this.deps.now());
+    if (file && file.sizeBytes > PHOTO_MAX_BYTES) return fail("too_large");
+    const link = await storage.uploadUrl(photo.storageKey, this.deps.now(), file?.sizeBytes);
     return { ok: true, value: { uploaded: false, ...link } };
   }
 
@@ -91,12 +116,19 @@ export class VisitsService {
    * RFC-1 «Фото» step 3: checks the stored object (HEAD, size), marks the photo uploaded with
    * `expires_at` by the project's retention. Repeating it with the same size and SHA-256 returns
    * the same result.
+   *
+   * Order of the checks: access, storage, the photo (404); an uploaded photo is a repeat (200 or
+   * 409 `conflict`) without HEAD — its file passed the checks below when it was marked. Then by
+   * HEAD: no object — 409 `not_uploaded`; an object over PHOTO_MAX_BYTES — deleted and 422
+   * `too_large` (ADR-0020 п. 3) before the size is compared, so that a declared size other than
+   * the stored one does not send the device to upload again while the large object stays; then a
+   * size other than declared — 409 `size_mismatch`.
    */
   async complete(
     user: CurrentUser,
     projectId: string,
     photoId: string,
-    file: { sizeBytes: number; sha256: string },
+    file: PhotoFile,
     log: FastifyBaseLogger,
   ): Promise<Result<UploadedPhoto>> {
     const ctx = mobileContext(user, projectId);
@@ -109,6 +141,11 @@ export class VisitsService {
 
     const size = await storage.objectSize(photo.storageKey);
     if (size === undefined) return fail("not_uploaded");
+    if (size > PHOTO_MAX_BYTES) {
+      await storage.deleteObject(photo.storageKey);
+      log.warn({ photo_id: photo.id, size_bytes: size }, "visits.photo_too_large");
+      return fail("too_large");
+    }
     if (size !== file.sizeBytes) return fail("size_mismatch");
 
     const row = await this.visits.markUploaded(ctx, photo, {
@@ -142,10 +179,7 @@ export class VisitsService {
   }
 }
 
-function repeated(
-  photo: PhotoRow,
-  file: { sizeBytes: number; sha256: string },
-): Result<UploadedPhoto> {
+function repeated(photo: PhotoRow, file: PhotoFile): Result<UploadedPhoto> {
   return photo.sizeBytes === file.sizeBytes && photo.sha256 === file.sha256
     ? { ok: true, value: uploaded(photo) }
     : fail("conflict");

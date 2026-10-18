@@ -7,7 +7,8 @@
 # Images are octosfa-api:<release> and octosfa-admin:<release>, loaded with `load`.
 #
 #   deploy.sh load             load images from stdin (output of `docker save`, gzip is fine)
-#   deploy.sh up <release>     migrations; the new API must start in a throwaway container;
+#   deploy.sh up <release>     photo bucket reachable from the server (before anything changes);
+#                              migrations; the new API must start in a throwaway container;
 #                              then API and admin of <release> and the checks of S0-S4; on a failed
 #                              rollout or check the previous release is started again
 #   deploy.sh rollback         `up` of the previous release
@@ -99,6 +100,20 @@ precheck() {
   docker rm -f "$name" >/dev/null
 }
 
+# Releases before task 1.13 have no photo storage: rollback to them must still work.
+has_photo_storage() { grep -q '^  storage-check:' "$DEPLOY_DIR/releases/$1/compose.yaml"; }
+
+# HEAD of the photo bucket from this server with the keys of the API (task 1.13). The command
+# prints the bucket name and why it failed; never the keys.
+check_photo_storage() {
+  local release="$1"
+  if ! has_photo_storage "$release"; then
+    log "photo storage: release $release has none, not checked"
+    return 0
+  fi
+  dc "$release" run --rm --no-TTY storage-check
+}
+
 create_platform_admin() {
   local release="$1" out status=0
   # The command prints the email; keep it out of the deploy log.
@@ -140,6 +155,15 @@ cmd_up() {
   check_env_file
   current="$(cat "$DEPLOY_DIR/current" 2>/dev/null || true)"
   log "release $release (running: ${current:-none})"
+
+  # Nothing has changed yet. Every variable of the release is in the env file (compose names the
+  # missing one, never a value); then a release whose API cannot reach its photos is not deployed.
+  dc "$release" config --quiet ||
+    die "env file has no value for a variable of release $release (named above); nothing was changed, API and admin of ${current:-none} keep running"
+  log "photo storage"
+  check_photo_storage "$release" ||
+    die "photo bucket is not reachable from the server (no access, no such bucket or no network: see above); nothing was changed, API and admin of ${current:-none} keep running"
+
   prune "$release"
 
   log "database"
@@ -170,7 +194,7 @@ cmd_up() {
     [ -z "$current" ] || printf '%s\n' "$current" >"$DEPLOY_DIR/previous"
     printf '%s\n' "$release" >"$DEPLOY_DIR/current"
   fi
-  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform (no superuser, no BYPASSRLS), env file 600"
+  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform (no superuser, no BYPASSRLS), photo key only at API, env file 600"
 
   create_platform_admin "$release"
   log "release $release is running"
@@ -215,6 +239,21 @@ verify_release() {
     SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD PLATFORM_ADMIN_PASSWORD; do
     [[ " $env_names " != *" $name "* ]] || problems+=("API container has $name")
   done
+  # The photo storage key (task 1.13): the API has it, no other running service does.
+  if has_photo_storage "$release"; then
+    for name in S3_BUCKET_PHOTOS S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
+      [[ " $env_names " == *" $name "* ]] || problems+=("API container has no $name")
+    done
+  fi
+  while read -r container service; do
+    [ "$service" != api ] || continue
+    # Names only: values stay inside the pipe (no grep -q: with pipefail an early exit fails it).
+    if docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
+      cut -d= -f1 | grep -xE 'S3_ACCESS_KEY_ID|S3_SECRET_ACCESS_KEY' >/dev/null; then
+      problems+=("${service:-$container} container has the photo storage key")
+    fi
+  done < <(docker ps --filter "label=com.docker.compose.project=$PROJECT" \
+    --format '{{.Names}} {{.Label "com.docker.compose.service"}}')
 
   if [ "${#problems[@]}" -gt 0 ]; then
     printf '[deploy] verify: %s\n' "${problems[@]}" >&2
@@ -227,7 +266,7 @@ cmd_verify() {
   release="$(cat "$DEPLOY_DIR/current" 2>/dev/null || true)"
   [ -n "$release" ] || die "no release is running"
   verify_release "$release" || exit 1
-  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform (no superuser, no BYPASSRLS), env file 600"
+  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform (no superuser, no BYPASSRLS), photo key only at API, env file 600"
 }
 
 case "${1-}" in

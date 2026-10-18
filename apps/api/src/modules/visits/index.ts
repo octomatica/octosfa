@@ -3,20 +3,25 @@
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
-import type { Auth } from "../auth/index.ts";
+import type { Auth, CurrentUser } from "../auth/index.ts";
 import type { VisitOutlets } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
-import type { ProjectSettings } from "../projects/index.ts";
+import type { AdminProjectScope, ProjectLookup, ProjectSettings } from "../projects/index.ts";
+import { VisitsAdmin } from "./admin.ts";
+import { adminRoutes } from "./admin-routes.ts";
 import type { ProjectContext } from "./repository.ts";
 import { mobileRoutes } from "./routes.ts";
 import { type VisitDetail, type VisitFilter, type VisitRow, VisitsService } from "./service.ts";
 import type { PhotoStorage } from "./storage.ts";
 import { VisitUploads } from "./upload.ts";
 
+export { FORMER_MEMBER, VISIT_VIEWER_ROLES } from "./admin.ts";
 export type { AnswerRow, PhotoRow, ProjectContext, VisitCursor } from "./repository.ts";
 export type { VisitDetail, VisitFilter, VisitRow } from "./service.ts";
+export { PHOTO_MAX_BYTES } from "./service.ts";
 export {
   createS3PhotoStorage,
+  DOWNLOAD_URL_TTL_SECONDS,
   PHOTO_CONTENT_TYPE,
   type PhotoStorage,
   UPLOAD_URL_TTL_SECONDS,
@@ -31,6 +36,13 @@ export interface VisitsOptions {
   projects: ProjectSettings;
   /** Outlets and assignments (`visitOutlets` of the `catalog` module). */
   outlets: VisitOutlets;
+  /**
+   * The tenant and the user's role in a project of the admin app (`adminScope` of `projects`):
+   * who may see the visits (task 1.11).
+   */
+  adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
+  /** Authors of visits by name (`projectLookup` of `projects`). */
+  people: Pick<ProjectLookup, "mobileMembers">;
   /** Published config versions (`configDocuments` of the `config` module). */
   configs: ConfigDocuments;
   /** Unset: no storage is configured, the photo routes answer 503. */
@@ -53,6 +65,11 @@ export interface Visits {
    * and `/complete` under the mobile prefix.
    */
   mobileRoutes: FastifyPluginAsyncZod;
+  /**
+   * `/projects/{projectId}/visits`, `/visits/{visitId}` and `/visit-authors` under the admin prefix
+   * (task 1.11).
+   */
+  adminRoutes: FastifyPluginAsyncZod;
   reader: VisitReader;
 }
 
@@ -70,11 +87,23 @@ export function createVisits(options: VisitsOptions): Visits {
     configs: options.configs,
     now,
   });
+  const reader: VisitReader = {
+    list: (ctx, filter) => service.listVisits(ctx, filter),
+    get: (ctx, visitId) => service.getVisit(ctx, visitId),
+  };
+  const admin = new VisitsAdmin({
+    appDb: options.appDb,
+    visits: reader,
+    adminScope: options.adminScope,
+    people: options.people,
+    outlets: options.outlets,
+    configs: options.configs,
+    storage: options.storage,
+    now,
+  });
   return {
     mobileRoutes: mobileRoutes(service, uploads, options.auth),
-    reader: {
-      list: (ctx, filter) => service.listVisits(ctx, filter),
-      get: (ctx, visitId) => service.getVisit(ctx, visitId),
-    },
+    adminRoutes: adminRoutes(admin, options.auth),
+    reader,
   };
 }

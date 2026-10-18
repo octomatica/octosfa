@@ -6,7 +6,12 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import { DEVICE_TIME_HEADER, requiredDeviceTime } from "../sync/index.ts";
-import type { Failure, PhotoRejectionCode, VisitsService } from "./service.ts";
+import {
+  type Failure,
+  PHOTO_MAX_BYTES,
+  type PhotoRejectionCode,
+  type VisitsService,
+} from "./service.ts";
 import type { RejectionCode, VisitUploads } from "./upload.ts";
 
 const FAILURES: Record<Failure, [status: number, error: string, message: string]> = {
@@ -15,9 +20,19 @@ const FAILURES: Record<Failure, [status: number, error: string, message: string]
   conflict: [409, "Conflict", "The photo is already uploaded with another size or SHA-256"],
   not_uploaded: [409, "Conflict", "The file is not in storage: upload it again"],
   size_mismatch: [409, "Conflict", "The stored file has another size: upload it again"],
+  too_large: [
+    422,
+    "Unprocessable Entity",
+    `The photo file is larger than ${PHOTO_MAX_BYTES / (1024 * 1024)} MB`,
+  ],
   storage_unavailable: [503, "Service Unavailable", "Photo storage is not configured"],
 };
 
+/**
+ * Codes of `PhotoRejected`. Closed: a new value in the enum of a response is breaking for oasdiff
+ * (`response-property-enum-value-added`), a new refusal gets a response schema of its own, as
+ * `too_large` (`PhotoTooLarge`, ADR-0020).
+ */
 const PHOTO_REJECTION_CODES = [
   "photo_not_found",
   "not_uploaded",
@@ -25,8 +40,10 @@ const PHOTO_REJECTION_CODES = [
   "conflict",
 ] as const satisfies readonly PhotoRejectionCode[];
 
-const isPhotoRejection = (reason: Failure): reason is PhotoRejectionCode =>
-  (PHOTO_REJECTION_CODES as readonly string[]).includes(reason);
+const PHOTO_CODES: readonly string[] = [...PHOTO_REJECTION_CODES, "too_large"];
+
+const isPhotoRejection = (reason: Failure): reason is PhotoRejectionCode | "too_large" =>
+  PHOTO_CODES.includes(reason);
 
 /**
  * Sends the failure of a service result; the message never carries data of the request. Photo
@@ -55,6 +72,19 @@ const PhotoRejected = z
     code: z.enum(PHOTO_REJECTION_CODES),
   })
   .meta({ id: "PhotoRejected" });
+
+/**
+ * 422 of a photo (ADR-0020): the file is larger than the limit — declared to `upload-url`, or
+ * stored and then deleted by `complete`. Rejected for good: uploading again does not help.
+ */
+const PhotoTooLarge = z
+  .object({
+    statusCode: z.number().int(),
+    error: z.string(),
+    message: z.string(),
+    code: z.enum(["too_large"]),
+  })
+  .meta({ id: "PhotoTooLarge" });
 
 const PhotoParams = z.object({ projectId: z.uuid(), photoId: z.uuid() });
 const VisitParams = z.object({ projectId: z.uuid(), visitId: z.uuid() });
@@ -250,18 +280,30 @@ export function mobileRoutes(
           summary:
             "Presigned upload link (15 minutes) for a photo of an accepted visit; uploaded: true — already uploaded",
           params: PhotoParams,
+          // ADR-0020: the file to upload; with it the link signs `content-length`. Optional for
+          // compatibility only, the client of 1.8 always sends it. Nullish: Fastify validates a
+          // request without a body as `null`; the document shows an optional body (app.ts).
+          body: PhotoUploadComplete.nullish(),
           response: {
             200: PhotoUploadUrl,
+            400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
             404: PhotoRejected,
+            422: PhotoTooLarge,
             503: ErrorResponse,
           },
         },
       },
       async (request, reply) => {
         const { projectId, photoId } = request.params;
-        const result = await service.uploadUrl(currentUser(request), projectId, photoId);
+        const { body } = request;
+        const result = await service.uploadUrl(
+          currentUser(request),
+          projectId,
+          photoId,
+          body ? { sizeBytes: body.size_bytes, sha256: body.sha256 } : undefined,
+        );
         if (!result.ok) return sendFailure(reply, result.reason);
         if (result.value.uploaded) return { uploaded: true };
         const { url, headers, expiresAt } = result.value;
@@ -284,6 +326,7 @@ export function mobileRoutes(
             403: ErrorResponse,
             404: PhotoRejected,
             409: PhotoRejected,
+            422: PhotoTooLarge,
             503: ErrorResponse,
           },
         },
