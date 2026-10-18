@@ -242,8 +242,7 @@ test("S1-A1, S1-6: visits sent by the mobile API are listed, filtered and open a
   await page.goto("/login");
   const seeded = await seed(await jpegOf(page));
 
-  // The client observer sees the visits of the project (RFC-0: the client sees the whole project).
-  await signIn(page, USERS.observer);
+  await signIn(page, USERS.projectAdmin);
   await page.getByRole("link", { name: "Visits of Acme Retail" }).click();
   await expect(page.getByRole("heading", { name: "Visits: Acme Retail" })).toBeVisible();
 
@@ -316,7 +315,7 @@ test("S1-A1, S1-6: visits sent by the mobile API are listed, filtered and open a
   ]);
 });
 
-test("S1-11: a supervisor sees no visits until teams exist, nor those of another project", async ({
+test("S1-11: observer (slice 5) and supervisor (slice 4) get no visits, nor those of another project", async ({
   page,
 }) => {
   const login = async (email: string) => {
@@ -332,15 +331,23 @@ test("S1-11: a supervisor sees no visits until teams exist, nor those of another
   };
   const retail = (await login(USERS.projectAdmin)).user.memberships[0]?.project_id;
   const supervisor = await login(USERS.supervisor);
+  const observer = await login(USERS.observer);
   const audit = supervisor.user.memberships[0]?.project_id;
-  const status = async (project: string | undefined) =>
+  const status = async (token: string, project: string | undefined) =>
     (
       await fetch(`${ADMIN_API}/projects/${project}/visits`, {
-        headers: { authorization: `Bearer ${supervisor.access_token}` },
+        headers: { authorization: `Bearer ${token}` },
       })
     ).status;
-  expect(await status(audit)).toBe(403);
-  expect(await status(retail)).toBe(404);
+  expect(await status(supervisor.access_token, audit)).toBe(403);
+  expect(await status(supervisor.access_token, retail)).toBe(404);
+  expect(await status(observer.access_token, retail)).toBe(403);
+
+  await signIn(page, USERS.observer);
+  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
+  await expect(page.getByText("Acme Retail")).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Visits of/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "Sign out" }).click();
 
   await signIn(page, USERS.supervisor);
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();

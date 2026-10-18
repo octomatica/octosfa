@@ -24,15 +24,12 @@ import type {
 import type { DownloadUrl, PhotoStorage } from "./storage.ts";
 
 /**
- * Roles that see every visit of a project (RFC-0 «Роли MVP»): Platform admin, Project admin and
- * the client observer («the client sees the whole project»). A supervisor sees only the visits of
- * their team, and teams come with the org structure of slice 4: until then — 403.
+ * Roles that see every visit of a project: Platform admin and the Project admin. The client
+ * observer gets the visits with reporting in slice 5 (MVP plan; RFC-5 hides fields such as names
+ * from the client, which is not built yet). A supervisor sees only the visits of their team, and
+ * teams come with the org structure of slice 4. Until then both get 403.
  */
-export const VISIT_VIEWER_ROLES: readonly AdminRole[] = [
-  "platform_admin",
-  "project_admin",
-  "observer",
-];
+export const VISIT_VIEWER_ROLES: readonly AdminRole[] = ["platform_admin", "project_admin"];
 
 /** Name shown for an author who is no longer a mobile member of the project. */
 export const FORMER_MEMBER = "Former member";
@@ -40,7 +37,7 @@ export const FORMER_MEMBER = "Former member";
 export type AdminFailure =
   /** The project is not visible to the user, or it has no such visit: one answer for both. */
   | "not_found"
-  /** The user sees the project but not its visits (supervisor before slice 4). */
+  /** The user sees the project but not its visits (observer before slice 5, supervisor before 4). */
   | "forbidden"
   /** The `cursor` is not one this API gave out. */
   | "invalid_cursor";

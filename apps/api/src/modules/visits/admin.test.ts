@@ -291,6 +291,14 @@ describe("S1-A1: list", () => {
     expect((await get(h, tokens.pa, visitsOf(IDS.project, "?user_id=me"))).statusCode).toBe(400);
     expect((await get(h, tokens.pa, visitsOf(IDS.project, "?limit=0"))).statusCode).toBe(400);
   });
+
+  test("from after to: 400; the same day is a valid range", async () => {
+    const res = await get(h, tokens.pa, visitsOf(IDS.project, "?from=2026-10-16&to=2026-10-15"));
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toBe("querystring/to Must not be before from");
+    const day = await get(h, tokens.pa, visitsOf(IDS.project, "?from=2026-10-16&to=2026-10-16"));
+    expect(ids(day.json())).toEqual([VISIT.workerNextDay]);
+  });
 });
 
 describe("S1-A1: card", () => {
@@ -340,7 +348,7 @@ describe("S1-A1: card", () => {
 
   test("photos: an uploaded one with a presigned GET that serves the file, a pending one without", async () => {
     const before = Date.now();
-    const { photos } = (await card(tokens.observer)).json();
+    const { photos } = (await card(tokens.pa)).json();
     expect(photos.map((p: { id: string; status: string }) => [p.id, p.status])).toEqual([
       [CARD.uploaded, "uploaded"],
       [CARD.pending, "pending"],
@@ -389,7 +397,7 @@ describe("S1-A1: card", () => {
 
 describe("authors of the filter", () => {
   test("field workers and supervisors of the project, by name", async () => {
-    const res = await get(h, tokens.observer, `/projects/${IDS.project}/visit-authors`);
+    const res = await get(h, tokens.pa, `/projects/${IDS.project}/visit-authors`);
     expect(res.statusCode).toBe(200);
     expect(res.json().map((a: { name: string }) => a.name)).toEqual([
       "fieldWorker",
@@ -401,22 +409,27 @@ describe("authors of the filter", () => {
 });
 
 describe("rights", () => {
-  test("Platform admin, Project admin and observer see the visits", async () => {
-    for (const token of [tokens.platform, tokens.pa, tokens.observer]) {
+  test("Platform admin and Project admin see the visits", async () => {
+    for (const token of [tokens.platform, tokens.pa]) {
       expect((await get(h, token, visitsOf(IDS.project))).statusCode).toBe(200);
       expect((await get(h, token, `${visitsOf(IDS.project)}/${CARD.visit}`)).statusCode).toBe(200);
     }
   });
 
-  test("a supervisor sees the project but not its visits until teams exist: 403", async () => {
-    for (const path of [
-      visitsOf(IDS.project),
-      `${visitsOf(IDS.project)}/${CARD.visit}`,
-      `/projects/${IDS.project}/visit-authors`,
-    ]) {
-      const res = await get(h, tokens.supervisor, path);
-      expect(res.statusCode).toBe(403);
-      expect(res.body).not.toContain(CARD.visit);
+  test("observer (slice 5) and supervisor (slice 4) see the project but not its visits: 403", async () => {
+    for (const token of [tokens.observer, tokens.supervisor]) {
+      for (const path of [
+        visitsOf(IDS.project),
+        `${visitsOf(IDS.project)}/${CARD.visit}`,
+        `/projects/${IDS.project}/visit-authors`,
+      ]) {
+        const res = await get(h, token, path);
+        expect(res.statusCode).toBe(403);
+        expect(res.json().message).toBe(
+          "Only Platform admin and the Project admin see the visits of the project",
+        );
+        expect(res.body).not.toContain(CARD.visit);
+      }
     }
   });
 

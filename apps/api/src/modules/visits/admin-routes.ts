@@ -11,7 +11,7 @@ const FAILURES: Record<AdminFailure, [status: number, error: string, message: st
   forbidden: [
     403,
     "Forbidden",
-    "Only Platform admin, the Project admin and observers see the visits of the project",
+    "Only Platform admin and the Project admin see the visits of the project",
   ],
   invalid_cursor: [400, "Bad Request", "querystring/cursor Not a cursor of this list"],
 };
@@ -24,16 +24,24 @@ function sendFailure(reply: FastifyReply, reason: AdminFailure) {
 const ProjectParams = z.object({ projectId: z.uuid() });
 const VisitParams = ProjectParams.extend({ visitId: z.uuid() });
 
-const VisitListQuery = z.object({
-  /** Local date of the outlet (ADR-0003), inclusive. */
-  from: z.iso.date().optional(),
-  to: z.iso.date().optional(),
-  /** Author of the visit (a field worker or supervisor of the project). */
-  user_id: z.uuid().optional(),
-  /** `next_cursor` of the previous page; the filters must stay the same. */
-  cursor: z.string().min(1).max(500).optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
-});
+const VisitListQuery = z
+  .object({
+    /** Local date of the outlet (ADR-0003), inclusive. */
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional().meta({
+      description: "Local date of the outlet, inclusive; not before `from`, otherwise 400",
+    }),
+    /** Author of the visit (a field worker or supervisor of the project). */
+    user_id: z.uuid().optional(),
+    /** `next_cursor` of the previous page; the filters must stay the same. */
+    cursor: z.string().min(1).max(500).optional(),
+    limit: z.coerce.number().int().min(1).max(200).default(50),
+  })
+  // ISO dates compare as strings.
+  .refine((q) => q.from === undefined || q.to === undefined || q.from <= q.to, {
+    path: ["to"],
+    message: "Must not be before from",
+  });
 
 const VisitAuthor = z.object({ id: z.uuid(), name: z.string() }).meta({ id: "VisitAuthor" });
 
@@ -195,7 +203,7 @@ export function adminRoutes(admin: VisitsAdmin, auth: Auth): FastifyPluginAsyncZ
       {
         preHandler: signedIn,
         schema: {
-          summary: "Visits of a project, page by page (Platform admin, Project admin, observer)",
+          summary: "Visits of a project, page by page (Platform admin, Project admin)",
           description:
             "Filters by the local date of the outlet (ADR-0003) and by author. Newest first; `next_cursor` continues the list with the same filters.",
           params: ProjectParams,

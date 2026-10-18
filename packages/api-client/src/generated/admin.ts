@@ -1022,13 +1022,14 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Visits of a project, page by page (Platform admin, Project admin, observer)
+         * Visits of a project, page by page (Platform admin, Project admin)
          * @description Filters by the local date of the outlet (ADR-0003) and by author. Newest first; `next_cursor` continues the list with the same filters.
          */
         get: {
             parameters: {
                 query?: {
                     from?: string;
+                    /** @description Local date of the outlet, inclusive; not before `from`, otherwise 400 */
                     to?: string;
                     user_id?: string;
                     cursor?: string;

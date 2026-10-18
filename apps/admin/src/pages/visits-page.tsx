@@ -94,7 +94,7 @@ export function visitColumns(projectId: string): ColDef<VisitSummary>[] {
 const EMPTY: VisitQuery = { from: "", to: "", userId: "" };
 
 /**
- * Platform admin, Project admin, observer: visits of a project, filtered by the outlet's local date
+ * Platform admin, Project admin: visits of a project, filtered by the outlet's local date
  * (ADR-0003) and the employee, page by page (task 1.11, S1-A1).
  */
 export function VisitsPage() {
@@ -177,8 +177,11 @@ export function VisitsPage() {
             getRowId={({ data }) => data.id}
             domLayout="autoHeight"
             suppressCellFocus
-            // Every row and column is in the DOM: a page is at most a few hundred rows, and the
-            // list stays readable for assistive technology and tests.
+            // Every row and column is in the DOM, on purpose: `autoHeight` renders all rows anyway
+            // (the grid grows with the page instead of scrolling inside itself), and jsdom has no
+            // layout, so a virtualised grid would render no rows in unit tests. «Load more» adds
+            // 50 rows per click; a fixed-height virtualised grid is the way out if lists grow
+            // into thousands (reporting, slice 5).
             suppressColumnVirtualisation
             suppressRowVirtualisation
           />

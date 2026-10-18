@@ -1439,8 +1439,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/admin/v1/projects/{projectId}/visits:
     get:
-      summary: Visits of a project, page by page (Platform admin, Project admin,
-        observer)
+      summary: Visits of a project, page by page (Platform admin, Project admin)
       description: Filters by the local date of the outlet (ADR-0003) and by author.
         Newest first; `next_cursor` continues the list with the same filters.
       parameters:
@@ -1458,6 +1457,7 @@ paths:
           in: query
           name: to
           required: false
+          description: Local date of the outlet, inclusive; not before `from`, otherwise 400
         - schema:
             type: string
             format: uuid

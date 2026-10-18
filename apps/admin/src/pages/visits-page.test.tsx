@@ -171,19 +171,20 @@ const member = (role: SessionUser["memberships"][number]["role"]) =>
   user({ memberships: [{ tenant_id: IDS.tenant, project_id: IDS.project, role }] });
 
 describe("navigation", () => {
-  test("Project admin and observer: own projects link to their visits", async () => {
+  test("Project admin: own projects link to their visits", async () => {
     const history = await open(server(), "/projects");
     await userEvent.click(await screen.findByRole("link", { name: "Visits of Demo Merch" }));
     expect(await screen.findByRole("heading", { name: "Visits: Demo Merch" })).toBeTruthy();
     expect(history.location.pathname).toBe(`/projects/${IDS.project}/visits`);
   });
 
-  test("an observer gets the link too, a supervisor does not (teams: slice 4)", async () => {
+  test("an observer gets no link (slice 5)", async () => {
     await open(server(), "/projects", member("observer"));
-    expect(await screen.findByRole("link", { name: "Visits of Demo Merch" })).toBeTruthy();
+    expect(await screen.findByText("Demo Merch")).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Visits of/ })).toBeNull();
   });
 
-  test("a supervisor gets no link", async () => {
+  test("a supervisor gets no link (slice 4)", async () => {
     await open(server(), "/projects", member("supervisor"));
     expect(await screen.findByText("Demo Merch")).toBeTruthy();
     expect(screen.queryByRole("link", { name: /Visits of/ })).toBeNull();
@@ -269,12 +270,12 @@ describe("list", () => {
 
   test("a refused list says why", async () => {
     const fake = server().on(VISITS, () =>
-      refused(403, "Only Platform admin, the Project admin and observers see the visits"),
+      refused(403, "Only Platform admin and the Project admin see the visits of the project"),
     );
     await open(fake, undefined, member("supervisor"));
     expect(
       await screen.findByText(
-        "Could not load: Only Platform admin, the Project admin and observers see the visits",
+        "Could not load: Only Platform admin and the Project admin see the visits of the project",
       ),
     ).toBeTruthy();
   });

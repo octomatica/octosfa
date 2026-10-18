@@ -111,7 +111,7 @@ const visitTemplateRoute = createRoute({
 });
 
 /**
- * Visits of a project (task 1.11): Platform admin, Project admin, observer; the API checks access.
+ * Visits of a project (task 1.11): Platform admin and Project admin; the API checks access.
  * Loaded on demand: AG Grid would more than double the bundle of every other screen.
  */
 const visitsRoute = createRoute({
