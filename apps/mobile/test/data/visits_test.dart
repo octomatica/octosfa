@@ -89,4 +89,55 @@ void main() {
     await expectLater(store.saveAnswer('nope', 'q', 1), throwsStateError);
     expect(await db.select(db.outbox).get(), hasLength(1));
   });
+
+  Future<Map<String, Object?>> answers() async => {
+    for (final a in await db.select(db.answers).get())
+      a.questionKey: jsonDecode(a.value),
+  };
+
+  Future<void> attach(String id) => store.attachPhoto(
+    id: id,
+    visitId: 'v1',
+    questionKey: 'shelf',
+    filePath: '${dir.path}/$id.jpg',
+    takenAt: DateTime.utc(2026, 10, 16, 8, 30),
+  );
+
+  test(
+    'a photo goes into its answer with its row; removing it takes both out',
+    () async {
+      await draft('v1');
+      await attach('p1');
+      await attach('p2');
+
+      expect(await answers(), {
+        'shelf': ['p1', 'p2'],
+      });
+      final photos = await db.select(db.photos).get();
+      expect(photos.map((p) => (p.id, p.source)), [
+        ('p1', 'camera'),
+        ('p2', 'camera'),
+      ]);
+
+      expect(await store.detachPhoto('v1', 'p1'), '${dir.path}/p1.jpg');
+      expect(await answers(), {
+        'shelf': ['p2'],
+      });
+      // The last photo out: no answer is left, not an empty list.
+      await store.detachPhoto('v1', 'p2');
+      expect(await answers(), isEmpty);
+      expect(await db.select(db.photos).get(), isEmpty);
+      expect(await store.detachPhoto('v1', 'p2'), isNull);
+    },
+  );
+
+  test('a photo of a finished visit cannot be removed', () async {
+    await draft('v1');
+    await attach('p1');
+    await store.complete('v1', finishedAt: DateTime.utc(2026, 10, 16, 8, 45));
+
+    await expectLater(store.detachPhoto('v1', 'p1'), throwsStateError);
+    await expectLater(attach('p2'), throwsStateError);
+    expect(await db.select(db.photos).get(), hasLength(1));
+  });
 }

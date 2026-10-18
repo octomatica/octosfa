@@ -35,7 +35,9 @@ class _AppLoaderState extends State<AppLoader> {
     future: _dependencies,
     builder: (context, snapshot) {
       final deps = snapshot.data;
-      if (deps != null) return SfaApp(auth: deps.auth, sync: deps.sync);
+      if (deps != null) {
+        return SfaApp(auth: deps.auth, work: deps.work, sync: deps.sync);
+      }
       final error = snapshot.error;
       if (error == null) return const SizedBox.shrink();
       if (error is! KeyStoreException) {

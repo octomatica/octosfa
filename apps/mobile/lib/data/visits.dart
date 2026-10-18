@@ -100,6 +100,70 @@ class VisitStore {
         );
   });
 
+  /// Adds a photo to the answer of its question in one transaction: the photo row and its id at
+  /// the end of the answer's list (RFC-2: a `photo` answer is the list of photo ids). A killed app
+  /// never leaves a photo without its answer or an answer without its photo.
+  Future<void> attachPhoto({
+    required String id,
+    required String visitId,
+    required String questionKey,
+    required String filePath,
+    required DateTime takenAt,
+    GeoPoint? location,
+  }) => _db.transaction(() async {
+    await addPhoto(
+      id: id,
+      visitId: visitId,
+      questionKey: questionKey,
+      filePath: filePath,
+      takenAt: takenAt,
+      source: 'camera',
+      location: location,
+    );
+    final ids = await _photoIds(visitId, questionKey);
+    await saveAnswer(visitId, questionKey, [...ids, id]);
+  });
+
+  /// Removes a photo of a draft and its id from the answer; returns the file to delete.
+  Future<String?> detachPhoto(String visitId, String photoId) =>
+      _db.transaction(() async {
+        await _requireDraft(visitId);
+        final photo =
+            await (_db.select(_db.photos)..where(
+                  (p) => p.id.equals(photoId) & p.visitId.equals(visitId),
+                ))
+                .getSingleOrNull();
+        if (photo == null) return null;
+        await (_db.delete(_db.photos)..where((p) => p.id.equals(photoId))).go();
+        final ids = await _photoIds(visitId, photo.questionKey);
+        final rest = ids.where((i) => i != photoId).toList();
+        if (rest.isEmpty) {
+          await _deleteAnswer(visitId, photo.questionKey);
+        } else {
+          await saveAnswer(visitId, photo.questionKey, rest);
+        }
+        return photo.filePath;
+      });
+
+  Future<List<String>> _photoIds(String visitId, String questionKey) async {
+    final row =
+        await (_db.select(_db.answers)..where(
+              (a) =>
+                  a.visitId.equals(visitId) & a.questionKey.equals(questionKey),
+            ))
+            .getSingleOrNull();
+    if (row == null) return const [];
+    final value = jsonDecode(row.value);
+    return value is List ? value.whereType<String>().toList() : const [];
+  }
+
+  Future<void> _deleteAnswer(String visitId, String questionKey) =>
+      (_db.delete(_db.answers)..where(
+            (a) =>
+                a.visitId.equals(visitId) & a.questionKey.equals(questionKey),
+          ))
+          .go();
+
   /// Finishes a draft: in one transaction the visit becomes completed and the outbox gets an entry
   /// for the visit and one per photo (RFC-1). Unfinished visits never reach the server.
   Future<void> complete(

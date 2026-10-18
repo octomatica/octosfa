@@ -117,3 +117,12 @@ class SfaColors extends ThemeExtension<SfaColors> {
     );
   }
 }
+
+/// The camera is dark in both themes: the picture is what the worker looks at.
+abstract final class SfaCameraColors {
+  static const background = Color(0xFF000000);
+  static const foreground = Color(0xFFFFFFFF);
+
+  /// The shutter while it is busy, and its ring.
+  static const muted = Color(0x8AFFFFFF);
+}

@@ -53,7 +53,7 @@ void main() {
     running = await AppDependencies.create(
       config ?? AppConfig.fromEnvironment(),
     );
-    await tester.pumpWidget(SfaApp(auth: running!.auth));
+    await tester.pumpWidget(SfaApp(auth: running!.auth, work: running!.work));
     await pumpUntil(
       tester,
       find.byWidgetPredicate(
