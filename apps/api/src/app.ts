@@ -17,6 +17,7 @@ import {
   validatorCompiler,
   type ZodTypeProvider,
 } from "fastify-type-provider-zod";
+import { z } from "zod";
 import type { ErrorReporter } from "./errors.ts";
 import { healthRoutes } from "./health.ts";
 import type { Auth } from "./modules/auth/index.ts";
@@ -103,6 +104,37 @@ export function pruneUnusedSchemas(doc: OpenApiDoc): OpenApiDoc {
   return { ...doc, components: { ...components, schemas: kept } } as OpenApiDoc;
 }
 
+/** Marks an operation whose body schema is optional; dropped by `optionalBodies`. */
+const OPTIONAL_BODY = "x-optional-body";
+
+/**
+ * A body schema `.optional()` / `.nullish()` (ADR-0020: the body of `upload-url`). Fastify
+ * validates a request without a body as `null`, so such a route takes `.nullish()`; the document
+ * shows the inner schema as an optional body.
+ */
+function optionalBody(body: unknown): z.core.$ZodType | undefined {
+  if (!(body instanceof z.ZodOptional)) return undefined;
+  const inner = body.unwrap();
+  return inner instanceof z.ZodNullable ? inner.unwrap() : inner;
+}
+
+/**
+ * @fastify/swagger writes `requestBody.required: true` for every body schema: operations marked
+ * OPTIONAL_BODY get `required: false`.
+ */
+export function optionalBodies(doc: OpenApiDoc): OpenApiDoc {
+  type Operation = { [OPTIONAL_BODY]?: boolean; requestBody?: { required?: boolean } };
+  const paths = (doc.paths ?? {}) as Record<string, Record<string, Operation>>;
+  for (const item of Object.values(paths)) {
+    for (const op of Object.values(item)) {
+      if (!op?.[OPTIONAL_BODY]) continue;
+      delete op[OPTIONAL_BODY];
+      if (op.requestBody) op.requestBody.required = false;
+    }
+  }
+  return doc;
+}
+
 /**
  * Builds the API without listening. The instance is not ready yet: tests may add routes before
  * `ready()` / `inject()`.
@@ -148,13 +180,18 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
         info: { title: surface.title, version: "1" },
       },
       // Routes of other surfaces and infrastructure routes (health) stay out of the document.
-      transform: (route) =>
-        route.url.startsWith(`${surface.prefix}/`)
-          ? jsonSchemaTransform(route)
-          : { schema: { hide: true }, url: route.url },
+      transform: (route) => {
+        if (!route.url.startsWith(`${surface.prefix}/`)) {
+          return { schema: { hide: true }, url: route.url };
+        }
+        const body = optionalBody(route.schema?.body);
+        if (!body) return jsonSchemaTransform(route);
+        const transformed = jsonSchemaTransform({ ...route, schema: { ...route.schema, body } });
+        return { ...transformed, schema: { ...transformed.schema, [OPTIONAL_BODY]: true } };
+      },
       // Schemas with an id (`.meta({ id })`) become components/schemas, referenced by `$ref`. The
       // registry is global: keep only the components this surface references.
-      transformObject: (doc) => pruneUnusedSchemas(jsonSchemaTransformObject(doc)),
+      transformObject: (doc) => pruneUnusedSchemas(optionalBodies(jsonSchemaTransformObject(doc))),
     });
   }
 

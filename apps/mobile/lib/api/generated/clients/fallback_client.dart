@@ -50,6 +50,7 @@ abstract class FallbackClient {
   postApiMobileV1ProjectsProjectIdPhotosPhotoIdUploadUrl({
     @Path('projectId') required String projectId,
     @Path('photoId') required String photoId,
+    @Body() PhotoUploadCompleteInput? body,
   });
 
   /// Confirm an uploaded photo: checks the stored object; repeating it is safe

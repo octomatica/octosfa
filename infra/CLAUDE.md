@@ -44,9 +44,10 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 **Как устроен.**
 - Общий сервер; всё работает в rootless Docker пользователя `deploy` (без root, `sudo` и группы `docker`). Лимит памяти и CPU — на всего пользователя (`user-<uid>.slice`).
 - TLS и домены — nginx сервера (шаблон `staging/nginx/octosfa-staging.conf`): `staging.sfa.octomatica.io` → админка на `127.0.0.1:$ADMIN_LOCAL_PORT`, `api.staging.sfa.octomatica.io` → API на `127.0.0.1:$API_LOCAL_PORT`. Postgres наружу не публикуется.
-- `staging/compose.yaml`: `postgres`, `api`, `admin` и одноразовые `db-owner` (создаёт `sfa_owner`), `migrate` (миграции под `sfa_owner`, пароли `sfa_app`/`sfa_platform`), `platform-admin` (первый Platform admin, команда 0.6). Каждый сервис получает только свои переменные: пароль `sfa_owner` есть только у `migrate`, API подключается как `sfa_app` и `sfa_platform`.
+- `staging/compose.yaml`: `postgres`, `api`, `admin` и одноразовые `storage-check` (HEAD бакета фото, 1.13), `db-owner` (создаёт `sfa_owner`), `migrate` (миграции под `sfa_owner`, пароли `sfa_app`/`sfa_platform`), `platform-admin` (первый Platform admin, команда 0.6). Каждый сервис получает только свои переменные: пароль `sfa_owner` есть только у `migrate`, ключ хранилища фото — только у `api` и `storage-check`, API подключается как `sfa_app` и `sfa_platform`.
 - Образы: `apps/api/Dockerfile` (API, миграции и служебные команды — один образ) и `apps/admin/Dockerfile` (статическая сборка в nginx; адрес API вшивается при сборке, `VITE_API_BASE_URL`).
-- Valkey, воркера и B2 на staging пока нет — появятся в срезе 1.
+- Valkey и воркера на staging пока нет.
+- Фото (1.13) — Backblaze B2, бакет `octosfa-staging-photos`, S3-совместимый API. Ключ B2 только на этот бакет (ADR-0006). API получает `S3_*` ([apps/api/CLAUDE.md](../apps/api/CLAUDE.md), таблица переменных), их пишет `make-env.sh` из `B2_*` ниже; `S3_FORCE_PATH_STYLE=false` (бакет в имени хоста). Телефон загружает фото прямо в B2 по ссылке от API, через сервер staging файлы не идут.
 - Sentry (0.11): API получает `SENTRY_DSN` из секрета `SENTRY_DSN_API` и `SENTRY_ENVIRONMENT=staging`; версия (sha) вшита в образ. Админка — DSN, окружение и sha вшиваются при сборке образа.
 
 **Sentry в Environment `staging`** (дополняют имена [ADR-0010](../docs/adr/0010-staging-shared-server.md)):
@@ -58,21 +59,41 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 | `SENTRY_AUTH_TOKEN` | секрет, необязателен | токен Sentry (organization token) для загрузки source maps админки; без него — предупреждение в деплое, стек админки минифицирован |
 | `SENTRY_ORG`, `SENTRY_PROJECT_ADMIN` | переменные | организация и проект админки в Sentry; обязательны при `SENTRY_AUTH_TOKEN` |
 
+**Хранилище фото в Environment `staging`** (1.13, дополняют имена ADR-0010):
+
+| Имя | Вид | Что |
+|---|---|---|
+| `B2_KEY_ID` | секрет, обязателен | `keyID` ключа приложения B2 → `S3_ACCESS_KEY_ID` |
+| `B2_APPLICATION_KEY` | секрет, обязателен | `applicationKey` того же ключа (B2 показывает его один раз) → `S3_SECRET_ACCESS_KEY` |
+| `B2_BUCKET_PHOTOS` | переменная, обязательна | `octosfa-staging-photos` → `S3_BUCKET_PHOTOS` |
+| `B2_S3_ENDPOINT` | переменная, обязательна | `https://s3.<регион>.backblazeb2.com` (Endpoint в свойствах бакета, с `https://`, без пути) → `S3_ENDPOINT` |
+| `B2_REGION` | переменная, обязательна | регион из endpoint, например `eu-central-003` → `S3_REGION` |
+
+Что завести владельцу в B2: аккаунт в регионе EU Central (регион выбирается при регистрации аккаунта, не у бакета); приватный бакет `octosfa-staging-photos` (Private, шифрование SSE-B2, Object Lock выключен, Lifecycle «Keep only the last version», в CLI — `daysFromHidingToDeleting: 1`: иначе B2 хранит все версии перезаписанных и удалённых файлов); ключ приложения (Application Keys → Add a New Application Key) с доступом только к этому бакету, тип Read and Write (в CLI — `listBuckets,readBuckets,listFiles,readFiles,writeFiles,deleteFiles`; `deleteFiles` нужен API для удаления фото больше предела, [ADR-0020](../docs/adr/0020-photo-size-limit.md)). Значения — в Environment `staging` по таблице. `make-env.sh` проверяет: все пять заданы, endpoint — `https://хост` без пути, регион совпадает с регионом в endpoint B2, имя бакета — 6-63 строчных букв, цифр и дефисов. Ошибка называет переменную, не значение. `S3_FORCE_PATH_STYLE=true` и `http://` в endpoint `make-env.sh` принимает только для тестов скриптов против MinIO (`staging/test.sh`); в Environment эту переменную не заводить.
+
 DSN мобилки в Environment `staging` не нужен: владелец передаёт его при локальной сборке (`SENTRY_DSN`, [ADR-0013](../docs/adr/0013-manual-test-builds.md), `apps/mobile/CLAUDE.md`).
 
 **Деплой** — `.github/workflows/deploy-staging.yml`, после зелёного CI на push в `main` (или вручную из `main`, с выбором коммита `main`):
 1. `staging/make-env.sh` собирает файл окружения из Environment `staging` (строки подключения — из паролей) и по SSH кладёт его в `~/octosfa-staging/.env` с правами `600`.
 2. Образы собираются на раннере и передаются `docker save | ssh … docker load` — учётных данных реестра на сервере нет.
-3. На сервере `staging/deploy.sh up <sha>`: `check-server.sh` (до этого) → Postgres → `db-owner` → `migrate` → новый API во временном контейнере без порта должен ответить `/health` (работающий API не трогается) → выкатка `api` и `admin` с ожиданием health-check → проверки S0-S4 → запись `current` → первый Platform admin. Файлы релиза лежат в `~/octosfa-staging/releases/<sha>/`, текущий и предыдущий — в `current`, `previous`; хранятся последние релизы (образы и файлы).
-4. Проверки S0-S4 (`deploy.sh verify`, их же `up` выполняет до записи `current`): порты только на `127.0.0.1`, API под `sfa_app`/`sfa_platform` без суперпользователя и `BYPASSRLS`, у контейнера API нет чужих секретов, `.env` — `600`. Затем с раннера: `/health` по HTTPS, страница входа админки, CORS для домена админки. Последний шаг ищет значения секретов в логе деплоя.
+3. На сервере `staging/deploy.sh up <sha>`: `check-server.sh` (до этого) → все переменные релиза есть в `.env` (`docker compose config`) → бакет фото доступен с сервера (`storage-check`: HEAD бакета ключом API, `apps/api/scripts/check-photo-storage.ts`; печатает только имя бакета и итог) → Postgres → `db-owner` → `migrate` → новый API во временном контейнере без порта должен ответить `/health` (работающий API не трогается) → выкатка `api` и `admin` с ожиданием health-check → проверки S0-S4 → запись `current` → первый Platform admin. Файлы релиза лежат в `~/octosfa-staging/releases/<sha>/`, текущий и предыдущий — в `current`, `previous`; хранятся последние релизы (образы и файлы).
+4. Проверки S0-S4 (`deploy.sh verify`, их же `up` выполняет до записи `current`): порты только на `127.0.0.1`, API под `sfa_app`/`sfa_platform` без суперпользователя и `BYPASSRLS`, у контейнера API нет чужих секретов, ключ хранилища фото есть у API и нет у других контейнеров проекта, `.env` — `600`. Затем с раннера: `/health` по HTTPS, страница входа админки, CORS для домена админки. Последний шаг ищет значения секретов в логе деплоя (в том числе `B2_KEY_ID` и `B2_APPLICATION_KEY`).
 
 **Если деплой упал.**
+- Бакет фото недоступен (`photo storage: bucket … is not reachable: …`) — деплой остановлен до любых изменений, работает прежний релиз. По причине в сообщении:
+  - `no access (HTTP 401/403)` — неверные `B2_KEY_ID`/`B2_APPLICATION_KEY` или ключ не на этот бакет: создайте ключ на `octosfa-staging-photos` и обновите оба секрета;
+  - `no such bucket (HTTP 404)` — бакета нет или опечатка в `B2_BUCKET_PHOTOS`;
+  - `refused (HTTP 301/400)` — endpoint или регион не того бакета: сверьте `B2_S3_ENDPOINT` и `B2_REGION` со свойствами бакета;
+  - `no network` — сервер не достаёт до endpoint (DNS, исходящий HTTPS, опечатка в хосте): проверьте с сервера `curl -sI https://s3.<регион>.backblazeb2.com`.
+
+  После исправления — перезапуск деплоя (Run workflow). Проверить вручную на сервере (под `deploy`, из `~/octosfa-staging`): `API_IMAGE=octosfa-api:<sha> ADMIN_IMAGE=octosfa-admin:<sha> docker compose -p octosfa-staging --env-file .env -f releases/<sha>/compose.yaml run --rm storage-check`.
+- Релиз до 1.13 (без `storage-check`) — проверка бакета пропускается (`has none, not checked`): откат на такой релиз работает.
 - Не прошла миграция или новый API не поднимается во временном контейнере — API и админку не трогали, работает прежний релиз.
 - После выкатки API не стал здоровым или не прошли проверки S0-S4 — `deploy.sh` сам запускает предыдущий релиз и завершается ошибкой; простой — до `WAIT_SECONDS` (120 с) плюс время отката.
 - При каждой выкатке контейнеры `api` и `admin` пересоздаются: API недоступен на время старта нового контейнера (секунды).
 - Не прошёл HTTPS-smoke с раннера — релиз остаётся: такие сбои обычно в nginx, DNS или сертификате, откат их не исправит. Откатить вручную — ниже.
 - CI старого коммита закончился позже нового — его деплой пропускается (деплоится только голова `main`).
-- Нет переменной в Environment — деплой останавливается до любых изменений и называет переменную.
+- Нет переменной в Environment — деплой останавливается до любых изменений и называет переменную (на раннере); нет переменной в `.env` на сервере — `deploy.sh up` останавливается на `docker compose config`, тоже до изменений.
 
 **Как откатить вручную.**
 - Обычный путь: `git revert` в `main`, CI, автоматический деплой. Миграции только расширяющие (expand → migrate → contract, RFC-3), поэтому старый код работает с новой схемой.
@@ -82,6 +103,6 @@ DSN мобилки в Environment `staging` не нужен: владелец п
 
 **Служебное на сервере** (под `deploy`, из `~/octosfa-staging`): `export DOCKER_HOST=unix:///run/user/$(id -u)/docker.sock`, затем `docker compose -p octosfa-staging ps`, `docker logs octosfa-staging-api-1`. Не печатайте `.env` и `docker inspect` контейнеров (там значения секретов). Первый Platform admin повторно: `bash releases/<sha>/deploy.sh admin` (идемпотентно, email в вывод не попадает); подробная ошибка команды — `API_IMAGE=octosfa-api:<sha> ADMIN_IMAGE=octosfa-admin:<sha> docker compose -p octosfa-staging --env-file .env -f releases/<sha>/compose.yaml run --rm platform-admin` (печатает email).
 
-**Проверки в CI.** Job `Staging deploy scripts` в `ci.yml`: shellcheck, сборка обоих образов, `staging/test.sh` — деплой против Docker раннера: первый деплой, `verify`, повторный деплой, откат при нездоровом API и при упавшей миграции, отказ без переменной и при `.env` не `600`, настройки Sentry у API (DSN, `staging`, sha образа) и отказ `make-env.sh` на неверный DSN без печати значения, ошибка API без переменной без значений, отсутствие секретов в логе. Локально: `infra/staging/test.sh <api-image> <admin-image>`.
+**Проверки в CI.** Job `Staging deploy scripts` в `ci.yml`: shellcheck, сборка обоих образов, `staging/test.sh` — деплой против Docker раннера: первый деплой, `verify`, повторный деплой, откат при нездоровом API и при упавшей миграции, отказ без переменной и при `.env` не `600`, настройки Sentry у API (DSN, `staging`, sha образа) и отказ `make-env.sh` на неверный DSN без печати значения, ошибка API без переменной без значений; хранилище фото против MinIO в сети теста с ключом только на один бакет: отказ `make-env.sh` без каждой `B2_*` и на неверный формат (без печати значений), проверка бакета на деплое, `S3_*` у API, ключ у постороннего контейнера ловит `verify`, отказ деплоя до изменений при неверном ключе, чужом и несуществующем бакете и недоступном endpoint (работающий релиз не тронут), релиз без `storage-check` деплоится; отсутствие секретов в логе деплоя и API. Локально: `infra/staging/test.sh <api-image> <admin-image>`.
 
 **Смена секрета:** обновить значение в Environment `staging` и перезапустить деплой (ADR-0006). Пароли `sfa_app`/`sfa_platform` меняет шаг `migrate`; пароль `sfa_owner` — `db-owner`. Пароль суперпользователя Postgres меняется только в новой базе (образ берёт `POSTGRES_PASSWORD` при первом запуске).

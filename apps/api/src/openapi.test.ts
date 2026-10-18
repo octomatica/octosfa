@@ -76,3 +76,28 @@ test("a document keeps only the components its paths reference (the Zod registry
   expect(mobile).toContain("MobileLoginRequestInput:");
   expect(mobile).not.toMatch(/\n {4}MobileLoginRequest:\n/);
 });
+
+test("an optional body (`.optional()`, `.nullish()`) is `required: false` with a plain $ref (ADR-0020)", async () => {
+  const app = await buildApp(
+    { db: { ping: async () => {} }, logger: pino({ enabled: false }), ...offlineModules() },
+    { openapi: "mobile" },
+  );
+  const Probe = z.object({ n: z.number() }).meta({ id: "OptionalProbe" });
+  app.post(
+    `${SURFACES.mobile.prefix}/optional`,
+    { schema: { body: Probe.optional() } },
+    () => ({}),
+  );
+  app.post(`${SURFACES.mobile.prefix}/nullish`, { schema: { body: Probe.nullish() } }, () => ({}));
+  app.post(`${SURFACES.mobile.prefix}/required`, { schema: { body: Probe } }, () => ({}));
+  const doc = await renderOpenApi(app);
+  await app.close();
+  const operation = (path: string) => doc.slice(doc.indexOf(`${path}:`)).split("\n  /")[0];
+  for (const path of ["/api/mobile/v1/optional", "/api/mobile/v1/nullish"]) {
+    const optional = operation(path);
+    expect(optional).toContain("required: false");
+    expect(optional).toContain('$ref: "#/components/schemas/OptionalProbeInput"');
+    expect(optional).not.toMatch(/allOf|nullable|x-optional-body/);
+  }
+  expect(operation("/api/mobile/v1/required")).toContain("required: true");
+});

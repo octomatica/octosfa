@@ -17,6 +17,7 @@ export 'models/error_response.dart';
 export 'models/mobile_login_response.dart';
 export 'models/mobile_tokens.dart';
 export 'models/photo_rejected.dart';
+export 'models/photo_too_large.dart';
 export 'models/answer_error.dart';
 export 'models/visit_accepted.dart';
 export 'models/visit_rejected.dart';
@@ -26,6 +27,7 @@ export 'models/user.dart';
 export 'models/project.dart';
 export 'models/photo_metadata_input_source.dart';
 export 'models/photo_rejected_code.dart';
+export 'models/photo_too_large_code.dart';
 export 'models/answer_error_code.dart';
 export 'models/visit_rejected_code.dart';
 // Root client
