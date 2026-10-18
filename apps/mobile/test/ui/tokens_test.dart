@@ -53,6 +53,14 @@ void main() {
     });
   }
 
+  test('camera text on the scrim, over a white picture: at least 7:1', () {
+    final worst = Color.alphaBlend(SfaCameraColors.scrim, Colors.white);
+    expect(
+      contrast(SfaCameraColors.foreground, worst),
+      greaterThanOrEqualTo(7),
+    );
+  });
+
   test('every status has its own icon', () {
     final icons = SfaStatus.values.map((s) => s.icon).toSet();
     expect(icons, hasLength(SfaStatus.values.length));
@@ -103,6 +111,30 @@ void main() {
       SfaColors.dark.accent,
     );
     expect(SfaColors.light.copyWith(), isA<SfaColors>());
+  });
+
+  test('every button has the corners of RFC-4, none is a stadium', () {
+    for (final theme in [SfaTheme.light(), SfaTheme.dark()]) {
+      final styles = {
+        'filled': theme.filledButtonTheme.style,
+        'outlined': theme.outlinedButtonTheme.style,
+        'text': theme.textButtonTheme.style,
+      };
+      for (final style in styles.entries) {
+        final shape = style.value?.shape?.resolve({});
+        expect(shape, isA<RoundedRectangleBorder>(), reason: style.key);
+        expect(
+          (shape! as RoundedRectangleBorder).borderRadius,
+          BorderRadius.circular(SfaRadius.control),
+          reason: style.key,
+        );
+        expect(
+          style.value?.minimumSize?.resolve({})?.height,
+          SfaSize.button,
+          reason: style.key,
+        );
+      }
+    }
   });
 
   testWidgets('dark theme follows the system setting', (tester) async {

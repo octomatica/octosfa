@@ -81,6 +81,24 @@ abstract final class SfaTheme {
           ),
         ),
       ),
+      // Every button keeps the corners of RFC-4 (8), not the Material 3 stadium.
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(SfaSize.minTouchTarget, SfaSize.button),
+          shape: controlShape,
+          side: BorderSide(color: c.border),
+          textStyle: const TextStyle(
+            fontSize: SfaTypeScale.body,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(SfaSize.minTouchTarget, SfaSize.button),
+          shape: controlShape,
+        ),
+      ),
       cardTheme: CardThemeData(
         color: c.surface,
         elevation: 0,

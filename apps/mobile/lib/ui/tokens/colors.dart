@@ -125,4 +125,8 @@ abstract final class SfaCameraColors {
 
   /// The shutter while it is busy, and its ring.
   static const muted = Color(0x8AFFFFFF);
+
+  /// Under text laid over the picture, such as the count of kept shots: dark enough for 7:1
+  /// even over a white shelf (`test/ui/tokens_test.dart`).
+  static const scrim = Color(0xB3000000);
 }
