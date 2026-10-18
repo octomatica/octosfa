@@ -2,6 +2,7 @@
 // `withContext` with the tenant of the request, so RLS hides the rows of other tenants (ADR-0001).
 import {
   type AppDatabase,
+  and,
   eq,
   inArray,
   project,
@@ -10,8 +11,15 @@ import {
   sql,
   type Transaction,
   tenant,
+  user,
 } from "@sfa/db";
 import type { MembershipRole } from "../auth/index.ts";
+
+/** A member of a project as other modules see it: no email, only what a list of people shows. */
+export interface ProjectMember {
+  id: string;
+  name: string;
+}
 
 export interface ProjectRow {
   id: string;
@@ -111,6 +119,26 @@ export class ProjectRepository {
         .returning({ id: projectMembership.id }),
     );
     return rows.length > 0;
+  }
+
+  /**
+   * Field workers of a project of the context tenant, ordered by name. The account names come
+   * from `user`, which sfa_app sees only for members of the context tenant (RLS).
+   */
+  fieldWorkers(ctx: SessionContext, projectId: string): Promise<ProjectMember[]> {
+    return this.db.withContext(ctx, (tx) =>
+      tx
+        .select({ id: user.id, name: user.name })
+        .from(projectMembership)
+        .innerJoin(user, eq(user.id, projectMembership.userId))
+        .where(
+          and(
+            eq(projectMembership.projectId, projectId),
+            eq(projectMembership.role, "field_worker"),
+          ),
+        )
+        .orderBy(user.name, user.id),
+    );
   }
 }
 

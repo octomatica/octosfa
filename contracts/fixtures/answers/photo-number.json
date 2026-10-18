@@ -5,9 +5,7 @@
   "answers": [
     {
       "key": "shelf_photo_before",
-      "value": [
-        1
-      ]
+      "value": [1]
     },
     {
       "key": "display_ok",
@@ -15,9 +13,7 @@
     },
     {
       "key": "shelf_photo_after",
-      "value": [
-        "1c7a2d2f-7b1f-4d58-8e1b-7a2a9a5e3b02"
-      ]
+      "value": ["1c7a2d2f-7b1f-4d58-8e1b-7a2a9a5e3b02"]
     }
   ],
   "expect": {

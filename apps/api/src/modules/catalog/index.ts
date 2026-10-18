@@ -1,8 +1,42 @@
-// Module `catalog`: outlets, SKU, matrix (slice 1).
+// Module `catalog`: outlets and their assignments (task 1.5); SKU and matrix come in slice 2.
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
-import type { Transaction } from "@sfa/db";
+import type { AppDatabase, Transaction } from "@sfa/db";
+import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import type { Auth } from "../auth/index.ts";
+import type { ProjectLookup } from "../projects/index.ts";
+import { type CatalogAccess, catalogAccess } from "./access.ts";
+import { CatalogRepository } from "./repository.ts";
+import { adminRoutes } from "./routes.ts";
+import { CatalogService } from "./service.ts";
 import { findOutlet, wasAssigned } from "./visit-outlets.ts";
+
+export type { CatalogAccess, CatalogAccessDecision } from "./access.ts";
+export { OUTLET_COLUMNS } from "./outlet-rows.ts";
+
+export interface CatalogOptions {
+  /** sfa_app pool: everything runs with the tenant and project of the request. */
+  appDb: AppDatabase;
+  /** Projects and their field workers (public service of `projects`). */
+  projects: ProjectLookup;
+  auth: Auth;
+  /** Access rules; tests replace them to check RLS alone. */
+  access?: CatalogAccess | undefined;
+}
+
+export interface Catalog {
+  /** `/projects/{projectId}/outlets…`, `/field-workers`, `/assignments…` under the admin prefix. */
+  adminRoutes: FastifyPluginAsyncZod;
+}
+
+export function createCatalog(options: CatalogOptions): Catalog {
+  const service = new CatalogService({
+    repository: new CatalogRepository(options.appDb),
+    projects: options.projects,
+    access: options.access ?? catalogAccess,
+  });
+  return { adminRoutes: adminRoutes(service, options.auth) };
+}
 
 /** Outlets for visit acceptance (ADR-0017), inside the caller's transaction with project context. */
 export interface VisitOutlets {

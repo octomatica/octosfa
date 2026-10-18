@@ -12,10 +12,13 @@ import {
   type ProjectSummary,
   projectName,
   type Transaction,
+  tenantIdOfProject,
 } from "./platform/store.ts";
 import {
   currentConfigVersionId,
+  type ProjectMember,
   ProjectRepository,
+  type ProjectRow,
   setCurrentConfigVersion,
 } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
@@ -24,7 +27,9 @@ import { photoRetentionMonths } from "./settings.ts";
 
 export { ADMIN_PROJECT_ROLES, type ProjectAccess, type ProjectFilter } from "./access.ts";
 export type { ProjectRef, ProjectSummary } from "./platform/store.ts";
+export type { ProjectMember, ProjectRow } from "./repository.ts";
 export type { AdminProjectScope, AdminRole } from "./service.ts";
+export { hasIanaShape } from "./timezone.ts";
 
 /**
  * The link of a project to its current visit-config version, for `config` (task 1.4). Both run in
@@ -78,6 +83,34 @@ export function projectMembers(appDb: AppDatabase, platformDb: PlatformDatabase)
   return {
     find: (ref) => findProject(platformDb, ref),
     add: ({ tenantId, ...member }) => repository.addMember({ tenantId }, member),
+  };
+}
+
+/**
+ * What other modules of a project (`catalog`, task 1.5) need from `projects`. Access rules stay with
+ * the caller: this only reads.
+ */
+export interface ProjectLookup {
+  /** Tenant of a project across tenants (sfa_platform): for a Platform admin who opens it by id. */
+  tenantOf(projectId: string): Promise<string | undefined>;
+  /** The project under its tenant (sfa_app); `undefined` if the tenant has no such project. */
+  get(
+    ctx: { tenantId: string; userId: string },
+    projectId: string,
+  ): Promise<ProjectRow | undefined>;
+  /** Field workers of the project (RFC-0 roles), ordered by name. */
+  fieldWorkers(
+    ctx: { tenantId: string; userId: string },
+    projectId: string,
+  ): Promise<ProjectMember[]>;
+}
+
+export function projectLookup(appDb: AppDatabase, platformDb: PlatformDatabase): ProjectLookup {
+  const repository = new ProjectRepository(appDb);
+  return {
+    tenantOf: (projectId) => tenantIdOfProject(platformDb, projectId),
+    get: (ctx, projectId) => repository.get({ ...ctx, projectId }, projectId),
+    fieldWorkers: (ctx, projectId) => repository.fieldWorkers({ ...ctx, projectId }, projectId),
   };
 }
 
