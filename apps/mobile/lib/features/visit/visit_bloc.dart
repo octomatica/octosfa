@@ -2,11 +2,12 @@ import 'dart:async';
 
 import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:sfa_config/sfa_config.dart';
+import 'package:sfa_config/sfa_config.dart' hide Duration;
 
 import '../../app/field_work.dart';
 import '../../data/db/database.dart';
 import '../../data/field_data.dart';
+import '../../data/visits.dart';
 import '../../location/geolocation.dart';
 
 sealed class VisitEvent {
@@ -107,8 +108,10 @@ class VisitState extends Equatable {
     this.content,
     this.template,
     this.gaps,
+    this.checks = 0,
     this.processing = const {},
     this.photoFailed = 0,
+    this.finishFailed = 0,
   });
 
   final VisitStage stage;
@@ -119,11 +122,17 @@ class VisitState extends Equatable {
   /// fills them in.
   final List<Gap>? gaps;
 
+  /// Grows each time a finish check finds gaps: the screen lists them then, not on every change.
+  final int checks;
+
   /// Shots being processed, by question key.
   final Map<String, int> processing;
 
   /// Grows each time a shot could not be saved; the screen says so.
   final int photoFailed;
+
+  /// Grows each time the visit could not be closed; it stays open.
+  final int finishFailed;
 
   bool get isProcessing => processing.values.any((n) => n > 0);
 
@@ -132,15 +141,19 @@ class VisitState extends Equatable {
     VisitContent? content,
     Template? template,
     List<Gap>? Function()? gaps,
+    int? checks,
     Map<String, int>? processing,
     int? photoFailed,
+    int? finishFailed,
   }) => VisitState(
     stage: stage ?? this.stage,
     content: content ?? this.content,
     template: template ?? this.template,
     gaps: gaps == null ? this.gaps : gaps(),
+    checks: checks ?? this.checks,
     processing: processing ?? this.processing,
     photoFailed: photoFailed ?? this.photoFailed,
+    finishFailed: finishFailed ?? this.finishFailed,
   );
 
   @override
@@ -149,8 +162,10 @@ class VisitState extends Equatable {
     content,
     template,
     gaps,
+    checks,
     processing,
     photoFailed,
+    finishFailed,
   ];
 }
 
@@ -179,6 +194,12 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
   final Future<void> Function()? onCompleted;
 
   StreamSubscription<VisitContent?>? _content;
+
+  /// The latest position taken in this visit, for a photo whose own fix is late.
+  GeoPoint? _lastFix;
+
+  /// How long a processed photo waits for its own position.
+  static const photoFixWait = Duration(seconds: 2);
 
   Future<void> _onOpened(VisitOpened event, Emitter<VisitState> emit) async {
     await _content?.cancel();
@@ -242,6 +263,9 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     final path = _work.photoPath(id);
     try {
       final takenAt = _work.clock();
+      // The position is taken next to the processing: the EXIF one is removed, and RFC-1 keeps
+      // the coordinates in the photo's metadata.
+      final located = _work.location.current();
       await _work.processPhoto(event.shotPath, path);
       await _work.visits.attachPhoto(
         id: id,
@@ -249,13 +273,35 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
         questionKey: key,
         filePath: path,
         takenAt: takenAt,
+        location: await _photoPoint(located),
       );
     } on Object catch (error, stack) {
       _work.onError?.call(error, stack);
+      deleteFiles([event.shotPath, path, '$path.part']);
       emit(state.copyWith(photoFailed: state.photoFailed + 1));
     } finally {
       _count(emit, key, -1);
     }
+  }
+
+  /// The photo's own fix if it comes within [photoFixWait] after processing; otherwise the latest
+  /// position of this visit (the start one at least), so a slow GPS does not hold the photo back.
+  Future<GeoPoint?> _photoPoint(Future<LocationResult> located) async {
+    final result = await located.timeout(
+      photoFixWait,
+      onTimeout: () => const LocationUnavailable(LocationFailure.timeout),
+    );
+    if (result is LocationFix) return _lastFix = result.point;
+    return _lastFix ?? _startPoint();
+  }
+
+  GeoPoint? _startPoint() {
+    final visit = state.content?.visit;
+    final lat = visit?.startLatitude;
+    final lon = visit?.startLongitude;
+    return lat == null || lon == null
+        ? null
+        : GeoPoint(lat, lon, visit!.startAccuracyM);
   }
 
   void _count(Emitter<VisitState> emit, String key, int delta) {
@@ -283,6 +329,7 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     emit(
       state.copyWith(
         gaps: () => gaps,
+        checks: gaps.isEmpty ? null : state.checks + 1,
         stage: gaps.isEmpty ? VisitStage.confirming : VisitStage.open,
       ),
     );
@@ -296,11 +343,22 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     emit(state.copyWith(stage: VisitStage.finishing));
     final finishedAt = _work.clock();
     final location = await _work.location.current();
-    await _work.visits.complete(
-      visitId,
-      finishedAt: finishedAt,
-      finish: location is LocationFix ? location.point : null,
-    );
+    try {
+      await _work.visits.complete(
+        visitId,
+        finishedAt: finishedAt,
+        finish: location is LocationFix ? location.point : null,
+      );
+    } on Object catch (error, stack) {
+      _work.onError?.call(error, stack);
+      emit(
+        state.copyWith(
+          stage: VisitStage.open,
+          finishFailed: state.finishFailed + 1,
+        ),
+      );
+      return;
+    }
     emit(state.copyWith(stage: VisitStage.finished));
     await onCompleted?.call();
   }
@@ -343,22 +401,4 @@ List<Gap> gapsOf(Template template, VisitContent content) {
     }
   }
   return gaps;
-}
-
-/// Whether [value] answers [question], for the progress of a block. Display only: finishing runs
-/// the validator.
-bool isAnswered(Question question, Object? value) => switch (question) {
-  BooleanQuestion() => value is bool,
-  PhotoQuestion(:final minCount) =>
-    value is List && value.isNotEmpty && value.length >= (minCount ?? 1),
-  _ => value != null,
-};
-
-/// Required questions of [block] answered, and their number («X of Y required»).
-(int done, int required) blockProgress(Block block, VisitContent content) {
-  final required = block.questions.where((q) => q.required).toList();
-  final done = required
-      .where((q) => isAnswered(q, content.answers[q.key]))
-      .length;
-  return (done, required.length);
 }

@@ -119,6 +119,7 @@ FieldWork fieldWork(
   Directory dir, {
   FakeLocation? location,
   FakeCamera? camera,
+  VisitStore? visits,
   PhotoProcessor processPhoto = processInTest,
   DateTime Function()? clock,
   void Function(Object, StackTrace)? onError,
@@ -126,7 +127,7 @@ FieldWork fieldWork(
   var n = 0;
   return FieldWork(
     data: FieldData(db),
-    visits: VisitStore(db, clock: clock),
+    visits: visits ?? VisitStore(db, clock: clock),
     location: Geolocation(
       location ?? FakeLocation(),
       timeout: const Duration(seconds: 10),

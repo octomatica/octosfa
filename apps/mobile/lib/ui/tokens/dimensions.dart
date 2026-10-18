@@ -26,6 +26,9 @@ abstract final class SfaSize {
   /// Width of an outline that marks a target, such as an empty photo slot.
   static const double border = 2;
 
+  /// Ring around the shutter button.
+  static const double shutterRing = 4;
+
   /// Status and inline icons.
   static const double icon = 24;
 

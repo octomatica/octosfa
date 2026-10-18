@@ -3,7 +3,6 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../auth/auth_repository.dart';
 import '../errors/error_reporting.dart';
-import 'field_work.dart';
 import '../features/login/login_bloc.dart';
 import '../features/login/login_screen.dart';
 import '../features/home/home_screen.dart';
@@ -11,6 +10,7 @@ import '../session/session_bloc.dart';
 import '../sync/sync_scheduler.dart';
 import '../sync/sync_service.dart';
 import '../ui/tokens/tokens.dart';
+import 'field_work.dart';
 
 /// Root widget: theme from the tokens and the screen for the current session.
 class SfaApp extends StatefulWidget {

@@ -35,7 +35,7 @@ Flutter SDK закреплён через fvm в `.fvmrc`. Все команды
 
 ## Стек
 
-BLoC, drift + SQLCipher, dio; camera, geolocator, workmanager, flutter_secure_storage. Material 3 с собственными токенами, на iOS — адаптивные (`.adaptive`) элементы.
+BLoC, drift + SQLCipher, dio; camera, geolocator, image (обработка фото), workmanager, flutter_secure_storage. Material 3 с собственными токенами, на iOS — адаптивные (`.adaptive`) элементы.
 
 ## Правила
 

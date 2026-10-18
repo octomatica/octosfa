@@ -1,6 +1,10 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart' show CupertinoDialogAction;
+import 'package:flutter/cupertino.dart'
+    show
+        CupertinoActionSheet,
+        CupertinoActionSheetAction,
+        showCupertinoModalPopup;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -38,163 +42,192 @@ class VisitScreen extends StatelessWidget {
   final FieldWork work;
 
   @override
-  Widget build(BuildContext context) => BlocConsumer<VisitBloc, VisitState>(
-    listenWhen: (a, b) =>
-        a.stage != b.stage ||
-        (a.gaps != b.gaps && b.gaps != null && b.gaps!.isNotEmpty) ||
-        a.photoFailed != b.photoFailed,
-    listener: _onChange,
-    builder: (context, state) {
-      final content = state.content;
-      final template = state.template;
-      if (state.stage == VisitStage.missing) {
-        return Scaffold(
-          appBar: AppBar(title: const Text('Visit')),
-          body: const Padding(
-            padding: EdgeInsets.all(SfaSpacing.l),
-            child: Text(
-              'This visit cannot be opened: its form is not on the phone. '
-              'Sync and try again.',
-            ),
-          ),
-        );
-      }
-      if (content == null || template == null) return const Scaffold();
-      final outlet = content.outlet;
-      final gapBlocks = {for (final g in state.gaps ?? <Gap>[]) g.block.key};
-      final busy =
-          state.stage == VisitStage.finishing ||
-          state.stage == VisitStage.finished;
+  Widget build(BuildContext context) => MultiBlocListener(
+    listeners: [
+      BlocListener<VisitBloc, VisitState>(
+        listenWhen: (a, b) => a.stage != b.stage,
+        listener: _onStage,
+      ),
+      // Only a finish check lists the gaps: a later answer changes them but must not reopen the
+      // list over the block the worker is filling in.
+      BlocListener<VisitBloc, VisitState>(
+        listenWhen: (a, b) => b.checks > a.checks,
+        listener: (context, state) async {
+          unawaited(HapticFeedback.heavyImpact());
+          await _showGaps(context, work, state);
+        },
+      ),
+      BlocListener<VisitBloc, VisitState>(
+        listenWhen: (a, b) => b.photoFailed > a.photoFailed,
+        listener: (context, _) =>
+            _say(context, 'The photo could not be saved. Take it again.'),
+      ),
+      BlocListener<VisitBloc, VisitState>(
+        listenWhen: (a, b) => b.finishFailed > a.finishFailed,
+        listener: (context, _) =>
+            _say(context, 'The visit could not be finished. Try again.'),
+      ),
+    ],
+    child: BlocBuilder<VisitBloc, VisitState>(builder: _build),
+  );
+
+  Widget _build(BuildContext context, VisitState state) {
+    final content = state.content;
+    final template = state.template;
+    if (state.stage == VisitStage.missing) {
       return Scaffold(
-        appBar: AppBar(title: Text(outlet?.name ?? 'Visit')),
-        body: ListView(
-          key: const Key('visit.blocks'),
-          padding: const EdgeInsets.all(SfaSpacing.l),
-          children: [
-            if (outlet?.address != null)
-              Text(
-                outlet!.address!,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            _Elapsed(since: content.visit.startedAt, clock: work.clock),
-            if (content.visit.startLatitude == null)
-              Padding(
-                padding: const EdgeInsets.only(top: SfaSpacing.xs),
-                child: Text(
-                  'Started without location',
-                  key: const Key('visit.no_location'),
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ),
-            const SizedBox(height: SfaSpacing.l),
-            for (final (i, block) in template.blocks.indexed)
-              Padding(
-                padding: const EdgeInsets.only(bottom: SfaSpacing.s),
-                child: Builder(
-                  builder: (context) {
-                    final (done, required) = blockProgress(block, content);
-                    return BlockHeader(
-                      key: Key('block.${block.key}'),
-                      title: block.title,
-                      done: done,
-                      required: required,
-                      hasGaps: gapBlocks.contains(block.key),
-                      onTap: () => openBlock(context, work, i),
-                    );
-                  },
-                ),
-              ),
-          ],
-        ),
-        bottomNavigationBar: BottomActionBar(
-          child: FilledButton(
-            key: const Key('visit.finish'),
-            onPressed: busy || state.isProcessing
-                ? null
-                : () => context.read<VisitBloc>().add(const FinishRequested()),
-            child: Text(
-              state.stage == VisitStage.finishing
-                  ? 'Finishing…'
-                  : 'Finish visit',
-            ),
+        appBar: AppBar(title: const Text('Visit')),
+        body: const Padding(
+          padding: EdgeInsets.all(SfaSpacing.l),
+          child: Text(
+            'This visit cannot be opened: its form is not on the phone. '
+            'Sync and try again.',
           ),
         ),
       );
-    },
-  );
+    }
+    if (content == null || template == null) return const Scaffold();
+    final outlet = content.outlet;
+    final gapBlocks = {for (final g in state.gaps ?? <Gap>[]) g.block.key};
+    final progress = visitProgress(template, answersOf(content));
+    final busy =
+        state.stage == VisitStage.finishing ||
+        state.stage == VisitStage.finished;
+    return Scaffold(
+      appBar: AppBar(title: Text(outlet?.name ?? 'Visit')),
+      body: ListView(
+        key: const Key('visit.blocks'),
+        padding: const EdgeInsets.all(SfaSpacing.l),
+        children: [
+          if (outlet?.address != null)
+            Text(
+              outlet!.address!,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          _Elapsed(since: content.visit.startedAt, clock: work.clock),
+          if (content.visit.startLatitude == null)
+            Padding(
+              padding: const EdgeInsets.only(top: SfaSpacing.xs),
+              child: Text(
+                'Started without location',
+                key: const Key('visit.no_location'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
+          const SizedBox(height: SfaSpacing.l),
+          for (final (i, block) in template.blocks.indexed)
+            Padding(
+              padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+              child: BlockHeader(
+                key: Key('block.${block.key}'),
+                title: block.title,
+                progress: progress[block.key]!,
+                hasGaps: gapBlocks.contains(block.key),
+                onTap: () => openBlock(context, work, i),
+              ),
+            ),
+        ],
+      ),
+      bottomNavigationBar: BottomActionBar(
+        child: FilledButton(
+          key: const Key('visit.finish'),
+          onPressed: busy || state.isProcessing
+              ? null
+              : () => context.read<VisitBloc>().add(const FinishRequested()),
+          child: Text(
+            state.stage == VisitStage.finishing ? 'Finishing…' : 'Finish visit',
+          ),
+        ),
+      ),
+    );
+  }
 
-  Future<void> _onChange(BuildContext context, VisitState state) async {
+  Future<void> _onStage(BuildContext context, VisitState state) async {
     final bloc = context.read<VisitBloc>();
     switch (state.stage) {
       case VisitStage.finished:
         unawaited(HapticFeedback.mediumImpact());
         if (context.mounted) Navigator.of(context).pop();
       case VisitStage.confirming:
-        final ok = await _confirm(context);
+        final ok = await confirmFinish(context);
         bloc.add(ok ? const FinishConfirmed() : const FinishCancelled());
-      case VisitStage.open:
-        final gaps = state.gaps;
-        if (gaps != null && gaps.isNotEmpty && !bloc.isClosed) {
-          unawaited(HapticFeedback.heavyImpact());
-          if (context.mounted) await _showGaps(context, work, state);
-        }
-      case VisitStage.loading || VisitStage.missing || VisitStage.finishing:
+      case VisitStage.loading ||
+          VisitStage.missing ||
+          VisitStage.open ||
+          VisitStage.finishing:
         break;
     }
-    if (state.photoFailed > 0 && context.mounted) {
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('The photo could not be saved. Take it again.'),
-          ),
-        );
-    }
   }
 
-  Future<bool> _confirm(BuildContext context) async {
-    final ok = await showAdaptiveDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog.adaptive(
-        title: const Text('Finish the visit?'),
-        content: const Text(
-          'It will be sent as soon as there is network. You cannot change it '
-          'after that.',
-        ),
-        actions: [
-          adaptiveAction(
-            context,
-            key: const Key('confirm.cancel'),
-            label: 'Not yet',
-            onPressed: () => Navigator.of(context).pop(false),
-          ),
-          adaptiveAction(
-            context,
-            key: const Key('confirm.finish'),
-            label: 'Finish',
-            onPressed: () => Navigator.of(context).pop(true),
-          ),
-        ],
-      ),
-    );
-    return ok ?? false;
-  }
+  void _say(BuildContext context, String text) => ScaffoldMessenger.of(context)
+    ..hideCurrentSnackBar()
+    ..showSnackBar(SnackBar(content: Text(text)));
 }
 
-/// A dialog button in the platform's style.
-Widget adaptiveAction(
-  BuildContext context, {
-  required Key key,
-  required String label,
-  required VoidCallback onPressed,
-}) => switch (Theme.of(context).platform) {
-  TargetPlatform.iOS || TargetPlatform.macOS => CupertinoDialogAction(
-    key: key,
-    onPressed: onPressed,
-    child: Text(label),
-  ),
-  _ => TextButton(key: key, onPressed: onPressed, child: Text(label)),
-};
+/// «Finish the visit?» as RFC-4 asks for confirmations: a bottom sheet on Android, an action
+/// sheet on iOS. True when the worker finishes.
+Future<bool> confirmFinish(BuildContext context) async {
+  const title = 'Finish the visit?';
+  const message = 'It will be sent as soon as there is network.';
+  final Future<bool?> asked = switch (Theme.of(context).platform) {
+    TargetPlatform.iOS || TargetPlatform.macOS => showCupertinoModalPopup<bool>(
+      context: context,
+      builder: (sheet) => CupertinoActionSheet(
+        title: const Text(title),
+        message: const Text(message),
+        actions: [
+          CupertinoActionSheetAction(
+            key: const Key('confirm.finish'),
+            isDefaultAction: true,
+            onPressed: () => Navigator.of(sheet).pop(true),
+            child: const Text('Finish visit'),
+          ),
+        ],
+        cancelButton: CupertinoActionSheetAction(
+          key: const Key('confirm.cancel'),
+          onPressed: () => Navigator.of(sheet).pop(false),
+          child: const Text('Not yet'),
+        ),
+      ),
+    ),
+    _ => showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            SfaSpacing.l,
+            0,
+            SfaSpacing.l,
+            SfaSpacing.l,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(title, style: Theme.of(sheet).textTheme.titleLarge),
+              const SizedBox(height: SfaSpacing.s),
+              const Text(message),
+              const SizedBox(height: SfaSpacing.l),
+              FilledButton(
+                key: const Key('confirm.finish'),
+                onPressed: () => Navigator.of(sheet).pop(true),
+                child: const Text('Finish visit'),
+              ),
+              const SizedBox(height: SfaSpacing.s),
+              TextButton(
+                key: const Key('confirm.cancel'),
+                onPressed: () => Navigator.of(sheet).pop(false),
+                child: const Text('Not yet'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  };
+  return await asked ?? false;
+}
 
 /// What the finish check found: «block → question» with a jump to each (RFC-4 «Завершение»).
 Future<void> _showGaps(

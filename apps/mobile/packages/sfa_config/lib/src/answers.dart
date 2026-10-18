@@ -52,6 +52,24 @@ void _assertSupported(Block block) {
   }
 }
 
+// An answer starts a block unless it names a product or is an empty photo list.
+bool _started(Block block, Map<String, List<Answer>> byKey) =>
+    block.questions.any(
+      (q) => (byKey[q.key] ?? const []).any(
+        (a) => a.product == null && !_isEmptyPhotoList(q, a.value),
+      ),
+    );
+
+/// Whether [answers] start [block], by the rule of [validateAnswers]: a started block needs its
+/// required questions, a block that is not started needs nothing unless it is required.
+bool isBlockStarted(Block block, List<Answer> answers) {
+  final byKey = <String, List<Answer>>{};
+  for (final a in answers) {
+    (byKey[a.key] ??= []).add(a);
+  }
+  return _started(block, byKey);
+}
+
 /// Errors in the answers to one template, ordered as in ADR-0016. Empty when the visit is valid.
 List<AnswerError> validateAnswers(Template template, List<Answer> answers) {
   final byKey = <String, List<Answer>>{};
@@ -65,12 +83,7 @@ List<AnswerError> validateAnswers(Template template, List<Answer> answers) {
     _assertSupported(block);
     known.addAll(block.questions.map((q) => q.key));
 
-    // An answer starts a block unless it names a product or is an empty photo list.
-    final started = block.questions.any(
-      (q) => (byKey[q.key] ?? const []).any(
-        (a) => a.product == null && !_isEmptyPhotoList(q, a.value),
-      ),
-    );
+    final started = _started(block, byKey);
     if (!started && block.required) {
       errors.add(AnswerError(key: block.key, code: AnswerErrorCode.required));
     }

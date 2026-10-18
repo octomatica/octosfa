@@ -26,13 +26,14 @@ void main() {
   late StreamController<SyncStatus> status;
   late int syncs;
   late int completed;
-  final now = DateTime(2026, 10, 18, 11, 30);
+  late DateTime now;
   const session = Session(
     user: UserRow(id: userId, name: 'Field Worker', email: 'f@example.test'),
     project: ProjectRow(id: projectId, name: 'Demo Merch'),
   );
 
   setUp(() async {
+    now = DateTime(2026, 10, 18, 11, 30);
     dir = Directory.systemTemp.createTempSync('sfa_screens_test');
     db = await AppDatabase.open(File('${dir.path}/sfa.db'), 'c5' * 32);
     location = FakeLocation();
@@ -155,6 +156,8 @@ void main() {
     // The overview: outlet, blocks with progress.
     expect(find.text('Corner Shop'), findsOneWidget);
     expect(find.text('0 of 1 required'), findsNWidgets(3));
+    // «Promo» is optional until an answer starts it (sfa_config visitProgress).
+    expect(find.text('Optional'), findsOneWidget);
     expect(find.byKey(const Key('visit.no_location')), findsNothing);
 
     // «Before work»: a photo with the app's camera.
@@ -192,7 +195,11 @@ void main() {
     await tapKey(tester, 'camera.close');
     await tapKey(tester, 'block.next');
 
-    expect(find.text('1 of 1 required'), findsNWidgets(2));
+    expect(find.text('1 of 1 required'), findsNWidgets(3));
+    expect(
+      find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == 'Done'),
+      findsNWidgets(3),
+    );
     await tapKey(tester, 'visit.finish');
     expect(find.text('Finish the visit?'), findsOneWidget);
     await tapKey(tester, 'confirm.finish');
@@ -233,9 +240,20 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Display in place?'), findsOneWidget);
       expect(find.text('Missing'), findsNothing);
+
+      // Filling a gap in does not bring the list back over the block.
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(const Key('question.display_ok')),
+          matching: find.byKey(const Key('answer.yes')),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Fill these in to finish the visit'), findsNothing);
+      expect(find.text('Display in place?'), findsOneWidget);
       await tester.pageBack();
       await tester.pumpAndSettle();
-      expect(find.textContaining('has gaps'), findsNWidgets(3));
+      expect(find.textContaining('has gaps'), findsNWidgets(2));
       expect((await onlyVisit()).status, VisitStatus.draft);
     },
   );
@@ -438,6 +456,20 @@ void main() {
     expect(find.text('Sent'), findsOneWidget);
     expect(find.text('Waiting for upload'), findsOneWidget);
     expect(find.text('Not accepted'), findsOneWidget);
+  });
+
+  testScreens('«My day» starts over at midnight', (tester) async {
+    await seedField(db);
+    await addVisit('v-sent', VisitStatus.accepted);
+    await show(tester);
+    expect(find.text('Sent'), findsOneWidget);
+
+    now = DateTime(2026, 10, 19, 0, 1);
+    await tester.pump(const Duration(hours: 12, minutes: 31));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sent'), findsNothing);
+    expect(find.text('No visits today yet.'), findsOneWidget);
   });
 
   testScreens(

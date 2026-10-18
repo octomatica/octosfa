@@ -33,7 +33,8 @@ class AppDependencies {
   ///
   /// Throws [KeyStoreException] if the secure storage cannot be read: nothing is deleted, the app
   /// offers to retry. [onDatabaseReset] reports a database deleted for a lost key; [onSyncError]
-  /// reports unexpected errors of the sync and the field screens. Other parameters replace platform parts in tests.
+  /// reports unexpected errors of the sync and the field screens. Other parameters replace
+  /// platform parts in tests.
   static Future<AppDependencies> create(
     AppConfig config, {
     SecureStore? store,

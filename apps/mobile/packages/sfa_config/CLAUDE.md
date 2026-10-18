@@ -7,7 +7,8 @@ Dart-аналог `@sfa/config` ([RFC-2](../../../../docs/rfc/0002-visit-config.
 | Путь | Что |
 |---|---|
 | `lib/src/generated/visit_config.g.dart`, `lib/src/generated/visit_answers.g.dart` | **Сгенерировано** из `contracts/visit-config.schema.json` и `contracts/visit-answers.schema.json` генератором `tool/generate.dart` (`Answer`, `AnswerError`, `AnswerErrorCode` — вход и выход валидатора ответов, ADR-0017; значение без типа — `Object?`). Руками не правится |
-| `lib/src/answers.dart` | `validateAnswers`, `Answer`, `AnswerError` |
+| `lib/src/answers.dart` | `validateAnswers`, `Answer`, `AnswerError`; `isBlockStarted` — правило «блок начат» валидатора |
+| `lib/src/progress.dart` | `visitProgress` — прогресс визита по блокам для экрана обзора (RFC-4), выводится из `validateAnswers`. Только мобилка: в админке экрана визита нет, аналога в `@sfa/config` нет (1.9) |
 | `tool/generate.dart` | генератор: понимает только подмножество JSON Schema, которое использует контракт; падает на конструкции, которую не может отобразить в типы (`oneOf`, `allOf`…), а ключевые слова проверки (`pattern`, `minimum`…) пропускает: их проверяет сервер |
 
 ## Правила

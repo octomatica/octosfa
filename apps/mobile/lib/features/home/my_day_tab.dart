@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../app/field_work.dart';
@@ -30,16 +32,31 @@ class MyDayTab extends StatefulWidget {
 }
 
 class _MyDayTabState extends State<MyDayTab> {
-  late final Stream<List<VisitSummary>> _visits;
+  late Stream<List<VisitSummary>> _visits;
+  Timer? _midnight;
 
   @override
   void initState() {
     super.initState();
+    _watchToday();
+  }
+
+  /// Follows today's visits and starts over at midnight: the app stays open all day.
+  void _watchToday() {
     final now = widget.work.clock();
-    _visits = widget.work.data.watchDay(
-      widget.session.user.id,
-      DateTime(now.year, now.month, now.day),
+    final today = DateTime(now.year, now.month, now.day);
+    _visits = widget.work.data.watchDay(widget.session.user.id, today);
+    _midnight?.cancel();
+    _midnight = Timer(
+      DateTime(today.year, today.month, today.day + 1).difference(now),
+      () => setState(_watchToday),
     );
+  }
+
+  @override
+  void dispose() {
+    _midnight?.cancel();
+    super.dispose();
   }
 
   @override

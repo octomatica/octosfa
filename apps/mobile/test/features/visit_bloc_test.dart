@@ -152,11 +152,11 @@ void main() {
     );
 
     expect(state.stage, VisitStage.open);
-    final (done, required) = blockProgress(
-      state.template!.blocks[1],
-      state.content!,
-    );
-    expect((done, required), (1, 1));
+    final checks = visitProgress(
+      state.template!,
+      answersOf(state.content!),
+    )['checks']!;
+    expect((checks.done, checks.total, checks.complete), (1, 1, true));
     await bloc.close();
   });
 
@@ -342,16 +342,118 @@ void main() {
     await bloc.close();
   });
 
-  test('isAnswered: display progress for boolean and photo', () {
-    const yesNo = BooleanQuestion(key: 'b', label: 'B', required: true);
-    const photo = PhotoQuestion(key: 'p', label: 'P', minCount: 2);
-    expect([isAnswered(yesNo, null), isAnswered(yesNo, false)], [false, true]);
+  test('a photo keeps the position taken with it', () async {
+    final bloc = await open(await start());
+    location.fix = const GeoPoint(52.25, 21.03, 4);
+
+    await takePhotos(bloc, 'shelf_photo_before', 1);
+
+    final photo = await db.select(db.photos).getSingle();
     expect(
-      [
-        isAnswered(photo, ['a']),
-        isAnswered(photo, ['a', 'b']),
-      ],
-      [false, true],
+      (photo.latitude, photo.longitude, photo.accuracyM),
+      (52.25, 21.03, 4),
     );
+    await bloc.close();
   });
+
+  test(
+    'with a silent GPS a photo takes the latest position of the visit',
+    () async {
+      final bloc = await open(await start());
+      location.fix = null;
+
+      await takePhotos(bloc, 'shelf_photo_before', 1);
+
+      final photo = await db.select(db.photos).getSingle();
+      // The start position (S1-6): the photo did not wait for the GPS beyond photoFixWait.
+      expect((photo.latitude, photo.accuracyM), (52.23, 8));
+      await bloc.close();
+    },
+    timeout: const Timeout(Duration(seconds: 30)),
+  );
+
+  test('a failed shot leaves no files behind', () async {
+    work = fieldWork(
+      db,
+      dir,
+      camera: camera,
+      clock: () => now,
+      processPhoto: (_, target) async {
+        File('$target.part').writeAsBytesSync([1]);
+        throw const FileSystemException('disk full');
+      },
+      onError: (e, _) => errors.add(e),
+    );
+    final bloc = await open(await start());
+    final shot = await (await camera.open()).takePicture();
+
+    bloc.add(PhotoTaken('shelf_photo_before', shot));
+    await until(bloc, (s) => s.photoFailed == 1 && !s.isProcessing);
+
+    expect(File(shot).existsSync(), isFalse);
+    final photos = Directory('${dir.path}/photos');
+    expect(
+      photos.existsSync() ? photos.listSync() : const <FileSystemEntity>[],
+      isEmpty,
+    );
+    await bloc.close();
+  });
+
+  test('only a finish check counts: answers after it update the gaps, not the checks', () async {
+    final bloc = await open(await start());
+    bloc.add(const FinishRequested());
+    await until(bloc, (s) => s.checks == 1);
+
+    bloc.add(const AnswerChanged('display_ok', true));
+    final state = await until(
+      bloc,
+      (s) => s.content!.answers['display_ok'] == true,
+    );
+
+    expect(state.checks, 1);
+    expect(state.gaps!.any((g) => g.block.key == 'checks'), isFalse);
+    bloc.add(const FinishRequested());
+    await until(bloc, (s) => s.checks == 2);
+    await bloc.close();
+  });
+
+  test('a visit that cannot be closed stays open and says so', () async {
+    work = fieldWork(
+      db,
+      dir,
+      location: location,
+      camera: camera,
+      clock: () => now,
+      visits: _FailingStore(db, clock: () => now),
+      onError: (e, _) => errors.add(e),
+    );
+    var completed = 0;
+    final bloc = await open(
+      await start(),
+      onCompleted: () async => completed++,
+    );
+    await fillIn(bloc);
+    bloc.add(const FinishRequested());
+    await until(bloc, (s) => s.stage == VisitStage.confirming);
+
+    bloc.add(const FinishConfirmed());
+    final state = await until(bloc, (s) => s.finishFailed == 1);
+
+    expect(state.stage, VisitStage.open);
+    expect(errors.single, isA<StateError>());
+    expect(completed, 0);
+    expect((await db.select(db.visits).getSingle()).status, VisitStatus.draft);
+    await bloc.close();
+  });
+}
+
+class _FailingStore extends VisitStore {
+  _FailingStore(super.db, {super.clock});
+
+  @override
+  Future<void> complete(
+    String visitId, {
+    required DateTime finishedAt,
+    GeoPoint? finish,
+  }) async => throw StateError('disk full');
 }

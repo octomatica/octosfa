@@ -214,7 +214,7 @@ class _CameraScreenState extends State<CameraScreen>
                                   : SfaCameraColors.foreground,
                               border: Border.all(
                                 color: SfaCameraColors.muted,
-                                width: SfaSpacing.xs,
+                                width: SfaSize.shutterRing,
                               ),
                             ),
                           ),

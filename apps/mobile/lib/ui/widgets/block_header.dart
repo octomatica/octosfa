@@ -1,24 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:sfa_config/sfa_config.dart' show BlockProgress;
 
 import '../tokens/tokens.dart';
 
-/// A block in the visit overview: its title, «X of Y required» and a mark when the finish check
-/// found gaps in it (RFC-4 «Обзор визита»).
+/// A block in the visit overview: its title, «X of Y required» (from `visitProgress` of
+/// sfa_config) and a mark when the finish check found gaps in it (RFC-4 «Обзор визита»).
 class BlockHeader extends StatelessWidget {
   const BlockHeader({
     super.key,
     required this.title,
-    required this.done,
-    required this.required,
+    required this.progress,
     required this.hasGaps,
     required this.onTap,
   });
 
   final String title;
 
-  /// Required questions answered, of [required].
-  final int done;
-  final int required;
+  final BlockProgress progress;
 
   /// The finish check found unanswered questions here.
   final bool hasGaps;
@@ -27,10 +25,13 @@ class BlockHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SfaColors.of(context);
-    final complete = required > 0 && done >= required;
-    final progress = required == 0
+    final p = this.progress;
+    final complete = p.complete;
+    final progress = !p.needed
+        ? 'Optional'
+        : p.total == 0
         ? 'No required questions'
-        : '$done of $required required';
+        : '${p.done} of ${p.total} required';
     return Card(
       child: ListTile(
         minTileHeight: SfaSize.listRow,
