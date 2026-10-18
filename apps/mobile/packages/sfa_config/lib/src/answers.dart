@@ -1,63 +1,10 @@
 // Answer validation (RFC-2 «Валидация», steps 3–5; ADR-0016). @sfa/config implements the same
 // algorithm; both run the shared fixtures in contracts/fixtures/answers/.
+import 'generated/visit_answers.g.dart';
 import 'generated/visit_config.g.dart';
 
-/// One answer of a visit: the question [key], the SKU for per-product blocks, and the [value].
-final class Answer {
-  const Answer(this.key, {this.product, this.value});
-
-  factory Answer.fromJson(Map<String, Object?> json) => Answer(
-    json['key']! as String,
-    product: json['product'] as String?,
-    value: json['value'],
-  );
-
-  final String key;
-  final String? product;
-  final Object? value;
-}
-
-/// Error codes of ADR-0016. Codes are only ever added, never renamed.
-enum AnswerErrorCode {
-  required('required'),
-  invalidValue('invalid_value'),
-  tooFew('too_few'),
-  tooMany('too_many'),
-  unknownKey('unknown_key'),
-  unknownProduct('unknown_product'),
-  duplicate('duplicate');
-
-  const AnswerErrorCode(this.json);
-
-  final String json;
-}
-
-final class AnswerError {
-  const AnswerError(this.key, this.code, {this.product});
-
-  final String key;
-  final String? product;
-  final AnswerErrorCode code;
-
-  Map<String, Object?> toJson() => {
-    'key': key,
-    'product': ?product,
-    'code': code.json,
-  };
-
-  @override
-  bool operator ==(Object other) =>
-      other is AnswerError &&
-      other.key == key &&
-      other.product == product &&
-      other.code == code;
-
-  @override
-  int get hashCode => Object.hash(key, product, code);
-
-  @override
-  String toString() => 'AnswerError(${toJson()})';
-}
+// [Answer], [AnswerError] and [AnswerErrorCode] are generated from
+// contracts/visit-answers.schema.json, the schema of the mobile API too (ADR-0017).
 
 final _uuid = RegExp(
   r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
@@ -125,7 +72,7 @@ List<AnswerError> validateAnswers(Template template, List<Answer> answers) {
       ),
     );
     if (!started && block.required) {
-      errors.add(AnswerError(block.key, AnswerErrorCode.required));
+      errors.add(AnswerError(key: block.key, code: AnswerErrorCode.required));
     }
 
     for (final q in block.questions) {
@@ -134,23 +81,23 @@ List<AnswerError> validateAnswers(Template template, List<Answer> answers) {
         if (a.product != null) {
           errors.add(
             AnswerError(
-              q.key,
-              AnswerErrorCode.unknownProduct,
+              key: q.key,
+              code: AnswerErrorCode.unknownProduct,
               product: a.product,
             ),
           );
         } else if (_isEmptyPhotoList(q, a.value)) {
           // No answer: it neither counts nor takes the place of a later answer.
         } else if (answered) {
-          errors.add(AnswerError(q.key, AnswerErrorCode.duplicate));
+          errors.add(AnswerError(key: q.key, code: AnswerErrorCode.duplicate));
         } else {
           answered = true;
           final code = _valueError(q, a.value);
-          if (code != null) errors.add(AnswerError(q.key, code));
+          if (code != null) errors.add(AnswerError(key: q.key, code: code));
         }
       }
       if (started && !answered && q.required) {
-        errors.add(AnswerError(q.key, AnswerErrorCode.required));
+        errors.add(AnswerError(key: q.key, code: AnswerErrorCode.required));
       }
     }
   }
@@ -158,7 +105,11 @@ List<AnswerError> validateAnswers(Template template, List<Answer> answers) {
   for (final a in answers) {
     if (!known.contains(a.key)) {
       errors.add(
-        AnswerError(a.key, AnswerErrorCode.unknownKey, product: a.product),
+        AnswerError(
+          key: a.key,
+          code: AnswerErrorCode.unknownKey,
+          product: a.product,
+        ),
       );
     }
   }

@@ -1,6 +1,7 @@
-// Generates lib/src/generated/visit_config.g.dart from contracts/visit-config.schema.json
-// (RFC-2, RFC-3 gate 2). The result is committed; CI regenerates it and fails on any diff
-// (scripts/ci/sfa-config-codegen-check.sh).
+// Generates lib/src/generated/*.g.dart from the JSON Schemas in contracts/ (RFC-2, RFC-3 gate 2):
+// visit_config.g.dart from visit-config.schema.json and visit_answers.g.dart from
+// visit-answers.schema.json (ADR-0017). The result is committed; CI regenerates it and fails on
+// any diff (scripts/ci/sfa-config-codegen-check.sh).
 //
 // Run from the package directory: `fvm dart run tool/generate.dart`.
 //
@@ -13,30 +14,57 @@
 //   - `anyOf` of objects that each have their own required key -> a sealed class switched on which
 //     key is present;
 //   - `enum` of strings -> an enum; `anyOf` of primitives (and arrays of them) -> `Object`;
-//   - `$ref` to a string definition -> `String`.
+//   - `$ref` to a string definition -> `String`;
+//   - `anyOf` of one schema and `{"type": "null"}` -> that schema, nullable;
+//   - a schema without a type (any JSON value) -> `Object?`, read as it is.
 // Parsing is lenient about unknown properties: an older app ignores optional fields added later
 // (RFC-2 «Эволюция схемы»). Strict checks against the full schema run on the server.
 import 'dart:convert';
 import 'dart:io';
 
-const _schemaPath = '../../../../contracts/visit-config.schema.json';
-const _outPath = 'lib/src/generated/visit_config.g.dart';
+const _schemas = {
+  'visit-config': 'lib/src/generated/visit_config.g.dart',
+  'visit-answers': 'lib/src/generated/visit_answers.g.dart',
+};
 
 void main() {
-  final schema =
-      jsonDecode(File(_schemaPath).readAsStringSync()) as Map<String, dynamic>;
-  final out = _Generator(schema).run();
-  File(_outPath)
-    ..createSync(recursive: true)
-    ..writeAsStringSync(out);
-  final format = Process.runSync(Platform.resolvedExecutable, [
-    'format',
-    _outPath,
-  ]);
-  if (format.exitCode != 0) {
-    stderr.write(format.stderr);
-    exit(format.exitCode);
+  for (final MapEntry(key: name, value: outPath) in _schemas.entries) {
+    final schemaFile = File('../../../../contracts/$name.schema.json');
+    final schema =
+        jsonDecode(schemaFile.readAsStringSync()) as Map<String, dynamic>;
+    final out = _Generator(schema, name).run();
+    File(outPath)
+      ..createSync(recursive: true)
+      ..writeAsStringSync(out);
+    final format = Process.runSync(Platform.resolvedExecutable, [
+      'format',
+      outPath,
+    ]);
+    if (format.exitCode != 0) {
+      stderr.write(format.stderr);
+      exit(format.exitCode);
+    }
   }
+}
+
+/// A schema that accepts any JSON value: no type, reference, union or literal.
+bool _isAny(Map<String, dynamic> s) => !s.keys.any(
+  {r'$ref', 'type', 'anyOf', 'oneOf', 'allOf', 'enum', 'const'}.contains,
+);
+
+/// `anyOf: [X, {"type": "null"}]` -> X; any other schema as it is.
+Map<String, dynamic> _unwrapNullable(Map<String, dynamic> s) {
+  final anyOf = s['anyOf'];
+  if (anyOf is! List || anyOf.length != 2) return s;
+  final rest = [
+    for (final m in anyOf.cast<Map<String, dynamic>>())
+      if (m['type'] != 'null') m,
+  ];
+  if (rest.length != 1) return s;
+  return {
+    ...rest.single,
+    if (s['description'] != null) 'description': s['description'],
+  };
 }
 
 const _reserved = {
@@ -80,10 +108,13 @@ class _Field {
 }
 
 class _Generator {
-  _Generator(this.root)
+  _Generator(this.root, this.source)
     : defs = (root[r'$defs'] as Map).cast<String, dynamic>();
 
   final Map<String, dynamic> root;
+
+  /// Name of the schema file in contracts/, without `.schema.json`.
+  final String source;
   final Map<String, dynamic> defs;
   final _out = StringBuffer();
 
@@ -93,10 +124,13 @@ class _Generator {
   String run() {
     _out
       ..writeln('// GENERATED CODE - DO NOT MODIFY BY HAND')
-      ..writeln('// Source: contracts/visit-config.schema.json.')
+      ..writeln('// Source: contracts/$source.schema.json.')
       ..writeln(
         '// Regenerate: fvm dart run tool/generate.dart (in packages/sfa_config).',
       )
+      ..writeln()
+      // Every file gets all JSON helpers; a schema may not need each of them.
+      ..writeln('// ignore_for_file: unused_element')
       ..writeln();
     // Unions first, so variant classes know their parent.
     final unions = defs.entries.where(
@@ -188,9 +222,11 @@ class _Generator {
   }
 
   String _type(Map<String, dynamic> s) {
+    if (_isAny(s)) return 'Object?';
     final ref = _refName(s);
     if (ref != null) {
       final target = defs[ref] as Map<String, dynamic>;
+      if (target['enum'] != null) return ref;
       if (target['type'] == 'string') return 'String';
       if (target['anyOf'] != null && !_isObjectUnion(target)) return 'Object';
       return ref;
@@ -226,6 +262,7 @@ class _Generator {
     if (_isClass(type)) return "$type.fromJson(_map($expr, '$path'))";
     if (_isEnum(type)) return "$type.fromJson(_as<String>($expr, '$path'))";
     if (type == 'Object') return "_literal($expr, '$path')";
+    if (type == 'Object?') return expr;
     if (type == 'int') return "_int($expr, '$path')";
     return "_as<$type>($expr, '$path')";
   }
@@ -252,7 +289,7 @@ class _Generator {
         if (e.key != skip)
           _Field(
             e.key,
-            e.value as Map<String, dynamic>,
+            _unwrapNullable(e.value as Map<String, dynamic>),
             required: required.contains(e.key),
           ),
     ];
@@ -294,7 +331,7 @@ class _Generator {
     );
     for (final f in fields) {
       final read = _read("json['${f.json}']", f.schema, f.json);
-      if (f.required) {
+      if (f.required || _type(f.schema) == 'Object?') {
         _out.writeln('    ${f.name}: $read,');
       } else {
         final fallback = f.nullable ? 'null' : _literal(f.defaultValue);
@@ -308,9 +345,9 @@ class _Generator {
       _out.writeln();
       _out.write(_doc(f.schema['description'], indent: '  '));
       if (common.contains(f.json)) _out.writeln('  @override');
-      _out.writeln(
-        '  final ${_type(f.schema)}${f.nullable ? '?' : ''} ${f.name};',
-      );
+      final type = _type(f.schema);
+      final optional = f.nullable && !type.endsWith('?') ? '?' : '';
+      _out.writeln('  final $type$optional ${f.name};');
     }
     if (constProp != null) {
       _out.writeln();

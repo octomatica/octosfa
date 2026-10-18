@@ -3,6 +3,7 @@
 Контракты между частями системы ([RFC-3](../docs/rfc/0003-architecture-and-process.md)):
 
 - `visit-config.schema.json` — JSON Schema конфигурации визита ([RFC-2](../docs/rfc/0002-visit-config.md)). Из неё генерируются TS-типы и константа со схемой в `@sfa/config` (`pnpm --filter @sfa/config generate`; Zod-схема строится из неё же через `z.fromJSONSchema`) и Dart-модели в `sfa_config` (`dart run tool/generate.dart`). Генератор Dart понимает только используемое подмножество JSON Schema и падает на новой конструкции — её надо добавить в генератор;
+- `visit-answers.schema.json` — ответы визита и ошибки их проверки (`Answer`, `AnswerError`, `AnswerErrorCode`; ADR-0016, ADR-0017). Генерируется теми же генераторами в `@sfa/config` и `sfa_config`; в `mobile.yaml` попадает через Zod-схему API (встроенно: внешние `$ref` проверка совместимости не разрешает). Коды ошибок только добавляются;
 - `openapi/` — `mobile.yaml`, `admin.yaml`; генерируются из API (`pnpm --filter @sfa/api openapi`) и коммитятся, из них — TS- и Dart-клиенты;
 - `fixtures/` — общие фикстуры схемы, условий и валидации; проходят и в `@sfa/config`, и в `sfa_config` (формат — [fixtures/README.md](fixtures/README.md)).
 

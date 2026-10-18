@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { type VisitConfig, visitConfigJsonSchema } from "./generated/visit-config";
+import { type VisitConfig, visitConfigJsonSchema } from "./generated/visit-config.ts";
 
 /**
  * Highest `schema_version` this package understands (RFC-2 «Эволюция схемы»). Raised together with

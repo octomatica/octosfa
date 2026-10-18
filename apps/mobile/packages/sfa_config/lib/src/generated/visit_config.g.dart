@@ -2,6 +2,8 @@
 // Source: contracts/visit-config.schema.json.
 // Regenerate: fvm dart run tool/generate.dart (in packages/sfa_config).
 
+// ignore_for_file: unused_element
+
 /// Visit configuration of one published project version (RFC-2).
 final class VisitConfig {
   const VisitConfig({
