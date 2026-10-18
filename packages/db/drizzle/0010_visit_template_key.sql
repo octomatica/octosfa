@@ -1,0 +1,1 @@
+ALTER TABLE "visit" ADD COLUMN "template_key" text;

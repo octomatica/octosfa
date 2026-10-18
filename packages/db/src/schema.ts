@@ -396,6 +396,11 @@ export const visit = pgTable(
       .references(() => user.id),
     outletId: uuid("outlet_id").notNull(),
     configVersion: integer("config_version").notNull(),
+    /**
+     * Key of the template of `config_version` the visit was filled by (ADR-0017). Nullable while
+     * the column is expanded; the API always sets it.
+     */
+    templateKey: text("template_key"),
     status: visitStatus("status").notNull(),
     startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
     startedLatitude: doublePrecision("started_latitude"),
