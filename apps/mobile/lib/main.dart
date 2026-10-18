@@ -12,12 +12,7 @@ Future<void> main() async {
   // Sentry first, so errors of the start-up are reported too (off without SENTRY_DSN).
   await ErrorReporting.run(config, () async {
     WidgetsFlutterBinding.ensureInitialized();
-    // Without the background task the app still works: it sends when open (ADR-0022).
-    try {
-      await OsBackgroundTasks.initialize();
-    } catch (error, stack) {
-      await ErrorReporting.report(error, stack);
-    }
+    await OsBackgroundTasks.initialize();
     runApp(
       AppLoader(
         create: () => AppDependencies.create(

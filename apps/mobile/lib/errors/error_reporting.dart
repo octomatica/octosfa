@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../auth/session.dart';
@@ -32,13 +33,17 @@ abstract final class ErrorReporting {
   /// (ADR-0022 p. 5); without a DSN just runs it.
   static Future<void> runBackground(
     AppConfig config,
-    Future<void> Function() task,
-  ) async {
+    Future<void> Function() task, {
+    @visibleForTesting Transport? transport,
+  }) async {
     if (config.sentryDsn == null) {
       await task();
       return;
     }
-    await SentryFlutter.init((options) => configure(options, config));
+    await SentryFlutter.init((options) {
+      configure(options, config);
+      if (transport != null) options.transport = transport;
+    });
     await Sentry.configureScope((scope) => scope.setTag('background', 'true'));
     try {
       await task();
