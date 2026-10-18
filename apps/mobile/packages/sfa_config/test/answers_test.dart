@@ -13,11 +13,27 @@ Template _template(String configPath, String key) =>
     parseVisitConfig(_read(configPath)).templates
         .singleWhere((t) => t.key == key);
 
-AnswerError _error(Map<String, Object?> json) => AnswerError(
-  json['key']! as String,
-  AnswerErrorCode.values.singleWhere((c) => c.json == json['code']),
-  product: json['product'] as String?,
-);
+List<Map<String, Object?>> _json(List<AnswerError> errors) => [
+  for (final e in errors) e.toJson(),
+];
+
+/// Codes in the table «Коды ошибок» of ADR-0016: the first column, in order.
+List<String> _adrCodes() {
+  final adr = File('../../../../docs/adr/0016-answer-validation-codes.md')
+      .readAsStringSync();
+  final table = adr.substring(adr.indexOf('**2. Коды ошибок**'));
+  final rows = table.substring(
+    0,
+    table.indexOf('\n\n', table.indexOf('| Код |')),
+  );
+  return [
+    for (final m in RegExp(
+      r'^\| `([a-z_]+)` \|',
+      multiLine: true,
+    ).allMatches(rows))
+      m.group(1)!,
+  ];
+}
 
 void main() {
   final fixtures =
@@ -40,9 +56,9 @@ void main() {
             .map((a) => Answer.fromJson(a as Map<String, Object?>))
             .toList();
         final expected = ((fixture['expect']! as Map)['errors']! as List)
-            .map((e) => _error(e as Map<String, Object?>))
+            .map((e) => AnswerError.fromJson(e as Map<String, Object?>))
             .toList();
-        expect(validateAnswers(template, answers), expected);
+        expect(_json(validateAnswers(template, answers)), _json(expected));
       });
     }
   });
@@ -72,7 +88,7 @@ void main() {
     test('refuses a question type that slice 1 does not support yet', () {
       final template = single({'key': 'q', 'type': 'text', 'label': 'Q'});
       expect(
-        () => validateAnswers(template, [const Answer('q', value: 'x')]),
+        () => validateAnswers(template, [const Answer(key: 'q', value: 'x')]),
         throwsUnsupportedError,
       );
     });
@@ -88,31 +104,40 @@ void main() {
     });
   });
 
-  group('AnswerError', () {
-    test('serializes like the fixtures', () {
+  group('answer contract (contracts/visit-answers.schema.json)', () {
+    test('error codes are exactly those of ADR-0016, in its order', () {
+      expect(_adrCodes(), hasLength(7));
+      expect([for (final c in AnswerErrorCode.values) c.json], _adrCodes());
+    });
+
+    test('an error serializes like the fixtures', () {
       expect(
         const AnswerError(
-          'q',
-          AnswerErrorCode.unknownProduct,
+          key: 'q',
+          code: AnswerErrorCode.unknownProduct,
           product: 'sku_1',
         ).toJson(),
         {'key': 'q', 'product': 'sku_1', 'code': 'unknown_product'},
       );
-      expect(const AnswerError('b', AnswerErrorCode.required).toJson(), {
-        'key': 'b',
-        'code': 'required',
-      });
+      expect(
+        const AnswerError(key: 'b', code: AnswerErrorCode.required).toJson(),
+        {'key': 'b', 'code': 'required'},
+      );
     });
 
-    test('compares by value', () {
-      const a = AnswerError('q', AnswerErrorCode.duplicate);
-      expect(a, const AnswerError('q', AnswerErrorCode.duplicate));
-      expect(
-        a.hashCode,
-        const AnswerError('q', AnswerErrorCode.duplicate).hashCode,
-      );
-      expect(a, isNot(const AnswerError('q', AnswerErrorCode.required)));
-      expect(a.toString(), contains('duplicate'));
+    test('an answer reads null and missing product alike; any JSON value', () {
+      final a = Answer.fromJson({
+        'key': 'q',
+        'product': null,
+        'value': {'from': '2026-10-01', 'to': '2026-10-02'},
+      });
+      expect(a.product, isNull);
+      expect(a.toJson(), {
+        'key': 'q',
+        'value': {'from': '2026-10-01', 'to': '2026-10-02'},
+      });
+      expect(Answer.fromJson({'key': 'q'}).value, isNull);
+      expect(() => AnswerErrorCode.fromJson('nope'), throwsFormatException);
     });
   });
 }

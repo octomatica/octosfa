@@ -1,3 +1,4 @@
+import type { Answer, AnswerError, AnswerErrorCode } from "./generated/visit-answers.ts";
 import type {
   Block,
   PhotoQuestion,
@@ -9,19 +10,10 @@ import type {
 // Answer validation (RFC-2 «Валидация», steps 3–5; ADR-0016). sfa_config implements the same
 // algorithm; both run the shared fixtures in contracts/fixtures/answers/.
 
-// A missing product and `"product": null` both mean no SKU.
-export type Answer = { key: string; product?: string | null; value?: unknown };
-
-export type AnswerErrorCode =
-  | "required"
-  | "invalid_value"
-  | "too_few"
-  | "too_many"
-  | "unknown_key"
-  | "unknown_product"
-  | "duplicate";
-
-export type AnswerError = { key: string; product?: string; code: AnswerErrorCode };
+// `Answer`, `AnswerError` and `AnswerErrorCode` are generated from
+// contracts/visit-answers.schema.json, the schema the mobile API uses too (ADR-0017). A missing
+// product and `"product": null` both mean no SKU.
+export type { Answer, AnswerError, AnswerErrorCode };
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

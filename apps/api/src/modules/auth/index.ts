@@ -14,7 +14,13 @@ import { AccessTokens } from "./tokens.ts";
 export { runAddProjectMember, runCreatePlatformAdmin, runResetPassword } from "./commands.ts";
 export { hashPassword } from "./password.ts";
 export type { LoginLimits } from "./rate-limit.ts";
-export type { App, CurrentUser, Membership, MembershipRole } from "./roles.ts";
+export {
+  APP_ROLES,
+  type App,
+  type CurrentUser,
+  type Membership,
+  type MembershipRole,
+} from "./roles.ts";
 export { ErrorResponse } from "./routes.ts";
 export { type AuthDatabase, openAuthDatabase } from "./store.ts";
 

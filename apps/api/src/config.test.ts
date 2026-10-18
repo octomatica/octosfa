@@ -34,7 +34,47 @@ describe("loadConfig", () => {
       port: 3000,
       logLevel: "info",
       sentry: undefined,
+      photoStorage: undefined,
     });
+  });
+
+  test("photo storage: all of bucket and keys, endpoint and path style optional", () => {
+    const storage = {
+      S3_BUCKET_PHOTOS: "sfa-photos",
+      S3_ACCESS_KEY_ID: "key-id",
+      S3_SECRET_ACCESS_KEY: SECRET,
+    };
+    expect(loadConfig({ ...valid, ...storage }).photoStorage).toEqual({
+      endpoint: undefined,
+      region: "us-east-1",
+      bucket: "sfa-photos",
+      forcePathStyle: false,
+      accessKeyId: "key-id",
+      secretAccessKey: SECRET,
+    });
+    expect(
+      loadConfig({
+        ...valid,
+        ...storage,
+        S3_ENDPOINT: "http://localhost:9000",
+        S3_REGION: "eu-central-003",
+        S3_FORCE_PATH_STYLE: "true",
+      }).photoStorage,
+    ).toMatchObject({
+      endpoint: "http://localhost:9000",
+      region: "eu-central-003",
+      forcePathStyle: true,
+    });
+  });
+
+  test("photo storage: a partial set names the missing variables, never the values", () => {
+    expect(problemsOf({ ...valid, S3_SECRET_ACCESS_KEY: SECRET })).toEqual([
+      "S3_BUCKET_PHOTOS is not set (photo storage needs S3_BUCKET_PHOTOS, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY)",
+      "S3_ACCESS_KEY_ID is not set (photo storage needs S3_BUCKET_PHOTOS, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY)",
+    ]);
+    expect(problemsOf({ ...valid, S3_ENDPOINT: "not a url" })).toEqual([
+      "S3_ENDPOINT must be an http(s) URL",
+    ]);
   });
 
   test("explicit values", () => {

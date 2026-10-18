@@ -16,6 +16,8 @@ const SECRET_KEYS = [
   "access_token",
   "refreshToken",
   "refresh_token",
+  "secretAccessKey",
+  "secret_access_key",
 ];
 
 /** Redaction paths (fast-redact syntax): `key`, `*.key`, `*.*.key`, `*.*.*.key`. */

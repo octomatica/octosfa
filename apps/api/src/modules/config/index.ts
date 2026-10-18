@@ -1,10 +1,11 @@
 // Module `config`: visit-config versions of a project (task 1.4, RFC-0 «Версионирование», RFC-2).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
-import type { AppDatabase } from "@sfa/db";
+import type { AppDatabase, Transaction } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth } from "../auth/index.ts";
 import type { Projects } from "../projects/index.ts";
+import { findDocument } from "./documents.ts";
 import { adminRoutes } from "./routes.ts";
 import { ConfigService } from "./service.ts";
 
@@ -31,3 +32,11 @@ export function createConfig(options: ConfigOptions): Config {
   });
   return { adminRoutes: adminRoutes(service, options.auth) };
 }
+
+/** Published versions for visit acceptance (ADR-0017), inside the caller's transaction. */
+export interface ConfigDocuments {
+  /** The document of version `version` of the project; `undefined` if it is not published. */
+  find(tx: Transaction, projectId: string, version: number): Promise<unknown>;
+}
+
+export const configDocuments: ConfigDocuments = { find: findDocument };

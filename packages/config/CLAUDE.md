@@ -8,13 +8,15 @@ Zod-схемы конфигурации визита, вычислитель у�
 |---|---|
 | `src/generated/visit-config.ts` | **Сгенерировано** из `contracts/visit-config.schema.json` (json-schema-to-typescript): типы и схема константой. Руками не правится |
 | `src/visit-config.ts` | Zod-схема `z.fromJSONSchema` из этой константы и `parseVisitConfig`; ошибки `anyOf` (тип вопроса, условие) — по ветке, которую имел в виду автор, неизвестный тип — списком допустимых |
+| `src/generated/visit-answers.ts` | **Сгенерировано** из `contracts/visit-answers.schema.json`: `Answer`, `AnswerError`, `AnswerErrorCode` (ADR-0016, ADR-0017) и схема константой. Вход и выход `validateAnswers` — эти типы |
+| `src/visit-answers.ts` | Zod-схемы `answerSchema`, `answerErrorSchema` из этой константы (их же API кладёт в `mobile.yaml`) и `ANSWER_ERROR_CODES` |
 | `src/answers.ts` | `validateAnswers`, `slice1Unsupported` |
 | `src/publish.ts` | `checkPublication(document, previous)` — проверки RFC-2 «при публикации» в объёме среза 1, ошибки `{path, code, message}`. Только сервер: мобилка не публикует, поэтому фикстур для Dart нет |
 | `scripts/generate.mjs` | генератор |
 
 ## Правила
 
-- Схемы генерируются из `contracts/visit-config.schema.json`, не пишутся руками: `pnpm --filter @sfa/config generate` и коммит результата (CI: `scripts/ci/contracts-check.sh`).
+- Схемы генерируются из `contracts/visit-config.schema.json` и `contracts/visit-answers.schema.json`, не пишутся руками (значение без типа в схеме — `unknown`, см. `anyAsUnknown` в генераторе): `pnpm --filter @sfa/config generate` и коммит результата (CI: `scripts/ci/contracts-check.sh`).
 - `z.fromJSONSchema` в Zod помечен как «semi-experimental»: Zod закреплён точной версией, обновлять его — только вместе с прогоном фикстур `contracts/fixtures/schema`.
 - Поведение обязано совпадать с `sfa_config`: любое изменение логики сопровождается фикстурами в `contracts/fixtures/`, которые проходят и в TS, и в Dart.
 - Покрытие не ниже 95%.
@@ -25,7 +27,7 @@ Zod-схемы конфигурации визита, вычислитель у�
 ## Команды
 
 ```sh
-pnpm --filter @sfa/config generate    # типы и схема из contracts/visit-config.schema.json
+pnpm --filter @sfa/config generate    # типы и схемы из contracts/visit-{config,answers}.schema.json
 pnpm --filter @sfa/config lint        # Biome: форматирование + линтер (без записи)
 pnpm --filter @sfa/config format      # применить форматирование
 pnpm --filter @sfa/config typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)

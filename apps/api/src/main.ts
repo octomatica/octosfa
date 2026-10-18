@@ -5,9 +5,15 @@ import { ConfigError, loadConfig } from "./config.ts";
 import { createErrorReporter } from "./errors.ts";
 import { createLogger } from "./logger.ts";
 import { createAuth, openAuthDatabase } from "./modules/auth/index.ts";
-import { createCatalog } from "./modules/catalog/index.ts";
-import { createConfig } from "./modules/config/index.ts";
-import { createProjects, projectDirectory, projectLookup } from "./modules/projects/index.ts";
+import { createCatalog, visitOutlets } from "./modules/catalog/index.ts";
+import { configDocuments, createConfig } from "./modules/config/index.ts";
+import {
+  createProjects,
+  projectDirectory,
+  projectLookup,
+  projectSettings,
+} from "./modules/projects/index.ts";
+import { createS3PhotoStorage, createVisits } from "./modules/visits/index.ts";
 
 export interface Running {
   app: App;
@@ -58,8 +64,17 @@ export async function start(
   const projects = createProjects({ appDb: db, platformDb: authDb, auth });
   const catalog = createCatalog({ appDb: db, projects: projectLookup(db, authDb), auth });
   const visitConfig = createConfig({ appDb: db, auth, projects });
+  const visits = createVisits({
+    appDb: db,
+    auth,
+    projects: projectSettings,
+    outlets: visitOutlets,
+    configs: configDocuments,
+    storage: config.photoStorage ? createS3PhotoStorage(config.photoStorage) : undefined,
+  });
+  if (!config.photoStorage) logger.warn("photo storage is not configured: photo routes answer 503");
   const app = await buildApp(
-    { db, logger, auth, projects, catalog, config: visitConfig, errors },
+    { db, logger, auth, projects, catalog, config: visitConfig, visits, errors },
     { adminOrigin: config.adminOrigin, trustProxy: config.trustProxy },
   );
   const stop = async () => {
