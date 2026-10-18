@@ -4,11 +4,14 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
 import 'package:sfa/data/db/database.dart';
+import 'package:sfa/sync/process_ports.dart';
 import 'package:sfa/sync/sync_service.dart';
 import 'package:sfa/sync/sync_status.dart';
 
 import '../helpers/fake_api.dart';
+import '../helpers/fake_ports.dart';
 import '../helpers/sync_harness.dart';
 
 const v1 = 'aaaaaaaa-0000-4000-8000-000000000001';
@@ -966,6 +969,98 @@ void main() {
     );
     expect(statuses.any((s) => s.running), isTrue);
     await sub.cancel();
+  });
+
+  group('background (ADR-0022)', () {
+    test(
+      'uploadSettled: nothing left for the outbox of the signed-in user',
+      () async {
+        expect(await h.sync.uploadSettled(), isTrue);
+
+        await h.addVisit(v1, photos: 1);
+        expect(await h.sync.uploadSettled(), isFalse);
+
+        // Only the photo left: still something to send.
+        await (h.db.delete(
+          h.db.outbox,
+        )..where((o) => o.kind.equalsValue(OutboxKind.visit))).go();
+        expect(await h.sync.uploadSettled(), isFalse);
+
+        await h.db
+            .into(h.db.syncState)
+            .insert(
+              SyncStateCompanion.insert(
+                key: SyncState.noAccess,
+                value: const Value('true'),
+              ),
+            );
+        expect(await h.sync.uploadSettled(), isTrue);
+      },
+    );
+
+    test('the outbox of another user does not count', () async {
+      await h.addVisit(v1, user: '99999999-9999-4999-8999-999999999999');
+      expect(await h.sync.uploadSettled(), isTrue);
+    });
+
+    test(
+      'with a lock, a session waits for the one of another isolate',
+      () async {
+        final ports = FakePorts();
+        final locked = SyncService(
+          database: h.db,
+          api: h.auth.apiDio,
+          storage: Dio()..httpClientAdapter = h.storage,
+          clock: h.clock.call,
+          lock: SessionLock(ports),
+        );
+        final release = Completer<void>();
+        final other = SessionLock(ports).run(() => release.future);
+        await pumpEventQueue();
+
+        final session = locked.sync();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(h.paths, isEmpty);
+
+        release.complete();
+        await other;
+        await session;
+        expect(h.paths, [pullPath]);
+        expect(ports.names, isEmpty);
+        await locked.dispose();
+      },
+    );
+
+    test('the indicator of the app re-reads, after its next session, what a background task sent', () async {
+      await h.addVisit(v1);
+      final locked = SyncService(
+        database: h.db,
+        api: h.auth.apiDio,
+        storage: Dio()..httpClientAdapter = h.storage,
+        clock: h.clock.call,
+        lock: SessionLock(FakePorts()),
+      );
+      final statuses = <SyncStatus>[];
+      final watching = locked.watchStatus().listen(statuses.add);
+      await pumpEventQueue();
+      expect(statuses.last.pendingVisits, 1);
+
+      // The background task's own connection sent the visit.
+      final background = await AppDatabase.open(
+        File('${h.dir.path}/sfa.db'),
+        (await h.auth.store.readDatabaseKey())!,
+      );
+      await background.delete(background.outbox).go();
+      await background.close();
+      await pumpEventQueue();
+      expect(statuses.last.pendingVisits, 1);
+
+      await locked.sync(upOnly: true);
+      await pumpEventQueue();
+      expect(statuses.last.pendingVisits, 0);
+      await watching.cancel();
+      await locked.dispose();
+    });
   });
 }
 

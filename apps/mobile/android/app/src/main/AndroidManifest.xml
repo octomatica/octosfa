@@ -9,6 +9,11 @@
     <!-- Photos of the visit with the app's own camera; the camera plugin adds the permission. It
          also asks for the microphone, which photos do not need. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
+    <!-- workmanager asks for notifications and foreground services for long and expedited work;
+         the upload task is neither (ADR-0022): no notification, no foreground service. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SHORT_SERVICE" tools:node="remove"/>
     <!-- No cloud backup: the encrypted database is useless without its key, which stays in the
          Keystore of this device, and personal data does not leave the phone this way. -->
     <application

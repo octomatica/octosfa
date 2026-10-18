@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../auth/auth_repository.dart';
+import '../background/background_tasks.dart';
 import '../errors/error_reporting.dart';
 import '../features/login/login_bloc.dart';
 import '../features/login/login_screen.dart';
@@ -14,7 +15,13 @@ import 'field_work.dart';
 
 /// Root widget: theme from the tokens and the screen for the current session.
 class SfaApp extends StatefulWidget {
-  const SfaApp({super.key, required this.auth, required this.work, this.sync});
+  const SfaApp({
+    super.key,
+    required this.auth,
+    required this.work,
+    this.sync,
+    this.background,
+  });
 
   final AuthRepository auth;
 
@@ -24,6 +31,9 @@ class SfaApp extends StatefulWidget {
   /// Synchronisation; its triggers run while a user is signed in (null in widget tests).
   final SyncService? sync;
 
+  /// Background tasks of the OS: the upload after going to the background (ADR-0022).
+  final BackgroundTasks? background;
+
   @override
   State<SfaApp> createState() => _SfaAppState();
 }
@@ -31,7 +41,16 @@ class SfaApp extends StatefulWidget {
 class _SfaAppState extends State<SfaApp> {
   late final SyncScheduler? _scheduler = widget.sync == null
       ? null
-      : SyncScheduler(widget.sync!.sync);
+      : SyncScheduler(
+          widget.sync!.sync,
+          background: widget.background == null
+              ? null
+              : BackgroundHooks(
+                  tasks: widget.background!,
+                  settled: widget.sync!.uploadSettled,
+                  onError: ErrorReporting.report,
+                ),
+        );
 
   late final SyncControls? _controls = widget.sync == null
       ? null

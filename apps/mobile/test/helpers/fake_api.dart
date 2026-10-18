@@ -12,6 +12,7 @@ import 'package:sfa/auth/auth_repository.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/device/device_registration.dart';
 import 'package:sfa/security/secure_store.dart';
+import 'package:sfa/sync/process_ports.dart';
 
 /// A reply of [FakeApi]: status and JSON body, or a network failure.
 class FakeReply {
@@ -150,6 +151,7 @@ class AuthHarness {
     FakeApi? api,
     Map<String, String> secrets = const {},
     bool resetSecrets = true,
+    SessionLock? lock,
   }) async {
     if (resetSecrets) {
       FlutterSecureStorage.setMockInitialValues(Map.of(secrets));
@@ -167,6 +169,7 @@ class AuthHarness {
       store: store,
       database: database,
       device: FakeDevice(),
+      lock: lock,
       clock: clock.call,
     );
     final apiDio = createDio('http://api.test')..httpClientAdapter = fake;

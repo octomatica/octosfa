@@ -6,12 +6,15 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'app_test.dart' as app;
+import 'background_test.dart' as background;
 import 'sync_test.dart' as sync;
 import 'visit_test.dart' as visit;
 
 void main() {
-  // app_test and visit_test first: sync_test swaps the secure storage for an in-memory one.
+  // app_test, visit_test and background_test first: sync_test swaps the secure storage for an
+  // in-memory one, and the background engine reads the real one.
   group('app', app.main);
   group('visit', visit.main);
+  group('background', background.main);
   group('sync', sync.main);
 }

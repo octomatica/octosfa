@@ -12,4 +12,10 @@ s3_port="$(jq -r '.E2E_S3_PORT' integration_test/stack.json)"
 # photo storage port of the upload links (task 1.8).
 adb reverse "tcp:$port" "tcp:$port"
 adb reverse "tcp:$s3_port" "tcp:$s3_port"
-"${flutter[@]}" test integration_test/all_test.dart --dart-define-from-file=integration_test/stack.json
+if ! "${flutter[@]}" test integration_test/all_test.dart --dart-define-from-file=integration_test/stack.json; then
+  # A crash of the app shows only as "Connection closed" in the test output: the device log says why.
+  echo "::group::Device log of the failed run (errors, flutter, WorkManager)"
+  adb logcat -d -v time '*:E' 'flutter:V' 'WM-WorkerWrapper:V' 'BackgroundWorker:V' | tail -400 || true
+  echo "::endgroup::"
+  exit 1
+fi

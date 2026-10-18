@@ -3,8 +3,10 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/auth/auth_errors.dart';
+import 'package:sfa/sync/process_ports.dart';
 
 import '../helpers/fake_api.dart';
+import '../helpers/fake_ports.dart';
 
 void main() {
   late Directory dir;
@@ -186,5 +188,35 @@ void main() {
       throwsA(isA<SessionExpiredException>()),
     );
     expect(h.api.requests, isEmpty);
+  });
+
+  test('ADR-0022 p. 3: a refresh waits while another isolate holds the process lock', () async {
+    final ports = FakePorts();
+    final other = Directory.systemTemp.createTempSync('sfa_auth_lock_test');
+    final locked = await AuthHarness.create(
+      directory: other,
+      lock: SessionLock(ports),
+    );
+    locked.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
+    locked.api.routes[refreshPath] = (_, _) =>
+        FakeReply(200, tokensBody('access-2', 'refresh-2'));
+    await locked.auth.login('field@example.test', 'secret');
+    locked.clock.now = locked.clock.now.add(const Duration(minutes: 15));
+
+    // A background task's session holds the lock.
+    final release = Completer<void>();
+    final background = SessionLock(ports).run(() => release.future);
+    await pumpEventQueue();
+
+    final token = locked.auth.accessToken();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(locked.api.count(refreshPath), 0);
+
+    release.complete();
+    await background;
+    expect(await token, 'access-2');
+    expect(locked.api.count(refreshPath), 1);
+    await locked.dispose();
+    other.deleteSync(recursive: true);
   });
 }

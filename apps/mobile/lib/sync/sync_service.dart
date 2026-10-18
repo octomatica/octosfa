@@ -12,6 +12,7 @@ import '../api/generated/export.dart';
 import '../auth/auth_errors.dart';
 import '../data/db/database.dart';
 import 'backoff.dart';
+import 'process_ports.dart';
 import 'sync_status.dart';
 
 /// Stream names of `POST /sync/pull` (ADR-0019 p. 7).
@@ -33,6 +34,8 @@ const visitRetention = Duration(days: 7);
 ///   (ADR-0021 p. 2).
 /// - Each outbox entry has its own retry time; automatic sessions skip entries not due yet, a manual
 ///   one takes all. No server answer (offline, timeout) ends the phase (ADR-0021 p. 3).
+/// - With a [SessionLock], a session also waits for one run by another isolate of the process (a
+///   background task of the OS, ADR-0022 p. 3).
 class SyncService {
   SyncService({
     required AppDatabase database,
@@ -41,6 +44,7 @@ class SyncService {
     DateTime Function()? clock,
     Backoff? backoff,
     this._onError,
+    this._lock,
   }) : _db = database,
        _apiDio = api,
        _client = FallbackClient(api),
@@ -56,6 +60,7 @@ class SyncService {
   final DateTime Function() _clock;
   final Backoff _backoff;
   final void Function(Object error, StackTrace stack)? _onError;
+  final SessionLock? _lock;
 
   Future<void>? _active;
   _Request? _next;
@@ -83,7 +88,11 @@ class SyncService {
     _setRunning(true);
     try {
       while (true) {
-        await _session(request);
+        final lock = _lock;
+        final current = request;
+        await (lock == null
+            ? _session(current)
+            : lock.run(() => _session(current)));
         done?.complete();
         final next = _next;
         if (next == null) return;
@@ -130,6 +139,23 @@ class SyncService {
     } catch (error, stack) {
       _onError?.call(error, stack);
     }
+  }
+
+  /// Nothing is left for a background task to send (ADR-0022 p. 2): the outbox of the signed-in
+  /// user is empty, nobody is signed in, or access to the project is denied.
+  Future<bool> uploadSettled() async {
+    final row = await _db.customSelect('''
+SELECT
+  (SELECT count(*) FROM users) AS users,
+  (SELECT count(*) FROM outbox o
+     LEFT JOIN photos p ON o.kind = 'photo' AND p.id = o.entity_id
+     JOIN visits v ON v.id = CASE o.kind WHEN 'visit' THEN o.entity_id ELSE p.visit_id END
+     WHERE v.user_id = (SELECT id FROM users)) AS pending,
+  (SELECT value FROM sync_state WHERE key = 'sync.no_access') AS no_access
+''').getSingle();
+    return row.read<int>('users') == 0 ||
+        row.read<int>('pending') == 0 ||
+        row.read<String?>('no_access') == 'true';
   }
 
   // --- Pull ---------------------------------------------------------------------------------

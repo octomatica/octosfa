@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 
 import '../auth/session.dart';
@@ -28,6 +30,47 @@ abstract final class ErrorReporting {
     );
   }
 
+  /// Runs [task] of a background isolate under Sentry, its events tagged `background`
+  /// (ADR-0022 p. 5); without a DSN just runs it. Only the Dart SDK of this isolate: the native
+  /// SDK belongs to the whole process, the app's isolate included, and stays untouched.
+  static Future<void> runBackground(
+    AppConfig config,
+    Future<void> Function() task, {
+    @visibleForTesting Transport? transport,
+  }) async {
+    if (config.sentryDsn == null) {
+      await task();
+      return;
+    }
+    final package = await _package();
+    await Sentry.init((options) {
+      configure(options, config);
+      options
+        ..release = package?.release
+        ..dist = package?.buildNumber;
+      if (transport != null) options.transport = transport;
+    });
+    await Sentry.configureScope((scope) => scope.setTag('background', 'true'));
+    try {
+      await task();
+    } finally {
+      await Sentry.close();
+    }
+  }
+
+  /// The release as the app's events name it: `<package>@<version>+<build>`.
+  static Future<({String release, String buildNumber})?> _package() async {
+    try {
+      final p = await PackageInfo.fromPlatform();
+      return (
+        release: '${p.packageName}@${p.version}+${p.buildNumber}',
+        buildNumber: p.buildNumber,
+      );
+    } catch (_) {
+      return null; // Events without a release rather than none.
+    }
+  }
+
   /// Options shared by the app and the tests: DSN, environment, scrubbing, errors only.
   static void configure(SentryOptions options, AppConfig config) {
     options
@@ -54,6 +97,13 @@ abstract final class ErrorReporting {
   /// An unexpected error caught by the app (e.g. in a sync session). No-op without Sentry.
   static Future<void> report(Object error, StackTrace stack) =>
       Sentry.captureException(error, stackTrace: stack);
+
+  /// A background task left the database alone: the database is missing, or its key is missing
+  /// or wrong (ADR-0022 p. 4).
+  static Future<void> backgroundSkipped(String reason) => Sentry.captureMessage(
+    'background upload skipped: $reason',
+    level: SentryLevel.warning,
+  );
 
   /// The local database was deleted because its key is lost (ADR-0012, ADR-0021 p. 11).
   static Future<void> databaseReset(String reason) => Sentry.captureMessage(

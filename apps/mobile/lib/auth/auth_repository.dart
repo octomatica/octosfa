@@ -6,6 +6,7 @@ import '../api/generated/export.dart';
 import '../data/db/database.dart';
 import '../device/device_registration.dart';
 import '../security/secure_store.dart';
+import '../sync/process_ports.dart';
 import 'auth_errors.dart';
 import 'session.dart';
 
@@ -15,13 +16,15 @@ import 'session.dart';
 /// - The user and project from the sign-in response are kept in the local database, so the app
 ///   opens without network and with an expired access token.
 /// - One refresh at a time: the API rotates refresh tokens and treats a reused one as stolen, so two
-///   parallel refreshes with the same token would end the session.
+///   parallel refreshes with the same token would end the session. With a [SessionLock], also one
+///   at a time in the process: the app and a background task (ADR-0022 p. 3).
 class AuthRepository {
   AuthRepository({
     required this._api,
     required this._store,
     required AppDatabase database,
     required this._device,
+    this._lock,
     DateTime Function()? clock,
   }) : _db = database,
        _clock = clock ?? DateTime.now;
@@ -33,6 +36,7 @@ class AuthRepository {
   final SecureStore _store;
   final AppDatabase _db;
   final DeviceRegistrationSource _device;
+  final SessionLock? _lock;
   final DateTime Function() _clock;
 
   final _expired = StreamController<void>.broadcast();
@@ -92,10 +96,17 @@ class AuthRepository {
   ///
   /// Throws [SessionExpiredException] if the refresh token is rejected, [DioException] on network
   /// and server errors (the session stays: offline is normal).
-  Future<String> accessToken() async => currentAccessToken ?? await refresh();
+  Future<String> accessToken() async =>
+      currentAccessToken ??
+      await _locked(() async => currentAccessToken ?? await _shared());
 
   /// Exchanges the refresh token for a new pair. Concurrent callers share one request.
-  Future<String> refresh() =>
+  Future<String> refresh() => _locked(_shared);
+
+  Future<String> _locked(Future<String> Function() body) =>
+      _lock?.run(body) ?? body();
+
+  Future<String> _shared() =>
       _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
 
   Future<String> _refresh() async {
