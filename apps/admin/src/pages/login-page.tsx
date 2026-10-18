@@ -1,5 +1,6 @@
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FormError } from "@/features/field";
@@ -47,7 +48,9 @@ export function LoginPage() {
     <main className="flex min-h-svh items-center justify-center bg-muted p-6">
       <Card className="w-full max-w-sm">
         <CardHeader>
-          <CardTitle>OctoSFA Admin</CardTitle>
+          <CardTitle>
+            <Brand />
+          </CardTitle>
           <CardDescription>Sign in with your email and password</CardDescription>
         </CardHeader>
         <CardContent>

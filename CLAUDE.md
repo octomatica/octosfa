@@ -35,6 +35,7 @@ apps/admin/                @sfa/admin: React-админка и отчёты
 apps/mobile/               Flutter-приложение (pub, не pnpm)
 apps/mobile/packages/sfa_config/   Dart-аналог @sfa/config
 infra/                     docker compose для локальной работы, IaC окружений
+assets/brand/              иконка продукта: исходный SVG, производные — pnpm brand
 ```
 
 **Зависимости:** `apps/*` зависят от `packages/*`, но не друг от друга. Модули внутри `apps/api` общаются через публичные сервисы друг друга, а не через чужие таблицы. В каждом каталоге с кодом есть свой `CLAUDE.md` — прочитай его перед работой там.

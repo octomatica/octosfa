@@ -1,3 +1,5 @@
+<img src="../assets/brand/octosfa-rounded.svg" width="72" align="right" alt="Иконка OctoSFA">
+
 # Документация OctoSFA
 
 Источник правды по продукту и архитектуре. Код следует этим документам; изменение решения — через правку RFC в PR или через ADR в `docs/adr/`.
