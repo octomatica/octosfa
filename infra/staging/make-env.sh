@@ -16,9 +16,14 @@ secrets=(
   SENTRY_DSN_API
 )
 settings=(API_LOCAL_PORT ADMIN_LOCAL_PORT ADMIN_ORIGIN)
+# Photo storage, Backblaze B2 (task 1.13): written as the S3_* variables the API reads.
+# S3_FORCE_PATH_STYLE is optional and only for the deploy script tests against MinIO (test.sh);
+# Environment staging does not set it, B2 takes the default `false` (bucket in the host name).
+storage=(B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION)
+force_path_style="${S3_FORCE_PATH_STYLE:-false}"
 
 problems=()
-for name in "${secrets[@]}" "${settings[@]}"; do
+for name in "${secrets[@]}" "${settings[@]}" "${storage[@]}"; do
   value="${!name-}"
   if [ -z "$value" ]; then
     problems+=("$name is not set")
@@ -51,6 +56,27 @@ fi
 if [ -n "${ADMIN_ORIGIN-}" ] && ! [[ "$ADMIN_ORIGIN" =~ ^https?://[^/]+$ ]]; then
   problems+=("ADMIN_ORIGIN must be an origin like https://admin.example.com")
 fi
+case "$force_path_style" in
+  false) endpoint_re='^https://[A-Za-z0-9.-]+(:[0-9]+)?$' ;;
+  # MinIO of test.sh: path-style, plain HTTP inside the Docker network.
+  true) endpoint_re='^https?://[A-Za-z0-9.-]+(:[0-9]+)?$' ;;
+  *) problems+=("S3_FORCE_PATH_STYLE must be true or false") ;;
+esac
+if [ -n "${B2_S3_ENDPOINT-}" ] && [ -n "${endpoint_re-}" ] && ! [[ "$B2_S3_ENDPOINT" =~ $endpoint_re ]]; then
+  problems+=("B2_S3_ENDPOINT must be an endpoint like https://s3.<region>.backblazeb2.com (no path)")
+fi
+if [ -n "${B2_REGION-}" ] && ! [[ "$B2_REGION" =~ ^[a-z0-9]+(-[a-z0-9]+)+$ ]]; then
+  problems+=("B2_REGION must be a region like eu-central-003")
+fi
+# The B2 endpoint names its region: a mismatch fails every signed request.
+if [[ "${B2_S3_ENDPOINT-}" =~ ^https://s3\.([a-z0-9-]+)\.backblazeb2\.com$ ]] && [ -n "${B2_REGION-}" ] &&
+  [ "${BASH_REMATCH[1]}" != "$B2_REGION" ]; then
+  problems+=("B2_REGION does not match the region in B2_S3_ENDPOINT")
+fi
+# S3 / B2 bucket names: 6-63 lowercase letters, digits and hyphens.
+if [ -n "${B2_BUCKET_PHOTOS-}" ] && ! [[ "$B2_BUCKET_PHOTOS" =~ ^[a-z0-9][a-z0-9-]{4,61}[a-z0-9]$ ]]; then
+  problems+=("B2_BUCKET_PHOTOS must be a bucket name: 6-63 lowercase letters, digits and hyphens")
+fi
 if [ "${#problems[@]}" -gt 0 ]; then
   printf 'staging env: %s\n' "${problems[@]}" >&2
   exit 1
@@ -67,3 +93,9 @@ done
 line DATABASE_URL_OWNER "$(db_url sfa_owner "$SFA_OWNER_DB_PASSWORD")"
 line DATABASE_URL_APP "$(db_url sfa_app "$SFA_APP_DB_PASSWORD")"
 line DATABASE_URL_PLATFORM "$(db_url sfa_platform "$SFA_PLATFORM_DB_PASSWORD")"
+line S3_ENDPOINT "$B2_S3_ENDPOINT"
+line S3_REGION "$B2_REGION"
+line S3_BUCKET_PHOTOS "$B2_BUCKET_PHOTOS"
+line S3_FORCE_PATH_STYLE "$force_path_style"
+line S3_ACCESS_KEY_ID "$B2_KEY_ID"
+line S3_SECRET_ACCESS_KEY "$B2_APPLICATION_KEY"

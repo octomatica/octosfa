@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Integration test of the staging deploy (task 0.9) against the local Docker, as CI runs it:
 # make-env.sh → env file 600 → deploy.sh up / verify, then the failure cases of S0-S3.
+# Photo storage (task 1.13): MinIO in the network of the project stands in for Backblaze B2, with a
+# key limited to the photo bucket like the B2 key of staging (ADR-0006).
 # Usage (repository root): infra/staging/test.sh <api-image> <admin-image>
 # The admin image must be built with VITE_API_BASE_URL; its value does not matter here.
 # Leaves nothing behind: own compose project, temporary dir, own image tags.
@@ -30,12 +32,27 @@ PLATFORM_ADMIN_EMAIL="admin-$(rnd | tr '[:upper:]' '[:lower:]')@staging.test"
 PLATFORM_ADMIN_PASSWORD="admin-$(rnd)"
 # Nothing listens on port 9: an event the API might send fails fast and goes nowhere.
 SENTRY_DSN_API="https://$(rnd)@127.0.0.1:9/1"
+# MinIO: the root user creates the buckets and the limited key the deploy gets as B2_*.
+MINIO_IMAGE="bitnamilegacy/minio:2025.7.23-debian-12-r3" # as infra/compose.yaml
+MINIO="$PROJECT-minio"
+MINIO_ROOT_PASSWORD="root-$(rnd)"
+key_id="$(rnd)"
+B2_KEY_ID="photos${key_id:0:10}" # MinIO: at most 20 characters
+B2_APPLICATION_KEY="key-$(rnd)"
+B2_BUCKET_PHOTOS=octosfa-staging-photos
+OTHER_BUCKET=octosfa-staging-other
+B2_S3_ENDPOINT=http://minio:9000
+B2_REGION=us-east-1
+# Only for MinIO: Environment staging does not set it (B2 is virtual-host style over HTTPS).
+S3_FORCE_PATH_STYLE=true
 export POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD JWT_SECRET \
-  PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD SENTRY_DSN_API
+  PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD SENTRY_DSN_API MINIO_ROOT_PASSWORD \
+  B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION S3_FORCE_PATH_STYLE
 export API_LOCAL_PORT="$API_PORT" ADMIN_LOCAL_PORT="$ADMIN_PORT"
 export ADMIN_ORIGIN="http://127.0.0.1:$ADMIN_PORT"
 SECRET_NAMES=(POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD
-  JWT_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD SENTRY_DSN_API)
+  JWT_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD SENTRY_DSN_API B2_KEY_ID B2_APPLICATION_KEY
+  MINIO_ROOT_PASSWORD)
 
 images=()
 cleanup() {
@@ -43,7 +60,8 @@ cleanup() {
     API_IMAGE=x ADMIN_IMAGE=x docker compose --project-name "$PROJECT" --env-file "$DEPLOY_DIR/.env" \
       -f "$DEPLOY_DIR/releases/good/compose.yaml" down -v --remove-orphans >/dev/null 2>&1 || true
   fi
-  docker rm -f "$PROJECT-stray" "$PROJECT-api-precheck" >/dev/null 2>&1 || true
+  docker rm -f "$PROJECT-stray" "$PROJECT-api-precheck" "$MINIO" >/dev/null 2>&1 || true
+  docker network rm "${PROJECT}_default" >/dev/null 2>&1 || true
   [ "${#images[@]}" -eq 0 ] || docker image rm "${images[@]}" >/dev/null 2>&1 || true
   rm -rf "$WORK"
 }
@@ -73,7 +91,8 @@ deploy() {
   if [ "$2" = up ]; then set -- "$1" up "$1"; fi
   # Like on the server, the values come only from the env file: compose prefers the shell's.
   local unset=()
-  for name in "${SECRET_NAMES[@]}" API_LOCAL_PORT ADMIN_LOCAL_PORT ADMIN_ORIGIN; do unset+=(-u "$name"); done
+  for name in "${SECRET_NAMES[@]}" API_LOCAL_PORT ADMIN_LOCAL_PORT ADMIN_ORIGIN \
+    B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION S3_FORCE_PATH_STYLE; do unset+=(-u "$name"); done
   env "${unset[@]}" bash "$DEPLOY_DIR/releases/$1/deploy.sh" "${@:2}" >>"$LOG" 2>&1
 }
 running_api() {
@@ -81,6 +100,57 @@ running_api() {
     --filter "label=com.docker.compose.service=api" --format '{{.ID}} {{.Image}}'
 }
 api_ok() { curl -fsS --max-time 5 -o /dev/null "http://127.0.0.1:$API_PORT/health"; }
+# `deploy good up` with an env file of make-env.sh with the overrides VAR=value… is refused by the
+# photo storage check with <reason>: nothing changed, the running release untouched.
+refused_by_storage() {
+  local reason="$1" before
+  shift
+  (umask 077 && env "$@" bash "$ROOT/infra/staging/make-env.sh" >"$DEPLOY_DIR/.env") || fail "make-env.sh failed"
+  before="$(running_api)"
+  : >"$LOG.case"
+  if LOG="$LOG.case" deploy good up; then fail "deploy succeeded although $reason"; fi
+  cat "$LOG.case" >>"$LOG"
+  grep -q "photo storage: bucket .* is not reachable: $reason" "$LOG.case" ||
+    fail "no '$reason' from the storage check"
+  grep -q "photo bucket is not reachable from the server .*nothing was changed, API and admin of good keep running" \
+    "$LOG.case" || fail "no message that the deploy stopped before any change ($reason)"
+  grep -q "migrations" "$LOG.case" && fail "migrations ran although the storage check failed ($reason)"
+  [ "$(running_api)" = "$before" ] || fail "API changed after a failed storage check ($reason)"
+  [ "$(cat "$DEPLOY_DIR/current")" = good ] || fail "current release changed after a failed storage check"
+  api_ok || fail "API is down after a failed storage check ($reason)"
+}
+
+step "photo storage: MinIO in the network of the project, buckets, a key limited to one bucket"
+# The network compose creates for the project, made first so MinIO is on it from the start.
+docker network create --label com.docker.compose.project="$PROJECT" \
+  --label com.docker.compose.network=default "${PROJECT}_default" >/dev/null
+docker run -d --name "$MINIO" --network "${PROJECT}_default" --network-alias minio \
+  -e MINIO_ROOT_USER=root -e MINIO_ROOT_PASSWORD "$MINIO_IMAGE" >/dev/null
+# Bitnami runs MinIO for its setup, stops it and starts it again: wait for the final start.
+for i in $(seq 1 90); do
+  docker logs "$MINIO" 2>&1 | grep -q '\*\* Starting MinIO \*\*' && break
+  [ "$i" -lt 90 ] || fail "MinIO did not start"
+  sleep 1
+done
+for i in $(seq 1 30); do
+  docker exec "$MINIO" sh -c 'mc --quiet alias set local http://127.0.0.1:9000 root "$MINIO_ROOT_PASSWORD"' \
+    >/dev/null 2>&1 && break
+  [ "$i" -lt 30 ] || fail "MinIO does not answer"
+  sleep 1
+done
+# Values reach mc through the environment of the exec, not its command line.
+mc() { docker exec -e B2_KEY_ID -e B2_APPLICATION_KEY "$MINIO" sh -c "mc --quiet $1" >/dev/null || fail "mc $1"; }
+mc "mb local/$B2_BUCKET_PHOTOS"
+mc "mb local/$OTHER_BUCKET"
+printf '%s' '{"Version": "2012-10-17", "Statement": [
+  {"Effect": "Allow", "Action": ["s3:ListBucket", "s3:GetBucketLocation"], "Resource": ["arn:aws:s3:::BUCKET"]},
+  {"Effect": "Allow", "Action": ["s3:GetObject", "s3:PutObject"], "Resource": ["arn:aws:s3:::BUCKET/*"]}]}' |
+  sed "s/BUCKET/$B2_BUCKET_PHOTOS/g" | docker exec -i "$MINIO" sh -c 'cat > /tmp/photos-only.json'
+mc "admin policy create local photos-only /tmp/photos-only.json"
+# shellcheck disable=SC2016 # expanded by the shell of the container
+mc 'admin user add local "$B2_KEY_ID" "$B2_APPLICATION_KEY"'
+# shellcheck disable=SC2016
+mc 'admin policy attach local photos-only --user "$B2_KEY_ID"'
 
 step "env file"
 mkdir -p "$DEPLOY_DIR"
@@ -95,6 +165,42 @@ if SENTRY_DSN_API="not-a-dsn-$(rnd)" bash "$ROOT/infra/staging/make-env.sh" >/de
 fi
 grep -q "SENTRY_DSN_API must be a Sentry DSN" "$WORK/err" || fail "make-env.sh does not explain the bad DSN"
 grep -q "not-a-dsn" "$WORK/err" && fail "make-env.sh printed the DSN value"
+# Photo storage (task 1.13): every B2 variable is required, its format checked, values never printed.
+for name in B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION; do
+  if (unset "$name" && bash "$ROOT/infra/staging/make-env.sh" >/dev/null 2>"$WORK/err"); then
+    fail "make-env.sh accepted a missing $name"
+  fi
+  grep -q "$name is not set" "$WORK/err" || fail "make-env.sh does not name the missing $name"
+done
+# bad_env <expected message> [-u NAME] VAR=value…: refused, explained, the values not printed.
+bad_env() {
+  local message="$1" arg
+  shift
+  if env "$@" bash "$ROOT/infra/staging/make-env.sh" >/dev/null 2>"$WORK/err"; then
+    fail "make-env.sh accepted $*"
+  fi
+  grep -qF "$message" "$WORK/err" || fail "make-env.sh does not say '$message' for $*"
+  for arg in "$@"; do
+    [[ "$arg" == *=* ]] || continue
+    if grep -qF -- "${arg#*=}" "$WORK/err"; then fail "make-env.sh printed the value of ${arg%%=*}"; fi
+  done
+}
+bad_env "B2_S3_ENDPOINT must be an endpoint like https://" -u S3_FORCE_PATH_STYLE \
+  B2_S3_ENDPOINT="http://plain-$(rnd).test"
+bad_env "B2_S3_ENDPOINT must be an endpoint like https://" B2_S3_ENDPOINT="https://s3.host-$(rnd).test/bucket"
+bad_env "B2_REGION does not match the region in B2_S3_ENDPOINT" -u S3_FORCE_PATH_STYLE \
+  B2_S3_ENDPOINT=https://s3.eu-central-003.backblazeb2.com B2_REGION=us-west-004
+bad_env "B2_REGION must be a region like eu-central-003" B2_REGION="Region$(rnd)"
+bad_env "B2_BUCKET_PHOTOS must be a bucket name" B2_BUCKET_PHOTOS="Bucket_$(rnd)"
+bad_env "S3_FORCE_PATH_STYLE must be true or false" S3_FORCE_PATH_STYLE="yes$(rnd)"
+# B2 as staging has it: no S3_FORCE_PATH_STYLE in the Environment -> false; HTTPS endpoint; only S3_*.
+env -u S3_FORCE_PATH_STYLE B2_S3_ENDPOINT=https://s3.eu-central-003.backblazeb2.com B2_REGION=eu-central-003 \
+  bash "$ROOT/infra/staging/make-env.sh" >"$WORK/b2.env" || fail "make-env.sh refused B2 settings"
+grep -qx "S3_FORCE_PATH_STYLE='false'" "$WORK/b2.env" || fail "S3_FORCE_PATH_STYLE is not false by default"
+grep -qx "S3_ENDPOINT='https://s3.eu-central-003.backblazeb2.com'" "$WORK/b2.env" || fail "S3_ENDPOINT is not the B2 endpoint"
+grep -qx "S3_SECRET_ACCESS_KEY='$B2_APPLICATION_KEY'" "$WORK/b2.env" || fail "S3_SECRET_ACCESS_KEY is not the B2 key"
+if grep -q '^B2_' "$WORK/b2.env"; then fail "make-env.sh wrote B2_* names (the API reads S3_*)"; fi
+rm -f "$WORK/b2.env"
 
 # Broken releases: API that never becomes healthy; migration that fails.
 docker build -q -t octosfa-api:broken-health - >/dev/null <<EOF
@@ -138,15 +244,28 @@ sentry="$(docker exec "$PROJECT-api-1" node -e \
 release="$(docker image inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$API_SRC" |
   sed -n 's/^SENTRY_RELEASE=//p')"
 [ "$sentry" = "true staging $release" ] || fail "API Sentry settings: got '$sentry'"
+# Photo storage (task 1.13): checked on the deploy, configured in the API, not reported missing.
+grep -q "photo storage: bucket $B2_BUCKET_PHOTOS is reachable" "$LOG" || fail "the deploy did not check the photo bucket"
+storage="$(docker exec "$PROJECT-api-1" node -e 'const e = process.env;
+  console.log(e.S3_ENDPOINT, e.S3_REGION, e.S3_BUCKET_PHOTOS, e.S3_FORCE_PATH_STYLE,
+    e.S3_ACCESS_KEY_ID === process.argv[1], Boolean(e.S3_SECRET_ACCESS_KEY))' "$B2_KEY_ID")"
+[ "$storage" = "$B2_S3_ENDPOINT $B2_REGION $B2_BUCKET_PHOTOS true true true" ] ||
+  fail "API photo storage settings: got '$storage'"
+if docker logs "$PROJECT-api-1" 2>&1 | grep -q "photo storage is not configured"; then
+  fail "API says the photo storage is not configured"
+fi
 
 step "S0-S4: verify (127.0.0.1 ports, API roles, env file)"
 deploy good verify || fail "verify failed"
 
 step "S0-S4: verify catches a port outside 127.0.0.1 and a role with BYPASSRLS"
+# It also carries the photo storage key, which only the API may have.
 docker run -d --rm --name "$PROJECT-stray" --label "com.docker.compose.project=$PROJECT" \
+  --label com.docker.compose.service=stray -e S3_SECRET_ACCESS_KEY=stray \
   -p "0.0.0.0:$STRAY_PORT:8080" "$ADMIN_SRC" >/dev/null
 if deploy good verify; then fail "verify missed a port on 0.0.0.0"; fi
 grep -q "publishes 0.0.0.0:$STRAY_PORT" "$LOG" || fail "verify does not name the published port"
+grep -q "stray container has the photo storage key" "$LOG" || fail "verify missed the photo key outside the API"
 docker rm -f "$PROJECT-stray" >/dev/null
 pg() { docker exec "$PROJECT-postgres-1" psql -q -U postgres -d sfa -c "$1"; }
 pg "ALTER ROLE sfa_app BYPASSRLS"
@@ -154,6 +273,16 @@ if deploy good verify; then fail "verify missed sfa_app with BYPASSRLS"; fi
 grep -q "are not plain login roles" "$LOG" || fail "verify does not explain the role problem"
 pg "ALTER ROLE sfa_app NOBYPASSRLS"
 deploy good verify || fail "verify fails after the role is restored"
+
+step "release without the photo storage check (before task 1.13) still deploys: a rollback target"
+upload no-storage-check
+tag no-storage-check "$API_SRC" "$ADMIN_SRC"
+sed -i '/^  storage-check:/,/^$/d' "$DEPLOY_DIR/releases/no-storage-check/compose.yaml"
+if grep -q 'storage-check:' "$DEPLOY_DIR/releases/no-storage-check/compose.yaml"; then
+  fail "no-storage-check release not prepared"
+fi
+deploy no-storage-check up || fail "deploy of a release without the storage check failed"
+grep -q "photo storage: release no-storage-check has none, not checked" "$LOG" || fail "no skip message for an old release"
 
 step "repeat deploy is idempotent"
 deploy good up || fail "second deploy of the same release failed"
@@ -191,6 +320,25 @@ grep -q "JWT_SECRET" "$LOG" || fail "missing JWT_SECRET is not named"
 [ "$(running_api)" = "$good_api" ] || fail "API changed after a refused deploy"
 cp "$WORK/env.bak" "$DEPLOY_DIR/.env"
 
+step "photo storage key missing in the env file: refused, named, API untouched"
+grep -v '^S3_SECRET_ACCESS_KEY=' "$WORK/env.bak" >"$DEPLOY_DIR/.env"
+if deploy good up; then fail "deploy without S3_SECRET_ACCESS_KEY succeeded"; fi
+grep -q "S3_SECRET_ACCESS_KEY" "$LOG" || fail "missing S3_SECRET_ACCESS_KEY is not named"
+grep -q "env file has no value for a variable of release good (named above); nothing was changed" "$LOG" ||
+  fail "no message that the env file misses a variable"
+[ "$(running_api)" = "$good_api" ] || fail "API changed after a refused deploy"
+
+step "photo bucket not reachable: deploy stops before any change, running release untouched"
+refused_by_storage "no access" B2_APPLICATION_KEY="wrong-$(rnd)"
+# The key is limited to the photo bucket, as the B2 key of staging: another bucket is refused.
+refused_by_storage "no access" B2_BUCKET_PHOTOS="$OTHER_BUCKET"
+# A bucket that does not exist, with a key that could see it (MinIO root).
+refused_by_storage "no such bucket" B2_KEY_ID=root B2_APPLICATION_KEY="$MINIO_ROOT_PASSWORD" \
+  B2_BUCKET_PHOTOS="missing-$(rnd | tr -dc 'a-z0-9')x"
+refused_by_storage "no network" B2_S3_ENDPOINT=http://no-such-host.invalid:9000
+cp "$WORK/env.bak" "$DEPLOY_DIR/.env"
+deploy good verify || fail "verify fails after the storage checks"
+
 step "env file with mode 644 is refused"
 chmod 644 "$DEPLOY_DIR/.env"
 if deploy good up; then fail "deploy with a world-readable env file succeeded"; fi
@@ -204,7 +352,8 @@ grep -q "DATABASE_URL_PLATFORM is not set" <<<"$out" || fail "API does not name 
 grep -q "JWT_SECRET must be at least 32 characters" <<<"$out" || fail "API does not explain the bad variable"
 cat >>"$LOG" <<<"$out"
 
-step "no secret values in the deploy log"
+step "no secret values in the deploy log and in the API log"
+docker logs "$PROJECT-api-1" >>"$LOG" 2>&1
 bash "$ROOT/infra/staging/scan-log.sh" "$LOG" "${SECRET_NAMES[@]}" || fail "secret values in the deploy log"
 # The scanner itself catches a leak.
 printf 'leak %s\n' "$JWT_SECRET" >"$WORK/leak.log"

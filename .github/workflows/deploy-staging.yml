@@ -86,6 +86,10 @@ jobs:
       # Sentry (task 0.11): where source maps of the admin go; optional with SENTRY_AUTH_TOKEN.
       SENTRY_ORG: ${{ vars.SENTRY_ORG }}
       SENTRY_PROJECT_ADMIN: ${{ vars.SENTRY_PROJECT_ADMIN }}
+      # Photo storage, Backblaze B2 (task 1.13); the keys are secrets of the env file step.
+      B2_BUCKET_PHOTOS: ${{ vars.B2_BUCKET_PHOTOS }}
+      B2_S3_ENDPOINT: ${{ vars.B2_S3_ENDPOINT }}
+      B2_REGION: ${{ vars.B2_REGION }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,10 +114,12 @@ jobs:
           SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
           SENTRY_DSN_ADMIN: ${{ secrets.SENTRY_DSN_ADMIN }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
         run: |
           missing=()
           for name in SSH_HOST SSH_USER API_LOCAL_PORT ADMIN_LOCAL_PORT SSH_PRIVATE_KEY SSH_KNOWN_HOSTS \
-            SENTRY_DSN_API SENTRY_DSN_ADMIN; do
+            SENTRY_DSN_API SENTRY_DSN_ADMIN B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION; do
             [ -n "${!name}" ] || missing+=("$name")
           done
           if [ -n "$SENTRY_AUTH_TOKEN" ]; then
@@ -138,6 +144,8 @@ jobs:
           PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
           PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
           SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
         run: |
           umask 077
           infra/staging/make-env.sh > "$RUNNER_TEMP/staging.env" 2> >(tee -a "$LOG" >&2)
@@ -205,7 +213,7 @@ jobs:
           docker save "octosfa-api:$SHA" "octosfa-admin:$SHA" | gzip -1 |
             ssh staging "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' load" 2>&1 | tee -a "$LOG"
 
-      - name: Migrations, new API precheck, rollout, S0-S4 checks (previous release stays on failure)
+      - name: Photo bucket reachable, migrations, new API precheck, rollout, S0-S4 checks (previous release stays on failure)
         env:
           SHA: ${{ steps.commit.outputs.sha }}
         run: ssh staging "bash '$DEPLOY_DIR/releases/$SHA/deploy.sh' up '$SHA'" 2>&1 | tee -a "$LOG"
@@ -243,11 +251,13 @@ jobs:
           SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
           SENTRY_DSN_ADMIN: ${{ secrets.SENTRY_DSN_ADMIN }}
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
         run: |
           [ -f "$LOG" ] || { echo "no deploy log"; exit 0; }
           infra/staging/scan-log.sh "$LOG" POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD \
             SFA_PLATFORM_DB_PASSWORD JWT_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD \
-            SENTRY_DSN_API SENTRY_DSN_ADMIN SENTRY_AUTH_TOKEN
+            SENTRY_DSN_API SENTRY_DSN_ADMIN SENTRY_AUTH_TOKEN B2_KEY_ID B2_APPLICATION_KEY
 
       - name: Remove the key and the env file from the runner
         if: always()

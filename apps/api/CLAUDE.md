@@ -141,7 +141,7 @@ NEW_PASSWORD=… pnpm --filter @sfa/api auth:add-project-member \
 | `SENTRY_DSN` | — | Sentry API; не задан — отчёты об ошибках выключены (локально, тесты) |
 | `SENTRY_ENVIRONMENT` | `local` | окружение в Sentry (`staging`) |
 | `SENTRY_RELEASE` | — | версия кода; в образе — sha коммита (`--build-arg SENTRY_RELEASE`) |
-| `S3_BUCKET_PHOTOS`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | — | хранилище фото: все три или ни одной; нет — маршруты фото отвечают 503 (staging до 1.13). Ключ — секрет |
+| `S3_BUCKET_PHOTOS`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | — | хранилище фото: все три или ни одной; нет — маршруты фото отвечают 503. Staging — B2 ([infra/CLAUDE.md](../../infra/CLAUDE.md#staging)). Ключ — секрет |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_FORCE_PATH_STYLE` | AWS региона, `us-east-1`, `false` | MinIO локально: `http://localhost:9000`, `true`; B2 — endpoint региона бакета. Адрес в ссылке на загрузку должен быть доступен телефону |
 | `HOST`, `PORT`, `LOG_LEVEL` | `0.0.0.0`, `3000`, `info` | `PORT=0` — случайный свободный порт (тесты) |
 
