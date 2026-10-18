@@ -22,7 +22,7 @@
 | `lib/device/` | Сведения об устройстве для входа (модель, ОС, версия приложения) |
 | `lib/session/`, `lib/features/` | BLoC сессии и входа; экраны входа и «мой проект» |
 | `lib/ui/tokens/` | Токены стиля RFC-4: цвета (контраст текста ≥ 7:1 проверяет тест), шкалы, темы. Экраны используют только их |
-| `integration_test/` | Интеграционные тесты на эмуляторе/устройстве против API и MinIO в контейнерах (`stack.sh`): вход (`app_test.dart`), синхронизация с обрывами на каждом шаге (`sync_test.dart`) |
+| `integration_test/` | Интеграционные тесты на эмуляторе/устройстве против API и MinIO в контейнерах (`stack.sh`): вход (`app_test.dart`), синхронизация с обрывами на каждом шаге (`sync_test.dart`); `all_test.dart` запускает оба одной сборкой приложения |
 | `tool/generate.sh` | Перегенерация клиента API и `*.g.dart` |
 | `tool/staging.sh` | Команда Flutter для сборки staging: `--flavor staging`, `config/staging.json`, `SENTRY_DSN` из окружения |
 
@@ -63,8 +63,8 @@ fvm flutter run --dart-define-from-file=config/local.json   # API на localhost
 
 # Интеграционные тесты (нужны Docker и запущенный эмулятор/симулятор), как в CI-джобе mobile-it:
 integration_test/stack.sh up              # Postgres, MinIO, образ API; проект «Demo Merch», точка и конфиг; stack.json
-integration_test/run-android.sh           # Android: adb reverse (API и хранилище фото) + flutter test integration_test
-fvm flutter test integration_test --dart-define-from-file=integration_test/stack.json   # iOS-симулятор
+integration_test/run-android.sh           # Android: adb reverse (API и хранилище фото) + flutter test integration_test/all_test.dart (одна сборка)
+fvm flutter test integration_test/all_test.dart --dart-define-from-file=integration_test/stack.json   # iOS-симулятор
 integration_test/stack.sh down
 ```
 
