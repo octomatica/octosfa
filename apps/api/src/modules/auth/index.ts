@@ -20,6 +20,8 @@ export {
   type CurrentUser,
   type Membership,
   type MembershipRole,
+  type MobileContext,
+  mobileContext,
 } from "./roles.ts";
 export { ErrorResponse } from "./routes.ts";
 export { type AuthDatabase, openAuthDatabase } from "./store.ts";

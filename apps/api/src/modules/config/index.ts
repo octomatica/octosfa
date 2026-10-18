@@ -5,7 +5,7 @@ import type { AppDatabase, Transaction } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth } from "../auth/index.ts";
 import type { Projects } from "../projects/index.ts";
-import { findDocument } from "./documents.ts";
+import { currentVersion, findDocument, findVersion, type PublishedVersion } from "./documents.ts";
 import { adminRoutes } from "./routes.ts";
 import { ConfigService } from "./service.ts";
 
@@ -33,10 +33,27 @@ export function createConfig(options: ConfigOptions): Config {
   return { adminRoutes: adminRoutes(service, options.auth) };
 }
 
-/** Published versions for visit acceptance (ADR-0017), inside the caller's transaction. */
+export type { PublishedVersion } from "./documents.ts";
+
+/**
+ * Published versions for visit acceptance (ADR-0017) and the mobile pull and config (ADR-0019),
+ * inside the caller's transaction with the project context.
+ */
 export interface ConfigDocuments {
   /** The document of version `version` of the project; `undefined` if it is not published. */
   find(tx: Transaction, projectId: string, version: number): Promise<unknown>;
+  /** Version `version` with the id of its row (ETag); `undefined` if it is not published. */
+  findVersion(
+    tx: Transaction,
+    projectId: string,
+    version: number,
+  ): Promise<PublishedVersion | undefined>;
+  /** Number of the current published version; `null` — nothing is published. */
+  currentVersion(tx: Transaction, projectId: string): Promise<number | null>;
 }
 
-export const configDocuments: ConfigDocuments = { find: findDocument };
+export const configDocuments: ConfigDocuments = {
+  find: findDocument,
+  findVersion,
+  currentVersion,
+};

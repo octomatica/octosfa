@@ -9,10 +9,12 @@ import { type CatalogAccess, catalogAccess } from "./access.ts";
 import { CatalogRepository } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
 import { CatalogService } from "./service.ts";
+import { outletPage, outletScope, type SyncOutletRow } from "./sync-outlets.ts";
 import { describeOutlets, findOutlet, type OutletSummary, wasAssigned } from "./visit-outlets.ts";
 
 export type { CatalogAccess, CatalogAccessDecision } from "./access.ts";
 export { OUTLET_COLUMNS } from "./outlet-rows.ts";
+export type { SyncOutletRow } from "./sync-outlets.ts";
 export type { OutletSummary } from "./visit-outlets.ts";
 
 export interface CatalogOptions {
@@ -57,3 +59,18 @@ export const visitOutlets: VisitOutlets = {
   wasAssigned,
   describe: describeOutlets,
 };
+/**
+ * Stream `outlets` of the mobile pull (ADR-0019 п. 3, 5), inside the caller's snapshot transaction
+ * with project context.
+ */
+export interface SyncOutlets {
+  /**
+   * Up to `limit` outlets with an active assignment of the user and `change_seq` above `afterSeq`,
+   * in `change_seq` order, deactivated ones included.
+   */
+  page(tx: Transaction, userId: string, afterSeq: number, limit: number): Promise<SyncOutletRow[]>;
+  /** Fingerprint of the user's scope: greatest `change_seq` of their assignments; 0 — none. */
+  scope(tx: Transaction, userId: string): Promise<number>;
+}
+
+export const syncOutlets: SyncOutlets = { page: outletPage, scope: outletScope };

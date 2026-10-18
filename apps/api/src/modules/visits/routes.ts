@@ -5,6 +5,7 @@ import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
+import { DEVICE_TIME_HEADER, requiredDeviceTime } from "../sync/index.ts";
 import {
   type Failure,
   PHOTO_MAX_BYTES,
@@ -88,21 +89,8 @@ const PhotoTooLarge = z
 const PhotoParams = z.object({ projectId: z.uuid(), photoId: z.uuid() });
 const VisitParams = z.object({ projectId: z.uuid(), visitId: z.uuid() });
 
-/** RFC-1 «Время», ADR-0017 п. 6: the device clock at sending, RFC 3339 with an offset. */
-export const DEVICE_TIME_HEADER = "x-device-time";
-const rfc3339WithOffset = z.iso.datetime({ offset: true });
-const VisitHeaders = z.object({
-  // A plain string in the contract, not `format: date-time`: the device sends its own offset,
-  // which a generated DateTime header (Dart `toString`) would lose.
-  [DEVICE_TIME_HEADER]: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/)
-    .refine((v) => rfc3339WithOffset.safeParse(v).success)
-    .meta({
-      description:
-        "Device clock when the request is sent, RFC 3339 with an offset, e.g. 2026-10-17T10:31:00+02:00 (ADR-0017)",
-    }),
-});
+/** RFC-1 «Время», ADR-0017 п. 6: the device clock at sending, required here. */
+const VisitHeaders = z.object({ [DEVICE_TIME_HEADER]: requiredDeviceTime() });
 
 /** The answer contract of contracts/visit-answers.schema.json (ADR-0017), not redefined here. */
 const Answer = answerSchema.meta({ id: "Answer" });

@@ -41,3 +41,23 @@ export function mobileProject<M extends Membership>(memberships: readonly M[]): 
   const mobile = memberships.filter((m) => APP_ROLES.mobile.includes(m.role));
   return mobile.length === 1 ? mobile[0] : undefined;
 }
+
+/** Context of a mobile request in its project: the ids the RLS policies of project data need. */
+export interface MobileContext {
+  tenantId: string;
+  projectId: string;
+  userId: string;
+}
+
+/**
+ * Context of a mobile request (`visits`, `sync`): the project only if it is the user's own mobile
+ * project and the token is a mobile one; `undefined` — answer 403 (RFC-1: «no access»).
+ */
+export function mobileContext(user: CurrentUser, projectId: string): MobileContext | undefined {
+  const membership = user.memberships.find(
+    (m) => m.projectId === projectId && APP_ROLES.mobile.includes(m.role),
+  );
+  return membership && user.app === "mobile"
+    ? { tenantId: membership.tenantId, projectId, userId: user.id }
+    : undefined;
+}

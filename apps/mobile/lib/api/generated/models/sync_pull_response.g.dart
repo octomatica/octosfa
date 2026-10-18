@@ -1,0 +1,21 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'sync_pull_response.dart';
+
+// **************************************************************************
+// JsonSerializableGenerator
+// **************************************************************************
+
+SyncPullResponse _$SyncPullResponseFromJson(Map<String, dynamic> json) =>
+    SyncPullResponse(
+      configVersion: (json['config_version'] as num?)?.toInt(),
+      streams: SyncPulledStreams.fromJson(
+        json['streams'] as Map<String, dynamic>,
+      ),
+    );
+
+Map<String, dynamic> _$SyncPullResponseToJson(SyncPullResponse instance) =>
+    <String, dynamic>{
+      'config_version': instance.configVersion,
+      'streams': instance.streams,
+    };

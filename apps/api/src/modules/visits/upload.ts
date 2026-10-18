@@ -4,7 +4,7 @@
 import { type Answer, type AnswerError, parseVisitConfig, validateAnswers } from "@sfa/config";
 import type { AppDatabase, Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
-import type { CurrentUser } from "../auth/index.ts";
+import { type CurrentUser, mobileContext } from "../auth/index.ts";
 import type { VisitOutlets } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
 import { contentHash, localDate, lowerIds, photoKey, photosMatchAnswers } from "./accept.ts";
@@ -19,7 +19,6 @@ import {
   takenPhotoIds,
   VisitRepository,
 } from "./repository.ts";
-import { mobileContext } from "./service.ts";
 
 export interface LocationInput {
   latitude: number;

@@ -24,6 +24,7 @@ import type { Auth } from "./modules/auth/index.ts";
 import type { Catalog } from "./modules/catalog/index.ts";
 import type { Config } from "./modules/config/index.ts";
 import type { Projects } from "./modules/projects/index.ts";
+import type { Sync } from "./modules/sync/index.ts";
 import type { Visits } from "./modules/visits/index.ts";
 
 /**
@@ -53,6 +54,7 @@ export interface AppDeps {
   catalog: Catalog;
   config: Config;
   visits: Visits;
+  sync: Sync;
   /** Sentry (task 0.11); unset — server errors are only logged. */
   errors?: ErrorReporter | undefined;
 }
@@ -201,6 +203,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
   await app.register(
     async (mobile) => {
       await mobile.register(deps.auth.mobileRoutes);
+      await mobile.register(deps.sync.mobileRoutes);
       await mobile.register(deps.visits.mobileRoutes);
     },
     { prefix: SURFACES.mobile.prefix },

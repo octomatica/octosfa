@@ -5,7 +5,7 @@ import { ConfigError, loadConfig } from "./config.ts";
 import { createErrorReporter } from "./errors.ts";
 import { createLogger } from "./logger.ts";
 import { createAuth, openAuthDatabase } from "./modules/auth/index.ts";
-import { createCatalog, visitOutlets } from "./modules/catalog/index.ts";
+import { createCatalog, syncOutlets, visitOutlets } from "./modules/catalog/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
 import {
   createProjects,
@@ -13,6 +13,7 @@ import {
   projectLookup,
   projectSettings,
 } from "./modules/projects/index.ts";
+import { createSync } from "./modules/sync/index.ts";
 import { createS3PhotoStorage, createVisits } from "./modules/visits/index.ts";
 
 export interface Running {
@@ -75,9 +76,10 @@ export async function start(
     configs: configDocuments,
     storage: config.photoStorage ? createS3PhotoStorage(config.photoStorage) : undefined,
   });
+  const sync = createSync({ appDb: db, auth, outlets: syncOutlets, configs: configDocuments });
   if (!config.photoStorage) logger.warn("photo storage is not configured: photo routes answer 503");
   const app = await buildApp(
-    { db, logger, auth, projects, catalog, config: visitConfig, visits, errors },
+    { db, logger, auth, projects, catalog, config: visitConfig, visits, sync, errors },
     { adminOrigin: config.adminOrigin, trustProxy: config.trustProxy },
   );
   const stop = async () => {

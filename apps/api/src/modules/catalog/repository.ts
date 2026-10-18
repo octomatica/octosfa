@@ -7,6 +7,7 @@ import {
   assignment,
   eq,
   inArray,
+  lockChangeSeq,
   outlet,
   outletAttribute,
   type SessionContext,
@@ -145,6 +146,8 @@ export class CatalogRepository {
   ): Promise<number | "inactive" | undefined> {
     const unique = [...new Set(outletIds)];
     return this.db.withContext(ctx, async (tx) => {
+      // ADR-0019 п. 1: first, before reading anything the decision depends on.
+      await lockChangeSeq(tx, ctx.projectId);
       if (!(await allOutletsExist(tx, unique))) return undefined;
       const [inactive] = await tx
         .select({ id: outlet.id })
@@ -178,6 +181,7 @@ export class CatalogRepository {
    */
   unassign(ctx: ProjectContext, outletIds: readonly string[]): Promise<number | undefined> {
     return this.db.withContext(ctx, async (tx) => {
+      await lockChangeSeq(tx, ctx.projectId);
       if (!(await allOutletsExist(tx, outletIds))) return undefined;
       const rows = await tx
         .update(assignment)
@@ -208,11 +212,14 @@ export class ImportTransaction {
     this.ctx = ctx;
   }
 
-  /** Two imports of one project run one after another: both would insert the same new codes. */
+  /**
+   * The first action of an import. Takes the `change_seq` lock of the project (ADR-0019 п. 1):
+   * other writes to the outlets and assignments of the project wait for the commit, so devices
+   * never skip a row of the import; two imports of one project, which would insert the same new
+   * codes, run one after another as well.
+   */
   async lockProject(): Promise<void> {
-    await this.tx.execute(
-      sql`SELECT pg_advisory_xact_lock(hashtextextended(${`outlet_import:${this.ctx.projectId}`}, 0))`,
-    );
+    await lockChangeSeq(this.tx, this.ctx.projectId);
   }
 
   /** The names among `names` that are time zones of the tzdata of Postgres, spelled exactly. */

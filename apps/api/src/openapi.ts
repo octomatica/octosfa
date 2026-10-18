@@ -3,7 +3,7 @@ import type { AppDatabase } from "@sfa/db";
 import { pino } from "pino";
 import { type App, buildApp, SURFACES, type Surface } from "./app.ts";
 import { type AuthDatabase, createAuth } from "./modules/auth/index.ts";
-import { createCatalog, visitOutlets } from "./modules/catalog/index.ts";
+import { createCatalog, syncOutlets, visitOutlets } from "./modules/catalog/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
 import {
   createProjects,
@@ -11,6 +11,7 @@ import {
   projectLookup,
   projectSettings,
 } from "./modules/projects/index.ts";
+import { createSync } from "./modules/sync/index.ts";
 import { createVisits } from "./modules/visits/index.ts";
 
 export { SURFACES, type Surface };
@@ -26,7 +27,7 @@ export async function renderOpenApi(app: App): Promise<string> {
 
 /**
  * Modules whose routes exist but never reach a database or storage (OpenAPI generation, app
- * tests): `auth`, `projects`, `catalog`, `config` and `visits`.
+ * tests): `auth`, `projects`, `catalog`, `config`, `sync` and `visits`.
  */
 export function offlineModules() {
   const platformDb: AuthDatabase = {
@@ -53,6 +54,7 @@ export function offlineModules() {
     projects,
     catalog: createCatalog({ appDb, projects: lookup, auth }),
     config: createConfig({ appDb, auth, projects }),
+    sync: createSync({ appDb, auth, outlets: syncOutlets, configs: configDocuments }),
     visits: createVisits({
       appDb,
       auth,

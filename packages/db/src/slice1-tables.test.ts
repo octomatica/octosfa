@@ -14,6 +14,7 @@ import {
   rejectionCode,
 } from "../test/db.ts";
 import { createAppDatabase } from "./app.ts";
+import { lockChangeSeq } from "./change-seq.ts";
 import type { SessionContext } from "./context.ts";
 import { ensureMonthPartitions } from "./migrate.ts";
 
@@ -96,6 +97,104 @@ describe("S1-D2: change_seq", () => {
       ),
     );
     expect(Number(deactivate.rows[0]?.change_seq)).toBeGreaterThan(seq);
+  });
+});
+
+describe("ADR-0019 п. 1: change_seq of a project in commit order", () => {
+  const pool = createAppDatabase({ connectionString: db.appUrl, max: 4 });
+  afterAll(() => pool.close());
+
+  const insertOutlet = (ctx: SessionContext & { tenantId: string; projectId: string }) => {
+    code += 1;
+    return sql`INSERT INTO outlet (tenant_id, project_id, external_code, name, timezone)
+      VALUES (${ctx.tenantId}, ${ctx.projectId}, ${`L-${code}`}, 'Lock outlet', 'Europe/Warsaw')
+      RETURNING change_seq`;
+  };
+  const seqOfRows = (r: { rows: { change_seq: string }[] }) => Number(r.rows[0]?.change_seq);
+  const settled = async (p: Promise<unknown>, ms = 300) =>
+    Promise.race([p.then(() => true), new Promise((r) => setTimeout(() => r(false), ms))]);
+
+  test("a writer of the same project waits for the commit and takes a greater number", async () => {
+    const ctx = { tenantId: A.tenant, projectId: A.project, userId: A.user };
+    let release = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let firstSeq = 0;
+    let inserted = () => {};
+    const firstInserted = new Promise<void>((r) => {
+      inserted = r;
+    });
+    const first = pool.withContext(ctx, async (tx) => {
+      firstSeq = seqOfRows(await tx.execute<{ change_seq: string }>(insertOutlet(ctx)));
+      inserted();
+      await held;
+    });
+    await firstInserted;
+    const second = pool.withContext(ctx, async (tx) =>
+      seqOfRows(await tx.execute<{ change_seq: string }>(insertOutlet(ctx))),
+    );
+    expect(await settled(second)).toBe(false);
+
+    // Another project does not wait.
+    const other = { tenantId: A2.tenant, projectId: A2.project, userId: A2.user };
+    expect(
+      await settled(
+        pool.withContext(other, (tx) => tx.execute(insertOutlet(other))),
+        2_000,
+      ),
+    ).toBe(true);
+
+    release();
+    await first;
+    expect(await second).toBeGreaterThan(firstSeq);
+  });
+
+  test("lockChangeSeq takes the lock of the trigger", async () => {
+    const ctx = { tenantId: A.tenant, projectId: A.project, userId: A.user };
+    let release = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let locked = () => {};
+    const isLocked = new Promise<void>((r) => {
+      locked = r;
+    });
+    const writer = pool.withContext(ctx, async (tx) => {
+      await lockChangeSeq(tx, A.project);
+      locked();
+      await held;
+    });
+    await isLocked;
+    const insert = pool.withContext(ctx, (tx) => tx.execute(insertOutlet(ctx)));
+    expect(await settled(insert)).toBe(false);
+    release();
+    await writer;
+    await insert;
+  });
+
+  test("an update that changes nothing takes no lock", async () => {
+    const ctx = { tenantId: A.tenant, projectId: A.project, userId: A.user };
+    let release = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let locked = () => {};
+    const isLocked = new Promise<void>((r) => {
+      locked = r;
+    });
+    const writer = pool.withContext(ctx, async (tx) => {
+      await lockChangeSeq(tx, A.project);
+      locked();
+      await held;
+    });
+    await isLocked;
+    const same = pool.withContext(ctx, (tx) =>
+      tx.execute(sql`UPDATE outlet SET updated_at = now() WHERE id = ${A_ROWS.outlet}`),
+    );
+    expect(await settled(same, 2_000)).toBe(true);
+    release();
+    await writer;
   });
 });
 
