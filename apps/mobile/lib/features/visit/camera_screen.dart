@@ -8,8 +8,9 @@ import '../../ui/tokens/tokens.dart';
 
 /// Full-screen camera of the app (RFC-4 «Съёмка»): the shutter at the bottom centre, then a
 /// preview with «Retake» / «Done». «Done» hands the shot over and opens the next one, until
-/// [limit] shots are kept; null means no limit. Returns when the worker closes it or the limit is
-/// reached.
+/// [limit] shots are kept; null means no limit. The count of shots kept since it opened stays on
+/// top, so the worker sees each «Done» was saved. Returns when the worker closes it or the limit
+/// is reached.
 class CameraScreen extends StatefulWidget {
   const CameraScreen({
     super.key,
@@ -167,6 +168,16 @@ class _CameraScreenState extends State<CameraScreen>
               ),
             ),
           ),
+          if (_kept > 0)
+            SafeArea(
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: SfaSpacing.s),
+                  child: _KeptCount(kept: _kept, limit: widget.limit),
+                ),
+              ),
+            ),
           SafeArea(
             child: Align(
               alignment: Alignment.bottomCenter,
@@ -224,6 +235,54 @@ class _CameraScreenState extends State<CameraScreen>
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// «2 of 3 saved», or «2 saved» with no limit; read out when it changes.
+class _KeptCount extends StatelessWidget {
+  const _KeptCount({required this.kept, required this.limit});
+
+  final int kept;
+  final int? limit;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = limit == null ? '$kept saved' : '$kept of $limit saved';
+    return Semantics(
+      liveRegion: true,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: SfaCameraColors.scrim,
+          borderRadius: BorderRadius.circular(SfaRadius.control),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: SfaSpacing.m,
+            vertical: SfaSpacing.s,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.check_circle,
+                size: SfaSize.icon,
+                color: SfaCameraColors.foreground,
+              ),
+              const SizedBox(width: SfaSpacing.xs),
+              Text(
+                text,
+                key: const Key('camera.kept'),
+                style: const TextStyle(
+                  color: SfaCameraColors.foreground,
+                  fontSize: SfaTypeScale.body,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

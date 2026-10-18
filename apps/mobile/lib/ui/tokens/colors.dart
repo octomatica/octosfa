@@ -125,4 +125,7 @@ abstract final class SfaCameraColors {
 
   /// The shutter while it is busy, and its ring.
   static const muted = Color(0x8AFFFFFF);
+
+  /// Under text laid over the picture, such as the count of kept shots.
+  static const scrim = Color(0x8A000000);
 }

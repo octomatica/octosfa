@@ -58,6 +58,49 @@ void main() {
     expect(File(camera.shots.single).existsSync(), isFalse);
   });
 
+  testWidgets('the count of kept shots shows each «Done» was saved', (
+    tester,
+  ) async {
+    final kept = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CameraScreen(camera: FakeCamera(dir), onDone: kept.add, limit: 3),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('camera.kept')), findsNothing);
+
+    Future<void> take({required bool keep}) async {
+      await tester.tap(find.byKey(const Key('camera.shutter')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(Key(keep ? 'camera.done' : 'camera.retake')));
+      await tester.pumpAndSettle();
+    }
+
+    await take(keep: true);
+    expect(find.text('1 of 3 saved'), findsOneWidget);
+    await take(keep: false);
+    expect(find.text('1 of 3 saved'), findsOneWidget);
+    await take(keep: true);
+    expect(find.text('2 of 3 saved'), findsOneWidget);
+    expect(kept, hasLength(2));
+  });
+
+  testWidgets('with no limit the count has no total', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CameraScreen(camera: FakeCamera(dir), onDone: (_) {}),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('camera.shutter')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('camera.done')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('1 saved'), findsOneWidget);
+  });
+
   testWidgets('no camera on the device', (tester) async {
     final camera = FakeCamera(dir, unavailable: 'no_camera');
     await tester.pumpWidget(
