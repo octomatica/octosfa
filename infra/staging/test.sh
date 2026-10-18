@@ -322,9 +322,12 @@ cp "$WORK/env.bak" "$DEPLOY_DIR/.env"
 
 step "photo storage key missing in the env file: refused, named, API untouched"
 grep -v '^S3_SECRET_ACCESS_KEY=' "$WORK/env.bak" >"$DEPLOY_DIR/.env"
-if deploy good up; then fail "deploy without S3_SECRET_ACCESS_KEY succeeded"; fi
-grep -q "S3_SECRET_ACCESS_KEY" "$LOG" || fail "missing S3_SECRET_ACCESS_KEY is not named"
-grep -q "env file has no value for a variable of release good (named above); nothing was changed" "$LOG" ||
+# Own log: the step with JWT_SECRET above already wrote the same message to $LOG.
+: >"$LOG.case"
+if LOG="$LOG.case" deploy good up; then fail "deploy without S3_SECRET_ACCESS_KEY succeeded"; fi
+cat "$LOG.case" >>"$LOG"
+grep -q "S3_SECRET_ACCESS_KEY" "$LOG.case" || fail "missing S3_SECRET_ACCESS_KEY is not named"
+grep -q "env file has no value for a variable of release good (named above); nothing was changed" "$LOG.case" ||
   fail "no message that the env file misses a variable"
 [ "$(running_api)" = "$good_api" ] || fail "API changed after a refused deploy"
 
