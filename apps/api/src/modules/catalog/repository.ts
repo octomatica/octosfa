@@ -36,7 +36,7 @@ export interface OutletListRow extends StoredOutlet {
 export interface OutletFilter {
   /** Part of the code, name, address or city, ignoring case. */
   search?: string | undefined;
-  /** Only outlets without an active assignment. */
+  /** Only active outlets without an active assignment. */
   unassigned?: boolean | undefined;
   offset: number;
   limit: number;
@@ -94,6 +94,8 @@ export class CatalogRepository {
         );
       }
       if (filter.unassigned) {
+        // An inactive outlet needs no field worker: it is never offered for assignment.
+        conditions.push(eq(outlet.active, true));
         conditions.push(
           sql`NOT EXISTS (SELECT 1 FROM ${assignment} WHERE ${assignment.outletId} = ${outlet.id}
             AND ${assignment.active})`,
@@ -132,17 +134,24 @@ export class CatalogRepository {
 
   /**
    * Assigns the field worker to the outlets. `undefined` if one of the outlets is not in the
-   * project: nothing is changed. Otherwise the number of outlets newly assigned to them; an
-   * outlet already assigned to them is not written again.
+   * project, `"inactive"` if one is deactivated (owner's decision 2026-10-18): nothing is changed.
+   * Otherwise the number of outlets newly assigned to them; an outlet already assigned to them is
+   * not written again.
    */
   assign(
     ctx: ProjectContext,
     userId: string,
     outletIds: readonly string[],
-  ): Promise<number | undefined> {
+  ): Promise<number | "inactive" | undefined> {
     const unique = [...new Set(outletIds)];
     return this.db.withContext(ctx, async (tx) => {
       if (!(await allOutletsExist(tx, unique))) return undefined;
+      const [inactive] = await tx
+        .select({ id: outlet.id })
+        .from(outlet)
+        .where(and(inArray(outlet.id, unique), eq(outlet.active, false)))
+        .limit(1);
+      if (inactive) return "inactive";
       const rows = await tx
         .insert(assignment)
         .values(

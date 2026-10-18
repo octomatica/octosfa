@@ -19,6 +19,7 @@ const STATUS = {
   forbidden: [403, "Forbidden", "Only Platform admin and the Project admin manage outlets"],
   not_field_worker: [400, "Bad Request", "body/user_id Not a field worker of this project"],
   unknown_outlet: [400, "Bad Request", "body/outlet_ids Not outlets of this project"],
+  inactive_outlet: [400, "Bad Request", "body/outlet_ids Inactive outlets cannot be assigned"],
 } as const;
 
 function sendFailure(reply: FastifyReply, result: Exclude<Result<unknown>, { ok: true }>) {
@@ -62,7 +63,7 @@ const OutletPageBody = z
 
 const OutletQuery = z.object({
   search: z.string().max(200).optional(),
-  /** `true` — only outlets without an assigned field worker. */
+  /** `true` — only active outlets without an assigned field worker. */
   unassigned: z.enum(["true", "false"]).optional(),
   offset: z.coerce.number().int().min(0).default(0),
   limit: z.coerce.number().int().min(1).max(200).default(50),

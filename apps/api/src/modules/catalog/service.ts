@@ -25,7 +25,9 @@ export type Result<T> =
   /** The user is not a field worker of the project. */
   | { ok: false; reason: "not_field_worker" }
   /** One of the outlets is not in the project. */
-  | { ok: false; reason: "unknown_outlet" };
+  | { ok: false; reason: "unknown_outlet" }
+  /** One of the outlets is deactivated: it cannot be assigned. */
+  | { ok: false; reason: "inactive_outlet" };
 
 export interface ImportSummary {
   created: number;
@@ -207,9 +209,9 @@ export class CatalogService {
     const workers = await this.deps.projects.fieldWorkers(ctx, projectId);
     if (!workers.some((w) => w.id === userId)) return { ok: false, reason: "not_field_worker" };
     const changed = await this.deps.repository.assign(ctx, userId, outletIds);
-    return changed === undefined
-      ? { ok: false, reason: "unknown_outlet" }
-      : { ok: true, value: changed };
+    if (changed === undefined) return { ok: false, reason: "unknown_outlet" };
+    if (changed === "inactive") return { ok: false, reason: "inactive_outlet" };
+    return { ok: true, value: changed };
   }
 
   async unassign(

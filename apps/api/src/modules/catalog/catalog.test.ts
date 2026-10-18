@@ -371,6 +371,27 @@ describe("S1-I2: assignments", () => {
     expect(rows).toHaveLength(1);
   });
 
+  test("an inactive outlet cannot be assigned and is not listed as without field worker", async () => {
+    await importFile(csv(["external_code,name,active", "E-1,Good,false"]));
+    const res = await call(tokens.projectAdmin, "POST", `/projects/${P}/assignments`, {
+      user_id: USERS.fieldWorker.id,
+      outlet_ids: [outlets["N-1"], outlets["E-1"]],
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().message).toBe("body/outlet_ids Inactive outlets cannot be assigned");
+    expect((await byCode("N-1")).assignees).toEqual([]);
+    const unassigned = (await list("?unassigned=true&limit=200")).outlets.map(
+      (o) => o.external_code,
+    );
+    expect(unassigned).not.toContain("E-1");
+    expect(unassigned).toContain("N-1");
+    // Removing assignments of an inactive outlet is allowed.
+    const remove = await call(tokens.projectAdmin, "POST", `/projects/${P}/assignments/remove`, {
+      outlet_ids: [outlets["E-1"]],
+    });
+    expect(remove.json()).toEqual({ changed: 0 });
+  });
+
   test("unassign an outlet of another project: refused", async () => {
     const res = await call(tokens.projectAdmin, "POST", `/projects/${P}/assignments/remove`, {
       outlet_ids: [B.outlet],
