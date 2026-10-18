@@ -58,7 +58,7 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 | `SENTRY_AUTH_TOKEN` | секрет, необязателен | токен Sentry (organization token) для загрузки source maps админки; без него — предупреждение в деплое, стек админки минифицирован |
 | `SENTRY_ORG`, `SENTRY_PROJECT_ADMIN` | переменные | организация и проект админки в Sentry; обязательны при `SENTRY_AUTH_TOKEN` |
 
-DSN мобилки (`SENTRY_DSN_MOBILE`) понадобится сборкам 0.12.
+DSN мобилки в Environment `staging` не нужен: владелец передаёт его при локальной сборке (`SENTRY_DSN`, [ADR-0013](../docs/adr/0013-manual-test-builds.md), `apps/mobile/CLAUDE.md`).
 
 **Деплой** — `.github/workflows/deploy-staging.yml`, после зелёного CI на push в `main` (или вручную из `main`, с выбором коммита `main`):
 1. `staging/make-env.sh` собирает файл окружения из Environment `staging` (строки подключения — из паролей) и по SSH кладёт его в `~/octosfa-staging/.env` с правами `600`.
