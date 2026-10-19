@@ -1,0 +1,44 @@
+{
+  "name": "boolean in [true] is true when answered true",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "boolean",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "in",
+              "value": [true]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": true
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

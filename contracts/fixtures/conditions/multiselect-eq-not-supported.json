@@ -1,0 +1,58 @@
+{
+  "name": "multiselect does not support eq",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "multiselect",
+            "label": "Src",
+            "options": [
+              {
+                "key": "a",
+                "label": "A"
+              },
+              {
+                "key": "b",
+                "label": "B"
+              },
+              {
+                "key": "c",
+                "label": "C"
+              }
+            ]
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "eq",
+              "value": "a"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": ["a"]
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": false
+    }
+  }
+}

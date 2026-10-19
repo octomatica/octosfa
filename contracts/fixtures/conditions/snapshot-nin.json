@@ -1,0 +1,70 @@
+{
+  "name": "product_filter nin by category",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "avail",
+        "title": "Avail",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core",
+          "product_filter": {
+            "product_attr": "category",
+            "op": "nin",
+            "value": ["wine"]
+          }
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {},
+    "products": [
+      {
+        "id": "sku_1",
+        "attrs": {
+          "brand": "X",
+          "category": "beer",
+          "volume_ml": 500
+        }
+      },
+      {
+        "id": "sku_2",
+        "attrs": {
+          "brand": "Y",
+          "category": "beer",
+          "volume_ml": 330
+        }
+      },
+      {
+        "id": "sku_3",
+        "attrs": {
+          "brand": "X",
+          "category": "wine",
+          "volume_ml": 750
+        }
+      },
+      {
+        "id": "sku_4",
+        "attrs": {
+          "category": "wine"
+        }
+      }
+    ]
+  },
+  "answers": [],
+  "expect": {
+    "snapshot": {
+      "avail": ["sku_1", "sku_2"]
+    }
+  }
+}

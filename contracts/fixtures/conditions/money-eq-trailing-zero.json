@@ -1,0 +1,44 @@
+{
+  "name": "money \"12.50\" equals \"12.5\"",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "money",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "eq",
+              "value": "12.5"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": "12.50"
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

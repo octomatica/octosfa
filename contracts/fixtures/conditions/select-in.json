@@ -1,0 +1,58 @@
+{
+  "name": "select in is true for a listed option",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "select",
+            "label": "Src",
+            "options": [
+              {
+                "key": "a",
+                "label": "A"
+              },
+              {
+                "key": "b",
+                "label": "B"
+              },
+              {
+                "key": "c",
+                "label": "C"
+              }
+            ]
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "in",
+              "value": ["a", "b"]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": "b"
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

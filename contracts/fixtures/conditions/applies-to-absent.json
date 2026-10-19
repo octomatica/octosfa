@@ -1,0 +1,30 @@
+{
+  "name": "a template without applies_to applies everywhere",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "x",
+            "type": "boolean",
+            "label": "X"
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {}
+  },
+  "answers": [],
+  "expect": {
+    "applies": true
+  }
+}

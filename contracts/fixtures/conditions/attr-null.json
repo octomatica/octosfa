@@ -1,0 +1,38 @@
+{
+  "name": "a null outlet attribute is no value: not_answered is true",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "attr": "format",
+              "op": "not_answered"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {
+      "format": null
+    }
+  },
+  "answers": [],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

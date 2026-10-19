@@ -1,0 +1,58 @@
+{
+  "name": "multiselect contains is true for a selected option",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "multiselect",
+            "label": "Src",
+            "options": [
+              {
+                "key": "a",
+                "label": "A"
+              },
+              {
+                "key": "b",
+                "label": "B"
+              },
+              {
+                "key": "c",
+                "label": "C"
+              }
+            ]
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "contains",
+              "value": "b"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": ["a", "b"]
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

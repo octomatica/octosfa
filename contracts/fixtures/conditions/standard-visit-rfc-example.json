@@ -1,0 +1,38 @@
+{
+  "name": "oos_reason is hidden when product is on shelf (RFC-2 example)",
+  "config": "configs/standard_visit.json",
+  "template": "standard_visit",
+  "context": {
+    "outlet": {
+      "format": "super"
+    },
+    "products": ["sku_1", "sku_2"]
+  },
+  "answers": [
+    {
+      "key": "on_shelf",
+      "product": "sku_1",
+      "value": true
+    },
+    {
+      "key": "shelf_price",
+      "product": "sku_1",
+      "value": "4.99"
+    },
+    {
+      "key": "on_shelf",
+      "product": "sku_2",
+      "value": false
+    }
+  ],
+  "expect": {
+    "visible": {
+      "promo": false,
+      "promo_period": false,
+      "oos_reason@sku_1": false,
+      "oos_reason@sku_2": true,
+      "shelf_price@sku_1": true,
+      "shelf_price@sku_2": false
+    }
+  }
+}

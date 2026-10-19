@@ -1,0 +1,44 @@
+{
+  "name": "number gt -10 is true for -9 (negatives order by magnitude)",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "number",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "gt",
+              "value": -10
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": -9
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

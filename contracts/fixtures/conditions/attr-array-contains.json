@@ -1,0 +1,39 @@
+{
+  "name": "an array attribute supports contains",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "attr": "zones",
+              "op": "contains",
+              "value": "beer"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {
+      "zones": ["beer", "wine"]
+    }
+  },
+  "answers": [],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

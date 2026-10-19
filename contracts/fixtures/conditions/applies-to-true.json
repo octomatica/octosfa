@@ -1,0 +1,37 @@
+{
+  "name": "applies_to is true for a matching outlet",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "applies_to": {
+      "attr": "format",
+      "op": "eq",
+      "value": "hyper"
+    },
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "x",
+            "type": "boolean",
+            "label": "X"
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {
+      "format": "hyper"
+    }
+  },
+  "answers": [],
+  "expect": {
+    "applies": true
+  }
+}

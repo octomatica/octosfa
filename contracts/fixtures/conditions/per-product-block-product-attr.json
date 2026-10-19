@@ -1,0 +1,48 @@
+{
+  "name": "a per_product block condition is evaluated once, without a SKU",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "avail",
+        "title": "Avail",
+        "visible_if": {
+          "product_attr": "brand",
+          "op": "eq",
+          "value": "X"
+        },
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core"
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "products": [
+      {
+        "id": "sku_1",
+        "attrs": {
+          "brand": "X",
+          "category": "beer",
+          "volume_ml": 500
+        }
+      }
+    ]
+  },
+  "answers": [],
+  "expect": {
+    "visible": {
+      "avail": false,
+      "on_shelf@sku_1": false
+    }
+  }
+}

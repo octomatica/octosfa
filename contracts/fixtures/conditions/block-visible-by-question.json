@@ -1,0 +1,54 @@
+{
+  "name": "a block shows by an answer in an earlier block",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "flag",
+            "type": "boolean",
+            "label": "Flag"
+          }
+        ]
+      },
+      {
+        "key": "extra",
+        "title": "Extra",
+        "visible_if": {
+          "q": "flag",
+          "op": "eq",
+          "value": true
+        },
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "extra_q",
+            "type": "boolean",
+            "label": "Extra q"
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "flag",
+      "value": true
+    }
+  ],
+  "expect": {
+    "visible": {
+      "extra": true,
+      "extra_q": true
+    }
+  }
+}

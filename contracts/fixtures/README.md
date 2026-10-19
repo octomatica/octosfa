@@ -7,6 +7,7 @@
 | `configs/` | готовые документы конфигурации; на них ссылаются фикстуры (`standard_visit.json` — пример из RFC-2, `slice1_visit.json` — визит среза 1) |
 | `schema/` | документ и ожидаемый результат проверки схемой |
 | `answers/` | ответы визита и ожидаемые ошибки валидатора ([ADR-0016](../../docs/adr/0016-answer-validation-codes.md)) |
+| `conditions/` | условия: применимость шаблона, снимок SKU по `product_filter`, видимость блоков и вопросов ([RFC-2 §«Язык условий»](../../docs/rfc/0002-visit-config.md#язык-условий)) |
 
 ## `schema/*.json`
 
@@ -42,3 +43,40 @@
 - `errors` — результат `validateAnswers` целиком и по порядку: коды и порядок — [ADR-0016](../../docs/adr/0016-answer-validation-codes.md).
 
 Новый случай — новый файл; имя говорит, что проверяется (`photo-too-few`, `valid-everything`).
+
+## `conditions/*.json`
+
+```json
+{
+  "name": "inside per_product a condition reads the answer for the same SKU",
+  "template": { "key": "t", "title": "T", "blocks": ["..."] },
+  "context": {
+    "outlet": { "format": "super" },
+    "products": [ { "id": "sku_1", "attrs": { "brand": "X" } }, "sku_2" ]
+  },
+  "answers": [ { "key": "on_shelf", "product": "sku_1", "value": true } ],
+  "expect": {
+    "applies": true,
+    "snapshot": { "avail": ["sku_1", "sku_2"] },
+    "visible": { "avail": true, "price@sku_1": true, "price@sku_2": false }
+  }
+}
+```
+
+- `template` — шаблон целиком; вместо него `config` — путь к конфигу от этого каталога и `template` — ключ шаблона в нём.
+- `context.outlet` — атрибуты точки визита по имени; `context.products` — ассортимент точки: SKU с атрибутами или только код (как в примере RFC-2, без атрибутов). Без `context` — точка без атрибутов и пустой ассортимент.
+- `answers` — ответы `{key, product?, value}`, как в `answers/`.
+- `expect` — хотя бы одно из трёх, проверяется только указанное:
+  - `applies` — `templateApplies`: доступен ли шаблон в точке (`applies_to`);
+  - `snapshot` — `productSnapshot`: SKU блока `per_product` после `product_filter`, по порядку;
+  - `visible` — `computeVisibility` по снимкам всех блоков `per_product`: ключ блока, ключ вопроса обычного блока, `ключ@sku` — вопрос блока `per_product` по SKU. Перечисленные ключи обязаны быть в результате.
+
+Как сравниваются значения — RFC-2 §«Язык условий» и [ADR-0024](../../docs/adr/0024-condition-evaluation.md), коротко:
+
+- нет значения — нет ответа, вопрос скрыт, стоит ниже условия или в чужом блоке `per_product`, нет атрибута или он `null`: `not_answered` истинно, остальное ложно. Пустой массив фото — не ответ (ADR-0016); из нескольких ответов берётся первый, как в валидаторе;
+- вопрос сравнивается по своему типу: `boolean`; `number` и `money` — точно как десятичные (число JSON или строка-десятичное); `date` — как строка ISO, с порядком; `text`, `select` — строки без порядка; `multiselect` — только `contains`; `photo`, `daterange` — только `answered`/`not_answered`;
+- атрибут точки или SKU типа не имеет и сравнивается по значению JSON: число — как `number`, строка — как `text`, `true`/`false` — как `boolean`, массив — как `multiselect`;
+- значения, которые не сравниваются (оператор не для этого типа, литерал не того типа, в `in`/`nin` не массив), дают `false` и для `neq`/`nin`; такие конфиги отклоняет проверка публикации (2.3);
+- условие блока `per_product` считается один раз, без SKU: `product_attr` в нём значения не имеет; `applies_to` и `product_filter` ответов не видят.
+
+Новый случай — новый файл; имя говорит, что проверяется (`number-gte-boundary`, `per-product-same-sku`).

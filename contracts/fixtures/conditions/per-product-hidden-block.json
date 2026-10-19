@@ -1,0 +1,92 @@
+{
+  "name": "a hidden per_product block hides its questions for every SKU",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "before",
+        "title": "Before",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "store_open",
+            "type": "boolean",
+            "label": "Store open"
+          }
+        ]
+      },
+      {
+        "key": "avail",
+        "title": "Avail",
+        "visible_if": {
+          "q": "store_open",
+          "op": "eq",
+          "value": true
+        },
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core"
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          },
+          {
+            "key": "price",
+            "type": "money",
+            "label": "Price",
+            "visible_if": {
+              "q": "on_shelf",
+              "op": "eq",
+              "value": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "products": [
+      {
+        "id": "sku_1",
+        "attrs": {
+          "brand": "X",
+          "category": "beer",
+          "volume_ml": 500
+        }
+      },
+      {
+        "id": "sku_2",
+        "attrs": {
+          "brand": "Y",
+          "category": "beer",
+          "volume_ml": 330
+        }
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "store_open",
+      "value": false
+    },
+    {
+      "key": "on_shelf",
+      "product": "sku_1",
+      "value": true
+    }
+  ],
+  "expect": {
+    "visible": {
+      "avail": false,
+      "on_shelf@sku_1": false,
+      "price@sku_1": false,
+      "on_shelf@sku_2": false
+    }
+  }
+}

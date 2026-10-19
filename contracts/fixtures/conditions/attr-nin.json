@@ -1,0 +1,39 @@
+{
+  "name": "outlet attribute nin",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "attr": "format",
+              "op": "nin",
+              "value": ["hyper", "super"]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {
+      "format": "super"
+    }
+  },
+  "answers": [],
+  "expect": {
+    "visible": {
+      "target": false
+    }
+  }
+}

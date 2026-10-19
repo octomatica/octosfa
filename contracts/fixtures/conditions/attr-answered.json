@@ -1,0 +1,38 @@
+{
+  "name": "answered on a present outlet attribute is true",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "attr": "format",
+              "op": "answered"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {
+      "format": "hyper"
+    }
+  },
+  "answers": [],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

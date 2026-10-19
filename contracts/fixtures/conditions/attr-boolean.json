@@ -1,0 +1,39 @@
+{
+  "name": "a boolean attribute compares as boolean",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "attr": "is_key_account",
+              "op": "eq",
+              "value": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {
+      "is_key_account": true
+    }
+  },
+  "answers": [],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

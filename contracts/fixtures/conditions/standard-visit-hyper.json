@@ -1,0 +1,20 @@
+{
+  "name": "promo is shown for a hyper outlet (RFC-2 example)",
+  "config": "configs/standard_visit.json",
+  "template": "standard_visit",
+  "context": {
+    "outlet": {
+      "format": "hyper"
+    },
+    "products": ["sku_1"]
+  },
+  "answers": [],
+  "expect": {
+    "visible": {
+      "before": true,
+      "promo": true,
+      "promo_period": true,
+      "after": true
+    }
+  }
+}

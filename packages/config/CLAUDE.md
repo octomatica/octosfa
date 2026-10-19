@@ -2,7 +2,7 @@
 
 Zod-схемы конфигурации визита, вычислитель условий, валидатор ответов ([RFC-2](../../docs/rfc/0002-visit-config.md)). Используется API и админкой. Dart-аналог — `apps/mobile/packages/sfa_config`.
 
-**Статус:** схема конфигурации (1.1): `parseVisitConfig` — проверка документа по JSON Schema с заполнением значений по умолчанию, типы `VisitConfig`, `MAX_SCHEMA_VERSION`. Валидатор ответов среза 1 (1.2): `validateAnswers` для `boolean` и `photo` ([ADR-0016](../../docs/adr/0016-answer-validation-codes.md)), `slice1Unsupported` — что конфиг использует сверх среза 1 (для публикации). Проверки публикации (1.4): `checkPublication` — схема, `schema_version`, уникальность ключей, тип ключа против прошлых версий, объём среза 1. Вычислитель условий и остальные типы — срез 2.
+**Статус:** схема конфигурации (1.1): `parseVisitConfig` — проверка документа по JSON Schema с заполнением значений по умолчанию, типы `VisitConfig`, `MAX_SCHEMA_VERSION`. Валидатор ответов среза 1 (1.2): `validateAnswers` для `boolean` и `photo` ([ADR-0016](../../docs/adr/0016-answer-validation-codes.md)), `slice1Unsupported` — что конфиг использует сверх среза 1 (для публикации). Проверки публикации (1.4): `checkPublication` — схема, `schema_version`, уникальность ключей, тип ключа против прошлых версий, объём среза 1. Вычислитель условий (2.1, [ADR-0024](../../docs/adr/0024-condition-evaluation.md)): `templateApplies`, `productSnapshot`, `computeVisibility`. Остальные типы в валидаторе — срез 2.
 
 | Путь | Что |
 |---|---|
@@ -11,6 +11,7 @@ Zod-схемы конфигурации визита, вычислитель у�
 | `src/generated/visit-answers.ts` | **Сгенерировано** из `contracts/visit-answers.schema.json`: `Answer`, `AnswerError`, `AnswerErrorCode` (ADR-0016, ADR-0017) и схема константой. Вход и выход `validateAnswers` — эти типы |
 | `src/visit-answers.ts` | Zod-схемы `answerSchema`, `answerErrorSchema` из этой константы (их же API кладёт в `mobile.yaml`) и `ANSWER_ERROR_CODES` |
 | `src/answers.ts` | `validateAnswers`, `slice1Unsupported` |
+| `src/conditions.ts` | вычислитель условий: `templateApplies` (`applies_to`), `productSnapshot` (снимок SKU по `product_filter`), `computeVisibility` (видимость за один проход, ключи `visibilityKey`); фикстуры `contracts/fixtures/conditions/` |
 | `src/publish.ts` | `checkPublication(document, previous)` — проверки RFC-2 «при публикации» в объёме среза 1, ошибки `{path, code, message}`. Только сервер: мобилка не публикует, поэтому фикстур для Dart нет |
 | `scripts/generate.mjs` | генератор |
 

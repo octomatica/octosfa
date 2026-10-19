@@ -1,0 +1,96 @@
+{
+  "name": "not > any > all, three levels",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "x",
+            "type": "boolean",
+            "label": "X"
+          },
+          {
+            "key": "y",
+            "type": "number",
+            "label": "Y"
+          },
+          {
+            "key": "z",
+            "type": "select",
+            "label": "Z",
+            "options": [
+              {
+                "key": "a",
+                "label": "A"
+              },
+              {
+                "key": "b",
+                "label": "B"
+              },
+              {
+                "key": "c",
+                "label": "C"
+              }
+            ]
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "not": {
+                "any": [
+                  {
+                    "all": [
+                      {
+                        "q": "x",
+                        "op": "eq",
+                        "value": true
+                      },
+                      {
+                        "q": "z",
+                        "op": "eq",
+                        "value": "a"
+                      }
+                    ]
+                  },
+                  {
+                    "q": "y",
+                    "op": "lt",
+                    "value": 5
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "x",
+      "value": true
+    },
+    {
+      "key": "y",
+      "value": 7
+    },
+    {
+      "key": "z",
+      "value": "b"
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

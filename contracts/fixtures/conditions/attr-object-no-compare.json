@@ -1,0 +1,41 @@
+{
+  "name": "an object attribute does not compare",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "attr": "meta",
+              "op": "eq",
+              "value": "x"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {
+      "meta": {
+        "x": 1
+      }
+    }
+  },
+  "answers": [],
+  "expect": {
+    "visible": {
+      "target": false
+    }
+  }
+}

@@ -1,0 +1,79 @@
+{
+  "name": "the same question when visible gives its answer",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "gate",
+            "type": "boolean",
+            "label": "Gate"
+          },
+          {
+            "key": "src",
+            "type": "boolean",
+            "label": "Src",
+            "visible_if": {
+              "q": "gate",
+              "op": "eq",
+              "value": true
+            }
+          },
+          {
+            "key": "target_eq",
+            "type": "boolean",
+            "label": "Target eq",
+            "visible_if": {
+              "q": "src",
+              "op": "eq",
+              "value": true
+            }
+          },
+          {
+            "key": "target_answered",
+            "type": "boolean",
+            "label": "Target answered",
+            "visible_if": {
+              "q": "src",
+              "op": "answered"
+            }
+          },
+          {
+            "key": "target_not_answered",
+            "type": "boolean",
+            "label": "Target not answered",
+            "visible_if": {
+              "q": "src",
+              "op": "not_answered"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "gate",
+      "value": true
+    },
+    {
+      "key": "src",
+      "value": true
+    }
+  ],
+  "expect": {
+    "visible": {
+      "src": true,
+      "target_eq": true,
+      "target_answered": true,
+      "target_not_answered": false
+    }
+  }
+}

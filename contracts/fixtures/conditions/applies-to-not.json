@@ -1,0 +1,39 @@
+{
+  "name": "applies_to with not excludes an outlet",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "applies_to": {
+      "not": {
+        "attr": "chain",
+        "op": "eq",
+        "value": "Lidl"
+      }
+    },
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "x",
+            "type": "boolean",
+            "label": "X"
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {
+      "chain": "Lidl"
+    }
+  },
+  "answers": [],
+  "expect": {
+    "applies": false
+  }
+}

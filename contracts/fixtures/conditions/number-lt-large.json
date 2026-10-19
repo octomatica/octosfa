@@ -1,0 +1,44 @@
+{
+  "name": "number lt 1e21 is true for 999999999999999900000",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "number",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "lt",
+              "value": 1e21
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": 999999999999999900000
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

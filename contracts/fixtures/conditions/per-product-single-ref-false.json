@@ -1,0 +1,197 @@
+{
+  "name": "a single-block answer hides per_product questions for every SKU",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "before",
+        "title": "Before",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "store_open",
+            "type": "boolean",
+            "label": "Store open"
+          }
+        ]
+      },
+      {
+        "key": "avail",
+        "title": "Avail",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core"
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          },
+          {
+            "key": "price",
+            "type": "money",
+            "label": "Price",
+            "visible_if": {
+              "q": "on_shelf",
+              "op": "eq",
+              "value": true
+            }
+          },
+          {
+            "key": "reason",
+            "type": "select",
+            "label": "Reason",
+            "options": [
+              {
+                "key": "a",
+                "label": "A"
+              },
+              {
+                "key": "b",
+                "label": "B"
+              },
+              {
+                "key": "c",
+                "label": "C"
+              }
+            ],
+            "visible_if": {
+              "q": "on_shelf",
+              "op": "eq",
+              "value": false
+            }
+          },
+          {
+            "key": "promo_price",
+            "type": "money",
+            "label": "Promo price",
+            "visible_if": {
+              "all": [
+                {
+                  "q": "on_shelf",
+                  "op": "eq",
+                  "value": true
+                },
+                {
+                  "q": "store_open",
+                  "op": "eq",
+                  "value": true
+                }
+              ]
+            }
+          },
+          {
+            "key": "beer_only",
+            "type": "boolean",
+            "label": "Beer only",
+            "visible_if": {
+              "product_attr": "category",
+              "op": "eq",
+              "value": "beer"
+            }
+          },
+          {
+            "key": "big_x",
+            "type": "boolean",
+            "label": "Big x",
+            "visible_if": {
+              "all": [
+                {
+                  "product_attr": "brand",
+                  "op": "eq",
+                  "value": "X"
+                },
+                {
+                  "product_attr": "volume_ml",
+                  "op": "gt",
+                  "value": 400
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "key": "after",
+        "title": "After",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "summary",
+            "type": "text",
+            "label": "Summary",
+            "visible_if": {
+              "q": "on_shelf",
+              "op": "answered"
+            }
+          },
+          {
+            "key": "summary2",
+            "type": "text",
+            "label": "Summary2",
+            "visible_if": {
+              "q": "on_shelf",
+              "op": "not_answered"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "products": [
+      {
+        "id": "sku_1",
+        "attrs": {
+          "brand": "X",
+          "category": "beer",
+          "volume_ml": 500
+        }
+      },
+      {
+        "id": "sku_2",
+        "attrs": {
+          "brand": "Y",
+          "category": "beer",
+          "volume_ml": 330
+        }
+      },
+      {
+        "id": "sku_3",
+        "attrs": {
+          "brand": "X",
+          "category": "wine",
+          "volume_ml": 750
+        }
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "store_open",
+      "value": false
+    },
+    {
+      "key": "on_shelf",
+      "product": "sku_1",
+      "value": true
+    },
+    {
+      "key": "on_shelf",
+      "product": "sku_3",
+      "value": true
+    }
+  ],
+  "expect": {
+    "visible": {
+      "promo_price@sku_1": false,
+      "promo_price@sku_3": false
+    }
+  }
+}

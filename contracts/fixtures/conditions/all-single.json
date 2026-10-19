@@ -1,0 +1,80 @@
+{
+  "name": "all of one condition is that condition",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "x",
+            "type": "boolean",
+            "label": "X"
+          },
+          {
+            "key": "y",
+            "type": "number",
+            "label": "Y"
+          },
+          {
+            "key": "z",
+            "type": "select",
+            "label": "Z",
+            "options": [
+              {
+                "key": "a",
+                "label": "A"
+              },
+              {
+                "key": "b",
+                "label": "B"
+              },
+              {
+                "key": "c",
+                "label": "C"
+              }
+            ]
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "all": [
+                {
+                  "q": "z",
+                  "op": "eq",
+                  "value": "a"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "x",
+      "value": true
+    },
+    {
+      "key": "y",
+      "value": 7
+    },
+    {
+      "key": "z",
+      "value": "b"
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": false
+    }
+  }
+}
