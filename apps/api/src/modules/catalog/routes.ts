@@ -20,9 +20,12 @@ const STATUS = {
   not_field_worker: [400, "Bad Request", "body/user_id Not a field worker of this project"],
   unknown_outlet: [400, "Bad Request", "body/outlet_ids Not outlets of this project"],
   inactive_outlet: [400, "Bad Request", "body/outlet_ids Inactive outlets cannot be assigned"],
+  outlet_not_found: [404, "Not Found", "Not found"],
+  list_not_found: [404, "Not Found", "Not found"],
+  list_key_taken: [409, "Conflict", "body/key The project already has a list with this key"],
 } as const;
 
-function sendFailure(reply: FastifyReply, result: Exclude<Result<unknown>, { ok: true }>) {
+export function sendFailure(reply: FastifyReply, result: Exclude<Result<unknown>, { ok: true }>) {
   if (result.reason === "invalid_file") {
     return reply.code(400).send({ statusCode: 400, error: "Bad Request", message: result.message });
   }
@@ -30,7 +33,9 @@ function sendFailure(reply: FastifyReply, result: Exclude<Result<unknown>, { ok:
   return reply.code(status).send({ statusCode: status, error, message });
 }
 
-const ProjectParams = z.object({ projectId: z.uuid() });
+export const ProjectParams = z.object({ projectId: z.uuid() });
+
+const OutletParams = z.object({ projectId: z.uuid(), outletId: z.uuid() });
 
 const FieldWorker = z.object({ id: z.uuid(), name: z.string() }).meta({ id: "FieldWorker" });
 
@@ -69,19 +74,20 @@ const OutletQuery = z.object({
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
-const ImportOutletsRequest = z
-  .object({
-    /** `csv` — UTF-8, delimiter `,`, `;` or tab; `xlsx` — the first worksheet. */
-    format: z.enum(["csv", "xlsx"]),
-    /** The file, base64-encoded; at most 10 MB before encoding. */
-    content_base64: z.string().min(1).max(MAX_BASE64),
-  })
-  .meta({
-    id: "ImportOutletsRequest",
-    description: `Known columns (the header row; case and spaces ignored): ${OUTLET_COLUMNS.join(", ")}. Any other column is an outlet attribute named by its header.`,
-  });
+/** The fields of every import request: the file, base64-encoded. */
+export const importFile = {
+  /** `csv` — UTF-8, delimiter `,`, `;` or tab; `xlsx` — the first worksheet. */
+  format: z.enum(["csv", "xlsx"]),
+  /** The file, base64-encoded; at most 10 MB before encoding. */
+  content_base64: z.string().min(1).max(MAX_BASE64),
+};
 
-const ImportRowError = z
+const ImportOutletsRequest = z.object(importFile).meta({
+  id: "ImportOutletsRequest",
+  description: `Known columns (the header row; case and spaces ignored): ${OUTLET_COLUMNS.join(", ")}. Any other column is an outlet attribute named by its header.`,
+});
+
+export const ImportRowError = z
   .object({
     /** Row of the file; the header is row 1. */
     row: z.number().int(),
@@ -95,6 +101,10 @@ const ImportRowError = z
       "invalid_timezone",
       "invalid_active",
       "too_long",
+      "unknown_product",
+      "unknown_outlet",
+      "unknown_attribute",
+      "outlet_with_attributes",
     ]),
     message: z.string(),
   })
@@ -126,7 +136,7 @@ const AssignmentResult = z
   })
   .meta({ id: "AssignmentResult" });
 
-const outletBody = (o: OutletPage["outlets"][number]) => ({
+export const outletBody = (o: OutletPage["outlets"][number]) => ({
   id: o.id,
   external_code: o.externalCode,
   name: o.name,
@@ -145,6 +155,18 @@ const outletBody = (o: OutletPage["outlets"][number]) => ({
 });
 
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/** The file of an import request, or why it cannot be read. */
+export function decodeFile(content_base64: string): Result<Buffer> {
+  if (!BASE64.test(content_base64)) {
+    return { ok: false, reason: "invalid_file", message: "body/content_base64 Not base64" };
+  }
+  const content = Buffer.from(content_base64, "base64");
+  if (content.length > MAX_FILE_BYTES) {
+    return { ok: false, reason: "invalid_file", message: "The file is larger than 10 MB" };
+  }
+  return { ok: true, value: content };
+}
 
 export function adminRoutes(service: CatalogService, auth: Auth): FastifyPluginAsyncZod {
   return async (app) => {
@@ -190,27 +212,32 @@ export function adminRoutes(service: CatalogService, auth: Auth): FastifyPluginA
       },
       async (request, reply) => {
         const { format, content_base64 } = request.body;
-        if (!BASE64.test(content_base64)) {
-          return sendFailure(reply, {
-            ok: false,
-            reason: "invalid_file",
-            message: "body/content_base64 Not base64",
-          });
-        }
-        const content = Buffer.from(content_base64, "base64");
-        if (content.length > MAX_FILE_BYTES) {
-          return sendFailure(reply, {
-            ok: false,
-            reason: "invalid_file",
-            message: "The file is larger than 10 MB",
-          });
-        }
+        const content = decodeFile(content_base64);
+        if (!content.ok) return sendFailure(reply, content);
         const result = await service.importOutlets(currentUser(request), request.params.projectId, {
           format,
-          content,
+          content: content.value,
         });
         if (!result.ok) return sendFailure(reply, result);
         return result.value;
+      },
+    );
+
+    app.get(
+      "/projects/:projectId/outlets/:outletId",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "One outlet of a project (Platform admin, Project admin)",
+          params: OutletParams,
+          response: { 200: Outlet, ...denied },
+        },
+      },
+      async (request, reply) => {
+        const { projectId, outletId } = request.params;
+        const result = await service.outlet(currentUser(request), projectId, outletId);
+        if (!result.ok) return sendFailure(reply, result);
+        return outletBody(result.value);
       },
     );
 

@@ -14,6 +14,7 @@ import {
   type SQL,
   sql,
 } from "@sfa/db";
+import { type AssortmentChange, recomputeAssortment } from "./assortment.ts";
 import type { OutletValues } from "./merge.ts";
 
 export type ProjectContext = SessionContext & {
@@ -130,6 +131,20 @@ export class CatalogRepository {
           assigneeIds: assigned.filter((a) => a.outletId === r.id).map((a) => a.userId),
         })),
       };
+    });
+  }
+
+  /** One outlet of the project with its assignees; `undefined` if there is none. */
+  async outlet(ctx: ProjectContext, outletId: string): Promise<OutletListRow | undefined> {
+    return this.db.withContext(ctx, async (tx) => {
+      const [row] = await tx.select(storedColumns).from(outlet).where(eq(outlet.id, outletId));
+      if (!row) return undefined;
+      const assigned = await tx
+        .select({ userId: assignment.userId })
+        .from(assignment)
+        .where(and(eq(assignment.outletId, outletId), eq(assignment.active, true)))
+        .orderBy(assignment.createdAt, assignment.id);
+      return { ...asStored(row), assigneeIds: assigned.map((a) => a.userId) };
     });
   }
 
@@ -264,6 +279,14 @@ export class ImportTransaction {
       .update(outlet)
       .set({ ...values, updatedAt: sql`now()` })
       .where(eq(outlet.id, id));
+  }
+
+  /**
+   * Recomputes the assortment of every `matrix` list (ADR-0028 п. 6): new outlets, their fields,
+   * attributes and activity change which rules match them.
+   */
+  recomputeAssortment(): Promise<AssortmentChange> {
+    return recomputeAssortment(this.tx, this.ctx);
   }
 
   /** Descriptions of the extra columns; one that was deactivated becomes active again. */

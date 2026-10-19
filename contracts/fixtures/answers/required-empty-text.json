@@ -28,9 +28,7 @@
     },
     {
       "key": "req_tags",
-      "value": [
-        "x"
-      ]
+      "value": ["x"]
     },
     {
       "key": "req_date",

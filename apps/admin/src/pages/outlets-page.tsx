@@ -1,8 +1,6 @@
-import type { components } from "@sfa/api-client";
 import { Link, useParams } from "@tanstack/react-router";
-import { type ChangeEvent, useEffect, useState } from "react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -12,6 +10,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { FileImport } from "@/features/file-import";
+import { PAGE_SIZE, Pager, SEARCH_DELAY_MS, useDebounced } from "@/features/list-controls";
 import {
   useAssignment,
   useFieldWorkers,
@@ -19,33 +19,9 @@ import {
   useOutlets,
   useProjects,
 } from "@/features/queries";
-import { ApiError, CANNOT_REACH } from "@/lib/errors";
-import {
-  fileBase64,
-  fileFormat,
-  MAX_FILE_BYTES,
-  TEMPLATE_FILE_NAME,
-  templateCsv,
-} from "@/lib/outlet-file";
+import { errorText } from "@/lib/errors";
+import { OUTLET_TEMPLATE } from "@/lib/outlet-file";
 import { LoadState, PageTitle } from "./app-layout";
-
-type ImportResult = components["schemas"]["ImportOutletsResult"];
-
-export const PAGE_SIZE = 50;
-
-/** Search waits for a pause in typing: one request per word, not per key. */
-export const SEARCH_DELAY_MS = 300;
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value), ms);
-    return () => clearTimeout(timer);
-  }, [value, ms]);
-  return debounced;
-}
-
-const message = (err: unknown) => (err instanceof ApiError ? err.message : CANNOT_REACH);
 
 /**
  * Platform admin, Project admin: outlets of a project — import from CSV or XLSX, the list with
@@ -67,108 +43,22 @@ export function OutletsPage() {
   );
 }
 
-function downloadTemplate() {
-  const url = URL.createObjectURL(new Blob([templateCsv()], { type: "text/csv;charset=utf-8" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = TEMPLATE_FILE_NAME;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 function ImportCard({ projectId }: { projectId: string }) {
   const importOutlets = useImportOutlets(projectId);
-  const [file, setFile] = useState<File | undefined>();
-  const [error, setError] = useState<string | undefined>();
-  const [result, setResult] = useState<ImportResult | undefined>();
-
-  async function upload() {
-    if (!file) return;
-    const format = fileFormat(file.name);
-    if (!format) return setError("Choose a .csv or .xlsx file");
-    if (file.size > MAX_FILE_BYTES) return setError("The file is larger than 10 MB");
-    setError(undefined);
-    setResult(undefined);
-    try {
-      setResult(
-        await importOutlets.mutateAsync({ format, content_base64: await fileBase64(file) }),
-      );
-    } catch (err) {
-      setError(message(err));
-    }
-  }
-
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Import outlets</CardTitle>
-      </CardHeader>
-      <CardContent className="grid gap-4">
-        <p className="text-sm text-muted-foreground">
-          CSV (UTF-8) or XLSX, first row — column names. Outlets are matched by{" "}
-          <code>external_code</code>: a known code is updated, a new one is added. Columns not in
-          the template become outlet attributes. Set <code>active</code> to <code>false</code> to
-          deactivate an outlet.
-        </p>
-        <div className="flex flex-wrap items-center gap-3">
-          <Input
-            type="file"
-            aria-label="Outlet file"
-            accept=".csv,.xlsx"
-            className="max-w-sm"
-            onChange={(e: ChangeEvent<HTMLInputElement>) => {
-              setFile(e.target.files?.[0]);
-              setResult(undefined);
-              setError(undefined);
-            }}
-          />
-          <Button onClick={() => void upload()} disabled={!file || importOutlets.isPending}>
-            {importOutlets.isPending ? "Importing…" : "Import"}
-          </Button>
-          <Button variant="link" onClick={downloadTemplate}>
-            Download template
-          </Button>
-        </div>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        {result && <ImportSummary result={result} />}
-      </CardContent>
-    </Card>
-  );
-}
-
-function ImportSummary({ result }: { result: ImportResult }) {
-  return (
-    <div className="grid gap-2">
-      <p role="status" className="text-sm">
-        Created: {result.created}, updated: {result.updated}, unchanged: {result.unchanged}
-        {result.errors.length > 0 &&
-          `, rows with errors: ${new Set(result.errors.map((e) => e.row)).size}`}
-      </p>
-      {result.errors.length > 0 && (
-        <Table aria-label="Rows with errors">
-          <TableHeader>
-            <TableRow>
-              <TableHead>Row</TableHead>
-              <TableHead>Column</TableHead>
-              <TableHead>Problem</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {result.errors.map((e) => (
-              <TableRow key={`${e.row}-${e.column ?? ""}-${e.code}`}>
-                <TableCell>{e.row}</TableCell>
-                <TableCell>{e.column ?? ""}</TableCell>
-                <TableCell>{e.message}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
-    </div>
+    <FileImport
+      title="Import outlets"
+      label="Outlet file"
+      upload={(file) => importOutlets.mutateAsync(file)}
+      pending={importOutlets.isPending}
+      counts={(r) => `Created: ${r.created}, updated: ${r.updated}, unchanged: ${r.unchanged}`}
+      template={OUTLET_TEMPLATE}
+    >
+      CSV (UTF-8) or XLSX, first row — column names. Outlets are matched by{" "}
+      <code>external_code</code>: a known code is updated, a new one is added. Columns not in the
+      template become outlet attributes. Set <code>active</code> to <code>false</code> to deactivate
+      an outlet.
+    </FileImport>
   );
 }
 
@@ -209,7 +99,7 @@ function OutletList({ projectId }: { projectId: string }) {
         text: userId ? `Assigned to ${changed} outlet(s)` : `Unassigned ${changed} outlet(s)`,
       });
     } catch (err) {
-      setNotice({ error: true, text: message(err) });
+      setNotice({ error: true, text: errorText(err) });
     }
   }
 
@@ -330,7 +220,15 @@ function OutletList({ projectId }: { projectId: string }) {
                     onChange={() => toggle(o.id)}
                   />
                 </TableCell>
-                <TableCell className="font-medium">{o.external_code}</TableCell>
+                <TableCell className="font-medium">
+                  <Link
+                    to="/projects/$projectId/outlets/$outletId"
+                    params={{ projectId, outletId: o.id }}
+                    className="underline"
+                  >
+                    {o.external_code}
+                  </Link>
+                </TableCell>
                 <TableCell>{o.name}</TableCell>
                 <TableCell>{o.address}</TableCell>
                 <TableCell>{o.city}</TableCell>
@@ -344,29 +242,7 @@ function OutletList({ projectId }: { projectId: string }) {
           </TableBody>
         </Table>
       )}
-      {total > PAGE_SIZE && (
-        <div className="flex items-center gap-3 text-sm">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={offset === 0}
-            onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-          >
-            Previous
-          </Button>
-          <span>
-            {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}
-          </span>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={offset + PAGE_SIZE >= total}
-            onClick={() => setOffset(offset + PAGE_SIZE)}
-          >
-            Next
-          </Button>
-        </div>
-      )}
+      <Pager offset={offset} total={total} onChange={setOffset} />
     </section>
   );
 }
