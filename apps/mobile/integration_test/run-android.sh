@@ -12,7 +12,11 @@ s3_port="$(jq -r '.E2E_S3_PORT' integration_test/stack.json)"
 # photo storage port of the upload links (task 1.8).
 adb reverse "tcp:$port" "tcp:$port"
 adb reverse "tcp:$s3_port" "tcp:$s3_port"
-if ! "${flutter[@]}" test integration_test/all_test.dart --dart-define-from-file=integration_test/stack.json; then
+# ANDROID_SERIAL (the self-hosted runner, integration_test/emulator.sh) picks the emulator when a phone
+# is plugged in too; adb reads it itself, flutter needs it as the device.
+device=()
+[ -n "${ANDROID_SERIAL:-}" ] && device=(-d "$ANDROID_SERIAL")
+if ! "${flutter[@]}" test ${device[@]+"${device[@]}"} integration_test/all_test.dart --dart-define-from-file=integration_test/stack.json; then
   # A crash of the app shows only as "Connection closed" in the test output: the device log says why.
   echo "::group::Device log of the failed run (errors, flutter, WorkManager)"
   adb logcat -d -v time '*:E' 'flutter:V' 'WM-WorkerWrapper:V' 'BackgroundWorker:V' | tail -400 || true

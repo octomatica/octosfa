@@ -185,24 +185,43 @@ jobs:
     name: Mobile integration (Android emulator)
     needs: changes
     if: needs.changes.outputs.mobile_it == 'true'
-    runs-on: ubuntu-latest
+    # The owner's Mac when the repository variable MOBILE_IT_RUNNER holds its labels as JSON
+    # (`["self-hosted","macOS","ARM64","octosfa-mobile"]`), GitHub's runner when it is unset or empty.
+    # The Mac has the toolchain, a warm Gradle and an AVD: no setup steps. When the Mac is offline the
+    # job waits in the queue; emptying the variable sends the next runs to GitHub's runner again.
+    # Setup of the Mac: infra/CLAUDE.md#раннер-mobile-it.
+    runs-on: ${{ vars.MOBILE_IT_RUNNER && fromJSON(vars.MOBILE_IT_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The steps marked `if: env.HOSTED` set up GitHub's runner; the Mac has all of it already.
+      - name: Runner kind
+        run: |
+          if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
+            echo "HOSTED=true" >> "$GITHUB_ENV"
+            echo "FLUTTER=flutter" >> "$GITHUB_ENV"
+          else
+            echo "FLUTTER=fvm flutter" >> "$GITHUB_ENV"
+            # Only the emulator of this job, never a phone plugged into the Mac.
+            echo "ANDROID_SERIAL=emulator-5554" >> "$GITHUB_ENV"
+          fi
       # The emulator refused to start with ~5.5 GB free (its default userdata needs ~7 GB), and with
       # the staging APK build the API image ran out of disk (PR #48). Toolchains this job never uses
       # go first, before any build, and `disk-size` below caps the AVD disk at 4 GB.
       - name: Free disk space for the emulator
+        if: env.HOSTED
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
             /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules /usr/share/swift
           df -h /
       - name: Read Flutter version from apps/mobile/.fvmrc
+        if: env.HOSTED
         id: fvm
         run: echo "flutter=$(jq -r .flutter apps/mobile/.fvmrc)" >> "$GITHUB_OUTPUT"
       # Cold, the Gradle build of the APK took 8 of the job's 12 minutes (Gradle itself, the
       # dependencies, compilation); the tests take 20 s. `cache: gradle` keeps ~/.gradle between runs.
       - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        if: env.HOSTED
         with:
           distribution: temurin
           java-version: "17"
@@ -216,15 +235,22 @@ jobs:
             apps/mobile/.fvmrc
       # Task outputs go into the cached ~/.gradle too (Gradle build cache), for CI only.
       - name: Gradle build cache
+        if: env.HOSTED
         run: mkdir -p ~/.gradle && echo "org.gradle.caching=true" >> ~/.gradle/gradle.properties
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        if: env.HOSTED
         with:
           flutter-version: ${{ steps.fvm.outputs.flutter }}
           channel: stable
           cache: true
+      # On the Mac: the Flutter of .fvmrc, installed by fvm if a new version came with this commit.
+      - name: Flutter of apps/mobile/.fvmrc (Mac)
+        if: ${{ !env.HOSTED }}
+        working-directory: apps/mobile
+        run: fvm install
       - name: apps/mobile - pub get
         working-directory: apps/mobile
-        run: flutter pub get
+        run: $FLUTTER pub get
       # Task 0.12: the Google Services Gradle plugin fails the APK build without google-services.json,
       # which is gitignored and comes from a secret.
       - name: apps/mobile - Firebase config (Android)
@@ -236,6 +262,7 @@ jobs:
       - name: API, Postgres and MinIO in containers, seeded
         run: apps/mobile/integration_test/stack.sh up octosfa-api:ci
       - name: Enable KVM for the emulator
+        if: env.HOSTED
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
             | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -245,6 +272,7 @@ jobs:
       # archive", main 2026-10-16) and fails the job before any test runs. Installed here with
       # retries, the emulator runner below finds the packages up to date and downloads nothing.
       - name: Emulator and system image (with retries)
+        if: env.HOSTED
         run: |
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager" --licenses > /dev/null || true
@@ -259,9 +287,8 @@ jobs:
           done
       # API 29 = Android 10, the oldest Android the app supports (RFC-1).
       - name: Scenarios S0-3, S0-6, S0-M1, S0-M4, S1-M1, S1-M2, S1-5 on the emulator
+        if: env.HOSTED
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        env:
-          FLUTTER: flutter
         with:
           api-level: 29
           arch: x86_64
@@ -271,6 +298,17 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           working-directory: apps/mobile
           script: integration_test/run-android.sh
+      # The Mac boots its own AVD (Android 10, arm64), from a clean state on every run.
+      - name: Scenarios S0-3, S0-6, S0-M1, S0-M4, S1-M1, S1-M2, S1-5 on the emulator (Mac)
+        if: ${{ !env.HOSTED }}
+        working-directory: apps/mobile
+        run: |
+          integration_test/emulator.sh start
+          integration_test/run-android.sh
+      - name: Stop the emulator (Mac)
+        if: ${{ always() && !env.HOSTED }}
+        working-directory: apps/mobile
+        run: integration_test/emulator.sh stop
       - name: API log of a failed run
         if: failure()
         run: docker logs sfa-mobile-it-api 2>&1 | tail -200
@@ -283,8 +321,6 @@ jobs:
       # needs a Mac (test/config/flavors_test.dart checks its project files).
       - name: Staging variant builds (S0-B1, Android)
         working-directory: apps/mobile
-        env:
-          FLUTTER: flutter
         run: |
           tool/staging.sh build apk --debug
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"

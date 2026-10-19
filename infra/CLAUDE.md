@@ -106,3 +106,48 @@ DSN мобилки в Environment `staging` не нужен: владелец п
 **Проверки в CI.** Job `Staging deploy scripts` в `ci.yml`: shellcheck, сборка обоих образов, `staging/test.sh` — деплой против Docker раннера: первый деплой, `verify`, повторный деплой, откат при нездоровом API и при упавшей миграции, отказ без переменной и при `.env` не `600`, настройки Sentry у API (DSN, `staging`, sha образа) и отказ `make-env.sh` на неверный DSN без печати значения, ошибка API без переменной без значений; хранилище фото против MinIO в сети теста с ключом только на один бакет: отказ `make-env.sh` без каждой `B2_*` и на неверный формат (без печати значений), проверка бакета на деплое, `S3_*` у API, ключ у постороннего контейнера ловит `verify`, отказ деплоя до изменений при неверном ключе, чужом и несуществующем бакете и недоступном endpoint (работающий релиз не тронут), релиз без `storage-check` деплоится; отсутствие секретов в логе деплоя и API. Локально: `infra/staging/test.sh <api-image> <admin-image>`.
 
 **Смена секрета:** обновить значение в Environment `staging` и перезапустить деплой (ADR-0006). Пароли `sfa_app`/`sfa_platform` меняет шаг `migrate`; пароль `sfa_owner` — `db-owner`. Пароль суперпользователя Postgres меняется только в новой базе (образ берёт `POSTGRES_PASSWORD` при первом запуске).
+
+## Раннер mobile-it
+
+CI-джоб `mobile-it` (эмулятор Android) может идти на Mac владельца (M1) вместо раннера GitHub: там уже стоят Flutter, Java, SDK, AVD и прогретый Gradle, поэтому шагов установки нет. Куда идёт джоб, решает переменная репозитория `MOBILE_IT_RUNNER`:
+
+| Значение | Где идёт джоб |
+|---|---|
+| не задана или пустая | `ubuntu-latest`, как раньше |
+| `["self-hosted","macOS","ARM64","octosfa-mobile"]` | Mac с этими метками |
+
+**Mac офлайн** (выключен, спит, нет сети): джоб стоит в очереди до 24 часов, `CI result` не считается, PR не сливается. Очисти переменную (Settings → Secrets and variables → Actions → Variables) и перезапусти CI: джоб уйдёт на GitHub. Это же — откат.
+
+**Безопасность.** На Mac выполняется код любой ветки этого репозитория, в том числе написанный агентами. Поэтому:
+- раннер работает под отдельным пользователем macOS без прав администратора, без входа в iCloud, браузеры и почту, без SSH-ключей и токенов владельца;
+- раннер зарегистрирован только на этот репозиторий; `pull_request_target` для джобов на нём не используется; запуск workflow из форков (Settings → Actions → General) выключен;
+- на диске раннера лежит конфиг Firebase из секрета (`google-services.json`, до следующего `checkout`), других секретов джоб не получает;
+- FileVault включён.
+
+На M1 эмулятор не работает внутри виртуальной машины macOS (нужна вложенная виртуализация), поэтому изоляция — отдельный пользователь, не VM.
+
+**Установка (один раз).**
+1. Под своим пользователем: `brew install bash jq colima docker openjdk@17` и `brew install --cask android-commandlinetools` (что уже стоит, пропустится); fvm у тебя уже есть. Эти программы доступны и другим пользователям Mac. Свежий `bash` нужен скриптам: системный bash 3.2 устарел.
+2. Создай стандартного пользователя `octosfa-ci` (Системные настройки → Пользователи и группы), войди под ним и не выходи: переключайся обратно через быструю смену пользователей. Эмулятору и colima нужен сеанс пользователя. Сон при питании от сети выключи: `sudo pmset -c sleep 0` (из своего пользователя).
+3. Под `octosfa-ci`, SDK и AVD — Android 10 (API 29, как на раннере GitHub), образ arm64:
+   ```sh
+   export ANDROID_HOME="$HOME/Library/Android/sdk"
+   sdk="sdkmanager --sdk_root=$ANDROID_HOME"
+   yes | $sdk --licenses
+   $sdk --list | grep 'system-images;android-29;'   # есть ли default;arm64-v8a, иначе google_apis;arm64-v8a
+   $sdk platform-tools emulator 'platforms;android-29' 'system-images;android-29;default;arm64-v8a'
+   avdmanager create avd -n sfa-it-29 -k 'system-images;android-29;default;arm64-v8a' -d pixel_5
+   ```
+   Имя AVD другое — задай `MOBILE_IT_AVD` в `.env` раннера (шаг 5).
+4. Под `octosfa-ci`: `fvm install` в `apps/mobile` любой копии репозитория (или `fvm install <версия из .fvmrc>`), `colima start --cpu 4 --memory 6` и автозапуск colima при входе (`brew services start colima`).
+5. Раннер: GitHub → репозиторий → Settings → Actions → Runners → New self-hosted runner → macOS, ARM64. Команды со страницы выполни под `octosfa-ci` в `~/actions-runner`, в `config.sh` добавь `--labels octosfa-mobile`. В `~/actions-runner/.env`:
+   ```sh
+   ANDROID_HOME=/Users/octosfa-ci/Library/Android/sdk
+   JAVA_HOME=/opt/homebrew/opt/openjdk@17
+   PATH=/Users/octosfa-ci/Library/Android/sdk/platform-tools:/Users/octosfa-ci/Library/Android/sdk/emulator:/opt/homebrew/opt/openjdk@17/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+   ```
+   Затем `./svc.sh install && ./svc.sh start` (служба стартует при входе `octosfa-ci`).
+6. Проверка руками под `octosfa-ci` из `apps/mobile` копии репозитория: `integration_test/emulator.sh start && integration_test/emulator.sh stop`.
+7. Задай переменную `MOBILE_IT_RUNNER` (таблица выше) и перезапусти CI любого PR, который меняет `apps/mobile`.
+
+**Отличия от раннера GitHub.** Образ API и Postgres — arm64, а не amd64, как на staging; эмулятор — arm64. Один раннер выполняет один джоб за раз: `mobile-it` двух PR идут по очереди. Обновление Flutter в `.fvmrc` ставится шагом `fvm install` самого джоба.
