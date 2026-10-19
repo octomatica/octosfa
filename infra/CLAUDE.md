@@ -127,8 +127,8 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
 - эмулятор CI — на порту 5584 (`emulator-5584`), эмулятор владельца по умолчанию — 5554: скрипт CI чужой эмулятор не трогает. Порты консоли эмулятора и adb открыты всем пользователям машины, поэтому важных данных в своём эмуляторе не держи;
 - раннер зарегистрирован только на этот репозиторий; `pull_request_target` для джобов на нём не используется; запуск workflow из форков (Settings → Actions → General) выключен;
 - на диске раннера лежит конфиг Firebase из секрета (`google-services.json`, до следующего `checkout`), других секретов джоб не получает;
-- раннер не одноразовый: файлы, оставленные кодом ветки в домашнем каталоге `octosfa-ci`, переживут джоб. Код CI видит домашнюю сеть, как любая программа на Mac;
-- FileVault включён.
+- раннер не одноразовый: файлы, оставленные кодом ветки в домашнем каталоге `octosfa-ci`, переживут джоб. Код CI видит домашнюю сеть, как любая программа на этой машине;
+- диск зашифрован: на Mac — FileVault, на Manjaro — LUKS (обычно включается при установке системы).
 
 На M1 эмулятор не работает внутри виртуальной машины macOS (нужна вложенная виртуализация), поэтому изоляция — отдельный пользователь, не VM.
 
@@ -164,7 +164,7 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
 7. Задай переменную `MOBILE_IT_RUNNER` (таблица выше) и перезапусти CI любого PR, который меняет `apps/mobile`.
 
 **Установка на Manjaro (один раз).** Linux проще Mac: эмулятор x86_64 с KVM — тот же образ, что на раннере GitHub, а служба раннера работает без входа пользователя.
-1. Под своим пользователем: `chmod 700 ~`; `sudo pacman -S --needed jq jdk17-openjdk docker unzip`; из AUR (например, `yay`) — `docker-rootless-extras`. Проверь, что KVM есть: `ls -l /dev/kvm`.
+1. Под своим пользователем: `chmod 700 ~`; `sudo pacman -S --needed jq jdk17-openjdk docker unzip`; из AUR (например, `yay`) — `docker-rootless-extras`. Проверь, что KVM есть: `ls -l /dev/kvm`. Сон и гибернацию выключи, иначе ноутбук уйдёт в suspend и раннер окажется офлайн: `sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target` (или в настройках питания DE; для закрытой крышки — `HandleLidSwitch=ignore` в `/etc/systemd/logind.conf`).
 2. Пользователь раннера: `sudo useradd -m -G kvm -s /bin/bash octosfa-ci && sudo loginctl enable-linger octosfa-ci`. В группы `docker`, `wheel` и `adbusers` его **не** добавлять: группа `docker` равна root на машине, `adbusers` дала бы доступ к телефону по USB. Docker у раннера — rootless, свой: `echo 'octosfa-ci:231072:65536' | sudo tee -a /etc/subuid /etc/subgid`.
 3. Под `octosfa-ci` (`sudo machinectl shell octosfa-ci@` — нужен сеанс systemd для rootless Docker): `dockerd-rootless-setuptool.sh install && systemctl --user enable --now docker`. Окружение в `~/.bash_profile`:
    ```sh
@@ -189,8 +189,9 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
    ANDROID_HOME=/home/octosfa-ci/Android/Sdk
    JAVA_HOME=/usr/lib/jvm/java-17-openjdk
    ANDROID_ADB_SERVER_PORT=5039
-   DOCKER_HOST=unix:///run/user/<uid octosfa-ci>/docker.sock
+   DOCKER_HOST=unix:///run/user/<uid>/docker.sock
    ```
+   `<uid>` — вывод `id -u octosfa-ci`.
    Затем из своего пользователя: `cd /home/octosfa-ci/actions-runner && sudo ./svc.sh install octosfa-ci && sudo ./svc.sh start` (служба systemd, стартует при загрузке, вход не нужен).
 7. Проверка под `octosfa-ci` из `apps/mobile` клона: `integration_test/emulator.sh start && adb devices && integration_test/emulator.sh stop` — в списке `emulator-5584`, телефона нет; `docker run --rm hello-world` работает.
 8. Задай переменную `MOBILE_IT_RUNNER` (таблица выше) и перезапусти CI любого PR, который меняет `apps/mobile`.
