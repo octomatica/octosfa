@@ -315,6 +315,23 @@
           ]
         },
         {
+          "key": "b_soon",
+          "title": "B soon",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "soon",
+              "type": "date",
+              "label": "Soon",
+              "min": "-000000001d",
+              "max": "+0d"
+            }
+          ]
+        },
+        {
           "key": "b_required",
           "title": "B required",
           "required": false,
@@ -498,6 +515,28 @@
               "key": "promo_note",
               "type": "text",
               "label": "Promo note"
+            }
+          ]
+        },
+        {
+          "key": "hyper_sku",
+          "title": "Hyper SKU",
+          "required": true,
+          "visible_if": {
+            "attr": "format",
+            "op": "eq",
+            "value": "hyper"
+          },
+          "repeat": {
+            "mode": "per_product",
+            "product_list": "core_assortment"
+          },
+          "questions": [
+            {
+              "key": "hyper_facings",
+              "type": "number",
+              "label": "Hyper facings",
+              "required": true
             }
           ]
         }

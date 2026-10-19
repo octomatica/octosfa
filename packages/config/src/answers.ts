@@ -33,11 +33,14 @@ export type { Answer, AnswerError, AnswerErrorCode };
 export type AnswerContext = {
   /** Attributes of the visit outlet; none by default. */
   outlet?: Attributes;
-  /** SKU of each per_product block by block key, fixed at the visit start; none by default. */
+  /**
+   * SKU of each per_product block by block key, fixed at the visit start. A template with a
+   * per_product block throws without its snapshot: an empty one is `[]`.
+   */
   snapshots?: Readonly<Record<string, readonly Product[]>>;
   /**
    * Local date of the visit start in the outlet time zone, `YYYY-MM-DD`. Relative date bounds
-   * (`"-30d"`) count from it; a template with one throws without it.
+   * (`"-30d"`) count from it; checking an answer against such a bound throws without it.
    */
   date?: string;
 };
@@ -73,14 +76,14 @@ function day(value: unknown): number | undefined {
 function bound(value: string, visitDate: string | undefined): number {
   const relative = relativeDate.exec(value);
   if (relative === null) {
-    const m = isoDate.exec(value);
-    if (m === null) throw new Error(`date bound ${value} is not a date`);
-    return daysFromCivil(Number(m[1]), Number(m[2]), Number(m[3]));
+    const d = day(value);
+    if (d === undefined) throw new Error(`date bound ${value} is not a date`);
+    return d;
   }
   const visit = day(visitDate);
   if (visit === undefined) throw new Error(`date bound ${value} needs the visit date`);
   // Beyond 10^8 days every bound is past any date of four-digit years.
-  const digits = relative[2] ?? "";
+  const digits = (relative[2] ?? "").replace(/^0+/, "");
   const n = digits.length > 8 ? 1e8 : Number(digits);
   return relative[1] === "-" ? visit - n : visit + n;
 }
@@ -204,6 +207,11 @@ type Checked = {
 
 function check(template: Template, answers: readonly Answer[], context: AnswerContext): Checked {
   const snapshots = context.snapshots ?? {};
+  for (const block of template.blocks) {
+    if (block.repeat.mode === "per_product" && snapshots[block.key] === undefined) {
+      throw new Error(`block ${block.key} needs its SKU snapshot`);
+    }
+  }
   const visible = computeVisibility(template, {
     outlet: context.outlet ?? {},
     snapshots,

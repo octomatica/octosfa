@@ -185,20 +185,36 @@ void main() {
       );
     });
 
-    test('without a context a per_product block has no SKU and the outlet no '
-        'attributes', () {
+    test('a per_product block needs its snapshot; an empty one is given as '
+        '[]', () {
       final perSku = _template('configs/answer_types.json', 'per_sku');
+      expect(() => validateAnswers(perSku, const []), throwsArgumentError);
+      expect(() => withoutHidden(perSku, const []), throwsArgumentError);
       expect(
-        _json(
-          validateAnswers(perSku, const [
-            Answer(key: 'on_shelf', value: true, product: 'sku_1'),
-          ]),
+        validateAnswers(
+          perSku,
+          const [],
+          const AnswerContext(
+            snapshots: {'avail': [], 'promo': [], 'hyper_sku': []},
+          ),
         ),
-        [
-          {'key': 'on_shelf', 'product': 'sku_1', 'code': 'unknown_product'},
-        ],
+        isEmpty,
       );
-      expect(withoutHidden(perSku, const []), isEmpty);
+    });
+
+    test('an absolute bound that does not exist is a broken config', () {
+      final template = single({
+        'key': 'd',
+        'type': 'date',
+        'label': 'D',
+        'max': '2026-02-31',
+      });
+      expect(
+        () => validateAnswers(template, const [
+          Answer(key: 'd', value: '2026-01-01'),
+        ]),
+        throwsArgumentError,
+      );
     });
   });
 

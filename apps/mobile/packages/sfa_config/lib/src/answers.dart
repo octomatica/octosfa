@@ -19,11 +19,14 @@ final class AnswerContext {
   /// Attributes of the visit outlet.
   final Attributes outlet;
 
-  /// SKU of each per_product block by block key, fixed at the visit start ([productSnapshot]).
+  /// SKU of each per_product block by block key, fixed at the visit start ([productSnapshot]). A
+  /// template with a per_product block throws [ArgumentError] without its snapshot: an empty one
+  /// is `[]`.
   final Map<String, List<Product>> snapshots;
 
   /// Local date of the visit start in the outlet time zone, `YYYY-MM-DD`. Relative date bounds
-  /// (`"-30d"`) count from it; a template with one throws [ArgumentError] without it.
+  /// (`"-30d"`) count from it; checking an answer against such a bound throws [ArgumentError]
+  /// without it.
   final String? date;
 }
 
@@ -67,21 +70,17 @@ int? _day(Object? value) {
 int _bound(String value, String? visitDate) {
   final relative = _relativeDate.firstMatch(value);
   if (relative == null) {
-    final m = _isoDate.firstMatch(value);
-    if (m == null) throw ArgumentError('date bound $value is not a date');
-    return _daysFromCivil(
-      int.parse(m.group(1)!),
-      int.parse(m.group(2)!),
-      int.parse(m.group(3)!),
-    );
+    final d = _day(value);
+    if (d == null) throw ArgumentError('date bound $value is not a date');
+    return d;
   }
   final visit = _day(visitDate);
   if (visit == null) {
     throw ArgumentError('date bound $value needs the visit date');
   }
   // Beyond 10^8 days every bound is past any date of four-digit years.
-  final digits = relative.group(2)!;
-  final n = digits.length > 8 ? 100000000 : int.parse(digits);
+  final digits = relative.group(2)!.replaceFirst(RegExp('^0+'), '');
+  final n = digits.length > 8 ? 100000000 : int.parse('0$digits');
   return relative.group(1) == '-' ? visit - n : visit + n;
 }
 
@@ -225,6 +224,12 @@ _Checked _check(
   List<Answer> answers,
   AnswerContext context,
 ) {
+  for (final block in template.blocks) {
+    if (block.repeat is RepeatPerProduct &&
+        !context.snapshots.containsKey(block.key)) {
+      throw ArgumentError('block ${block.key} needs its SKU snapshot');
+    }
+  }
   final visible = computeVisibility(
     template,
     outlet: context.outlet,

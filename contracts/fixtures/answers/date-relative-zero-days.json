@@ -1,0 +1,22 @@
+{
+  "name": "+0d is the visit date itself",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "soon",
+      "value": "2026-03-02"
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "soon",
+        "code": "too_large"
+      }
+    ]
+  }
+}
