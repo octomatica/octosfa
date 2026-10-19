@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../photos/gallery.dart' show PhotoSource;
 import 'db/database.dart';
 
 /// A point of the device with its accuracy, as the visit stores it.
@@ -51,15 +52,13 @@ class VisitStore {
         ),
       );
 
-  /// Replaces the answer to [questionKey] of a draft; [value] is the JSON value of the answer.
+  /// Replaces the answer to [questionKey] of a draft; [value] is the JSON value of the answer, null
+  /// removes it (a cleared field).
   Future<void> saveAnswer(String visitId, String questionKey, Object? value) =>
       _db.transaction(() async {
         await _requireDraft(visitId);
-        await (_db.delete(_db.answers)..where(
-              (a) =>
-                  a.visitId.equals(visitId) & a.questionKey.equals(questionKey),
-            ))
-            .go();
+        await _deleteAnswer(visitId, questionKey);
+        if (value == null) return;
         await _db
             .into(_db.answers)
             .insert(
@@ -109,6 +108,7 @@ class VisitStore {
     required String questionKey,
     required String filePath,
     required DateTime takenAt,
+    PhotoSource source = PhotoSource.camera,
     GeoPoint? location,
   }) => _db.transaction(() async {
     await addPhoto(
@@ -117,7 +117,7 @@ class VisitStore {
       questionKey: questionKey,
       filePath: filePath,
       takenAt: takenAt,
-      source: 'camera',
+      source: source.json!,
       location: location,
     );
     final ids = await _photoIds(visitId, questionKey);
@@ -166,12 +166,33 @@ class VisitStore {
 
   /// Finishes a draft: in one transaction the visit becomes completed and the outbox gets an entry
   /// for the visit and one per photo (RFC-1). Unfinished visits never reach the server.
-  Future<void> complete(
+  ///
+  /// The answers to [hidden] questions and their photos are deleted first: a question hidden by
+  /// conditions does not reach the server (RFC-2 «Семантика», 3). Returns the files of those
+  /// photos to delete.
+  Future<List<String>> complete(
     String visitId, {
     required DateTime finishedAt,
     GeoPoint? finish,
+    Set<String> hidden = const {},
   }) => _db.transaction(() async {
     await _requireDraft(visitId);
+    final dropped = hidden.isEmpty
+        ? const <PhotoRow>[]
+        : await (_db.select(_db.photos)..where(
+                (p) => p.visitId.equals(visitId) & p.questionKey.isIn(hidden),
+              ))
+              .get();
+    if (hidden.isNotEmpty) {
+      await (_db.delete(_db.answers)..where(
+            (a) => a.visitId.equals(visitId) & a.questionKey.isIn(hidden),
+          ))
+          .go();
+      await (_db.delete(_db.photos)..where(
+            (p) => p.visitId.equals(visitId) & p.questionKey.isIn(hidden),
+          ))
+          .go();
+    }
     await (_db.update(_db.visits)..where((v) => v.id.equals(visitId))).write(
       VisitsCompanion(
         status: const Value(VisitStatus.completed),
@@ -208,6 +229,7 @@ class VisitStore {
         );
       }
     });
+    return [for (final p in dropped) p.filePath];
   });
 
   Future<void> _requireDraft(String visitId) async {

@@ -12,6 +12,7 @@ import 'package:sfa/data/field_data.dart';
 import 'package:sfa/data/visits.dart';
 import 'package:sfa/location/geolocation.dart';
 import 'package:sfa/photos/camera.dart';
+import 'package:sfa/photos/gallery.dart';
 import 'package:sfa/photos/photo_processing.dart';
 
 import 'fake_api.dart' show projectId, userId;
@@ -57,7 +58,14 @@ class FakeLocation implements LocationPlatform {
 
 /// A JPEG of [width] × [height], with an EXIF block carrying a GPS position and an orientation
 /// when [exif] is set.
-List<int> testJpeg({int width = 64, int height = 48, bool exif = false}) {
+/// [takenAt] and [offset] go to `DateTimeOriginal` and `OffsetTimeOriginal`.
+List<int> testJpeg({
+  int width = 64,
+  int height = 48,
+  bool exif = false,
+  String? takenAt,
+  String? offset,
+}) {
   final image = img.Image(width: width, height: height)
     ..clear(img.ColorRgb8(200, 120, 40));
   if (exif) {
@@ -65,7 +73,39 @@ List<int> testJpeg({int width = 64, int height = 48, bool exif = false}) {
     image.exif.imageIfd['Make'] = 'TestPhone';
     image.exif.gpsIfd['GPSLatitude'] = [52.0, 13.0, 0.0];
   }
+  if (takenAt != null) {
+    image.exif.exifIfd['DateTimeOriginal'] = img.IfdValueAscii(takenAt);
+  }
+  if (offset != null) {
+    image.exif.exifIfd['OffsetTimeOriginal'] = img.IfdValueAscii(offset);
+  }
   return img.encodeJpg(image);
+}
+
+/// The gallery in tests: each pick is a copy of a JPEG in [dir], with [takenAt] in its EXIF;
+/// [cancel] picks nothing, [error] fails.
+class FakeGallery implements GallerySource {
+  FakeGallery(this.dir, {this.takenAt, this.offset});
+
+  final Directory dir;
+  String? takenAt;
+  String? offset;
+  bool cancel = false;
+  Object? error;
+  final List<String> picked = [];
+
+  @override
+  Future<String?> pick() async {
+    final e = error;
+    if (e != null) throw e;
+    if (cancel) return null;
+    final path = '${dir.path}/picked-${picked.length}.jpg';
+    File(
+      path,
+    ).writeAsBytesSync(testJpeg(exif: true, takenAt: takenAt, offset: offset));
+    picked.add(path);
+    return path;
+  }
 }
 
 /// The camera in tests: every shot is a small JPEG in [dir].
@@ -110,7 +150,7 @@ class _FakeSession implements CameraSession {
 }
 
 /// Photo processing in the test isolate (fake async does not wait for other isolates).
-Future<void> processInTest(String source, String target) async =>
+Future<DateTime?> processInTest(String source, String target) async =>
     processPhotoSync(source, target);
 
 /// [FieldWork] over [db] with fakes for the platform parts.
@@ -119,6 +159,7 @@ FieldWork fieldWork(
   Directory dir, {
   FakeLocation? location,
   FakeCamera? camera,
+  GallerySource? gallery,
   VisitStore? visits,
   PhotoProcessor processPhoto = processInTest,
   DateTime Function()? clock,
@@ -133,6 +174,7 @@ FieldWork fieldWork(
       timeout: const Duration(seconds: 10),
     ),
     camera: camera ?? FakeCamera(dir),
+    gallery: gallery ?? FakeGallery(dir),
     photosDirectory: Directory('${dir.path}/photos'),
     processPhoto: processPhoto,
     clock: clock,

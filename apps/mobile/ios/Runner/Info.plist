@@ -34,6 +34,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Photos of the shelves are part of the visit.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Some visit questions let you add a photo from your library; the app reads when it was taken.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>The visit records where it started and finished. Location is used only while the app is open.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

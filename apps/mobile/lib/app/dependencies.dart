@@ -15,7 +15,9 @@ import '../security/secure_store.dart';
 import '../data/field_data.dart';
 import '../data/visits.dart';
 import '../location/geolocation.dart';
+import '../features/visit/visit_context.dart' show loadTimeZones;
 import '../photos/camera.dart';
+import '../photos/gallery.dart';
 import '../sync/process_ports.dart';
 import '../sync/sync_service.dart';
 import 'field_work.dart';
@@ -48,9 +50,11 @@ class AppDependencies {
     void Function(Object error, StackTrace stack)? onSyncError,
     LocationPlatform? location,
     CameraSource? camera,
+    GallerySource? gallery,
     SessionLock? lock,
     BackgroundTasks? background,
   }) async {
+    loadTimeZones();
     final secrets = store ?? SecureStore();
     final directory = dataDirectory ?? await getApplicationSupportDirectory();
     final database = await openDatabase(
@@ -71,6 +75,7 @@ class AppDependencies {
       visits: VisitStore(database),
       location: Geolocation(location ?? const GeolocatorPlatformLocation()),
       camera: camera ?? const PluginCameraSource(),
+      gallery: gallery ?? const PluginGallerySource(),
       photosDirectory: Directory('${directory.path}/photos'),
       onError: onSyncError,
     );

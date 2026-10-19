@@ -84,6 +84,28 @@ int _bound(String value, String? visitDate) {
   return relative.group(1) == '-' ? visit - n : visit + n;
 }
 
+/// The date `YYYY-MM-DD` a `min`/`max` bound of a `date` or `daterange` question stands for: an
+/// absolute bound as is, a relative one counted from [visitDate] (ADR-0025 п. 2), kept within
+/// years 0000–9999. For date pickers; throws [ArgumentError] like the validator.
+String dateBound(String bound, String? visitDate) {
+  final day = _bound(bound, visitDate).clamp(_firstDay, _lastDay);
+  // Civil from days (H. Hinnant), the inverse of _daysFromCivil.
+  final z = day + 719468;
+  final era = (z >= 0 ? z : z - 146096) ~/ 146097;
+  final doe = z - era * 146097;
+  final yoe = (doe - doe ~/ 1460 + doe ~/ 36524 - doe ~/ 146096) ~/ 365;
+  final doy = doe - (365 * yoe + yoe ~/ 4 - yoe ~/ 100);
+  final mp = (5 * doy + 2) ~/ 153;
+  final d = doy - (153 * mp + 2) ~/ 5 + 1;
+  final m = mp < 10 ? mp + 3 : mp - 9;
+  final y = yoe + era * 400 + (m <= 2 ? 1 : 0);
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${y.toString().padLeft(4, '0')}-${two(m)}-${two(d)}';
+}
+
+final _firstDay = _daysFromCivil(0, 1, 1);
+final _lastDay = _daysFromCivil(9999, 12, 31);
+
 AnswerErrorCode? _decimalError(Object? value, Object? min, Object? max) {
   final v = decimal(value);
   if (v == null) return AnswerErrorCode.invalidValue;
@@ -283,6 +305,14 @@ _Checked _check(
   final outcomes = [for (final a in answers) outcome(a)];
   return _Checked(outcomes, started, answered, visible);
 }
+
+/// [visibilityKey] of each single block and each SKU of a per_product block that [answers]
+/// start, by the rule of [validateAnswers]. For `visitProgress`; not exported.
+Set<String> startedScopes(
+  Template template,
+  List<Answer> answers,
+  AnswerContext context,
+) => _check(template, answers, context).started;
 
 /// Whether [answers] start [block] of [template] (for a per_product block — for any SKU), by
 /// the rule of [validateAnswers]: a started block needs its required questions, a block that is

@@ -6,14 +6,19 @@ import '../data/field_data.dart';
 import '../data/visits.dart';
 import '../location/geolocation.dart';
 import '../photos/camera.dart';
+import '../photos/gallery.dart';
 import '../photos/photo_processing.dart' as photos;
 import '../sync/sync_status.dart';
 
-/// Turns a camera shot into the stored photo (see `processPhoto`).
-typedef PhotoProcessor = Future<void> Function(String source, String target);
+/// Turns a camera shot or a gallery picture into the stored photo; returns its EXIF time (see
+/// `processPhoto`).
+typedef PhotoProcessor = Future<DateTime?> Function(
+  String source,
+  String target,
+);
 
 /// What the field screens work with (RFC-4): the local data, the visit store, location, the
-/// camera. Platform parts are replaced in tests.
+/// camera and the gallery. Platform parts are replaced in tests.
 class FieldWork {
   FieldWork({
     required this.data,
@@ -21,6 +26,7 @@ class FieldWork {
     required this.location,
     required this.camera,
     required this.photosDirectory,
+    this.gallery = const PluginGallerySource(),
     this.processPhoto = photos.processPhoto,
     this.onError,
     DateTime Function()? clock,
@@ -32,6 +38,9 @@ class FieldWork {
   final VisitStore visits;
   final Geolocation location;
   final CameraSource camera;
+
+  /// Pictures for questions with `allow_gallery` (RFC-4 «Фото»).
+  final GallerySource gallery;
 
   /// Where photos are kept until uploaded.
   final Directory photosDirectory;
