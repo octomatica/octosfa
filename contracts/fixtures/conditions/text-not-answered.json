@@ -1,5 +1,5 @@
 {
-  "name": "an object attribute does not compare",
+  "name": "text not_answered is true without an answer",
   "template": {
     "key": "t",
     "title": "T",
@@ -12,30 +12,27 @@
         },
         "questions": [
           {
+            "key": "src",
+            "type": "text",
+            "label": "Src"
+          },
+          {
             "key": "target",
             "type": "boolean",
             "label": "Target",
             "visible_if": {
-              "attr": "meta",
-              "op": "eq",
-              "value": "x"
+              "q": "src",
+              "op": "not_answered"
             }
           }
         ]
       }
     ]
   },
-  "context": {
-    "outlet": {
-      "meta": {
-        "x": 1
-      }
-    }
-  },
   "answers": [],
   "expect": {
     "visible": {
-      "target": false
+      "target": true
     }
   }
 }

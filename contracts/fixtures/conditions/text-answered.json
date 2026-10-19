@@ -1,5 +1,5 @@
 {
-  "name": "a number attribute compares as a decimal",
+  "name": "text answered is true with an answer \"\"",
   "template": {
     "key": "t",
     "title": "T",
@@ -12,25 +12,29 @@
         },
         "questions": [
           {
+            "key": "src",
+            "type": "text",
+            "label": "Src"
+          },
+          {
             "key": "target",
             "type": "boolean",
             "label": "Target",
             "visible_if": {
-              "attr": "category_rank",
-              "op": "gt",
-              "value": 2
+              "q": "src",
+              "op": "answered"
             }
           }
         ]
       }
     ]
   },
-  "context": {
-    "outlet": {
-      "category_rank": 2.5
+  "answers": [
+    {
+      "key": "src",
+      "value": ""
     }
-  },
-  "answers": [],
+  ],
   "expect": {
     "visible": {
       "target": true

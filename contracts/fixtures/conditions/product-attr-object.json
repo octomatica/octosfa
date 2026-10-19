@@ -1,0 +1,74 @@
+{
+  "name": "an object SKU attribute does not compare but is answered",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "avail",
+        "title": "Avail",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core",
+          "product_filter": {
+            "all": [
+              {
+                "product_attr": "meta",
+                "op": "answered"
+              },
+              {
+                "not": {
+                  "product_attr": "meta",
+                  "op": "eq",
+                  "value": "x"
+                }
+              }
+            ]
+          }
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "products": [
+      {
+        "id": "sku_1",
+        "attrs": {
+          "rank": 1,
+          "promo": true,
+          "zones": ["beer", "wine"],
+          "meta": {
+            "x": 1
+          }
+        }
+      },
+      {
+        "id": "sku_2",
+        "attrs": {
+          "rank": 3,
+          "promo": false,
+          "zones": ["wine"]
+        }
+      },
+      {
+        "id": "sku_3",
+        "attrs": {
+          "rank": "2"
+        }
+      }
+    ]
+  },
+  "answers": [],
+  "expect": {
+    "snapshot": {
+      "avail": ["sku_1"]
+    }
+  }
+}

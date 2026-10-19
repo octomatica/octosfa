@@ -65,6 +65,8 @@ bool _isNoAnswer(Question q, Object? value) =>
 // trailing zeros and the position of the decimal point in them.
 typedef _Decimal = ({bool negative, String digits, int point});
 
+const _maxSafeInteger = 9007199254740991;
+
 final _decimalString = RegExp(r'^(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?$');
 final _numberString = RegExp(
   r'^(-?)([0-9]+)(?:\.([0-9]+))?(?:e([+-]?[0-9]+))?$',
@@ -73,6 +75,10 @@ final _numberString = RegExp(
 _Decimal? _decimal(Object? value) {
   final m = switch (value) {
     final String v => _decimalString.firstMatch(v),
+    // JSON numbers are doubles in JS: an int beyond 2^53 is read as JS reads it.
+    final int v when v.abs() > _maxSafeInteger => _numberString.firstMatch(
+      v.toDouble().toString(),
+    ),
     final num v when v.isFinite => _numberString.firstMatch(v.toString()),
     _ => null,
   };

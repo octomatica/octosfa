@@ -1,0 +1,64 @@
+{
+  "name": "a number SKU attribute compares as a decimal; a string one does not",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "avail",
+        "title": "Avail",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core",
+          "product_filter": {
+            "product_attr": "rank",
+            "op": "lt",
+            "value": 2
+          }
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "products": [
+      {
+        "id": "sku_1",
+        "attrs": {
+          "rank": 1,
+          "promo": true,
+          "zones": ["beer", "wine"],
+          "meta": {
+            "x": 1
+          }
+        }
+      },
+      {
+        "id": "sku_2",
+        "attrs": {
+          "rank": 3,
+          "promo": false,
+          "zones": ["wine"]
+        }
+      },
+      {
+        "id": "sku_3",
+        "attrs": {
+          "rank": "2"
+        }
+      }
+    ]
+  },
+  "answers": [],
+  "expect": {
+    "snapshot": {
+      "avail": ["sku_1"]
+    }
+  }
+}

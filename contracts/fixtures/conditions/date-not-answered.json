@@ -1,5 +1,5 @@
 {
-  "name": "an array attribute supports contains",
+  "name": "date not_answered is true without an answer",
   "template": {
     "key": "t",
     "title": "T",
@@ -12,23 +12,22 @@
         },
         "questions": [
           {
+            "key": "src",
+            "type": "date",
+            "label": "Src"
+          },
+          {
             "key": "target",
             "type": "boolean",
             "label": "Target",
             "visible_if": {
-              "attr": "zones",
-              "op": "contains",
-              "value": "beer"
+              "q": "src",
+              "op": "not_answered"
             }
           }
         ]
       }
     ]
-  },
-  "context": {
-    "outlet": {
-      "zones": ["beer", "wine"]
-    }
   },
   "answers": [],
   "expect": {
