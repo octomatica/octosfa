@@ -1846,7 +1846,7 @@ export interface components {
             name: string;
             kind: components["schemas"]["ProductListKindInput"];
         };
-        /** @description A static list: the column product_code. A matrix: outlet_code, product_code and outlet attributes — city, region, chain, channel and the extra outlet columns; an empty cell matches any value. A new file replaces the list (ADR-0028). */
+        /** @description A static list: the column product_code. A matrix: outlet_code, product_code and outlet attributes — city, region, chain, channel and the extra outlet columns; an empty cell matches any value. A new file replaces the list (ADR-0030). */
         ImportProductListRequestInput: {
             /** @enum {string} */
             format: "csv" | "xlsx";

@@ -27,7 +27,7 @@ type ProductList = components["schemas"]["ProductList"];
 type ProductListEntry = components["schemas"]["ProductListEntry"];
 
 /**
- * Platform admin, Project admin: SKU lists of a project (task 2.5, ADR-0028 п. 2–4) — creating a
+ * Platform admin, Project admin: SKU lists of a project (task 2.5, ADR-0030 п. 2–4) — creating a
  * list, its SKU (static) or rules (matrix) page by page, and the file that replaces them.
  */
 export function ProductListsPage() {

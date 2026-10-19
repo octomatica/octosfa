@@ -1,4 +1,4 @@
-// Meaning of the columns of a SKU file (task 2.5, RFC-0 «Справочники проекта», ADR-0028 п. 1): the
+// Meaning of the columns of a SKU file (task 2.5, RFC-0 «Справочники проекта», ADR-0030 п. 1): the
 // same rules as the outlet file. Known columns are fields of the SKU; any other column is an extra
 // attribute (`product_attribute`) named by its header. Pure: no database.
 import {
@@ -145,7 +145,7 @@ export interface ProductValues {
 
 /**
  * Values of the SKU after the row: a new one if `stored` is undefined. A column missing from the
- * file keeps the stored value, an empty cell clears it (ADR-0028 п. 1).
+ * file keeps the stored value, an empty cell clears it (ADR-0030 п. 1).
  */
 export function mergeProduct(
   stored: ProductValues | undefined,

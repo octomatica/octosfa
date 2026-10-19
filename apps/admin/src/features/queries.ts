@@ -285,7 +285,7 @@ export function useVisit(projectId: string, visitId: string) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// SKU, SKU lists and the assortment of an outlet (task 2.5, ADR-0028).
+// SKU, SKU lists and the assortment of an outlet (task 2.5, ADR-0030).
 
 export interface ProductQuery {
   search: string;

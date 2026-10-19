@@ -1,5 +1,5 @@
 // S2-2, S2-3, S2-I1, S2-11 (API part): SKU, SKU lists, the matrix and the assortment of outlets over
-// the admin API against a migrated Postgres (task 2.5, ADR-0028): access rules in code, RLS under
+// the admin API against a migrated Postgres (task 2.5, ADR-0030): access rules in code, RLS under
 // sfa_app.
 import { createAppDatabase } from "@sfa/db";
 import ExcelJS from "exceljs";

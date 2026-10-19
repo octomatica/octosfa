@@ -1,4 +1,4 @@
-// SKU file (task 2.5, ADR-0028 п. 1): known columns, attributes, row errors, what a row changes.
+// SKU file (task 2.5, ADR-0030 п. 1): known columns, attributes, row errors, what a row changes.
 import { describe, expect, test } from "vitest";
 import { mergeProduct, type ProductValues, productRows, sameProduct } from "./product-rows.ts";
 import { MAX_TEXT } from "./rows.ts";

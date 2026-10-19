@@ -1,4 +1,4 @@
-// Assortment «list × outlet → SKU» of `matrix` lists (RFC-2 «Ассортиментная матрица», ADR-0028
+// Assortment «list × outlet → SKU» of `matrix` lists (RFC-2 «Ассортиментная матрица», ADR-0030
 // п. 5–6): for every active outlet of the project, the active SKU of every rule that matches it. A
 // rule matches a concrete outlet (`outlet_id`) or every outlet whose fields contain `outlet_match`:
 // the standard fields `city`, `region`, `chain`, `channel` with a value and the extra attributes,

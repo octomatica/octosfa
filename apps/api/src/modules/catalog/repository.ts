@@ -282,7 +282,7 @@ export class ImportTransaction {
   }
 
   /**
-   * Recomputes the assortment of every `matrix` list (ADR-0028 п. 6): new outlets, their fields,
+   * Recomputes the assortment of every `matrix` list (ADR-0030 п. 6): new outlets, their fields,
    * attributes and activity change which rules match them.
    */
   recomputeAssortment(): Promise<AssortmentChange> {

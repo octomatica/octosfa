@@ -1,4 +1,4 @@
-// The SKU and SKU list import files on the admin side (task 2.5, ADR-0028): the templates to
+// The SKU and SKU list import files on the admin side (task 2.5, ADR-0030): the templates to
 // download. Choosing, checking and encoding a file is the same as for outlets (outlet-file.ts).
 import type { components } from "@sfa/api-client";
 import { csvText, type Template } from "./outlet-file";
@@ -30,7 +30,7 @@ export const PRODUCT_TEMPLATE: Template = {
 };
 
 /**
- * Columns of a list file by kind (ADR-0028 п. 3–4). A matrix rule names an outlet by
+ * Columns of a list file by kind (ADR-0030 п. 3–4). A matrix rule names an outlet by
  * `outlet_code` or compares outlet attributes (`chain`, `channel` here; also `city`, `region` and
  * the extra outlet columns); an empty cell matches any value.
  */

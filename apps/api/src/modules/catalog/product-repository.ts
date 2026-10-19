@@ -1,5 +1,5 @@
 // Tables `product`, `product_attribute`, `product_list`, `product_list_item`, `product_list_rule` and
-// `outlet_assortment` of one project (task 2.5, ADR-0028), through the sfa_app pool with the tenant
+// `outlet_assortment` of one project (task 2.5, ADR-0030), through the sfa_app pool with the tenant
 // and project of the request: RLS hides the rows of other projects and tenants (ADR-0001).
 import {
   type AppDatabase,
@@ -99,7 +99,7 @@ const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, (c) => `\\${c}
 const CHUNK = 500;
 
 /**
- * What a new import of a `static` list changes in its items (ADR-0028 п. 3): SKU of the file become
+ * What a new import of a `static` list changes in its items (ADR-0030 п. 3): SKU of the file become
  * active items, items missing from the file are deactivated, the rest stay untouched.
  */
 export function diffItems(
@@ -275,7 +275,7 @@ export class ProductRepository {
   }
 
   /**
-   * Assortment of the outlet in every active list (ADR-0028 п. 5): the active SKU of a `static`
+   * Assortment of the outlet in every active list (ADR-0030 п. 5): the active SKU of a `static`
    * list, the stored assortment of a `matrix` one. `undefined` if the outlet is not in the project.
    */
   assortment(ctx: ProjectContext, outletId: string): Promise<OutletAssortmentList[] | undefined> {
@@ -413,7 +413,7 @@ export class ProductTransaction {
     return new Set(rows.map((r) => r.key));
   }
 
-  /** Makes `productIds` the active items of a `static` list (ADR-0028 п. 3). */
+  /** Makes `productIds` the active items of a `static` list (ADR-0030 п. 3). */
   async replaceItems(
     listId: string,
     productIds: readonly string[],
@@ -452,7 +452,7 @@ export class ProductTransaction {
     return { added: diff.insert.length + diff.activate.length, removed: diff.deactivate.length };
   }
 
-  /** Replaces every rule of a `matrix` list (ADR-0028 п. 4) and recomputes its assortment. */
+  /** Replaces every rule of a `matrix` list (ADR-0030 п. 4) and recomputes its assortment. */
   async replaceRules(listId: string, rules: readonly MatrixRule[]): Promise<AssortmentChange> {
     await this.tx.delete(productListRule).where(eq(productListRule.listId, listId));
     for (let i = 0; i < rules.length; i += CHUNK) {
@@ -470,7 +470,7 @@ export class ProductTransaction {
     return recomputeAssortment(this.tx, this.ctx, listId);
   }
 
-  /** Recomputes the assortment of every `matrix` list of the project (ADR-0028 п. 6). */
+  /** Recomputes the assortment of every `matrix` list of the project (ADR-0030 п. 6). */
   recomputeAssortment(): Promise<AssortmentChange> {
     return recomputeAssortment(this.tx, this.ctx);
   }

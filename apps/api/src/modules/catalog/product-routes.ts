@@ -1,5 +1,5 @@
 // HTTP of SKU, SKU lists and the assortment of an outlet under the admin prefix (`/api/admin/v1`,
-// task 2.5, ADR-0028 п. 7). Who may call them — as for outlets: Platform admin and the Project admin
+// task 2.5, ADR-0030 п. 7). Who may call them — as for outlets: Platform admin and the Project admin
 // of the project; observer and supervisor — 403.
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -86,7 +86,7 @@ const ProductList = z
 
 const CreateProductListRequest = z
   .object({
-    /** Like a key of the visit config; the kind never changes after creation (ADR-0028 п. 2). */
+    /** Like a key of the visit config; the kind never changes after creation (ADR-0030 п. 2). */
     key: z
       .string()
       .max(64)
@@ -125,7 +125,7 @@ const PageQuery = z.object({
 
 const ImportProductListRequest = z.object(importFile).meta({
   id: "ImportProductListRequest",
-  description: `A static list: the column ${STATIC_LIST_COLUMNS.join(", ")}. A matrix: ${MATRIX_COLUMNS.join(", ")} and outlet attributes — city, region, chain, channel and the extra outlet columns; an empty cell matches any value. A new file replaces the list (ADR-0028).`,
+  description: `A static list: the column ${STATIC_LIST_COLUMNS.join(", ")}. A matrix: ${MATRIX_COLUMNS.join(", ")} and outlet attributes — city, region, chain, channel and the extra outlet columns; an empty cell matches any value. A new file replaces the list (ADR-0030).`,
 });
 
 const ImportProductListResult = z

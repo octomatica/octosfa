@@ -1,4 +1,4 @@
-// Files of SKU lists (task 2.5, ADR-0028 п. 3–4): a static list and the rules of a matrix, with the
+// Files of SKU lists (task 2.5, ADR-0030 п. 3–4): a static list and the rules of a matrix, with the
 // row errors of S2-I1; what a new static file changes in the stored items.
 import { describe, expect, test } from "vitest";
 import { matrixRows, staticListRows } from "./list-rows.ts";

@@ -1,5 +1,5 @@
 // SKU, SKU lists and the assortment of outlets (task 2.5, RFC-0 «Справочники проекта», RFC-2
-// «Ассортиментная матрица», ADR-0023 В4, ADR-0028). Results are plain values; product-routes.ts
+// «Ассортиментная матрица», ADR-0023 В4, ADR-0030). Results are plain values; product-routes.ts
 // turns them into HTTP responses. Who may do what — the same as for outlets (access.ts).
 import type { CurrentUser } from "../auth/index.ts";
 import type { ProjectLookup } from "../projects/index.ts";
@@ -79,7 +79,7 @@ export class ProductService {
   }
 
   /**
-   * SKU file (ADR-0028 п. 1): upsert by `external_code`, extra columns become attributes; the
+   * SKU file (ADR-0030 п. 1): upsert by `external_code`, extra columns become attributes; the
    * assortment of every `matrix` list follows the activity of the SKU (п. 6).
    */
   async importProducts(
@@ -125,7 +125,7 @@ export class ProductService {
     return { ok: true, value: await this.deps.repository.lists(project.value.ctx) };
   }
 
-  /** A new empty list (ADR-0028 п. 2): its kind never changes. */
+  /** A new empty list (ADR-0030 п. 2): its kind never changes. */
   async createList(
     user: CurrentUser,
     projectId: string,
@@ -155,7 +155,7 @@ export class ProductService {
   }
 
   /**
-   * File of a list by its kind (ADR-0028 п. 3–4): the SKU of a `static` list or the rules of a
+   * File of a list by its kind (ADR-0030 п. 3–4): the SKU of a `static` list or the rules of a
    * `matrix` one; a new file replaces the previous one. The assortment of a matrix is recomputed
    * in the same transaction.
    */
@@ -201,7 +201,7 @@ export class ProductService {
     );
   }
 
-  /** Assortment of the outlet in every active list (ADR-0028 п. 5). */
+  /** Assortment of the outlet in every active list (ADR-0030 п. 5). */
   async assortment(
     user: CurrentUser,
     projectId: string,

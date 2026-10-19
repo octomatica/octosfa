@@ -1,4 +1,4 @@
-// Meaning of the columns of a SKU list file (task 2.5, ADR-0028 п. 3–4): the SKU of a `static`
+// Meaning of the columns of a SKU list file (task 2.5, ADR-0030 п. 3–4): the SKU of a `static`
 // list, or the rules of a `matrix` list. Pure: the codes of the project and the outlet attributes
 // are passed in by service.ts.
 import { STANDARD_OUTLET_ATTRIBUTES } from "@sfa/config";
@@ -51,7 +51,7 @@ function columnIndex(header: string[], column: string, required: boolean): numbe
   return index;
 }
 
-/** SKU of a `static` list (ADR-0028 п. 3): one `product_code` column. */
+/** SKU of a `static` list (ADR-0030 п. 3): one `product_code` column. */
 export function staticListRows(table: Table, codes: Pick<Codes, "products">): StaticListRows {
   const index = columnIndex(table.header, "product_code", true) as number;
   const column = table.header[index]?.trim() ?? "product_code";
@@ -86,7 +86,7 @@ export function staticListRows(table: Table, codes: Pick<Codes, "products">): St
 }
 
 /**
- * Rules of a `matrix` list (ADR-0028 п. 4). `outletAttributes` — keys of the active extra
+ * Rules of a `matrix` list (ADR-0030 п. 4). `outletAttributes` — keys of the active extra
  * attributes of the outlets of the project; with the standard fields they are the columns a rule
  * may compare. A filled cell of any other column is an error of its row.
  */

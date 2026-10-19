@@ -1,4 +1,4 @@
-// What every import file of the catalog shares (outlets 1.5, SKU and lists 2.5, ADR-0028): codes
+// What every import file of the catalog shares (outlets 1.5, SKU and lists 2.5, ADR-0030): codes
 // of row errors, header matching, booleans and the longest cell.
 
 /** Codes of row errors; the admin shows them with the row number. */

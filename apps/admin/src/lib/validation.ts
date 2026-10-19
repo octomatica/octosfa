@@ -45,7 +45,7 @@ export function validateTimeZone(value: string): string | undefined {
   return undefined;
 }
 
-/** `maxLength` and `pattern` of the key of a SKU list in admin.yaml (ADR-0028 п. 2). */
+/** `maxLength` and `pattern` of the key of a SKU list in admin.yaml (ADR-0030 п. 2). */
 export const LIST_KEY_MAX_LENGTH = 64;
 export const LIST_KEY_PATTERN = /^[a-z][a-z0-9_]*$/;
 

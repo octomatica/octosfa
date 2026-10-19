@@ -17,7 +17,7 @@ import { LoadState, PageTitle } from "./app-layout";
 
 /**
  * Platform admin, Project admin: SKU of a project — import from CSV or XLSX, the list with search
- * and the brand and category filters (task 2.5, ADR-0028 п. 1).
+ * and the brand and category filters (task 2.5, ADR-0030 п. 1).
  */
 export function ProductsPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId/products" });

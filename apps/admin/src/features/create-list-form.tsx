@@ -27,7 +27,7 @@ export function listFormErrors(err: unknown): FormErrors {
 }
 
 /**
- * New SKU list of a project (ADR-0028 п. 2): key, name and kind. The kind does not change later;
+ * New SKU list of a project (ADR-0030 п. 2): key, name and kind. The kind does not change later;
  * the SKU or the matrix rules come by file. `onCreate` returns the errors of a refused request.
  */
 export function CreateListForm({
