@@ -15,7 +15,7 @@ let token = "";
 /** Answer to the import of the CSV; both tests of the outlets start from it. */
 let csvImport: { statusCode: number; body: unknown };
 
-function call(method: "GET" | "POST", url: string, payload?: object) {
+function call(method: "GET" | "POST" | "PUT", url: string, payload?: object) {
   return h.app.inject({
     method,
     url: `${API}${url}`,
@@ -91,9 +91,16 @@ describe("demo outlets", () => {
 });
 
 describe("demo visit template", () => {
-  test("publishes as version 1 with the four questions of slice 1", async () => {
+  test("uploaded into the draft, publishes as version 1 with the four questions of slice 1", async () => {
     const document = JSON.parse(demo("visit-template.json").toString("utf8"));
-    const res = await call("POST", `/projects/${IDS.project}/config-versions`, { document });
+    const saved = await call("PUT", `/projects/${IDS.project}/config-draft`, {
+      revision: 0,
+      document,
+    });
+    expect(saved.statusCode).toBe(200);
+    const res = await call("POST", `/projects/${IDS.project}/config-draft/publish`, {
+      revision: saved.json().revision,
+    });
     expect(res.statusCode).toBe(201);
     expect(res.json()).toMatchObject({ version: 1 });
     const versions = await call("GET", `/projects/${IDS.project}/config-versions`);

@@ -14,6 +14,7 @@ export const queryKeys = {
   tenantProjects: (tenantId: string) => ["tenants", tenantId, "projects"] as const,
   project: (projectId: string) => ["projects", projectId] as const,
   configVersions: (projectId: string) => ["projects", projectId, "config-versions"] as const,
+  configDraft: (projectId: string) => ["projects", projectId, "config-draft"] as const,
 };
 
 export function useTenants() {
@@ -104,20 +105,61 @@ export function useFetchConfigVersion(projectId: string) {
     );
 }
 
-export function usePublishConfig(projectId: string) {
+/** The visit-config draft of a project (task 2.8, ADR-0028): Platform admin and Project admin. */
+export function useConfigDraft(projectId: string, enabled: boolean) {
   const { client } = useApi();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (document: Record<string, unknown>) =>
+  return useQuery({
+    queryKey: queryKeys.configDraft(projectId),
+    queryFn: async () =>
       unwrap(
-        await client.POST("/api/admin/v1/projects/{projectId}/config-versions", {
+        await client.GET("/api/admin/v1/projects/{projectId}/config-draft", {
           params: { path: { projectId } },
-          body: { document },
         }),
       ),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: queryKeys.configVersions(projectId) }),
+    enabled,
   });
+}
+
+/**
+ * Upload into the draft, revert and publish (ADR-0028). Each sends the revision the draft was read
+ * with; afterwards the draft and the versions are read again, also after a conflict.
+ */
+export function useDraftActions(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  const params = { path: { projectId } };
+  const reload = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.configDraft(projectId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.configVersions(projectId) }),
+    ]);
+  const settled = { onSettled: reload };
+  const save = useMutation({
+    mutationFn: async (body: { revision: number; document: Record<string, unknown> }) =>
+      unwrap(await client.PUT("/api/admin/v1/projects/{projectId}/config-draft", { params, body })),
+    ...settled,
+  });
+  const revert = useMutation({
+    mutationFn: async (revision: number) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/config-draft/revert", {
+          params,
+          body: { revision },
+        }),
+      ),
+    ...settled,
+  });
+  const publish = useMutation({
+    mutationFn: async (revision: number) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/config-draft/publish", {
+          params,
+          body: { revision },
+        }),
+      ),
+    ...settled,
+  });
+  return { save, revert, publish };
 }
 
 // ---------------------------------------------------------------------------------------------

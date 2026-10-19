@@ -5,7 +5,12 @@ import { ConfigError, loadConfig } from "./config.ts";
 import { createErrorReporter } from "./errors.ts";
 import { createLogger } from "./logger.ts";
 import { createAuth, openAuthDatabase } from "./modules/auth/index.ts";
-import { createCatalog, syncOutlets, visitOutlets } from "./modules/catalog/index.ts";
+import {
+  configCatalog,
+  createCatalog,
+  syncOutlets,
+  visitOutlets,
+} from "./modules/catalog/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
 import {
   createProjects,
@@ -65,7 +70,7 @@ export async function start(
   const projects = createProjects({ appDb: db, platformDb: authDb, auth });
   const lookup = projectLookup(db, authDb);
   const catalog = createCatalog({ appDb: db, projects: lookup, auth });
-  const visitConfig = createConfig({ appDb: db, auth, projects });
+  const visitConfig = createConfig({ appDb: db, auth, projects, catalog: configCatalog });
   const visits = createVisits({
     appDb: db,
     auth,

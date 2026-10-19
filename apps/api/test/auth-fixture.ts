@@ -15,6 +15,7 @@ import {
 } from "../src/modules/auth/index.ts";
 import {
   type CatalogAccess,
+  configCatalog,
   createCatalog,
   syncOutlets,
   visitOutlets,
@@ -154,7 +155,7 @@ export async function harness(
     auth,
     access: options.catalogAccess,
   });
-  const config = createConfig({ appDb, auth, projects, now: () => now });
+  const config = createConfig({ appDb, auth, projects, catalog: configCatalog, now: () => now });
   const visits = createVisits({
     appDb,
     auth,
