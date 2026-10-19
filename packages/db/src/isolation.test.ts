@@ -69,6 +69,20 @@ test("slice 1 tables are project-level", () => {
   );
 });
 
+test("slice 2 tables are project-level", () => {
+  expect(projectTables.map((t) => t.name)).toEqual(
+    expect.arrayContaining([
+      "config_draft",
+      "outlet_assortment",
+      "product",
+      "product_attribute",
+      "product_list",
+      "product_list_item",
+      "product_list_rule",
+    ]),
+  );
+});
+
 // S1-11 (SQL part), S1-D1: two projects of one tenant (A and A2) see only their own rows.
 describe.each(projectTables)("$name (project-level)", ({ name }) => {
   const table = sql.identifier(name);

@@ -23,6 +23,15 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     visit: ["SELECT", "INSERT"],
     answer: ["SELECT", "INSERT"],
     photo: ["SELECT", "INSERT"],
+    // Slice 2 (task 2.4): SKU, lists and the assortment are deactivated, never deleted; matrix
+    // rules are replaced by a repeated import (ADR-0023, В4); the draft is overwritten.
+    product: ["SELECT", "INSERT", "UPDATE"],
+    product_attribute: ["SELECT", "INSERT", "UPDATE"],
+    product_list: ["SELECT", "INSERT", "UPDATE"],
+    product_list_item: ["SELECT", "INSERT", "UPDATE"],
+    product_list_rule: ["SELECT", "INSERT", "DELETE"],
+    outlet_assortment: ["SELECT", "INSERT", "UPDATE"],
+    config_draft: ["SELECT", "INSERT", "UPDATE"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
   // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.

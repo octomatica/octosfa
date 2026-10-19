@@ -1,5 +1,6 @@
-// Tables of slices 0 and 1 (ADR-0001, ADR-0003, RFC-0). Roles, grants and RLS policies are not expressed here:
-// they live in hand-written SQL migrations (drizzle/*_rls.sql) so they can be reviewed as SQL.
+// Tables of slices 0–2 (ADR-0001, ADR-0003, RFC-0). Roles, grants and RLS policies are not
+// expressed here: they live in hand-written SQL migrations (drizzle/*_rls.sql) so they can be
+// reviewed as SQL.
 // Rule: a new table with client data gets RLS + FORCE and a row in gate/seed.sql in the same PR.
 import { sql } from "drizzle-orm";
 import {
@@ -524,5 +525,257 @@ export const photo = pgTable(
     check("photo_size_positive", sql`${t.sizeBytes} > 0`),
     check("photo_sha256_hex", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
     ...coordinatesChecks("photo", t.latitude, t.longitude),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Slice 2 (task 2.4): SKU, SKU lists, outlet assortment and the visit-config draft. Project-level
+// tables like those of slice 1; children reach parents through composite keys with `tenant_id` and
+// `project_id`.
+
+/**
+ * Product, SKU (RFC-0 «Справочники проекта»). Never deleted, only deactivated. No reference photo
+ * in the MVP (ADR-0023, В3). Brand, category and attribute values are strings (ADR-0026): they are
+ * compared in `product_filter` conditions as strings.
+ */
+export const product = pgTable(
+  "product",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    externalCode: text("external_code").notNull(),
+    name: text("name").notNull(),
+    brand: text("brand"),
+    category: text("category"),
+    /** Values of the extra fields described by `product_attribute`, by attribute key. */
+    attributes: jsonb("attributes").notNull().default({}),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "product_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    unique("product_project_external_code_unique").on(t.projectId, t.externalCode),
+    unique("product_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    index("product_project_change_seq_idx").on(t.projectId, t.changeSeq),
+    check("product_attributes_object", sql`jsonb_typeof(${t.attributes}) = 'object'`),
+    check(
+      "product_attributes_strings",
+      sql`NOT jsonb_path_exists(${t.attributes}, 'strict $.* ? (@.type() != "string")')`,
+    ),
+  ],
+);
+
+/** Description of an extra SKU field, like `outlet_attribute`: key in `product.attributes`. */
+export const productAttribute = pgTable(
+  "product_attribute",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    active: boolean("active").notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "product_attribute_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    unique("product_attribute_project_key_unique").on(t.projectId, t.key),
+  ],
+);
+
+/**
+ * RFC-2 «Ассортиментная матрица»: `static` — one set of SKU for every outlet
+ * (`product_list_item`); `matrix` — rules (`product_list_rule`) the server turns into the
+ * assortment of each outlet (`outlet_assortment`).
+ */
+export const productListKind = pgEnum("product_list_kind", ["static", "matrix"]);
+
+/**
+ * Named set of SKU (RFC-0); visit questions refer to it by `key` (RFC-2 `product_list`). Filled
+ * only by file import (ADR-0023, В4). Deactivated, not deleted.
+ */
+export const productList = pgTable(
+  "product_list",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    kind: productListKind("kind").notNull(),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "product_list_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    unique("product_list_project_key_unique").on(t.projectId, t.key),
+    unique("product_list_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    index("product_list_project_change_seq_idx").on(t.projectId, t.changeSeq),
+  ],
+);
+
+/**
+ * SKU of a `static` list. A SKU removed from the list by a new import is deactivated, so the
+ * change reaches devices through `change_seq`.
+ */
+export const productListItem = pgTable(
+  "product_list_item",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    listId: uuid("list_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "product_list_item_list_fk",
+      columns: [t.tenantId, t.projectId, t.listId],
+      foreignColumns: [productList.tenantId, productList.projectId, productList.id],
+    }),
+    foreignKey({
+      name: "product_list_item_product_fk",
+      columns: [t.tenantId, t.projectId, t.productId],
+      foreignColumns: [product.tenantId, product.projectId, product.id],
+    }),
+    unique("product_list_item_list_product_unique").on(t.listId, t.productId),
+    index("product_list_item_project_change_seq_idx").on(t.projectId, t.changeSeq),
+  ],
+);
+
+/**
+ * Rule of a `matrix` list (ADR-0023, В4): one row of the matrix file. Either a concrete outlet
+ * (`outlet_id`) or equality on outlet fields (`outlet_match`: field or attribute key → string
+ * value; a key left out matches any value, an empty object matches every outlet) → SKU. Rules are
+ * an input of the assortment, not a directory: devices never receive them and visits never refer
+ * to them, so a repeated import replaces the rules of the list.
+ */
+export const productListRule = pgTable(
+  "product_list_rule",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    listId: uuid("list_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    outletId: uuid("outlet_id"),
+    outletMatch: jsonb("outlet_match").notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "product_list_rule_list_fk",
+      columns: [t.tenantId, t.projectId, t.listId],
+      foreignColumns: [productList.tenantId, productList.projectId, productList.id],
+    }),
+    foreignKey({
+      name: "product_list_rule_product_fk",
+      columns: [t.tenantId, t.projectId, t.productId],
+      foreignColumns: [product.tenantId, product.projectId, product.id],
+    }),
+    foreignKey({
+      name: "product_list_rule_outlet_fk",
+      columns: [t.tenantId, t.projectId, t.outletId],
+      foreignColumns: [outlet.tenantId, outlet.projectId, outlet.id],
+    }),
+    index("product_list_rule_list_idx").on(t.listId),
+    check("product_list_rule_match_object", sql`jsonb_typeof(${t.outletMatch}) = 'object'`),
+    check(
+      "product_list_rule_match_strings",
+      sql`NOT jsonb_path_exists(${t.outletMatch}, 'strict $.* ? (@.type() != "string")')`,
+    ),
+    check(
+      "product_list_rule_outlet_or_match",
+      sql`${t.outletId} IS NULL OR ${t.outletMatch} = '{}'::jsonb`,
+    ),
+  ],
+);
+
+/**
+ * Assortment «list × outlet → SKU» (RFC-2): computed by the server (for `matrix`, the union of
+ * matching rules; when and for which lists it is computed is decided in task 2.6, Г2) and sent to
+ * devices by the `outlet_assortment` stream (RFC-1). A SKU that leaves the assortment is
+ * deactivated, not deleted.
+ */
+export const outletAssortment = pgTable(
+  "outlet_assortment",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    listId: uuid("list_id").notNull(),
+    outletId: uuid("outlet_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "outlet_assortment_list_fk",
+      columns: [t.tenantId, t.projectId, t.listId],
+      foreignColumns: [productList.tenantId, productList.projectId, productList.id],
+    }),
+    foreignKey({
+      name: "outlet_assortment_outlet_fk",
+      columns: [t.tenantId, t.projectId, t.outletId],
+      foreignColumns: [outlet.tenantId, outlet.projectId, outlet.id],
+    }),
+    foreignKey({
+      name: "outlet_assortment_product_fk",
+      columns: [t.tenantId, t.projectId, t.productId],
+      foreignColumns: [product.tenantId, product.projectId, product.id],
+    }),
+    unique("outlet_assortment_list_outlet_product_unique").on(t.listId, t.outletId, t.productId),
+    index("outlet_assortment_outlet_idx").on(t.outletId),
+    index("outlet_assortment_project_change_seq_idx").on(t.projectId, t.changeSeq),
+  ],
+);
+
+/**
+ * Draft of the visit configuration (RFC-0 «Версионирование», RFC-4 «Конструктор визита»): one per
+ * project, edited by Project admin and published as a new `config_version`. `revision` grows with
+ * every save; a save based on an older revision is refused (plan of slice 2, Г6; decided in task 2.8).
+ */
+export const configDraft = pgTable(
+  "config_draft",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    document: jsonb("document").notNull(),
+    revision: integer("revision").notNull().default(1),
+    savedAt: timestamp("saved_at", { withTimezone: true }).notNull().defaultNow(),
+    savedBy: uuid("saved_by")
+      .notNull()
+      .references(() => user.id),
+  },
+  (t) => [
+    foreignKey({
+      name: "config_draft_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    unique("config_draft_project_unique").on(t.projectId),
+    check("config_draft_document_object", sql`jsonb_typeof(${t.document}) = 'object'`),
+    check("config_draft_revision_positive", sql`${t.revision} > 0`),
   ],
 );
