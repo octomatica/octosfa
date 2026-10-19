@@ -1,0 +1,8 @@
+{
+  "name": "the visit template of the demo set is a valid config",
+  "config": "../../demo/visit-template.json",
+  "expect": {
+    "valid": true,
+    "device_parses": true
+  }
+}

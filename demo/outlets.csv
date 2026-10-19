@@ -1,0 +1,301 @@
+﻿external_code,name,address,city,region,chain,channel,latitude,longitude,Format,Category
+DEMO-0001,Family Market Gdańsk Rybacka 59,ul. Rybacka 59,Gdańsk,Pomorskie,Family Market,Modern trade,54.38182,18.57916,Supermarket,B
+DEMO-0002,FreshWay Gdańsk Kasztanowa 29,ul. Kasztanowa 29,Gdańsk,Pomorskie,FreshWay,Modern trade,54.37390,18.59152,Supermarket,A
+DEMO-0003,FreshWay Gdańsk Szkolna 12,ul. Szkolna 12,Gdańsk,Pomorskie,FreshWay,Modern trade,54.34078,18.62201,Supermarket,B
+DEMO-0004,FreshWay Gdańsk Kwiatowa 119,ul. Kwiatowa 119,Gdańsk,Pomorskie,FreshWay,Modern trade,,,Supermarket,A
+DEMO-0005,Family Market Gdańsk Morska 96,ul. Morska 96,Gdańsk,Pomorskie,Family Market,Modern trade,,,Supermarket,C
+DEMO-0006,Nook 24 Gdańsk Ogrodowa 100,ul. Ogrodowa 100,Gdańsk,Pomorskie,Nook 24,Modern trade,54.34775,18.65892,Convenience,B
+DEMO-0007,Nook 24 Gdańsk Kwiatowa 8,ul. Kwiatowa 8,Gdańsk,Pomorskie,Nook 24,Modern trade,54.35915,18.62263,Convenience,C
+DEMO-0008,Corner Daily Gdańsk Bursztynowa 40,ul. Bursztynowa 40,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.31239,18.66202,Convenience,B
+DEMO-0009,Corner Daily Gdańsk Dębowa 46,ul. Dębowa 46,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.33775,18.61218,Convenience,C
+DEMO-0010,FreshWay Gdańsk Dębowa 112,ul. Dębowa 112,Gdańsk,Pomorskie,FreshWay,Modern trade,54.33490,18.53571,Supermarket,A
+DEMO-0011,Corner Daily Gdańsk Kasztanowa 112,ul. Kasztanowa 112,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.37233,18.53691,Convenience,C
+DEMO-0012,Sklep Jantar Gdańsk Rybacka 72,ul. Rybacka 72,Gdańsk,Pomorskie,,Traditional trade,,,Traditional,C
+DEMO-0013,Corner Daily Gdańsk Słoneczna 91,ul. Słoneczna 91,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.34931,18.53496,Convenience,C
+DEMO-0014,Sklep Mewa Gdańsk Ogrodowa 35,ul. Ogrodowa 35,Gdańsk,Pomorskie,,Traditional trade,54.34917,18.63743,Traditional,C
+DEMO-0015,Grand Basket Gdańsk Dębowa 81,ul. Dębowa 81,Gdańsk,Pomorskie,Grand Basket,Modern trade,54.36264,18.54216,Hypermarket,A
+DEMO-0016,Family Market Gdańsk Rybacka 25,ul. Rybacka 25,Gdańsk,Pomorskie,Family Market,Modern trade,,,Supermarket,B
+DEMO-0017,Sklep Pod Lipami Gdańsk Żeglarska 88,ul. Żeglarska 88,Gdańsk,Pomorskie,,Traditional trade,54.33299,18.64687,Traditional,C
+DEMO-0018,Nook 24 Gdańsk Portowa 120,ul. Portowa 120,Gdańsk,Pomorskie,Nook 24,Modern trade,54.30824,18.53212,Convenience,B
+DEMO-0019,FreshWay Gdańsk Szkolna 90,ul. Szkolna 90,Gdańsk,Pomorskie,FreshWay,Modern trade,54.39227,18.60603,Supermarket,B
+DEMO-0020,Nook 24 Gdańsk Szkolna 117,ul. Szkolna 117,Gdańsk,Pomorskie,Nook 24,Modern trade,54.36535,18.54352,Convenience,B
+DEMO-0021,FreshWay Gdańsk Portowa 75,ul. Portowa 75,Gdańsk,Pomorskie,FreshWay,Modern trade,54.33794,18.60913,Supermarket,A
+DEMO-0022,FreshWay Gdańsk Polna 49,ul. Polna 49,Gdańsk,Pomorskie,FreshWay,Modern trade,54.37001,18.61070,Supermarket,B
+DEMO-0023,Grand Basket Gdańsk Bursztynowa 18,ul. Bursztynowa 18,Gdańsk,Pomorskie,Grand Basket,Modern trade,54.35977,18.57044,Hypermarket,A
+DEMO-0024,Sklep Bursztyn Gdańsk Ogrodowa 14,ul. Ogrodowa 14,Gdańsk,Pomorskie,,Traditional trade,54.32115,18.67303,Traditional,C
+DEMO-0025,Corner Daily Gdańsk Kwiatowa 56,ul. Kwiatowa 56,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.30644,18.67763,Convenience,C
+DEMO-0026,Sklep Pod Lipami Gdańsk Ogrodowa 59,ul. Ogrodowa 59,Gdańsk,Pomorskie,,Traditional trade,54.37411,18.56472,Traditional,B
+DEMO-0027,Corner Daily Gdańsk Leśna 43,ul. Leśna 43,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.34415,18.61123,Convenience,C
+DEMO-0028,Corner Daily Gdańsk Żeglarska 56,ul. Żeglarska 56,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.38857,18.67262,Convenience,C
+DEMO-0029,Corner Daily Gdańsk Wydmowa 100,ul. Wydmowa 100,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.34637,18.65083,Convenience,B
+DEMO-0030,Sklep Mewa Gdańsk Wydmowa 32,ul. Wydmowa 32,Gdańsk,Pomorskie,,Traditional trade,54.36801,18.58289,Traditional,B
+DEMO-0031,Nook 24 Gdańsk Kasztanowa 98,ul. Kasztanowa 98,Gdańsk,Pomorskie,Nook 24,Modern trade,54.37303,18.67125,Convenience,C
+DEMO-0032,FreshWay Gdańsk Rybacka 67,ul. Rybacka 67,Gdańsk,Pomorskie,FreshWay,Modern trade,54.38284,18.66864,Supermarket,B
+DEMO-0033,Family Market Gdańsk Spacerowa 41,ul. Spacerowa 41,Gdańsk,Pomorskie,Family Market,Modern trade,,,Supermarket,C
+DEMO-0034,Nook 24 Gdańsk Wydmowa 116,ul. Wydmowa 116,Gdańsk,Pomorskie,Nook 24,Modern trade,54.33036,18.60522,Convenience,C
+DEMO-0035,Corner Daily Gdańsk Kwiatowa 92,ul. Kwiatowa 92,Gdańsk,Pomorskie,Corner Daily,Modern trade,,,Convenience,B
+DEMO-0036,Sklep Kaszub Gdańsk Kasztanowa 7,ul. Kasztanowa 7,Gdańsk,Pomorskie,,Traditional trade,54.34606,18.58793,Traditional,C
+DEMO-0037,Corner Daily Gdańsk Spacerowa 55,ul. Spacerowa 55,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.33056,18.56237,Convenience,B
+DEMO-0038,Grand Basket Gdańsk Klonowa 69,ul. Klonowa 69,Gdańsk,Pomorskie,Grand Basket,Modern trade,54.33459,18.64959,Hypermarket,A
+DEMO-0039,FreshWay Gdańsk Rybacka 23,ul. Rybacka 23,Gdańsk,Pomorskie,FreshWay,Modern trade,54.30531,18.62431,Supermarket,B
+DEMO-0040,Corner Daily Gdańsk Spacerowa 85,ul. Spacerowa 85,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.31405,18.58489,Convenience,C
+DEMO-0041,FreshWay Gdańsk Szkolna 65,ul. Szkolna 65,Gdańsk,Pomorskie,FreshWay,Modern trade,54.33411,18.64898,Supermarket,B
+DEMO-0042,Corner Daily Gdańsk Kasztanowa 15,ul. Kasztanowa 15,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.35082,18.52501,Convenience,B
+DEMO-0043,Nook 24 Gdańsk Nadmorska 101,al. Nadmorska 101,Gdańsk,Pomorskie,Nook 24,Modern trade,,,Convenience,C
+DEMO-0044,Sklep Mewa Gdańsk Lipowa 71,ul. Lipowa 71,Gdańsk,Pomorskie,,Traditional trade,54.30730,18.60246,Traditional,C
+DEMO-0045,Grand Basket Gdańsk Nadmorska 70,al. Nadmorska 70,Gdańsk,Pomorskie,Grand Basket,Modern trade,54.34435,18.59004,Hypermarket,A
+DEMO-0046,Sklep Pod Lipami Gdańsk Wydmowa 80,ul. Wydmowa 80,Gdańsk,Pomorskie,,Traditional trade,,,Traditional,B
+DEMO-0047,Family Market Gdańsk Słoneczna 107,ul. Słoneczna 107,Gdańsk,Pomorskie,Family Market,Modern trade,54.34700,18.63204,Supermarket,B
+DEMO-0048,Corner Daily Gdańsk Słoneczna 24,ul. Słoneczna 24,Gdańsk,Pomorskie,Corner Daily,Modern trade,,,Convenience,B
+DEMO-0049,Nook 24 Gdańsk Leśna 63,ul. Leśna 63,Gdańsk,Pomorskie,Nook 24,Modern trade,54.31530,18.56143,Convenience,B
+DEMO-0050,Corner Daily Gdańsk Kasztanowa 119,ul. Kasztanowa 119,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.33803,18.65758,Convenience,C
+DEMO-0051,Grand Basket Gdańsk Żeglarska 18,ul. Żeglarska 18,Gdańsk,Pomorskie,Grand Basket,Modern trade,54.33864,18.60119,Hypermarket,B
+DEMO-0052,Family Market Gdańsk Lipowa 77,ul. Lipowa 77,Gdańsk,Pomorskie,Family Market,Modern trade,54.38291,18.64381,Supermarket,B
+DEMO-0053,Grand Basket Gdańsk Polna 63,ul. Polna 63,Gdańsk,Pomorskie,Grand Basket,Modern trade,54.32706,18.55729,Hypermarket,A
+DEMO-0054,Sklep Pod Lipami Gdańsk Polna 6,ul. Polna 6,Gdańsk,Pomorskie,,Traditional trade,54.32208,18.65614,Traditional,C
+DEMO-0055,Sklep Przystań Gdańsk Nadmorska 78,al. Nadmorska 78,Gdańsk,Pomorskie,,Traditional trade,54.30879,18.52332,Traditional,C
+DEMO-0056,Corner Daily Gdańsk Szkolna 39,ul. Szkolna 39,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.35147,18.54907,Convenience,C
+DEMO-0057,FreshWay Gdańsk Leśna 109,ul. Leśna 109,Gdańsk,Pomorskie,FreshWay,Modern trade,,,Supermarket,B
+DEMO-0058,FreshWay Gdańsk Słoneczna 50,ul. Słoneczna 50,Gdańsk,Pomorskie,FreshWay,Modern trade,54.35158,18.60257,Supermarket,B
+DEMO-0059,Sklep Przystań Gdańsk Spacerowa 117,ul. Spacerowa 117,Gdańsk,Pomorskie,,Traditional trade,54.35242,18.54757,Traditional,C
+DEMO-0060,Corner Daily Gdańsk Nadmorska 58,al. Nadmorska 58,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.34582,18.67072,Convenience,C
+DEMO-0061,FreshWay Gdańsk Wydmowa 102,ul. Wydmowa 102,Gdańsk,Pomorskie,FreshWay,Modern trade,,,Supermarket,B
+DEMO-0062,Nook 24 Gdańsk Rybacka 54,ul. Rybacka 54,Gdańsk,Pomorskie,Nook 24,Modern trade,54.37249,18.59269,Convenience,B
+DEMO-0063,Nook 24 Gdańsk Szkolna 15,ul. Szkolna 15,Gdańsk,Pomorskie,Nook 24,Modern trade,54.32477,18.55343,Convenience,C
+DEMO-0064,Nook 24 Gdańsk Morska 52,ul. Morska 52,Gdańsk,Pomorskie,Nook 24,Modern trade,54.38941,18.65564,Convenience,C
+DEMO-0065,Corner Daily Gdańsk Dębowa 56,ul. Dębowa 56,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.34481,18.53487,Convenience,B
+DEMO-0066,Sklep Mewa Gdańsk Nadmorska 41,al. Nadmorska 41,Gdańsk,Pomorskie,,Traditional trade,54.33645,18.58165,Traditional,B
+DEMO-0067,Corner Daily Gdańsk Nadmorska 97,al. Nadmorska 97,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.37269,18.59568,Convenience,C
+DEMO-0068,Corner Daily Gdańsk Bursztynowa 75,ul. Bursztynowa 75,Gdańsk,Pomorskie,Corner Daily,Modern trade,,,Convenience,C
+DEMO-0069,Sklep Kaszub Gdańsk Bursztynowa 8,ul. Bursztynowa 8,Gdańsk,Pomorskie,,Traditional trade,54.33727,18.62821,Traditional,C
+DEMO-0070,Sklep Pod Lipami Gdańsk Spacerowa 16,ul. Spacerowa 16,Gdańsk,Pomorskie,,Traditional trade,54.31291,18.55358,Traditional,B
+DEMO-0071,Grand Basket Gdańsk Wydmowa 69,ul. Wydmowa 69,Gdańsk,Pomorskie,Grand Basket,Modern trade,54.38455,18.61767,Hypermarket,A
+DEMO-0072,Grand Basket Gdańsk Kwiatowa 51,ul. Kwiatowa 51,Gdańsk,Pomorskie,Grand Basket,Modern trade,,,Hypermarket,B
+DEMO-0073,FreshWay Gdańsk Kwiatowa 109,ul. Kwiatowa 109,Gdańsk,Pomorskie,FreshWay,Modern trade,54.30574,18.59327,Supermarket,B
+DEMO-0074,Sklep Przystań Gdańsk Nadmorska 80,al. Nadmorska 80,Gdańsk,Pomorskie,,Traditional trade,54.32272,18.67307,Traditional,B
+DEMO-0075,Sklep Przystań Gdańsk Leśna 100,ul. Leśna 100,Gdańsk,Pomorskie,,Traditional trade,54.33497,18.56380,Traditional,C
+DEMO-0076,Family Market Gdańsk Portowa 50,ul. Portowa 50,Gdańsk,Pomorskie,Family Market,Modern trade,,,Supermarket,C
+DEMO-0077,Nook 24 Gdańsk Szkolna 28,ul. Szkolna 28,Gdańsk,Pomorskie,Nook 24,Modern trade,54.38206,18.64844,Convenience,C
+DEMO-0078,Corner Daily Gdańsk Kasztanowa 11,ul. Kasztanowa 11,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.33109,18.61862,Convenience,C
+DEMO-0079,FreshWay Gdańsk Portowa 2,ul. Portowa 2,Gdańsk,Pomorskie,FreshWay,Modern trade,54.32450,18.60741,Supermarket,B
+DEMO-0080,Family Market Gdańsk Nadmorska 111,al. Nadmorska 111,Gdańsk,Pomorskie,Family Market,Modern trade,54.31373,18.57536,Supermarket,B
+DEMO-0081,FreshWay Gdańsk Słoneczna 114,ul. Słoneczna 114,Gdańsk,Pomorskie,FreshWay,Modern trade,54.38823,18.67468,Supermarket,A
+DEMO-0082,FreshWay Gdańsk Klonowa 7,ul. Klonowa 7,Gdańsk,Pomorskie,FreshWay,Modern trade,54.30946,18.67567,Supermarket,A
+DEMO-0083,Corner Daily Gdańsk Słoneczna 76,ul. Słoneczna 76,Gdańsk,Pomorskie,Corner Daily,Modern trade,,,Convenience,C
+DEMO-0084,Nook 24 Gdańsk Bursztynowa 14,ul. Bursztynowa 14,Gdańsk,Pomorskie,Nook 24,Modern trade,54.35466,18.55340,Convenience,C
+DEMO-0085,Nook 24 Gdańsk Słoneczna 37,ul. Słoneczna 37,Gdańsk,Pomorskie,Nook 24,Modern trade,54.36087,18.55123,Convenience,B
+DEMO-0086,Corner Daily Gdańsk Spacerowa 104,ul. Spacerowa 104,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.37284,18.62632,Convenience,C
+DEMO-0087,Corner Daily Gdańsk Ogrodowa 11,ul. Ogrodowa 11,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.38430,18.54789,Convenience,C
+DEMO-0088,Family Market Gdańsk Nadmorska 50,al. Nadmorska 50,Gdańsk,Pomorskie,Family Market,Modern trade,54.37295,18.67478,Supermarket,B
+DEMO-0089,Grand Basket Gdańsk Morska 36,ul. Morska 36,Gdańsk,Pomorskie,Grand Basket,Modern trade,54.35788,18.56197,Hypermarket,B
+DEMO-0090,FreshWay Gdańsk Morska 35,ul. Morska 35,Gdańsk,Pomorskie,FreshWay,Modern trade,,,Supermarket,B
+DEMO-0091,Corner Daily Gdańsk Nadmorska 15,al. Nadmorska 15,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.39333,18.54164,Convenience,C
+DEMO-0092,Family Market Gdańsk Rybacka 111,ul. Rybacka 111,Gdańsk,Pomorskie,Family Market,Modern trade,54.35508,18.58884,Supermarket,C
+DEMO-0093,Grand Basket Gdańsk Ogrodowa 44,ul. Ogrodowa 44,Gdańsk,Pomorskie,Grand Basket,Modern trade,54.35361,18.58526,Hypermarket,A
+DEMO-0094,FreshWay Gdańsk Wydmowa 84,ul. Wydmowa 84,Gdańsk,Pomorskie,FreshWay,Modern trade,54.31084,18.54866,Supermarket,B
+DEMO-0095,Sklep Pod Lipami Gdańsk Lipowa 57,ul. Lipowa 57,Gdańsk,Pomorskie,,Traditional trade,54.35933,18.56718,Traditional,C
+DEMO-0096,FreshWay Gdańsk Morska 54,ul. Morska 54,Gdańsk,Pomorskie,FreshWay,Modern trade,54.34650,18.64300,Supermarket,B
+DEMO-0097,Nook 24 Gdańsk Żeglarska 89,ul. Żeglarska 89,Gdańsk,Pomorskie,Nook 24,Modern trade,54.38835,18.60921,Convenience,B
+DEMO-0098,Nook 24 Gdańsk Żeglarska 55,ul. Żeglarska 55,Gdańsk,Pomorskie,Nook 24,Modern trade,54.32331,18.59613,Convenience,C
+DEMO-0099,FreshWay Gdańsk Portowa 16,ul. Portowa 16,Gdańsk,Pomorskie,FreshWay,Modern trade,54.30721,18.52207,Supermarket,B
+DEMO-0100,Nook 24 Gdańsk Lipowa 40,ul. Lipowa 40,Gdańsk,Pomorskie,Nook 24,Modern trade,54.38747,18.60113,Convenience,C
+DEMO-0101,Sklep Pod Lipami Gdańsk Leśna 74,ul. Leśna 74,Gdańsk,Pomorskie,,Traditional trade,54.34623,18.57217,Traditional,C
+DEMO-0102,Corner Daily Gdańsk Leśna 79,ul. Leśna 79,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.32049,18.63502,Convenience,C
+DEMO-0103,Nook 24 Gdańsk Kwiatowa 114,ul. Kwiatowa 114,Gdańsk,Pomorskie,Nook 24,Modern trade,54.34390,18.67401,Convenience,B
+DEMO-0104,Nook 24 Gdańsk Szkolna 23,ul. Szkolna 23,Gdańsk,Pomorskie,Nook 24,Modern trade,54.31736,18.52881,Convenience,B
+DEMO-0105,Family Market Gdańsk Kwiatowa 87,ul. Kwiatowa 87,Gdańsk,Pomorskie,Family Market,Modern trade,54.33003,18.63119,Supermarket,B
+DEMO-0106,Corner Daily Gdańsk Słoneczna 26,ul. Słoneczna 26,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.35555,18.63617,Convenience,C
+DEMO-0107,Family Market Gdańsk Wydmowa 45,ul. Wydmowa 45,Gdańsk,Pomorskie,Family Market,Modern trade,54.39487,18.62429,Supermarket,B
+DEMO-0108,Corner Daily Gdańsk Leśna 47,ul. Leśna 47,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.34712,18.63171,Convenience,C
+DEMO-0109,Corner Daily Gdańsk Dębowa 60,ul. Dębowa 60,Gdańsk,Pomorskie,Corner Daily,Modern trade,54.33697,18.56759,Convenience,C
+DEMO-0110,Grand Basket Gdańsk Lipowa 4,ul. Lipowa 4,Gdańsk,Pomorskie,Grand Basket,Modern trade,54.35520,18.67458,Hypermarket,A
+DEMO-0111,Nook 24 Gdynia Polna 7,ul. Polna 7,Gdynia,Pomorskie,Nook 24,Modern trade,54.53254,18.48493,Convenience,B
+DEMO-0112,Family Market Gdynia Portowa 114,ul. Portowa 114,Gdynia,Pomorskie,Family Market,Modern trade,54.53509,18.50389,Supermarket,C
+DEMO-0113,Grand Basket Gdynia Morska 101,ul. Morska 101,Gdynia,Pomorskie,Grand Basket,Modern trade,54.48251,18.49800,Hypermarket,B
+DEMO-0114,Sklep Przystań Gdynia Szkolna 105,ul. Szkolna 105,Gdynia,Pomorskie,,Traditional trade,54.50260,18.53439,Traditional,C
+DEMO-0115,Sklep Na Rogu Gdynia Żeglarska 18,ul. Żeglarska 18,Gdynia,Pomorskie,,Traditional trade,54.47542,18.51220,Traditional,C
+DEMO-0116,Corner Daily Gdynia Kasztanowa 102,ul. Kasztanowa 102,Gdynia,Pomorskie,Corner Daily,Modern trade,54.52622,18.48109,Convenience,B
+DEMO-0117,Nook 24 Gdynia Ogrodowa 103,ul. Ogrodowa 103,Gdynia,Pomorskie,Nook 24,Modern trade,54.50789,18.53307,Convenience,B
+DEMO-0118,Nook 24 Gdynia Nadmorska 52,al. Nadmorska 52,Gdynia,Pomorskie,Nook 24,Modern trade,54.46627,18.48601,Convenience,C
+DEMO-0119,Sklep Pod Lipami Gdynia Szkolna 51,ul. Szkolna 51,Gdynia,Pomorskie,,Traditional trade,54.47391,18.53276,Traditional,C
+DEMO-0120,FreshWay Gdynia Polna 28,ul. Polna 28,Gdynia,Pomorskie,FreshWay,Modern trade,54.47159,18.52511,Supermarket,A
+DEMO-0121,Sklep Kaszub Gdynia Szkolna 94,ul. Szkolna 94,Gdynia,Pomorskie,,Traditional trade,54.49110,18.52675,Traditional,B
+DEMO-0122,FreshWay Gdynia Leśna 105,ul. Leśna 105,Gdynia,Pomorskie,FreshWay,Modern trade,54.48946,18.53238,Supermarket,B
+DEMO-0123,FreshWay Gdynia Leśna 34,ul. Leśna 34,Gdynia,Pomorskie,FreshWay,Modern trade,54.53518,18.46935,Supermarket,B
+DEMO-0124,Corner Daily Gdynia Polna 19,ul. Polna 19,Gdynia,Pomorskie,Corner Daily,Modern trade,54.51982,18.52292,Convenience,C
+DEMO-0125,Family Market Gdynia Żeglarska 115,ul. Żeglarska 115,Gdynia,Pomorskie,Family Market,Modern trade,54.51377,18.52977,Supermarket,C
+DEMO-0126,Corner Daily Gdynia Polna 92,ul. Polna 92,Gdynia,Pomorskie,Corner Daily,Modern trade,,,Convenience,C
+DEMO-0127,Sklep Na Rogu Gdynia Wydmowa 119,ul. Wydmowa 119,Gdynia,Pomorskie,,Traditional trade,54.47049,18.47168,Traditional,C
+DEMO-0128,Corner Daily Gdynia Ogrodowa 55,ul. Ogrodowa 55,Gdynia,Pomorskie,Corner Daily,Modern trade,54.50157,18.51820,Convenience,C
+DEMO-0129,FreshWay Gdynia Kwiatowa 45,ul. Kwiatowa 45,Gdynia,Pomorskie,FreshWay,Modern trade,54.46521,18.49274,Supermarket,B
+DEMO-0130,Sklep Mewa Gdynia Wydmowa 99,ul. Wydmowa 99,Gdynia,Pomorskie,,Traditional trade,54.46770,18.52241,Traditional,C
+DEMO-0131,Family Market Gdynia Ogrodowa 66,ul. Ogrodowa 66,Gdynia,Pomorskie,Family Market,Modern trade,54.48542,18.49228,Supermarket,B
+DEMO-0132,Corner Daily Gdynia Klonowa 27,ul. Klonowa 27,Gdynia,Pomorskie,Corner Daily,Modern trade,54.53153,18.50702,Convenience,C
+DEMO-0133,Sklep Mewa Gdynia Dębowa 12,ul. Dębowa 12,Gdynia,Pomorskie,,Traditional trade,54.47245,18.47305,Traditional,C
+DEMO-0134,Nook 24 Gdynia Wydmowa 81,ul. Wydmowa 81,Gdynia,Pomorskie,Nook 24,Modern trade,54.46331,18.47237,Convenience,C
+DEMO-0135,FreshWay Gdynia Szkolna 115,ul. Szkolna 115,Gdynia,Pomorskie,FreshWay,Modern trade,54.52201,18.51690,Supermarket,A
+DEMO-0136,FreshWay Gdynia Słoneczna 47,ul. Słoneczna 47,Gdynia,Pomorskie,FreshWay,Modern trade,54.52818,18.51740,Supermarket,A
+DEMO-0137,Family Market Gdynia Spacerowa 118,ul. Spacerowa 118,Gdynia,Pomorskie,Family Market,Modern trade,54.49016,18.47438,Supermarket,B
+DEMO-0138,FreshWay Gdynia Portowa 74,ul. Portowa 74,Gdynia,Pomorskie,FreshWay,Modern trade,54.50227,18.49426,Supermarket,B
+DEMO-0139,Nook 24 Gdynia Lipowa 73,ul. Lipowa 73,Gdynia,Pomorskie,Nook 24,Modern trade,54.46533,18.49447,Convenience,B
+DEMO-0140,FreshWay Gdynia Słoneczna 88,ul. Słoneczna 88,Gdynia,Pomorskie,FreshWay,Modern trade,54.47961,18.53096,Supermarket,B
+DEMO-0141,Corner Daily Gdynia Polna 52,ul. Polna 52,Gdynia,Pomorskie,Corner Daily,Modern trade,54.53819,18.50468,Convenience,C
+DEMO-0142,FreshWay Gdynia Wydmowa 120,ul. Wydmowa 120,Gdynia,Pomorskie,FreshWay,Modern trade,54.50275,18.52171,Supermarket,A
+DEMO-0143,FreshWay Gdynia Szkolna 81,ul. Szkolna 81,Gdynia,Pomorskie,FreshWay,Modern trade,54.46166,18.49858,Supermarket,B
+DEMO-0144,Nook 24 Gdynia Kwiatowa 60,ul. Kwiatowa 60,Gdynia,Pomorskie,Nook 24,Modern trade,54.49219,18.51399,Convenience,C
+DEMO-0145,Corner Daily Gdynia Bursztynowa 106,ul. Bursztynowa 106,Gdynia,Pomorskie,Corner Daily,Modern trade,54.52475,18.50640,Convenience,C
+DEMO-0146,Sklep Przystań Gdynia Leśna 67,ul. Leśna 67,Gdynia,Pomorskie,,Traditional trade,54.49880,18.48543,Traditional,C
+DEMO-0147,FreshWay Gdynia Kwiatowa 37,ul. Kwiatowa 37,Gdynia,Pomorskie,FreshWay,Modern trade,54.46372,18.53356,Supermarket,B
+DEMO-0148,FreshWay Gdynia Leśna 24,ul. Leśna 24,Gdynia,Pomorskie,FreshWay,Modern trade,54.53364,18.50065,Supermarket,B
+DEMO-0149,Corner Daily Gdynia Kwiatowa 15,ul. Kwiatowa 15,Gdynia,Pomorskie,Corner Daily,Modern trade,54.51588,18.53376,Convenience,C
+DEMO-0150,Nook 24 Gdynia Słoneczna 11,ul. Słoneczna 11,Gdynia,Pomorskie,Nook 24,Modern trade,,,Convenience,B
+DEMO-0151,Corner Daily Gdynia Spacerowa 79,ul. Spacerowa 79,Gdynia,Pomorskie,Corner Daily,Modern trade,54.49919,18.53454,Convenience,C
+DEMO-0152,Corner Daily Gdynia Kasztanowa 120,ul. Kasztanowa 120,Gdynia,Pomorskie,Corner Daily,Modern trade,54.50322,18.52478,Convenience,C
+DEMO-0153,FreshWay Gdynia Portowa 2,ul. Portowa 2,Gdynia,Pomorskie,FreshWay,Modern trade,54.50661,18.48745,Supermarket,A
+DEMO-0154,Family Market Gdynia Morska 25,ul. Morska 25,Gdynia,Pomorskie,Family Market,Modern trade,54.50912,18.50549,Supermarket,B
+DEMO-0155,FreshWay Gdynia Dębowa 80,ul. Dębowa 80,Gdynia,Pomorskie,FreshWay,Modern trade,54.46122,18.47833,Supermarket,B
+DEMO-0156,Family Market Gdynia Kasztanowa 21,ul. Kasztanowa 21,Gdynia,Pomorskie,Family Market,Modern trade,54.51412,18.51549,Supermarket,C
+DEMO-0157,Corner Daily Gdynia Morska 22,ul. Morska 22,Gdynia,Pomorskie,Corner Daily,Modern trade,,,Convenience,C
+DEMO-0158,FreshWay Gdynia Leśna 12,ul. Leśna 12,Gdynia,Pomorskie,FreshWay,Modern trade,54.53058,18.52819,Supermarket,A
+DEMO-0159,FreshWay Gdynia Lipowa 25,ul. Lipowa 25,Gdynia,Pomorskie,FreshWay,Modern trade,54.53184,18.52135,Supermarket,B
+DEMO-0160,Nook 24 Gdynia Dębowa 86,ul. Dębowa 86,Gdynia,Pomorskie,Nook 24,Modern trade,54.52504,18.48141,Convenience,C
+DEMO-0161,Corner Daily Gdynia Ogrodowa 92,ul. Ogrodowa 92,Gdynia,Pomorskie,Corner Daily,Modern trade,54.53962,18.48807,Convenience,C
+DEMO-0162,Corner Daily Gdynia Bursztynowa 53,ul. Bursztynowa 53,Gdynia,Pomorskie,Corner Daily,Modern trade,,,Convenience,C
+DEMO-0163,Nook 24 Gdynia Kasztanowa 61,ul. Kasztanowa 61,Gdynia,Pomorskie,Nook 24,Modern trade,54.50965,18.48539,Convenience,B
+DEMO-0164,Family Market Gdynia Lipowa 108,ul. Lipowa 108,Gdynia,Pomorskie,Family Market,Modern trade,54.48250,18.51166,Supermarket,B
+DEMO-0165,Sklep Przystań Gdynia Słoneczna 29,ul. Słoneczna 29,Gdynia,Pomorskie,,Traditional trade,54.46858,18.51251,Traditional,C
+DEMO-0166,FreshWay Gdynia Leśna 11,ul. Leśna 11,Gdynia,Pomorskie,FreshWay,Modern trade,54.52021,18.52436,Supermarket,B
+DEMO-0167,Corner Daily Gdynia Żeglarska 57,ul. Żeglarska 57,Gdynia,Pomorskie,Corner Daily,Modern trade,54.49855,18.49353,Convenience,B
+DEMO-0168,FreshWay Gdynia Wydmowa 19,ul. Wydmowa 19,Gdynia,Pomorskie,FreshWay,Modern trade,54.48002,18.52394,Supermarket,A
+DEMO-0169,Nook 24 Gdynia Szkolna 86,ul. Szkolna 86,Gdynia,Pomorskie,Nook 24,Modern trade,54.46335,18.53049,Convenience,B
+DEMO-0170,Corner Daily Gdynia Spacerowa 29,ul. Spacerowa 29,Gdynia,Pomorskie,Corner Daily,Modern trade,54.50205,18.49034,Convenience,B
+DEMO-0171,Family Market Sopot Morska 39,ul. Morska 39,Sopot,Pomorskie,Family Market,Modern trade,54.44735,18.54330,Supermarket,B
+DEMO-0172,Family Market Sopot Spacerowa 37,ul. Spacerowa 37,Sopot,Pomorskie,Family Market,Modern trade,54.43923,18.55341,Supermarket,B
+DEMO-0173,Grand Basket Sopot Polna 110,ul. Polna 110,Sopot,Pomorskie,Grand Basket,Modern trade,54.43007,18.56170,Hypermarket,A
+DEMO-0174,Family Market Sopot Kasztanowa 64,ul. Kasztanowa 64,Sopot,Pomorskie,Family Market,Modern trade,54.43825,18.54519,Supermarket,B
+DEMO-0175,Family Market Sopot Nadmorska 79,al. Nadmorska 79,Sopot,Pomorskie,Family Market,Modern trade,54.44098,18.55555,Supermarket,B
+DEMO-0176,Corner Daily Sopot Wydmowa 43,ul. Wydmowa 43,Sopot,Pomorskie,Corner Daily,Modern trade,,,Convenience,B
+DEMO-0177,FreshWay Sopot Spacerowa 63,ul. Spacerowa 63,Sopot,Pomorskie,FreshWay,Modern trade,54.43370,18.54592,Supermarket,B
+DEMO-0178,Family Market Sopot Portowa 92,ul. Portowa 92,Sopot,Pomorskie,Family Market,Modern trade,54.44293,18.55565,Supermarket,C
+DEMO-0179,Sklep Przystań Sopot Portowa 90,ul. Portowa 90,Sopot,Pomorskie,,Traditional trade,54.44274,18.55269,Traditional,C
+DEMO-0180,Grand Basket Sopot Kwiatowa 72,ul. Kwiatowa 72,Sopot,Pomorskie,Grand Basket,Modern trade,54.43801,18.54819,Hypermarket,A
+DEMO-0181,Corner Daily Sopot Żeglarska 103,ul. Żeglarska 103,Sopot,Pomorskie,Corner Daily,Modern trade,54.43825,18.56291,Convenience,C
+DEMO-0182,Corner Daily Sopot Nadmorska 49,al. Nadmorska 49,Sopot,Pomorskie,Corner Daily,Modern trade,54.43921,18.54802,Convenience,B
+DEMO-0183,Family Market Sopot Klonowa 95,ul. Klonowa 95,Sopot,Pomorskie,Family Market,Modern trade,54.44945,18.54432,Supermarket,B
+DEMO-0184,Corner Daily Sopot Bursztynowa 65,ul. Bursztynowa 65,Sopot,Pomorskie,Corner Daily,Modern trade,54.44724,18.54341,Convenience,C
+DEMO-0185,Sklep Przystań Sopot Leśna 67,ul. Leśna 67,Sopot,Pomorskie,,Traditional trade,54.44906,18.55977,Traditional,C
+DEMO-0186,FreshWay Sopot Nadmorska 102,al. Nadmorska 102,Sopot,Pomorskie,FreshWay,Modern trade,54.44659,18.54596,Supermarket,A
+DEMO-0187,Sklep Przystań Sopot Lipowa 41,ul. Lipowa 41,Sopot,Pomorskie,,Traditional trade,54.44019,18.55175,Traditional,B
+DEMO-0188,FreshWay Sopot Rybacka 36,ul. Rybacka 36,Sopot,Pomorskie,FreshWay,Modern trade,54.43782,18.55421,Supermarket,A
+DEMO-0189,Grand Basket Sopot Leśna 32,ul. Leśna 32,Sopot,Pomorskie,Grand Basket,Modern trade,54.44788,18.55763,Hypermarket,A
+DEMO-0190,Family Market Sopot Rybacka 33,ul. Rybacka 33,Sopot,Pomorskie,Family Market,Modern trade,54.44718,18.55633,Supermarket,B
+DEMO-0191,Corner Daily Rumia Dębowa 8,ul. Dębowa 8,Rumia,Pomorskie,Corner Daily,Modern trade,54.57208,18.39461,Convenience,C
+DEMO-0192,Corner Daily Rumia Szkolna 55,ul. Szkolna 55,Rumia,Pomorskie,Corner Daily,Modern trade,54.57930,18.38081,Convenience,B
+DEMO-0193,Corner Daily Rumia Szkolna 56,ul. Szkolna 56,Rumia,Pomorskie,Corner Daily,Modern trade,54.56631,18.38860,Convenience,C
+DEMO-0194,Nook 24 Rumia Żeglarska 1,ul. Żeglarska 1,Rumia,Pomorskie,Nook 24,Modern trade,54.55899,18.37971,Convenience,C
+DEMO-0195,Grand Basket Rumia Nadmorska 10,al. Nadmorska 10,Rumia,Pomorskie,Grand Basket,Modern trade,54.58061,18.37020,Hypermarket,B
+DEMO-0196,Sklep Na Rogu Rumia Nadmorska 90,al. Nadmorska 90,Rumia,Pomorskie,,Traditional trade,54.57950,18.40103,Traditional,C
+DEMO-0197,Sklep Przystań Rumia Szkolna 67,ul. Szkolna 67,Rumia,Pomorskie,,Traditional trade,,,Traditional,C
+DEMO-0198,Sklep Pod Lipami Rumia Nadmorska 83,al. Nadmorska 83,Rumia,Pomorskie,,Traditional trade,,,Traditional,B
+DEMO-0199,FreshWay Rumia Ogrodowa 109,ul. Ogrodowa 109,Rumia,Pomorskie,FreshWay,Modern trade,54.56918,18.37814,Supermarket,A
+DEMO-0200,Sklep Mewa Rumia Bursztynowa 13,ul. Bursztynowa 13,Rumia,Pomorskie,,Traditional trade,54.56180,18.36938,Traditional,B
+DEMO-0201,Sklep Jantar Rumia Szkolna 64,ul. Szkolna 64,Rumia,Pomorskie,,Traditional trade,54.56593,18.38673,Traditional,B
+DEMO-0202,Family Market Rumia Polna 110,ul. Polna 110,Rumia,Pomorskie,Family Market,Modern trade,54.56599,18.39546,Supermarket,B
+DEMO-0203,Nook 24 Rumia Polna 90,ul. Polna 90,Rumia,Pomorskie,Nook 24,Modern trade,54.57675,18.38961,Convenience,B
+DEMO-0204,Sklep Jantar Rumia Polna 15,ul. Polna 15,Rumia,Pomorskie,,Traditional trade,54.57779,18.38800,Traditional,C
+DEMO-0205,Sklep Na Rogu Rumia Ogrodowa 30,ul. Ogrodowa 30,Rumia,Pomorskie,,Traditional trade,54.56280,18.37365,Traditional,B
+DEMO-0206,Corner Daily Reda Słoneczna 34,ul. Słoneczna 34,Reda,Pomorskie,Corner Daily,Modern trade,54.60402,18.33891,Convenience,C
+DEMO-0207,Sklep Przystań Reda Klonowa 110,ul. Klonowa 110,Reda,Pomorskie,,Traditional trade,54.60513,18.35690,Traditional,B
+DEMO-0208,Sklep Na Rogu Reda Portowa 13,ul. Portowa 13,Reda,Pomorskie,,Traditional trade,,,Traditional,B
+DEMO-0209,Grand Basket Reda Leśna 81,ul. Leśna 81,Reda,Pomorskie,Grand Basket,Modern trade,,,Hypermarket,A
+DEMO-0210,Sklep Kaszub Reda Portowa 62,ul. Portowa 62,Reda,Pomorskie,,Traditional trade,,,Traditional,C
+DEMO-0211,Sklep Pod Lipami Reda Morska 68,ul. Morska 68,Reda,Pomorskie,,Traditional trade,54.60728,18.34769,Traditional,B
+DEMO-0212,Corner Daily Reda Kwiatowa 69,ul. Kwiatowa 69,Reda,Pomorskie,Corner Daily,Modern trade,54.61080,18.35315,Convenience,B
+DEMO-0213,Family Market Reda Lipowa 2,ul. Lipowa 2,Reda,Pomorskie,Family Market,Modern trade,54.59996,18.35696,Supermarket,B
+DEMO-0214,FreshWay Reda Kasztanowa 57,ul. Kasztanowa 57,Reda,Pomorskie,FreshWay,Modern trade,54.60563,18.35206,Supermarket,A
+DEMO-0215,Corner Daily Reda Morska 37,ul. Morska 37,Reda,Pomorskie,Corner Daily,Modern trade,54.60774,18.33940,Convenience,C
+DEMO-0216,Sklep Kaszub Wejherowo Rybacka 85,ul. Rybacka 85,Wejherowo,Pomorskie,,Traditional trade,54.59871,18.24392,Traditional,B
+DEMO-0217,Family Market Wejherowo Kasztanowa 20,ul. Kasztanowa 20,Wejherowo,Pomorskie,Family Market,Modern trade,54.61462,18.22745,Supermarket,B
+DEMO-0218,Corner Daily Wejherowo Ogrodowa 47,ul. Ogrodowa 47,Wejherowo,Pomorskie,Corner Daily,Modern trade,54.59528,18.24084,Convenience,C
+DEMO-0219,Sklep Kaszub Wejherowo Wydmowa 33,ul. Wydmowa 33,Wejherowo,Pomorskie,,Traditional trade,54.60757,18.21804,Traditional,C
+DEMO-0220,Family Market Wejherowo Morska 8,ul. Morska 8,Wejherowo,Pomorskie,Family Market,Modern trade,54.60962,18.21085,Supermarket,B
+DEMO-0221,Family Market Wejherowo Polna 45,ul. Polna 45,Wejherowo,Pomorskie,Family Market,Modern trade,54.61162,18.23501,Supermarket,C
+DEMO-0222,Grand Basket Wejherowo Żeglarska 94,ul. Żeglarska 94,Wejherowo,Pomorskie,Grand Basket,Modern trade,54.61129,18.25132,Hypermarket,A
+DEMO-0223,FreshWay Wejherowo Leśna 16,ul. Leśna 16,Wejherowo,Pomorskie,FreshWay,Modern trade,54.61304,18.26008,Supermarket,B
+DEMO-0224,FreshWay Wejherowo Lipowa 109,ul. Lipowa 109,Wejherowo,Pomorskie,FreshWay,Modern trade,54.60560,18.21555,Supermarket,B
+DEMO-0225,Corner Daily Wejherowo Morska 39,ul. Morska 39,Wejherowo,Pomorskie,Corner Daily,Modern trade,54.59749,18.21895,Convenience,B
+DEMO-0226,Grand Basket Wejherowo Lipowa 9,ul. Lipowa 9,Wejherowo,Pomorskie,Grand Basket,Modern trade,54.59757,18.25314,Hypermarket,A
+DEMO-0227,Family Market Wejherowo Słoneczna 69,ul. Słoneczna 69,Wejherowo,Pomorskie,Family Market,Modern trade,54.59924,18.24056,Supermarket,B
+DEMO-0228,Family Market Wejherowo Polna 88,ul. Polna 88,Wejherowo,Pomorskie,Family Market,Modern trade,54.60957,18.24638,Supermarket,B
+DEMO-0229,FreshWay Wejherowo Rybacka 40,ul. Rybacka 40,Wejherowo,Pomorskie,FreshWay,Modern trade,54.59889,18.24645,Supermarket,B
+DEMO-0230,FreshWay Wejherowo Klonowa 98,ul. Klonowa 98,Wejherowo,Pomorskie,FreshWay,Modern trade,54.59660,18.22345,Supermarket,B
+DEMO-0231,Corner Daily Pruszcz Gdański Polna 5,ul. Polna 5,Pruszcz Gdański,Pomorskie,Corner Daily,Modern trade,54.27188,18.64411,Convenience,B
+DEMO-0232,Family Market Pruszcz Gdański Bursztynowa 82,ul. Bursztynowa 82,Pruszcz Gdański,Pomorskie,Family Market,Modern trade,54.26850,18.63000,Supermarket,B
+DEMO-0233,FreshWay Pruszcz Gdański Ogrodowa 67,ul. Ogrodowa 67,Pruszcz Gdański,Pomorskie,FreshWay,Modern trade,54.25595,18.63865,Supermarket,A
+DEMO-0234,Family Market Pruszcz Gdański Dębowa 37,ul. Dębowa 37,Pruszcz Gdański,Pomorskie,Family Market,Modern trade,54.26488,18.64562,Supermarket,B
+DEMO-0235,Family Market Pruszcz Gdański Morska 63,ul. Morska 63,Pruszcz Gdański,Pomorskie,Family Market,Modern trade,54.25470,18.63205,Supermarket,B
+DEMO-0236,Corner Daily Pruszcz Gdański Spacerowa 74,ul. Spacerowa 74,Pruszcz Gdański,Pomorskie,Corner Daily,Modern trade,54.26304,18.64376,Convenience,C
+DEMO-0237,Nook 24 Pruszcz Gdański Polna 111,ul. Polna 111,Pruszcz Gdański,Pomorskie,Nook 24,Modern trade,54.27063,18.62735,Convenience,B
+DEMO-0238,Sklep Mewa Pruszcz Gdański Polna 16,ul. Polna 16,Pruszcz Gdański,Pomorskie,,Traditional trade,,,Traditional,C
+DEMO-0239,Family Market Pruszcz Gdański Dębowa 96,ul. Dębowa 96,Pruszcz Gdański,Pomorskie,Family Market,Modern trade,54.25316,18.63135,Supermarket,B
+DEMO-0240,Family Market Pruszcz Gdański Ogrodowa 85,ul. Ogrodowa 85,Pruszcz Gdański,Pomorskie,Family Market,Modern trade,54.25913,18.63591,Supermarket,B
+DEMO-0241,Sklep Mewa Pruszcz Gdański Kasztanowa 83,ul. Kasztanowa 83,Pruszcz Gdański,Pomorskie,,Traditional trade,54.26910,18.62532,Traditional,C
+DEMO-0242,Grand Basket Pruszcz Gdański Słoneczna 88,ul. Słoneczna 88,Pruszcz Gdański,Pomorskie,Grand Basket,Modern trade,54.26699,18.63933,Hypermarket,A
+DEMO-0243,Sklep Na Rogu Tczew Leśna 65,ul. Leśna 65,Tczew,Pomorskie,,Traditional trade,54.08773,18.77456,Traditional,B
+DEMO-0244,FreshWay Tczew Wydmowa 96,ul. Wydmowa 96,Tczew,Pomorskie,FreshWay,Modern trade,54.10609,18.76718,Supermarket,B
+DEMO-0245,Family Market Tczew Lipowa 106,ul. Lipowa 106,Tczew,Pomorskie,Family Market,Modern trade,54.08873,18.80290,Supermarket,C
+DEMO-0246,Corner Daily Tczew Słoneczna 23,ul. Słoneczna 23,Tczew,Pomorskie,Corner Daily,Modern trade,54.10230,18.78964,Convenience,B
+DEMO-0247,Nook 24 Tczew Kasztanowa 11,ul. Kasztanowa 11,Tczew,Pomorskie,Nook 24,Modern trade,54.09114,18.75574,Convenience,B
+DEMO-0248,Family Market Tczew Portowa 37,ul. Portowa 37,Tczew,Pomorskie,Family Market,Modern trade,54.07843,18.77542,Supermarket,B
+DEMO-0249,Family Market Tczew Szkolna 60,ul. Szkolna 60,Tczew,Pomorskie,Family Market,Modern trade,54.10460,18.79389,Supermarket,B
+DEMO-0250,FreshWay Tczew Portowa 86,ul. Portowa 86,Tczew,Pomorskie,FreshWay,Modern trade,54.09305,18.77521,Supermarket,A
+DEMO-0251,Family Market Tczew Klonowa 58,ul. Klonowa 58,Tczew,Pomorskie,Family Market,Modern trade,,,Supermarket,B
+DEMO-0252,Family Market Tczew Szkolna 13,ul. Szkolna 13,Tczew,Pomorskie,Family Market,Modern trade,54.07870,18.80147,Supermarket,C
+DEMO-0253,Nook 24 Tczew Słoneczna 13,ul. Słoneczna 13,Tczew,Pomorskie,Nook 24,Modern trade,54.09855,18.78373,Convenience,C
+DEMO-0254,Sklep Przystań Tczew Dębowa 23,ul. Dębowa 23,Tczew,Pomorskie,,Traditional trade,54.10470,18.75842,Traditional,C
+DEMO-0255,Family Market Tczew Morska 2,ul. Morska 2,Tczew,Pomorskie,Family Market,Modern trade,54.10315,18.77408,Supermarket,B
+DEMO-0256,Family Market Tczew Bursztynowa 101,ul. Bursztynowa 101,Tczew,Pomorskie,Family Market,Modern trade,54.09036,18.77417,Supermarket,B
+DEMO-0257,Nook 24 Tczew Ogrodowa 27,ul. Ogrodowa 27,Tczew,Pomorskie,Nook 24,Modern trade,54.10148,18.79938,Convenience,C
+DEMO-0258,FreshWay Tczew Szkolna 75,ul. Szkolna 75,Tczew,Pomorskie,FreshWay,Modern trade,54.08399,18.76502,Supermarket,B
+DEMO-0259,Nook 24 Tczew Rybacka 3,ul. Rybacka 3,Tczew,Pomorskie,Nook 24,Modern trade,54.09385,18.77668,Convenience,C
+DEMO-0260,Sklep Na Rogu Tczew Nadmorska 85,al. Nadmorska 85,Tczew,Pomorskie,,Traditional trade,54.08066,18.77279,Traditional,B
+DEMO-0261,FreshWay Starogard Gdański Kasztanowa 50,ul. Kasztanowa 50,Starogard Gdański,Pomorskie,FreshWay,Modern trade,53.95475,18.53268,Supermarket,A
+DEMO-0262,FreshWay Starogard Gdański Dębowa 102,ul. Dębowa 102,Starogard Gdański,Pomorskie,FreshWay,Modern trade,53.95945,18.53765,Supermarket,A
+DEMO-0263,Sklep Pod Lipami Starogard Gdański Polna 95,ul. Polna 95,Starogard Gdański,Pomorskie,,Traditional trade,53.96855,18.53289,Traditional,C
+DEMO-0264,Family Market Starogard Gdański Lipowa 59,ul. Lipowa 59,Starogard Gdański,Pomorskie,Family Market,Modern trade,53.96697,18.53912,Supermarket,B
+DEMO-0265,FreshWay Starogard Gdański Dębowa 6,ul. Dębowa 6,Starogard Gdański,Pomorskie,FreshWay,Modern trade,53.97644,18.50915,Supermarket,B
+DEMO-0266,Sklep Kaszub Starogard Gdański Leśna 60,ul. Leśna 60,Starogard Gdański,Pomorskie,,Traditional trade,53.95965,18.53821,Traditional,C
+DEMO-0267,Grand Basket Starogard Gdański Kwiatowa 89,ul. Kwiatowa 89,Starogard Gdański,Pomorskie,Grand Basket,Modern trade,53.97109,18.50736,Hypermarket,B
+DEMO-0268,Sklep Na Rogu Starogard Gdański Spacerowa 45,ul. Spacerowa 45,Starogard Gdański,Pomorskie,,Traditional trade,53.96137,18.50772,Traditional,C
+DEMO-0269,Sklep Na Rogu Starogard Gdański Leśna 74,ul. Leśna 74,Starogard Gdański,Pomorskie,,Traditional trade,53.96395,18.54733,Traditional,C
+DEMO-0270,Family Market Starogard Gdański Ogrodowa 51,ul. Ogrodowa 51,Starogard Gdański,Pomorskie,Family Market,Modern trade,53.96629,18.53462,Supermarket,B
+DEMO-0271,Family Market Starogard Gdański Leśna 61,ul. Leśna 61,Starogard Gdański,Pomorskie,Family Market,Modern trade,53.95597,18.51802,Supermarket,B
+DEMO-0272,Nook 24 Starogard Gdański Leśna 37,ul. Leśna 37,Starogard Gdański,Pomorskie,Nook 24,Modern trade,53.96306,18.54592,Convenience,B
+DEMO-0273,Sklep Bursztyn Starogard Gdański Rybacka 34,ul. Rybacka 34,Starogard Gdański,Pomorskie,,Traditional trade,53.96591,18.54987,Traditional,C
+DEMO-0274,Corner Daily Starogard Gdański Słoneczna 3,ul. Słoneczna 3,Starogard Gdański,Pomorskie,Corner Daily,Modern trade,53.97115,18.51443,Convenience,C
+DEMO-0275,Sklep Mewa Starogard Gdański Portowa 68,ul. Portowa 68,Starogard Gdański,Pomorskie,,Traditional trade,53.97609,18.50386,Traditional,B
+DEMO-0276,Corner Daily Kartuzy Polna 46,ul. Polna 46,Kartuzy,Pomorskie,Corner Daily,Modern trade,54.33602,18.20990,Convenience,B
+DEMO-0277,Family Market Kartuzy Kasztanowa 79,ul. Kasztanowa 79,Kartuzy,Pomorskie,Family Market,Modern trade,54.33856,18.19329,Supermarket,B
+DEMO-0278,Corner Daily Kartuzy Żeglarska 4,ul. Żeglarska 4,Kartuzy,Pomorskie,Corner Daily,Modern trade,54.34408,18.21027,Convenience,C
+DEMO-0279,Sklep Pod Lipami Kartuzy Kasztanowa 86,ul. Kasztanowa 86,Kartuzy,Pomorskie,,Traditional trade,54.34099,18.21096,Traditional,C
+DEMO-0280,Corner Daily Kartuzy Ogrodowa 119,ul. Ogrodowa 119,Kartuzy,Pomorskie,Corner Daily,Modern trade,54.33538,18.19923,Convenience,C
+DEMO-0281,Corner Daily Kartuzy Dębowa 84,ul. Dębowa 84,Kartuzy,Pomorskie,Corner Daily,Modern trade,54.34291,18.20999,Convenience,C
+DEMO-0282,Grand Basket Kartuzy Portowa 111,ul. Portowa 111,Kartuzy,Pomorskie,Grand Basket,Modern trade,54.33979,18.18657,Hypermarket,A
+DEMO-0283,FreshWay Kartuzy Nadmorska 98,al. Nadmorska 98,Kartuzy,Pomorskie,FreshWay,Modern trade,54.33319,18.20743,Supermarket,B
+DEMO-0284,Corner Daily Kartuzy Klonowa 93,ul. Klonowa 93,Kartuzy,Pomorskie,Corner Daily,Modern trade,54.33936,18.18743,Convenience,C
+DEMO-0285,FreshWay Kartuzy Słoneczna 27,ul. Słoneczna 27,Kartuzy,Pomorskie,FreshWay,Modern trade,,,Supermarket,B
+DEMO-0286,Sklep Pod Lipami Słupsk Klonowa 100,ul. Klonowa 100,Słupsk,Pomorskie,,Traditional trade,54.48162,17.02357,Traditional,C
+DEMO-0287,Family Market Słupsk Portowa 103,ul. Portowa 103,Słupsk,Pomorskie,Family Market,Modern trade,54.46977,17.01325,Supermarket,C
+DEMO-0288,Family Market Słupsk Spacerowa 42,ul. Spacerowa 42,Słupsk,Pomorskie,Family Market,Modern trade,54.46036,17.00562,Supermarket,B
+DEMO-0289,Grand Basket Słupsk Lipowa 78,ul. Lipowa 78,Słupsk,Pomorskie,Grand Basket,Modern trade,54.47598,17.01037,Hypermarket,B
+DEMO-0290,FreshWay Słupsk Nadmorska 9,al. Nadmorska 9,Słupsk,Pomorskie,FreshWay,Modern trade,54.46734,17.01969,Supermarket,B
+DEMO-0291,FreshWay Słupsk Morska 107,ul. Morska 107,Słupsk,Pomorskie,FreshWay,Modern trade,54.48053,17.01375,Supermarket,B
+DEMO-0292,Grand Basket Słupsk Wydmowa 34,ul. Wydmowa 34,Słupsk,Pomorskie,Grand Basket,Modern trade,54.46960,17.01649,Hypermarket,A
+DEMO-0293,Nook 24 Słupsk Nadmorska 86,al. Nadmorska 86,Słupsk,Pomorskie,Nook 24,Modern trade,54.46120,17.05450,Convenience,B
+DEMO-0294,Nook 24 Słupsk Portowa 89,ul. Portowa 89,Słupsk,Pomorskie,Nook 24,Modern trade,54.46174,17.03040,Convenience,B
+DEMO-0295,Corner Daily Słupsk Rybacka 116,ul. Rybacka 116,Słupsk,Pomorskie,Corner Daily,Modern trade,,,Convenience,B
+DEMO-0296,Sklep Jantar Słupsk Bursztynowa 49,ul. Bursztynowa 49,Słupsk,Pomorskie,,Traditional trade,54.47501,17.03883,Traditional,C
+DEMO-0297,Family Market Słupsk Żeglarska 42,ul. Żeglarska 42,Słupsk,Pomorskie,Family Market,Modern trade,54.46927,17.01879,Supermarket,C
+DEMO-0298,Sklep Mewa Słupsk Bursztynowa 37,ul. Bursztynowa 37,Słupsk,Pomorskie,,Traditional trade,54.47056,17.02969,Traditional,B
+DEMO-0299,FreshWay Słupsk Klonowa 87,ul. Klonowa 87,Słupsk,Pomorskie,FreshWay,Modern trade,54.45484,17.03540,Supermarket,B
+DEMO-0300,Family Market Słupsk Dębowa 85,ul. Dębowa 85,Słupsk,Pomorskie,Family Market,Modern trade,54.46553,17.00499,Supermarket,B

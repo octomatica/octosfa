@@ -86,6 +86,10 @@ test("mobile code triggers dart and mobile-it only", () => {
   });
 });
 
+test("the demo set triggers the API tests and the shared fixtures in dart", () => {
+  assert.deepEqual(filters(["demo/outlets.csv"]), { ...none, ts: "true", dart: "true" });
+});
+
 test("agent prompts (.claude/agents/*.md) trigger no job", () => {
   assert.deepEqual(filters([".claude/agents/reviewer.md"]), none);
 });
