@@ -1,5 +1,5 @@
 {
-  "name": "multiselect answered is true with an answer []",
+  "name": "multiselect answered is false with an empty answer [] (ADR-0025 п. 3)",
   "template": {
     "key": "t",
     "title": "T",
@@ -51,7 +51,7 @@
   ],
   "expect": {
     "visible": {
-      "target": true
+      "target": false
     }
   }
 }

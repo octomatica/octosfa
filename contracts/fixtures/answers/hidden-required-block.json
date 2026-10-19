@@ -1,0 +1,15 @@
+{
+  "name": "a hidden required block is not required",
+  "config": "configs/answer_types.json",
+  "template": "visibility",
+  "context": {},
+  "answers": [
+    {
+      "key": "has_promo",
+      "value": false
+    }
+  ],
+  "expect": {
+    "errors": []
+  }
+}

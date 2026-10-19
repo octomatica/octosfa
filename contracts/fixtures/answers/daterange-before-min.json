@@ -1,0 +1,25 @@
+{
+  "name": "a period starting before min is too small",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "promo_period",
+      "value": {
+        "from": "2026-02-21",
+        "to": "2026-03-01"
+      }
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "promo_period",
+        "code": "too_small"
+      }
+    ]
+  }
+}

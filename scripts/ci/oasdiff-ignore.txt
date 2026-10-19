@@ -1,0 +1,14 @@
+# Approved exceptions of the mobile API compatibility check (openapi-breaking.sh). Each line is an
+# oasdiff change as it reports it: method, path, text. Only additions of AnswerErrorCode values
+# (errors/items/code of a visit rejection) belong here: the app reads an unknown code as
+# `$unknown` and shows only the rejection code (ADR-0025 п. 9). Once in main, a line matches nothing.
+PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `too_small` enum value to the `errors/items/code` response property for the response status `409`
+PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `too_small` enum value to the `errors/items/code` response property for the response status `422`
+PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `too_large` enum value to the `errors/items/code` response property for the response status `409`
+PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `too_large` enum value to the `errors/items/code` response property for the response status `422`
+PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `too_long` enum value to the `errors/items/code` response property for the response status `409`
+PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `too_long` enum value to the `errors/items/code` response property for the response status `422`
+PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `invalid_range` enum value to the `errors/items/code` response property for the response status `409`
+PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `invalid_range` enum value to the `errors/items/code` response property for the response status `422`
+PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `period_too_long` enum value to the `errors/items/code` response property for the response status `409`
+PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `period_too_long` enum value to the `errors/items/code` response property for the response status `422`

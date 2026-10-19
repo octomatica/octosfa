@@ -1,0 +1,24 @@
+{
+  "name": "a shown required question is required",
+  "config": "configs/answer_types.json",
+  "template": "visibility",
+  "context": {
+    "outlet": {
+      "format": "super"
+    }
+  },
+  "answers": [
+    {
+      "key": "has_promo",
+      "value": true
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "promo_comment",
+        "code": "required"
+      }
+    ]
+  }
+}

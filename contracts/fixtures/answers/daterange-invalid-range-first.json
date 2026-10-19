@@ -1,0 +1,25 @@
+{
+  "name": "invalid_range comes before the bounds",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "promo_period",
+      "value": {
+        "from": "2026-06-01",
+        "to": "2026-01-01"
+      }
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "promo_period",
+        "code": "invalid_range"
+      }
+    ]
+  }
+}

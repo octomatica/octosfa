@@ -1,0 +1,22 @@
+{
+  "name": "a number answer that is a string is invalid",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "count",
+      "value": "5"
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "count",
+        "code": "invalid_value"
+      }
+    ]
+  }
+}

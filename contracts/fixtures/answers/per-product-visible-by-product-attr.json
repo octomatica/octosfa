@@ -1,0 +1,57 @@
+{
+  "name": "a question shown by a SKU attribute is checked",
+  "config": "configs/answer_types.json",
+  "template": "per_sku",
+  "context": {
+    "products": [
+      {
+        "id": "sku_1",
+        "attrs": {
+          "brand": "X"
+        }
+      },
+      {
+        "id": "sku_2",
+        "attrs": {
+          "brand": "Y"
+        }
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "on_shelf",
+      "product": "sku_1",
+      "value": true
+    },
+    {
+      "key": "shelf_price",
+      "product": "sku_1",
+      "value": "4.99"
+    },
+    {
+      "key": "on_shelf",
+      "product": "sku_2",
+      "value": false
+    },
+    {
+      "key": "oos_reason",
+      "product": "sku_2",
+      "value": "no_stock"
+    },
+    {
+      "key": "facings",
+      "product": "sku_1",
+      "value": -1
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "facings",
+        "product": "sku_1",
+        "code": "too_small"
+      }
+    ]
+  }
+}

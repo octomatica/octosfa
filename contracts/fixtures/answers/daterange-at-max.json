@@ -1,0 +1,20 @@
+{
+  "name": "a period ending at max is valid",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "promo_period",
+      "value": {
+        "from": "2026-04-25",
+        "to": "2026-04-30"
+      }
+    }
+  ],
+  "expect": {
+    "errors": []
+  }
+}

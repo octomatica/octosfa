@@ -47,7 +47,7 @@ final class Answer {
   };
 }
 
-/// One violation found by the answer validator (ADR-0016).
+/// One violation found by the answer validator (ADR-0016, ADR-0025).
 final class AnswerError {
   const AnswerError({required this.key, this.product, required this.code});
 
@@ -59,7 +59,7 @@ final class AnswerError {
     code: AnswerErrorCode.fromJson(_as<String>(json['code'], 'code')),
   );
 
-  /// Key of the question, or of the block for a required block that is not started.
+  /// Key of the question, or of the block for a required block that is not started (for a per_product block, with the SKU).
   final String key;
 
   final String? product;
@@ -73,7 +73,7 @@ final class AnswerError {
   };
 }
 
-/// Codes of ADR-0016. Codes are only ever added, never renamed or removed.
+/// Codes of ADR-0016 and ADR-0025. Codes are only ever added, never renamed or removed.
 enum AnswerErrorCode {
   required('required'),
   invalidValue('invalid_value'),
@@ -81,7 +81,12 @@ enum AnswerErrorCode {
   tooMany('too_many'),
   unknownKey('unknown_key'),
   unknownProduct('unknown_product'),
-  duplicate('duplicate');
+  duplicate('duplicate'),
+  tooSmall('too_small'),
+  tooLarge('too_large'),
+  tooLong('too_long'),
+  invalidRange('invalid_range'),
+  periodTooLong('period_too_long');
 
   const AnswerErrorCode(this.json);
 

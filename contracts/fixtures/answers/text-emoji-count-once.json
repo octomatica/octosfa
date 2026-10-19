@@ -1,0 +1,17 @@
+{
+  "name": "max_length counts Unicode characters, not UTF-16 units",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "note",
+      "value": "😀😀😀😀😀"
+    }
+  ],
+  "expect": {
+    "errors": []
+  }
+}

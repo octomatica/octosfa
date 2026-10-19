@@ -1,0 +1,17 @@
+{
+  "name": "2.0 is an integer",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "count",
+      "value": 2.0
+    }
+  ],
+  "expect": {
+    "errors": []
+  }
+}

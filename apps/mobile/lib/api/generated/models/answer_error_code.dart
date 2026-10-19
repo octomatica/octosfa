@@ -4,7 +4,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-/// Codes of ADR-0016. Codes are only ever added, never renamed or removed.
+/// Codes of ADR-0016 and ADR-0025. Codes are only ever added, never renamed or removed.
 @JsonEnum()
 enum AnswerErrorCode {
   /// The name has been replaced because it contains a keyword. Original name: `required`.
@@ -22,6 +22,16 @@ enum AnswerErrorCode {
   unknownProduct('unknown_product'),
   @JsonValue('duplicate')
   duplicate('duplicate'),
+  @JsonValue('too_small')
+  tooSmall('too_small'),
+  @JsonValue('too_large')
+  tooLarge('too_large'),
+  @JsonValue('too_long')
+  tooLong('too_long'),
+  @JsonValue('invalid_range')
+  invalidRange('invalid_range'),
+  @JsonValue('period_too_long')
+  periodTooLong('period_too_long'),
 
   /// Default value for all unparsed values, allows backward compatibility when adding new values on the backend.
   $unknown(null);

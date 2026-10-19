@@ -1,0 +1,17 @@
+{
+  "name": "a line break is allowed even without multiline",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "note",
+      "value": "a\nb"
+    }
+  ],
+  "expect": {
+    "errors": []
+  }
+}

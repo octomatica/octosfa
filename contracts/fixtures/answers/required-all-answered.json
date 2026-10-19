@@ -1,0 +1,50 @@
+{
+  "name": "a started block with every required question answered is valid",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "req_trigger",
+      "value": true
+    },
+    {
+      "key": "req_count",
+      "value": 0
+    },
+    {
+      "key": "req_price",
+      "value": "0"
+    },
+    {
+      "key": "req_note",
+      "value": "n"
+    },
+    {
+      "key": "req_reason",
+      "value": "no"
+    },
+    {
+      "key": "req_tags",
+      "value": [
+        "y"
+      ]
+    },
+    {
+      "key": "req_date",
+      "value": "1999-12-31"
+    },
+    {
+      "key": "req_period",
+      "value": {
+        "from": "2026-03-01",
+        "to": "2027-03-01"
+      }
+    }
+  ],
+  "expect": {
+    "errors": []
+  }
+}

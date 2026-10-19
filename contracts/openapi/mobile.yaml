@@ -454,7 +454,7 @@ components:
         key:
           type: string
           description: Key of the question, or of the block for a required block that is
-            not started.
+            not started (for a per_product block, with the SKU).
         product:
           type: string
         code:
@@ -467,13 +467,18 @@ components:
             - unknown_key
             - unknown_product
             - duplicate
-          description: Codes of ADR-0016. Codes are only ever added, never renamed or
-            removed.
+            - too_small
+            - too_large
+            - too_long
+            - invalid_range
+            - period_too_long
+          description: Codes of ADR-0016 and ADR-0025. Codes are only ever added, never
+            renamed or removed.
       required:
         - key
         - code
       additionalProperties: false
-      description: One violation found by the answer validator (ADR-0016).
+      description: One violation found by the answer validator (ADR-0016, ADR-0025).
     VisitAccepted:
       type: object
       properties:

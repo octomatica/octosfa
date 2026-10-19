@@ -1,0 +1,35 @@
+{
+  "name": "answers in a shown block are checked",
+  "config": "configs/answer_types.json",
+  "template": "visibility",
+  "context": {
+    "outlet": {
+      "format": "hyper"
+    }
+  },
+  "answers": [
+    {
+      "key": "has_promo",
+      "value": false
+    },
+    {
+      "key": "hyper_period",
+      "value": {
+        "from": "2026-03-02",
+        "to": "2026-03-01"
+      }
+    },
+    {
+      "key": "hyper_ok",
+      "value": true
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "hyper_period",
+        "code": "invalid_range"
+      }
+    ]
+  }
+}

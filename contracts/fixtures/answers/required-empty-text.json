@@ -1,0 +1,55 @@
+{
+  "name": "an empty text does not answer a required question",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "req_trigger",
+      "value": true
+    },
+    {
+      "key": "req_count",
+      "value": 1
+    },
+    {
+      "key": "req_price",
+      "value": "1"
+    },
+    {
+      "key": "req_note",
+      "value": ""
+    },
+    {
+      "key": "req_reason",
+      "value": "yes"
+    },
+    {
+      "key": "req_tags",
+      "value": [
+        "x"
+      ]
+    },
+    {
+      "key": "req_date",
+      "value": "2026-03-01"
+    },
+    {
+      "key": "req_period",
+      "value": {
+        "from": "2026-03-01",
+        "to": "2026-03-02"
+      }
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "req_note",
+        "code": "required"
+      }
+    ]
+  }
+}

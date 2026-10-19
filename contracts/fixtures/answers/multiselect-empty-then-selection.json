@@ -1,0 +1,23 @@
+{
+  "name": "an empty multiselect does not count for duplicate",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "tags",
+      "value": []
+    },
+    {
+      "key": "tags",
+      "value": [
+        "y"
+      ]
+    }
+  ],
+  "expect": {
+    "errors": []
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "name": "a multiselect with an unknown key is invalid",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "issues",
+      "value": [
+        "a",
+        "z"
+      ]
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "issues",
+        "code": "invalid_value"
+      }
+    ]
+  }
+}

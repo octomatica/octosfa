@@ -1,0 +1,22 @@
+{
+  "name": "a boolean answer that is a number is invalid",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "flag",
+      "value": 1
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "flag",
+        "code": "invalid_value"
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "money without bounds keeps any number of decimals",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "deposit",
+      "value": "0.123456789012345678901"
+    }
+  ],
+  "expect": {
+    "errors": []
+  }
+}

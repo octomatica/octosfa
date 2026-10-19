@@ -1,0 +1,25 @@
+{
+  "name": "a period of 32 days is longer than max_days 31",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "promo_period",
+      "value": {
+        "from": "2026-03-01",
+        "to": "2026-04-01"
+      }
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "promo_period",
+        "code": "period_too_long"
+      }
+    ]
+  }
+}

@@ -4,7 +4,8 @@ import 'dart:io';
 import 'package:sfa_config/sfa_config.dart';
 import 'package:test/test.dart';
 
-// Shared fixtures (RFC-2 «Общие тест-фикстуры», ADR-0016); @sfa/config runs the same files.
+// Shared fixtures (RFC-2 «Общие тест-фикстуры», ADR-0016, ADR-0025); @sfa/config runs the same
+// files.
 const _fixturesDir = '../../../../contracts/fixtures';
 
 String _read(String path) => File('$_fixturesDir/$path').readAsStringSync();
@@ -17,11 +18,38 @@ List<Map<String, Object?>> _json(List<AnswerError> errors) => [
   for (final e in errors) e.toJson(),
 ];
 
-/// Codes in the table «Коды ошибок» of ADR-0016: the first column, in order.
+Product _product(Object? json) => switch (json) {
+  final String id => Product(id: id),
+  final Map<String, Object?> p => Product(
+    id: p['id']! as String,
+    attrs: (p['attrs'] as Map<String, Object?>?) ?? const {},
+  ),
+  _ => throw FormatException('product: $json'),
+};
+
+/// The context of a fixture: one assortment, filtered into the snapshot of each per_product
+/// block.
+AnswerContext _context(Template template, Map<String, Object?> context) {
+  final outlet = (context['outlet'] as Map<String, Object?>?) ?? const {};
+  final assortment = [
+    for (final p in (context['products'] as List?) ?? const []) _product(p),
+  ];
+  return AnswerContext(
+    outlet: outlet,
+    snapshots: {
+      for (final block in template.blocks)
+        if (block.repeat case final RepeatPerProduct repeat)
+          block.key: productSnapshot(repeat, outlet, assortment),
+    },
+    date: context['date'] as String?,
+  );
+}
+
+/// Codes in the full table «Коды ошибок» of ADR-0025: the first column, in order.
 List<String> _adrCodes() {
-  final adr = File('../../../../docs/adr/0016-answer-validation-codes.md')
+  final adr = File('../../../../docs/adr/0025-answer-validation-all-types.md')
       .readAsStringSync();
-  final table = adr.substring(adr.indexOf('**2. Коды ошибок**'));
+  final table = adr.substring(adr.indexOf('**7. Коды ошибок**'));
   final rows = table.substring(
     0,
     table.indexOf('\n\n', table.indexOf('| Код |')),
@@ -44,7 +72,10 @@ void main() {
           .toList();
 
   group('answer fixtures', () {
-    test('are found', () => expect(fixtures, isNotEmpty));
+    test(
+      'are found: at least 50 beyond the 35 of slice 1 (task 2.2)',
+      () => expect(fixtures.length, greaterThanOrEqualTo(85)),
+    );
 
     for (final fixture in fixtures) {
       test(fixture['name'], () {
@@ -52,25 +83,40 @@ void main() {
           fixture['config']! as String,
           fixture['template']! as String,
         );
+        final context = _context(
+          template,
+          fixture['context'] as Map<String, Object?>? ?? const {},
+        );
         final answers = (fixture['answers']! as List)
             .map((a) => Answer.fromJson(a as Map<String, Object?>))
             .toList();
-        final expected = ((fixture['expect']! as Map)['errors']! as List)
+        final expect_ = fixture['expect']! as Map<String, Object?>;
+        final expected = (expect_['errors']! as List)
             .map((e) => AnswerError.fromJson(e as Map<String, Object?>))
             .toList();
-        expect(_json(validateAnswers(template, answers)), _json(expected));
+        expect(
+          _json(validateAnswers(template, answers, context)),
+          _json(expected),
+        );
+        final kept = expect_['answers'] as List?;
+        if (kept != null) {
+          expect(
+            [
+              for (final a in withoutHidden(template, answers, context))
+                a.toJson(),
+            ],
+            [
+              for (final a in kept)
+                Answer.fromJson(a as Map<String, Object?>).toJson(),
+            ],
+          );
+        }
       });
     }
   });
 
   group('validateAnswers', () {
-    test('refuses constructs that slice 1 does not support yet', () {
-      final template = _template(
-        'configs/standard_visit.json',
-        'standard_visit',
-      );
-      expect(() => validateAnswers(template, []), throwsUnsupportedError);
-    });
+    final types = _template('configs/answer_types.json', 'types');
 
     Template single(Map<String, Object?> question) => Template.fromJson({
       'key': 't',
@@ -85,28 +131,80 @@ void main() {
       ],
     });
 
-    test('refuses a question type that slice 1 does not support yet', () {
-      final template = single({'key': 'q', 'type': 'text', 'label': 'Q'});
+    test('a relative date bound needs the visit date', () {
+      const answers = [Answer(key: 'expiry', value: '2026-03-01')];
+      expect(() => validateAnswers(types, answers), throwsArgumentError);
       expect(
-        () => validateAnswers(template, [const Answer(key: 'q', value: 'x')]),
-        throwsUnsupportedError,
+        () => validateAnswers(
+          types,
+          answers,
+          const AnswerContext(date: '2026-02-30'),
+        ),
+        throwsArgumentError,
       );
     });
 
-    test('refuses visible_if on a question', () {
+    test('an absolute date bound does not need the visit date', () {
+      expect(
+        validateAnswers(types, const [
+          Answer(key: 'delivered', value: '2026-06-01'),
+        ]),
+        isEmpty,
+      );
+    });
+
+    test('a relative bound of more days than any date has is always met', () {
       final template = single({
-        'key': 'q',
-        'type': 'boolean',
-        'label': 'Q',
-        'visible_if': {'attr': 'a', 'op': 'answered'},
+        'key': 'd',
+        'type': 'date',
+        'label': 'D',
+        'min': '-9999999999d',
+        'max': '+9999999999d',
       });
-      expect(() => validateAnswers(template, []), throwsUnsupportedError);
+      const context = AnswerContext(date: '2026-03-01');
+      for (final value in ['0001-01-01', '9999-12-31']) {
+        expect(
+          validateAnswers(template, [Answer(key: 'd', value: value)], context),
+          isEmpty,
+        );
+      }
+    });
+
+    test('an absolute bound that is not a date is a broken config', () {
+      final template = single({
+        'key': 'd',
+        'type': 'date',
+        'label': 'D',
+        'min': 'soon',
+      });
+      expect(
+        () => validateAnswers(template, const [
+          Answer(key: 'd', value: '2026-01-01'),
+        ]),
+        throwsArgumentError,
+      );
+    });
+
+    test('without a context a per_product block has no SKU and the outlet no '
+        'attributes', () {
+      final perSku = _template('configs/answer_types.json', 'per_sku');
+      expect(
+        _json(
+          validateAnswers(perSku, const [
+            Answer(key: 'on_shelf', value: true, product: 'sku_1'),
+          ]),
+        ),
+        [
+          {'key': 'on_shelf', 'product': 'sku_1', 'code': 'unknown_product'},
+        ],
+      );
+      expect(withoutHidden(perSku, const []), isEmpty);
     });
   });
 
   group('answer contract (contracts/visit-answers.schema.json)', () {
-    test('error codes are exactly those of ADR-0016, in its order', () {
-      expect(_adrCodes(), hasLength(7));
+    test('error codes are exactly those of ADR-0025, in its order', () {
+      expect(_adrCodes(), hasLength(12));
       expect([for (final c in AnswerErrorCode.values) c.json], _adrCodes());
     });
 

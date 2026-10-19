@@ -3,7 +3,7 @@
 // skipped; in CI (CI=true) a missing oasdiff fails them.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -99,4 +99,17 @@ test("compat: breaking change of admin.yaml is reported but does not fail", { sk
   assert.equal(run.status, 0, run.stdout + run.stderr);
   assert.match(run.stdout, /Admin API changes/);
   assert.match(run.stdout, /visits/);
+});
+
+test("ignored changes are only added AnswerErrorCode values of a visit rejection", () => {
+  const lines = readFileSync(join(here, "oasdiff-ignore.txt"), "utf8")
+    .split("\n")
+    .filter((line) => line !== "" && !line.startsWith("#"));
+  assert.ok(lines.length > 0);
+  for (const line of lines) {
+    assert.match(
+      line,
+      /^PUT \/api\/mobile\/v1\/projects\/\{projectId\}\/visits\/\{visitId\} added the new `[a-z_]+` enum value to the `errors\/items\/code` response property for the response status `(409|422)`$/,
+    );
+  }
 });

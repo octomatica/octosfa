@@ -1,0 +1,46 @@
+{
+  "name": "a started block needs every required question of every type",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "req_trigger",
+      "value": true
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "req_count",
+        "code": "required"
+      },
+      {
+        "key": "req_price",
+        "code": "required"
+      },
+      {
+        "key": "req_note",
+        "code": "required"
+      },
+      {
+        "key": "req_reason",
+        "code": "required"
+      },
+      {
+        "key": "req_tags",
+        "code": "required"
+      },
+      {
+        "key": "req_date",
+        "code": "required"
+      },
+      {
+        "key": "req_period",
+        "code": "required"
+      }
+    ]
+  }
+}

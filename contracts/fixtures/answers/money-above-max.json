@@ -1,0 +1,22 @@
+{
+  "name": "money above max is too large",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "price",
+      "value": "10000"
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "price",
+        "code": "too_large"
+      }
+    ]
+  }
+}
