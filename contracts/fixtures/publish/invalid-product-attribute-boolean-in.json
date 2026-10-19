@@ -1,0 +1,42 @@
+{
+  "name": "SKU attributes are strings",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "shelf",
+        "title": "Shelf",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core_assortment"
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf",
+            "visible_if": {
+              "product_attr": "brand",
+              "op": "in",
+              "value": ["X", false]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.0.questions.0.visible_if.value",
+        "code": "invalid_literal"
+      }
+    ]
+  }
+}

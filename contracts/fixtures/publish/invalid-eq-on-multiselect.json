@@ -1,0 +1,56 @@
+{
+  "name": "a multiselect compares only by contains",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "b",
+        "title": "B",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "tags",
+            "type": "multiselect",
+            "label": "Tags",
+            "options": [
+              {
+                "key": "a",
+                "label": "A"
+              },
+              {
+                "key": "b",
+                "label": "B"
+              }
+            ]
+          },
+          {
+            "key": "next",
+            "type": "boolean",
+            "label": "Next",
+            "visible_if": {
+              "q": "tags",
+              "op": "eq",
+              "value": "a"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.0.questions.1.visible_if.op",
+        "code": "operator_not_allowed"
+      }
+    ]
+  }
+}

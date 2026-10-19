@@ -1,0 +1,46 @@
+{
+  "name": "lt does not apply to boolean",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "b",
+        "title": "B",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "ok",
+            "type": "boolean",
+            "label": "Ok"
+          },
+          {
+            "key": "next",
+            "type": "boolean",
+            "label": "Next",
+            "visible_if": {
+              "q": "ok",
+              "op": "lt",
+              "value": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.0.questions.1.visible_if.op",
+        "code": "operator_not_allowed"
+      }
+    ]
+  }
+}

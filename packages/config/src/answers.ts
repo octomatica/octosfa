@@ -72,6 +72,9 @@ function day(value: unknown): number | undefined {
   return daysFromCivil(y, mo, d);
 }
 
+/** Whether `value` is an existing date `YYYY-MM-DD` (publication rejects `"2026-02-31"`). */
+export const isExistingDate = (value: unknown): boolean => day(value) !== undefined;
+
 /** Day number of a bound: absolute, or relative to the visit date (ADR-0025 п. 2). */
 function bound(value: string, visitDate: string | undefined): number {
   const relative = relativeDate.exec(value);

@@ -1,24 +1,50 @@
 import { slice1Unsupported, type UnsupportedFeature } from "./answers.ts";
 import type { VisitConfig } from "./generated/visit-config.ts";
+import { type Catalog, conditionIssues } from "./publish-conditions.ts";
 import { MAX_SCHEMA_VERSION, parseVisitConfig } from "./visit-config.ts";
 
-// Checks of a visit config before publication (RFC-2 «Валидация», при публикации), in the scope of
-// slice 1 (ADR-0015): the schema, supported `schema_version`, unique keys, a key never changes its
-// type, and only what the slice 1 app renders. Server only: the app does not publish.
+// Checks of a visit config before publication (RFC-2 «Валидация», при публикации): the schema,
+// supported `schema_version`, unique keys, a key never changes its type, conditions and references
+// (ADR-0024, ADR-0026) and, until task 2.15, only what the slice 1 app renders (ADR-0015). Server
+// only: the app does not publish.
 
-export type PublishIssueCode =
+/** Codes of {@link PublishIssue}, in the order of the checks. */
+export const PUBLISH_ISSUE_CODES = [
   /** The document does not pass the JSON Schema of the contract. */
-  | "schema"
+  "schema",
   /** `schema_version` is newer than this server understands. */
-  | "schema_version"
+  "schema_version",
   /** A key repeats in its scope: templates of the document, blocks and questions of a template, options of a question. */
-  | "duplicate_key"
+  "duplicate_key",
   /** The same key has different types in two templates of the document. */
-  | "key_type_mismatch"
+  "key_type_mismatch",
   /** The key had another type in a published version of the project. */
-  | "key_type_changed"
+  "key_type_changed",
+  /** `q` in `applies_to` or `product_filter`; `product_attr` outside `product_filter` and questions of a per_product block. */
+  "source_not_allowed",
+  /** `q` names no question of the template (or names a block). */
+  "unknown_question",
+  /** `q` names a question of a per_product block from outside that block. */
+  "per_product_reference",
+  /** `q` names a question that is not above the condition. */
+  "forward_reference",
+  /** The operator does not apply to the type of the value (ADR-0024 п. 2–3). */
+  "operator_not_allowed",
+  /** The literal is missing, extra, of another type, not an option key or not an existing date. */
+  "invalid_literal",
+  /** `attr` names no outlet attribute of the project (ADR-0026). */
+  "unknown_attribute",
+  /** `product_attr` names no SKU attribute of the project (ADR-0026). */
+  "unknown_product_attribute",
+  /** `product_list` names no product list of the project. */
+  "unknown_product_list",
+  /** An absolute `min`/`max` of a date question is not an existing date (`2026-02-31`). */
+  "invalid_date",
   /** Not in slice 1: only boolean and photo (camera only) in single blocks, no conditions. */
-  | "unsupported";
+  "unsupported",
+] as const;
+
+export type PublishIssueCode = (typeof PUBLISH_ISSUE_CODES)[number];
 
 /** `path` points into the document: `templates.0.blocks.1.questions.0.type`. */
 export type PublishIssue = { path: string; code: PublishIssueCode; message: string };
@@ -146,6 +172,16 @@ const UNSUPPORTED: Record<UnsupportedFeature["feature"], string> = {
   allow_gallery: "Photos from the gallery are not supported yet: camera only",
 };
 
+export type PublishOptions = {
+  /**
+   * Names of the project catalog. Without it names of attributes and product lists are not
+   * checked: the API passes it from task 2.8, while slice 1 publishes no conditions and lists.
+   */
+  catalog?: Catalog | undefined;
+  /** Reject what the slice 1 app cannot render (ADR-0015); on by default until task 2.15. */
+  slice1?: boolean;
+};
+
 /**
  * Whether `document` may be published as the next version of a project with `previous`
  * versions. The schema comes first: when it fails, only its issues are returned.
@@ -153,6 +189,7 @@ const UNSUPPORTED: Record<UnsupportedFeature["feature"], string> = {
 export function checkPublication(
   document: unknown,
   previous: readonly { version: number; config: VisitConfig }[],
+  options: PublishOptions = {},
 ): PublishCheck {
   const parsed = parseVisitConfig(document);
   if (!parsed.ok) {
@@ -170,9 +207,15 @@ export function checkPublication(
       message: `schema_version ${config.schema_version} is not supported: the highest is ${MAX_SCHEMA_VERSION}`,
     });
   }
-  issues.push(...duplicates(config), ...typeIssues(config, previous));
-  for (const { path, feature } of slice1Unsupported(config)) {
-    issues.push({ path, code: "unsupported", message: UNSUPPORTED[feature] });
+  issues.push(
+    ...duplicates(config),
+    ...typeIssues(config, previous),
+    ...conditionIssues(config, options.catalog),
+  );
+  if (options.slice1 ?? true) {
+    for (const { path, feature } of slice1Unsupported(config)) {
+      issues.push({ path, code: "unsupported", message: UNSUPPORTED[feature] });
+    }
   }
   return issues.length === 0 ? { ok: true, config } : { ok: false, issues };
 }

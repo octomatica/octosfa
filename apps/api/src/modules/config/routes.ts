@@ -1,20 +1,11 @@
 // HTTP of `config` under the admin prefix (`/api/admin/v1`): visit-config versions of a project
 // (task 1.4).
-import type { PublishIssueCode } from "@sfa/config";
+import { PUBLISH_ISSUE_CODES } from "@sfa/config";
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import type { ConfigService, Result, VersionRow } from "./service.ts";
-
-const ISSUE_CODES = [
-  "schema",
-  "schema_version",
-  "duplicate_key",
-  "key_type_mismatch",
-  "key_type_changed",
-  "unsupported",
-] as const satisfies readonly PublishIssueCode[];
 
 const ConfigVersion = z
   .object({
@@ -49,7 +40,7 @@ const PublishIssue = z
   .object({
     /** Where in the document, e.g. `templates.0.blocks.1.questions.0.type`; `` — the document. */
     path: z.string(),
-    code: z.enum(ISSUE_CODES),
+    code: z.enum(PUBLISH_ISSUE_CODES),
     message: z.string(),
   })
   .meta({ id: "PublishIssue" });

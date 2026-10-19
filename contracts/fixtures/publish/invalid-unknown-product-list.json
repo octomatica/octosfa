@@ -1,0 +1,37 @@
+{
+  "name": "a product list absent from the project",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "shelf",
+        "title": "Shelf",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "promo_list"
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.0.repeat.product_list",
+        "code": "unknown_product_list"
+      }
+    ]
+  }
+}

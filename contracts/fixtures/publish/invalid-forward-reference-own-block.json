@@ -1,0 +1,41 @@
+{
+  "name": "a block condition reads a question of the same block",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "b",
+        "title": "B",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "first",
+            "type": "boolean",
+            "label": "First"
+          }
+        ],
+        "visible_if": {
+          "q": "first",
+          "op": "eq",
+          "value": true
+        }
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.0.visible_if.q",
+        "code": "forward_reference"
+      }
+    ]
+  }
+}

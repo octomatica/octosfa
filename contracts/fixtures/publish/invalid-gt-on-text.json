@@ -1,0 +1,46 @@
+{
+  "name": "gt does not apply to text",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "b",
+        "title": "B",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "note",
+            "type": "text",
+            "label": "Note"
+          },
+          {
+            "key": "next",
+            "type": "boolean",
+            "label": "Next",
+            "visible_if": {
+              "q": "note",
+              "op": "gt",
+              "value": "a"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.0.questions.1.visible_if.op",
+        "code": "operator_not_allowed"
+      }
+    ]
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "name": "a photo question compares only by answered and not_answered",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "b",
+        "title": "B",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "shot",
+            "type": "photo",
+            "label": "Shot"
+          },
+          {
+            "key": "next",
+            "type": "boolean",
+            "label": "Next",
+            "visible_if": {
+              "q": "shot",
+              "op": "eq",
+              "value": "x"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.0.questions.1.visible_if.op",
+        "code": "operator_not_allowed"
+      }
+    ]
+  }
+}

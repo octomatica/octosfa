@@ -1,0 +1,37 @@
+{
+  "name": "without a catalog names of attributes and lists are not checked",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "applies_to": {
+      "attr": "size",
+      "op": "eq",
+      "value": "big"
+    },
+    "blocks": [
+      {
+        "key": "shelf",
+        "title": "Shelf",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "unknown_list"
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf",
+            "visible_if": {
+              "product_attr": "volume",
+              "op": "eq",
+              "value": "1l"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "issues": []
+  }
+}

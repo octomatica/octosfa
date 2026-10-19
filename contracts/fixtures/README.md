@@ -8,6 +8,7 @@
 | `schema/` | документ и ожидаемый результат проверки схемой |
 | `answers/` | ответы визита и ожидаемые ошибки валидатора ([ADR-0016](../../docs/adr/0016-answer-validation-codes.md), [ADR-0025](../../docs/adr/0025-answer-validation-all-types.md)) |
 | `conditions/` | условия: применимость шаблона, снимок SKU по `product_filter`, видимость блоков и вопросов ([RFC-2 §«Язык условий»](../../docs/rfc/0002-visit-config.md#язык-условий)) |
+| `publish/` | невалидные и валидные конфиги для проверки публикации ([ADR-0026](../../docs/adr/0026-publication-checks.md)); только `@sfa/config`: мобилка не публикует |
 
 ## `schema/*.json`
 
@@ -82,3 +83,20 @@
 - условие блока `per_product` считается один раз, без SKU: `product_attr` в нём значения не имеет; `applies_to` и `product_filter` ответов не видят.
 
 Новый случай — новый файл; имя говорит, что проверяется (`number-gte-boundary`, `per-product-same-sku`).
+
+## `publish/*.json`
+
+```json
+{
+  "name": "a question reads a question below it in the same block",
+  "template": { "key": "visit", "title": "Visit", "blocks": ["..."] },
+  "catalog": { "outlet_attributes": ["format"], "product_attributes": ["segment"], "product_lists": ["core_assortment"] },
+  "expect": { "issues": [ { "path": "templates.0.blocks.0.questions.0.visible_if.q", "code": "forward_reference" } ] }
+}
+```
+
+- `template` — шаблон целиком; тест кладёт его единственным шаблоном в документ (`schema_version` 1, валюта `EUR`). Вместо него `config` — путь к готовому конфигу от этого каталога.
+- `catalog` (необязательно) — справочники проекта: ключи дополнительных атрибутов точки и SKU и списков SKU. Стандартные поля (`city`, `region`, `chain`, `channel`; `brand`, `category`) есть всегда. Без `catalog` имена не проверяются.
+- `issues` — результат `checkPublication` без ограничения среза 1 (`slice1: false`) и без прошлых версий: пути и коды целиком и по порядку. Коды и правила — [ADR-0026](../../docs/adr/0026-publication-checks.md).
+
+Новый случай — новый файл; имя начинается с `valid-` (ошибок нет) или `invalid-`.

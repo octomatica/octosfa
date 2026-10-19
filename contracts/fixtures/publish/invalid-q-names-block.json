@@ -1,0 +1,54 @@
+{
+  "name": "a condition reads a block key, not a question",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "intro",
+        "title": "Intro",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "first",
+            "type": "boolean",
+            "label": "First"
+          }
+        ]
+      },
+      {
+        "key": "b",
+        "title": "B",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "second",
+            "type": "boolean",
+            "label": "Second",
+            "visible_if": {
+              "q": "intro",
+              "op": "answered"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.1.questions.0.visible_if.q",
+        "code": "unknown_question"
+      }
+    ]
+  }
+}

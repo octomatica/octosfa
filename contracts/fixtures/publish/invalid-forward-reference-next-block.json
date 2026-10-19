@@ -1,0 +1,54 @@
+{
+  "name": "a question reads a question of a later block",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "one",
+        "title": "One",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "first",
+            "type": "boolean",
+            "label": "First",
+            "visible_if": {
+              "q": "later",
+              "op": "answered"
+            }
+          }
+        ]
+      },
+      {
+        "key": "two",
+        "title": "Two",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "later",
+            "type": "boolean",
+            "label": "Later"
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.0.questions.0.visible_if.q",
+        "code": "forward_reference"
+      }
+    ]
+  }
+}
