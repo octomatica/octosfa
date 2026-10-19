@@ -1,0 +1,55 @@
+{
+  "name": "a block condition reads a question of a per_product block above",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "shelf",
+        "title": "Shelf",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core_assortment"
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          }
+        ]
+      },
+      {
+        "key": "after",
+        "title": "After",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "note",
+            "type": "text",
+            "label": "Note"
+          }
+        ],
+        "visible_if": {
+          "q": "on_shelf",
+          "op": "answered"
+        }
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.1.visible_if.q",
+        "code": "per_product_reference"
+      }
+    ]
+  }
+}

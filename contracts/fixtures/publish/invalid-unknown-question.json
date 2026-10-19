@@ -1,0 +1,46 @@
+{
+  "name": "a condition reads a key that is no question of the template",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "b",
+        "title": "B",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "first",
+            "type": "boolean",
+            "label": "First"
+          },
+          {
+            "key": "second",
+            "type": "boolean",
+            "label": "Second",
+            "visible_if": {
+              "q": "missing",
+              "op": "eq",
+              "value": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.0.questions.1.visible_if.q",
+        "code": "unknown_question"
+      }
+    ]
+  }
+}

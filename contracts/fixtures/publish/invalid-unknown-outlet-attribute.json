@@ -1,0 +1,41 @@
+{
+  "name": "an outlet attribute absent from the project",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "applies_to": {
+      "attr": "size",
+      "op": "eq",
+      "value": "big"
+    },
+    "blocks": [
+      {
+        "key": "b",
+        "title": "B",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "first",
+            "type": "boolean",
+            "label": "First"
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.applies_to.attr",
+        "code": "unknown_attribute"
+      }
+    ]
+  }
+}

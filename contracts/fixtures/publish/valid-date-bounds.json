@@ -1,0 +1,40 @@
+{
+  "name": "relative bounds and a leap day are fine",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "dates",
+        "title": "Dates",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "since",
+            "type": "date",
+            "label": "Since",
+            "min": "-30d",
+            "max": "+0d"
+          },
+          {
+            "key": "period",
+            "type": "daterange",
+            "label": "Period",
+            "min": "2024-02-29",
+            "max": "2100-12-31"
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": []
+  }
+}

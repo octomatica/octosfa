@@ -1,0 +1,38 @@
+{
+  "name": "2025 has no February 29",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "b",
+        "title": "B",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "period",
+            "type": "daterange",
+            "label": "Period",
+            "min": "2025-01-01",
+            "max": "2025-02-29"
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.0.questions.0.max",
+        "code": "invalid_date"
+      }
+    ]
+  }
+}

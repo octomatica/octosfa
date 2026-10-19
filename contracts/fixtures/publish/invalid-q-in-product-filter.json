@@ -1,0 +1,56 @@
+{
+  "name": "product_filter cannot read answers",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "intro",
+        "title": "Intro",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "has_promo",
+            "type": "boolean",
+            "label": "Has promo"
+          }
+        ]
+      },
+      {
+        "key": "shelf",
+        "title": "Shelf",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core_assortment",
+          "product_filter": {
+            "q": "has_promo",
+            "op": "eq",
+            "value": true
+          }
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.1.repeat.product_filter.q",
+        "code": "source_not_allowed"
+      }
+    ]
+  }
+}

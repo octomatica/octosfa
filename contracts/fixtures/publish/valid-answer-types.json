@@ -1,0 +1,12 @@
+{
+  "name": "every question type with conditions and per_product blocks passes",
+  "config": "configs/answer_types.json",
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": [],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": []
+  }
+}

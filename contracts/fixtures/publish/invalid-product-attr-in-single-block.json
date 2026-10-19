@@ -1,0 +1,41 @@
+{
+  "name": "a question of a single block cannot read SKU attributes",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "b",
+        "title": "B",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "first",
+            "type": "boolean",
+            "label": "First",
+            "visible_if": {
+              "product_attr": "brand",
+              "op": "eq",
+              "value": "X"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.0.questions.0.visible_if.product_attr",
+        "code": "source_not_allowed"
+      }
+    ]
+  }
+}
