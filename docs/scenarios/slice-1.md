@@ -589,6 +589,7 @@ Production-бакет, сроки хранения и удаление — ср�
 1. Срез закрывается только после прогона S1-1 и S1-6 на iPhone владельца и на любом доступном Android-телефоне (результат — в отчёт [slice-1-platform-risks.md](slice-1-platform-risks.md)). В [#96](https://github.com/champion-automatica/octosfa/issues/96) до пилота остаются только проверки энергосбережения: Samsung Galaxy A или Xiaomi/Redmi с настройками по умолчанию, S1-9 с экраном, выключенным на 30 минут.
 2. S1-B1 дополнен проверкой `x-amz-checksum-sha256` на B2 ([ADR-0020](../adr/0020-photo-size-limit.md) п. 2).
 3. [#88](https://github.com/champion-automatica/octosfa/issues/88) (`visit.template_key NOT NULL`) делается до закрытия среза.
+4. Для п. 1 эмулятор Android считается «любым доступным Android». S1-1 и S1-6 на эмуляторе Android 14 против staging выполнены 2026-10-19 ([отчёт](slice-1-platform-risks.md#эмулятор-android-вручную-staging)); для закрытия среза остаются S1-1 и S1-6 на iPhone.
 
 **Открытые issues среза:**
 
