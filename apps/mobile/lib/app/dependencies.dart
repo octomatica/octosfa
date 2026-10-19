@@ -188,7 +188,6 @@ class BackgroundDependencies {
     HttpClientAdapter? http,
     HttpClientAdapter? storageHttp,
   }) async {
-    loadTimeZones();
     final secrets = store ?? SecureStore();
     final directory = dataDirectory ?? await getApplicationSupportDirectory();
     final file = File('${directory.path}/sfa.db');

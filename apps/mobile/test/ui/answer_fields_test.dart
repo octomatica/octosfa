@@ -54,6 +54,9 @@ void main() {
       expect(answer.values.last, 12);
       await tester.enterText(find.byType(TextField), '');
       expect(answer.values.last, isNull);
+      // Too many digits for a double: no answer instead of Infinity.
+      await tester.enterText(find.byType(TextField), '9' * 400);
+      expect(answer.values.last, isNull);
     });
 
     testWidgets('a saved value is shown with the region separator', (

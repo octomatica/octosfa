@@ -204,7 +204,7 @@ Widget _panel(
   required VoidCallback onDone,
   Widget? title,
 }) => Container(
-  height: 320,
+  height: SfaSize.pickerPanel,
   padding: const EdgeInsets.only(top: SfaSpacing.s),
   color: SfaColors.of(context).surface,
   child: SafeArea(

@@ -117,7 +117,7 @@ class VisitStore {
       questionKey: questionKey,
       filePath: filePath,
       takenAt: takenAt,
-      source: source.name,
+      source: source.json!,
       location: location,
     );
     final ids = await _photoIds(visitId, questionKey);

@@ -48,4 +48,7 @@ abstract final class SfaSize {
 
   /// Bottom action bar, without the safe area.
   static const double bottomBar = 72;
+
+  /// Bottom panel of the iOS date wheel: its toolbar and the wheel.
+  static const double pickerPanel = 320;
 }

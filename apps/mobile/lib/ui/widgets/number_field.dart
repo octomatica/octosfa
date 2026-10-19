@@ -54,7 +54,11 @@ class NumberField extends StatelessWidget {
       negative: min == null || min < 0,
       suffix: unit,
       numeric: true,
-      onChanged: (text) => onChanged(text == null ? null : num.parse(text)),
+      // Hundreds of digits overflow a double: no answer rather than Infinity, which JSON lacks.
+      onChanged: (text) {
+        final n = text == null ? null : num.parse(text);
+        onChanged(n != null && n.isFinite ? n : null);
+      },
     );
     if (!integer) return field;
     return Row(

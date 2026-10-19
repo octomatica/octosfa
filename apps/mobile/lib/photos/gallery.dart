@@ -1,13 +1,17 @@
 import 'package:image_picker/image_picker.dart';
 
+import '../api/generated/models/photo_metadata_input_source.dart';
 import 'photo_processing.dart' show maxPhotoSide;
+
+export '../api/generated/models/photo_metadata_input_source.dart'
+    show PhotoMetadataInputSource;
 
 // Pictures from the phone's gallery (RFC-4 «Фото»): only for a `photo` question with
 // `allow_gallery`. The screen talks to [GallerySource]; [PluginGallerySource] is the
 // `image_picker` plugin, tests use a fake.
 
-/// Where a photo of a visit comes from (`PhotoMetadataInput.source`).
-enum PhotoSource { camera, gallery }
+/// Where a photo of a visit comes from: the contract's `PhotoMetadataInput.source`.
+typedef PhotoSource = PhotoMetadataInputSource;
 
 /// Picks one picture from the gallery.
 abstract interface class GallerySource {

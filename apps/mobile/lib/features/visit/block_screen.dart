@@ -295,7 +295,7 @@ class _PhotoAnswer extends StatelessWidget {
         _camera(context, limit);
       case PhotoSource.gallery:
         await _gallery(context);
-      case null:
+      case PhotoSource.$unknown || null:
         break;
     }
   }
@@ -378,10 +378,11 @@ Future<PhotoSource?> choosePhotoSource(BuildContext context) =>
                 ListTile(
                   key: Key('photo.source.${source.name}'),
                   minTileHeight: SfaSize.listRow,
-                  leading: Icon(switch (source) {
-                    PhotoSource.camera => Icons.photo_camera_outlined,
-                    PhotoSource.gallery => Icons.photo_library_outlined,
-                  }),
+                  leading: Icon(
+                    source == PhotoSource.camera
+                        ? Icons.photo_camera_outlined
+                        : Icons.photo_library_outlined,
+                  ),
                   title: Text(label),
                   onTap: () => Navigator.of(sheet).pop(source),
                 ),
