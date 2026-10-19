@@ -44,3 +44,18 @@ export function validateTimeZone(value: string): string | undefined {
   if (!IANA_SHAPE.test(zone)) return "Not an IANA time zone, e.g. Europe/Warsaw";
   return undefined;
 }
+
+/** `maxLength` and `pattern` of the key of a SKU list in admin.yaml (ADR-0030 п. 2). */
+export const LIST_KEY_MAX_LENGTH = 64;
+export const LIST_KEY_PATTERN = /^[a-z][a-z0-9_]*$/;
+
+/** The key a visit template refers to (`repeat.product_list`): required, a config key. */
+export function validateListKey(value: string): string | undefined {
+  const key = value.trim();
+  if (key.length === 0) return "Key is required";
+  if (key.length > LIST_KEY_MAX_LENGTH)
+    return `Key must be at most ${LIST_KEY_MAX_LENGTH} characters`;
+  if (!LIST_KEY_PATTERN.test(key))
+    return "Lower-case latin letters, digits and _, starting with a letter";
+  return undefined;
+}

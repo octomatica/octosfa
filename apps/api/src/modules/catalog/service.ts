@@ -27,7 +27,12 @@ export type Result<T> =
   /** One of the outlets is not in the project. */
   | { ok: false; reason: "unknown_outlet" }
   /** One of the outlets is deactivated: it cannot be assigned. */
-  | { ok: false; reason: "inactive_outlet" };
+  | { ok: false; reason: "inactive_outlet" }
+  /** The outlet or the SKU list of the path is not in the project. */
+  | { ok: false; reason: "outlet_not_found" }
+  | { ok: false; reason: "list_not_found" }
+  /** The project already has a SKU list with this key. */
+  | { ok: false; reason: "list_key_taken" };
 
 export interface ImportSummary {
   created: number;
@@ -54,6 +59,28 @@ const forbidden = { ok: false, reason: "forbidden" } as const;
 /** Name shown for an assignee who is no longer a field worker of the project. */
 export const FORMER_MEMBER = "Former field worker";
 
+/**
+ * The project context to configure the project in, with the project's time zone: Platform admin
+ * and the Project admin of the project (`access`), the tenant looked up for Platform admin.
+ */
+export async function configuredProject(
+  deps: Pick<CatalogServiceDeps, "access" | "projects">,
+  user: CurrentUser,
+  projectId: string,
+): Promise<Result<{ ctx: ProjectContext; timezone: string }>> {
+  const decision = deps.access.configure(user, projectId);
+  if (decision === "forbidden") return forbidden;
+  const tenantId =
+    decision === "platform" ? await deps.projects.tenantOf(projectId) : decision?.tenantId;
+  if (!tenantId) return notFound;
+  const project = await deps.projects.get({ tenantId, userId: user.id }, projectId);
+  if (!project) return notFound;
+  return {
+    ok: true,
+    value: { ctx: { tenantId, projectId, userId: user.id }, timezone: project.timezone },
+  };
+}
+
 export class CatalogService {
   private readonly deps: CatalogServiceDeps;
 
@@ -62,21 +89,8 @@ export class CatalogService {
   }
 
   /** The project context to configure the project in, with the project's time zone. */
-  private async project(
-    user: CurrentUser,
-    projectId: string,
-  ): Promise<Result<{ ctx: ProjectContext; timezone: string }>> {
-    const decision = this.deps.access.configure(user, projectId);
-    if (decision === "forbidden") return forbidden;
-    const tenantId =
-      decision === "platform" ? await this.deps.projects.tenantOf(projectId) : decision?.tenantId;
-    if (!tenantId) return notFound;
-    const project = await this.deps.projects.get({ tenantId, userId: user.id }, projectId);
-    if (!project) return notFound;
-    return {
-      ok: true,
-      value: { ctx: { tenantId, projectId, userId: user.id }, timezone: project.timezone },
-    };
+  private project(user: CurrentUser, projectId: string) {
+    return configuredProject(this.deps, user, projectId);
   }
 
   async fieldWorkers(user: CurrentUser, projectId: string): Promise<Result<ProjectMember[]>> {
@@ -107,6 +121,28 @@ export class CatalogService {
           ...row,
           assignees: assigneeIds.map((id) => ({ id, name: names.get(id) ?? FORMER_MEMBER })),
         })),
+      },
+    };
+  }
+
+  async outlet(
+    user: CurrentUser,
+    projectId: string,
+    outletId: string,
+  ): Promise<Result<OutletPage["outlets"][number]>> {
+    const project = await this.project(user, projectId);
+    if (!project.ok) return project;
+    const { ctx } = project.value;
+    const row = await this.deps.repository.outlet(ctx, outletId);
+    if (!row) return { ok: false, reason: "outlet_not_found" };
+    const workers = await this.deps.projects.fieldWorkers(ctx, projectId);
+    const names = new Map(workers.map((w) => [w.id, w.name]));
+    const { assigneeIds, ...rest } = row;
+    return {
+      ok: true,
+      value: {
+        ...rest,
+        assignees: assigneeIds.map((id) => ({ id, name: names.get(id) ?? FORMER_MEMBER })),
       },
     };
   }
@@ -189,6 +225,7 @@ export class CatalogService {
       }
       await tx.insertOutlets(created);
       await tx.upsertAttributes(parsed.attributes);
+      if (created.length > 0 || updated > 0) await tx.recomputeAssortment();
       return { created: created.length, updated, unchanged };
     });
 

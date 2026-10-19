@@ -19,7 +19,8 @@ export interface Table {
 /** Why the whole file cannot be read; the message is safe to show (no file contents in it). */
 export class FileError extends Error {}
 
-/** Rows of data per file: a pilot project has 300–3000 outlets, this leaves room for growth. */
+/** Rows of data per file: a pilot project has 300–3000 outlets and hundreds of SKU, this leaves room
+ * for growth. */
 export const MAX_ROWS = 20_000;
 
 export async function readTable(format: FileFormat, content: Buffer): Promise<Table> {
@@ -33,7 +34,7 @@ function toTable(lines: { row: number; cells: string[] }[]): Table {
   const [first, ...rest] = filled;
   if (!first) throw new FileError("The file is empty: the first row must name the columns");
   if (rest.length > MAX_ROWS) {
-    throw new FileError(`Too many rows: at most ${MAX_ROWS} outlets per file`);
+    throw new FileError(`Too many rows: at most ${MAX_ROWS} rows per file`);
   }
   return { header: first.cells.map((c) => c.trim()), rows: rest };
 }
