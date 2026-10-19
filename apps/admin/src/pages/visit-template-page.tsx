@@ -195,7 +195,10 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
   const { save, revert, publish } = useDraftActions(projectId);
   const fileInput = useRef<HTMLInputElement>(null);
   const [outcome, setOutcome] = useState<Outcome>();
-  const busy = save.isPending || revert.isPending || publish.isPending;
+  // After a conflict nothing is sent until the admin loads the current draft: otherwise Publish
+  // would publish someone else's draft the admin has not seen (ADR-0028 п. 1).
+  const busy =
+    save.isPending || revert.isPending || publish.isPending || outcome?.kind === "conflict";
   const current = draft.data;
 
   async function upload(event: FormEvent) {

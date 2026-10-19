@@ -252,12 +252,20 @@ describe("Visit template page", () => {
       "visit-template-mine.json",
     );
 
+    // Nothing goes out until the current draft is loaded: Publish would publish theirs unseen.
+    for (const name of ["Upload to draft", "Publish", "Revert changes"]) {
+      expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+    }
+
     const before = callsOf(fake, `GET ${BASE}/config-draft`).length;
     await click("Load current draft");
     await waitFor(() =>
       expect(callsOf(fake, `GET ${BASE}/config-draft`).length).toBeGreaterThan(before),
     );
     expect(screen.queryByText(/^Another admin saved the draft/)).toBeNull();
+    expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
   });
 
   test("a conflict on publish has no file to keep", async () => {
