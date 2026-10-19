@@ -37,7 +37,7 @@ Flutter SDK закреплён через fvm в `.fvmrc`. Все команды
 
 ## Стек
 
-BLoC, drift + SQLCipher, dio; camera, geolocator, image (обработка фото), workmanager, flutter_secure_storage. Material 3 с собственными токенами, на iOS — адаптивные (`.adaptive`) элементы.
+BLoC, drift + SQLCipher, dio; camera, geolocator, image (обработка фото), workmanager, flutter_secure_storage, firebase_core (конфиг Firebase — в `lib/firebase_options.dart`, не в git). Material 3 с собственными токенами, на iOS — адаптивные (`.adaptive`) элементы.
 
 ## Правила
 
@@ -49,7 +49,7 @@ BLoC, drift + SQLCipher, dio; camera, geolocator, image (обработка фо
 - Логика конфигурации визита — только в `packages/sfa_config`, не в экранах.
 - Целый день без сети — штатный сценарий: всё пишется в локальную БД и уходит через outbox.
 - Синхронизация и outbox — чувствительные изменения.
-- Разрешения: камера и геолокация «при использовании» (`AndroidManifest.xml`, `Info.plist`); `RECORD_AUDIO`, который добавляет плагин `camera`, убран (`tools:node="remove"`) — видео не снимаем.
+- Разрешения: камера и геолокация «при использовании» (`AndroidManifest.xml`, `Info.plist`); в `Info.plist` есть и `NSLocationAlwaysAndWhenInUseUsageDescription` — `geolocator_apple` содержит вызов `requestAlwaysAuthorization`, без ключа App Store Connect шлёт ITMS-90683; плагин всё равно спрашивает только «при использовании», раз есть ключ `WhenInUse` (`test/architecture_test.dart`); `RECORD_AUDIO`, который добавляет плагин `camera`, убран (`tools:node="remove"`) — видео не снимаем.
 - Платформенный нативный код (Kotlin/Swift) — только если Flutter не справляется, и только для этого куска.
 - Фон ОС (ADR-0022): на iOS `UIBackgroundModes: processing` и `BGTaskSchedulerPermittedIdentifiers` в `Info.plist`, регистрация задачи в `AppDelegate.swift` — настройка плагина `workmanager`, своего Swift нет. Фоновая задача только отправляет; на Android её исполняет отдельный движок без экранов. Ответ «повторить» перезапускает задачу только на Android; на iOS следующая ставится при следующем сворачивании. Sentry в фоновом изоляте — только Dart-SDK (`ErrorReporting.runBackground`): нативный SDK общий для процесса и принадлежит приложению. Проверить запуск задачи на iPhone — Xcode: `e -l objc -- (void)[[BGTaskScheduler sharedScheduler] _simulateLaunchForTaskWithIdentifier:@"io.octomatica.sfa.upload"]` в паузе отладчика.
 - Имена flavors одинаковы в Gradle и в схемах Xcode (Flutter сопоставляет `--flavor` с обоими); новая конфигурация Xcode для staging — в трёх списках (проект, `Runner`, `RunnerTests`). Проверяет `test/config/flavors_test.dart`; Android-вариант staging собирает CI (`mobile-it`), iOS — только сборка на Mac.
