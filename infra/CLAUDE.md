@@ -128,6 +128,7 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
 - раннер зарегистрирован только на этот репозиторий; `pull_request_target` для джобов на нём не используется; запуск workflow из форков (Settings → Actions → General) выключен;
 - на диске раннера лежит конфиг Firebase из секрета (`google-services.json`, до следующего `checkout`), других секретов джоб не получает;
 - раннер не одноразовый: файлы, оставленные кодом ветки в домашнем каталоге `octosfa-ci`, переживут джоб. Код CI видит домашнюю сеть, как любая программа на этой машине;
+- порты на `localhost` общие для всех пользователей машины: код CI дотянется до твоих локальных сервисов (`pnpm infra:up` с паролями из `.env`, dev-серверы). Пока раннер включён, не держи на них ничего ценного. Стек CI занимает `127.0.0.1:3200` и `3201`: свой `integration_test/stack.sh up` на этой же машине запускай с другими `MOBILE_IT_API_PORT` и `MOBILE_IT_S3_PORT`;
 - диск зашифрован: на Mac — FileVault, на Manjaro — LUKS (обычно включается при установке системы).
 
 На M1 эмулятор не работает внутри виртуальной машины macOS (нужна вложенная виртуализация), поэтому изоляция — отдельный пользователь, не VM.
@@ -164,26 +165,33 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
 7. Задай переменную `MOBILE_IT_RUNNER` (таблица выше) и перезапусти CI любого PR, который меняет `apps/mobile`.
 
 **Установка на Manjaro (один раз).** Linux проще Mac: эмулятор x86_64 с KVM — тот же образ, что на раннере GitHub, а служба раннера работает без входа пользователя.
-1. Под своим пользователем: `chmod 700 ~`; `sudo pacman -S --needed jq jdk17-openjdk docker unzip`; из AUR (например, `yay`) — `docker-rootless-extras`. Проверь, что KVM есть: `ls -l /dev/kvm`. Сон и гибернацию выключи: DE по умолчанию усыпляет и настольный компьютер после простоя, и раннер окажется офлайн. `sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target` (или в настройках питания DE).
-2. Пользователь раннера: `sudo useradd -m -G kvm -s /bin/bash octosfa-ci && sudo loginctl enable-linger octosfa-ci`. В группы `docker`, `wheel` и `adbusers` его **не** добавлять: группа `docker` равна root на машине, `adbusers` дала бы доступ к телефону по USB. Docker у раннера — rootless, свой: `echo 'octosfa-ci:231072:65536' | sudo tee -a /etc/subuid /etc/subgid`.
-3. Под `octosfa-ci` (`sudo machinectl shell octosfa-ci@` — нужен сеанс systemd для rootless Docker): `dockerd-rootless-setuptool.sh install && systemctl --user enable --now docker`. Окружение в `~/.bash_profile`:
+1. Под своим пользователем: `chmod 700 ~`; `sudo pacman -S --needed git curl jq unzip xz zip icu jdk17-openjdk docker rootlesskit slirp4netns`; из AUR (например, `yay`) — `docker-rootless-extras`. Проверь, что KVM есть: `ls -l /dev/kvm`. Сон и гибернацию выключи: DE по умолчанию усыпляет и настольный компьютер после простоя, и раннер окажется офлайн. `sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target` (или в настройках питания DE).
+2. Пользователь раннера: `sudo useradd -m -G kvm -s /bin/bash octosfa-ci && sudo loginctl enable-linger octosfa-ci`. В группы `docker`, `wheel` и `adbusers` его **не** добавлять: группа `docker` равна root на машине, `adbusers` дала бы доступ к телефону по USB. Docker у раннера — rootless, свой: ему нужен диапазон в `/etc/subuid` и `/etc/subgid`. `useradd` в Manjaro выдаёт его сам (`SUB_UID_COUNT` в `/etc/login.defs`), проверь: `grep octosfa-ci /etc/subuid /etc/subgid`; если пусто — `sudo usermod --add-subuids 231072-296607 --add-subgids 231072-296607 octosfa-ci`.
+3. Под `octosfa-ci` (`sudo machinectl shell octosfa-ci@` — нужен сеанс systemd для rootless Docker): `systemctl --user enable --now docker.socket` (юнит из `docker-rootless-extras`; `dockerd-rootless-setuptool.sh` этот пакет не ставит). Окружение в `~/.bash_profile`:
    ```sh
    cat >> ~/.bash_profile <<'ENV'
    export ANDROID_HOME="$HOME/Android/Sdk"
    export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
    export ANDROID_ADB_SERVER_PORT=5039
-   export DOCKER_HOST="unix:///run/user/$(id -u)/docker.sock"
-   export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$HOME/fvm/bin:$HOME/.pub-cache/bin:$PATH"
+   export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+   export DOCKER_HOST="unix://$XDG_RUNTIME_DIR/docker.sock"
+   export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$JAVA_HOME/bin:$HOME/fvm/bin:$HOME/.pub-cache/bin:$PATH"
    ENV
    source ~/.bash_profile
    ```
-4. Под `octosfa-ci`, SDK и AVD — Android 10 (API 29), образ x86_64, как на раннере GitHub. Command-line tools — архив «Command line tools only» для Linux с developer.android.com/studio, распаковать в `$ANDROID_HOME/cmdline-tools/latest`:
+4. SDK у раннера свой, а не общий с владельцем: иначе код из CI мог бы подменить твои `adb` и `emulator`. Если SDK у тебя уже есть, скопируй его без `system-images` (из своего пользователя, путь — твой `$ANDROID_HOME`): `sudo mkdir -p /home/octosfa-ci/Android/Sdk && for d in "$ANDROID_HOME"/*; do [ "${d##*/}" = system-images ] || sudo cp -a "$d" /home/octosfa-ci/Android/Sdk/; done && sudo chown -R octosfa-ci: /home/octosfa-ci/Android`. Если нет — под `octosfa-ci` скачай command-line tools (архив внутри содержит каталог `cmdline-tools`, его надо переименовать в `latest`):
+   ```sh
+   mkdir -p "$ANDROID_HOME/cmdline-tools" && cd "$ANDROID_HOME/cmdline-tools"
+   curl -fsSLO https://dl.google.com/android/repository/commandlinetools-linux-<версия>_latest.zip   # версия — на developer.android.com/studio
+   unzip -q commandlinetools-linux-*_latest.zip && mv cmdline-tools latest && rm commandlinetools-linux-*_latest.zip
+   ```
+   Затем под `octosfa-ci` — образ и AVD Android 10 (API 29), x86_64, как на раннере GitHub:
    ```sh
    yes | sdkmanager --licenses
    sdkmanager platform-tools emulator 'platforms;android-29' 'system-images;android-29;default;x86_64'
-   avdmanager create avd -n sfa-it-29 -k 'system-images;android-29;default;x86_64' -d pixel_5
+   echo no | avdmanager create avd -n sfa-it-29 -k 'system-images;android-29;default;x86_64' -d pixel_5
    ```
-5. Под `octosfa-ci`: fvm (`curl -fsSL https://fvm.app/install.sh | bash`), клон репозитория для проверки и в его `apps/mobile` — `fvm install`.
+5. Под `octosfa-ci`: fvm (`curl -fsSL https://fvm.app/install.sh | bash` — ставит в `~/fvm/bin`, без `sudo`), клон репозитория для проверки и в его `apps/mobile` — `fvm install`.
 6. Раннер: GitHub → Settings → Actions → Runners → New self-hosted runner → Linux, x64. Команды со страницы — под `octosfa-ci` в `~/actions-runner`, в `config.sh` добавь `--labels octosfa-mobile`. Проверь, что в `~/actions-runner/.path` есть каталоги из PATH шага 3. В `~/actions-runner/.env`:
    ```sh
    ANDROID_HOME=/home/octosfa-ci/Android/Sdk
@@ -192,7 +200,7 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
    DOCKER_HOST=unix:///run/user/<uid>/docker.sock
    ```
    `<uid>` — вывод `id -u octosfa-ci`.
-   Затем из своего пользователя: `cd /home/octosfa-ci/actions-runner && sudo ./svc.sh install octosfa-ci && sudo ./svc.sh start` (служба systemd, стартует при загрузке, вход не нужен).
+   Затем из своего пользователя (домашний каталог `octosfa-ci` закрыт, `cd` без `sudo` не пройдёт): `sudo sh -c 'cd /home/octosfa-ci/actions-runner && ./svc.sh install octosfa-ci && ./svc.sh start'` (служба systemd, стартует при загрузке, вход не нужен).
 7. Проверка под `octosfa-ci` из `apps/mobile` клона: `integration_test/emulator.sh start && adb devices && integration_test/emulator.sh stop` — в списке `emulator-5584`, телефона нет; `docker run --rm hello-world` работает.
 8. Задай переменную `MOBILE_IT_RUNNER` (таблица выше) и перезапусти CI любого PR, который меняет `apps/mobile`.
 
