@@ -1,0 +1,98 @@
+{
+  "name": "inside a per_product block questions read earlier questions of the block, single blocks above and SKU attributes",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "applies_to": {
+      "attr": "channel",
+      "op": "in",
+      "value": ["retail"]
+    },
+    "blocks": [
+      {
+        "key": "intro",
+        "title": "Intro",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "has_promo",
+            "type": "boolean",
+            "label": "Has promo"
+          }
+        ]
+      },
+      {
+        "key": "shelf",
+        "title": "Shelf",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core_assortment",
+          "product_filter": {
+            "any": [
+              {
+                "product_attr": "category",
+                "op": "eq",
+                "value": "milk"
+              },
+              {
+                "attr": "city",
+                "op": "eq",
+                "value": "Gdansk"
+              }
+            ]
+          }
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          },
+          {
+            "key": "price",
+            "type": "money",
+            "label": "Price",
+            "visible_if": {
+              "all": [
+                {
+                  "q": "on_shelf",
+                  "op": "eq",
+                  "value": true
+                },
+                {
+                  "q": "has_promo",
+                  "op": "eq",
+                  "value": true
+                },
+                {
+                  "product_attr": "brand",
+                  "op": "eq",
+                  "value": "X"
+                },
+                {
+                  "product_attr": "segment",
+                  "op": "in",
+                  "value": ["premium"]
+                }
+              ]
+            }
+          }
+        ],
+        "visible_if": {
+          "q": "has_promo",
+          "op": "answered"
+        }
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": []
+  }
+}

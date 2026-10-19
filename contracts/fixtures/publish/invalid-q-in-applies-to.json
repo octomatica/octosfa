@@ -1,0 +1,41 @@
+{
+  "name": "applies_to cannot read answers",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "applies_to": {
+      "q": "first",
+      "op": "eq",
+      "value": true
+    },
+    "blocks": [
+      {
+        "key": "b",
+        "title": "B",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "first",
+            "type": "boolean",
+            "label": "First"
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.applies_to.q",
+        "code": "source_not_allowed"
+      }
+    ]
+  }
+}

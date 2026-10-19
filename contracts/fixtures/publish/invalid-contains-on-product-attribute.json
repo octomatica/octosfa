@@ -1,0 +1,42 @@
+{
+  "name": "SKU attributes are strings: no contains (ADR-0026)",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "shelf",
+        "title": "Shelf",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core_assortment",
+          "product_filter": {
+            "product_attr": "brand",
+            "op": "contains",
+            "value": "X"
+          }
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.0.repeat.product_filter.op",
+        "code": "operator_not_allowed"
+      }
+    ]
+  }
+}

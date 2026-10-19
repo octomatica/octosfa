@@ -19,10 +19,17 @@ export * from "./generated/visit-answers.ts";
 export * from "./generated/visit-config.ts";
 export {
   checkPublication,
+  PUBLISH_ISSUE_CODES,
   type PublishCheck,
   type PublishIssue,
   type PublishIssueCode,
+  type PublishOptions,
 } from "./publish.ts";
+export {
+  type Catalog,
+  STANDARD_OUTLET_ATTRIBUTES,
+  STANDARD_PRODUCT_ATTRIBUTES,
+} from "./publish-conditions.ts";
 export { ANSWER_ERROR_CODES, answerErrorSchema, answerSchema } from "./visit-answers.ts";
 export {
   MAX_SCHEMA_VERSION,

@@ -1,0 +1,12 @@
+{
+  "name": "the RFC-2 example passes with its list and attribute in the catalog",
+  "config": "configs/standard_visit.json",
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": []
+  }
+}

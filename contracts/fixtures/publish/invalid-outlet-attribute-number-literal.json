@@ -1,0 +1,41 @@
+{
+  "name": "outlet attributes are strings: a number literal never matches",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "applies_to": {
+      "attr": "format",
+      "op": "eq",
+      "value": 5
+    },
+    "blocks": [
+      {
+        "key": "b",
+        "title": "B",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "first",
+            "type": "boolean",
+            "label": "First"
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.applies_to.value",
+        "code": "invalid_literal"
+      }
+    ]
+  }
+}

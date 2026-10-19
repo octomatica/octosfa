@@ -1,0 +1,46 @@
+{
+  "name": "text compares with a string",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "b",
+        "title": "B",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "text",
+            "label": "Src"
+          },
+          {
+            "key": "next",
+            "type": "boolean",
+            "label": "Next",
+            "visible_if": {
+              "q": "src",
+              "op": "eq",
+              "value": 5
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.0.questions.1.visible_if.value",
+        "code": "invalid_literal"
+      }
+    ]
+  }
+}

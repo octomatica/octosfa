@@ -1,0 +1,47 @@
+{
+  "name": "inside a per_product block a question reads only questions above it in the block",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "shelf",
+        "title": "Shelf",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core_assortment"
+        },
+        "questions": [
+          {
+            "key": "price",
+            "type": "money",
+            "label": "Price",
+            "visible_if": {
+              "q": "on_shelf",
+              "op": "eq",
+              "value": true
+            }
+          },
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": [
+      {
+        "path": "templates.0.blocks.0.questions.0.visible_if.q",
+        "code": "forward_reference"
+      }
+    ]
+  }
+}

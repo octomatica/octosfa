@@ -1,0 +1,172 @@
+{
+  "name": "each operator with a fitting literal on each type passes",
+  "template": {
+    "key": "visit",
+    "title": "Visit",
+    "blocks": [
+      {
+        "key": "first",
+        "title": "First",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "ok",
+            "type": "boolean",
+            "label": "Ok"
+          },
+          {
+            "key": "count",
+            "type": "number",
+            "label": "Count"
+          },
+          {
+            "key": "price",
+            "type": "money",
+            "label": "Price"
+          },
+          {
+            "key": "day",
+            "type": "date",
+            "label": "Day"
+          },
+          {
+            "key": "note",
+            "type": "text",
+            "label": "Note"
+          },
+          {
+            "key": "kind",
+            "type": "select",
+            "label": "Kind",
+            "options": [
+              {
+                "key": "a",
+                "label": "A"
+              },
+              {
+                "key": "b",
+                "label": "B"
+              }
+            ]
+          },
+          {
+            "key": "tags",
+            "type": "multiselect",
+            "label": "Tags",
+            "options": [
+              {
+                "key": "a",
+                "label": "A"
+              },
+              {
+                "key": "b",
+                "label": "B"
+              }
+            ]
+          },
+          {
+            "key": "photo",
+            "type": "photo",
+            "label": "Photo"
+          },
+          {
+            "key": "period",
+            "type": "daterange",
+            "label": "Period"
+          },
+          {
+            "key": "all_ops",
+            "type": "boolean",
+            "label": "All ops",
+            "visible_if": {
+              "all": [
+                {
+                  "q": "ok",
+                  "op": "eq",
+                  "value": true
+                },
+                {
+                  "q": "ok",
+                  "op": "nin",
+                  "value": [false]
+                },
+                {
+                  "q": "count",
+                  "op": "gte",
+                  "value": 3
+                },
+                {
+                  "q": "count",
+                  "op": "lt",
+                  "value": "10.5"
+                },
+                {
+                  "q": "price",
+                  "op": "gt",
+                  "value": "12.50"
+                },
+                {
+                  "q": "price",
+                  "op": "in",
+                  "value": [1, "2.5"]
+                },
+                {
+                  "q": "day",
+                  "op": "lte",
+                  "value": "2024-02-29"
+                },
+                {
+                  "q": "note",
+                  "op": "neq",
+                  "value": "x"
+                },
+                {
+                  "q": "kind",
+                  "op": "in",
+                  "value": ["a", "b"]
+                },
+                {
+                  "q": "tags",
+                  "op": "contains",
+                  "value": "b"
+                },
+                {
+                  "q": "photo",
+                  "op": "answered"
+                },
+                {
+                  "q": "period",
+                  "op": "not_answered"
+                },
+                {
+                  "attr": "chain",
+                  "op": "eq",
+                  "value": "Lidl"
+                },
+                {
+                  "attr": "format",
+                  "op": "nin",
+                  "value": ["hyper"]
+                },
+                {
+                  "attr": "region",
+                  "op": "answered"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "catalog": {
+    "outlet_attributes": ["format"],
+    "product_attributes": ["segment"],
+    "product_lists": ["core_assortment"]
+  },
+  "expect": {
+    "issues": []
+  }
+}

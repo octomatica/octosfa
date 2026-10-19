@@ -1,7 +1,13 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
-import { checkPublication, parseVisitConfig, type VisitConfig } from "./index.ts";
+import {
+  type Catalog,
+  checkPublication,
+  PUBLISH_ISSUE_CODES,
+  parseVisitConfig,
+  type VisitConfig,
+} from "./index.ts";
 
 const fixturesDir = resolve(import.meta.dirname, "../../../contracts/fixtures");
 const readJson = (path: string): unknown =>
@@ -186,6 +192,164 @@ describe("checkPublication", () => {
       { path: "templates.0.blocks.1.questions.0.options.2.key", code: "duplicate_key" },
       { path: "templates.0.blocks.1.questions.0.type", code: "unsupported" },
     ]);
+  });
+});
+
+type PublishFixture = {
+  name: string;
+  template?: unknown;
+  config?: string;
+  catalog?: { outlet_attributes: string[]; product_attributes: string[]; product_lists: string[] };
+  expect: { issues: { path: string; code: string }[] };
+};
+
+const publishFixtures = readdirSync(join(fixturesDir, "publish"))
+  .filter((f) => f.endsWith(".json"))
+  .sort()
+  .map((file) => ({ file, fixture: readJson(`publish/${file}`) as PublishFixture }));
+
+const catalogOf = (c: PublishFixture["catalog"]): Catalog | undefined =>
+  c === undefined
+    ? undefined
+    : {
+        outletAttributes: c.outlet_attributes,
+        productAttributes: c.product_attributes,
+        productLists: c.product_lists,
+      };
+
+const documentOf = (f: PublishFixture): unknown =>
+  f.config !== undefined
+    ? readJson(f.config)
+    : {
+        schema_version: 1,
+        config_version: 1,
+        published_at: "2026-10-19T10:00:00Z",
+        currency: "EUR",
+        templates: [f.template],
+      };
+
+// Publication fixtures (RFC-2 «Общие тест-фикстуры», ADR-0026): server only, sfa_config does not
+// publish. Checked beyond slice 1: the restriction of ADR-0015 has its own tests above.
+describe("publication fixtures", () => {
+  test("at least 25 invalid configs", () => {
+    expect(publishFixtures.filter((f) => f.file.startsWith("invalid-")).length).toBeGreaterThan(24);
+  });
+
+  test.each(publishFixtures)("$file", ({ file, fixture }) => {
+    const result = checkPublication(documentOf(fixture), [], {
+      catalog: catalogOf(fixture.catalog),
+      slice1: false,
+    });
+    const issues = result.ok ? [] : result.issues;
+    expect(
+      issues.map(({ path, code }) => ({ path, code })),
+      fixture.name,
+    ).toEqual(fixture.expect.issues);
+    expect(file.startsWith("valid-")).toBe(fixture.expect.issues.length === 0);
+    for (const issue of issues) expect(issue.message).not.toBe("");
+  });
+});
+
+describe("checkPublication: conditions", () => {
+  const catalog: Catalog = {
+    outletAttributes: ["format"],
+    productAttributes: [],
+    productLists: [],
+  };
+  const withCondition = (visible_if: unknown) => {
+    const doc = slice1();
+    doc.templates[0].blocks[2].questions[0].visible_if = visible_if;
+    return doc;
+  };
+
+  test("slice 1 still rejects conditions by default, after their own issues", () => {
+    const doc = withCondition({ q: "display_ok", op: "gt", value: true });
+    expect(issuesOf(doc).map(({ path, code }) => ({ path, code }))).toEqual([
+      { path: "templates.0.blocks.2.questions.0.visible_if.op", code: "operator_not_allowed" },
+      { path: "templates.0.blocks.2.questions.0.visible_if", code: "unsupported" },
+    ]);
+  });
+
+  test("messages say what to do", () => {
+    const check = (visible_if: unknown) => {
+      const result = checkPublication(withCondition(visible_if), [], { catalog, slice1: false });
+      return result.ok ? [] : result.issues.map((i) => i.message);
+    };
+    expect(check({ q: "display_ok", op: "gt", value: true })).toEqual([
+      "gt does not apply to a boolean question: use eq, neq, in, nin, answered, not_answered",
+    ]);
+    expect(check({ attr: "format", op: "in", value: ["a", 1] })).toEqual([
+      "Value 1 at 1 does not fit an attribute (a string): expected a string",
+    ]);
+    expect(check({ attr: "size", op: "eq", value: "x" })).toEqual([
+      'No outlet attribute "size" in the project',
+    ]);
+    expect(check({ q: "checks", op: "answered" })).toEqual([
+      '"checks" is a block, a condition reads only questions',
+    ]);
+    expect(check({ q: "promo_photo", op: "answered" })).toEqual([
+      '"promo_photo" is not above this condition: a condition reads only earlier questions',
+    ]);
+  });
+
+  test("a condition reads only its own template; its issues follow key issues", () => {
+    const doc = slice1();
+    doc.templates[1].blocks[0].questions[0].visible_if = { q: "display_ok", op: "eq", value: true };
+    doc.templates[0].blocks[2].questions[0].key = "display_ok";
+    doc.templates[0].blocks[2].questions[0].visible_if = {
+      q: "display_ok",
+      op: "contains",
+      value: ["a"],
+    };
+    const result = checkPublication(doc, [], { slice1: false });
+    expect(result.ok ? [] : result.issues.map(({ path, code }) => ({ path, code }))).toEqual([
+      { path: "templates.0.blocks.2.questions.0.key", code: "duplicate_key" },
+      // A repeated key reads the first question with it, which stands above.
+      { path: "templates.0.blocks.2.questions.0.visible_if.op", code: "operator_not_allowed" },
+      { path: "templates.1.blocks.0.questions.0.visible_if.q", code: "unknown_question" },
+    ]);
+  });
+
+  test("a list for a one-value operator suggests in or nin only where they apply", () => {
+    const doc = slice1();
+    doc.templates[0].blocks[1].questions[0] = {
+      key: "tags",
+      type: "multiselect",
+      label: "Tags",
+      options: [{ key: "a", label: "A" }],
+    };
+    doc.templates[0].blocks[2].questions[0].visible_if = {
+      q: "tags",
+      op: "contains",
+      value: ["a"],
+    };
+    const result = checkPublication(doc, [], { slice1: false });
+    expect(result.ok ? [] : result.issues.map((i) => i.message)).toEqual([
+      "contains takes one value, not a list",
+    ]);
+  });
+
+  test("a select literal names the options it expects", () => {
+    const doc = slice1();
+    doc.templates[0].blocks[1].questions[0] = {
+      key: "reason",
+      type: "select",
+      label: "Reason",
+      options: [
+        { key: "a", label: "A" },
+        { key: "b", label: "B" },
+      ],
+    };
+    doc.templates[0].blocks[2].questions[0].visible_if = { q: "reason", op: "eq", value: "c" };
+    const result = checkPublication(doc, [], { slice1: false });
+    expect(result.ok ? [] : result.issues.map((i) => i.message)).toEqual([
+      'Value "c" does not fit a select question: expected an option key of the question (a, b)',
+    ]);
+  });
+
+  test("the API gets every code for its 422 schema", () => {
+    expect(PUBLISH_ISSUE_CODES).toContain("forward_reference");
+    expect(new Set(PUBLISH_ISSUE_CODES).size).toBe(PUBLISH_ISSUE_CODES.length);
   });
 });
 
