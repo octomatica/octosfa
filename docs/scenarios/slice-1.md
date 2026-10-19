@@ -254,7 +254,7 @@
 
 #### <a id="s1-b1"></a>S1-B1. Размер фото на реальном бакете
 
-По [ADR-0020](../adr/0020-photo-size-limit.md), на staging-бакете B2 (на MinIO то же проверяет интеграционный тест API). **Дано** принятый визит с фото и ссылка `upload-url`, запрошенная с телом `{ size_bytes, sha256 }` файла. **Когда** по ссылке загружают файл другой длины. **Тогда** B2 отказывает, объекта в бакете нет; файл объявленной длины с заголовками из `headers` загружается, `complete` — 200. `upload-url` с `size_bytes` больше 2 МБ — 422 `too_large`, ссылки нет.
+По [ADR-0020](../adr/0020-photo-size-limit.md), на staging-бакете B2 (на MinIO то же проверяет интеграционный тест API). **Дано** принятый визит с фото и ссылка `upload-url`, запрошенная с телом `{ size_bytes, sha256 }` файла. **Когда** по ссылке загружают файл другой длины. **Тогда** B2 отказывает, объекта в бакете нет; файл объявленной длины с заголовками из `headers` загружается, `complete` — 200. `upload-url` с `size_bytes` больше 2 МБ — 422 `too_large`, ссылки нет. Там же проверяется, отказывает ли B2 в загрузке файла объявленной длины, но с другим содержимым, по ссылке, подписанной вместе с `x-amz-checksum-sha256` (ссылку подписывают вручную ключом B2: API этот заголовок пока не подписывает). Результат записывается сюда: если B2 его проверяет, API начинает подписывать SHA-256 ([ADR-0020](../adr/0020-photo-size-limit.md) п. 2). Шаг добавлен по решению владельца 2026-10-19.
 
 ---
 
@@ -480,7 +480,7 @@
 #### Что сделать
 - Android: WorkManager с условием «есть сеть», запускающий ту же сессию отправки, что и 1.8; планируется при сворачивании с непустым outbox.
 - iOS: BGTaskScheduler на ту же сессию; поведение — по [В3](#q3).
-- Прогон S1-1, S1-5, S1-6, S1-9 на iPhone, Samsung Galaxy A или Xiaomi Redmi (настройки энергосбережения по умолчанию) и эмуляторе; отчёт `docs/scenarios/slice-1-platform-risks.md`: устройство, ОС, что сработало, задержки, что не сработало. При слиянии (PR #95) заполнены только строки эмулятора; прогон на устройствах вынесен в [#96](https://github.com/champion-automatica/octosfa/issues/96) (решение владельца 2026-10-18).
+- Прогон S1-1, S1-5, S1-6, S1-9 на iPhone, Samsung Galaxy A или Xiaomi Redmi (настройки энергосбережения по умолчанию) и эмуляторе; отчёт `docs/scenarios/slice-1-platform-risks.md`: устройство, ОС, что сработало, задержки, что не сработало. При слиянии (PR #95) заполнены только строки эмулятора. S1-1 и S1-6 на iPhone и любом Android проверяются при приёмке среза, проверки энергосбережения Samsung/Xiaomi — в [#96](https://github.com/champion-automatica/octosfa/issues/96) (решения владельца 2026-10-18 и 2026-10-19, [«Приёмка и хвосты»](#приёмка-и-хвосты)).
 - Если Flutter не справляется с конкретным куском — предложение нативного модуля (Kotlin/Swift) только для него, отдельным ADR.
 
 #### Вне задачи
@@ -582,15 +582,21 @@ Production-бакет, сроки хранения и удаление — ср�
 
 Состояние на 2026-10-19 (после PR #99). Задачи слиты; срез закрывается приёмкой владельца.
 
-**Приёмка владельцем.** В репозитории не отмечен ни один сценарий среза: S1-1…S1-11 и S1-B1 ждут прогона на staging и устройствах. Ручная проверка на iPhone и Samsung/Xiaomi (S1-1, S1-5, S1-6, S1-9 в отчёте [slice-1-platform-risks.md](slice-1-platform-risks.md)) — [#96](https://github.com/champion-automatica/octosfa/issues/96).
+**Приёмка владельцем.** В репозитории не отмечен ни один сценарий среза: S1-1…S1-11 и S1-B1 ждут прогона на staging и устройствах.
+
+**Решения владельца 2026-10-19** (по [проверке документации среза](https://github.com/champion-automatica/octosfa/pull/100)):
+
+1. Срез закрывается только после прогона S1-1 и S1-6 на iPhone владельца и на любом доступном Android-телефоне (результат — в отчёт [slice-1-platform-risks.md](slice-1-platform-risks.md)). В [#96](https://github.com/champion-automatica/octosfa/issues/96) до пилота остаются только проверки энергосбережения: Samsung Galaxy A или Xiaomi/Redmi с настройками по умолчанию, S1-9 с экраном, выключенным на 30 минут.
+2. S1-B1 дополнен проверкой `x-amz-checksum-sha256` на B2 ([ADR-0020](../adr/0020-photo-size-limit.md) п. 2).
+3. [#88](https://github.com/champion-automatica/octosfa/issues/88) (`visit.template_key NOT NULL`) делается до закрытия среза.
 
 **Открытые issues среза:**
 
 | Issue | Что | Состояние |
 | --- | --- | --- |
 | [#76](https://github.com/champion-automatica/octosfa/issues/76) | 1.13 Фото на staging: B2 | PR #90 слит, issue открыт: ждёт S1-B1 на staging-бакете |
-| [#96](https://github.com/champion-automatica/octosfa/issues/96) | ручная проверка фона на iPhone и Samsung/Xiaomi | открыт, «до пилота» |
-| [#88](https://github.com/champion-automatica/octosfa/issues/88) | миграция `visit.template_key NOT NULL` (contract после 1.7, [ADR-0017](../adr/0017-visit-upload-contract.md) п. 1) | открыт, `sensitive` |
+| [#96](https://github.com/champion-automatica/octosfa/issues/96) | энергосбережение Samsung/Xiaomi | открыт, «до пилота»; S1-1 и S1-6 на устройствах — приёмка среза |
+| [#88](https://github.com/champion-automatica/octosfa/issues/88) | миграция `visit.template_key NOT NULL` (contract после 1.7, [ADR-0017](../adr/0017-visit-upload-contract.md) п. 1) | открыт, `sensitive`; до закрытия среза |
 | [#87](https://github.com/champion-automatica/octosfa/issues/87) | импорт точек: защита от XLSX-«zip bomb» | открыт, «после MVP» |
 
-**Решения, которые ждут проверки на staging:** подпись `x-amz-checksum-sha256` в ссылке загрузки фото — только если B2 его проверяет ([ADR-0020](../adr/0020-photo-size-limit.md) п. 2); пока не подписывается.
+**Решения, которые ждут проверки на staging:** подпись `x-amz-checksum-sha256` в ссылке загрузки фото — только если B2 его проверяет ([ADR-0020](../adr/0020-photo-size-limit.md) п. 2); пока не подписывается. Проверяется в [S1-B1](#s1-b1).
