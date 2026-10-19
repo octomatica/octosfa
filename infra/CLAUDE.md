@@ -120,34 +120,45 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на Mac 
 
 **Безопасность.** На Mac выполняется код любой ветки этого репозитория, в том числе написанный агентами. Поэтому:
 - раннер работает под отдельным пользователем macOS без прав администратора, без входа в iCloud, браузеры и почту, без SSH-ключей и токенов владельца;
+- домашний каталог владельца закрыт от других пользователей: `chmod 700 ~` (по умолчанию в macOS он читаем всем, а в нём `~/.gradle/gradle.properties`, `~/.npmrc`, `~/.ssh`);
+- у раннера свой сервер adb (`ANDROID_ADB_SERVER_PORT=5039`, шаг 5) и свой ключ adb: сервер adb владельца на `localhost:5037` и его телефон по USB коду из CI недоступны. Если на телефоне появится запрос «Разрешить отладку по USB» с незнакомым ключом — отклонить;
+- эмулятор CI — на порту 5584 (`emulator-5584`), эмулятор владельца по умолчанию — 5554: скрипт CI чужой эмулятор не трогает. Порты консоли эмулятора и adb открыты всем пользователям Mac, поэтому важных данных в своём эмуляторе не держи;
 - раннер зарегистрирован только на этот репозиторий; `pull_request_target` для джобов на нём не используется; запуск workflow из форков (Settings → Actions → General) выключен;
 - на диске раннера лежит конфиг Firebase из секрета (`google-services.json`, до следующего `checkout`), других секретов джоб не получает;
+- раннер не одноразовый: файлы, оставленные кодом ветки в домашнем каталоге `octosfa-ci`, переживут джоб. Код CI видит домашнюю сеть, как любая программа на Mac;
 - FileVault включён.
 
 На M1 эмулятор не работает внутри виртуальной машины macOS (нужна вложенная виртуализация), поэтому изоляция — отдельный пользователь, не VM.
 
 **Установка (один раз).**
-1. Под своим пользователем: `brew install bash jq colima docker openjdk@17` и `brew install --cask android-commandlinetools` (что уже стоит, пропустится); fvm у тебя уже есть. Эти программы доступны и другим пользователям Mac. Свежий `bash` нужен скриптам: системный bash 3.2 устарел.
-2. Создай стандартного пользователя `octosfa-ci` (Системные настройки → Пользователи и группы), войди под ним и не выходи: переключайся обратно через быструю смену пользователей. Эмулятору и colima нужен сеанс пользователя. Сон при питании от сети выключи: `sudo pmset -c sleep 0` (из своего пользователя).
-3. Под `octosfa-ci`, SDK и AVD — Android 10 (API 29, как на раннере GitHub), образ arm64:
+1. Под своим пользователем: `chmod 700 ~`; `brew install bash jq colima docker openjdk@17`, `brew install --cask android-commandlinetools`; если `fvm` стоит не в `/opt/homebrew/bin` — `brew tap leoafarias/fvm && brew install fvm` (что уже стоит, пропустится). Программы из `/opt/homebrew` доступны и другим пользователям Mac. Свежий `bash` нужен скриптам: системный bash 3.2 устарел. Сон при питании от сети выключи: `sudo pmset -c sleep 0`.
+2. Создай стандартного пользователя `octosfa-ci` (Системные настройки → Пользователи и группы), войди под ним и не выходи: переключайся обратно через быструю смену пользователей. Эмулятору и colima нужен сеанс пользователя; после перезагрузки раннер заработает, когда ты разблокируешь FileVault и войдёшь под `octosfa-ci`.
+3. Под `octosfa-ci` — окружение в `~/.zprofile` (новый терминал его читает):
    ```sh
+   cat >> ~/.zprofile <<'ENV'
    export ANDROID_HOME="$HOME/Library/Android/sdk"
-   sdk="sdkmanager --sdk_root=$ANDROID_HOME"
-   yes | $sdk --licenses
-   $sdk --list | grep 'system-images;android-29;'   # есть ли default;arm64-v8a, иначе google_apis;arm64-v8a
-   $sdk platform-tools emulator 'platforms;android-29' 'system-images;android-29;default;arm64-v8a'
+   export JAVA_HOME=/opt/homebrew/opt/openjdk@17
+   export ANDROID_ADB_SERVER_PORT=5039
+   export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$JAVA_HOME/bin:/opt/homebrew/bin:$PATH"
+   ENV
+   ```
+   Открой новый терминал. SDK и AVD — Android 10 (API 29, как на раннере GitHub), образ arm64:
+   ```sh
+   yes | sdkmanager --sdk_root="$ANDROID_HOME" --licenses
+   sdkmanager --sdk_root="$ANDROID_HOME" --list | grep 'system-images;android-29;'   # есть ли default;arm64-v8a, иначе google_apis;arm64-v8a
+   sdkmanager --sdk_root="$ANDROID_HOME" platform-tools emulator 'platforms;android-29' 'system-images;android-29;default;arm64-v8a'
    avdmanager create avd -n sfa-it-29 -k 'system-images;android-29;default;arm64-v8a' -d pixel_5
    ```
    Имя AVD другое — задай `MOBILE_IT_AVD` в `.env` раннера (шаг 5).
-4. Под `octosfa-ci`: `fvm install` в `apps/mobile` любой копии репозитория (или `fvm install <версия из .fvmrc>`), `colima start --cpu 4 --memory 6` и автозапуск colima при входе (`brew services start colima`).
-5. Раннер: GitHub → репозиторий → Settings → Actions → Runners → New self-hosted runner → macOS, ARM64. Команды со страницы выполни под `octosfa-ci` в `~/actions-runner`, в `config.sh` добавь `--labels octosfa-mobile`. В `~/actions-runner/.env`:
+4. Под `octosfa-ci`: клон репозитория для проверки, в его `apps/mobile` — `fvm install`; `colima start --cpu 4 --memory 6` и автозапуск colima при входе (`brew services start colima`).
+5. Раннер: GitHub → репозиторий → Settings → Actions → Runners → New self-hosted runner → macOS, ARM64. Команды со страницы выполни под `octosfa-ci` (в терминале из шага 3) в `~/actions-runner`, в `config.sh` добавь `--labels octosfa-mobile`. `config.sh` запишет PATH терминала в `~/actions-runner/.path` — проверь, что там есть `platform-tools`, `emulator`, `openjdk@17/bin` и `/opt/homebrew/bin`. В `~/actions-runner/.env`:
    ```sh
    ANDROID_HOME=/Users/octosfa-ci/Library/Android/sdk
    JAVA_HOME=/opt/homebrew/opt/openjdk@17
-   PATH=/Users/octosfa-ci/Library/Android/sdk/platform-tools:/Users/octosfa-ci/Library/Android/sdk/emulator:/opt/homebrew/opt/openjdk@17/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin
+   ANDROID_ADB_SERVER_PORT=5039
    ```
    Затем `./svc.sh install && ./svc.sh start` (служба стартует при входе `octosfa-ci`).
-6. Проверка руками под `octosfa-ci` из `apps/mobile` копии репозитория: `integration_test/emulator.sh start && integration_test/emulator.sh stop`.
+6. Проверка руками под `octosfa-ci` из `apps/mobile` клона: `integration_test/emulator.sh start && adb devices && integration_test/emulator.sh stop` — в списке `emulator-5584`, телефона нет (или он `unauthorized`).
 7. Задай переменную `MOBILE_IT_RUNNER` (таблица выше) и перезапусти CI любого PR, который меняет `apps/mobile`.
 
 **Отличия от раннера GitHub.** Образ API и Postgres — arm64, а не amd64, как на staging; эмулятор — arm64. Один раннер выполняет один джоб за раз: `mobile-it` двух PR идут по очереди. Обновление Flutter в `.fvmrc` ставится шагом `fvm install` самого джоба.

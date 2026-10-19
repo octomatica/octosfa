@@ -202,8 +202,9 @@ jobs:
             echo "FLUTTER=flutter" >> "$GITHUB_ENV"
           else
             echo "FLUTTER=fvm flutter" >> "$GITHUB_ENV"
-            # Only the emulator of this job, never a phone plugged into the Mac.
-            echo "ANDROID_SERIAL=emulator-5554" >> "$GITHUB_ENV"
+            # Only the emulator of this job (integration_test/emulator.sh), never a phone plugged into
+            # the Mac or the owner's own emulator.
+            echo "ANDROID_SERIAL=emulator-5584" >> "$GITHUB_ENV"
           fi
       # The emulator refused to start with ~5.5 GB free (its default userdata needs ~7 GB), and with
       # the staging APK build the API image ran out of disk (PR #48). Toolchains this job never uses

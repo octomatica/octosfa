@@ -22,6 +22,7 @@ const script = fileURLToPath(
 
 const fakeEmulator = `#!/usr/bin/env bash
 echo "$@" > "$FAKE_STATE/args"
+while [ "$#" -gt 0 ]; do [ "$1" = -port ] && echo "$2" > "$FAKE_STATE/port"; shift; done
 [ -n "\${FAKE_EMULATOR_FAIL:-}" ] && exit 1
 touch "$FAKE_STATE/booted"
 while [ -f "$FAKE_STATE/booted" ]; do sleep 0.1; done
@@ -34,7 +35,8 @@ case "$1" in
   devices)
     echo "List of devices attached"
     echo "R58M phone device"
-    [ -f "$FAKE_STATE/booted" ] && printf 'emulator-5554\\tdevice\\n'
+    printf 'emulator-5554\\tdevice\\n'
+    [ -f "$FAKE_STATE/booted" ] && printf 'emulator-%s\\tdevice\\n' "$(cat "$FAKE_STATE/port")"
     ;;
   shell)
     [ -f "$FAKE_STATE/booted" ] || exit 1
@@ -79,16 +81,16 @@ function sdk() {
   return { run, read, booted: () => existsSync(join(state, "booted")), cleanup };
 }
 
-test("start boots the AVD clean on port 5554 without animations, stop shuts it down", () => {
+test("start boots the AVD clean on port 5584 without animations, stop shuts it down", () => {
   const s = sdk();
   try {
     const r = s.run(["start"]);
     assert.equal(r.status, 0, r.stdout + r.stderr);
-    assert.match(r.stdout, /emulator sfa-it-29 booted as emulator-5554/);
+    assert.match(r.stdout, /emulator sfa-it-29 booted as emulator-5584/);
     const args = s.read("args");
     for (const option of [
       "-avd sfa-it-29",
-      "-port 5554",
+      "-port 5584",
       "-no-window",
       "-no-snapshot",
       "-wipe-data",
@@ -101,13 +103,13 @@ test("start boots the AVD clean on port 5554 without animations, stop shuts it d
       "transition_animation_scale",
       "animator_duration_scale",
     ]) {
-      assert.ok(adb.includes(`-s emulator-5554 shell settings put global ${scale} 0`), scale);
+      assert.ok(adb.includes(`-s emulator-5584 shell settings put global ${scale} 0`), scale);
     }
 
     const stop = s.run(["stop"]);
     assert.equal(stop.status, 0, stop.stdout + stop.stderr);
     assert.equal(s.booted(), false);
-    assert.ok(s.read("adb.log").includes("-s emulator-5554 emu kill"));
+    assert.ok(s.read("adb.log").includes("-s emulator-5584 emu kill"));
   } finally {
     s.cleanup();
   }
@@ -135,7 +137,21 @@ test("an emulator that exits during boot fails start at once", () => {
   }
 });
 
-test("stop without a running emulator succeeds and touches nothing", () => {
+test("MOBILE_IT_EMULATOR_PORT moves the emulator and its serial", () => {
+  const s = sdk();
+  try {
+    const r = s.run(["start"], { MOBILE_IT_EMULATOR_PORT: "5600" });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    assert.ok(s.read("args").includes("-port 5600"));
+    assert.match(r.stdout, /booted as emulator-5600/);
+    s.run(["stop"], { MOBILE_IT_EMULATOR_PORT: "5600" });
+    assert.equal(s.booted(), false);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test("stop leaves the emulator of another user (emulator-5554) and a phone alone", () => {
   const s = sdk();
   try {
     const r = s.run(["stop"]);

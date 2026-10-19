@@ -6,12 +6,14 @@
 #   integration_test/emulator.sh start   # boots $MOBILE_IT_AVD (default sfa-it-29) from a clean state
 #   integration_test/emulator.sh stop
 #
-# The emulator listens on port 5554, so its serial is emulator-5554 (ANDROID_SERIAL in the CI job):
-# adb talks to it and never to a phone plugged into the machine.
+# The emulator listens on $MOBILE_IT_EMULATOR_PORT (default 5584, away from 5554 of the first
+# emulator anyone else on the machine starts), so its serial is emulator-5584 (ANDROID_SERIAL in the
+# CI job): adb talks to it, never to a phone or to another user's emulator.
 set -euo pipefail
 
 avd="${MOBILE_IT_AVD:-sfa-it-29}"
-serial="emulator-5554"
+port="${MOBILE_IT_EMULATOR_PORT:-5584}"
+serial="emulator-$port"
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [ -z "$sdk" ]; then
   echo "::error::ANDROID_HOME is not set" >&2
@@ -30,7 +32,7 @@ start() {
   stop
   # -wipe-data: every run starts on a clean device, as on GitHub's runner; -no-snapshot: no quick
   # boot state is read or written. Same options as the CI job on GitHub's runner otherwise.
-  "$emulator" -avd "$avd" -port 5554 -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim \
+  "$emulator" -avd "$avd" -port "$port" -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim \
     -no-snapshot -wipe-data >"$log" 2>&1 &
   local pid=$!
   for _ in $(seq 1 "$boot_seconds"); do
