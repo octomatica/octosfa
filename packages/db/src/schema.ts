@@ -566,7 +566,7 @@ export const product = pgTable(
     check("product_attributes_object", sql`jsonb_typeof(${t.attributes}) = 'object'`),
     check(
       "product_attributes_strings",
-      sql`NOT jsonb_path_exists(${t.attributes}, '$.* ? (@.type() != "string")')`,
+      sql`NOT jsonb_path_exists(${t.attributes}, 'strict $.* ? (@.type() != "string")')`,
     ),
   ],
 );
@@ -700,7 +700,7 @@ export const productListRule = pgTable(
     check("product_list_rule_match_object", sql`jsonb_typeof(${t.outletMatch}) = 'object'`),
     check(
       "product_list_rule_match_strings",
-      sql`NOT jsonb_path_exists(${t.outletMatch}, '$.* ? (@.type() != "string")')`,
+      sql`NOT jsonb_path_exists(${t.outletMatch}, 'strict $.* ? (@.type() != "string")')`,
     ),
     check(
       "product_list_rule_outlet_or_match",
@@ -710,9 +710,10 @@ export const productListRule = pgTable(
 );
 
 /**
- * Assortment «list × outlet → SKU» (RFC-2): computed by the server from the list (`static`: its
- * items, `matrix`: the union of matching rules) and sent to devices by the `outlet_assortment`
- * stream (RFC-1). A SKU that leaves the assortment is deactivated, not deleted.
+ * Assortment «list × outlet → SKU» (RFC-2): computed by the server (for `matrix`, the union of
+ * matching rules; when and for which lists it is computed is decided in task 2.6, Г2) and sent to
+ * devices by the `outlet_assortment` stream (RFC-1). A SKU that leaves the assortment is
+ * deactivated, not deleted.
  */
 export const outletAssortment = pgTable(
   "outlet_assortment",
@@ -774,6 +775,7 @@ export const configDraft = pgTable(
       foreignColumns: [project.tenantId, project.id],
     }),
     unique("config_draft_project_unique").on(t.projectId),
+    check("config_draft_document_object", sql`jsonb_typeof(${t.document}) = 'object'`),
     check("config_draft_revision_positive", sql`${t.revision} > 0`),
   ],
 );

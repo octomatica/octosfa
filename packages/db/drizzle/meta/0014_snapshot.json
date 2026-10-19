@@ -1,6 +1,6 @@
 {
-  "id": "80e79032-6a0b-42f3-947c-f90fe5e91c74",
-  "prevId": "30d3ddb9-f7ff-4039-8681-108bef2d2838",
+  "id": "b4362de3-4863-4d1c-b396-47a3d1ba00cd",
+  "prevId": "4abfa862-477e-432a-a8c4-54b6d145ece9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -468,6 +468,10 @@
       },
       "policies": {},
       "checkConstraints": {
+        "config_draft_document_object": {
+          "name": "config_draft_document_object",
+          "value": "jsonb_typeof(\"config_draft\".\"document\") = 'object'"
+        },
         "config_draft_revision_positive": {
           "name": "config_draft_revision_positive",
           "value": "\"config_draft\".\"revision\" > 0"
@@ -1508,7 +1512,7 @@
         },
         "product_attributes_strings": {
           "name": "product_attributes_strings",
-          "value": "NOT jsonb_path_exists(\"product\".\"attributes\", '$.* ? (@.type() != \"string\")')"
+          "value": "NOT jsonb_path_exists(\"product\".\"attributes\", 'strict $.* ? (@.type() != \"string\")')"
         }
       },
       "isRLSEnabled": false
@@ -2012,7 +2016,7 @@
         },
         "product_list_rule_match_strings": {
           "name": "product_list_rule_match_strings",
-          "value": "NOT jsonb_path_exists(\"product_list_rule\".\"outlet_match\", '$.* ? (@.type() != \"string\")')"
+          "value": "NOT jsonb_path_exists(\"product_list_rule\".\"outlet_match\", 'strict $.* ? (@.type() != \"string\")')"
         },
         "product_list_rule_outlet_or_match": {
           "name": "product_list_rule_outlet_or_match",

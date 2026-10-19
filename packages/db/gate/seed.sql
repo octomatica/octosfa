@@ -77,6 +77,8 @@ INSERT INTO "photo" (id, tenant_id, project_id, visit_id, local_date, question_k
   ('0a000000-0000-4000-8000-000000000036', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000012', '0a000000-0000-4000-8000-000000000035', '2026-10-16', 'shelf_before', '0a000000-0000-4000-8000-000000000012/2026/10/0a000000-0000-4000-8000-000000000035/0a000000-0000-4000-8000-000000000036.jpg', '2026-10-16 09:05+00', 'camera', 'pending', NULL, NULL, NULL, NULL),
   ('0b000000-0000-4000-8000-000000000026', '0b000000-0000-4000-8000-000000000001', '0b000000-0000-4000-8000-000000000002', '0b000000-0000-4000-8000-000000000025', '2026-10-16', 'shelf_before', '0b000000-0000-4000-8000-000000000002/2026/10/0b000000-0000-4000-8000-000000000025/0b000000-0000-4000-8000-000000000026.jpg', '2026-10-16 10:05+00', 'camera', 'uploaded', 312000, 'aa1f0e5f3b0c4d2e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e', '2026-10-16 18:00+00', '2027-10-16 18:00+00');
 
+-- The test of migration 0012 seeds only what is above the next line: keep rows of tables created
+-- after 0012 below it.
 -- Slice 2: SKU, lists (one static, one matrix), matrix rules, assortment and the draft — rows in
 -- project A, project A2 (same tenant) and project B.
 INSERT INTO "product" (id, tenant_id, project_id, external_code, name, brand, category, attributes) VALUES

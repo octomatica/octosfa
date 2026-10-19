@@ -258,6 +258,8 @@ describe("checks", () => {
     ["a number value", `'{"volume": 1}'`],
     ["a boolean value", `'{"diet": true}'`],
     ["a null value", `'{"volume": null}'`],
+    ["an array of strings", `'{"volume": ["1L"]}'`],
+    ["an empty array", `'{"volume": []}'`],
   ])("SKU attributes as %s are rejected (ADR-0026: strings)", async (_name, value) => {
     const insert = q(
       `INSERT INTO product (tenant_id, project_id, external_code, name, attributes)
@@ -280,6 +282,8 @@ describe("checks", () => {
     await rule(null, "{}");
     expect(await rejectionCode(rule(A_ROWS.outlet, '{"chain": "Biedronka"}'))).toBe("23514");
     expect(await rejectionCode(rule(null, '{"format": 1}'))).toBe("23514");
+    expect(await rejectionCode(rule(null, '{"format": ["hyper"]}'))).toBe("23514");
+    expect(await rejectionCode(rule(null, '{"format": []}'))).toBe("23514");
     expect(await rejectionCode(rule(null, '["hyper"]'))).toBe("23514");
   });
 
@@ -322,11 +326,13 @@ describe("config_draft", () => {
     expect(stale.rowCount).toBe(0);
   });
 
-  test("the revision is positive and sfa_app cannot delete the draft", async () => {
-    const zero = app.withContext(ctxA, (tx) =>
-      tx.execute(sql`UPDATE config_draft SET revision = 0 WHERE id = ${ROWS.draft}`),
-    );
-    expect(await rejectionCode(zero)).toBe("23514");
+  test("the revision is positive, the document an object; sfa_app cannot delete the draft", async () => {
+    for (const set of [sql`revision = 0`, sql`document = '[]'`]) {
+      const update = app.withContext(ctxA, (tx) =>
+        tx.execute(sql`UPDATE config_draft SET ${set} WHERE id = ${ROWS.draft}`),
+      );
+      expect(await rejectionCode(update)).toBe("23514");
+    }
     const del = app.withContext(ctxA, (tx) =>
       tx.execute(sql`DELETE FROM config_draft WHERE id = ${ROWS.draft}`),
     );

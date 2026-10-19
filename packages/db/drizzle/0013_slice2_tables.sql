@@ -11,6 +11,7 @@ CREATE TABLE "config_draft" (
 	"saved_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"saved_by" uuid NOT NULL,
 	CONSTRAINT "config_draft_project_unique" UNIQUE("project_id"),
+	CONSTRAINT "config_draft_document_object" CHECK (jsonb_typeof("config_draft"."document") = 'object'),
 	CONSTRAINT "config_draft_revision_positive" CHECK ("config_draft"."revision" > 0)
 );
 --> statement-breakpoint
@@ -44,7 +45,7 @@ CREATE TABLE "product" (
 	CONSTRAINT "product_project_external_code_unique" UNIQUE("project_id","external_code"),
 	CONSTRAINT "product_tenant_project_id_unique" UNIQUE("tenant_id","project_id","id"),
 	CONSTRAINT "product_attributes_object" CHECK (jsonb_typeof("product"."attributes") = 'object'),
-	CONSTRAINT "product_attributes_strings" CHECK (NOT jsonb_path_exists("product"."attributes", '$.* ? (@.type() != "string")'))
+	CONSTRAINT "product_attributes_strings" CHECK (NOT jsonb_path_exists("product"."attributes", 'strict $.* ? (@.type() != "string")'))
 );
 --> statement-breakpoint
 CREATE TABLE "product_attribute" (
@@ -97,7 +98,7 @@ CREATE TABLE "product_list_rule" (
 	"outlet_match" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "product_list_rule_match_object" CHECK (jsonb_typeof("product_list_rule"."outlet_match") = 'object'),
-	CONSTRAINT "product_list_rule_match_strings" CHECK (NOT jsonb_path_exists("product_list_rule"."outlet_match", '$.* ? (@.type() != "string")')),
+	CONSTRAINT "product_list_rule_match_strings" CHECK (NOT jsonb_path_exists("product_list_rule"."outlet_match", 'strict $.* ? (@.type() != "string")')),
 	CONSTRAINT "product_list_rule_outlet_or_match" CHECK ("product_list_rule"."outlet_id" IS NULL OR "product_list_rule"."outlet_match" = '{}'::jsonb)
 );
 --> statement-breakpoint
