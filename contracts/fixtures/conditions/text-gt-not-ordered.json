@@ -1,0 +1,44 @@
+{
+  "name": "text does not support gt",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "text",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "gt",
+              "value": "a"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": "b"
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": false
+    }
+  }
+}

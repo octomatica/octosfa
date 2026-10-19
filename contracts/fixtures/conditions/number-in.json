@@ -1,0 +1,44 @@
+{
+  "name": "number in [1, 2, 3] is true for 2",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "number",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "in",
+              "value": [1, 2, 3]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": 2
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

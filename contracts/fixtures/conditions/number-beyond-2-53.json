@@ -1,0 +1,44 @@
+{
+  "name": "integers beyond 2^53 are read as JSON doubles, as in JS",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "number",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "eq",
+              "value": 9007199254740992
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": 9007199254740993
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

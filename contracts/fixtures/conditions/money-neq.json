@@ -1,0 +1,44 @@
+{
+  "name": "money neq \"0.00\" is true for \"0.01\"",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "money",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "neq",
+              "value": "0.00"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": "0.01"
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

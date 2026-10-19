@@ -1,0 +1,44 @@
+{
+  "name": "number gt 0 is false for 0, and 0 equals -0",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "number",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "gt",
+              "value": 0
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": -0.0
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": false
+    }
+  }
+}

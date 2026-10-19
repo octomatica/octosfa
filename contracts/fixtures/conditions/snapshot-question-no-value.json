@@ -1,0 +1,69 @@
+{
+  "name": "product_filter does not see answers",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "avail",
+        "title": "Avail",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core",
+          "product_filter": {
+            "q": "on_shelf",
+            "op": "answered"
+          }
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {},
+    "products": [
+      {
+        "id": "sku_1",
+        "attrs": {
+          "brand": "X",
+          "category": "beer",
+          "volume_ml": 500
+        }
+      },
+      {
+        "id": "sku_2",
+        "attrs": {
+          "brand": "Y",
+          "category": "beer",
+          "volume_ml": 330
+        }
+      },
+      {
+        "id": "sku_3",
+        "attrs": {
+          "brand": "X",
+          "category": "wine",
+          "volume_ml": 750
+        }
+      },
+      {
+        "id": "sku_4",
+        "attrs": {
+          "category": "wine"
+        }
+      }
+    ]
+  },
+  "answers": [],
+  "expect": {
+    "snapshot": {
+      "avail": []
+    }
+  }
+}

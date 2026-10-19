@@ -1,0 +1,43 @@
+{
+  "name": "a reference to an unknown question has no value",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "nope",
+              "op": "answered"
+            }
+          },
+          {
+            "key": "target2",
+            "type": "boolean",
+            "label": "Target2",
+            "visible_if": {
+              "q": "nope",
+              "op": "not_answered"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [],
+  "expect": {
+    "visible": {
+      "target": false,
+      "target2": true
+    }
+  }
+}

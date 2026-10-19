@@ -1,0 +1,17 @@
+{
+  "name": "a SKU without an answer shows neither price nor reason",
+  "config": "configs/standard_visit.json",
+  "template": "standard_visit",
+  "context": {
+    "outlet": {},
+    "products": ["sku_1"]
+  },
+  "answers": [],
+  "expect": {
+    "visible": {
+      "on_shelf@sku_1": true,
+      "shelf_price@sku_1": false,
+      "oos_reason@sku_1": false
+    }
+  }
+}

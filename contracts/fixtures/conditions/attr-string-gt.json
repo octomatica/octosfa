@@ -1,0 +1,39 @@
+{
+  "name": "a string attribute does not support gt",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "attr": "category",
+              "op": "gt",
+              "value": "a"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {
+      "category": "b"
+    }
+  },
+  "answers": [],
+  "expect": {
+    "visible": {
+      "target": false
+    }
+  }
+}

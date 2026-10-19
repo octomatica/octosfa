@@ -1,0 +1,44 @@
+{
+  "name": "money answer that is not a decimal string does not compare",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "money",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "gte",
+              "value": "0"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": "12,50"
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": false
+    }
+  }
+}

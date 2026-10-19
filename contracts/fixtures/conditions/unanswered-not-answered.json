@@ -1,0 +1,38 @@
+{
+  "name": "not_answered on an unanswered question is true",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "boolean",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "not_answered"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

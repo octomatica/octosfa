@@ -1,0 +1,47 @@
+{
+  "name": "daterange does not support gt",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "daterange",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "gt",
+              "value": "2026-10-01"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": {
+        "from": "2026-10-01",
+        "to": "2026-10-14"
+      }
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": false
+    }
+  }
+}

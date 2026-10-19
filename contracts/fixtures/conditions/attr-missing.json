@@ -1,0 +1,37 @@
+{
+  "name": "a missing outlet attribute compares as no value",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "attr": "format",
+              "op": "neq",
+              "value": "hyper"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {}
+  },
+  "answers": [],
+  "expect": {
+    "visible": {
+      "target": false
+    }
+  }
+}

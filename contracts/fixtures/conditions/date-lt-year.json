@@ -1,0 +1,44 @@
+{
+  "name": "date lt orders across a year boundary",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "date",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "lt",
+              "value": "2026-01-01"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": "2025-12-31"
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

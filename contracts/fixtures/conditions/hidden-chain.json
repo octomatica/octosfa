@@ -1,0 +1,73 @@
+{
+  "name": "hiding propagates down a chain of conditions",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "a",
+            "type": "boolean",
+            "label": "A"
+          },
+          {
+            "key": "b",
+            "type": "boolean",
+            "label": "B",
+            "visible_if": {
+              "q": "a",
+              "op": "eq",
+              "value": true
+            }
+          },
+          {
+            "key": "c",
+            "type": "boolean",
+            "label": "C",
+            "visible_if": {
+              "q": "b",
+              "op": "eq",
+              "value": true
+            }
+          },
+          {
+            "key": "d",
+            "type": "boolean",
+            "label": "D",
+            "visible_if": {
+              "q": "c",
+              "op": "answered"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "a",
+      "value": false
+    },
+    {
+      "key": "b",
+      "value": true
+    },
+    {
+      "key": "c",
+      "value": true
+    }
+  ],
+  "expect": {
+    "visible": {
+      "b": false,
+      "c": false,
+      "d": false
+    }
+  }
+}

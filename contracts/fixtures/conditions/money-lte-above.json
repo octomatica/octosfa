@@ -1,0 +1,44 @@
+{
+  "name": "money lte \"5.00\" is false for \"5.001\"",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "money",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "lte",
+              "value": "5.00"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": "5.001"
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": false
+    }
+  }
+}

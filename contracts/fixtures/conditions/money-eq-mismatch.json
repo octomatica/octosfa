@@ -1,0 +1,44 @@
+{
+  "name": "money eq \"12.50\" is false for \"12.51\"",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "money",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "eq",
+              "value": "12.50"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": "12.51"
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": false
+    }
+  }
+}

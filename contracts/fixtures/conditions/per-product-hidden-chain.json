@@ -1,0 +1,76 @@
+{
+  "name": "inside per_product a hidden question has no value for its SKU",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "avail",
+        "title": "Avail",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core"
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          },
+          {
+            "key": "price",
+            "type": "money",
+            "label": "Price",
+            "visible_if": {
+              "q": "on_shelf",
+              "op": "eq",
+              "value": true
+            }
+          },
+          {
+            "key": "note",
+            "type": "text",
+            "label": "Note",
+            "visible_if": {
+              "q": "price",
+              "op": "answered"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "products": ["sku_1", "sku_2"]
+  },
+  "answers": [
+    {
+      "key": "on_shelf",
+      "product": "sku_1",
+      "value": false
+    },
+    {
+      "key": "price",
+      "product": "sku_1",
+      "value": "1.00"
+    },
+    {
+      "key": "on_shelf",
+      "product": "sku_2",
+      "value": true
+    },
+    {
+      "key": "price",
+      "product": "sku_2",
+      "value": "2.00"
+    }
+  ],
+  "expect": {
+    "visible": {
+      "price@sku_1": false,
+      "note@sku_1": false,
+      "price@sku_2": true,
+      "note@sku_2": true
+    }
+  }
+}

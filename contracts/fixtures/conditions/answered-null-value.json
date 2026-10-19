@@ -1,0 +1,61 @@
+{
+  "name": "an answer with a null value is an answer, but does not compare",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "boolean",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "all": [
+                {
+                  "q": "src",
+                  "op": "answered"
+                },
+                {
+                  "not": {
+                    "q": "src",
+                    "op": "eq",
+                    "value": true
+                  }
+                },
+                {
+                  "not": {
+                    "q": "src",
+                    "op": "neq",
+                    "value": true
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": null
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

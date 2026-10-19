@@ -1,0 +1,36 @@
+{
+  "name": "blocks and questions without conditions are visible",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "a",
+            "type": "boolean",
+            "label": "A"
+          },
+          {
+            "key": "b",
+            "type": "text",
+            "label": "B"
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [],
+  "expect": {
+    "visible": {
+      "main": true,
+      "a": true,
+      "b": true
+    }
+  }
+}

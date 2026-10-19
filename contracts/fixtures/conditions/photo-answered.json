@@ -1,0 +1,43 @@
+{
+  "name": "photo answered is true with a photo",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "src",
+            "type": "photo",
+            "label": "Src"
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "q": "src",
+              "op": "answered"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "src",
+      "value": ["0b6f1c1e-6a0e-4c47-9d0a-6f1f8f4d2a01"]
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": true
+    }
+  }
+}

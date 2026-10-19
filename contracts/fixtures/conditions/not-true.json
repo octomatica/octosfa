@@ -1,0 +1,78 @@
+{
+  "name": "not of a true condition is false",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "x",
+            "type": "boolean",
+            "label": "X"
+          },
+          {
+            "key": "y",
+            "type": "number",
+            "label": "Y"
+          },
+          {
+            "key": "z",
+            "type": "select",
+            "label": "Z",
+            "options": [
+              {
+                "key": "a",
+                "label": "A"
+              },
+              {
+                "key": "b",
+                "label": "B"
+              },
+              {
+                "key": "c",
+                "label": "C"
+              }
+            ]
+          },
+          {
+            "key": "target",
+            "type": "boolean",
+            "label": "Target",
+            "visible_if": {
+              "not": {
+                "q": "x",
+                "op": "eq",
+                "value": true
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "x",
+      "value": true
+    },
+    {
+      "key": "y",
+      "value": 7
+    },
+    {
+      "key": "z",
+      "value": "b"
+    }
+  ],
+  "expect": {
+    "visible": {
+      "target": false
+    }
+  }
+}

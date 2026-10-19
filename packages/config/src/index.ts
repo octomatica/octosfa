@@ -3,6 +3,16 @@ export {
   type UnsupportedFeature,
   validateAnswers,
 } from "./answers.ts";
+export {
+  type Attributes,
+  computeVisibility,
+  type Product,
+  productSnapshot,
+  templateApplies,
+  type Visibility,
+  type VisibilityInput,
+  visibilityKey,
+} from "./conditions.ts";
 export * from "./generated/visit-answers.ts";
 export * from "./generated/visit-config.ts";
 export {

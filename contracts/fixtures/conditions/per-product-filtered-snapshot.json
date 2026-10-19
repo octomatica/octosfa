@@ -1,0 +1,90 @@
+{
+  "name": "per_product visibility covers only SKU of the filtered snapshot",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "avail",
+        "title": "Avail",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core",
+          "product_filter": {
+            "product_attr": "brand",
+            "op": "eq",
+            "value": "X"
+          }
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          },
+          {
+            "key": "price",
+            "type": "money",
+            "label": "Price",
+            "visible_if": {
+              "q": "on_shelf",
+              "op": "eq",
+              "value": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "products": [
+      {
+        "id": "sku_1",
+        "attrs": {
+          "brand": "X",
+          "category": "beer",
+          "volume_ml": 500
+        }
+      },
+      {
+        "id": "sku_2",
+        "attrs": {
+          "brand": "Y",
+          "category": "beer",
+          "volume_ml": 330
+        }
+      },
+      {
+        "id": "sku_3",
+        "attrs": {
+          "brand": "X",
+          "category": "wine",
+          "volume_ml": 750
+        }
+      },
+      {
+        "id": "sku_4",
+        "attrs": {
+          "category": "wine"
+        }
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "on_shelf",
+      "product": "sku_3",
+      "value": true
+    }
+  ],
+  "expect": {
+    "snapshot": {
+      "avail": ["sku_1", "sku_3"]
+    },
+    "visible": {
+      "on_shelf@sku_1": true,
+      "on_shelf@sku_3": true,
+      "price@sku_3": true
+    }
+  }
+}

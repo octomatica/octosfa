@@ -1,0 +1,81 @@
+{
+  "name": "product_filter combines outlet and product attributes",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "avail",
+        "title": "Avail",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core",
+          "product_filter": {
+            "any": [
+              {
+                "attr": "format",
+                "op": "eq",
+                "value": "hyper"
+              },
+              {
+                "product_attr": "brand",
+                "op": "eq",
+                "value": "Y"
+              }
+            ]
+          }
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "On shelf"
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {
+      "format": "super"
+    },
+    "products": [
+      {
+        "id": "sku_1",
+        "attrs": {
+          "brand": "X",
+          "category": "beer",
+          "volume_ml": 500
+        }
+      },
+      {
+        "id": "sku_2",
+        "attrs": {
+          "brand": "Y",
+          "category": "beer",
+          "volume_ml": 330
+        }
+      },
+      {
+        "id": "sku_3",
+        "attrs": {
+          "brand": "X",
+          "category": "wine",
+          "volume_ml": 750
+        }
+      },
+      {
+        "id": "sku_4",
+        "attrs": {
+          "category": "wine"
+        }
+      }
+    ]
+  },
+  "answers": [],
+  "expect": {
+    "snapshot": {
+      "avail": ["sku_2"]
+    }
+  }
+}

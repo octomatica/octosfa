@@ -1,0 +1,34 @@
+{
+  "name": "applies_to has no SKU: product_attr has no value",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "applies_to": {
+      "product_attr": "brand",
+      "op": "answered"
+    },
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "x",
+            "type": "boolean",
+            "label": "X"
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {}
+  },
+  "answers": [],
+  "expect": {
+    "applies": false
+  }
+}

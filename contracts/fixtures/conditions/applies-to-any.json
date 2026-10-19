@@ -1,0 +1,47 @@
+{
+  "name": "applies_to with any of chain and format",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "applies_to": {
+      "any": [
+        {
+          "attr": "chain",
+          "op": "eq",
+          "value": "Biedronka"
+        },
+        {
+          "attr": "format",
+          "op": "in",
+          "value": ["hyper"]
+        }
+      ]
+    },
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "x",
+            "type": "boolean",
+            "label": "X"
+          }
+        ]
+      }
+    ]
+  },
+  "context": {
+    "outlet": {
+      "chain": "Lidl",
+      "format": "hyper"
+    }
+  },
+  "answers": [],
+  "expect": {
+    "applies": true
+  }
+}
