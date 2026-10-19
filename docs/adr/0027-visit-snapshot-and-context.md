@@ -1,6 +1,6 @@
 # ADR-0027: Снимок SKU и контекст условий в визите
 
-Статус: предложен · 2026-10-19 · затрагивает RFC-0 §«Исполнение» (`Visit`, `Answer`, `Photo`), RFC-1 §«Синхронизация вверх», RFC-2 §«Документ, шаблоны и блоки» (снимок), §«Валидация», RFC-4 §«Фото»; [ADR-0017](0017-visit-upload-contract.md); [ADR-0025](0025-answer-validation-all-types.md) п. 1; [ADR-0026](0026-publication-checks.md) п. 1; задача 2.7 ([slice-2.md](../scenarios/slice-2.md#27-мобильный-api-приём-визита-со-снимком-sku)), пробел [Г1](../scenarios/slice-2.md#g1)
+Статус: утверждён · 2026-10-19 (владелец, тред задачи 2.7) · затрагивает RFC-0 §«Исполнение» (`Visit`, `Answer`, `Photo`), RFC-1 §«Синхронизация вверх», RFC-2 §«Документ, шаблоны и блоки» (снимок), §«Валидация», RFC-4 §«Фото»; [ADR-0017](0017-visit-upload-contract.md); [ADR-0025](0025-answer-validation-all-types.md) п. 1; [ADR-0026](0026-publication-checks.md) п. 1; задача 2.7 ([slice-2.md](../scenarios/slice-2.md#27-мобильный-api-приём-визита-со-снимком-sku)), пробел [Г1](../scenarios/slice-2.md#g1)
 
 ## Контекст
 
