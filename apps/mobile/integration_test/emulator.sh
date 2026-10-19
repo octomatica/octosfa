@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Boots and stops the Android emulator of the mobile integration tests on a machine that has the SDK
-# and an AVD already: the owner's Mac as the runner of the CI job mobile-it (infra/CLAUDE.md), or any
+# and an AVD already: the owner's Mac or Linux machine as the runner of the CI job mobile-it (infra/CLAUDE.md), or any
 # machine locally. GitHub's runner boots its emulator with android-emulator-runner instead.
 #
 #   integration_test/emulator.sh start   # boots $MOBILE_IT_AVD (default sfa-it-29) from a clean state

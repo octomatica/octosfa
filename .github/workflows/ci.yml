@@ -185,16 +185,16 @@ jobs:
     name: Mobile integration (Android emulator)
     needs: changes
     if: needs.changes.outputs.mobile_it == 'true'
-    # The owner's Mac when the repository variable MOBILE_IT_RUNNER holds its labels as JSON
-    # (`["self-hosted","macOS","ARM64","octosfa-mobile"]`), GitHub's runner when it is unset or empty.
-    # The Mac has the toolchain, a warm Gradle and an AVD: no setup steps. When the Mac is offline the
-    # job waits in the queue; emptying the variable sends the next runs to GitHub's runner again.
-    # Setup of the Mac: infra/CLAUDE.md#раннер-mobile-it.
+    # The owner's machine (Mac M1 or Manjaro Linux) when the repository variable MOBILE_IT_RUNNER holds
+    # runner labels as JSON (`["self-hosted","octosfa-mobile"]`), GitHub's runner when it is unset or
+    # empty. The machine has the toolchain, a warm Gradle and an AVD: no setup steps. When it is offline
+    # the job waits in the queue; emptying the variable sends the next runs to GitHub's runner again.
+    # Setup: infra/CLAUDE.md#раннер-mobile-it.
     runs-on: ${{ vars.MOBILE_IT_RUNNER && fromJSON(vars.MOBILE_IT_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # The steps marked `if: env.HOSTED` set up GitHub's runner; the Mac has all of it already.
+      # The steps marked `if: env.HOSTED` set up GitHub's runner; the owner's machine has all of it.
       - name: Runner kind
         run: |
           if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
@@ -203,7 +203,7 @@ jobs:
           else
             echo "FLUTTER=fvm flutter" >> "$GITHUB_ENV"
             # Only the emulator of this job (integration_test/emulator.sh), never a phone plugged into
-            # the Mac or the owner's own emulator.
+            # the machine or the owner's own emulator.
             echo "ANDROID_SERIAL=emulator-5584" >> "$GITHUB_ENV"
           fi
       # The emulator refused to start with ~5.5 GB free (its default userdata needs ~7 GB), and with
@@ -244,8 +244,8 @@ jobs:
           flutter-version: ${{ steps.fvm.outputs.flutter }}
           channel: stable
           cache: true
-      # On the Mac: the Flutter of .fvmrc, installed by fvm if a new version came with this commit.
-      - name: Flutter of apps/mobile/.fvmrc (Mac)
+      # On the owner's machine: the Flutter of .fvmrc, installed by fvm if this commit changed it.
+      - name: Flutter of apps/mobile/.fvmrc (self-hosted)
         if: ${{ !env.HOSTED }}
         working-directory: apps/mobile
         run: fvm install
@@ -299,14 +299,14 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           working-directory: apps/mobile
           script: integration_test/run-android.sh
-      # The Mac boots its own AVD (Android 10, arm64), from a clean state on every run.
-      - name: Scenarios S0-3, S0-6, S0-M1, S0-M4, S1-M1, S1-M2, S1-5 on the emulator (Mac)
+      # The owner's machine boots its own AVD (Android 10), from a clean state on every run.
+      - name: Scenarios S0-3, S0-6, S0-M1, S0-M4, S1-M1, S1-M2, S1-5 on the emulator (self-hosted)
         if: ${{ !env.HOSTED }}
         working-directory: apps/mobile
         run: |
           integration_test/emulator.sh start
           integration_test/run-android.sh
-      - name: Stop the emulator (Mac)
+      - name: Stop the emulator (self-hosted)
         if: ${{ always() && !env.HOSTED }}
         working-directory: apps/mobile
         run: integration_test/emulator.sh stop

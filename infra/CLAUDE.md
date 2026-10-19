@@ -109,20 +109,22 @@ DSN мобилки в Environment `staging` не нужен: владелец п
 
 ## Раннер mobile-it
 
-CI-джоб `mobile-it` (эмулятор Android) может идти на Mac владельца (M1) вместо раннера GitHub: там уже стоят Flutter, Java, SDK, AVD и прогретый Gradle, поэтому шагов установки нет. Куда идёт джоб, решает переменная репозитория `MOBILE_IT_RUNNER`:
+CI-джоб `mobile-it` (эмулятор Android) может идти на машине владельца — Mac (M1) или Manjaro Linux — вместо раннера GitHub: там уже стоят Flutter, Java, SDK, AVD и прогретый Gradle, поэтому шагов установки нет. Куда идёт джоб, решает переменная репозитория `MOBILE_IT_RUNNER`:
 
 | Значение | Где идёт джоб |
 |---|---|
 | не задана или пустая | `ubuntu-latest`, как раньше |
-| `["self-hosted","macOS","ARM64","octosfa-mobile"]` | Mac с этими метками |
+| `["self-hosted","macOS","ARM64","octosfa-mobile"]` | только Mac |
+| `["self-hosted","Linux","X64","octosfa-mobile"]` | только Manjaro |
+| `["self-hosted","octosfa-mobile"]` | любая свободная из двух: `mobile-it` двух PR идут параллельно |
 
-**Mac офлайн** (выключен, спит, нет сети): джоб стоит в очереди до 24 часов, `CI result` не считается, PR не сливается. Очисти переменную (Settings → Secrets and variables → Actions → Variables) и перезапусти CI: джоб уйдёт на GitHub. Это же — откат.
+**Машина офлайн** (выключена, спит, нет сети): джоб стоит в очереди до 24 часов, `CI result` не считается, PR не сливается. Если подходящих машин в сети нет, очисти переменную (Settings → Secrets and variables → Actions → Variables) и перезапусти CI: джоб уйдёт на GitHub. Это же — откат.
 
-**Безопасность.** На Mac выполняется код любой ветки этого репозитория, в том числе написанный агентами. Поэтому:
-- раннер работает под отдельным пользователем macOS без прав администратора, без входа в iCloud, браузеры и почту, без SSH-ключей и токенов владельца;
-- домашний каталог владельца закрыт от других пользователей: `chmod 700 ~` (по умолчанию в macOS он читаем всем, а в нём `~/.gradle/gradle.properties`, `~/.npmrc`, `~/.ssh`);
+**Безопасность** (обе машины). На раннере выполняется код любой ветки этого репозитория, в том числе написанный агентами. Поэтому:
+- раннер работает под отдельным пользователем `octosfa-ci` без прав администратора (`sudo`), без входа в iCloud, браузеры и почту, без SSH-ключей и токенов владельца;
+- домашний каталог владельца закрыт от других пользователей: `chmod 700 ~` (в macOS по умолчанию он читаем всем, а в нём `~/.gradle/gradle.properties`, `~/.npmrc`, `~/.ssh`);
 - у раннера свой сервер adb (`ANDROID_ADB_SERVER_PORT=5039`, шаг 5) и свой ключ adb: сервер adb владельца на `localhost:5037` и его телефон по USB коду из CI недоступны. Если на телефоне появится запрос «Разрешить отладку по USB» с незнакомым ключом — отклонить;
-- эмулятор CI — на порту 5584 (`emulator-5584`), эмулятор владельца по умолчанию — 5554: скрипт CI чужой эмулятор не трогает. Порты консоли эмулятора и adb открыты всем пользователям Mac, поэтому важных данных в своём эмуляторе не держи;
+- эмулятор CI — на порту 5584 (`emulator-5584`), эмулятор владельца по умолчанию — 5554: скрипт CI чужой эмулятор не трогает. Порты консоли эмулятора и adb открыты всем пользователям машины, поэтому важных данных в своём эмуляторе не держи;
 - раннер зарегистрирован только на этот репозиторий; `pull_request_target` для джобов на нём не используется; запуск workflow из форков (Settings → Actions → General) выключен;
 - на диске раннера лежит конфиг Firebase из секрета (`google-services.json`, до следующего `checkout`), других секретов джоб не получает;
 - раннер не одноразовый: файлы, оставленные кодом ветки в домашнем каталоге `octosfa-ci`, переживут джоб. Код CI видит домашнюю сеть, как любая программа на Mac;
@@ -130,7 +132,7 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на Mac 
 
 На M1 эмулятор не работает внутри виртуальной машины macOS (нужна вложенная виртуализация), поэтому изоляция — отдельный пользователь, не VM.
 
-**Установка (один раз).**
+**Установка на Mac (один раз).**
 1. Под своим пользователем: `chmod 700 ~`; `brew install bash jq colima docker openjdk@17`, `brew install --cask android-commandlinetools`; если `fvm` стоит не в `/opt/homebrew/bin` — `brew tap leoafarias/fvm && brew install fvm` (что уже стоит, пропустится). Программы из `/opt/homebrew` доступны и другим пользователям Mac. Свежий `bash` нужен скриптам: системный bash 3.2 устарел. Сон при питании от сети выключи: `sudo pmset -c sleep 0`.
 2. Создай стандартного пользователя `octosfa-ci` (Системные настройки → Пользователи и группы), войди под ним и не выходи: переключайся обратно через быструю смену пользователей. Эмулятору и colima нужен сеанс пользователя; после перезагрузки раннер заработает, когда ты разблокируешь FileVault и войдёшь под `octosfa-ci`.
 3. Под `octosfa-ci` — окружение в `~/.zprofile` (новый терминал его читает):
@@ -161,4 +163,36 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на Mac 
 6. Проверка руками под `octosfa-ci` из `apps/mobile` клона: `integration_test/emulator.sh start && adb devices && integration_test/emulator.sh stop` — в списке `emulator-5584`, телефона нет (или он `unauthorized`).
 7. Задай переменную `MOBILE_IT_RUNNER` (таблица выше) и перезапусти CI любого PR, который меняет `apps/mobile`.
 
-**Отличия от раннера GitHub.** Образ API и Postgres — arm64, а не amd64, как на staging; эмулятор — arm64. Один раннер выполняет один джоб за раз: `mobile-it` двух PR идут по очереди. Обновление Flutter в `.fvmrc` ставится шагом `fvm install` самого джоба.
+**Установка на Manjaro (один раз).** Linux проще Mac: эмулятор x86_64 с KVM — тот же образ, что на раннере GitHub, а служба раннера работает без входа пользователя.
+1. Под своим пользователем: `chmod 700 ~`; `sudo pacman -S --needed jq jdk17-openjdk docker unzip`; из AUR (например, `yay`) — `docker-rootless-extras`. Проверь, что KVM есть: `ls -l /dev/kvm`.
+2. Пользователь раннера: `sudo useradd -m -G kvm -s /bin/bash octosfa-ci && sudo loginctl enable-linger octosfa-ci`. В группы `docker`, `wheel` и `adbusers` его **не** добавлять: группа `docker` равна root на машине, `adbusers` дала бы доступ к телефону по USB. Docker у раннера — rootless, свой: `echo 'octosfa-ci:231072:65536' | sudo tee -a /etc/subuid /etc/subgid`.
+3. Под `octosfa-ci` (`sudo machinectl shell octosfa-ci@` — нужен сеанс systemd для rootless Docker): `dockerd-rootless-setuptool.sh install && systemctl --user enable --now docker`. Окружение в `~/.bash_profile`:
+   ```sh
+   cat >> ~/.bash_profile <<'ENV'
+   export ANDROID_HOME="$HOME/Android/Sdk"
+   export JAVA_HOME=/usr/lib/jvm/java-17-openjdk
+   export ANDROID_ADB_SERVER_PORT=5039
+   export DOCKER_HOST="unix:///run/user/$(id -u)/docker.sock"
+   export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$HOME/fvm/bin:$HOME/.pub-cache/bin:$PATH"
+   ENV
+   source ~/.bash_profile
+   ```
+4. Под `octosfa-ci`, SDK и AVD — Android 10 (API 29), образ x86_64, как на раннере GitHub. Command-line tools — архив «Command line tools only» для Linux с developer.android.com/studio, распаковать в `$ANDROID_HOME/cmdline-tools/latest`:
+   ```sh
+   yes | sdkmanager --licenses
+   sdkmanager platform-tools emulator 'platforms;android-29' 'system-images;android-29;default;x86_64'
+   avdmanager create avd -n sfa-it-29 -k 'system-images;android-29;default;x86_64' -d pixel_5
+   ```
+5. Под `octosfa-ci`: fvm (`curl -fsSL https://fvm.app/install.sh | bash`), клон репозитория для проверки и в его `apps/mobile` — `fvm install`.
+6. Раннер: GitHub → Settings → Actions → Runners → New self-hosted runner → Linux, x64. Команды со страницы — под `octosfa-ci` в `~/actions-runner`, в `config.sh` добавь `--labels octosfa-mobile`. Проверь, что в `~/actions-runner/.path` есть каталоги из PATH шага 3. В `~/actions-runner/.env`:
+   ```sh
+   ANDROID_HOME=/home/octosfa-ci/Android/Sdk
+   JAVA_HOME=/usr/lib/jvm/java-17-openjdk
+   ANDROID_ADB_SERVER_PORT=5039
+   DOCKER_HOST=unix:///run/user/<uid octosfa-ci>/docker.sock
+   ```
+   Затем из своего пользователя: `cd /home/octosfa-ci/actions-runner && sudo ./svc.sh install octosfa-ci && sudo ./svc.sh start` (служба systemd, стартует при загрузке, вход не нужен).
+7. Проверка под `octosfa-ci` из `apps/mobile` клона: `integration_test/emulator.sh start && adb devices && integration_test/emulator.sh stop` — в списке `emulator-5584`, телефона нет; `docker run --rm hello-world` работает.
+8. Задай переменную `MOBILE_IT_RUNNER` (таблица выше) и перезапусти CI любого PR, который меняет `apps/mobile`.
+
+**Отличия от раннера GitHub.** На Mac образ API и Postgres — arm64, а не amd64, как на staging, и эмулятор — arm64; на Manjaro всё x86_64, как на GitHub. Один раннер выполняет один джоб за раз: с одной машиной `mobile-it` двух PR идут по очереди, с двумя — параллельно. Обновление Flutter в `.fvmrc` ставится шагом `fvm install` самого джоба.
