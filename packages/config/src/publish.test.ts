@@ -292,6 +292,43 @@ describe("checkPublication: conditions", () => {
     ]);
   });
 
+  test("a condition reads only its own template; its issues follow key issues", () => {
+    const doc = slice1();
+    doc.templates[1].blocks[0].questions[0].visible_if = { q: "display_ok", op: "eq", value: true };
+    doc.templates[0].blocks[2].questions[0].key = "display_ok";
+    doc.templates[0].blocks[2].questions[0].visible_if = {
+      q: "display_ok",
+      op: "contains",
+      value: ["a"],
+    };
+    const result = checkPublication(doc, [], { slice1: false });
+    expect(result.ok ? [] : result.issues.map(({ path, code }) => ({ path, code }))).toEqual([
+      { path: "templates.0.blocks.2.questions.0.key", code: "duplicate_key" },
+      // A repeated key reads the first question with it, which stands above.
+      { path: "templates.0.blocks.2.questions.0.visible_if.op", code: "operator_not_allowed" },
+      { path: "templates.1.blocks.0.questions.0.visible_if.q", code: "unknown_question" },
+    ]);
+  });
+
+  test("a list for a one-value operator suggests in or nin only where they apply", () => {
+    const doc = slice1();
+    doc.templates[0].blocks[1].questions[0] = {
+      key: "tags",
+      type: "multiselect",
+      label: "Tags",
+      options: [{ key: "a", label: "A" }],
+    };
+    doc.templates[0].blocks[2].questions[0].visible_if = {
+      q: "tags",
+      op: "contains",
+      value: ["a"],
+    };
+    const result = checkPublication(doc, [], { slice1: false });
+    expect(result.ok ? [] : result.issues.map((i) => i.message)).toEqual([
+      "contains takes one value, not a list",
+    ]);
+  });
+
   test("a select literal names the options it expects", () => {
     const doc = slice1();
     doc.templates[0].blocks[1].questions[0] = {

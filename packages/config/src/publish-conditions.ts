@@ -142,7 +142,10 @@ function compareIssue(
     return undefined;
   }
   if (value === undefined) return literal(`${op} needs a value`);
-  if (Array.isArray(value)) return literal(`${op} takes one value, not a list: use in or nin`);
+  if (Array.isArray(value)) {
+    const hint = OPERATORS[type].includes("in") ? ": use in or nin" : "";
+    return literal(`${op} takes one value, not a list${hint}`);
+  }
   const problem = scalarProblem(type, q, value);
   return problem === undefined
     ? undefined
