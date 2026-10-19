@@ -69,7 +69,7 @@ RFC-4 (UX конструктора и мобильного визита) и RFC-
 - [x] Создать приватный репозиторий на GitHub и подключить его к Claude Code.
 - [x] Выгрузить RFC-0…5 в markdown и положить в `docs/rfc/` (могу сделать выгрузку сам).
 - [x] VPS для staging: отдельный пользователь для деплоя и SSH-ключ, который кладём в GitHub Secrets.
-- [ ] Backblaze B2: аккаунт, EU-регион, ключи для бакета `octosfa-staging-photos` — к задаче 1.13.
+- [x] Backblaze B2: аккаунт, EU-регион, ключи для бакета `octosfa-staging-photos` — к задаче 1.13 (PR #90).
 - [x] DNS: доступ к зоне `octomatica.io` или готовые записи для `*.staging.sfa.octomatica.io`.
 - [x] Sentry: организация и проект (бесплатного плана на старте хватит).
 - [x] Apple и Google: зарегистрировать `io.octomatica.sfa` и `io.octomatica.sfa.staging`; добавить себя тестером — к срезу 7 ([ADR-0013](adr/0013-manual-test-builds.md)).
