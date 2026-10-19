@@ -25,6 +25,24 @@ void main() {
     ]);
   });
 
+  test('Info.plist has both location purpose strings (ITMS-90683)', () {
+    // geolocator_apple links requestAlwaysAuthorization, so App Store
+    // Connect wants the "always" key too; the plugin still asks only
+    // "when in use" because that key is present.
+    final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    for (final key in [
+      'NSLocationWhenInUseUsageDescription',
+      'NSLocationAlwaysAndWhenInUseUsageDescription',
+    ]) {
+      expect(plist, contains('<key>$key</key>'));
+    }
+    expect(
+      plist,
+      isNot(contains('<string>location</string>')),
+      reason: 'no background location mode',
+    );
+  });
+
   test('the background task id is the one of Info.plist and AppDelegate', () {
     const id = 'io.octomatica.sfa.upload';
     expect(

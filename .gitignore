@@ -31,3 +31,6 @@ test-results/
 apps/mobile/android/app/google-services.json
 apps/mobile/ios/Runner/GoogleService-Info.plist
 apps/mobile/lib/firebase_options.dart
+
+# direnv local environment
+.envrc
