@@ -271,9 +271,9 @@ describe("keys keep rows inside their project", () => {
     );
     expect(await rejectionCode(assignment)).toBe("23503");
     const visit = q(
-      `INSERT INTO visit (id, tenant_id, project_id, user_id, outlet_id, config_version, status,
+      `INSERT INTO visit (id, tenant_id, project_id, user_id, outlet_id, config_version, template_key, status,
                           started_at, finished_at, local_date, device_time, content_hash)
-       VALUES (gen_random_uuid(), $1, $2, $3, $4, 1, 'completed', now(), now(), '2026-10-17',
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, 1, 't', 'completed', now(), now(), '2026-10-17',
                now(), 'h')`,
       [A.tenant, A.project, A.user, A2_OUTLET],
     );
@@ -282,9 +282,9 @@ describe("keys keep rows inside their project", () => {
 
   test("a visit refers to a published version of its own project", async () => {
     const visit = q(
-      `INSERT INTO visit (id, tenant_id, project_id, user_id, outlet_id, config_version, status,
+      `INSERT INTO visit (id, tenant_id, project_id, user_id, outlet_id, config_version, template_key, status,
                           started_at, finished_at, local_date, device_time, content_hash)
-       VALUES (gen_random_uuid(), $1, $2, $3, $4, 9, 'completed', now(), now(), '2026-10-17',
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, 9, 't', 'completed', now(), now(), '2026-10-17',
                now(), 'h')`,
       [A.tenant, A.project, A.user, A_ROWS.outlet],
     );
@@ -339,17 +339,17 @@ describe("checks", () => {
     ],
     [
       "completed visit without an end",
-      `INSERT INTO visit (id, tenant_id, project_id, user_id, outlet_id, config_version, status,
+      `INSERT INTO visit (id, tenant_id, project_id, user_id, outlet_id, config_version, template_key, status,
                           started_at, local_date, device_time, content_hash)
        VALUES (gen_random_uuid(), '${A.tenant}', '${A.project}', '${A.user}', '${A_ROWS.outlet}',
-               1, 'completed', now(), '2026-10-17', now(), 'h')`,
+               1, 't', 'completed', now(), '2026-10-17', now(), 'h')`,
     ],
     [
       "visit with revision 0",
-      `INSERT INTO visit (id, tenant_id, project_id, user_id, outlet_id, config_version, status,
+      `INSERT INTO visit (id, tenant_id, project_id, user_id, outlet_id, config_version, template_key, status,
                           started_at, finished_at, local_date, device_time, content_hash, revision)
        VALUES (gen_random_uuid(), '${A.tenant}', '${A.project}', '${A.user}', '${A_ROWS.outlet}',
-               1, 'completed', now(), now(), '2026-10-17', now(), 'h', 0)`,
+               1, 't', 'completed', now(), now(), '2026-10-17', now(), 'h', 0)`,
     ],
     [
       "photo marked uploaded without size and hash",
@@ -383,9 +383,9 @@ describe("checks", () => {
 describe("monthly partitions of answer and photo", () => {
   test("rows land in the partition of their month, unknown months in the default one", async () => {
     await q(
-      `INSERT INTO visit (id, tenant_id, project_id, user_id, outlet_id, config_version, status,
+      `INSERT INTO visit (id, tenant_id, project_id, user_id, outlet_id, config_version, template_key, status,
                           started_at, finished_at, local_date, device_time, content_hash)
-       VALUES ('0a000000-0000-4000-8000-0000000000e1', $1, $2, $3, $4, 1, 'completed',
+       VALUES ('0a000000-0000-4000-8000-0000000000e1', $1, $2, $3, $4, 1, 't', 'completed',
                '2031-01-05 08:00+00', '2031-01-05 08:10+00', '2031-01-05', now(), 'h')`,
       [A.tenant, A.project, A.user, A_ROWS.outlet],
     );
