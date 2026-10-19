@@ -1,0 +1,44 @@
+{
+  "name": "a template without conditions reads no attributes",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "x",
+            "type": "boolean",
+            "label": "X"
+          }
+        ]
+      },
+      {
+        "key": "avail",
+        "title": "Avail",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core"
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "ON_SHELF"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "outlet": [],
+    "products": {
+      "avail": []
+    }
+  }
+}

@@ -234,3 +234,57 @@ Map<String, bool> computeVisibility(
   }
   return visible;
 }
+
+/// Names of the attributes the visibility conditions of a template read (ADR-0027 п. 1), as in
+/// `@sfa/config`: `attr` of the outlet in `visible_if` of any block or question, and
+/// `product_attr` of each per_product block in `visible_if` of its questions. The device sends
+/// only these in the visit context. `applies_to` and `product_filter` are not counted: they are
+/// applied before the visit; `product_attr` has no value outside a per_product question. Names are
+/// unique and sorted; every per_product block has an entry, an empty one when its questions read
+/// no SKU attribute.
+typedef ConditionAttributes = ({
+  List<String> outlet,
+  Map<String, List<String>> products,
+});
+
+void _collectAttributes(
+  Condition? condition,
+  Set<String> outlet,
+  Set<String>? product,
+) {
+  switch (condition) {
+    case null || QuestionCompare():
+      return;
+    case AllCondition(:final all):
+      for (final c in all) {
+        _collectAttributes(c, outlet, product);
+      }
+    case AnyCondition(:final any):
+      for (final c in any) {
+        _collectAttributes(c, outlet, product);
+      }
+    case NotCondition(:final notValue):
+      _collectAttributes(notValue, outlet, product);
+    case OutletAttrCompare(:final attr):
+      outlet.add(attr);
+    case ProductAttrCompare(:final productAttr):
+      product?.add(productAttr);
+  }
+}
+
+List<String> _sorted(Set<String> names) => names.toList()..sort();
+
+/// [ConditionAttributes] of [template].
+ConditionAttributes conditionAttributes(Template template) {
+  final outlet = <String>{};
+  final products = <String, List<String>>{};
+  for (final block in template.blocks) {
+    _collectAttributes(block.visibleIf, outlet, null);
+    final product = block.repeat is RepeatPerProduct ? <String>{} : null;
+    for (final q in block.questions) {
+      _collectAttributes(q.visibleIf, outlet, product);
+    }
+    if (product != null) products[block.key] = _sorted(product);
+  }
+  return (outlet: _sorted(outlet), products: products);
+}

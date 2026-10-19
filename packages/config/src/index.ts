@@ -7,7 +7,9 @@ export {
 } from "./answers.ts";
 export {
   type Attributes,
+  type ConditionAttributes,
   computeVisibility,
+  conditionAttributes,
   type Product,
   productSnapshot,
   templateApplies,
