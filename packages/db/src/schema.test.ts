@@ -8,11 +8,18 @@ import {
   answer,
   assignment,
   authSession,
+  configDraft,
   configVersion,
   device,
   outlet,
+  outletAssortment,
   outletAttribute,
   photo,
+  product,
+  productAttribute,
+  productList,
+  productListItem,
+  productListRule,
   refreshToken,
   visit,
 } from "./schema.ts";
@@ -57,4 +64,18 @@ test("slice 1 tables reference rows of their own project", () => {
       "tenant_id,project_id,visit_id,local_date -> visit.tenant_id,project_id,id,local_date",
     ]);
   }
+});
+
+test("slice 2 tables reference rows of their own project", () => {
+  const toProject = "tenant_id,project_id -> project.tenant_id,id";
+  const toList = "tenant_id,project_id,list_id -> product_list.tenant_id,project_id,id";
+  const toProduct = "tenant_id,project_id,product_id -> product.tenant_id,project_id,id";
+  const toOutlet = "tenant_id,project_id,outlet_id -> outlet.tenant_id,project_id,id";
+  for (const table of [product, productAttribute, productList]) {
+    expect(references(table)).toEqual([toProject]);
+  }
+  expect(references(productListItem)).toEqual([toList, toProduct]);
+  expect(references(productListRule)).toEqual([toList, toOutlet, toProduct]);
+  expect(references(outletAssortment)).toEqual([toList, toOutlet, toProduct]);
+  expect(references(configDraft)).toEqual(["saved_by -> user.id", toProject]);
 });

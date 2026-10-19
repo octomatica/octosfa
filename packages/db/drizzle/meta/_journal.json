@@ -92,6 +92,20 @@
       "when": 1792382860317,
       "tag": "0012_visit_template_key_not_null",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792431856426,
+      "tag": "0013_slice2_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1792431864798,
+      "tag": "0014_slice2_rls",
+      "breakpoints": true
     }
   ]
 }
