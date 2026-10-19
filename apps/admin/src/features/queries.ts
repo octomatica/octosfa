@@ -182,7 +182,13 @@ export function useImportOutlets(projectId: string) {
           body,
         }),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: outletKeys.all(projectId) }),
+    // Outlet cards too: their fields, field workers and the assortment of matrices change.
+    onSuccess: () =>
+      Promise.all(
+        [outletKeys.all, productKeys.outlets].map((key) =>
+          queryClient.invalidateQueries({ queryKey: key(projectId) }),
+        ),
+      ),
   });
 }
 
@@ -203,7 +209,13 @@ export function useAssignment(projectId: string) {
               body: { outlet_ids: outletIds },
             }),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: outletKeys.all(projectId) }),
+    // Outlet cards too: their fields, field workers and the assortment of matrices change.
+    onSuccess: () =>
+      Promise.all(
+        [outletKeys.all, productKeys.outlets].map((key) =>
+          queryClient.invalidateQueries({ queryKey: key(projectId) }),
+        ),
+      ),
   });
 }
 

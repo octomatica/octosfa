@@ -281,7 +281,7 @@ export class ProductRepository {
   assortment(ctx: ProjectContext, outletId: string): Promise<OutletAssortmentList[] | undefined> {
     return this.db.withContext(ctx, async (tx) => {
       const [found] = await tx
-        .select({ id: outlet.id })
+        .select({ active: outlet.active })
         .from(outlet)
         .where(eq(outlet.id, outletId));
       if (!found) return undefined;
@@ -302,9 +302,10 @@ export class ProductRepository {
         .innerJoin(product, eq(product.id, outletAssortment.productId))
         .where(and(eq(outletAssortment.outletId, outletId), eq(outletAssortment.active, true)))
         .orderBy(product.externalCode);
+      // An inactive outlet has no assortment (ADR-0030 п. 5), static lists included.
       return lists.map((list) => ({
         list,
-        products: (list.kind === "static" ? fromItems : fromMatrix)
+        products: (!found.active ? [] : list.kind === "static" ? fromItems : fromMatrix)
           .filter((r) => r.listId === list.id)
           .map((r) => asProduct(r.product)),
       }));

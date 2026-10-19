@@ -424,6 +424,9 @@ components:
         - code
         - message
       additionalProperties: false
+      description: "One enum for every import of the catalog: unknown_product,
+        unknown_outlet, unknown_attribute and outlet_with_attributes come only
+        from SKU list files."
     ImportOutletsResult:
       type: object
       properties:

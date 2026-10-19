@@ -167,6 +167,10 @@ export class ProductService {
   ): Promise<Result<ListImportSummary>> {
     const project = await configuredProject(this.deps, user, projectId);
     if (!project.ok) return project;
+    // Like the other routes: an unknown list is 404 before the file is looked at.
+    if (!(await this.deps.repository.list(project.value.ctx, listId))) {
+      return { ok: false, reason: "list_not_found" };
+    }
     const read = await table(file);
     if (!read.ok) return read;
 

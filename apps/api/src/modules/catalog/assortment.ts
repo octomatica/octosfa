@@ -38,9 +38,13 @@ export async function recomputeAssortment(
 ): Promise<AssortmentChange> {
   // Hash joins whatever the statistics say: right after an import the planner still counts the
   // old (often empty) tables and picks nested loops over hundreds of thousands of pairs.
-  await tx.execute(sql`SELECT set_config('enable_nestloop', 'off', true)`);
+  const before = await tx.execute<{ previous: string }>(
+    sql`SELECT current_setting('enable_nestloop') AS previous,
+      set_config('enable_nestloop', 'off', true)`,
+  );
   const result = await tx.execute<{ added: number; removed: number }>(recomputeSql(scope, listId));
-  await tx.execute(sql`SELECT set_config('enable_nestloop', 'on', true)`);
+  const previous = before.rows[0]?.previous ?? "on";
+  await tx.execute(sql`SELECT set_config('enable_nestloop', ${previous}, true)`);
   const [row] = result.rows;
   return { added: row?.added ?? 0, removed: row?.removed ?? 0 };
 }

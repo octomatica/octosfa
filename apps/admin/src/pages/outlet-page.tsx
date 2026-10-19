@@ -63,6 +63,9 @@ export function OutletPage() {
 
 const orDash = (value: string | number | null) => (value === null ? "—" : String(value));
 
+/** Prefix of the React key of an extra attribute: never the name of a standard field. */
+const ATTRIBUTE = "attribute:";
+
 function OutletCard({ outlet }: { outlet: Outlet }) {
   const facts: [string, string][] = [
     ["Code", outlet.external_code],
@@ -81,7 +84,11 @@ function OutletCard({ outlet }: { outlet: Outlet }) {
     ["Time zone", outlet.timezone],
     ["Field worker", outlet.assignees.map((a) => a.name).join(", ") || "—"],
     ["Status", outlet.active ? "Active" : "Inactive"],
-    ...Object.entries(outlet.attributes),
+    // An extra attribute may be named like a standard field («Status»): its key is marked.
+    ...Object.entries(outlet.attributes).map(([key, value]): [string, string] => [
+      `${ATTRIBUTE}${key}`,
+      value,
+    ]),
   ];
   return (
     <>
@@ -94,9 +101,11 @@ function OutletCard({ outlet }: { outlet: Outlet }) {
             aria-label="Outlet details"
             className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm"
           >
-            {facts.map(([term, value]) => (
-              <div key={term} className="contents">
-                <dt className="text-muted-foreground">{term}</dt>
+            {facts.map(([id, value]) => (
+              <div key={id} className="contents">
+                <dt className="text-muted-foreground">
+                  {id.startsWith(ATTRIBUTE) ? id.slice(ATTRIBUTE.length) : id}
+                </dt>
                 <dd>{value}</dd>
               </div>
             ))}

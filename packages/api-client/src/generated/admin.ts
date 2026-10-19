@@ -1934,6 +1934,7 @@ export interface components {
             total: number;
             outlets: components["schemas"]["Outlet"][];
         };
+        /** @description One enum for every import of the catalog: unknown_product, unknown_outlet, unknown_attribute and outlet_with_attributes come only from SKU list files. */
         ImportRowError: {
             row: number;
             column?: string;

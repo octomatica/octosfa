@@ -17,12 +17,8 @@
       "required": ["key"],
       "properties": {
         "key": { "type": "string", "minLength": 1, "maxLength": 200 },
-        "product": {
-          "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }]
-        },
-        "value": {
-          "description": "Any JSON value; its format is checked by the validator, not by this schema."
-        }
+        "product": { "anyOf": [{ "type": "string", "minLength": 1, "maxLength": 200 }, { "type": "null" }] },
+        "value": { "description": "Any JSON value; its format is checked by the validator, not by this schema." }
       }
     },
     "AnswerError": {
@@ -31,10 +27,7 @@
       "additionalProperties": false,
       "required": ["key", "code"],
       "properties": {
-        "key": {
-          "description": "Key of the question, or of the block for a required block that is not started (for a per_product block, with the SKU).",
-          "type": "string"
-        },
+        "key": { "description": "Key of the question, or of the block for a required block that is not started (for a per_product block, with the SKU).", "type": "string" },
         "product": { "type": "string" },
         "code": { "$ref": "#/$defs/AnswerErrorCode" }
       }
@@ -42,20 +35,7 @@
     "AnswerErrorCode": {
       "description": "Codes of ADR-0016 and ADR-0025. Codes are only ever added, never renamed or removed.",
       "type": "string",
-      "enum": [
-        "required",
-        "invalid_value",
-        "too_few",
-        "too_many",
-        "unknown_key",
-        "unknown_product",
-        "duplicate",
-        "too_small",
-        "too_large",
-        "too_long",
-        "invalid_range",
-        "period_too_long"
-      ]
+      "enum": ["required", "invalid_value", "too_few", "too_many", "unknown_key", "unknown_product", "duplicate", "too_small", "too_large", "too_long", "invalid_range", "period_too_long"]
     }
   }
 }

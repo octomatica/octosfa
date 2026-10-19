@@ -21,6 +21,12 @@ const B = {
   product: "0f000000-0000-4000-8000-0000000000b1",
 };
 
+/** A list and an outlet of the other project of tenant A (IDS.otherProject). */
+const OTHER = {
+  list: "0f000000-0000-4000-8000-0000000000a1",
+  outlet: "0e000000-0000-4000-8000-0000000000a9",
+};
+
 async function seedMore(db: TestDatabase): Promise<void> {
   await query(db.ownerUrl, "INSERT INTO tenant (id, name) VALUES ($1, 'Other Client')", [B.tenant]);
   await query(
@@ -46,6 +52,18 @@ async function seedMore(db: TestDatabase): Promise<void> {
      VALUES ($1, $2, $3, 'B-SKU', 'B product'),
             (gen_random_uuid(), $4, $5, 'O-SKU', 'Other project product')`,
     [B.product, B.tenant, B.project, IDS.tenant, IDS.otherProject],
+  );
+  await query(
+    db.ownerUrl,
+    `INSERT INTO product_list (id, tenant_id, project_id, key, name, kind)
+     VALUES ($1, $2, $3, 'other', 'Other project list', 'static')`,
+    [OTHER.list, IDS.tenant, IDS.otherProject],
+  );
+  await query(
+    db.ownerUrl,
+    `INSERT INTO outlet (id, tenant_id, project_id, external_code, name, timezone)
+     VALUES ($1, $2, $3, 'O-1', 'Other project outlet', 'Europe/Warsaw')`,
+    [OTHER.outlet, IDS.tenant, IDS.otherProject],
   );
 }
 
@@ -485,6 +503,8 @@ describe("S2-3, S2-I1: the matrix gives the assortment of an outlet", () => {
     const z = (await assortmentRows(matrix)).filter((r) => r.outlet === "Z");
     expect(z.length).toBeGreaterThan(0);
     expect(z.every((r) => !r.active)).toBe(true);
+    // An inactive outlet has no assortment at all, static lists included (ADR-0030 п. 5).
+    expect(await assortmentOf("Z", "core")).toEqual([]);
     await upload(
       `/projects/${P}/outlets/import`,
       csv(["external_code,name,active", "Z,Outlet Z,true"]),
@@ -538,24 +558,85 @@ describe("access", () => {
       ["GET", `/projects/${project}/products`],
       ["GET", `/projects/${project}/product-lists`],
       ["GET", `/projects/${project}/outlets/${outletIds.X}/assortment`],
+      ["GET", `/projects/${project}/outlets/${outletIds.X}`],
     ] as const;
 
-  test("observer and supervisor see the project but may not manage SKU: 403", async () => {
-    for (const as of [tokens.observer, tokens.supervisor]) {
-      for (const [method, url] of routes(P))
-        expect((await call(as, method, url)).statusCode).toBe(403);
-      const create = await call(as, "POST", `/projects/${P}/product-lists`, {
-        key: "x",
-        name: "x",
-        kind: "static",
-      });
-      expect(create.statusCode).toBe(403);
+  const countRows = async () =>
+    (
+      await query<{ n: number }>(
+        h.db.ownerUrl,
+        `SELECT (SELECT count(*) FROM product) + (SELECT count(*) FROM product_list)
+           + (SELECT count(*) FROM product_list_item) + (SELECT count(*) FROM product_list_rule)
+           AS n`,
+      )
+    )[0]?.n;
+
+  async function listOf(key: string): Promise<string> {
+    const res = await call(tokens.projectAdmin, "GET", `/projects/${P}/product-lists`);
+    return res.json().find((l: { key: string }) => l.key === key).id;
+  }
+
+  async function refusedEverywhere(as: string, project: string, status: number) {
+    const core = await listOf("core");
+    const before = await countRows();
+    for (const [method, url] of routes(project)) {
+      expect((await call(as, method, url)).statusCode, url).toBe(status);
     }
+    const file = {
+      format: "csv",
+      content_base64: csv(["product_code", "SKU-01"]).toString("base64"),
+    };
+    const skuFile = {
+      format: "csv",
+      content_base64: csv(["external_code,name", "NEW-1,New"]).toString("base64"),
+    };
+    for (const [method, url, body] of [
+      ["GET", `/projects/${project}/product-lists/${core}/entries`, undefined],
+      ["POST", `/projects/${project}/product-lists/${core}/import`, file],
+      ["POST", `/projects/${project}/products/import`, skuFile],
+      ["POST", `/projects/${project}/product-lists`, { key: "x", name: "x", kind: "static" }],
+    ] as const) {
+      expect((await call(as, method, url, body)).statusCode, url).toBe(status);
+    }
+    expect(await countRows()).toBe(before);
+  }
+
+  test("observer and supervisor: 403 on every read and write, nothing written", async () => {
+    await refusedEverywhere(tokens.observer, P, 403);
+    await refusedEverywhere(tokens.supervisor, P, 403);
   });
 
-  test("Project admin of another tenant: 404", async () => {
-    for (const [method, url] of routes(P))
-      expect((await call(tokens.adminB, method, url)).statusCode).toBe(404);
+  test("Project admin of another tenant: 404 on every read and write, nothing written", async () => {
+    await refusedEverywhere(tokens.adminB, P, 404);
+  });
+
+  test("S2-11: the other project of the same tenant is invisible to its Project admin: 404", async () => {
+    await refusedEverywhere(tokens.projectAdmin, IDS.otherProject, 404);
+  });
+
+  test("an id of another project inside one's own project: 404", async () => {
+    const file = csv(["product_code", "SKU-01"]);
+    expect(
+      (await upload(`/projects/${P}/product-lists/${OTHER.list}/import`, file)).statusCode,
+    ).toBe(404);
+    expect(
+      (await call(tokens.projectAdmin, "GET", `/projects/${P}/product-lists/${OTHER.list}/entries`))
+        .statusCode,
+    ).toBe(404);
+    for (const url of [`/outlets/${OTHER.outlet}`, `/outlets/${OTHER.outlet}/assortment`]) {
+      expect((await call(tokens.projectAdmin, "GET", `/projects/${P}${url}`)).statusCode).toBe(404);
+    }
+    // An unknown list is 404 before its file is read.
+    const broken = await call(
+      tokens.projectAdmin,
+      "POST",
+      `/projects/${P}/product-lists/${OTHER.list}/import`,
+      {
+        format: "xlsx",
+        content_base64: Buffer.from("not a workbook").toString("base64"),
+      },
+    );
+    expect(broken.statusCode).toBe(404);
   });
 
   test("Platform admin manages the SKU of any project", async () => {
@@ -612,7 +693,16 @@ describe("S2-11, isolation: RLS alone hides other projects and tenants", () => {
       expect(
         (await repository.products(otherProject, page)).rows.map((r) => r.externalCode),
       ).toEqual(["O-SKU"]);
-      expect(await repository.lists(otherProject)).toEqual([]);
+      expect((await repository.lists(otherProject)).map((l) => l.key)).toEqual(["other"]);
+      expect(await repository.assortment(otherProject, outletIds.X ?? "")).toBeUndefined();
+      const [core] = await query<{ id: string }>(
+        h.db.ownerUrl,
+        "SELECT id FROM product_list WHERE project_id = $1 AND key = 'core'",
+        [P],
+      );
+      const list = { id: core?.id ?? "", kind: "static" as const };
+      expect(await repository.entries(otherProject, list, page)).toEqual({ total: 0, entries: [] });
+      expect(await repository.entries(asB, list, page)).toEqual({ total: 0, entries: [] });
     } finally {
       await appDb.close();
     }

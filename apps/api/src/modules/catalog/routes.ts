@@ -108,7 +108,11 @@ export const ImportRowError = z
     ]),
     message: z.string(),
   })
-  .meta({ id: "ImportRowError" });
+  .meta({
+    id: "ImportRowError",
+    description:
+      "One enum for every import of the catalog: unknown_product, unknown_outlet, unknown_attribute and outlet_with_attributes come only from SKU list files.",
+  });
 
 const ImportOutletsResult = z
   .object({

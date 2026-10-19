@@ -8,7 +8,9 @@
   "answers": [
     {
       "key": "issues",
-      "value": ["a"]
+      "value": [
+        "a"
+      ]
     }
   ],
   "expect": {
