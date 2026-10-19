@@ -137,16 +137,11 @@ export function decodeCursor(text: string): VisitCursor | undefined {
 
 // ---------------------------------------------------------------------------------------------
 
-/**
- * The template the visit was filled by: by `template_key` (ADR-0017); a visit stored before the
- * column existed has none, then the only template of the version, if there is exactly one.
- */
-export function visitTemplate(document: unknown, templateKey: string | null): Template | undefined {
+/** The template the visit was filled by: by `template_key` (ADR-0017). */
+export function visitTemplate(document: unknown, templateKey: string): Template | undefined {
   const parsed = parseVisitConfig(document);
   if (!parsed.ok) return undefined;
-  const { templates } = parsed.config;
-  if (templateKey !== null) return templates.find((t) => t.key === templateKey);
-  return templates.length === 1 ? templates[0] : undefined;
+  return parsed.config.templates.find((t) => t.key === templateKey);
 }
 
 const cardTemplate = (t: Template) => ({

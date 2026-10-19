@@ -70,7 +70,7 @@ async function seed(db: TestDatabase): Promise<void> {
      VALUES ($1, $2, $3, $4, $5, 2, 'slice1_visit', 'completed', '2026-10-17T07:00:00Z',
              '2026-10-17T07:25:00Z', 52.1, 21.2, 5, 52.2, 21.3, NULL, '2026-10-17',
              '2026-10-17T07:26:00Z', '2026-10-17T07:27:00Z', 'h-card'),
-            ($6, $2, $3, $7, $5, 1, NULL, 'completed', '2026-10-14T07:00:00Z',
+            ($6, $2, $3, $7, $5, 1, 'slice1_visit', 'completed', '2026-10-14T07:00:00Z',
              '2026-10-14T07:10:00Z', NULL, NULL, NULL, NULL, NULL, NULL, '2026-10-14',
              '2026-10-14T07:11:00Z', '2026-10-14T07:12:00Z', 'h-former')`,
     [
@@ -525,11 +525,10 @@ describe("cursor and template (pure)", () => {
     expect(decodeCursor(Buffer.from("{").toString("base64url"))).toBeUndefined();
   });
 
-  test("a visit without template key: the only template of the version, else none", () => {
+  test("the template of the visit by its key, none for an unknown key or document", () => {
     const doc = JSON.parse(SLICE1);
-    expect(visitTemplate(doc, null)).toBeUndefined();
-    expect(visitTemplate({ ...doc, templates: [doc.templates[1]] }, null)?.key).toBe("photo_check");
     expect(visitTemplate(doc, "photo_check")?.title).toBe("Photo check");
+    expect(visitTemplate({}, "photo_check")).toBeUndefined();
     expect(visitTemplate(doc, "missing")).toBeUndefined();
   });
 });

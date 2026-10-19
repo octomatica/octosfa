@@ -51,10 +51,10 @@ async function visit(
 ) {
   await query(
     db.ownerUrl,
-    `INSERT INTO visit (id, tenant_id, project_id, user_id, outlet_id, config_version, status,
+    `INSERT INTO visit (id, tenant_id, project_id, user_id, outlet_id, config_version, template_key, status,
                         started_at, finished_at, started_latitude, started_longitude,
                         started_accuracy_m, local_date, device_time, received_at, content_hash)
-     VALUES ($1, $2, $3, $4, $5, 1, 'completed', $6::date + time '09:00' AT TIME ZONE 'UTC',
+     VALUES ($1, $2, $3, $4, $5, 1, 'slice1_visit', 'completed', $6::date + time '09:00' AT TIME ZONE 'UTC',
              $6::date + time '09:20' AT TIME ZONE 'UTC', 52.23, 21.01, 8, $6::date, $6::date + time '09:21',
              $6::date + time '09:22', $7)`,
     [v.id, v.tenant, v.project, v.user, v.outlet, v.date, `h-${v.id}`],

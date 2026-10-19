@@ -50,8 +50,8 @@ export interface VisitRow {
   userId: string;
   outletId: string;
   configVersion: number;
-  /** ADR-0017; empty only for rows written before the column existed. */
-  templateKey: string | null;
+  /** ADR-0017. */
+  templateKey: string;
   status: "in_progress" | "completed" | "cancelled";
   startedAt: Date;
   startedLatitude: number | null;
