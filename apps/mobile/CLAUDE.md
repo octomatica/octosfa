@@ -32,6 +32,7 @@
 | `integration_test/` | Интеграционные тесты на эмуляторе/устройстве против API и MinIO в контейнерах (`stack.sh`): вход (`app_test.dart`), визит от списка точек до сервера через перезапуск, с поддельными камерой и геолокацией (`visit_test.dart`), синхронизация с обрывами на каждом шаге (`sync_test.dart`), фоновая задача WorkManager при закрытом и свёрнутом приложении (`background_test.dart`); `all_test.dart` запускает все одной сборкой приложения |
 | `tool/generate.sh` | Перегенерация клиента API и `*.g.dart` |
 | `tool/staging.sh` | Команда Flutter для сборки staging: `--flavor staging`, `config/staging.json`, `SENTRY_DSN` из окружения |
+| `Gemfile`, `fastlane/` | fastlane: сценарий `ios staging` — сборка staging через `tool/staging.sh` и загрузка в TestFlight с Mac владельца ([ADR-0029](../../docs/adr/0029-testflight-from-owner-mac.md)); `test/config/fastlane_test.dart` сверяет его с проектом Xcode |
 
 Flutter SDK закреплён через fvm в `.fvmrc`. Все команды — через `fvm flutter` / `fvm dart`; смена версии — `fvm use <версия>` отдельным PR.
 
@@ -103,5 +104,18 @@ tool/staging.sh run --release -d <iPhone>  # собрать, подписать,
 ```
 
 Если подпись не проходит (нет профиля для `io.octomatica.sfa.staging`): `open ios/Runner.xcworkspace` → схема `staging` → таргет Runner → Signing & Capabilities → для конфигураций `*-staging` выбрать команду, затем повторить команду. Из Xcode можно и запускать: после `tool/staging.sh build ios` выбрать схему `staging`, свой iPhone и Product → Run (Xcode возьмёт адрес и DSN из последней сборки Flutter). Сборка для раздачи — `tool/staging.sh build ipa` (нужен профиль Ad Hoc или Development с UDID телефона).
+
+**iOS в TestFlight** (fastlane с Mac владельца, [ADR-0029](../../docs/adr/0029-testflight-from-owner-mac.md); CI этого не делает):
+
+```sh
+# один раз: Ruby не системный (brew install ruby или rbenv), затем
+bundle install
+# каждый раз (переменные — в окружении, файл ключа .p8 — вне репозитория):
+export APP_STORE_CONNECT_API_KEY_ID=… APP_STORE_CONNECT_API_ISSUER_ID=… APP_STORE_CONNECT_API_KEY_PATH=~/…/AuthKey_….p8
+read -rs SENTRY_DSN && export SENTRY_DSN
+bundle exec fastlane ios staging           # номер сборки — последний в TestFlight + 1; свой — BUILD_NUMBER=<N>
+```
+
+Сборка уходит только внутренним тестерам и появляется в TestFlight после обработки Apple. Нужны: запись приложения `io.octomatica.sfa.staging` в App Store Connect, ключ App Store Connect API с ролью App Manager, сертификат дистрибуции в связке ключей Mac (как для Xcode). Профиль App Store fastlane скачивает или создаёт сам. Без `SENTRY_DSN` сценарий не собирает.
 
 Отладочный запуск против staging с горячей перезагрузкой: `tool/staging.sh run -d <device>`. Без скрипта — то же самое руками: `fvm flutter build apk --flavor staging --dart-define-from-file=config/staging.json --dart-define=SENTRY_DSN="$SENTRY_DSN"`.

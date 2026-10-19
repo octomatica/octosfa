@@ -47,3 +47,4 @@
 | [ADR-0024](0024-condition-evaluation.md) | Вычисление условий — сравнение значений, атрибуты и условие блока `per_product` | утверждён |
 | [ADR-0025](0025-answer-validation-all-types.md) | Проверка ответов всех типов — коды ошибок, относительные даты, блок `per_product` | утверждён |
 | [ADR-0026](0026-publication-checks.md) | Проверки публикации — атрибуты точки и SKU, операторы и литералы, ссылки `q` | утверждён |
+| [ADR-0029](0029-testflight-from-owner-mac.md) | Сборка staging для iPhone уходит в TestFlight через fastlane с Mac владельца | предложен |
