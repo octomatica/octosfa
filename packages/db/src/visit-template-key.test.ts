@@ -27,11 +27,24 @@ function migrationsBefore(): string {
 
 const template = (key: string) => ({ key, title: key, blocks: [] });
 
+/**
+ * gate/seed.sql matches the latest schema; its rows of tables created after 0012 (from the «Slice 2»
+ * section on) are left out.
+ */
+function seedBefore(): string {
+  const file = join(tmp, "seed-before.sql");
+  const seed = readFileSync(seedFile, "utf8");
+  const at = seed.indexOf("\n-- Slice 2:");
+  expect(at).toBeGreaterThan(0);
+  writeFileSync(file, seed.slice(0, at));
+  return file;
+}
+
 /** Seeded database before 0012 with versions 2 (one template) and 3 (two) in project A. */
 async function databaseBefore(): Promise<string> {
   const ownerUrl = await createDatabase();
   await runMigrations(ownerUrl, migrationsBefore());
-  await runSqlFile(ownerUrl, seedFile);
+  await runSqlFile(ownerUrl, seedBefore());
   const versions = [
     [2, [template("only_one")]],
     [3, [template("first"), template("second")]],
