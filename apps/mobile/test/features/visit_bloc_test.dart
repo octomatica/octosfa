@@ -258,8 +258,8 @@ void main() {
 
       final promo = state.gaps!.where((g) => g.block.key == 'promo').single;
       expect(
-        (promo.question?.key, promo.code, promo.minCount),
-        ('promo_photo', AnswerErrorCode.tooFew, 2),
+        (promo.question?.key, promo.code),
+        ('promo_photo', AnswerErrorCode.tooFew),
       );
       await bloc.close();
     },
@@ -453,9 +453,10 @@ class _FailingStore extends VisitStore {
   _FailingStore(super.db, {super.clock});
 
   @override
-  Future<void> complete(
+  Future<List<String>> complete(
     String visitId, {
     required DateTime finishedAt,
     GeoPoint? finish,
+    Set<String> hidden = const {},
   }) async => throw StateError('disk full');
 }

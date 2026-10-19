@@ -9,6 +9,8 @@ import '../../data/db/database.dart';
 import '../../data/field_data.dart';
 import '../../data/visits.dart';
 import '../../location/geolocation.dart';
+import '../../photos/gallery.dart';
+import 'visit_context.dart';
 
 sealed class VisitEvent {
   const VisitEvent();
@@ -34,12 +36,18 @@ final class AnswerChanged extends VisitEvent {
   final Object? value;
 }
 
-/// A shot the worker kept with «Done»: processed and added to the question.
+/// A shot the worker kept with «Done», or a picture picked from the gallery: processed and added
+/// to the question.
 final class PhotoTaken extends VisitEvent {
-  const PhotoTaken(this.questionKey, this.shotPath);
+  const PhotoTaken(
+    this.questionKey,
+    this.shotPath, {
+    this.source = PhotoSource.camera,
+  });
 
   final String questionKey;
   final String shotPath;
+  final PhotoSource source;
 }
 
 final class PhotoRemoved extends VisitEvent {
@@ -63,23 +71,15 @@ final class FinishCancelled extends VisitEvent {
   const FinishCancelled();
 }
 
-/// A question or block the finish check found unanswered.
+/// A question or block the finish check found unanswered or wrong.
 class Gap extends Equatable {
-  const Gap({
-    required this.block,
-    required this.code,
-    this.question,
-    this.minCount,
-  });
+  const Gap({required this.block, required this.code, this.question});
 
   final Block block;
 
   /// Null when the block itself is required and not started.
   final Question? question;
   final AnswerErrorCode code;
-
-  /// `min_count` of a photo question with too few photos.
-  final int? minCount;
 
   @override
   List<Object?> get props => [block.key, question?.key, code];
@@ -107,6 +107,10 @@ class VisitState extends Equatable {
     this.stage = VisitStage.loading,
     this.content,
     this.template,
+    this.currency = '',
+    this.context = const AnswerContext(),
+    this.visibility = const {},
+    this.errors = const [],
     this.gaps,
     this.checks = 0,
     this.processing = const {},
@@ -117,6 +121,20 @@ class VisitState extends Equatable {
   final VisitStage stage;
   final VisitContent? content;
   final Template? template;
+
+  /// Currency of `money` questions, one per project (RFC-2).
+  final String currency;
+
+  /// Outlet attributes and visit date for conditions and the validator.
+  final AnswerContext context;
+
+  /// Visibility of blocks and questions by `visibilityKey`, after every answer (RFC-2 «Язык
+  /// условий»).
+  final Map<String, bool> visibility;
+
+  /// What the validator finds in the answers now; the screens show the wrong values at once and
+  /// the missing ones after a finish check ([gaps]).
+  final List<AnswerError> errors;
 
   /// Gaps of the last finish check; null before the first one. Kept up to date while the worker
   /// fills them in.
@@ -140,6 +158,10 @@ class VisitState extends Equatable {
     VisitStage? stage,
     VisitContent? content,
     Template? template,
+    String? currency,
+    AnswerContext? context,
+    Map<String, bool>? visibility,
+    List<AnswerError>? errors,
     List<Gap>? Function()? gaps,
     int? checks,
     Map<String, int>? processing,
@@ -149,6 +171,10 @@ class VisitState extends Equatable {
     stage: stage ?? this.stage,
     content: content ?? this.content,
     template: template ?? this.template,
+    currency: currency ?? this.currency,
+    context: context ?? this.context,
+    visibility: visibility ?? this.visibility,
+    errors: errors ?? this.errors,
     gaps: gaps == null ? this.gaps : gaps(),
     checks: checks ?? this.checks,
     processing: processing ?? this.processing,
@@ -161,6 +187,9 @@ class VisitState extends Equatable {
     stage,
     content,
     template,
+    currency,
+    visibility,
+    errors,
     gaps,
     checks,
     processing,
@@ -215,11 +244,13 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
       return;
     }
     var template = state.template;
+    var currency = state.currency;
     if (template == null) {
       final config = await _work.data.config(
         content.visit.projectId,
         content.visit.configVersion,
       );
+      currency = config?.currency ?? '';
       template = config?.templates
           .where((t) => t.key == content.visit.templateKey)
           .firstOrNull;
@@ -235,12 +266,24 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
             : state.stage,
       _ => VisitStage.finished,
     };
+    final context = answerContextOf(template, content);
+    final answers = answersOf(content);
+    final errors = validateAnswers(template, answers, context);
     emit(
       state.copyWith(
         stage: stage,
         content: content,
         template: template,
-        gaps: state.gaps == null ? null : () => gapsOf(template!, content),
+        currency: currency,
+        context: context,
+        visibility: computeVisibility(
+          template,
+          outlet: context.outlet,
+          snapshots: context.snapshots,
+          answers: answers,
+        ),
+        errors: errors,
+        gaps: state.gaps == null ? null : () => gapsOf(template!, errors),
       ),
     );
   }
@@ -259,18 +302,21 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     final id = _work.newId();
     final path = _work.photoPath(id);
     try {
-      final takenAt = _work.clock();
+      final now = _work.clock();
+      final camera = event.source == PhotoSource.camera;
       // The position is taken next to the processing: the EXIF one is removed, and RFC-1 keeps
-      // the coordinates in the photo's metadata.
-      final located = _work.location.current();
-      await _work.processPhoto(event.shotPath, path);
+      // the coordinates in the photo's metadata. A gallery picture was taken elsewhere: it keeps
+      // its EXIF time and no position (RFC-4 «Фото»).
+      final located = camera ? _work.location.current() : null;
+      final exifTime = await _work.processPhoto(event.shotPath, path);
       await _work.visits.attachPhoto(
         id: id,
         visitId: visitId,
         questionKey: key,
         filePath: path,
-        takenAt: takenAt,
-        location: await _photoPoint(located),
+        takenAt: camera ? now : exifTime ?? now,
+        source: event.source,
+        location: located == null ? null : await _photoPoint(located),
       );
     } on Object catch (error, stack) {
       _work.onError?.call(error, stack);
@@ -312,7 +358,7 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     if (content == null || template == null || state.stage != VisitStage.open) {
       return;
     }
-    final gaps = gapsOf(template, content);
+    final gaps = gapsOf(template, state.errors);
     emit(
       state.copyWith(
         gaps: () => gaps,
@@ -327,15 +373,27 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     Emitter<VisitState> emit,
   ) async {
     if (state.stage != VisitStage.confirming) return;
+    final content = state.content!;
+    final answers = answersOf(content);
+    final kept = {
+      for (final a in withoutHidden(state.template!, answers, state.context))
+        a.key,
+    };
+    final hidden = {
+      for (final a in answers)
+        if (!kept.contains(a.key)) a.key,
+    };
     emit(state.copyWith(stage: VisitStage.finishing));
     final finishedAt = _work.clock();
     final location = await _work.location.current();
     try {
-      await _work.visits.complete(
+      final dropped = await _work.visits.complete(
         visitId,
         finishedAt: finishedAt,
         finish: location is LocationFix ? location.point : null,
+        hidden: hidden,
       );
+      deleteFiles(dropped);
     } on Object catch (error, stack) {
       _work.onError?.call(error, stack);
       emit(
@@ -363,9 +421,8 @@ List<Answer> answersOf(VisitContent content) => [
     Answer(key: key, value: value),
 ];
 
-/// Gaps the validator of `sfa_config` finds, with their block and question for the screen.
-List<Gap> gapsOf(Template template, VisitContent content) {
-  final errors = validateAnswers(template, answersOf(content));
+/// [errors] of the validator of `sfa_config` with their block and question for the screen.
+List<Gap> gapsOf(Template template, List<AnswerError> errors) {
   final gaps = <Gap>[];
   for (final e in errors) {
     for (final block in template.blocks) {
@@ -375,14 +432,7 @@ List<Gap> gapsOf(Template template, VisitContent content) {
       }
       final question = block.questions.where((q) => q.key == e.key).firstOrNull;
       if (question != null) {
-        gaps.add(
-          Gap(
-            block: block,
-            question: question,
-            code: e.code,
-            minCount: question is PhotoQuestion ? question.minCount : null,
-          ),
-        );
+        gaps.add(Gap(block: block, question: question, code: e.code));
         break;
       }
     }

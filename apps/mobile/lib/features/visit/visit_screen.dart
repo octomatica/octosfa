@@ -14,6 +14,7 @@ import '../../app/field_work.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/block_header.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
+import 'answer_errors.dart';
 import 'block_screen.dart';
 import 'visit_bloc.dart';
 
@@ -89,7 +90,7 @@ class VisitScreen extends StatelessWidget {
     if (content == null || template == null) return const Scaffold();
     final outlet = content.outlet;
     final gapBlocks = {for (final g in state.gaps ?? <Gap>[]) g.block.key};
-    final progress = visitProgress(template, answersOf(content));
+    final progress = visitProgress(template, answersOf(content), state.context);
     final busy =
         state.stage == VisitStage.finishing ||
         state.stage == VisitStage.finished;
@@ -116,16 +117,18 @@ class VisitScreen extends StatelessWidget {
             ),
           const SizedBox(height: SfaSpacing.l),
           for (final (i, block) in template.blocks.indexed)
-            Padding(
-              padding: const EdgeInsets.only(bottom: SfaSpacing.s),
-              child: BlockHeader(
-                key: Key('block.${block.key}'),
-                title: block.title,
-                progress: progress[block.key]!,
-                hasGaps: gapBlocks.contains(block.key),
-                onTap: () => openBlock(context, work, i),
+            // A block hidden by conditions is not in the visit (RFC-2 «Семантика», 4).
+            if (progress[block.key]!.visible)
+              Padding(
+                padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+                child: BlockHeader(
+                  key: Key('block.${block.key}'),
+                  title: block.title,
+                  progress: progress[block.key]!,
+                  hasGaps: gapBlocks.contains(block.key),
+                  onTap: () => openBlock(context, work, i),
+                ),
               ),
-            ),
         ],
       ),
       bottomNavigationBar: BottomActionBar(
@@ -262,7 +265,9 @@ Future<void> _showGaps(
                   ? gap.block.title
                   : '${gap.block.title} → ${gap.question!.label}',
             ),
-            subtitle: Text(gapText(gap)),
+            subtitle: Text(
+              errorText(gap.question, gap.code, visitDate: state.context.date),
+            ),
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
               Navigator.of(sheet).pop();
@@ -279,17 +284,6 @@ Future<void> _showGaps(
     ),
   ),
 );
-
-/// What is missing, in plain words.
-String gapText(Gap gap) => switch (gap.code) {
-  AnswerErrorCode.required when gap.question == null =>
-    'The block is not started',
-  AnswerErrorCode.required when gap.question is PhotoQuestion => 'Take a photo',
-  AnswerErrorCode.required => 'Not answered',
-  AnswerErrorCode.tooFew => 'Take at least ${gap.minCount} photos',
-  AnswerErrorCode.tooMany => 'Too many photos: remove some',
-  _ => 'Check the answer',
-};
 
 /// Time in the visit, updated every minute.
 class _Elapsed extends StatefulWidget {

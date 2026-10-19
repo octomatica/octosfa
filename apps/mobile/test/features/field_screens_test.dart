@@ -239,7 +239,7 @@ void main() {
       await tester.tap(find.text('Checks').last);
       await tester.pumpAndSettle();
       expect(find.text('Display in place?'), findsOneWidget);
-      expect(find.text('Missing'), findsNothing);
+      expect(find.byKey(const Key('question.error')), findsNothing);
 
       // Filling a gap in does not bring the list back over the block.
       await tester.tap(
@@ -277,7 +277,8 @@ void main() {
     expect(find.text('Take at least 2 photos'), findsOneWidget);
     await tester.tap(find.text('Promo → Promo stand'));
     await tester.pumpAndSettle();
-    expect(find.text('Missing'), findsNWidgets(2));
+    expect(find.byKey(const Key('question.error')), findsNWidgets(2));
+    expect(find.text('Take at least 2 photos'), findsOneWidget);
   });
 
   testScreens(

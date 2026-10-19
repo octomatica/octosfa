@@ -82,4 +82,99 @@ void main() {
       isTrue,
     );
   });
+  group('conditions', () {
+    final conditional = parseVisitConfig('''
+{"schema_version": 1, "config_version": 1, "published_at": "2026-10-19T00:00:00Z",
+ "currency": "PLN", "templates": [{"key": "t", "title": "T", "blocks": [
+  {"key": "main", "title": "Main", "required": true, "repeat": {"mode": "single"},
+   "questions": [
+    {"key": "promo_present", "type": "boolean", "label": "Promo?", "required": true},
+    {"key": "promo_period", "type": "daterange", "label": "Period", "required": true,
+     "visible_if": {"q": "promo_present", "op": "eq", "value": true}}]},
+  {"key": "hyper", "title": "Hyper", "required": true, "repeat": {"mode": "single"},
+   "visible_if": {"attr": "channel", "op": "eq", "value": "hyper"},
+   "questions": [{"key": "endcap", "type": "boolean", "label": "Endcap", "required": true}]}
+ ]}]}
+''').templates.single;
+
+    test('a hidden question is not counted, a hidden block is not needed', () {
+      var p = visitProgress(conditional, const [
+        Answer(key: 'promo_present', value: false),
+      ], const AnswerContext(outlet: {'channel': 'super'}));
+      expect(row(p['main']!), (true, true, 1, 1, 0, true));
+      expect(p['hyper']!.visible, isFalse);
+      expect(row(p['hyper']!), (false, false, 0, 0, 0, false));
+
+      p = visitProgress(conditional, const [
+        Answer(key: 'promo_present', value: true),
+        Answer(key: 'endcap', value: true),
+      ], const AnswerContext(outlet: {'channel': 'hyper'}));
+      expect(row(p['main']!), (true, true, 1, 2, 1, false));
+      expect(p['hyper']!.visible, isTrue);
+      expect(row(p['hyper']!), (true, true, 1, 1, 0, true));
+    });
+
+    test('the answer to a question hidden again does not count', () {
+      final p = visitProgress(conditional, const [
+        Answer(key: 'promo_present', value: false),
+        Answer(
+          key: 'promo_period',
+          value: {'from': '2026-10-01', 'to': '2026-10-10'},
+        ),
+      ]);
+      expect(row(p['main']!), (true, true, 1, 1, 0, true));
+    });
+  });
+
+  group('per_product', () {
+    final perSku = parseVisitConfig(
+      File('../../../../contracts/fixtures/configs/answer_types.json')
+          .readAsStringSync(),
+    ).templates.singleWhere((t) => t.key == 'per_sku');
+    const sku1 = '00000000-0000-4000-8000-0000000000a1';
+    const sku2 = '00000000-0000-4000-8000-0000000000a2';
+    const context = AnswerContext(
+      snapshots: {
+        'avail': [Product(id: sku1), Product(id: sku2)],
+        'promo': [],
+        'hyper_sku': [],
+      },
+    );
+
+    test('a required block counts every SKU of its snapshot', () {
+      var p = visitProgress(perSku, const [], context);
+      expect(row(p['avail']!), (false, true, 0, 2, 2, false));
+
+      p = visitProgress(perSku, const [
+        Answer(key: 'on_shelf', value: true, product: sku1),
+        Answer(key: 'shelf_price', value: '4.99', product: sku1),
+        Answer(key: 'on_shelf', value: true, product: sku2),
+      ], context);
+      // SKU 2 still needs its price.
+      expect(row(p['avail']!), (true, true, 1, 2, 1, false));
+    });
+
+    test('an empty snapshot needs nothing', () {
+      final p = visitProgress(
+        perSku,
+        const [],
+        const AnswerContext(
+          snapshots: {'avail': [], 'promo': [], 'hyper_sku': []},
+        ),
+      );
+      expect(row(p['avail']!), (false, true, 0, 0, 0, false));
+    });
+  });
+
+  test('dateBound resolves absolute and relative bounds', () {
+    expect(dateBound('2026-02-28', null), '2026-02-28');
+    expect(dateBound('-30d', '2026-10-19'), '2026-09-19');
+    expect(dateBound('+1d', '2024-02-28'), '2024-02-29');
+    expect(dateBound('+0d', '2000-03-01'), '2000-03-01');
+    expect(dateBound('-1d', '1970-01-01'), '1969-12-31');
+    expect(dateBound('+99999999999d', '2026-10-19'), '9999-12-31');
+    expect(dateBound('-99999999999d', '2026-10-19'), '0000-01-01');
+    expect(() => dateBound('-1d', null), throwsArgumentError);
+    expect(() => dateBound('2026-02-31', null), throwsArgumentError);
+  });
 }

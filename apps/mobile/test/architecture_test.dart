@@ -19,6 +19,16 @@ void main() {
     expect(importersOf('camera'), ['lib/photos/camera.dart']);
   });
 
+  test('only the gallery adapter uses image_picker (RFC-4 «Фото»)', () {
+    expect(importersOf('image_picker'), ['lib/photos/gallery.dart']);
+    // image_picker reads the full metadata (the shooting time), which needs the library
+    // permission on iOS.
+    expect(
+      File('ios/Runner/Info.plist').readAsStringSync(),
+      contains('<key>NSPhotoLibraryUsageDescription</key>'),
+    );
+  });
+
   test('only the OS adapter uses workmanager (ADR-0022)', () {
     expect(importersOf('workmanager'), [
       'lib/background/os_background_tasks.dart',

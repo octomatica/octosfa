@@ -56,4 +56,60 @@ void main() {
     expect(File(source).existsSync(), isTrue);
     expect(File('${dir.path}/p3.jpg').existsSync(), isFalse);
   });
+
+  test(
+    'the EXIF shooting time is read before the EXIF is removed (RFC-4 «Фото»)',
+    () {
+      final source = shot(
+        testJpeg(takenAt: '2026:10:01 08:00:00', offset: '-03:30'),
+      );
+      final target = '${dir.path}/p4.jpg';
+
+      final takenAt = processPhotoSync(source, target);
+
+      expect(takenAt, DateTime.utc(2026, 10, 1, 11, 30));
+      expect(
+        img.decodeJpg(File(target).readAsBytesSync())!.exif.isEmpty,
+        isTrue,
+      );
+    },
+  );
+
+  group('exifTakenAt', () {
+    img.ExifData exif(String? time, [String? offset]) {
+      final data = img.ExifData();
+      if (time != null) {
+        data.exifIfd['DateTimeOriginal'] = img.IfdValueAscii(time);
+      }
+      if (offset != null) {
+        data.exifIfd['OffsetTimeOriginal'] = img.IfdValueAscii(offset);
+      }
+      return data;
+    }
+
+    test('with an offset it is exact', () {
+      expect(
+        exifTakenAt(exif('2026:10:01 08:00:00', '+02:00')),
+        DateTime.utc(2026, 10, 1, 6),
+      );
+    });
+
+    test('without one the phone zone is assumed', () {
+      expect(
+        exifTakenAt(exif('2026:10:01 08:00:00')),
+        DateTime(2026, 10, 1, 8).toUtc(),
+      );
+      expect(
+        exifTakenAt(exif('2026:10:01 08:00:00', 'junk')),
+        DateTime(2026, 10, 1, 8).toUtc(),
+      );
+    });
+
+    test('no tag or no valid time is none', () {
+      expect(exifTakenAt(img.ExifData()), isNull);
+      expect(exifTakenAt(exif('0000:00:00 00:00:00')), isNull);
+      expect(exifTakenAt(exif('2026:10:01 25:00:00')), isNull);
+      expect(exifTakenAt(exif('yesterday')), isNull);
+    });
+  });
 }
