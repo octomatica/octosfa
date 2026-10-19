@@ -37,9 +37,10 @@ class BlockProgress {
 /// [BlockProgress] of every block of [template], by block key.
 Map<String, BlockProgress> visitProgress(
   Template template,
-  List<Answer> answers,
-) {
-  final errors = validateAnswers(template, answers);
+  List<Answer> answers, [
+  AnswerContext context = const AnswerContext(),
+]) {
+  final errors = validateAnswers(template, answers, context);
   int errorsOf(String key) => errors.where((e) => e.key == key).length;
   final answered = {
     for (final a in answers)
@@ -47,7 +48,7 @@ Map<String, BlockProgress> visitProgress(
   };
   final progress = <String, BlockProgress>{};
   for (final block in template.blocks) {
-    final started = isBlockStarted(block, answers);
+    final started = isBlockStarted(template, block, answers, context);
     final needed = block.required || started;
     final required = needed
         ? block.questions.where((q) => q.required).toList()

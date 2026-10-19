@@ -27,5 +27,10 @@ const _$AnswerErrorCodeEnumMap = {
   AnswerErrorCode.unknownKey: 'unknown_key',
   AnswerErrorCode.unknownProduct: 'unknown_product',
   AnswerErrorCode.duplicate: 'duplicate',
+  AnswerErrorCode.tooSmall: 'too_small',
+  AnswerErrorCode.tooLarge: 'too_large',
+  AnswerErrorCode.tooLong: 'too_long',
+  AnswerErrorCode.invalidRange: 'invalid_range',
+  AnswerErrorCode.periodTooLong: 'period_too_long',
   AnswerErrorCode.$unknown: r'$unknown',
 };

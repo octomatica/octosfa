@@ -1,0 +1,32 @@
+{
+  "name": "a second period answer is a duplicate",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "season",
+      "value": {
+        "from": "2026-01-01",
+        "to": "2026-01-02"
+      }
+    },
+    {
+      "key": "season",
+      "value": {
+        "from": "2026-01-03",
+        "to": "2026-01-04"
+      }
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "season",
+        "code": "duplicate"
+      }
+    ]
+  }
+}

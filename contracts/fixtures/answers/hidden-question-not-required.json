@@ -1,0 +1,19 @@
+{
+  "name": "a hidden required question is not required",
+  "config": "configs/answer_types.json",
+  "template": "visibility",
+  "context": {
+    "outlet": {
+      "format": "super"
+    }
+  },
+  "answers": [
+    {
+      "key": "has_promo",
+      "value": false
+    }
+  ],
+  "expect": {
+    "errors": []
+  }
+}

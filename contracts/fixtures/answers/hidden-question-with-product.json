@@ -1,0 +1,30 @@
+{
+  "name": "an answer with a SKU to a hidden single question is an unknown product, not dropped",
+  "config": "configs/answer_types.json",
+  "template": "visibility",
+  "context": {
+    "outlet": {
+      "format": "super"
+    }
+  },
+  "answers": [
+    {
+      "key": "has_promo",
+      "value": false
+    },
+    {
+      "key": "promo_comment",
+      "product": "sku_1",
+      "value": "x"
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "promo_comment",
+        "product": "sku_1",
+        "code": "unknown_product"
+      }
+    ]
+  }
+}

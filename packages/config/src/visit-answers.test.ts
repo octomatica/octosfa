@@ -16,17 +16,17 @@ const fixtures = readdirSync(fixturesDir)
       },
   );
 
-/** Codes in the table «Коды ошибок» of ADR-0016: the first column, in order. */
+/** Codes in the full table «Коды ошибок» of ADR-0025: the first column, in order. */
 function adrCodes(): string[] {
-  const adr = readFileSync(join(repo, "docs/adr/0016-answer-validation-codes.md"), "utf8");
-  const table = adr.slice(adr.indexOf("**2. Коды ошибок**"));
+  const adr = readFileSync(join(repo, "docs/adr/0025-answer-validation-all-types.md"), "utf8");
+  const table = adr.slice(adr.indexOf("**7. Коды ошибок**"));
   const rows = table.slice(0, table.indexOf("\n\n", table.indexOf("| Код |")));
   return [...rows.matchAll(/^\| `([a-z_]+)` \|/gm)].map((m) => m[1] ?? "");
 }
 
 describe("answer contract (contracts/visit-answers.schema.json)", () => {
-  test("error codes are exactly those of ADR-0016, in its order", () => {
-    expect(adrCodes()).toHaveLength(7);
+  test("error codes are exactly those of ADR-0025, in its order", () => {
+    expect(adrCodes()).toHaveLength(12);
     expect([...ANSWER_ERROR_CODES]).toEqual(adrCodes());
   });
 

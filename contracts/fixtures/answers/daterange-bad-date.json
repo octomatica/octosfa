@@ -1,0 +1,25 @@
+{
+  "name": "a period with a date that does not exist is invalid",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "promo_period",
+      "value": {
+        "from": "2026-02-29",
+        "to": "2026-03-02"
+      }
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "promo_period",
+        "code": "invalid_value"
+      }
+    ]
+  }
+}

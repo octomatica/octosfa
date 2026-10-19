@@ -1,0 +1,22 @@
+{
+  "name": "a fraction below min is invalid, not too small, for an integer question",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "count",
+      "value": -0.5
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "count",
+        "code": "invalid_value"
+      }
+    ]
+  }
+}

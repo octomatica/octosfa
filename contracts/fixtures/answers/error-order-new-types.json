@@ -1,0 +1,49 @@
+{
+  "name": "errors follow the order of questions, then unknown keys",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "zzz",
+      "value": 1
+    },
+    {
+      "key": "promo_period",
+      "value": {
+        "from": "2026-03-02",
+        "to": "2026-03-01"
+      }
+    },
+    {
+      "key": "count",
+      "value": 1000
+    },
+    {
+      "key": "note",
+      "value": "toolong"
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "count",
+        "code": "too_large"
+      },
+      {
+        "key": "note",
+        "code": "too_long"
+      },
+      {
+        "key": "promo_period",
+        "code": "invalid_range"
+      },
+      {
+        "key": "zzz",
+        "code": "unknown_key"
+      }
+    ]
+  }
+}

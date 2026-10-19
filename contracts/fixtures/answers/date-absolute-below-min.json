@@ -1,0 +1,22 @@
+{
+  "name": "a date before an absolute min is too small",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "delivered",
+      "value": "2025-12-31"
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "delivered",
+        "code": "too_small"
+      }
+    ]
+  }
+}

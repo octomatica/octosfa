@@ -1,0 +1,29 @@
+{
+  "name": "an invalid answer to a hidden question is dropped, not checked",
+  "config": "configs/answer_types.json",
+  "template": "visibility",
+  "context": {
+    "outlet": {
+      "format": "super"
+    }
+  },
+  "answers": [
+    {
+      "key": "has_promo",
+      "value": false
+    },
+    {
+      "key": "promo_comment",
+      "value": 5
+    }
+  ],
+  "expect": {
+    "errors": [],
+    "answers": [
+      {
+        "key": "has_promo",
+        "value": false
+      }
+    ]
+  }
+}

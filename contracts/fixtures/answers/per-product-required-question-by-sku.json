@@ -1,0 +1,47 @@
+{
+  "name": "a visible required question is required for its SKU",
+  "config": "configs/answer_types.json",
+  "template": "per_sku",
+  "context": {
+    "products": [
+      {
+        "id": "sku_1",
+        "attrs": {
+          "brand": "X"
+        }
+      },
+      {
+        "id": "sku_2",
+        "attrs": {
+          "brand": "Y"
+        }
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "on_shelf",
+      "product": "sku_1",
+      "value": true
+    },
+    {
+      "key": "on_shelf",
+      "product": "sku_2",
+      "value": false
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "shelf_price",
+        "product": "sku_1",
+        "code": "required"
+      },
+      {
+        "key": "oos_reason",
+        "product": "sku_2",
+        "code": "required"
+      }
+    ]
+  }
+}

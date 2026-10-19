@@ -1,0 +1,26 @@
+{
+  "name": "a second answer to a text question is a duplicate",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "note",
+      "value": "a"
+    },
+    {
+      "key": "note",
+      "value": "abcdefgh"
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "note",
+        "code": "duplicate"
+      }
+    ]
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "name": "text of max_length characters is valid",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "note",
+      "value": "abcde"
+    }
+  ],
+  "expect": {
+    "errors": []
+  }
+}

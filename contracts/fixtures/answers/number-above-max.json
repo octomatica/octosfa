@@ -1,0 +1,22 @@
+{
+  "name": "a number above max is too large",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "count",
+      "value": 101
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "count",
+        "code": "too_large"
+      }
+    ]
+  }
+}

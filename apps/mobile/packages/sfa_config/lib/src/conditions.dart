@@ -1,6 +1,7 @@
 // Condition evaluator (RFC-2 «Язык условий»): template applicability, the SKU snapshot of a
 // per_product block and visibility of blocks and questions in one top-down pass. @sfa/config
 // implements the same algorithm; both run the shared fixtures in contracts/fixtures/conditions/.
+import 'decimal.dart';
 import 'generated/visit_answers.g.dart';
 import 'generated/visit_config.g.dart';
 
@@ -56,62 +57,13 @@ _Value? _attribute(Attributes attrs, String name) => switch (attrs[name]) {
   final Object v => (kind: _Kind.none, value: v),
 };
 
-/// An empty photo list is no answer (ADR-0016).
-bool _isNoAnswer(Question q, Object? value) =>
-    q is PhotoQuestion && value is List && value.isEmpty;
-
-// Decimals compare exactly (RFC-2, semantics 5): a JSON number by its shortest decimal form, a
-// string in the format of `Decimal` of the contract. Normalized to digits without leading and
-// trailing zeros and the position of the decimal point in them.
-typedef _Decimal = ({bool negative, String digits, int point});
-
-const _maxSafeInteger = 9007199254740991;
-
-final _decimalString = RegExp(r'^(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?$');
-final _numberString = RegExp(
-  r'^(-?)([0-9]+)(?:\.([0-9]+))?(?:e([+-]?[0-9]+))?$',
-);
-
-_Decimal? _decimal(Object? value) {
-  final m = switch (value) {
-    final String v => _decimalString.firstMatch(v),
-    // JSON numbers are doubles in JS: an int beyond 2^53 is read as JS reads it.
-    final int v when v.abs() > _maxSafeInteger => _numberString.firstMatch(
-      v.toDouble().toString(),
-    ),
-    final num v when v.isFinite => _numberString.firstMatch(v.toString()),
-    _ => null,
-  };
-  if (m == null) return null;
-  final whole = m.group(2)!;
-  final all = whole + (m.group(3) ?? '');
-  final lead = all.length - all.replaceFirst(RegExp('^0+'), '').length;
-  final digits = all.substring(lead).replaceFirst(RegExp(r'0+$'), '');
-  if (digits.isEmpty) return (negative: false, digits: '', point: 0);
-  return (
-    negative: m.group(1) == '-',
-    digits: digits,
-    point:
-        whole.length +
-        int.parse((m.groupCount > 3 ? m.group(4) : null) ?? '0') -
-        lead,
-  );
-}
-
-int _compareDecimals(_Decimal a, _Decimal b) {
-  if (a.negative != b.negative) return a.negative ? -1 : 1;
-  final sign = a.negative ? -1 : 1;
-  if (a.digits.isEmpty || b.digits.isEmpty) {
-    return a.digits == b.digits ? 0 : (a.digits.isEmpty ? -1 : 1) * sign;
-  }
-  if (a.point != b.point) return (a.point < b.point ? -1 : 1) * sign;
-  final length = a.digits.length > b.digits.length
-      ? a.digits.length
-      : b.digits.length;
-  final x = a.digits.padRight(length, '0');
-  final y = b.digits.padRight(length, '0');
-  return x.compareTo(y).sign * sign;
-}
+/// An empty photo or multiselect list and an empty text are no answer (ADR-0016, ADR-0025
+/// п. 3).
+bool isNoAnswer(Question q, Object? value) =>
+    ((q is PhotoQuestion || q is MultiselectQuestion) &&
+        value is List &&
+        value.isEmpty) ||
+    (q is TextQuestion && value == '');
 
 /// Order of a value and a literal; `null` when they do not compare.
 int? _order(_Kind kind, Object? value, Object? literal) {
@@ -121,9 +73,9 @@ int? _order(_Kind kind, Object? value, Object? literal) {
           ? (value ? 1 : 0) - (literal ? 1 : 0)
           : null;
     case _Kind.decimal:
-      final a = _decimal(value);
-      final b = _decimal(literal);
-      return a == null || b == null ? null : _compareDecimals(a, b);
+      final a = decimal(value);
+      final b = decimal(literal);
+      return a == null || b == null ? null : compareDecimals(a, b);
     case _Kind.date:
     case _Kind.string:
       return value is String && literal is String
@@ -237,7 +189,7 @@ Map<String, bool> computeVisibility(
   // The first answer counts, as in validateAnswers: later ones are duplicates.
   _Value? answer(Question q, String? product) {
     for (final a in byKey[q.key] ?? const <Answer>[]) {
-      if (a.product == product && !_isNoAnswer(q, a.value)) {
+      if (a.product == product && !isNoAnswer(q, a.value)) {
         return (kind: _questionKind(q), value: a.value);
       }
     }

@@ -1,0 +1,32 @@
+{
+  "name": "a second multiselect answer is a duplicate",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "issues",
+      "value": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "key": "issues",
+      "value": [
+        "c",
+        "d"
+      ]
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "issues",
+        "code": "duplicate"
+      }
+    ]
+  }
+}

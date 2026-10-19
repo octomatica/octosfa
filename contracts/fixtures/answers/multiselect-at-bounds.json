@@ -1,0 +1,27 @@
+{
+  "name": "min_selected and max_selected are inclusive",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "issues",
+      "value": [
+        "a",
+        "b"
+      ]
+    },
+    {
+      "key": "tags",
+      "value": [
+        "x",
+        "y"
+      ]
+    }
+  ],
+  "expect": {
+    "errors": []
+  }
+}

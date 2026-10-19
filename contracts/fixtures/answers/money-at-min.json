@@ -1,0 +1,17 @@
+{
+  "name": "money equal to min is valid",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "price",
+      "value": "0.01"
+    }
+  ],
+  "expect": {
+    "errors": []
+  }
+}

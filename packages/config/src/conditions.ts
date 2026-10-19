@@ -1,3 +1,4 @@
+import { compareDecimals, decimal } from "./decimal.ts";
 import type { Answer } from "./generated/visit-answers.ts";
 import type {
   Block,
@@ -83,44 +84,12 @@ function attribute(attrs: Attributes, name: string): Value {
   return { kind: "none", value };
 }
 
-/** An empty photo list is no answer (ADR-0016). */
-const isNoAnswer = (q: Question, value: unknown): boolean =>
-  q.type === "photo" && Array.isArray(value) && value.length === 0;
-
-// Decimals compare exactly (RFC-2, semantics 5): a JSON number by its shortest decimal form, a
-// string in the format of `Decimal` of the contract. Normalized to digits without leading and
-// trailing zeros and the position of the decimal point in them.
-type Decimal = { negative: boolean; digits: string; point: number };
-
-const decimalString = /^(-?)(0|[1-9][0-9]*)(?:\.([0-9]+))?$/;
-const numberString = /^(-?)([0-9]+)(?:\.([0-9]+))?(?:e([+-]?[0-9]+))?$/;
-
-function decimal(value: unknown): Decimal | undefined {
-  let m: RegExpExecArray | null = null;
-  if (typeof value === "string") m = decimalString.exec(value);
-  else if (typeof value === "number" && Number.isFinite(value))
-    m = numberString.exec(String(value));
-  if (m === null) return undefined;
-  const [, sign, whole = "", frac = "", exp = "0"] = m;
-  const all = whole + frac;
-  const lead = all.length - all.replace(/^0+/, "").length;
-  const digits = all.slice(lead).replace(/0+$/, "");
-  if (digits === "") return { negative: false, digits: "", point: 0 };
-  return { negative: sign === "-", digits, point: whole.length + Number(exp) - lead };
-}
-
-function compareDecimals(a: Decimal, b: Decimal): number {
-  if (a.negative !== b.negative) return a.negative ? -1 : 1;
-  const sign = a.negative ? -1 : 1;
-  if (a.digits === "" || b.digits === "") {
-    return a.digits === b.digits ? 0 : (a.digits === "" ? -1 : 1) * sign;
-  }
-  if (a.point !== b.point) return (a.point < b.point ? -1 : 1) * sign;
-  const length = Math.max(a.digits.length, b.digits.length);
-  const x = a.digits.padEnd(length, "0");
-  const y = b.digits.padEnd(length, "0");
-  return x === y ? 0 : (x < y ? -1 : 1) * sign;
-}
+/** An empty photo or multiselect list and an empty text are no answer (ADR-0016, ADR-0025 п. 3). */
+export const isNoAnswer = (q: Question, value: unknown): boolean =>
+  ((q.type === "photo" || q.type === "multiselect") &&
+    Array.isArray(value) &&
+    value.length === 0) ||
+  (q.type === "text" && value === "");
 
 /** Order of a value and a literal; `undefined` when they do not compare. */
 function order(kind: Kind, value: unknown, literal: unknown): number | undefined {

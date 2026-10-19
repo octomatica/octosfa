@@ -1,0 +1,30 @@
+{
+  "name": "the first money answer is checked, the second is a duplicate",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "price",
+      "value": "0"
+    },
+    {
+      "key": "price",
+      "value": "1"
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "price",
+        "code": "too_small"
+      },
+      {
+        "key": "price",
+        "code": "duplicate"
+      }
+    ]
+  }
+}

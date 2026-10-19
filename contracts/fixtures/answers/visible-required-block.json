@@ -1,0 +1,24 @@
+{
+  "name": "a shown required block is required",
+  "config": "configs/answer_types.json",
+  "template": "visibility",
+  "context": {
+    "outlet": {
+      "format": "hyper"
+    }
+  },
+  "answers": [
+    {
+      "key": "has_promo",
+      "value": false
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "hyper_check",
+        "code": "required"
+      }
+    ]
+  }
+}

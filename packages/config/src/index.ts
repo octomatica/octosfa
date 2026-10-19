@@ -1,7 +1,9 @@
 export {
+  type AnswerContext,
   slice1Unsupported,
   type UnsupportedFeature,
   validateAnswers,
+  withoutHidden,
 } from "./answers.ts";
 export {
   type Attributes,

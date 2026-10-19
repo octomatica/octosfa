@@ -1,0 +1,47 @@
+{
+  "name": "an answer with a SKU outside the snapshot does not start the block for it",
+  "config": "configs/answer_types.json",
+  "template": "per_sku",
+  "context": {
+    "products": [
+      {
+        "id": "sku_1",
+        "attrs": {
+          "brand": "X"
+        }
+      },
+      {
+        "id": "sku_2",
+        "attrs": {
+          "brand": "Y"
+        }
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "on_shelf",
+      "product": "sku_9",
+      "value": true
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "avail",
+        "product": "sku_1",
+        "code": "required"
+      },
+      {
+        "key": "avail",
+        "product": "sku_2",
+        "code": "required"
+      },
+      {
+        "key": "on_shelf",
+        "product": "sku_9",
+        "code": "unknown_product"
+      }
+    ]
+  }
+}

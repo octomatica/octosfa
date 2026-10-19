@@ -1,0 +1,623 @@
+{
+  "schema_version": 1,
+  "config_version": 1,
+  "published_at": "2026-10-19T00:00:00Z",
+  "currency": "PLN",
+  "templates": [
+    {
+      "key": "types",
+      "title": "Every question type",
+      "blocks": [
+        {
+          "key": "b_flag",
+          "title": "B flag",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "flag",
+              "type": "boolean",
+              "label": "Flag",
+              "required": true
+            }
+          ]
+        },
+        {
+          "key": "b_count",
+          "title": "B count",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "count",
+              "type": "number",
+              "label": "Count",
+              "required": true,
+              "min": 0,
+              "max": 100,
+              "integer": true,
+              "unit": "pcs"
+            }
+          ]
+        },
+        {
+          "key": "b_weight",
+          "title": "B weight",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "weight",
+              "type": "number",
+              "label": "Weight",
+              "min": -1.5,
+              "max": 2.25,
+              "unit": "kg"
+            }
+          ]
+        },
+        {
+          "key": "b_ratio",
+          "title": "B ratio",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "ratio",
+              "type": "number",
+              "label": "Ratio"
+            }
+          ]
+        },
+        {
+          "key": "b_price",
+          "title": "B price",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "price",
+              "type": "money",
+              "label": "Price",
+              "required": true,
+              "min": "0.01",
+              "max": "9999.99"
+            }
+          ]
+        },
+        {
+          "key": "b_deposit",
+          "title": "B deposit",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "deposit",
+              "type": "money",
+              "label": "Deposit"
+            }
+          ]
+        },
+        {
+          "key": "b_note",
+          "title": "B note",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "note",
+              "type": "text",
+              "label": "Note",
+              "required": true,
+              "max_length": 5
+            }
+          ]
+        },
+        {
+          "key": "b_comment",
+          "title": "B comment",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "comment",
+              "type": "text",
+              "label": "Comment",
+              "multiline": true
+            }
+          ]
+        },
+        {
+          "key": "b_reason",
+          "title": "B reason",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "reason",
+              "type": "select",
+              "label": "Reason",
+              "required": true,
+              "options": [
+                {
+                  "key": "no_stock",
+                  "label": "No stock"
+                },
+                {
+                  "key": "delisted",
+                  "label": "Delisted"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "b_issues",
+          "title": "B issues",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "issues",
+              "type": "multiselect",
+              "label": "Issues",
+              "required": true,
+              "options": [
+                {
+                  "key": "a",
+                  "label": "A"
+                },
+                {
+                  "key": "b",
+                  "label": "B"
+                },
+                {
+                  "key": "c",
+                  "label": "C"
+                },
+                {
+                  "key": "d",
+                  "label": "D"
+                }
+              ],
+              "min_selected": 2,
+              "max_selected": 3
+            }
+          ]
+        },
+        {
+          "key": "b_tags",
+          "title": "B tags",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "tags",
+              "type": "multiselect",
+              "label": "Tags",
+              "options": [
+                {
+                  "key": "x",
+                  "label": "X"
+                },
+                {
+                  "key": "y",
+                  "label": "Y"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "b_expiry",
+          "title": "B expiry",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "expiry",
+              "type": "date",
+              "label": "Expiry",
+              "required": true,
+              "min": "-30d",
+              "max": "+10d"
+            }
+          ]
+        },
+        {
+          "key": "b_delivered",
+          "title": "B delivered",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "delivered",
+              "type": "date",
+              "label": "Delivered",
+              "min": "2026-01-01",
+              "max": "2026-12-31"
+            }
+          ]
+        },
+        {
+          "key": "b_checked_on",
+          "title": "B checked on",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "checked_on",
+              "type": "date",
+              "label": "Checked on"
+            }
+          ]
+        },
+        {
+          "key": "b_promo_period",
+          "title": "B promo period",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "promo_period",
+              "type": "daterange",
+              "label": "Promo period",
+              "required": true,
+              "min": "-7d",
+              "max": "+60d",
+              "max_days": 31
+            }
+          ]
+        },
+        {
+          "key": "b_season",
+          "title": "B season",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "season",
+              "type": "daterange",
+              "label": "Season"
+            }
+          ]
+        },
+        {
+          "key": "b_soon",
+          "title": "B soon",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "soon",
+              "type": "date",
+              "label": "Soon",
+              "min": "-000000001d",
+              "max": "+0d"
+            }
+          ]
+        },
+        {
+          "key": "b_required",
+          "title": "B required",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "req_trigger",
+              "type": "boolean",
+              "label": "Req trigger"
+            },
+            {
+              "key": "req_count",
+              "type": "number",
+              "label": "Req count",
+              "required": true
+            },
+            {
+              "key": "req_price",
+              "type": "money",
+              "label": "Req price",
+              "required": true
+            },
+            {
+              "key": "req_note",
+              "type": "text",
+              "label": "Req note",
+              "required": true
+            },
+            {
+              "key": "req_reason",
+              "type": "select",
+              "label": "Req reason",
+              "required": true,
+              "options": [
+                {
+                  "key": "yes",
+                  "label": "Yes"
+                },
+                {
+                  "key": "no",
+                  "label": "No"
+                }
+              ]
+            },
+            {
+              "key": "req_tags",
+              "type": "multiselect",
+              "label": "Req tags",
+              "required": true,
+              "options": [
+                {
+                  "key": "x",
+                  "label": "X"
+                },
+                {
+                  "key": "y",
+                  "label": "Y"
+                }
+              ]
+            },
+            {
+              "key": "req_date",
+              "type": "date",
+              "label": "Req date",
+              "required": true
+            },
+            {
+              "key": "req_period",
+              "type": "daterange",
+              "label": "Req period",
+              "required": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "per_sku",
+      "title": "Per SKU",
+      "blocks": [
+        {
+          "key": "intro",
+          "title": "Intro",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "store_open",
+              "type": "boolean",
+              "label": "Store open"
+            }
+          ]
+        },
+        {
+          "key": "avail",
+          "title": "Availability",
+          "required": true,
+          "repeat": {
+            "mode": "per_product",
+            "product_list": "core_assortment"
+          },
+          "questions": [
+            {
+              "key": "on_shelf",
+              "type": "boolean",
+              "label": "On shelf",
+              "required": true
+            },
+            {
+              "key": "shelf_price",
+              "type": "money",
+              "label": "Shelf price",
+              "required": true,
+              "min": "0.01",
+              "visible_if": {
+                "q": "on_shelf",
+                "op": "eq",
+                "value": true
+              }
+            },
+            {
+              "key": "oos_reason",
+              "type": "select",
+              "label": "Oos reason",
+              "required": true,
+              "options": [
+                {
+                  "key": "no_stock",
+                  "label": "No stock"
+                },
+                {
+                  "key": "delisted",
+                  "label": "Delisted"
+                }
+              ],
+              "visible_if": {
+                "q": "on_shelf",
+                "op": "eq",
+                "value": false
+              }
+            },
+            {
+              "key": "facings",
+              "type": "number",
+              "label": "Facings",
+              "integer": true,
+              "min": 0,
+              "visible_if": {
+                "product_attr": "brand",
+                "op": "eq",
+                "value": "X"
+              }
+            }
+          ]
+        },
+        {
+          "key": "promo",
+          "title": "Promo",
+          "required": false,
+          "repeat": {
+            "mode": "per_product",
+            "product_list": "core_assortment",
+            "product_filter": {
+              "product_attr": "brand",
+              "op": "eq",
+              "value": "X"
+            }
+          },
+          "questions": [
+            {
+              "key": "promo_price",
+              "type": "money",
+              "label": "Promo price",
+              "required": true
+            },
+            {
+              "key": "promo_note",
+              "type": "text",
+              "label": "Promo note"
+            }
+          ]
+        },
+        {
+          "key": "hyper_sku",
+          "title": "Hyper SKU",
+          "required": true,
+          "visible_if": {
+            "attr": "format",
+            "op": "eq",
+            "value": "hyper"
+          },
+          "repeat": {
+            "mode": "per_product",
+            "product_list": "core_assortment"
+          },
+          "questions": [
+            {
+              "key": "hyper_facings",
+              "type": "number",
+              "label": "Hyper facings",
+              "required": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "visibility",
+      "title": "Hidden questions and blocks",
+      "blocks": [
+        {
+          "key": "general",
+          "title": "General",
+          "required": true,
+          "repeat": {
+            "mode": "single"
+          },
+          "questions": [
+            {
+              "key": "has_promo",
+              "type": "boolean",
+              "label": "Has promo",
+              "required": true
+            },
+            {
+              "key": "promo_comment",
+              "type": "text",
+              "label": "Promo comment",
+              "required": true,
+              "max_length": 10,
+              "visible_if": {
+                "q": "has_promo",
+                "op": "eq",
+                "value": true
+              }
+            }
+          ]
+        },
+        {
+          "key": "hyper_promo",
+          "title": "Hyper promo",
+          "required": false,
+          "repeat": {
+            "mode": "single"
+          },
+          "visible_if": {
+            "attr": "format",
+            "op": "eq",
+            "value": "hyper"
+          },
+          "questions": [
+            {
+              "key": "hyper_period",
+              "type": "daterange",
+              "label": "Hyper period",
+              "required": true,
+              "max_days": 60
+            }
+          ]
+        },
+        {
+          "key": "hyper_check",
+          "title": "Hyper check",
+          "required": true,
+          "repeat": {
+            "mode": "single"
+          },
+          "visible_if": {
+            "attr": "format",
+            "op": "eq",
+            "value": "hyper"
+          },
+          "questions": [
+            {
+              "key": "hyper_ok",
+              "type": "boolean",
+              "label": "Hyper ok",
+              "required": true
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

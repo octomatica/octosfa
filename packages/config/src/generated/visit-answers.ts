@@ -2,7 +2,7 @@
 // Source: contracts/visit-answers.schema.json. Regenerate: pnpm --filter @sfa/config generate
 
 /**
- * Codes of ADR-0016. Codes are only ever added, never renamed or removed.
+ * Codes of ADR-0016 and ADR-0025. Codes are only ever added, never renamed or removed.
  *
  * This interface was referenced by `VisitAnswers`'s JSON-Schema
  * via the `definition` "AnswerErrorCode".
@@ -14,7 +14,12 @@ export type AnswerErrorCode =
   | "too_many"
   | "unknown_key"
   | "unknown_product"
-  | "duplicate";
+  | "duplicate"
+  | "too_small"
+  | "too_large"
+  | "too_long"
+  | "invalid_range"
+  | "period_too_long";
 
 /**
  * Answers of a visit and the errors of their validation (RFC-2 «Валидация», ADR-0016, ADR-0017). The mobile API uses Answer and AnswerError as they are.
@@ -37,14 +42,14 @@ export interface Answer {
   value?: unknown;
 }
 /**
- * One violation found by the answer validator (ADR-0016).
+ * One violation found by the answer validator (ADR-0016, ADR-0025).
  *
  * This interface was referenced by `VisitAnswers`'s JSON-Schema
  * via the `definition` "AnswerError".
  */
 export interface AnswerError {
   /**
-   * Key of the question, or of the block for a required block that is not started.
+   * Key of the question, or of the block for a required block that is not started (for a per_product block, with the SKU).
    */
   key: string;
   product?: string;
@@ -102,7 +107,7 @@ export const visitAnswersJsonSchema = {
       }
     },
     "AnswerError": {
-      "description": "One violation found by the answer validator (ADR-0016).",
+      "description": "One violation found by the answer validator (ADR-0016, ADR-0025).",
       "type": "object",
       "additionalProperties": false,
       "required": [
@@ -111,7 +116,7 @@ export const visitAnswersJsonSchema = {
       ],
       "properties": {
         "key": {
-          "description": "Key of the question, or of the block for a required block that is not started.",
+          "description": "Key of the question, or of the block for a required block that is not started (for a per_product block, with the SKU).",
           "type": "string"
         },
         "product": {
@@ -123,7 +128,7 @@ export const visitAnswersJsonSchema = {
       }
     },
     "AnswerErrorCode": {
-      "description": "Codes of ADR-0016. Codes are only ever added, never renamed or removed.",
+      "description": "Codes of ADR-0016 and ADR-0025. Codes are only ever added, never renamed or removed.",
       "type": "string",
       "enum": [
         "required",
@@ -132,7 +137,12 @@ export const visitAnswersJsonSchema = {
         "too_many",
         "unknown_key",
         "unknown_product",
-        "duplicate"
+        "duplicate",
+        "too_small",
+        "too_large",
+        "too_long",
+        "invalid_range",
+        "period_too_long"
       ]
     }
   }

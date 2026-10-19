@@ -1,0 +1,22 @@
+{
+  "name": "money ending with a point is invalid",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "price",
+      "value": "1."
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "price",
+        "code": "invalid_value"
+      }
+    ]
+  }
+}

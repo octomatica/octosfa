@@ -1,0 +1,24 @@
+{
+  "name": "a select answer that is a list is invalid",
+  "config": "configs/answer_types.json",
+  "template": "types",
+  "context": {
+    "date": "2026-03-01"
+  },
+  "answers": [
+    {
+      "key": "reason",
+      "value": [
+        "no_stock"
+      ]
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "reason",
+        "code": "invalid_value"
+      }
+    ]
+  }
+}

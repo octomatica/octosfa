@@ -1,0 +1,33 @@
+{
+  "name": "repeated answers to a hidden question are dropped",
+  "config": "configs/answer_types.json",
+  "template": "visibility",
+  "context": {
+    "outlet": {
+      "format": "super"
+    }
+  },
+  "answers": [
+    {
+      "key": "promo_comment",
+      "value": "a"
+    },
+    {
+      "key": "has_promo",
+      "value": false
+    },
+    {
+      "key": "promo_comment",
+      "value": "b"
+    }
+  ],
+  "expect": {
+    "errors": [],
+    "answers": [
+      {
+        "key": "has_promo",
+        "value": false
+      }
+    ]
+  }
+}

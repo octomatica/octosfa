@@ -22,20 +22,20 @@
       }
     },
     "AnswerError": {
-      "description": "One violation found by the answer validator (ADR-0016).",
+      "description": "One violation found by the answer validator (ADR-0016, ADR-0025).",
       "type": "object",
       "additionalProperties": false,
       "required": ["key", "code"],
       "properties": {
-        "key": { "description": "Key of the question, or of the block for a required block that is not started.", "type": "string" },
+        "key": { "description": "Key of the question, or of the block for a required block that is not started (for a per_product block, with the SKU).", "type": "string" },
         "product": { "type": "string" },
         "code": { "$ref": "#/$defs/AnswerErrorCode" }
       }
     },
     "AnswerErrorCode": {
-      "description": "Codes of ADR-0016. Codes are only ever added, never renamed or removed.",
+      "description": "Codes of ADR-0016 and ADR-0025. Codes are only ever added, never renamed or removed.",
       "type": "string",
-      "enum": ["required", "invalid_value", "too_few", "too_many", "unknown_key", "unknown_product", "duplicate"]
+      "enum": ["required", "invalid_value", "too_few", "too_many", "unknown_key", "unknown_product", "duplicate", "too_small", "too_large", "too_long", "invalid_range", "period_too_long"]
     }
   }
 }

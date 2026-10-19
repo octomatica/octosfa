@@ -1,0 +1,60 @@
+{
+  "name": "errors of a per_product block follow the questions, then SKU of the snapshot",
+  "config": "configs/answer_types.json",
+  "template": "per_sku",
+  "context": {
+    "products": [
+      {
+        "id": "sku_1",
+        "attrs": {
+          "brand": "X"
+        }
+      },
+      {
+        "id": "sku_2",
+        "attrs": {
+          "brand": "Y"
+        }
+      }
+    ]
+  },
+  "answers": [
+    {
+      "key": "shelf_price",
+      "product": "sku_1",
+      "value": "0"
+    },
+    {
+      "key": "on_shelf",
+      "product": "sku_2",
+      "value": true
+    },
+    {
+      "key": "on_shelf",
+      "product": "sku_1",
+      "value": "yes"
+    },
+    {
+      "key": "on_shelf",
+      "value": true
+    }
+  ],
+  "expect": {
+    "errors": [
+      {
+        "key": "on_shelf",
+        "product": "sku_1",
+        "code": "invalid_value"
+      },
+      {
+        "key": "on_shelf",
+        "code": "unknown_product"
+      },
+      {
+        "key": "shelf_price",
+        "product": "sku_2",
+        "code": "required"
+      }
+    ]
+  }
+}

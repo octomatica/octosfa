@@ -1,5 +1,5 @@
 {
-  "name": "text answered is true with an answer \"\"",
+  "name": "text answered is false with an empty answer \"\" (ADR-0025 п. 3)",
   "template": {
     "key": "t",
     "title": "T",
@@ -37,7 +37,7 @@
   ],
   "expect": {
     "visible": {
-      "target": true
+      "target": false
     }
   }
 }

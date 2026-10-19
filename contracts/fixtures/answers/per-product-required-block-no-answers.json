@@ -1,0 +1,36 @@
+{
+  "name": "a required per_product block without answers gives one error per SKU",
+  "config": "configs/answer_types.json",
+  "template": "per_sku",
+  "context": {
+    "products": [
+      {
+        "id": "sku_1",
+        "attrs": {
+          "brand": "X"
+        }
+      },
+      {
+        "id": "sku_2",
+        "attrs": {
+          "brand": "Y"
+        }
+      }
+    ]
+  },
+  "answers": [],
+  "expect": {
+    "errors": [
+      {
+        "key": "avail",
+        "product": "sku_1",
+        "code": "required"
+      },
+      {
+        "key": "avail",
+        "product": "sku_2",
+        "code": "required"
+      }
+    ]
+  }
+}

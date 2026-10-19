@@ -70,13 +70,15 @@ void main() {
   test('isBlockStarted ignores answers that name a product', () {
     final checks = template.blocks.singleWhere((b) => b.key == 'checks');
     expect(
-      isBlockStarted(checks, const [
+      isBlockStarted(template, checks, const [
         Answer(key: 'display_ok', value: true, product: _id1),
       ]),
       isFalse,
     );
     expect(
-      isBlockStarted(checks, const [Answer(key: 'display_ok', value: true)]),
+      isBlockStarted(template, checks, const [
+        Answer(key: 'display_ok', value: true),
+      ]),
       isTrue,
     );
   });
