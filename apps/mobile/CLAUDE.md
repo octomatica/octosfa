@@ -72,6 +72,7 @@ fvm flutter run --dart-define-from-file=config/local.json   # API на localhost
 
 # Интеграционные тесты (нужны Docker и запущенный эмулятор/симулятор), как в CI-джобе mobile-it:
 integration_test/stack.sh up              # Postgres, MinIO, образ API; проект «Demo Merch», точка и конфиг; stack.json
+integration_test/emulator.sh start        # Android: AVD sfa-it-29 (MOBILE_IT_AVD) на порту 5584 с чистого состояния, как раннер mobile-it на машине владельца (infra/CLAUDE.md); затем ANDROID_SERIAL=emulator-5584
 integration_test/run-android.sh           # Android: adb reverse (API и хранилище фото) + flutter test integration_test/all_test.dart (одна сборка)
 fvm flutter test integration_test/all_test.dart --dart-define-from-file=integration_test/stack.json   # iOS-симулятор
 integration_test/stack.sh down
