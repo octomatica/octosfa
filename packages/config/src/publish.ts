@@ -177,7 +177,7 @@ export type PublishOptions = {
    * Names of the project catalog. Without it names of attributes and product lists are not
    * checked: the API passes it from task 2.8, while slice 1 publishes no conditions and lists.
    */
-  catalog?: Catalog;
+  catalog?: Catalog | undefined;
   /** Reject what the slice 1 app cannot render (ADR-0015); on by default until task 2.15. */
   slice1?: boolean;
 };
