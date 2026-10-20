@@ -106,6 +106,26 @@ export function useFetchConfigVersion(projectId: string) {
     );
 }
 
+/**
+ * Documents of the given published versions (the builder locks keys they have, RFC-2). A version
+ * never changes: read once per page.
+ */
+export function useConfigVersionDocuments(projectId: string, versions: readonly number[]) {
+  const { client } = useApi();
+  return useQueries({
+    queries: versions.map((version) => ({
+      queryKey: ["projects", projectId, "config-version-document", version] as const,
+      queryFn: async () =>
+        unwrap(
+          await client.GET("/api/admin/v1/projects/{projectId}/config-versions/{version}", {
+            params: { path: { projectId, version } },
+          }),
+        ).document,
+      staleTime: Number.POSITIVE_INFINITY,
+    })),
+  });
+}
+
 /** The visit-config draft of a project (task 2.8, ADR-0028): Platform admin and Project admin. */
 export function useConfigDraft(projectId: string, enabled: boolean) {
   const { client } = useApi();
@@ -161,6 +181,25 @@ export function useDraftActions(projectId: string) {
     ...settled,
   });
   return { save, revert, publish };
+}
+
+/**
+ * Autosave of the builder (task 2.9): the draft at `revision` (ADR-0028 п. 1). The saved draft goes
+ * into the cache as it is; nothing is read again on every keystroke.
+ */
+export function useAutosaveDraft(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { revision: number; document: Record<string, unknown> }) =>
+      unwrap(
+        await client.PUT("/api/admin/v1/projects/{projectId}/config-draft", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: (draft) => queryClient.setQueryData(queryKeys.configDraft(projectId), draft),
+  });
 }
 
 // ---------------------------------------------------------------------------------------------

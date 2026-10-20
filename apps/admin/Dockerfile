@@ -14,8 +14,10 @@ WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs tsconfig.base.json ./
 COPY apps/admin/package.json apps/admin/
 COPY packages/api-client/package.json packages/api-client/
+COPY packages/config/package.json packages/config/
 RUN pnpm install --frozen-lockfile --filter "@sfa/admin..."
 COPY packages/api-client packages/api-client
+COPY packages/config packages/config
 COPY apps/admin apps/admin
 ARG VITE_API_BASE_URL
 RUN test -n "$VITE_API_BASE_URL" || { echo "build arg VITE_API_BASE_URL is required" >&2; exit 1; }

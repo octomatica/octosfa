@@ -142,6 +142,17 @@ const visitTemplateRoute = createRoute({
 });
 
 /**
+ * Visit builder (task 2.9): Platform admin and the Project admin. Loaded on demand with dnd-kit;
+ * the screen is wide (RFC-4: from 1280 px).
+ */
+const visitBuilderRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/builder",
+  staticData: { wide: true },
+  component: lazyRouteComponent(() => import("./pages/visit-builder-page"), "VisitBuilderPage"),
+});
+
+/**
  * Visits of a project (task 1.11): Platform admin and Project admin; the API checks access.
  * Loaded on demand: AG Grid would more than double the bundle of every other screen.
  */
@@ -170,6 +181,7 @@ const routeTree = rootRoute.addChildren([
     productListsRoute,
     projectSettingsRoute,
     visitTemplateRoute,
+    visitBuilderRoute,
     visitsRoute,
     visitRoute,
   ]),
@@ -189,6 +201,10 @@ export function createAppRouter(context: RouterContext, history?: RouterHistory)
 }
 
 declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    /** The screen uses the whole width of the window (the visit builder). */
+    wide?: boolean;
+  }
   interface Register {
     router: ReturnType<typeof createAppRouter>;
   }
