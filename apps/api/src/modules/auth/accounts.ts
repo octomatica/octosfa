@@ -5,6 +5,7 @@ import type { FastifyBaseLogger } from "fastify";
 import { APP_ROLES } from "./roles.ts";
 import {
   type AuthDatabase,
+  deleteKeyCopiesOfDevice,
   devicesOf,
   findAccount,
   outdatedDevicesOf,
@@ -125,8 +126,8 @@ export class AccountAccess {
   }
 
   /**
-   * Revokes one device of the user: its sessions end now, its refresh gets the wipe answer; other
-   * devices of the user are not touched (ADR-0038).
+   * Revokes one device of the user: its sessions end now, its refresh gets the wipe answer, its
+   * database key copies are deleted; other devices of the user are not touched (ADR-0038, ADR-0042).
    */
   async revokeDevice(
     userId: string,
@@ -137,9 +138,11 @@ export class AccountAccess {
     const result = await this.db.transaction(async (tx) => {
       const device = await revokeDevice(tx, userId, deviceId, now);
       if (!device.found) return undefined;
-      if (device.revokedAt) return { changed: false, at: device.revokedAt, revoked: [] };
+      if (device.revokedAt) return { changed: false, at: device.revokedAt, revoked: [], keys: 0 };
       const revoked = await revokeSessions(tx, { deviceId }, now);
-      return { changed: true, at: now, revoked };
+      // ADR-0038 п. 9, ADR-0042 п. 5: the key copies of a revoked device go with it.
+      const keys = await deleteKeyCopiesOfDevice(tx, deviceId);
+      return { changed: true, at: now, revoked, keys };
     });
     if (!result) return { found: false };
     if (result.changed) {
@@ -149,6 +152,7 @@ export class AccountAccess {
           user_id: userId,
           device: deviceId,
           revoked_sessions: result.revoked,
+          deleted_key_copies: result.keys,
         },
         "security: device revoked",
       );

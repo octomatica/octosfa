@@ -13,6 +13,7 @@ class AppConfig {
     required this.apiBaseUrl,
     this.sentryDsn,
     this.sentryEnvironment = 'local',
+    this.stagingBuild = false,
   });
 
   /// Reads the build's `--dart-define` values. Fails fast on a build without a configuration.
@@ -66,6 +67,7 @@ class AppConfig {
       sentryEnvironment: sentryEnvironment.isEmpty
           ? 'local'
           : sentryEnvironment,
+      stagingBuild: flavor == stagingFlavor,
     );
   }
 
@@ -76,4 +78,8 @@ class AppConfig {
 
   /// `staging`, `production`; tells environments apart in Sentry.
   final String sentryEnvironment;
+
+  /// The test build `io.octomatica.sfa.staging` (flavor `staging`): it has the test hooks of the
+  /// acceptance, such as deleting the database key (ADR-0042 p. 9).
+  final bool stagingBuild;
 }

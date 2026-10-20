@@ -168,6 +168,7 @@ FieldWork fieldWork(
   PhotoProcessor processPhoto = processInTest,
   DateTime Function()? clock,
   void Function(Object, StackTrace)? onError,
+  Future<void> Function()? deleteDatabaseKey,
   String? appVersion,
 }) {
   var n = 0;
@@ -184,6 +185,7 @@ FieldWork fieldWork(
     processPhoto: processPhoto,
     clock: clock,
     onError: onError,
+    deleteDatabaseKey: deleteDatabaseKey,
     newId: () => '00000000-0000-4000-8000-${(++n).toString().padLeft(12, '0')}',
   );
 }

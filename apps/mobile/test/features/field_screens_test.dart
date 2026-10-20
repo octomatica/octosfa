@@ -643,6 +643,38 @@ void main() {
     expect(find.textContaining('Update the app'), findsOneWidget);
   });
 
+  testScreens('«Upload» has no test hook outside the staging build', (
+    tester,
+  ) async {
+    await seedField(db);
+    await show(tester);
+    status.add(const SyncStatus());
+    await tapKey(tester, 'sync.badge');
+    expect(find.byKey(const Key('upload.list')), findsOneWidget);
+    expect(find.byKey(const Key('upload.test.delete_key')), findsNothing);
+  });
+
+  testScreens(
+    'S3-9: «Upload» of the staging build deletes the key for the test',
+    (tester) async {
+      var deleted = 0;
+      work = fieldWork(
+        db,
+        dir,
+        clock: () => now,
+        deleteDatabaseKey: () async => deleted++,
+      );
+      await seedField(db);
+      await show(tester);
+      status.add(const SyncStatus());
+      await tapKey(tester, 'sync.badge');
+      await tapKey(tester, 'upload.test.delete_key');
+      expect(deleted, 1);
+      expect(find.byKey(const Key('upload.test.key_deleted')), findsOneWidget);
+      expect(find.textContaining('Close the app completely'), findsOneWidget);
+    },
+  );
+
   testScreens('without a sync there is no badge', (tester) async {
     await seedField(db);
     await show(tester, withSync: false);

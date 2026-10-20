@@ -44,6 +44,20 @@ const EnvSchema = z.object({
   ),
   /** HS256 key of access tokens (ADR-0006: secret of the environment). */
   JWT_SECRET: z.preprocess(unsetIfEmpty, z.string().min(32, "must be at least 32 characters")),
+  /**
+   * Key that encrypts the copies of local database keys (ADR-0042 п. 2): 32 random bytes, base64.
+   * Secret of the environment: never printed. Unset — the copy routes answer 503.
+   */
+  DB_KEY_SECRET: z.preprocess(
+    unsetIfEmpty,
+    z
+      .string()
+      .refine(
+        (v) => /^[A-Za-z0-9+/]{43}=$/.test(v) && Buffer.from(v, "base64").length === 32,
+        "must be 32 bytes in base64 (openssl rand -base64 32)",
+      )
+      .optional(),
+  ),
   /** Origin of the admin app (`https://admin.example`): the only origin allowed by CORS. */
   ADMIN_ORIGIN: z.preprocess(
     unsetIfEmpty,
@@ -115,6 +129,8 @@ export interface AppConfig {
   databaseUrlApp: string;
   databaseUrlPlatform: string;
   jwtSecret: string;
+  /** 32 bytes; undefined — key copies are off (routes answer 503). Secret: never printed. */
+  dbKeySecret: Buffer | undefined;
   adminOrigin: string | undefined;
   loginLimits: { perEmail: number; perIp: number; windowSeconds: number };
   /** Seconds; 0 — retries of a used refresh token are never forgiven. */
@@ -178,6 +194,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     databaseUrlApp: e.DATABASE_URL_APP,
     databaseUrlPlatform: e.DATABASE_URL_PLATFORM,
     jwtSecret: e.JWT_SECRET,
+    dbKeySecret: e.DB_KEY_SECRET ? Buffer.from(e.DB_KEY_SECRET, "base64") : undefined,
     adminOrigin: e.ADMIN_ORIGIN,
     loginLimits: {
       perEmail: e.LOGIN_LIMIT_PER_EMAIL,

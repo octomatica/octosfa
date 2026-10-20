@@ -21,6 +21,7 @@ describe("migrations on an empty database (S0-D1)", () => {
       "cancel_reason",
       "config_draft",
       "config_version",
+      "db_key_copy",
       "device",
       "outlet",
       "outlet_assortment",

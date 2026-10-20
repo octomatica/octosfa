@@ -76,6 +76,8 @@ void main() {
                 'password': 'p',
                 'list': ['anna@example.test'],
               },
+              // ADR-0042: the raw database key of `PUT /db-keys/{db_id}`.
+              'body': {'key': 'ab' * 32, 'key_count': 2},
             },
           ),
         ],
@@ -93,6 +95,7 @@ void main() {
           'password': filtered,
           'list': [filtered],
         },
+        'body': {'key': filtered, 'key_count': 2},
       });
       expect(scrubBreadcrumb(null, Hint()), isNull);
       expect(

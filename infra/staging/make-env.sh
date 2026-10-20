@@ -11,6 +11,7 @@ secrets=(
   SFA_APP_DB_PASSWORD
   SFA_PLATFORM_DB_PASSWORD
   JWT_SECRET
+  DB_KEY_SECRET
   PLATFORM_ADMIN_EMAIL
   PLATFORM_ADMIN_PASSWORD
   SENTRY_DSN_API
@@ -49,6 +50,11 @@ for name in SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD SFA_OWNER_DB_PASSWORD P
 done
 if [ -n "${JWT_SECRET-}" ] && [ "${#JWT_SECRET}" -lt 32 ]; then
   problems+=("JWT_SECRET must be at least 32 characters")
+fi
+# Key of the copies of phone database keys (ADR-0042 p. 2): 32 random bytes in base64.
+if [ -n "${DB_KEY_SECRET-}" ] && ! { [[ "$DB_KEY_SECRET" =~ ^[A-Za-z0-9+/]{43}=$ ]] &&
+  [ "$(base64 -d <<<"$DB_KEY_SECRET" 2>/dev/null | wc -c)" -eq 32 ]; }; then
+  problems+=("DB_KEY_SECRET must be 32 bytes in base64 (openssl rand -base64 32)")
 fi
 if [ -n "${SENTRY_DSN_API-}" ] && ! [[ "$SENTRY_DSN_API" =~ ^https://[^/@]+@[^/]+/[0-9]+$ ]]; then
   problems+=("SENTRY_DSN_API must be a Sentry DSN like https://<key>@<host>/<project>")
