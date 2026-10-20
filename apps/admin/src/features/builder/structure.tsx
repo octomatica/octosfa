@@ -1,0 +1,225 @@
+// Column «Structure» of the visit builder (task 2.9, RFC-4): the tree «template → blocks →
+// questions»; blocks and questions are dragged (dnd-kit) within a block and between blocks of a
+// template; «+ block», «+ question», «+ template».
+import {
+  type CollisionDetection,
+  closestCenter,
+  DndContext,
+  type DragEndEvent,
+  KeyboardSensor,
+  PointerSensor,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
+import {
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
+import type { ReactNode } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  addBlock,
+  addQuestion,
+  addTemplate,
+  applyDrop,
+  type BlockNode,
+  blockEndId,
+  canDrop,
+  nodeName,
+  type QuestionNode,
+  type TemplateNode,
+} from "@/lib/builder/document";
+import { QUESTION_TYPES } from "@/lib/builder/question-types";
+import { cn } from "@/lib/utils";
+import { useBuilder } from "./context";
+
+const typeLabel = (type: unknown) => QUESTION_TYPES.find((t) => t.type === type)?.label ?? "?";
+
+function NodeButton({ id, children, label }: { id: string; children: ReactNode; label: string }) {
+  const { selected, select } = useBuilder();
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-current={selected === id ? "true" : undefined}
+      className={cn(
+        "min-w-0 flex-1 truncate rounded px-1 py-0.5 text-left text-sm hover:bg-muted",
+        selected === id && "bg-muted font-medium",
+      )}
+      onClick={() => select(id)}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Drag handle of a sortable node. */
+function Handle({ name, sortable }: { name: string; sortable: ReturnType<typeof useSortable> }) {
+  return (
+    <button
+      type="button"
+      className="cursor-grab touch-none px-1 text-muted-foreground"
+      aria-label={`Drag ${name}`}
+      {...sortable.attributes}
+      {...sortable.listeners}
+    >
+      ⠿
+    </button>
+  );
+}
+
+const sortableStyle = (s: ReturnType<typeof useSortable>) => ({
+  transform: CSS.Translate.toString(s.transform),
+  transition: s.transition,
+  opacity: s.isDragging ? 0.5 : undefined,
+});
+
+function QuestionItem({ question }: { question: QuestionNode }) {
+  const sortable = useSortable({ id: question.id });
+  const name = nodeName(question);
+  return (
+    <li ref={sortable.setNodeRef} style={sortableStyle(sortable)} className="flex items-center">
+      <Handle name={name} sortable={sortable} />
+      <NodeButton id={question.id} label={`Question ${name}`}>
+        {name}
+        <span className="ml-1 text-xs text-muted-foreground">
+          · {typeLabel(question.data.type)}
+        </span>
+      </NodeButton>
+    </li>
+  );
+}
+
+/** Where a question lands after the last one of a block (an empty block too). */
+function BlockEnd({ blockId }: { blockId: string }) {
+  const { setNodeRef, isOver } = useDroppable({ id: blockEndId(blockId) });
+  return (
+    <li ref={setNodeRef} aria-hidden className={cn("h-2 rounded", isOver && "bg-primary/30")} />
+  );
+}
+
+function BlockItem({ block }: { block: BlockNode }) {
+  const { add, published } = useBuilder();
+  const sortable = useSortable({ id: block.id });
+  const name = nodeName(block);
+  const perProduct =
+    typeof block.data.repeat === "object" &&
+    (block.data.repeat as { mode?: unknown } | null)?.mode === "per_product";
+  return (
+    <li ref={sortable.setNodeRef} style={sortableStyle(sortable)} className="grid gap-0.5">
+      <div className="flex items-center">
+        <Handle name={name} sortable={sortable} />
+        <NodeButton id={block.id} label={`Block ${name}`}>
+          <span className="font-medium">{name}</span>
+          {perProduct && <span className="ml-1 text-xs text-muted-foreground">· per SKU</span>}
+        </NodeButton>
+      </div>
+      <ul className="ml-5 grid gap-0.5 border-l pl-2" aria-label={`Questions of ${name}`}>
+        <SortableContext
+          items={block.questions.map((q) => q.id)}
+          strategy={verticalListSortingStrategy}
+        >
+          {block.questions.map((q) => (
+            <QuestionItem key={q.id} question={q} />
+          ))}
+        </SortableContext>
+        <BlockEnd blockId={block.id} />
+        <li>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-7 text-xs"
+            aria-label={`Add a question to ${name}`}
+            onClick={() => add((d) => addQuestion(d, block.id, published))}
+          >
+            + question
+          </Button>
+        </li>
+      </ul>
+    </li>
+  );
+}
+
+function TemplateItem({ template }: { template: TemplateNode }) {
+  const { add, published } = useBuilder();
+  const name = nodeName(template);
+  return (
+    <li className="grid gap-1">
+      <NodeButton id={template.id} label={`Template ${name}`}>
+        <span className="font-semibold">{name}</span>
+      </NodeButton>
+      <ul className="grid gap-1" aria-label={`Blocks of ${name}`}>
+        <SortableContext
+          items={template.blocks.map((b) => b.id)}
+          strategy={verticalListSortingStrategy}
+        >
+          {template.blocks.map((b) => (
+            <BlockItem key={b.id} block={b} />
+          ))}
+        </SortableContext>
+      </ul>
+      <div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          aria-label={`Add a block to ${name}`}
+          onClick={() => add((d) => addBlock(d, template.id, published))}
+        >
+          + block
+        </Button>
+      </div>
+    </li>
+  );
+}
+
+/** The tree of the draft. */
+export function Structure() {
+  const { doc, edit, add, published } = useBuilder();
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  // A node is dropped only where it may land: blocks among blocks, questions among questions and
+  // block ends of the same template.
+  const collisionDetection: CollisionDetection = (args) =>
+    closestCenter({
+      ...args,
+      droppableContainers: args.droppableContainers.filter((c) =>
+        canDrop(doc, String(args.active.id), String(c.id)),
+      ),
+    });
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (over) edit((d) => applyDrop(d, String(active.id), String(over.id)));
+  };
+  return (
+    <nav aria-label="Structure" className="grid content-start gap-3">
+      <h2 className="text-sm font-semibold">Structure</h2>
+      <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragEnd={onDragEnd}>
+        <ul className="grid gap-4">
+          {doc.templates.map((t) => (
+            <TemplateItem key={t.id} template={t} />
+          ))}
+        </ul>
+      </DndContext>
+      {doc.templates.length === 0 && (
+        <p className="text-sm text-muted-foreground">No templates yet.</p>
+      )}
+      <div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => add((d) => addTemplate(d, published))}
+        >
+          + template
+        </Button>
+      </div>
+    </nav>
+  );
+}

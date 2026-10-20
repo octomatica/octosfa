@@ -22,6 +22,7 @@ import { OutletPage } from "./pages/outlet-page";
 import { OutletsPage } from "./pages/outlets-page";
 import { ProductListsPage } from "./pages/product-lists-page";
 import { ProductsPage } from "./pages/products-page";
+import { ProjectSettingsPage } from "./pages/project-settings-page";
 import { TenantProjectsPage } from "./pages/tenant-projects-page";
 import { TenantsPage } from "./pages/tenants-page";
 import { VisitTemplatePage } from "./pages/visit-template-page";
@@ -126,11 +127,29 @@ const productListsRoute = createRoute({
   component: ProductListsPage,
 });
 
+/** Settings of a project for devices (task 2.6): Platform admin and the Project admin. */
+const projectSettingsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/settings",
+  component: ProjectSettingsPage,
+});
+
 /** Visit template of a project (task 1.4): anyone who sees the project; the API checks access. */
 const visitTemplateRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/projects/$projectId/template",
   component: VisitTemplatePage,
+});
+
+/**
+ * Visit builder (task 2.9): Platform admin and the Project admin. Loaded on demand with dnd-kit;
+ * the screen is wide (RFC-4: from 1280 px).
+ */
+const visitBuilderRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/builder",
+  staticData: { wide: true },
+  component: lazyRouteComponent(() => import("./pages/visit-builder-page"), "VisitBuilderPage"),
 });
 
 /**
@@ -160,7 +179,9 @@ const routeTree = rootRoute.addChildren([
     outletRoute,
     productsRoute,
     productListsRoute,
+    projectSettingsRoute,
     visitTemplateRoute,
+    visitBuilderRoute,
     visitsRoute,
     visitRoute,
   ]),
@@ -180,6 +201,10 @@ export function createAppRouter(context: RouterContext, history?: RouterHistory)
 }
 
 declare module "@tanstack/react-router" {
+  interface StaticDataRouteOption {
+    /** The screen uses the whole width of the window (the visit builder). */
+    wide?: boolean;
+  }
   interface Register {
     router: ReturnType<typeof createAppRouter>;
   }

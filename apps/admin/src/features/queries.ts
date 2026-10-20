@@ -15,6 +15,7 @@ export const queryKeys = {
   project: (projectId: string) => ["projects", projectId] as const,
   configVersions: (projectId: string) => ["projects", projectId, "config-versions"] as const,
   configDraft: (projectId: string) => ["projects", projectId, "config-draft"] as const,
+  settings: (projectId: string) => ["projects", projectId, "settings"] as const,
 };
 
 export function useTenants() {
@@ -105,6 +106,26 @@ export function useFetchConfigVersion(projectId: string) {
     );
 }
 
+/**
+ * Documents of the given published versions (the builder locks keys they have, RFC-2). A version
+ * never changes: read once per page.
+ */
+export function useConfigVersionDocuments(projectId: string, versions: readonly number[]) {
+  const { client } = useApi();
+  return useQueries({
+    queries: versions.map((version) => ({
+      queryKey: ["projects", projectId, "config-version-document", version] as const,
+      queryFn: async () =>
+        unwrap(
+          await client.GET("/api/admin/v1/projects/{projectId}/config-versions/{version}", {
+            params: { path: { projectId, version } },
+          }),
+        ).document,
+      staleTime: Number.POSITIVE_INFINITY,
+    })),
+  });
+}
+
 /** The visit-config draft of a project (task 2.8, ADR-0028): Platform admin and Project admin. */
 export function useConfigDraft(projectId: string, enabled: boolean) {
   const { client } = useApi();
@@ -160,6 +181,25 @@ export function useDraftActions(projectId: string) {
     ...settled,
   });
   return { save, revert, publish };
+}
+
+/**
+ * Autosave of the builder (task 2.9): the draft at `revision` (ADR-0028 п. 1). The saved draft goes
+ * into the cache as it is; nothing is read again on every keystroke.
+ */
+export function useAutosaveDraft(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { revision: number; document: Record<string, unknown> }) =>
+      unwrap(
+        await client.PUT("/api/admin/v1/projects/{projectId}/config-draft", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: (draft) => queryClient.setQueryData(queryKeys.configDraft(projectId), draft),
+  });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -502,5 +542,35 @@ export function useOutletAssortment(projectId: string, outletId: string) {
           params: { path: { projectId, outletId } },
         }),
       ),
+  });
+}
+
+/** Settings of a project for devices (task 2.6, ADR-0031 п. 8). */
+export function useProjectSettings(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: queryKeys.settings(projectId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/settings", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+/** Changes the given settings; the answer — all of them — replaces the cached ones. */
+export function useUpdateProjectSettings(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { mark_rest_on_shelf?: boolean }) =>
+      unwrap(
+        await client.PATCH("/api/admin/v1/projects/{projectId}/settings", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: (settings) => queryClient.setQueryData(queryKeys.settings(projectId), settings),
   });
 }

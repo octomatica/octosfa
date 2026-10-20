@@ -47,3 +47,40 @@ export async function currentVersion(tx: Transaction, projectId: string): Promis
   if (!row) throw new Error(`current config version of project ${projectId} not visible`);
   return row.version;
 }
+
+/**
+ * Keys of the SKU lists the current published version of the project refers to by
+ * `repeat.product_list` (ADR-0031 п. 1), sorted and without repeats; nothing published — none.
+ * Throws if the project is not visible in the transaction's context (a bug of the caller).
+ */
+export async function currentProductLists(tx: Transaction, projectId: string): Promise<string[]> {
+  const id = await currentConfigVersion.get(tx, projectId);
+  if (id === undefined) throw new Error(`project ${projectId} not visible in its context`);
+  if (id === null) return [];
+  const [row] = await tx
+    .select({ document: configVersion.document })
+    .from(configVersion)
+    .where(eq(configVersion.id, id));
+  if (!row) throw new Error(`current config version of project ${projectId} not visible`);
+  return productListKeys(row.document);
+}
+
+/**
+ * Keys of `repeat.product_list` of every block of every template, sorted and without repeats. The
+ * document passed the publication checks; anything off the schema is skipped, not an error.
+ */
+export function productListKeys(document: unknown): string[] {
+  const keys = new Set<string>();
+  const templates = (document as { templates?: unknown } | null)?.templates;
+  for (const template of Array.isArray(templates) ? templates : []) {
+    const blocks = (template as { blocks?: unknown } | null)?.blocks;
+    for (const block of Array.isArray(blocks) ? blocks : []) {
+      const repeat = (block as { repeat?: { mode?: unknown; product_list?: unknown } } | null)
+        ?.repeat;
+      if (repeat?.mode === "per_product" && typeof repeat.product_list === "string") {
+        keys.add(repeat.product_list);
+      }
+    }
+  }
+  return [...keys].sort();
+}

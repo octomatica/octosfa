@@ -1,4 +1,3 @@
-import type { components } from "@sfa/api-client";
 import { Link, useParams } from "@tanstack/react-router";
 import { type FormEvent, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -15,6 +14,15 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  type ConfigDraft,
+  download,
+  failure,
+  formatTime,
+  type Outcome,
+  OutcomeView,
+  readJsonObject,
+} from "@/features/draft-outcome";
+import {
   useConfigDraft,
   useConfigVersions,
   useDraftActions,
@@ -23,167 +31,12 @@ import {
 } from "@/features/queries";
 import { canPublishConfig } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
-import { describeChange, summarizeChanges } from "@/lib/config-changes";
 import { ApiError, CANNOT_REACH } from "@/lib/errors";
 import { LoadState, PageTitle } from "./app-layout";
-
-type PublishIssue = components["schemas"]["PublishIssue"];
-type ConfigDraft = components["schemas"]["ConfigDraft"];
-type ConfigChange = components["schemas"]["ConfigChange"];
-
-/** Outcome of the last action on the draft (task 2.8, ADR-0028). */
-type Outcome =
-  | { kind: "uploaded" }
-  | { kind: "reverted" }
-  | { kind: "published"; version: number; changes: ConfigChange[] | null }
-  | { kind: "issues"; issues: PublishIssue[]; document: unknown }
-  /** The draft was saved by someone else; `mine` — the file the admin tried to upload. */
-  | { kind: "conflict"; draft: ConfigDraft; mine?: Record<string, unknown> }
-  | { kind: "error"; message: string };
-
-const formatTime = (iso: string) =>
-  new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
-
-/**
- * Where `path` (`templates.0.blocks.1.questions.0.type`) points in `document`, by the keys of the
- * templates, blocks, questions and options on the way: `slice1_visit › checks › price › type`.
- */
-export function describePath(document: unknown, path: string): string {
-  if (path === "") return "the document";
-  const names: string[] = [];
-  let node: unknown = document;
-  const segments = path.split(".");
-  segments.forEach((segment, i) => {
-    const next =
-      node !== null && typeof node === "object"
-        ? (node as Record<string, unknown>)[segment]
-        : undefined;
-    const key =
-      next !== null && typeof next === "object" && !Array.isArray(next)
-        ? (next as { key?: unknown }).key
-        : undefined;
-    const parentIsList = Array.isArray(node);
-    if (parentIsList && typeof key === "string") names.push(key);
-    else if (parentIsList) names.push(`#${Number(segment) + 1}`);
-    else if (i === segments.length - 1 || !Array.isArray(next)) names.push(segment);
-    node = next;
-  });
-  return names.join(" › ");
-}
-
-/** Saves `document` as a pretty-printed JSON file in the browser. */
-function download(fileName: string, document: unknown) {
-  const blob = new Blob([`${JSON.stringify(document, null, 2)}\n`], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = window.document.createElement("a");
-  a.href = url;
-  a.download = fileName;
-  a.click();
-  // Some browsers start the download after `click` returns: free the URL a little later.
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
-}
-
-/** A refused request as the outcome to show. */
-function failure(err: unknown, mine?: Record<string, unknown>, document?: unknown): Outcome {
-  if (err instanceof ApiError && err.status === 409) {
-    const body = err.body as components["schemas"]["ConfigDraftConflict"];
-    if (body.code === "draft_conflict") {
-      return { kind: "conflict", draft: body.draft, ...(mine ? { mine } : {}) };
-    }
-  }
-  if (err instanceof ApiError && err.status === 422) {
-    const { issues } = err.body as components["schemas"]["PublishRejected"];
-    return { kind: "issues", issues, document };
-  }
-  return { kind: "error", message: err instanceof ApiError ? err.message : CANNOT_REACH };
-}
 
 function draftStatus(draft: ConfigDraft, hasCurrent: boolean): string {
   if (draft.saved_at) return `Draft saved ${formatTime(draft.saved_at)}.`;
   return hasCurrent ? "The draft is the current version." : "The draft is empty.";
-}
-
-function OutcomeView({ outcome, onReload }: { outcome: Outcome; onReload: () => void }) {
-  switch (outcome.kind) {
-    case "uploaded":
-      return <Alert>The file is in the draft. Publish it to make it the current version.</Alert>;
-    case "reverted":
-      return <Alert>The draft is the current version again.</Alert>;
-    case "published":
-      return (
-        <Alert className="grid gap-2">
-          <p>Published version {outcome.version}. It is now the current version.</p>
-          {outcome.changes === null ? (
-            <p>The first version.</p>
-          ) : (
-            <>
-              <p>{summarizeChanges(outcome.changes)}.</p>
-              {outcome.changes.length > 0 && (
-                <ul aria-label="Changes" className="list-disc pl-5 text-sm">
-                  {outcome.changes.map((c) => (
-                    <li key={`${c.kind}:${c.template}:${c.key}`}>{describeChange(c)}</li>
-                  ))}
-                </ul>
-              )}
-            </>
-          )}
-        </Alert>
-      );
-    case "conflict": {
-      const { mine } = outcome;
-      return (
-        <Alert variant="destructive" className="grid gap-2">
-          <p>
-            Another admin saved the draft
-            {outcome.draft.saved_at ? ` at ${formatTime(outcome.draft.saved_at)}` : ""}. Load the
-            current draft to continue.
-          </p>
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={onReload}>
-              Load current draft
-            </Button>
-            {mine && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => download("visit-template-mine.json", mine)}
-              >
-                Download my file
-              </Button>
-            )}
-          </div>
-        </Alert>
-      );
-    }
-    case "issues":
-      return (
-        <Alert variant="destructive" className="grid gap-2">
-          <p>The draft was not published; the current version is unchanged.</p>
-          <Table aria-label="Errors">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Where</TableHead>
-                <TableHead>Error</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {outcome.issues.map((issue) => (
-                <TableRow key={`${issue.path}:${issue.code}:${issue.message}`}>
-                  <TableCell>
-                    <div>{describePath(outcome.document, issue.path)}</div>
-                    <code className="text-xs text-muted-foreground">{issue.path}</code>
-                  </TableCell>
-                  <TableCell>{issue.message}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Alert>
-      );
-    case "error":
-      return <Alert variant="destructive">{outcome.message}</Alert>;
-  }
 }
 
 /**
@@ -209,18 +62,12 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
       setOutcome({ kind: "error", message: "Choose a JSON file" });
       return;
     }
-    let document: unknown;
-    try {
-      document = JSON.parse(await file.text());
-    } catch (err) {
-      setOutcome({ kind: "error", message: `Not a JSON file: ${(err as Error).message}` });
+    const read = await readJsonObject(file);
+    if ("error" in read) {
+      setOutcome({ kind: "error", message: read.error });
       return;
     }
-    if (document === null || typeof document !== "object" || Array.isArray(document)) {
-      setOutcome({ kind: "error", message: "The file must hold one JSON object" });
-      return;
-    }
-    const mine = document as Record<string, unknown>;
+    const mine = read.document;
     setOutcome(
       await save.mutateAsync({ revision: current.revision, document: mine }).then(
         (): Outcome => ({ kind: "uploaded" }),
@@ -277,6 +124,11 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
                 />
               </div>
               <div className="flex flex-wrap gap-2">
+                <Button asChild variant="outline">
+                  <Link to="/projects/$projectId/builder" params={{ projectId }}>
+                    Open builder
+                  </Link>
+                </Button>
                 <Button type="submit" variant="outline" disabled={busy}>
                   Upload to draft
                 </Button>
