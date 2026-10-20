@@ -104,7 +104,7 @@ SQL
   # list `it_core` of two SKU. Task 3.7: and `plan_visit`, only for visits by the plan, named by the
   # plan rule of the second worker (every day since a week ago; the API expands it at start).
   local sku_template='{"key":"sku_visit","title":"SKU visit","allow_unplanned":true,"blocks":[{"key":"sku_shelf","title":"Shelf","repeat":{"mode":"per_product","product_list":"it_core"},"questions":[{"key":"sku_on_shelf","type":"boolean","label":"On shelf?"}]}]}'
-  local plan_template='{"key":"plan_visit","title":"Plan visit","allow_unplanned":false,"blocks":[{"key":"plan_main","title":"Main","questions":[{"key":"plan_ok","type":"boolean","label":"All good?","required":true}]}]}'
+  local plan_template='{"key":"plan_visit","title":"Plan visit","allow_unplanned":false,"blocks":[{"key":"plan_main","title":"Main","repeat":{"mode":"single"},"questions":[{"key":"plan_ok","type":"boolean","label":"All good?","required":true}]}]}'
   docker exec -i "$name-db" psql -q -U sfa_owner -d sfa -v ON_ERROR_STOP=1 \
     -v config="$(jq -c --argjson sku "$sku_template" --argjson plan "$plan_template" \
       '.templates |= map(. + {allow_unplanned: true}) + [$sku, $plan]' \
