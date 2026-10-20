@@ -692,6 +692,7 @@ components:
           pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
         date:
           type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
         template_key:
           nullable: true
           type: string
@@ -756,10 +757,11 @@ components:
           type: boolean
         edit_window_hours:
           type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
+          minimum: 0
+          maximum: 23
         sync_reminder_time:
           type: string
+          pattern: ^\d{2}:\d{2}$
         cancel_reasons:
           type: array
           items:

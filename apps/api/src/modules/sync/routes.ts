@@ -155,7 +155,7 @@ const SyncPlannedVisit = z
      * Calendar day `YYYY-MM-DD` of the visit in the outlet's time zone (ADR-0036 п. 1). A plain
      * string, not `format: date`: a day is not an instant and must not shift with the device zone.
      */
-    date: z.string(),
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     /** Template of the planned visit; `null` — chosen by `applies_to` (ADR-0039 п. 3). */
     template_key: z.string().nullable(),
     /** Order in the day; `null` — after the ordered ones. */
@@ -189,9 +189,9 @@ const SyncProjectSettings = z
      * A completed visit can be corrected until this many hours after the local midnight that ends
      * its day (RFC-4 «Завершение», ADR-0036 п. 7), 0–23.
      */
-    edit_window_hours: z.number().int(),
+    edit_window_hours: z.number().int().min(0).max(23),
     /** Local time `HH:MM` of the evening reminder about visits not sent (RFC-4, ADR-0036 п. 7). */
-    sync_reminder_time: z.string(),
+    sync_reminder_time: z.string().regex(/^\d{2}:\d{2}$/),
     /**
      * Cancellation reasons of the project by name, deactivated ones included
      * (ADR-0036 п. 5); the visit screen offers the active ones.

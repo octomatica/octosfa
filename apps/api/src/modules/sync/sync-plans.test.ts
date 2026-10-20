@@ -102,6 +102,8 @@ interface PlanRecord {
   active: boolean;
 }
 
+type Stream = "plans" | "outlets" | "outlet_assortment";
+
 interface Page<R> {
   records: R[];
   next_cursor: string | null;
@@ -128,7 +130,7 @@ function pull(token: string, streams: object, project = P) {
 }
 
 async function page<R = PlanRecord>(
-  stream: "plans" | "outlets",
+  stream: Stream,
   cursor: string | null,
   token = tokens.worker,
   project = P,
@@ -140,7 +142,7 @@ async function page<R = PlanRecord>(
 
 /** Pulls a stream until `has_more` is false; the pages, the records and the final cursor. */
 async function pullAll<R = PlanRecord>(
-  stream: "plans" | "outlets" = "plans",
+  stream: Stream = "plans",
   cursor: string | null = null,
   token = tokens.worker,
   project = P,
@@ -199,6 +201,19 @@ describe("fingerprints (ADR-0041 п. 2–3)", () => {
   test("plans: 0 while every planned outlet is active", () => {
     expect(plansScope([])).toBe(0);
     expect(plansScope(["b", "a"])).toBe(fingerprint("a,b"));
+  });
+});
+
+describe("windowStart (RFC-1 «вчера … +7»)", () => {
+  test("yesterday by the project's zone, not by UTC", () => {
+    // 22:30 UTC on the 15th is 00:30 on the 16th in Warsaw (CEST).
+    expect(syncPlans.windowStart("Europe/Warsaw", new Date("2026-10-15T22:30:00Z"))).toBe(
+      "2026-10-15",
+    );
+    expect(syncPlans.windowStart("UTC", new Date("2026-10-15T22:30:00Z"))).toBe("2026-10-14");
+    expect(syncPlans.windowStart("America/New_York", new Date("2026-10-16T02:00:00Z"))).toBe(
+      "2026-10-14",
+    );
   });
 });
 
@@ -361,16 +376,75 @@ describe("ADR-0019 п. 1: a concurrent writer never makes a pull skip planned vi
       position: 1,
     });
     expect(await settles(change)).toBe(false);
+    // The daily expansion takes the same lock first (ADR-0039 п. 5).
+    const daily = h.plans.expandAll();
+    expect(await settles(daily)).toBe(false);
     const between = await page("plans", before.cursor);
     expect(between.records).toEqual([]);
     release.open();
     await held;
     expect((await change).statusCode).toBe(200);
+    expect(await daily).toBe(0);
     const after = await pullAll("plans", between.next_cursor);
     expect(after.records.find((r) => r.id === target.id)?.position).toBe(7);
     const moved = after.records.filter((r) => r.outlet_id === outlet);
     expect(moved.length).toBeGreaterThan(0);
     expect(moved.every((r) => r.position === 1)).toBe(true);
+  });
+});
+
+describe("ADR-0041 п. 3: the assortment of an outlet of the plan without an assignment", () => {
+  test("comes in outlet_assortment after the assignment is removed", async () => {
+    const [planned, assigned] = [await outletId(5), await outletId(6)];
+    // A matrix of the current config version with one SKU at both outlets.
+    await query(
+      h.db.ownerUrl,
+      `WITH p AS (
+         INSERT INTO product (tenant_id, project_id, external_code, name)
+         VALUES ($1, $2, 'P-1', 'Product 1') RETURNING id),
+       l AS (
+         INSERT INTO product_list (tenant_id, project_id, key, name, kind)
+         VALUES ($1, $2, 'core', 'Core', 'matrix') RETURNING id)
+       INSERT INTO outlet_assortment (tenant_id, project_id, list_id, outlet_id, product_id)
+       SELECT $1, $2, l.id, o, p.id FROM p, l, unnest($3::uuid[]) AS o`,
+      [IDS.tenant, P, [planned, assigned]],
+    );
+    const document = {
+      schema_version: 2,
+      templates: [
+        {
+          key: "main",
+          blocks: [
+            { key: "sku", repeat: { mode: "per_product", product_list: "core" }, questions: [] },
+          ],
+        },
+      ],
+    };
+    await query(
+      h.db.ownerUrl,
+      `INSERT INTO config_version (tenant_id, project_id, version, document, published_by)
+       VALUES ($1, $2, 2, $3, $4)`,
+      [IDS.tenant, P, JSON.stringify(document), USERS.projectAdmin.id],
+    );
+    await query(
+      h.db.ownerUrl,
+      `UPDATE project SET current_config_version_id =
+         (SELECT id FROM config_version WHERE project_id = $1 AND version = 2) WHERE id = $1`,
+      [P],
+    );
+    type Row = { outlet_id: string; active: boolean };
+    const before = await pullAll<Row>("outlet_assortment");
+    expect(before.records.map((r) => r.outlet_id).sort()).toEqual([planned, assigned].sort());
+
+    const removed = await admin("POST", `/projects/${P}/assignments/remove`, {
+      outlet_ids: [planned],
+    });
+    expect(removed.statusCode).toBe(200);
+    expect((await page("outlet_assortment", before.cursor)).scope_changed).toBe(true);
+    // Still in the scope through the plan: its assortment comes with the re-download.
+    const after = await pullAll<Row>("outlet_assortment");
+    expect(after.records.map((r) => r.outlet_id).sort()).toEqual([planned, assigned].sort());
+    expect((await page("outlet_assortment", after.cursor)).scope_changed).toBe(false);
   });
 });
 
