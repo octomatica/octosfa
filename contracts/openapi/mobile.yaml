@@ -144,6 +144,51 @@ components:
         - question_key
         - taken_at
         - source
+    VisitSnapshotProductInput:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        attrs:
+          nullable: true
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 2000
+      required:
+        - id
+    VisitSnapshotInput:
+      type: object
+      properties:
+        block:
+          type: string
+          minLength: 1
+          maxLength: 200
+        products:
+          maxItems: 5000
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitSnapshotProductInput"
+      required:
+        - block
+        - products
+    VisitContextInput:
+      type: object
+      properties:
+        outlet:
+          nullable: true
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 2000
+        snapshots:
+          nullable: true
+          maxItems: 200
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitSnapshotInput"
     VisitUploadInput:
       type: object
       properties:
@@ -189,6 +234,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PhotoMetadataInput"
+        context:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/VisitContextInput"
       required:
         - outlet_id
         - config_version

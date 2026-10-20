@@ -278,6 +278,8 @@ export interface NewVisit {
   receivedAt: Date;
   revision: number;
   contentHash: string;
+  /** ADR-0027: the context as sent (ids in lower case); `null` — none. */
+  context: unknown;
 }
 
 export interface Location {
@@ -289,6 +291,8 @@ export interface Location {
 export interface NewPhoto {
   id: string;
   questionKey: string;
+  /** SKU of the answer the photo is in (ADR-0027 п. 5). */
+  productId: string | null;
   storageKey: string;
   takenAt: Date;
   location: Location | null;
@@ -340,6 +344,7 @@ export async function insertVisit(tx: Transaction, v: NewVisit): Promise<boolean
       receivedAt: v.receivedAt,
       revision: v.revision,
       contentHash: v.contentHash,
+      context: v.context === null ? null : sql`${JSON.stringify(v.context)}::jsonb`,
     })
     .onConflictDoNothing({ target: visit.id })
     .returning({ id: visit.id });
@@ -350,7 +355,7 @@ export async function insertVisit(tx: Transaction, v: NewVisit): Promise<boolean
 export async function insertContent(
   tx: Transaction,
   v: Pick<NewVisit, "id" | "tenantId" | "projectId" | "localDate">,
-  answers: readonly { questionKey: string; value: unknown }[],
+  answers: readonly { questionKey: string; productId: string | null; value: unknown }[],
   photos: readonly NewPhoto[],
 ): Promise<void> {
   const owner = {
@@ -364,6 +369,7 @@ export async function insertContent(
       answers.map((a) => ({
         ...owner,
         questionKey: a.questionKey,
+        productId: a.productId,
         // JSON null is a value too (`jsonb 'null'`), not SQL NULL.
         value: sql`${JSON.stringify(a.value ?? null)}::jsonb`,
       })),
@@ -375,6 +381,7 @@ export async function insertContent(
         ...owner,
         id: p.id,
         questionKey: p.questionKey,
+        productId: p.productId,
         storageKey: p.storageKey,
         takenAt: p.takenAt,
         latitude: p.location?.latitude ?? null,

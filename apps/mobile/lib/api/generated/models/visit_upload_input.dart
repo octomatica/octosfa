@@ -7,6 +7,7 @@ import 'package:json_annotation/json_annotation.dart';
 import 'answer_input.dart';
 import 'location_input.dart';
 import 'photo_metadata_input.dart';
+import 'visit_context_input.dart';
 
 part 'visit_upload_input.g.dart';
 
@@ -23,6 +24,7 @@ class VisitUploadInput {
     required this.photos,
     this.start,
     this.finish,
+    this.context,
   });
 
   factory VisitUploadInput.fromJson(Map<String, Object?> json) =>
@@ -43,6 +45,7 @@ class VisitUploadInput {
   final LocationInput? finish;
   final List<AnswerInput> answers;
   final List<PhotoMetadataInput> photos;
+  final VisitContextInput? context;
 
   Map<String, Object?> toJson() => _$VisitUploadInputToJson(this);
 }

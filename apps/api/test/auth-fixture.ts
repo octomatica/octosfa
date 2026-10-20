@@ -19,6 +19,7 @@ import {
   createCatalog,
   syncOutlets,
   visitOutlets,
+  visitProducts,
 } from "../src/modules/catalog/index.ts";
 import { configDocuments, createConfig } from "../src/modules/config/index.ts";
 import {
@@ -161,6 +162,7 @@ export async function harness(
     auth,
     projects: projectSettings,
     outlets: visitOutlets,
+    products: visitProducts,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     people: lookup,
     configs: configDocuments,

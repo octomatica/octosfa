@@ -245,3 +245,41 @@ export function computeVisibility(template: Template, input: VisibilityInput): V
   }
   return visible;
 }
+
+/**
+ * Names of the attributes the visibility conditions of a template read (ADR-0027 п. 1): `attr` of
+ * the outlet in `visible_if` of any block or question, and `product_attr` of each per_product block
+ * in `visible_if` of its questions. The device sends only these in the visit context. `applies_to`
+ * and `product_filter` are not counted: they are applied before the visit; `product_attr` has no
+ * value outside a per_product question. Names are unique and sorted; every per_product block has
+ * an entry, an empty one when its questions read no SKU attribute.
+ */
+export type ConditionAttributes = { outlet: string[]; products: Record<string, string[]> };
+
+function collectAttributes(
+  condition: Condition | undefined,
+  outlet: Set<string>,
+  product: Set<string> | undefined,
+): void {
+  if (condition === undefined) return;
+  if ("all" in condition) for (const c of condition.all) collectAttributes(c, outlet, product);
+  else if ("any" in condition) for (const c of condition.any) collectAttributes(c, outlet, product);
+  else if ("not" in condition) collectAttributes(condition.not, outlet, product);
+  else if ("attr" in condition) outlet.add(condition.attr);
+  else if ("product_attr" in condition) product?.add(condition.product_attr);
+}
+
+const sorted = (names: Set<string>): string[] => [...names].sort();
+
+/** {@link ConditionAttributes} of a template. */
+export function conditionAttributes(template: Template): ConditionAttributes {
+  const outlet = new Set<string>();
+  const products: Record<string, string[]> = {};
+  for (const block of template.blocks) {
+    collectAttributes(block.visible_if, outlet, undefined);
+    const product = block.repeat.mode === "per_product" ? new Set<string>() : undefined;
+    for (const q of block.questions) collectAttributes(q.visible_if, outlet, product);
+    if (product !== undefined) products[block.key] = sorted(product);
+  }
+  return { outlet: sorted(outlet), products };
+}

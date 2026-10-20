@@ -1,0 +1,49 @@
+{
+  "name": "applies_to and product_filter are applied before the visit and are not counted",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "avail",
+        "title": "Avail",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core",
+          "product_filter": {
+            "all": [
+              {
+                "product_attr": "brand",
+                "op": "eq",
+                "value": "X"
+              },
+              {
+                "attr": "region",
+                "op": "eq",
+                "value": "North"
+              }
+            ]
+          }
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "ON_SHELF"
+          }
+        ]
+      }
+    ],
+    "applies_to": {
+      "attr": "channel",
+      "op": "eq",
+      "value": "modern"
+    }
+  },
+  "expect": {
+    "outlet": [],
+    "products": {
+      "avail": []
+    }
+  }
+}

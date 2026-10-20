@@ -1,13 +1,29 @@
-// Visit acceptance `PUT /visits/{uuid}` (RFC-1 «Синхронизация вверх», ADR-0017). The repeat check
-// comes first, then the checks of a new visit; everything runs in one transaction with the
-// project context.
-import { type Answer, type AnswerError, parseVisitConfig, validateAnswers } from "@sfa/config";
+// Visit acceptance `PUT /visits/{uuid}` (RFC-1 «Синхронизация вверх», ADR-0017, ADR-0027). The
+// repeat check comes first, then the checks of a new visit; everything runs in one transaction
+// with the project context.
+import {
+  type Answer,
+  type AnswerError,
+  parseVisitConfig,
+  validateAnswers,
+  withoutHidden,
+} from "@sfa/config";
 import type { AppDatabase, Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
 import { type CurrentUser, mobileContext } from "../auth/index.ts";
-import type { VisitOutlets } from "../catalog/index.ts";
+import type { VisitOutlets, VisitProducts } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
-import { contentHash, localDate, lowerIds, photoKey, photosMatchAnswers } from "./accept.ts";
+import {
+  checkContext,
+  contentHash,
+  localDate,
+  lowerIds,
+  photoKey,
+  photoProducts,
+  snapshotProductIds,
+  storedAnswers,
+  type VisitContextInput,
+} from "./accept.ts";
 import {
   findVisit,
   insertContent,
@@ -44,6 +60,8 @@ export interface VisitUpload {
     location?: LocationInput | null | undefined;
     source: "camera" | "gallery";
   }[];
+  /** ADR-0027: absent or null — a visit of a build before slice 2. */
+  context?: VisitContextInput | null | undefined;
 }
 
 /** ADR-0017 п. 5: why a visit is rejected for good (409, 422). */
@@ -91,6 +109,7 @@ function isTakenId(err: unknown): boolean {
 export interface UploadDeps {
   appDb: AppDatabase;
   outlets: VisitOutlets;
+  products: VisitProducts;
   configs: ConfigDocuments;
   now: () => Date;
 }
@@ -171,9 +190,19 @@ export class VisitUploads {
     ) {
       return rejected("outlet_not_assigned");
     }
-    const errors = validateAnswers(template, body.answers);
+    const startedAt = new Date(body.started_at);
+    const date = localDate(startedAt, outlet.timezone);
+    // ADR-0027 п. 2: by the context of the visit, not by the current catalog; only the SKU of the
+    // snapshots are checked against the project.
+    const existing = await this.deps.products.existing(tx, snapshotProductIds(body.context));
+    const checked = checkContext(template, body.context, existing);
+    if (!checked.ok) return rejected("invalid_answers", checked.errors);
+    const context = { ...checked.context, date };
+    const errors = validateAnswers(template, body.answers, context);
     if (errors.length > 0) return rejected("invalid_answers", errors);
-    if (!photosMatchAnswers(template, body.answers, body.photos)) return rejected("invalid_photos");
+    const answers = storedAnswers(template, withoutHidden(template, body.answers, context));
+    const photoSku = photoProducts(template, answers, body.photos);
+    if (!photoSku) return rejected("invalid_photos");
     const photoIds = body.photos.map((p) => p.id);
     if ((await takenPhotoIds(tx, photoIds)).length > 0) {
       // Taken by this very visit, committed meanwhile by a concurrent repeat, or by another one.
@@ -181,8 +210,6 @@ export class VisitUploads {
       return stored ? repeat(tx, v.id, stored, body, v.hash) : rejected("conflict");
     }
 
-    const startedAt = new Date(body.started_at);
-    const date = localDate(startedAt, outlet.timezone);
     const row = {
       id: v.id,
       tenantId: ctx.tenantId,
@@ -200,6 +227,7 @@ export class VisitUploads {
       receivedAt: v.receivedAt,
       revision: body.revision,
       contentHash: v.hash,
+      context: body.context ?? null,
     };
     if (!(await insertVisit(tx, row))) {
       // Taken meanwhile: by a concurrent repeat (visible) or by another project (invisible).
@@ -210,13 +238,11 @@ export class VisitUploads {
     await insertContent(
       tx,
       row,
-      // Empty photo lists are «no answer» (ADR-0016): nothing to store.
-      body.answers
-        .filter((a) => !(Array.isArray(a.value) && a.value.length === 0))
-        .map((a) => ({ questionKey: a.key, value: a.value })),
+      answers.map((a) => ({ questionKey: a.key, productId: a.product ?? null, value: a.value })),
       body.photos.map((p) => ({
         id: p.id,
         questionKey: p.question_key,
+        productId: photoSku.get(p.id) ?? null,
         storageKey: photoKey(ctx.projectId, date, v.id, p.id),
         takenAt: new Date(p.taken_at),
         location: location(p.location),

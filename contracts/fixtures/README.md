@@ -8,6 +8,7 @@
 | `schema/` | документ и ожидаемый результат проверки схемой |
 | `answers/` | ответы визита и ожидаемые ошибки валидатора ([ADR-0016](../../docs/adr/0016-answer-validation-codes.md), [ADR-0025](../../docs/adr/0025-answer-validation-all-types.md)) |
 | `conditions/` | условия: применимость шаблона, снимок SKU по `product_filter`, видимость блоков и вопросов ([RFC-2 §«Язык условий»](../../docs/rfc/0002-visit-config.md#язык-условий)) |
+| `attributes/` | какие атрибуты точки и SKU читают условия видимости шаблона — их телефон кладёт в контекст визита ([ADR-0027](../../docs/adr/0027-visit-snapshot-and-context.md) п. 1) |
 | `publish/` | невалидные и валидные конфиги для проверки публикации ([ADR-0026](../../docs/adr/0026-publication-checks.md)); только `@sfa/config`: мобилка не публикует |
 
 ## `schema/*.json`
@@ -83,6 +84,24 @@
 - условие блока `per_product` считается один раз, без SKU: `product_attr` в нём значения не имеет; `applies_to` и `product_filter` ответов не видят.
 
 Новый случай — новый файл; имя говорит, что проверяется (`number-gte-boundary`, `per-product-same-sku`).
+
+## `attributes/*.json`
+
+```json
+{
+  "name": "SKU attributes are collected per per_product block from its questions",
+  "template": { "key": "t", "title": "T", "blocks": ["..."] },
+  "expect": { "outlet": ["format"], "products": { "avail": ["brand", "segment"] } }
+}
+```
+
+- `template` — шаблон целиком или, как в `conditions/`, `config` и ключ шаблона.
+- `expect` — результат `conditionAttributes` целиком:
+  - `outlet` — имена атрибутов точки из `attr` в `visible_if` любых блоков и вопросов;
+  - `products` — по каждому блоку `per_product` (и только по нему) имена атрибутов SKU из `product_attr` в `visible_if` его вопросов; блок без таких условий — пустой список.
+- Имена без повторов, по возрастанию (порядок кодовых единиц UTF-16, как `sort` в TS и Dart). `applies_to` и `product_filter` не учитываются: они применяются до визита; `product_attr` в условии самого блока или в обычном блоке значения не имеет и тоже не учитывается.
+
+Новый случай — новый файл; имя говорит, что проверяется.
 
 ## `publish/*.json`
 

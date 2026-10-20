@@ -130,6 +130,34 @@ void main() {
     });
   });
 
+  group('attribute fixtures (ADR-0027 п. 1)', () {
+    final attributeFixtures =
+        (Directory('$_fixturesDir/attributes')
+                .listSync()
+                .whereType<File>()
+                .toList()
+              ..sort((a, b) => a.path.compareTo(b.path)))
+            .where((f) => f.path.endsWith('.json'))
+            .map(
+              (f) => jsonDecode(f.readAsStringSync()) as Map<String, Object?>,
+            )
+            .toList();
+
+    test(
+      'are found',
+      () => expect(attributeFixtures.length, greaterThanOrEqualTo(8)),
+    );
+
+    for (final fixture in attributeFixtures) {
+      test(fixture['name'], () {
+        final expected = fixture['expect']! as Map<String, Object?>;
+        final actual = conditionAttributes(_template(fixture));
+        expect(actual.outlet, expected['outlet']);
+        expect(actual.products, expected['products']);
+      });
+    }
+  });
+
   test('visibilityKey', () {
     expect(visibilityKey('q'), 'q');
     expect(visibilityKey('q', 'sku_1'), 'q@sku_1');
