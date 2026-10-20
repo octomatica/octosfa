@@ -10,6 +10,7 @@ import {
   createCatalog,
   syncOutlets,
   visitOutlets,
+  visitProducts,
 } from "./modules/catalog/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
 import {
@@ -76,6 +77,7 @@ export async function start(
     auth,
     projects: projectSettings,
     outlets: visitOutlets,
+    products: visitProducts,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     people: lookup,
     configs: configDocuments,

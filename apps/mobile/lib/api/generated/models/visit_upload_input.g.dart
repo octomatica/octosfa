@@ -26,6 +26,9 @@ VisitUploadInput _$VisitUploadInputFromJson(Map<String, dynamic> json) =>
       finish: json['finish'] == null
           ? null
           : LocationInput.fromJson(json['finish'] as Map<String, dynamic>),
+      context: json['context'] == null
+          ? null
+          : VisitContextInput.fromJson(json['context'] as Map<String, dynamic>),
     );
 
 Map<String, dynamic> _$VisitUploadInputToJson(VisitUploadInput instance) =>
@@ -40,4 +43,5 @@ Map<String, dynamic> _$VisitUploadInputToJson(VisitUploadInput instance) =>
       'finish': instance.finish,
       'answers': instance.answers,
       'photos': instance.photos,
+      'context': instance.context,
     };

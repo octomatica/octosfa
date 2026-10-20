@@ -111,10 +111,48 @@ const PhotoMetadata = z
     id: z.uuid(),
     question_key: z.string().min(1).max(200),
     taken_at: z.iso.datetime({ offset: true }),
+    /** Where the photo was taken; a gallery photo comes without it (ADR-0027 п. 6). */
     location: Location.nullish(),
     source: z.enum(["camera", "gallery"]),
   })
   .meta({ id: "PhotoMetadata" });
+
+/**
+ * Attribute values by name as the device saw them at the visit start (ADR-0027 п. 1): only those
+ * the conditions of the template read; a missing one has no value.
+ */
+const ContextAttributes = z.record(z.string(), z.string().max(2000));
+
+const VisitSnapshotProduct = z
+  .object({
+    /** `id` of the SKU, as the pull gives it. */
+    id: z.uuid(),
+    /** Attributes of the SKU (`brand`, `category`, imported ones) the conditions read. */
+    attrs: ContextAttributes.nullish(),
+  })
+  .meta({ id: "VisitSnapshotProduct" });
+
+const VisitSnapshot = z
+  .object({
+    /** Key of a per_product block of the template. */
+    block: z.string().min(1).max(200),
+    /** SKU of the block fixed at the visit start, in display order; none — `[]`. */
+    products: z.array(VisitSnapshotProduct).max(5000),
+  })
+  .meta({ id: "VisitSnapshot" });
+
+/**
+ * ADR-0027: what the device evaluated conditions by. The server checks the answers by it, not by
+ * the current catalog, and stores it with the visit.
+ */
+const VisitContext = z
+  .object({
+    /** Attributes of the outlet (standard fields and imported attributes). */
+    outlet: ContextAttributes.nullish(),
+    /** A snapshot for every per_product block of the template, hidden ones too. */
+    snapshots: z.array(VisitSnapshot).max(200).nullish(),
+  })
+  .meta({ id: "VisitContext" });
 
 const VisitUpload = z
   .object({
@@ -131,6 +169,11 @@ const VisitUpload = z
     finish: Location.nullish(),
     answers: z.array(Answer).max(5000),
     photos: z.array(PhotoMetadata).max(500),
+    /**
+     * ADR-0027: required when the template has per_product blocks; absent — a visit of a build
+     * before slice 2.
+     */
+    context: VisitContext.nullish(),
   })
   .meta({ id: "VisitUpload" });
 

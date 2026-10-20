@@ -1,5 +1,5 @@
 // Module `catalog`: outlets and their assignments (task 1.5); SKU, SKU lists and the assortment of
-// outlets (task 2.5).
+// outlets (task 2.5); SKU of a visit snapshot for visit acceptance (task 2.7).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { Catalog as CheckCatalog } from "@sfa/config";
@@ -17,6 +17,7 @@ import { adminRoutes } from "./routes.ts";
 import { CatalogService } from "./service.ts";
 import { outletPage, outletScope, type SyncOutletRow } from "./sync-outlets.ts";
 import { describeOutlets, findOutlet, type OutletSummary, wasAssigned } from "./visit-outlets.ts";
+import { existingProducts } from "./visit-products.ts";
 
 export type { CatalogAccess, CatalogAccessDecision } from "./access.ts";
 export { MATRIX_COLUMNS, STATIC_LIST_COLUMNS } from "./list-rows.ts";
@@ -108,3 +109,11 @@ export interface ConfigCatalog {
 }
 
 export const configCatalog: ConfigCatalog = { get: publicationCatalog };
+
+/** SKU for visit acceptance (ADR-0027 п. 2), inside the caller's transaction with project context. */
+export interface VisitProducts {
+  /** SKU of the project among `ids` (lower-case UUIDs), deactivated ones included. */
+  existing(tx: Transaction, ids: readonly string[]): Promise<Set<string>>;
+}
+
+export const visitProducts: VisitProducts = { existing: existingProducts };

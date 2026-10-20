@@ -11,6 +11,7 @@ export {
   type ConditionAttributes,
   computeVisibility,
   conditionAttributes,
+  isNoAnswer,
   type Product,
   productSnapshot,
   templateApplies,

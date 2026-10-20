@@ -1,21 +1,24 @@
-// Pure parts of visit acceptance (ADR-0017): normalisation, hash, local date, photo key and the
-// photo ↔ answer check.
+// Pure parts of visit acceptance (ADR-0017, ADR-0027): normalisation, hash, local date, photo key,
+// the visit context and the photo ↔ answer check.
 import { parseVisitConfig, type Template } from "@sfa/config";
 import { describe, expect, test } from "vitest";
 import {
   canonicalJson,
+  checkContext,
   contentHash,
   localDate,
   lowerIds,
   photoKey,
-  photosMatchAnswers,
+  photoProducts,
+  snapshotProductIds,
+  storedAnswers,
 } from "./accept.ts";
 
 const U1 = "0F000000-0000-4000-8000-0000000000AA";
 const U2 = "0f000000-0000-4000-8000-0000000000bb";
 
 describe("lowerIds", () => {
-  test("lower-cases the outlet, the photo ids and their mentions in answers, nothing else", () => {
+  test("lower-cases the outlet, the photo ids and their mentions in answers, the SKU of answers, nothing else", () => {
     const text = "AB000000-0000-4000-8000-0000000000CD";
     const body = {
       outlet_id: U1,
@@ -38,13 +41,45 @@ describe("lowerIds", () => {
         { key: "photo", value: [U1.toLowerCase(), U2] },
         { key: "choice", value: ["A", text] },
         { key: "comment", value: text },
-        { key: "SKU", product: text, value: 1 },
+        { key: "SKU", product: text.toLowerCase(), value: 1 },
       ],
       photos: [
         { id: U1.toLowerCase(), question_key: "photo" },
         { id: U2, question_key: "photo" },
       ],
     });
+  });
+
+  test("lower-cases the SKU of the snapshots; a SKU of an answer that is no UUID stays as sent", () => {
+    const body = {
+      outlet_id: U2,
+      answers: [{ key: "q", product: "Sku-1", value: true }],
+      photos: [],
+      context: {
+        outlet: { chain: "Lidl" },
+        snapshots: [{ block: "B", products: [{ id: U1, attrs: { brand: "X" } }, { id: U2 }] }],
+      },
+    };
+    expect(lowerIds(body)).toEqual({
+      ...body,
+      context: {
+        outlet: { chain: "Lidl" },
+        snapshots: [
+          { block: "B", products: [{ id: U1.toLowerCase(), attrs: { brand: "X" } }, { id: U2 }] },
+        ],
+      },
+    });
+    const outletOnly = { ...body, context: { outlet: { chain: "Lidl" } } };
+    expect(lowerIds(outletOnly)).toEqual(outletOnly);
+  });
+
+  test("ADR-0027 п. 3: a visit without context hashes as before, a null context as none", () => {
+    const before = { outlet_id: U2, answers: [{ key: "q", value: true }], photos: [] };
+    const hash = contentHash(lowerIds(before));
+    expect(contentHash(lowerIds({ ...before, context: null }))).toBe(hash);
+    expect(contentHash(lowerIds({ ...before, context: undefined }))).toBe(hash);
+    expect(contentHash(lowerIds({ ...before, context: {} }))).not.toBe(hash);
+    expect(lowerIds({ ...before, context: null })).toEqual(before);
   });
 });
 
@@ -77,7 +112,11 @@ test("photoKey: project/yyyy/mm/visit/photo.jpg by the local date", () => {
   expect(photoKey("p", "2026-10-01", "v", "f")).toBe("p/2026/10/v/f.jpg");
 });
 
-describe("photosMatchAnswers", () => {
+const SKU1 = "0e000000-0000-4000-8000-000000000001";
+const SKU2 = "0e000000-0000-4000-8000-000000000002";
+
+/** A template with a single block and a per_product block, both with photo questions. */
+function templateOf(): Template {
   const parsed = parseVisitConfig({
     schema_version: 1,
     config_version: 1,
@@ -98,12 +137,114 @@ describe("photosMatchAnswers", () => {
               { key: "ok", type: "boolean", label: "OK" },
             ],
           },
+          {
+            key: "avail",
+            title: "Availability",
+            repeat: { mode: "per_product", product_list: "core" },
+            questions: [{ key: "shelf", type: "photo", label: "Shelf", max_count: 3 }],
+          },
+          {
+            key: "price",
+            title: "Price",
+            repeat: { mode: "per_product", product_list: "core" },
+            questions: [{ key: "price_ok", type: "boolean", label: "Price OK" }],
+          },
         ],
       },
     ],
   });
   if (!parsed.ok) throw new Error("fixture config does not parse");
-  const template = parsed.config.templates[0] as Template;
+  return parsed.config.templates[0] as Template;
+}
+
+describe("checkContext (ADR-0027 п. 2)", () => {
+  const template = templateOf();
+  const both = new Set([SKU1, SKU2]);
+
+  test("snapshots of every per_product block give the context of the validator", () => {
+    const context = {
+      outlet: { chain: "Lidl" },
+      snapshots: [
+        { block: "avail", products: [{ id: SKU1, attrs: { brand: "X" } }, { id: SKU2 }] },
+        { block: "price", products: [] },
+      ],
+    };
+    expect(snapshotProductIds(context)).toEqual([SKU1, SKU2]);
+    expect(checkContext(template, context, both)).toEqual({
+      ok: true,
+      context: {
+        outlet: { chain: "Lidl" },
+        snapshots: {
+          avail: [
+            { id: SKU1, attrs: { brand: "X" } },
+            { id: SKU2, attrs: {} },
+          ],
+          price: [],
+        },
+      },
+    });
+  });
+
+  test("a template without per_product blocks needs no context", () => {
+    const single: Template = { ...template, blocks: [template.blocks[0] as Template["blocks"][0]] };
+    expect(snapshotProductIds(undefined)).toEqual([]);
+    expect(checkContext(single, undefined, new Set())).toEqual({
+      ok: true,
+      context: { outlet: {}, snapshots: {} },
+    });
+    expect(checkContext(single, null, new Set())).toMatchObject({ ok: true });
+  });
+
+  test("errors in the codes of the validator, snapshots first, then blocks without one", () => {
+    const context = {
+      snapshots: [
+        { block: "b", products: [] },
+        { block: "nope", products: [{ id: SKU1 }] },
+        { block: "avail", products: [{ id: SKU1 }, { id: SKU2 }, { id: SKU1 }] },
+        { block: "avail", products: [] },
+      ],
+    };
+    expect(checkContext(template, context, new Set([SKU1]))).toEqual({
+      ok: false,
+      errors: [
+        { key: "b", code: "unknown_key" },
+        { key: "nope", code: "unknown_key" },
+        { key: "avail", product: SKU2, code: "unknown_product" },
+        { key: "avail", product: SKU1, code: "duplicate" },
+        { key: "avail", code: "duplicate" },
+        { key: "price", code: "unknown_product" },
+      ],
+    });
+    expect(checkContext(template, undefined, both)).toEqual({
+      ok: false,
+      errors: [
+        { key: "avail", code: "unknown_product" },
+        { key: "price", code: "unknown_product" },
+      ],
+    });
+  });
+});
+
+test("storedAnswers: without «no answer» by the question type, the rest in order", () => {
+  expect(
+    storedAnswers(templateOf(), [
+      { key: "cam", value: [] },
+      { key: "gal", value: [U2] },
+      { key: "ok", value: false },
+      { key: "shelf", product: SKU1, value: [] },
+      { key: "shelf", product: SKU2, value: [U1] },
+      { key: "price_ok", product: SKU1, value: true },
+    ]),
+  ).toEqual([
+    { key: "gal", value: [U2] },
+    { key: "ok", value: false },
+    { key: "shelf", product: SKU2, value: [U1] },
+    { key: "price_ok", product: SKU1, value: true },
+  ]);
+});
+
+describe("photoProducts", () => {
+  const template = templateOf();
   const answers = [
     { key: "cam", value: [U2] },
     { key: "gal", value: [U1] },
@@ -112,9 +253,35 @@ describe("photosMatchAnswers", () => {
   const cam = { id: U2, question_key: "cam", source: "camera" as const };
   const gal = { id: U1, question_key: "gal", source: "gallery" as const };
 
-  test("metadata and answers name the same photos", () => {
-    expect(photosMatchAnswers(template, answers, [gal, cam])).toBe(true);
-    expect(photosMatchAnswers(template, [{ key: "ok", value: true }], [])).toBe(true);
+  test("metadata and answers name the same photos; the SKU of each photo", () => {
+    expect(photoProducts(template, answers, [gal, cam])).toEqual(
+      new Map([
+        [U1, null],
+        [U2, null],
+      ]),
+    );
+    expect(photoProducts(template, [{ key: "ok", value: true }], [])).toEqual(new Map());
+  });
+
+  test("ADR-0027 п. 5: a photo of a per_product answer gets its SKU", () => {
+    const shelf1 = { id: U1, question_key: "shelf", source: "camera" as const };
+    const shelf2 = { id: U2, question_key: "shelf", source: "camera" as const };
+    const perSku = [
+      { key: "shelf", product: SKU1, value: [U1] },
+      { key: "shelf", product: SKU2, value: [U2] },
+    ];
+    expect(photoProducts(template, perSku, [shelf1, shelf2])).toEqual(
+      new Map([
+        [U1, SKU1],
+        [U2, SKU2],
+      ]),
+    );
+    // One photo in the answers of two SKU.
+    const twice = [
+      { key: "shelf", product: SKU1, value: [U1] },
+      { key: "shelf", product: SKU2, value: [U1] },
+    ];
+    expect(photoProducts(template, twice, [shelf1])).toBeUndefined();
   });
 
   test.each([
@@ -141,7 +308,7 @@ describe("photosMatchAnswers", () => {
       ],
       [cam],
     ],
-  ])("%s: false", (_name, a, p) => {
-    expect(photosMatchAnswers(template, a, p)).toBe(false);
+  ])("%s: undefined", (_name, a, p) => {
+    expect(photoProducts(template, a, p)).toBeUndefined();
   });
 });
