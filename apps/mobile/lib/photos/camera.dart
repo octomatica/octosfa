@@ -1,9 +1,9 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/widgets.dart';
 
-// The app's own camera (RFC-4 «Фото»): photos come only from it in slice 1, never from the
-// gallery. The screen talks to [CameraSource]; [PluginCameraSource] is the `camera` plugin, tests
-// use a fake.
+// The app's own camera (RFC-4 «Фото»); the gallery is offered only for a question with
+// `allow_gallery`. The screen talks to [CameraSource]; [PluginCameraSource] is the `camera`
+// plugin, tests use a fake.
 
 /// Opens the back camera.
 abstract interface class CameraSource {

@@ -493,7 +493,7 @@ export const answer = pgTable(
   ],
 );
 
-/** RFC-2 `allow_gallery`: in slice 1 only the camera is allowed (ADR-0015). */
+/** RFC-2 `allow_gallery`: `gallery` only for a question that allows it (ADR-0017, ADR-0027). */
 export const photoSource = pgEnum("photo_source", ["camera", "gallery"]);
 
 /** RFC-1 «Фото»: metadata arrive with the visit, the file later. */
