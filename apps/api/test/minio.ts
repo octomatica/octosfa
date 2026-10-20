@@ -1,6 +1,7 @@
 // MinIO in a container for photo storage tests (RFC-1 «Фото»): the image and bucket name of
 // infra/compose.yaml, test-only credentials.
 import { CreateBucketCommand, S3Client } from "@aws-sdk/client-s3";
+import { startContainer } from "@sfa/db/testing";
 import { GenericContainer, type StartedTestContainer, Wait } from "testcontainers";
 import type { PhotoStorageConfig } from "../src/config.ts";
 
@@ -17,19 +18,21 @@ export interface Minio {
 }
 
 export async function startMinio(bucket = "sfa-photos"): Promise<Minio> {
-  const container: StartedTestContainer = await new GenericContainer(MINIO_IMAGE)
-    .withEnvironment({ MINIO_ROOT_USER: USER, MINIO_ROOT_PASSWORD: PASSWORD })
-    .withExposedPorts(9000)
-    // Bitnami first runs MinIO in the background for its setup, stops it and starts it again: the
-    // health check is green before that restart, which then drops requests of a running test. The
-    // final start logs "** Starting MinIO **"; the bucket retry below covers the moment after it.
-    .withWaitStrategy(
-      Wait.forAll([
-        Wait.forLogMessage(/\*\* Starting MinIO \*\*/),
-        Wait.forHttp("/minio/health/ready", 9000).forStatusCode(200),
-      ]),
-    )
-    .start();
+  const container: StartedTestContainer = await startContainer(() =>
+    new GenericContainer(MINIO_IMAGE)
+      .withEnvironment({ MINIO_ROOT_USER: USER, MINIO_ROOT_PASSWORD: PASSWORD })
+      .withExposedPorts(9000)
+      // Bitnami first runs MinIO in the background for its setup, stops it and starts it again: the
+      // health check is green before that restart, which then drops requests of a running test. The
+      // final start logs "** Starting MinIO **"; the bucket retry below covers the moment after it.
+      .withWaitStrategy(
+        Wait.forAll([
+          Wait.forLogMessage(/\*\* Starting MinIO \*\*/),
+          Wait.forHttp("/minio/health/ready", 9000).forStatusCode(200),
+        ]),
+      )
+      .start(),
+  );
   const endpoint = `http://${container.getHost()}:${container.getMappedPort(9000)}`;
   const config: PhotoStorageConfig = {
     endpoint,
