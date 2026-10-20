@@ -52,3 +52,4 @@
 | [ADR-0030](0030-product-and-list-import.md) | Импорт SKU, списков и матрицы — столбцы файлов, замена правил, пересчёт ассортимента | утверждён |
 | [ADR-0031](0031-product-sync-streams.md) | Потоки SKU в pull — состав, область, отпечаток; настройки проекта для устройства | утверждён |
 | [ADR-0032](0032-builder-without-react-hook-form.md) | Конструктор визита без react-hook-form | утверждён |
+| [ADR-0033](0033-mobile-sku-snapshot-and-template-choice.md) | Мобилка — выбор шаблона, снимок SKU и потоки SKU на устройстве | предложен |
