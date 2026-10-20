@@ -2,6 +2,7 @@
 import { describe, expect, test } from "vitest";
 import {
   answerText,
+  attributesText,
   type CardProductBlock,
   type CardSingleBlock,
   cardContent,
@@ -57,9 +58,18 @@ describe("answerText", () => {
     expect(dateText(undefined)).toBeUndefined();
   });
 
+  test("attributesText: by name; none — a dash", () => {
+    expect(attributesText({ format: "super", chain: "Lidl" })).toBe("chain: Lidl, format: super");
+    expect(attributesText({})).toBe(NO_ANSWER);
+  });
+
   test("productText: code and name; a SKU without code — its name", () => {
-    expect(productText({ id: "x", external_code: "SKU-1", name: "Cola" })).toBe("SKU-1 · Cola");
-    expect(productText({ id: "x", external_code: "", name: "Unknown SKU" })).toBe("Unknown SKU");
+    expect(productText({ id: "x", external_code: "SKU-1", name: "Cola", attrs: null })).toBe(
+      "SKU-1 · Cola",
+    );
+    expect(productText({ id: "x", external_code: "", name: "Unknown SKU", attrs: null })).toBe(
+      "Unknown SKU",
+    );
   });
 });
 
@@ -101,6 +111,7 @@ function visit(): VisitDetail {
     author: { id: "0c000000-0000-4000-8000-000000000005", name: "Anna" },
     config_version: 2,
     currency: "PLN",
+    context: null,
     template: {
       key: "sku",
       title: "SKU check",
@@ -117,8 +128,8 @@ function visit(): VisitDetail {
           title: "Availability",
           repeat: "per_product",
           products: [
-            { id: SKU1, external_code: "SKU-1", name: "Cola" },
-            { id: SKU2, external_code: "SKU-2", name: "Water" },
+            { id: SKU1, external_code: "SKU-1", name: "Cola", attrs: null },
+            { id: SKU2, external_code: "SKU-2", name: "Water", attrs: null },
           ],
           questions: [
             { key: "on_shelf", label: "On shelf?", type: "boolean" },

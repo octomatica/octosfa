@@ -539,10 +539,12 @@ describe("2.14: the card of the admin app reads answers and photos by SKU", () =
     expect(blocks.get("avail")).toMatchObject({
       repeat: "per_product",
       products: [
-        { id: SKU.x, external_code: "SKU-X", name: "SKU" },
-        { id: SKU.y, external_code: "SKU-Y", name: "SKU" },
+        { id: SKU.x, external_code: "SKU-X", name: "SKU", attrs: { brand: "X" } },
+        { id: SKU.y, external_code: "SKU-Y", name: "SKU", attrs: { brand: "Y" } },
       ],
     });
+    // ADR-0027: what the device evaluated conditions by is visible in the card.
+    expect(visit.context).toEqual({ outlet: { chain: "Lidl" } });
     expect(blocks.get("facings")).toMatchObject({ repeat: "per_product", products: [] });
     expect(blocks.get("promo")).toMatchObject({ repeat: "single", products: [] });
     const photo = body.photos[0]?.id;
@@ -572,6 +574,39 @@ describe("2.14: the card of the admin app reads answers and photos by SKU", () =
     expect(blocks[0].products.map((p: { external_code: string }) => p.external_code)).toEqual([
       "SKU-X",
       "SKU-OFF",
+    ]);
+  });
+
+  test("a per_product visit stored without context: rows from its answers, no attributes", async () => {
+    const id = randomUUID();
+    await query(
+      h.db.ownerUrl,
+      `INSERT INTO visit (id, tenant_id, project_id, user_id, outlet_id, config_version,
+                          template_key, status, started_at, finished_at, local_date,
+                          device_time, received_at, content_hash)
+       VALUES ($1, $2, $3, $4, $5, $6, 'sku_check', 'completed', '2026-10-17T08:00:00Z',
+               '2026-10-17T08:25:00Z', '2026-10-17', '2026-10-17T08:26:00Z',
+               '2026-10-17T08:27:00Z', 'h-2.14-sku')`,
+      [id, IDS.tenant, IDS.project, USERS.fieldWorker.id, OUTLET.a, CONFIG],
+    );
+    // One by one: the rows follow the order the answers were stored in.
+    for (const [sku, value] of [
+      [SKU.y, "true"],
+      [SKU.x, "false"],
+    ]) {
+      await query(
+        h.db.ownerUrl,
+        `INSERT INTO answer (tenant_id, project_id, visit_id, local_date, question_key,
+                             product_id, value)
+         VALUES ($1, $2, $3, '2026-10-17', 'on_shelf', $4, $5::jsonb)`,
+        [IDS.tenant, IDS.project, id, sku, value],
+      );
+    }
+    const visit = (await card(id)).json();
+    expect(visit.context).toBeNull();
+    expect(visit.template.blocks[0].products).toEqual([
+      { id: SKU.y, external_code: "SKU-Y", name: "SKU", attrs: null },
+      { id: SKU.x, external_code: "SKU-X", name: "SKU", attrs: null },
     ]);
   });
 

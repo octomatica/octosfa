@@ -109,8 +109,24 @@ const VisitQuestion = z
   .meta({ id: "VisitQuestion" });
 
 const VisitProduct = z
-  .object({ id: z.uuid(), external_code: z.string(), name: z.string() })
+  .object({
+    id: z.uuid(),
+    external_code: z.string(),
+    name: z.string(),
+    /**
+     * Attributes of the SKU in the visit's snapshot, as the device sent them (ADR-0027 п. 1):
+     * only those the conditions read. `null` — the SKU is not in the snapshot.
+     */
+    attrs: z.record(z.string(), z.string()).nullable(),
+  })
   .meta({ id: "VisitProduct" });
+
+const VisitSentContext = z
+  .object({
+    /** Attributes of the outlet the device evaluated conditions by (only those they read). */
+    outlet: z.record(z.string(), z.string()),
+  })
+  .meta({ id: "VisitSentContext" });
 
 const VisitBlock = z
   .object({
@@ -166,6 +182,8 @@ const VisitDetailBody = VisitSummary.extend({
   template: VisitTemplate.nullable(),
   /** ISO 4217 code of the money answers (RFC-2); `null` if the config version cannot be read. */
   currency: z.string().nullable(),
+  /** ADR-0027: the context the visit came with; `null` — none (builds of slice 1). */
+  context: VisitSentContext.nullable(),
   revision: z.number().int(),
   /** Device clock when the visit was sent, and when the server received it (RFC-1 «Время»). */
   device_time: z.iso.datetime(),
@@ -222,11 +240,13 @@ const detailBody = (v: VisitCard) => ({
             id: p.id,
             external_code: p.externalCode,
             name: p.name,
+            attrs: p.attrs ?? null,
           })),
         })),
       }
     : null,
   currency: v.currency ?? null,
+  context: v.sentContext ?? null,
   revision: v.revision,
   device_time: v.deviceTime.toISOString(),
   received_at: v.receivedAt.toISOString(),

@@ -106,6 +106,12 @@ export function answerText(
   return typeof value === "string" ? value : json(value);
 }
 
+/** `chain: Lidl, format: super`, by name; none — «—». */
+export function attributesText(attrs: Record<string, string>): string {
+  const names = Object.keys(attrs).sort();
+  return names.length === 0 ? NO_ANSWER : names.map((n) => `${n}: ${attrs[n]}`).join(", ");
+}
+
 /** `SKU-1 · Cola 0.5 l` */
 export const productText = (p: VisitProduct) =>
   p.external_code ? `${p.external_code} · ${p.name}` : p.name;

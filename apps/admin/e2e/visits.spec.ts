@@ -526,7 +526,15 @@ test("S2-A1: the card shows answers of all types, SKU answers as a table, a gall
           source: "gallery",
         },
       ],
-      context: { snapshots: [{ block: "e2e_sku", products: [{ id: cola }, { id: water }] }] },
+      context: {
+        outlet: { city: "Warsaw" },
+        snapshots: [
+          {
+            block: "e2e_sku",
+            products: [{ id: cola, attrs: { brand: "X" } }, { id: water }],
+          },
+        ],
+      },
     }),
   });
 
@@ -558,8 +566,12 @@ test("S2-A1: the card shows answers of all types, SKU answers as a table, a gall
     "Shelf price",
     "Shelf",
   ]);
+  // ADR-0027: what the app evaluated conditions by.
+  await expect(page.getByLabel("Visit details")).toContainText(
+    "Outlet attributes at startcity: Warsaw",
+  );
   await expect(table.getByRole("rowheader")).toHaveText([
-    "E2E-COLA · Cola 0.5 l",
+    "E2E-COLA · Cola 0.5 lbrand: X",
     "E2E-WATER · Water 1 l",
   ]);
   const row = (code: string) =>

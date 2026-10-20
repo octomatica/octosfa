@@ -19,7 +19,15 @@ import {
 } from "../../../test/visits-fixture.ts";
 import { SURFACES } from "../../app.ts";
 import type { ProjectAccess } from "../projects/index.ts";
-import { blockProductIds, decodeCursor, encodeCursor, visitTemplate } from "./admin.ts";
+import {
+  blockProductIds,
+  cardTemplate,
+  decodeCursor,
+  encodeCursor,
+  storedContext,
+  UNKNOWN_PRODUCT,
+  visitTemplate,
+} from "./admin.ts";
 import { createS3PhotoStorage, DOWNLOAD_URL_TTL_SECONDS, FORMER_MEMBER } from "./index.ts";
 
 const API = SURFACES.admin.prefix;
@@ -557,6 +565,25 @@ describe("cursor and template (pure)", () => {
         ["hyper_sku", []],
       ]),
     );
+    // A SKU the catalog cannot describe is still a row; attributes come from the snapshot.
+    const sent = storedContext({
+      outlet: { chain: "Lidl" },
+      snapshots: [{ block: "avail", products: [{ id: sku(1), attrs: { brand: "X" } }] }],
+    });
+    expect(sent?.outlet).toEqual({ chain: "Lidl" });
+    const avail = cardTemplate(
+      template,
+      new Map([["avail", [sku(1), sku(3)]]]),
+      new Map([[sku(1), { id: sku(1), externalCode: "C-1", name: "Cola" }]]),
+      sent?.snapshots,
+    ).blocks.find((b) => b.key === "avail");
+    expect(avail?.products).toEqual([
+      { id: sku(1), externalCode: "C-1", name: "Cola", attrs: { brand: "X" } },
+      { id: sku(3), externalCode: "", name: UNKNOWN_PRODUCT, attrs: undefined },
+    ]);
+    expect(storedContext(null)).toBeUndefined();
+    expect(storedContext({ snapshots: "broken" })).toBeUndefined();
+    expect(storedContext({})).toEqual({ outlet: {}, snapshots: new Map() });
     // A visit without context: the rows are the SKU of the answers, in their order.
     for (const none of [null, undefined, { snapshots: "broken" }])
       expect(blockProductIds(template, none, answered)).toEqual(

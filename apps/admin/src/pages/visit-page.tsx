@@ -4,6 +4,7 @@ import { useVisit } from "@/features/queries";
 import { ApiError } from "@/lib/errors";
 import {
   answerText,
+  attributesText,
   type CardBlock,
   type CardProductBlock,
   type CardQuestion,
@@ -64,6 +65,13 @@ function VisitCard({ visit }: { visit: VisitDetail }) {
       `${visit.template?.title ?? "Unknown template"}, config version ${visit.config_version}`,
     ],
     ["Received", `${localDateTime(visit.received_at, zone)} (${zone})`],
+    // ADR-0027: what the app evaluated conditions by (only the attributes they read).
+    ...(visit.context
+      ? ([["Outlet attributes at start", attributesText(visit.context.outlet)]] as [
+          string,
+          string,
+        ][])
+      : []),
   ];
   return (
     <>
@@ -161,6 +169,11 @@ function ProductTable({ block: b, visit }: { block: CardProductBlock; visit: Vis
             <tr key={product.id} className="border-b align-top last:border-0">
               <th scope="row" className="py-2 pr-4 text-left font-normal">
                 {productText(product)}
+                {product.attrs && Object.keys(product.attrs).length > 0 && (
+                  <span className="block text-xs text-muted-foreground">
+                    {attributesText(product.attrs)}
+                  </span>
+                )}
               </th>
               {b.questions.map((q, i) => {
                 const a = answers[i] ?? { value: undefined, photos: [] };

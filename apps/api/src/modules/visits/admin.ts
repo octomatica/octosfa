@@ -93,8 +93,14 @@ export interface CardBlock {
    * Rows of a `per_product` block (task 2.14): the SKU of its snapshot in display order, then SKU
    * answered outside it; `[]` for a `single` block.
    */
-  products: ProductSummary[];
+  products: CardProduct[];
   questions: CardQuestion[];
+}
+
+/** A SKU row with the attributes the device had for it in the snapshot (ADR-0027 п. 1). */
+export interface CardProduct extends ProductSummary {
+  /** `undefined` — the SKU is not in the snapshot of the block (a visit without context). */
+  attrs: Record<string, string> | undefined;
 }
 
 export interface CardPhoto extends PhotoRow {
@@ -109,6 +115,11 @@ export interface VisitCard extends Omit<VisitDetail, "photos"> {
   template: { key: string; title: string; blocks: CardBlock[] } | undefined;
   /** ISO 4217 code of the money answers of its config version; `undefined` — not found. */
   currency: string | undefined;
+  /**
+   * ADR-0027: what the device evaluated conditions by, shown in the card — the outlet attributes
+   * here, the SKU attributes on the rows. `undefined` — the visit came without context.
+   */
+  sentContext: { outlet: Record<string, string> } | undefined;
   photos: CardPhoto[];
 }
 
@@ -166,12 +177,40 @@ export function visitTemplate(
   return { template: templates.find((t) => t.key === templateKey), currency };
 }
 
-/** What the card reads of the stored context (ADR-0027 п. 1): SKU ids of each snapshot. */
-const StoredSnapshots = z.object({
+const Attributes = z.record(z.string(), z.string());
+
+/** The stored context (ADR-0027 п. 1) as the upload accepted it. */
+const StoredContext = z.object({
+  outlet: Attributes.nullish(),
   snapshots: z
-    .array(z.object({ block: z.string(), products: z.array(z.object({ id: z.string() })) }))
+    .array(
+      z.object({
+        block: z.string(),
+        products: z.array(z.object({ id: z.string(), attrs: Attributes.nullish() })),
+      }),
+    )
     .nullish(),
 });
+
+type Snapshots = Map<string, { id: string; attrs: Record<string, string> }[]>;
+
+/** The stored context of a visit; `undefined` — none (or not readable). */
+export function storedContext(
+  context: unknown,
+): { outlet: Record<string, string>; snapshots: Snapshots } | undefined {
+  if (context === null || context === undefined) return undefined;
+  const parsed = StoredContext.safeParse(context);
+  if (!parsed.success) return undefined;
+  return {
+    outlet: parsed.data.outlet ?? {},
+    snapshots: new Map(
+      (parsed.data.snapshots ?? []).map((s) => [
+        s.block,
+        s.products.map((p) => ({ id: p.id, attrs: p.attrs ?? {} })),
+      ]),
+    ),
+  };
+}
 
 /**
  * SKU rows of each `per_product` block of `t` (task 2.14): the snapshot of the visit in display
@@ -182,11 +221,10 @@ export function blockProductIds(
   context: unknown,
   answered: readonly { questionKey: string; productId: string | null }[],
 ): Map<string, string[]> {
-  const parsed = StoredSnapshots.safeParse(context ?? {});
   const snapshots = new Map(
-    (parsed.success ? (parsed.data.snapshots ?? []) : []).map((s) => [
-      s.block,
-      s.products.map((p) => p.id),
+    [...(storedContext(context)?.snapshots ?? [])].map(([block, products]) => [
+      block,
+      products.map((p) => p.id),
     ]),
   );
   const blockOf = new Map(t.blocks.flatMap((b) => b.questions.map((q) => [q.key, b.key] as const)));
@@ -211,13 +249,14 @@ const cardQuestion = (q: Template["blocks"][number]["questions"][number]): CardQ
     : {}),
 });
 
-/** Name shown for a SKU the card cannot read (not expected: answers refer to SKU by key). */
+/** Name shown for a SKU the card cannot read (not expected: answers name SKU by id, a foreign key). */
 export const UNKNOWN_PRODUCT = "Unknown SKU";
 
-const cardTemplate = (
+export const cardTemplate = (
   t: Template,
   rows: Map<string, string[]>,
   products: Map<string, ProductSummary>,
+  snapshots: Snapshots = new Map(),
 ) => ({
   key: t.key,
   title: t.title,
@@ -226,9 +265,10 @@ const cardTemplate = (
       key: b.key,
       title: b.title,
       repeat: b.repeat.mode,
-      products: (rows.get(b.key) ?? []).map(
-        (id) => products.get(id) ?? { id, externalCode: "", name: UNKNOWN_PRODUCT },
-      ),
+      products: (rows.get(b.key) ?? []).map((id) => ({
+        ...(products.get(id) ?? { id, externalCode: "", name: UNKNOWN_PRODUCT }),
+        attrs: snapshots.get(b.key)?.find((p) => p.id === id)?.attrs,
+      })),
       questions: b.questions.map(cardQuestion),
     }),
   ),
@@ -328,6 +368,7 @@ export class VisitsAdmin {
       })),
     ]);
     const { template, currency } = visitTemplate(document, visit.templateKey);
+    const sent = storedContext(visit.context);
     const rows = template
       ? blockProductIds(template, visit.context, [...visit.answers, ...visit.photos])
       : new Map<string, string[]>();
@@ -355,8 +396,11 @@ export class VisitsAdmin {
         ...visit,
         author: authorOf(authors, visit.userId),
         outlet: outletOf(new Map(outlets.map((o) => [o.id, o])), visit),
-        template: template && cardTemplate(template, rows, new Map(products.map((p) => [p.id, p]))),
+        template:
+          template &&
+          cardTemplate(template, rows, new Map(products.map((p) => [p.id, p])), sent?.snapshots),
         currency,
+        sentContext: sent && { outlet: sent.outlet },
         photos,
       },
     };

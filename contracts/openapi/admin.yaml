@@ -1116,10 +1116,26 @@ components:
           type: string
         name:
           type: string
+        attrs:
+          nullable: true
+          type: object
+          additionalProperties:
+            type: string
       required:
         - id
         - external_code
         - name
+        - attrs
+      additionalProperties: false
+    VisitSentContext:
+      type: object
+      properties:
+        outlet:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+        - outlet
       additionalProperties: false
     VisitBlock:
       type: object
@@ -1292,6 +1308,10 @@ components:
         currency:
           nullable: true
           type: string
+        context:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/VisitSentContext"
         revision:
           type: integer
           minimum: -9007199254740991
@@ -1325,6 +1345,7 @@ components:
         - config_version
         - template
         - currency
+        - context
         - revision
         - device_time
         - received_at

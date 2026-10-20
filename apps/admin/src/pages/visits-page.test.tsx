@@ -88,6 +88,7 @@ const detail = (overrides: Partial<VisitDetail> = {}): VisitDetail => ({
     ],
   },
   currency: "PLN",
+  context: null,
   revision: 1,
   device_time: "2026-10-17T07:26:00.000Z",
   received_at: "2026-10-17T07:27:00.000Z",
@@ -418,6 +419,7 @@ describe("S2-A1: card with all types and answers by SKU", () => {
     taken_at: "2026-10-16T16:00:00.000Z",
   };
   const allTypes = detail({
+    context: { outlet: { chain: "Lidl", format: "super" } },
     template: {
       key: "all",
       title: "All types",
@@ -443,8 +445,8 @@ describe("S2-A1: card with all types and answers by SKU", () => {
           title: "Availability",
           repeat: "per_product",
           products: [
-            { id: SKU1, external_code: "SKU-1", name: "Cola" },
-            { id: SKU2, external_code: "SKU-2", name: "Water" },
+            { id: SKU1, external_code: "SKU-1", name: "Cola", attrs: { brand: "X" } },
+            { id: SKU2, external_code: "SKU-2", name: "Water", attrs: null },
           ],
           questions: [
             q("on_shelf", "boolean"),
@@ -503,9 +505,12 @@ describe("S2-A1: card with all types and answers by SKU", () => {
     ).toEqual(["SKU", "on_shelf", "sku_price", "oos_reason", "sku_photo"]);
     const rows = within(table).getAllByRole("row").slice(1);
     expect(rows.map((r) => within(r).getByRole("rowheader").textContent)).toEqual([
-      "SKU-1 · Cola",
+      "SKU-1 · Colabrand: X",
       "SKU-2 · Water",
     ]);
+    expect((await screen.findByLabelText("Visit details")).textContent).toContain(
+      "Outlet attributes at startchain: Lidl, format: super",
+    );
     const cells = (r: HTMLElement) =>
       within(r)
         .getAllByRole("cell")

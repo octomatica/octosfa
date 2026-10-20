@@ -2545,6 +2545,14 @@ export interface components {
             id: string;
             external_code: string;
             name: string;
+            attrs: {
+                [key: string]: string;
+            } | null;
+        };
+        VisitSentContext: {
+            outlet: {
+                [key: string]: string;
+            };
         };
         VisitBlock: {
             key: string;
@@ -2603,6 +2611,7 @@ export interface components {
             config_version: number;
             template: components["schemas"]["VisitTemplate"] | null;
             currency: string | null;
+            context: components["schemas"]["VisitSentContext"] | null;
             revision: number;
             /** Format: date-time */
             device_time: string;
