@@ -266,9 +266,11 @@ class Stack {
     return id;
   }
 
-  /// A finished, valid visit of config version 1 (slice1_visit) with two photos; returns the visit
-  /// and its first photo.
-  Future<(String, String)> finishVisit() async {
+  /// A finished, valid visit of config version 1 (slice1_visit) with two photos, started
+  /// [startedAgo]; returns the visit and its first photo.
+  Future<(String, String)> finishVisit({
+    Duration startedAgo = const Duration(minutes: 15),
+  }) async {
     final session = (await db.loadSession())!;
     final visitId = const Uuid().v4();
     final photoId = const Uuid().v4();
@@ -280,7 +282,7 @@ class Stack {
       outletId: outletId,
       configVersion: 1,
       templateKey: 'slice1_visit',
-      startedAt: now.subtract(const Duration(minutes: 15)),
+      startedAt: now.subtract(startedAgo),
       start: const GeoPoint(52.23, 21.01, 10),
     );
     // The required blocks of slice1_visit: «before» and «after» photos, the display check.
@@ -296,7 +298,7 @@ class Stack {
         visitId: visitId,
         questionKey: question,
         filePath: file.path,
-        takenAt: now.subtract(const Duration(minutes: 10)),
+        takenAt: now.subtract(startedAgo ~/ 2),
         source: 'camera',
       );
       await visits.saveAnswer(visitId, question, [id]);

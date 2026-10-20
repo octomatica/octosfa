@@ -31,11 +31,17 @@ final _steps = <String, bool Function(RequestOptions)>{
 /// The presigned PUT of a photo file to the storage.
 const _filePut = 'file PUT';
 
-/// Waits until midnight at the outlet of the stand (Europe/Warsaw, stack.sh) is more than 20
-/// minutes away on both sides: a visit started 15 minutes ago and its correction fall on one local
-/// day, inside the edit window of the server (ADR-0040 p. 3, `edit_window_hours` 0).
+/// Visits of a test that corrects one start this long before it finishes: a minute, not a quarter of
+/// an hour, keeps the time around midnight [awayFromMidnight] waits through short.
+const _correctedAgo = Duration(minutes: 1);
+
+/// Waits, a few minutes at most, until midnight at the outlet of the stand (Europe/Warsaw,
+/// stack.sh) is far enough on both sides: a visit started [_correctedAgo] ago and its correction
+/// within the next 5 minutes fall on one local day, inside the edit window of the server (ADR-0040
+/// p. 3, `edit_window_hours` 0).
 Future<void> awayFromMidnight() async {
-  const margin = Duration(minutes: 20);
+  const before = Duration(minutes: 5);
+  const after = Duration(minutes: 2);
   loadTimeZones();
   final now = tz.TZDateTime.now(tz.getLocation('Europe/Warsaw'));
   final sinceMidnight = Duration(
@@ -44,10 +50,10 @@ Future<void> awayFromMidnight() async {
     seconds: now.second,
   );
   final toMidnight = const Duration(days: 1) - sinceMidnight;
-  if (sinceMidnight < margin) {
-    await Future<void>.delayed(margin - sinceMidnight);
-  } else if (toMidnight < margin) {
-    await Future<void>.delayed(toMidnight + margin);
+  if (sinceMidnight < after) {
+    await Future<void>.delayed(after - sinceMidnight);
+  } else if (toMidnight < before) {
+    await Future<void>.delayed(toMidnight + after);
   }
 }
 
@@ -122,6 +128,14 @@ void main() {
     };
     expect(onServer.keys, unorderedEquals([for (final p in photos) p.id]));
     expect(onServer.values, everyElement('uploaded'));
+    if (local.cancelledAt == null) {
+      // The answers of that revision: a correction turns the display check to «no».
+      final answers = {
+        for (final a in card['answers'] as List)
+          (a as Map)['question_key'] as String: a['value'],
+      };
+      expect(answers['display_ok'], revision == 1);
+    }
     return card;
   }
 
@@ -154,7 +168,9 @@ void main() {
       for (final fault in Break.values) {
         test('a correction, killed at $step (${fault.name})', () async {
           await awayFromMidnight();
-          final (visitId, _) = await stack.finishVisit();
+          final (visitId, _) = await stack.finishVisit(
+            startedAgo: _correctedAgo,
+          );
           await stack.sync.sync();
           await expectDelivered(visitId);
           final added = await stack.correct(visitId);
@@ -175,7 +191,7 @@ void main() {
     test('revision 1 taken by the server, the answer lost with the app, then corrected '
         'before the next session', () async {
       await awayFromMidnight();
-      final (visitId, _) = await stack.finishVisit();
+      final (visitId, _) = await stack.finishVisit(startedAgo: _correctedAgo);
 
       await killAt('visit', Break.answer, upOnly: true);
       // The phone does not know the server has revision 1: the worker edits it offline.
@@ -222,7 +238,7 @@ void main() {
     airplaneMode();
     final finished = <String>[];
     for (var i = 0; i < 3; i++) {
-      final (visitId, _) = await stack.finishVisit();
+      final (visitId, _) = await stack.finishVisit(startedAgo: _correctedAgo);
       finished.add(visitId);
       await stack.sync.sync(upOnly: true); // «visit finished»
     }
