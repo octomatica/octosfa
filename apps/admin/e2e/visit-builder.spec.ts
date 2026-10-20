@@ -106,15 +106,7 @@ test("2.9: build a template of single and per_product blocks, drag a question, p
     questions: [{ key: "display_ok" }, { key: "on_shelf" }],
   });
 
-  // Publication of per_product blocks opens with task 2.15: the error points at the block.
-  await page.getByRole("button", { name: "Publish" }).click();
-  const errors = page.getByRole("table", { name: "Errors" });
-  await expect(errors).toContainText("Blocks per product are not supported yet");
-  await errors.getByRole("button", { name: "store_visit › availability › repeat" }).click();
-  await expect(editor(page).getByLabel("Title")).toHaveValue("Availability");
-  await editor(page).getByLabel("Questions are asked").selectOption("single");
-  await saved(page);
-
+  // The per_product block publishes as it is (task 2.15 lifted the slice 1 restriction).
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page.getByText("Published version 1. It is now the current version.")).toBeVisible();
   // Published keys are read-only from now on.

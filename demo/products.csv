@@ -1,0 +1,151 @@
+﻿external_code,name,brand,category,volume
+SKU-0001,Fizzo Cola 0.33 l,Fizzo,Soft drinks,0.33 l
+SKU-0002,Fizzo Cola 0.5 l,Fizzo,Soft drinks,0.5 l
+SKU-0003,Fizzo Cola 1.5 l,Fizzo,Soft drinks,1.5 l
+SKU-0004,Fizzo Cola Zero 0.33 l,Fizzo,Soft drinks,0.33 l
+SKU-0005,Fizzo Cola Zero 0.5 l,Fizzo,Soft drinks,0.5 l
+SKU-0006,Fizzo Cola Zero 1.5 l,Fizzo,Soft drinks,1.5 l
+SKU-0007,Fizzo Orange 0.33 l,Fizzo,Soft drinks,0.33 l
+SKU-0008,Fizzo Orange 0.5 l,Fizzo,Soft drinks,0.5 l
+SKU-0009,Fizzo Orange 1.5 l,Fizzo,Soft drinks,1.5 l
+SKU-0010,Fizzo Lemon-Lime 0.33 l,Fizzo,Soft drinks,0.33 l
+SKU-0011,Fizzo Lemon-Lime 0.5 l,Fizzo,Soft drinks,0.5 l
+SKU-0012,Fizzo Lemon-Lime 1.5 l,Fizzo,Soft drinks,1.5 l
+SKU-0013,Fizzo Cherry Cola 0.33 l,Fizzo,Soft drinks,0.33 l
+SKU-0014,Fizzo Cherry Cola 0.5 l,Fizzo,Soft drinks,0.5 l
+SKU-0015,Fizzo Cherry Cola 1.5 l,Fizzo,Soft drinks,1.5 l
+SKU-0016,Bubbla Tonic 0.5 l,Bubbla,Soft drinks,0.5 l
+SKU-0017,Bubbla Tonic 1.5 l,Bubbla,Soft drinks,1.5 l
+SKU-0018,Bubbla Ginger Ale 0.5 l,Bubbla,Soft drinks,0.5 l
+SKU-0019,Bubbla Ginger Ale 1.5 l,Bubbla,Soft drinks,1.5 l
+SKU-0020,Bubbla Iced Tea Peach 0.5 l,Bubbla,Soft drinks,0.5 l
+SKU-0021,Bubbla Iced Tea Peach 1.5 l,Bubbla,Soft drinks,1.5 l
+SKU-0022,Bubbla Iced Tea Lemon 0.5 l,Bubbla,Soft drinks,0.5 l
+SKU-0023,Bubbla Iced Tea Lemon 1.5 l,Bubbla,Soft drinks,1.5 l
+SKU-0024,Aqua Mora Still 0.5 l,Aqua Mora,Water,0.5 l
+SKU-0025,Aqua Mora Still 1.5 l,Aqua Mora,Water,1.5 l
+SKU-0026,Aqua Mora Still 5 l,Aqua Mora,Water,5 l
+SKU-0027,Aqua Mora Sparkling 0.5 l,Aqua Mora,Water,0.5 l
+SKU-0028,Aqua Mora Sparkling 1.5 l,Aqua Mora,Water,1.5 l
+SKU-0029,Aqua Mora Sparkling 5 l,Aqua Mora,Water,5 l
+SKU-0030,Aqua Mora Lightly Sparkling 0.5 l,Aqua Mora,Water,0.5 l
+SKU-0031,Aqua Mora Lightly Sparkling 1.5 l,Aqua Mora,Water,1.5 l
+SKU-0032,Aqua Mora Lightly Sparkling 5 l,Aqua Mora,Water,5 l
+SKU-0033,Krystal Still 0.5 l,Krystal,Water,0.5 l
+SKU-0034,Krystal Still 1.5 l,Krystal,Water,1.5 l
+SKU-0035,Krystal Sparkling 0.5 l,Krystal,Water,0.5 l
+SKU-0036,Krystal Sparkling 1.5 l,Krystal,Water,1.5 l
+SKU-0037,Krystal Lemon Flavoured 0.5 l,Krystal,Water,0.5 l
+SKU-0038,Krystal Lemon Flavoured 1.5 l,Krystal,Water,1.5 l
+SKU-0039,Orchard Lane Apple 0.3 l,Orchard Lane,Juice,0.3 l
+SKU-0040,Orchard Lane Apple 1 l,Orchard Lane,Juice,1 l
+SKU-0041,Orchard Lane Orange 0.3 l,Orchard Lane,Juice,0.3 l
+SKU-0042,Orchard Lane Orange 1 l,Orchard Lane,Juice,1 l
+SKU-0043,Orchard Lane Multifruit 0.3 l,Orchard Lane,Juice,0.3 l
+SKU-0044,Orchard Lane Multifruit 1 l,Orchard Lane,Juice,1 l
+SKU-0045,Orchard Lane Tomato 0.3 l,Orchard Lane,Juice,0.3 l
+SKU-0046,Orchard Lane Tomato 1 l,Orchard Lane,Juice,1 l
+SKU-0047,Orchard Lane Apple-Mint 0.3 l,Orchard Lane,Juice,0.3 l
+SKU-0048,Orchard Lane Apple-Mint 1 l,Orchard Lane,Juice,1 l
+SKU-0049,Sunny Hill Orange 0.2 l,Sunny Hill,Juice,0.2 l
+SKU-0050,Sunny Hill Orange 1 l,Sunny Hill,Juice,1 l
+SKU-0051,Sunny Hill Grapefruit 0.2 l,Sunny Hill,Juice,0.2 l
+SKU-0052,Sunny Hill Grapefruit 1 l,Sunny Hill,Juice,1 l
+SKU-0053,Sunny Hill Carrot-Apple 0.2 l,Sunny Hill,Juice,0.2 l
+SKU-0054,Sunny Hill Carrot-Apple 1 l,Sunny Hill,Juice,1 l
+SKU-0055,Sunny Hill Blackcurrant 0.2 l,Sunny Hill,Juice,0.2 l
+SKU-0056,Sunny Hill Blackcurrant 1 l,Sunny Hill,Juice,1 l
+SKU-0057,Sunny Hill Mango 0.2 l,Sunny Hill,Juice,0.2 l
+SKU-0058,Sunny Hill Mango 1 l,Sunny Hill,Juice,1 l
+SKU-0059,Sunny Hill Pineapple 0.2 l,Sunny Hill,Juice,0.2 l
+SKU-0060,Sunny Hill Pineapple 1 l,Sunny Hill,Juice,1 l
+SKU-0061,Meadow Farm Milk 2% 0.5 l,Meadow Farm,Dairy,0.5 l
+SKU-0062,Meadow Farm Milk 2% 1 l,Meadow Farm,Dairy,1 l
+SKU-0063,Meadow Farm Milk 3.2% 0.5 l,Meadow Farm,Dairy,0.5 l
+SKU-0064,Meadow Farm Milk 3.2% 1 l,Meadow Farm,Dairy,1 l
+SKU-0065,Meadow Farm Kefir 0.5 l,Meadow Farm,Dairy,0.5 l
+SKU-0066,Meadow Farm Kefir 1 l,Meadow Farm,Dairy,1 l
+SKU-0067,Meadow Farm Buttermilk 0.5 l,Meadow Farm,Dairy,0.5 l
+SKU-0068,Meadow Farm Buttermilk 1 l,Meadow Farm,Dairy,1 l
+SKU-0069,Meadow Farm Natural Yogurt 150 g,Meadow Farm,Dairy,150 g
+SKU-0070,Meadow Farm Natural Yogurt 400 g,Meadow Farm,Dairy,400 g
+SKU-0071,Meadow Farm Strawberry Yogurt 150 g,Meadow Farm,Dairy,150 g
+SKU-0072,Meadow Farm Strawberry Yogurt 400 g,Meadow Farm,Dairy,400 g
+SKU-0073,Meadow Farm Vanilla Yogurt 150 g,Meadow Farm,Dairy,150 g
+SKU-0074,Meadow Farm Vanilla Yogurt 400 g,Meadow Farm,Dairy,400 g
+SKU-0075,Meadow Farm Greek Yogurt 150 g,Meadow Farm,Dairy,150 g
+SKU-0076,Meadow Farm Greek Yogurt 400 g,Meadow Farm,Dairy,400 g
+SKU-0077,Crunchy Bay Salted Chips 70 g,Crunchy Bay,Snacks,70 g
+SKU-0078,Crunchy Bay Salted Chips 140 g,Crunchy Bay,Snacks,140 g
+SKU-0079,Crunchy Bay Paprika Chips 70 g,Crunchy Bay,Snacks,70 g
+SKU-0080,Crunchy Bay Paprika Chips 140 g,Crunchy Bay,Snacks,140 g
+SKU-0081,Crunchy Bay Onion Chips 70 g,Crunchy Bay,Snacks,70 g
+SKU-0082,Crunchy Bay Onion Chips 140 g,Crunchy Bay,Snacks,140 g
+SKU-0083,Crunchy Bay Cheese Puffs 70 g,Crunchy Bay,Snacks,70 g
+SKU-0084,Crunchy Bay Cheese Puffs 140 g,Crunchy Bay,Snacks,140 g
+SKU-0085,Crunchy Bay Pretzels 70 g,Crunchy Bay,Snacks,70 g
+SKU-0086,Crunchy Bay Pretzels 140 g,Crunchy Bay,Snacks,140 g
+SKU-0087,Nutty Salted Peanuts 100 g,Nutty,Snacks,100 g
+SKU-0088,Nutty Salted Peanuts 200 g,Nutty,Snacks,200 g
+SKU-0089,Nutty Mixed Nuts 100 g,Nutty,Snacks,100 g
+SKU-0090,Nutty Mixed Nuts 200 g,Nutty,Snacks,200 g
+SKU-0091,Nutty Roasted Almonds 100 g,Nutty,Snacks,100 g
+SKU-0092,Nutty Roasted Almonds 200 g,Nutty,Snacks,200 g
+SKU-0093,Nutty Cashews 100 g,Nutty,Snacks,100 g
+SKU-0094,Nutty Cashews 200 g,Nutty,Snacks,200 g
+SKU-0095,Choco Duna Milk Chocolate 40 g,Choco Duna,Confectionery,40 g
+SKU-0096,Choco Duna Milk Chocolate 100 g,Choco Duna,Confectionery,100 g
+SKU-0097,Choco Duna Dark Chocolate 40 g,Choco Duna,Confectionery,40 g
+SKU-0098,Choco Duna Dark Chocolate 100 g,Choco Duna,Confectionery,100 g
+SKU-0099,Choco Duna Hazelnut Chocolate 40 g,Choco Duna,Confectionery,40 g
+SKU-0100,Choco Duna Hazelnut Chocolate 100 g,Choco Duna,Confectionery,100 g
+SKU-0101,Choco Duna Caramel Bar 40 g,Choco Duna,Confectionery,40 g
+SKU-0102,Choco Duna Caramel Bar 100 g,Choco Duna,Confectionery,100 g
+SKU-0103,Choco Duna Wafer 40 g,Choco Duna,Confectionery,40 g
+SKU-0104,Choco Duna Wafer 100 g,Choco Duna,Confectionery,100 g
+SKU-0105,Gummi Gang Bears 90 g,Gummi Gang,Confectionery,90 g
+SKU-0106,Gummi Gang Bears 200 g,Gummi Gang,Confectionery,200 g
+SKU-0107,Gummi Gang Sour Worms 90 g,Gummi Gang,Confectionery,90 g
+SKU-0108,Gummi Gang Sour Worms 200 g,Gummi Gang,Confectionery,200 g
+SKU-0109,Gummi Gang Fruit Rings 90 g,Gummi Gang,Confectionery,90 g
+SKU-0110,Gummi Gang Fruit Rings 200 g,Gummi Gang,Confectionery,200 g
+SKU-0111,Gummi Gang Cola Bottles 90 g,Gummi Gang,Confectionery,90 g
+SKU-0112,Gummi Gang Cola Bottles 200 g,Gummi Gang,Confectionery,200 g
+SKU-0113,Kawa Port Ground Classic 100 g,Kawa Port,Coffee & Tea,100 g
+SKU-0114,Kawa Port Ground Classic 250 g,Kawa Port,Coffee & Tea,250 g
+SKU-0115,Kawa Port Ground Intense 100 g,Kawa Port,Coffee & Tea,100 g
+SKU-0116,Kawa Port Ground Intense 250 g,Kawa Port,Coffee & Tea,250 g
+SKU-0117,Kawa Port Instant Gold 100 g,Kawa Port,Coffee & Tea,100 g
+SKU-0118,Kawa Port Instant Gold 250 g,Kawa Port,Coffee & Tea,250 g
+SKU-0119,Kawa Port Beans Espresso 100 g,Kawa Port,Coffee & Tea,100 g
+SKU-0120,Kawa Port Beans Espresso 250 g,Kawa Port,Coffee & Tea,250 g
+SKU-0121,Leafwell Black Tea 20 bags,Leafwell,Coffee & Tea,20 bags
+SKU-0122,Leafwell Black Tea 50 bags,Leafwell,Coffee & Tea,50 bags
+SKU-0123,Leafwell Green Tea 20 bags,Leafwell,Coffee & Tea,20 bags
+SKU-0124,Leafwell Green Tea 50 bags,Leafwell,Coffee & Tea,50 bags
+SKU-0125,Leafwell Fruit Tea 20 bags,Leafwell,Coffee & Tea,20 bags
+SKU-0126,Leafwell Fruit Tea 50 bags,Leafwell,Coffee & Tea,50 bags
+SKU-0127,Leafwell Mint Tea 20 bags,Leafwell,Coffee & Tea,20 bags
+SKU-0128,Leafwell Mint Tea 50 bags,Leafwell,Coffee & Tea,50 bags
+SKU-0129,Volt Original 0.25 l,Volt,Energy drinks,0.25 l
+SKU-0130,Volt Original 0.5 l,Volt,Energy drinks,0.5 l
+SKU-0131,Volt Sugar Free 0.25 l,Volt,Energy drinks,0.25 l
+SKU-0132,Volt Sugar Free 0.5 l,Volt,Energy drinks,0.5 l
+SKU-0133,Volt Mango 0.25 l,Volt,Energy drinks,0.25 l
+SKU-0134,Volt Mango 0.5 l,Volt,Energy drinks,0.5 l
+SKU-0135,Morning Oat Oat Flakes 250 g,Morning Oat,Breakfast,250 g
+SKU-0136,Morning Oat Oat Flakes 500 g,Morning Oat,Breakfast,500 g
+SKU-0137,Morning Oat Corn Flakes 250 g,Morning Oat,Breakfast,250 g
+SKU-0138,Morning Oat Corn Flakes 500 g,Morning Oat,Breakfast,500 g
+SKU-0139,Morning Oat Honey Granola 250 g,Morning Oat,Breakfast,250 g
+SKU-0140,Morning Oat Honey Granola 500 g,Morning Oat,Breakfast,500 g
+SKU-0141,Morning Oat Choco Balls 250 g,Morning Oat,Breakfast,250 g
+SKU-0142,Morning Oat Choco Balls 500 g,Morning Oat,Breakfast,500 g
+SKU-0143,Biscotto Butter Cookies 150 g,Biscotto,Confectionery,150 g
+SKU-0144,Biscotto Butter Cookies 300 g,Biscotto,Confectionery,300 g
+SKU-0145,Biscotto Chocolate Chip Cookies 150 g,Biscotto,Confectionery,150 g
+SKU-0146,Biscotto Chocolate Chip Cookies 300 g,Biscotto,Confectionery,300 g
+SKU-0147,Biscotto Oat Cookies 150 g,Biscotto,Confectionery,150 g
+SKU-0148,Biscotto Oat Cookies 300 g,Biscotto,Confectionery,300 g
+SKU-0149,Biscotto Cream Sandwich 150 g,Biscotto,Confectionery,150 g
+SKU-0150,Biscotto Cream Sandwich 300 g,Biscotto,Confectionery,300 g

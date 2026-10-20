@@ -180,26 +180,21 @@ describe("S1-2: a template is published by uploading JSON", () => {
     });
 
     const repeated = slice1();
-    repeated.templates[0].blocks[1].questions[1].key = "display_ok";
-    repeated.templates[0].blocks[1].questions[0] = {
-      key: "price",
-      type: "money",
-      label: "Price",
+    repeated.templates[0].blocks[1].questions[0].visible_if = {
+      q: "price_tags_ok",
+      op: "answered",
     };
     const res = await publish(h, tokens.projectAdmin, repeated);
     expect(res.statusCode).toBe(422);
     expect(res.json().issues).toEqual([
       {
-        path: "templates.0.blocks.1.questions.0.type",
-        code: "unsupported",
-        message: "Only boolean and photo questions can be published for now",
+        path: "templates.0.blocks.1.questions.0.visible_if.q",
+        code: "forward_reference",
+        message: expect.any(String),
       },
     ]);
-    repeated.templates[0].blocks[1].questions[0] = {
-      key: "display_ok",
-      type: "boolean",
-      label: "D",
-    };
+    delete repeated.templates[0].blocks[1].questions[0].visible_if;
+    repeated.templates[0].blocks[1].questions[1].key = "display_ok";
     const dup = await publish(h, tokens.projectAdmin, repeated);
     expect(dup.json().issues.map((i: { code: string }) => i.code)).toEqual(["duplicate_key"]);
 
@@ -535,17 +530,17 @@ describe("S2-8: the draft (ADR-0028) — client B's project, nothing in it yet",
     ]) {
       await query(h.db.ownerUrl, sql, [B.tenant, B.project]);
     }
-    // Slice 1 still refuses conditions and per-product blocks, but the names are known now.
-    const known = await codesOf();
-    expect(known).toContain("unsupported");
-    for (const code of unknown) expect(known).not.toContain(code);
+    // The names are known now: the condition and the per-product block publish (task 2.15).
+    const known = await save((await read()).json().revision, draft);
+    expect((await act("publish", known.json().revision)).statusCode).toBe(201);
+    expect((await versionsOfB()).current_version).toBe(3);
 
     // A deactivated list is not in the catalog.
     await query(h.db.ownerUrl, "UPDATE product_list SET active = false WHERE project_id = $1", [
       B.project,
     ]);
     expect(await codesOf()).toContain("unknown_product_list");
-    expect((await versionsOfB()).current_version).toBe(2);
+    expect((await versionsOfB()).current_version).toBe(3);
   });
 });
 

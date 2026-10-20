@@ -2481,7 +2481,7 @@ export interface components {
         PublishIssue: {
             path: string;
             /** @enum {string} */
-            code: "schema" | "schema_version" | "duplicate_key" | "key_type_mismatch" | "key_type_changed" | "source_not_allowed" | "unknown_question" | "per_product_reference" | "forward_reference" | "operator_not_allowed" | "invalid_literal" | "unknown_attribute" | "unknown_product_attribute" | "unknown_product_list" | "invalid_date" | "unsupported";
+            code: "schema" | "schema_version" | "duplicate_key" | "key_type_mismatch" | "key_type_changed" | "source_not_allowed" | "unknown_question" | "per_product_reference" | "forward_reference" | "operator_not_allowed" | "invalid_literal" | "unknown_attribute" | "unknown_product_attribute" | "unknown_product_list" | "invalid_date";
             message: string;
         };
         PublishRejected: {

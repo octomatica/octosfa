@@ -927,7 +927,6 @@ components:
             - unknown_product_attribute
             - unknown_product_list
             - invalid_date
-            - unsupported
         message:
           type: string
       required:

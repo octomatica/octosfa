@@ -215,8 +215,9 @@ describe("Visit template page", () => {
         issues: [
           {
             path: "templates.0.blocks.0.questions.0.type",
-            code: "unsupported",
-            message: "Only boolean and photo questions can be published for now",
+            code: "key_type_changed",
+            message:
+              'Key "price" was a boolean in version 1; a key never changes its type, use a new key',
           },
         ],
       }),
@@ -227,7 +228,9 @@ describe("Visit template page", () => {
     expect(within(errors).getByText("visit › checks › price › type")).toBeTruthy();
     expect(within(errors).getByText("templates.0.blocks.0.questions.0.type")).toBeTruthy();
     expect(
-      within(errors).getByText("Only boolean and photo questions can be published for now"),
+      within(errors).getByText(
+        'Key "price" was a boolean in version 1; a key never changes its type, use a new key',
+      ),
     ).toBeTruthy();
     expect(
       screen.getByText("The draft was not published; the current version is unchanged."),
