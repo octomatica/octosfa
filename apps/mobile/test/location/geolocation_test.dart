@@ -29,6 +29,14 @@ void main() {
     expect(fix.measuredAt, DateTime.utc(2026, 10, 18, 9));
   });
 
+  test('waits 10 s by default, or as long as the caller asks (Г3)', () async {
+    final platform = FakeLocation();
+    await Geolocation(platform).current();
+    expect(platform.timeLimit, const Duration(seconds: 10));
+    await Geolocation(platform).current(timeout: const Duration(seconds: 3));
+    expect(platform.timeLimit, const Duration(seconds: 3));
+  });
+
   test(
     'access not asked yet: asks once «while using», then measures',
     () async {

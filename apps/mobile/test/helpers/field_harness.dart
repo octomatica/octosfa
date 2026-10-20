@@ -35,6 +35,9 @@ class FakeLocation implements LocationPlatform {
   int requests = 0;
   int reads = 0;
 
+  /// How long the last read was allowed to wait.
+  Duration? timeLimit;
+
   @override
   Future<bool> serviceEnabled() async => enabled;
 
@@ -50,6 +53,7 @@ class FakeLocation implements LocationPlatform {
   @override
   Future<LocationFix> currentPosition(Duration timeLimit) {
     reads++;
+    this.timeLimit = timeLimit;
     final point = fix;
     if (point == null) return Completer<LocationFix>().future;
     return Future.value(LocationFix(point, DateTime.utc(2026, 10, 18, 9)));
