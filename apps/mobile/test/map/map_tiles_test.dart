@@ -57,6 +57,36 @@ void main() {
     if (dir.existsSync()) dir.deleteSync(recursive: true);
   });
 
+  test('a map that goes closes the cache, keeping it: the next map opens and '
+      'trims it again (ADR-0048)', () async {
+    final dir = Directory.systemTemp.createTempSync('sfa_tiles_release');
+    final client = OfflineTileClient(
+      MockClient((_) async => Response('', 200)),
+    );
+    final tiles = MapTiles(apiKey: 'k', cacheDirectory: dir.path);
+    final first = tiles.provider(client) as NetworkTileProvider;
+    // Still open: a second map in the same process shares it.
+    expect(
+      (tiles.provider(client) as NetworkTileProvider).cachingProvider,
+      same(first.cachingProvider),
+    );
+    final cache = first.cachingProvider! as BuiltInMapCachingProvider;
+    await cache.getTile('https://tiles.example/0/0/0.png');
+
+    await MapTiles.releaseCache(first);
+
+    expect(Directory('${dir.path}/fm_cache').existsSync(), isTrue);
+    final next = tiles.provider(client) as NetworkTileProvider;
+    expect(next.cachingProvider, isNot(same(cache)), reason: 'opened again');
+    await (next.cachingProvider! as BuiltInMapCachingProvider).destroy(
+      deleteCache: true,
+    );
+    // A provider without the built-in cache: nothing to close.
+    await MapTiles.releaseCache(NetworkTileProvider(httpClient: client));
+    client.close();
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+  });
+
   group('OfflineTileClient', () {
     Request request() =>
         Request('GET', Uri.parse('https://tiles.example/1/2/3.png'));
@@ -72,6 +102,10 @@ void main() {
 
     for (final (name, error) in <(String, Object)>[
       ('no network', ClientException('Failed host lookup')),
+      (
+        'a connection cut by the network',
+        ClientException('Connection closed before full header was received'),
+      ),
       ('a socket error', const SocketException('unreachable')),
       ('an HTTP error', const HttpException('connection closed early')),
     ]) {

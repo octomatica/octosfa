@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
@@ -87,6 +89,8 @@ class _DayMapState extends State<DayMap> {
 
   @override
   void dispose() {
+    // The cache trims itself to its limit only when it opens: let the next map open it again.
+    if (_tiles case final tiles?) unawaited(MapTiles.releaseCache(tiles));
     _client?.close();
     _controller.dispose();
     super.dispose();

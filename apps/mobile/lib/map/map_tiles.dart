@@ -37,9 +37,10 @@ class MapTiles {
   /// The deepest zoom the map allows.
   static const maxZoom = 18.0;
 
-  /// The cache limit of Stadia is 100 MB per device. flutter_map trims the cache to its limit when
-  /// the cache opens, at the app's start, and lets it grow while the app runs: the margin of 20 MB
-  /// covers a day of looking at the map (ADR-0048).
+  /// The cache limit of Stadia is 100 MB per device. flutter_map trims the cache to its limit only
+  /// when the cache opens and lets it grow while it is open. The cache opens with the first tile of
+  /// a map and closes when that map goes ([releaseCache]): each opening of the day map trims it
+  /// again, and the margin of 20 MB covers the tiles of one opening (ADR-0048).
   static const maxCacheBytes = 80 * 1000 * 1000;
 
   /// Identifies the app to the tile server (flutter_map sends it as the User-Agent).
@@ -57,6 +58,17 @@ class MapTiles {
       tileKeyGenerator: tileKey,
     ),
   );
+
+  /// Closes the disk cache of [provider] without deleting it, when its map goes: the cache is one
+  /// per process and trims itself to [maxCacheBytes] only when it opens, and an Android process can
+  /// live for days. The next map opens it again and trims it.
+  static Future<void> releaseCache(TileProvider provider) async {
+    if (provider case NetworkTileProvider(
+      cachingProvider: final BuiltInMapCachingProvider cache,
+    )) {
+      await cache.destroy();
+    }
+  }
 
   /// The cache key of a tile URL: without the key, so a new key keeps the cache.
   static String tileKey(String url) {
@@ -91,8 +103,9 @@ class OfflineTileClient extends BaseClient {
       // The map no longer needs the tile.
       rethrow;
     } on ClientException catch (e) {
-      // A closed client: the map is gone.
-      if (e.message.contains('closed')) rethrow;
+      // This client was closed: the map is gone. «Connection closed before full header was
+      // received» and the like are the network.
+      if (e.message.contains(_clientClosed)) rethrow;
       return _notModified(request);
     } on SocketException {
       return _notModified(request);
@@ -102,6 +115,9 @@ class OfflineTileClient extends BaseClient {
       return _notModified(request);
     }
   }
+
+  /// What package:http says when a request is sent on a closed client.
+  static const _clientClosed = 'Client is already closed';
 
   static StreamedResponse _notModified(BaseRequest request) => StreamedResponse(
     const Stream.empty(),

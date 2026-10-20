@@ -163,9 +163,14 @@ final _sensitiveKey = RegExp(
 
 const _maxDepth = 8;
 
-/// Emails and tokens inside free text (error messages, breadcrumbs).
-String scrubText(String text) =>
-    text.replaceAll(_token, filtered).replaceAll(_email, filtered);
+/// The value of an `api_key` query parameter, such as the Stadia Maps key in a tile URL (ADR-0048).
+final _apiKey = RegExp(r'(api_key=)[^&#\s"]+', caseSensitive: false);
+
+/// Emails, tokens and API keys inside free text (error messages, breadcrumbs).
+String scrubText(String text) => text
+    .replaceAll(_token, filtered)
+    .replaceAll(_email, filtered)
+    .replaceAllMapped(_apiKey, (m) => '${m[1]}$filtered');
 
 Object? _scrubValue(Object? value, [int depth = 0]) {
   if (value is String) return scrubText(value);
