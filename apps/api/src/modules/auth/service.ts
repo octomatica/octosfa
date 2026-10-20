@@ -20,6 +20,7 @@ import {
   membershipsOf,
   revokeSessions,
   type Transaction,
+  touchKeyCopies,
   upsertDevice,
   voidRefreshToken,
 } from "./store.ts";
@@ -184,6 +185,8 @@ export class AuthService {
         await revokeSessions(tx, { sessionId: row.sessionId }, now);
         return { kind: "denied" as const, row };
       }
+      // ADR-0042 п. 5: a refresh from the device keeps its database key copies alive.
+      if (row.deviceId) await touchKeyCopies(tx, row.userId, row.deviceId, now);
       return { kind: "ok" as const, value: signedIn };
     });
 

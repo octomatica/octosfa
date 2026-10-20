@@ -31,6 +31,7 @@ class FieldWork {
     this.storage = const PluginStorageInfo(),
     this.processPhoto = photos.processPhoto,
     this.onError,
+    this.deleteDatabaseKey,
     DateTime Function()? clock,
     String Function()? newId,
   }) : clock = clock ?? DateTime.now,
@@ -53,6 +54,10 @@ class FieldWork {
 
   /// Unexpected errors (Sentry in the app).
   final void Function(Object error, StackTrace stack)? onError;
+
+  /// Test hook of the staging build (ADR-0042 p. 9): forgets the database key as a failed Keystore
+  /// would; null in other builds.
+  final Future<void> Function()? deleteDatabaseKey;
 
   final DateTime Function() clock;
   final String Function() newId;

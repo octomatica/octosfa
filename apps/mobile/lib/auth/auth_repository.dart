@@ -28,6 +28,7 @@ class AuthRepository {
     required this._device,
     this._lock,
     this._photosDirectory,
+    this._onSignedIn,
     DateTime Function()? clock,
   }) : _db = database,
        _clock = clock ?? DateTime.now;
@@ -43,6 +44,9 @@ class AuthRepository {
 
   /// Where the photo files are: a wipe empties it, files without a row too.
   final Directory? _photosDirectory;
+
+  /// After every sign-in: the copy of the database key is sent again (ADR-0042 p. 7).
+  final void Function()? _onSignedIn;
   final DateTime Function() _clock;
 
   final _expired = StreamController<void>.broadcast();
@@ -111,6 +115,7 @@ class AuthRepository {
     // A new sign-in is never upload-only: sign-in of a deactivated account is refused.
     await _setUploadUntil(null);
     await _setRevoked(null);
+    _onSignedIn?.call();
     return session;
   }
 

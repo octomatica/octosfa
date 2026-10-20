@@ -3315,6 +3315,17 @@ export interface components {
                 template_key: string;
                 rules: number;
             }[];
+            /** @description Devices in use whose app does not understand the schema_version of this version (ADR-0044 п. 6); null — the list could not be read, the version is published all the same. */
+            outdated_devices: {
+                /** Format: uuid */
+                device_id: string;
+                /** Format: uuid */
+                user_id: string;
+                user_name: string;
+                model: string;
+                app_version: string;
+                max_schema_version: number | null;
+            }[] | null;
         };
         PublishIssue: {
             path: string;

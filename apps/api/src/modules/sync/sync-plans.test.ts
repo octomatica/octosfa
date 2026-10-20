@@ -356,7 +356,10 @@ describe("ADR-0041 п. 3: an outlet of the plan without an assignment", () => {
 describe("ADR-0019 п. 1: a concurrent writer never makes a pull skip planned visits", () => {
   test("a plan write held open, a rule change waits; a pull between them misses nothing", async () => {
     const before = await pullAll();
-    const target = before.records.find((r) => r.active);
+    const outlet = await outletId(4);
+    // Another outlet's row: the rule change below must not be the one that moves it. The row of
+    // the lowest change_seq is a past day, which no expansion rewrites.
+    const target = before.records.find((r) => r.active && r.outlet_id !== outlet);
     if (!target) throw new Error("no planned visit");
     const release = gate();
     const started = gate();
@@ -371,7 +374,6 @@ describe("ADR-0019 п. 1: a concurrent writer never makes a pull skip planned vi
       })
       .finally(() => appDb.close());
     await started.opened;
-    const outlet = await outletId(4);
     const change = admin("PATCH", `/projects/${P}/plan-rules/${await ruleOf(outlet)}`, {
       position: 1,
     });

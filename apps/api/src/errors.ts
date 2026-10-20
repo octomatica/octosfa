@@ -125,7 +125,7 @@ export const FILTERED = "[Filtered]";
 
 /** Keys whose values never leave the API in an event, at any depth. */
 const SENSITIVE_KEY =
-  /pass(word)?|token|secret|authorization|cookie|session|e-?mail|^(user_?name|full_?name|first_?name|last_?name)$|^dsn$/i;
+  /pass(word)?|token|secret|authorization|cookie|session|e-?mail|^(user_?name|full_?name|first_?name|last_?name)$|^dsn$|^key$/i;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 /** A JWT (three base64url parts) or a Bearer credential. */
 const TOKEN = /\beyJ[\w-]+\.[\w-]+\.[\w-]+|\bBearer\s+[\w.~+/-]+=*/g;

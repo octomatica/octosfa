@@ -13,6 +13,7 @@ test("secrets are redacted at the top level and nested up to three levels", () =
       res: { headers: { "set-cookie": "sid=c2" } },
       deep: { a: { b: { access_token: "t3" } } },
       storage: { secretAccessKey: "s1", secret_access_key: "s2", bucket: "photos" },
+      dbKey: { key: "k1" },
     },
     "probe",
   );
@@ -25,8 +26,9 @@ test("secrets are redacted at the top level and nested up to three levels", () =
     res: { headers: { "set-cookie": REDACTED } },
     deep: { a: { b: { access_token: REDACTED } } },
     storage: { secretAccessKey: REDACTED, secret_access_key: REDACTED, bucket: "photos" },
+    dbKey: { key: REDACTED },
   });
-  for (const secret of ["p0", "p1", "r1", "r2", "a1", "c1", "c2", "t3", "s1", "s2"]) {
+  for (const secret of ["p0", "p1", "r1", "r2", "a1", "c1", "c2", "t3", "s1", "s2", "k1"]) {
     expect(sink.text).not.toContain(secret);
   }
 });

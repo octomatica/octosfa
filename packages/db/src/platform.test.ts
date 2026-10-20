@@ -51,13 +51,16 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     device: ["SELECT", "INSERT"],
     auth_session: ["SELECT", "INSERT"],
     refresh_token: ["SELECT", "INSERT"],
+    // Task 3.9 (ADR-0042): copies of local database keys are saved, issued and deleted.
+    db_key_copy: ["SELECT", "INSERT", "DELETE"],
   },
 };
 
 /**
  * Column-level grants on top of EXPECTED (privilege → columns). ADR-0002 operator commands create
  * accounts and set passwords; sessions are revoked and tokens marked used or voided (ADR-0014);
- * accounts are deactivated and devices revoked (ADR-0038), nothing else changes.
+ * accounts are deactivated and devices revoked (ADR-0038); a key copy is re-saved (ADR-0042), nothing
+ * else changes.
  */
 const EXPECTED_COLUMNS: Record<
   "sfa_app" | "sfa_platform",
@@ -101,9 +104,19 @@ const EXPECTED_COLUMNS: Record<
       INSERT: ["email", "is_platform_admin", "name", "password_hash"],
       UPDATE: ["deactivated_at", "password_hash", "updated_at"],
     },
-    device: { UPDATE: ["app_version", "model", "os_version", "revoked_at", "updated_at"] },
+    device: {
+      UPDATE: [
+        "app_version",
+        "max_schema_version",
+        "model",
+        "os_version",
+        "revoked_at",
+        "updated_at",
+      ],
+    },
     auth_session: { UPDATE: ["revoked_at"] },
     refresh_token: { UPDATE: ["used_at", "voided_at"] },
+    db_key_copy: { UPDATE: ["ciphertext", "device_id", "nonce", "seen_at", "updated_at"] },
   },
 };
 

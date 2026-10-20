@@ -1,5 +1,13 @@
 import 'package:sfa_config/sfa_config.dart'
-    show Product, RepeatPerProduct, Template, productSnapshot, templateApplies;
+    show
+        Geofence,
+        Product,
+        RepeatPerProduct,
+        Template,
+        geofence,
+        gpsRequired,
+        productSnapshot,
+        templateApplies;
 
 import '../../app/field_work.dart';
 import '../../auth/session.dart';
@@ -9,16 +17,35 @@ import '../../data/visits.dart';
 import '../../location/geolocation.dart';
 import 'visit_context.dart';
 
-/// Templates a visit outside the plan can start with at [outlet] (ADR-0033 p. 1): RFC-2
-/// `allow_unplanned` (no visit plan before slice 3) and `applies_to` true for the outlet, in
-/// config order.
-List<Template> availableTemplates(CurrentConfig config, OutletRow outlet) {
+/// Templates a visit can start with at [outlet], in config order (ADR-0033 p. 1, ADR-0036 p. 2,
+/// ADR-0045): `applies_to` true for the outlet, and
+/// - with a [plan] of today here — the template the plan names, or any when it names none;
+/// - without one — only those with RFC-2 `allow_unplanned`.
+///
+/// A visit at a planned outlet counts as planned wherever it starts (Г1), so «Outlets» passes the
+/// plan too.
+List<Template> availableTemplates(
+  CurrentConfig config,
+  OutletRow outlet, {
+  PlannedVisitRow? plan,
+}) {
   final attrs = outletAttributes(outlet);
+  final named = plan?.templateKey;
   return [
     for (final t in config.config.templates)
-      if (t.allowUnplanned && templateApplies(t, attrs)) t,
+      if ((named != null ? t.key == named : plan != null || t.allowUnplanned) &&
+          templateApplies(t, attrs))
+        t,
   ];
 }
+
+/// The planned visit of today at [outlet], if any: «today» in the outlet's zone, as the plan is
+/// dated (ADR-0041 p. 1).
+Future<PlannedVisitRow?> todaysPlan(
+  FieldData data,
+  OutletRow outlet,
+  DateTime now,
+) => data.planAt(outlet.id, localDate(now, outlet.timezone));
 
 /// Whether the phone has the SKU data [template] needs (ADR-0033 p. 5): a template without
 /// per_product blocks always; otherwise the SKU streams were pulled to the end for the current
@@ -50,9 +77,63 @@ class SkuNotReady implements Exception {
   String toString() => 'SkuNotReady';
 }
 
-/// Starts a draft visit at [outlet] (RFC-4 «Начало визита»): the time of the tap and the position
-/// through the location wrapper. Without a fix in 10 s, or without access, the visit starts
-/// without coordinates instead of waiting (S1-6).
+/// The start of a visit as the worker tapped it (RFC-4 «Начало визита»): the time of the tap, the
+/// position if there is one, and where it is against the outlet's geofence.
+class VisitStart {
+  const VisitStart(
+    this.startedAt,
+    this.point,
+    this.geofence, {
+    this.warn = false,
+  });
+
+  final DateTime startedAt;
+  final GeoPoint? point;
+
+  /// Null without coordinates of the start or of the outlet.
+  final Geofence? geofence;
+
+  /// Ask «Start anyway» first: the template requires GPS and the start is outside the geofence
+  /// (Г3). The geofence informs, it does not forbid.
+  final bool warn;
+}
+
+/// How long the app waits for coordinates when the template does not require GPS (Г3: «what comes
+/// at once»; ADR-0045).
+const optionalFixTimeout = Duration(seconds: 3);
+
+/// Takes the time of the tap and the position through the location wrapper (RFC-4, Г3): with
+/// `gps.required` up to 10 s, otherwise up to [optionalFixTimeout]. Without a fix in time, or
+/// without access, the visit starts without coordinates instead of waiting (S1-6, S3-3).
+Future<VisitStart> locateStart(
+  FieldWork work,
+  OutletRow outlet,
+  Template template,
+) async {
+  final startedAt = work.clock();
+  final required = gpsRequired(template);
+  final location = await work.location.current(
+    timeout: required ? null : optionalFixTimeout,
+  );
+  final point = location is LocationFix ? location.point : null;
+  final zone = geofence(
+    template: template,
+    latitude: point?.latitude,
+    longitude: point?.longitude,
+    outletLatitude: outlet.latitude,
+    outletLongitude: outlet.longitude,
+    outletRadiusM: outlet.geofenceRadiusM,
+  );
+  return VisitStart(
+    startedAt,
+    point,
+    zone,
+    warn: required && (zone?.outside ?? false),
+  );
+}
+
+/// Starts a draft visit at [outlet] from [start] ([locateStart]); without one it locates the start
+/// itself and does not warn.
 ///
 /// In the transaction that creates the visit go the outlet attributes as they are now and the SKU
 /// snapshot of every per_product block: the outlet assortment of its list filtered by
@@ -65,9 +146,9 @@ Future<String> startVisit(
   required OutletRow outlet,
   required CurrentConfig config,
   required Template template,
+  VisitStart? start,
 }) async {
-  final startedAt = work.clock();
-  final location = await work.location.current();
+  start ??= await locateStart(work, outlet, template);
   final id = work.newId();
   await work.visits.createDraft(
     id: id,
@@ -76,8 +157,8 @@ Future<String> startVisit(
     outletId: outlet.id,
     configVersion: config.version,
     templateKey: template.key,
-    startedAt: startedAt,
-    start: location is LocationFix ? location.point : null,
+    startedAt: start.startedAt,
+    start: start.point,
     freeze: () => _freeze(work.data, config, template, outlet),
   );
   return id;

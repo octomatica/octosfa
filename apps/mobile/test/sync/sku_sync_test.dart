@@ -8,60 +8,12 @@ import 'package:sfa/data/visits.dart' show FrozenContext, SnapshotItem;
 import 'package:sfa/sync/sync_service.dart';
 
 import '../helpers/fake_api.dart';
+import '../helpers/pull_server.dart';
 import '../helpers/sku_config.dart';
 import '../helpers/sync_harness.dart';
 
 const v1 = 'aaaaaaaa-0000-4000-8000-000000000001';
 const v2 = 'aaaaaaaa-0000-4000-8000-000000000002';
-
-/// A pull server of task 2.11: every stream serves its [pages] one per request, the cursor being
-/// `<stream>:<index of the next page>`; [scopeChanged] streams answer `scope_changed` to their
-/// next request with a cursor.
-class PullServer {
-  PullServer(this.pages, {this.configVersion = 1});
-
-  final Map<String, List<List<Map<String, Object?>>>> pages;
-  int? configVersion;
-  bool markRest = false;
-  final Set<String> scopeChanged = {};
-
-  /// Streams asked for, by request.
-  final List<Set<String>> asked = [];
-
-  FakeReply call(Map<String, Object?> body) {
-    final streams = (body['streams']! as Map).cast<String, Object?>();
-    final out = <String, Object?>{};
-    final requested = <String>{};
-    for (final MapEntry(key: name, value: cursorInput) in streams.entries) {
-      if (cursorInput == null) continue;
-      requested.add(name);
-      final cursor = (cursorInput as Map)['cursor'] as String?;
-      if (cursor != null && scopeChanged.remove(name)) {
-        out[name] = {
-          'records': <Object?>[],
-          'next_cursor': null,
-          'has_more': false,
-          'scope_changed': true,
-        };
-        continue;
-      }
-      final all = pages[name] ?? const [];
-      final index = cursor == null ? 0 : int.parse(cursor.split(':').last);
-      out[name] = {
-        'records': index < all.length ? all[index] : <Object?>[],
-        'next_cursor': '$name:${index < all.length ? index + 1 : index}',
-        'has_more': index + 1 < all.length,
-        'scope_changed': false,
-      };
-    }
-    asked.add(requested);
-    return FakeReply(200, {
-      'config_version': configVersion,
-      'settings': pullSettings(markRest: markRest),
-      'streams': out,
-    });
-  }
-}
 
 void main() {
   late Directory dir;
@@ -122,6 +74,7 @@ void main() {
         'products',
         'product_lists',
         'outlet_assortment',
+        'plans',
       });
       // The second page of products only; the other streams reached their end.
       expect(server.asked.skip(1), [

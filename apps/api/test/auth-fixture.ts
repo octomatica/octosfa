@@ -1,5 +1,6 @@
 // A migrated database with one user per role, the API built on it with a movable clock, and a
 // log sink (integration tests of `auth` and `projects`).
+import { randomBytes } from "node:crypto";
 import { createAppDatabase } from "@sfa/db";
 import { z } from "zod";
 import { type App, buildApp, SURFACES } from "../src/app.ts";
@@ -7,6 +8,7 @@ import type { ErrorReporter } from "../src/errors.ts";
 import { createLogger } from "../src/logger.ts";
 import {
   type AccountAccess,
+  type Auth,
   type AuthDatabase,
   createAuth,
   currentUser,
@@ -123,6 +125,8 @@ export interface Harness {
   sink: LogSink;
   /** Deactivation and device revocation of `auth` (ADR-0038) on the API clock. */
   accounts: AccountAccess;
+  /** Copies of local database keys (ADR-0042): `deleteExpired` is the hourly retention. */
+  dbKeys: Auth["dbKeys"];
   /** Moves the clock of the API (token expiry, rate-limit windows). */
   advance(seconds: number): void;
   close(): Promise<void>;
@@ -153,6 +157,12 @@ export async function harness(
     storage?: PhotoStorage;
     /** Start of the API clock; 2026-10-15T08:00:00Z unless a test needs real time (storage). */
     start?: Date;
+    /** `DB_KEY_SECRET` (ADR-0042); random unless a test sets it, null — not configured. */
+    dbKeySecret?: Buffer | null;
+    /** `MIN_APP_VERSION` (ADR-0044); unset — no minimum. */
+    minAppVersion?: string;
+    /** Replaces the outdated devices of a publication (ADR-0044 п. 6), e.g. with a failure. */
+    outdatedDevices?: AccountAccess["outdatedDevices"];
   } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
@@ -168,6 +178,8 @@ export async function harness(
     refreshRetryWindowSeconds: options.refreshRetryWindowSeconds ?? 86_400,
     now: () => now,
     projects: projectDirectory,
+    dbKeySecret:
+      options.dbKeySecret === null ? undefined : (options.dbKeySecret ?? randomBytes(32)),
   });
   const projects = createProjects({ appDb, platformDb: authDb, auth, access: options.access });
   const lookup = projectLookup(appDb, authDb);
@@ -179,7 +191,14 @@ export async function harness(
   });
   const config = createConfig({
     appDb,
-    auth,
+    auth: options.outdatedDevices
+      ? {
+          ...auth,
+          accounts: Object.assign(Object.create(auth.accounts), {
+            outdatedDevices: options.outdatedDevices,
+          }),
+        }
+      : auth,
     projects,
     catalog: configCatalog,
     plans: planTemplates,
@@ -216,6 +235,7 @@ export async function harness(
     configs: configDocuments,
     plans: syncPlans,
     settings: projectSettings,
+    minAppVersion: options.minAppVersion,
     now: () => now,
   });
   const sink = new LogSink();
@@ -232,7 +252,7 @@ export async function harness(
       plans,
       errors: options.errors,
     },
-    { adminOrigin: "https://admin.example.test" },
+    { adminOrigin: "https://admin.example.test", minAppVersion: options.minAppVersion },
   );
   const Me = z.object({ id: z.string(), is_platform_admin: z.boolean() });
   const me = (request: Parameters<typeof currentUser>[0]) => {
@@ -268,6 +288,7 @@ export async function harness(
     db,
     sink,
     accounts: auth.accounts,
+    dbKeys: auth.dbKeys,
     advance(seconds) {
       now = new Date(now.getTime() + seconds * 1000);
     },

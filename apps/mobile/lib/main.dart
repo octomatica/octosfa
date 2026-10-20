@@ -4,6 +4,7 @@ import 'app/app_loader.dart';
 import 'background/os_background_tasks.dart';
 import 'app/dependencies.dart';
 import 'config/app_config.dart';
+import 'device/device_registration.dart';
 import 'errors/error_reporting.dart';
 import 'reminders/local_notifications.dart';
 import 'sync/process_ports.dart';
@@ -16,7 +17,7 @@ Future<void> main() async {
     await OsBackgroundTasks.initialize();
     runApp(
       AppLoader(
-        create: () => AppDependencies.create(
+        create: () async => AppDependencies.create(
           config,
           onDatabaseReset: ErrorReporting.databaseReset,
           onSyncError: ErrorReporting.report,
@@ -24,6 +25,7 @@ Future<void> main() async {
           lock: SessionLock(const IsolatePortRegistry()),
           background: const OsBackgroundTasks(),
           notifications: const LocalNotifications(),
+          appVersion: await installedAppVersion(),
         ),
       ),
     );

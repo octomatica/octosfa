@@ -3017,6 +3017,437 @@ class OutletAssortmentCompanion extends UpdateCompanion<AssortmentRow> {
   }
 }
 
+class $VisitPlansTable extends VisitPlans
+    with TableInfo<$VisitPlansTable, PlannedVisitRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VisitPlansTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _outletIdMeta = const VerificationMeta(
+    'outletId',
+  );
+  @override
+  late final GeneratedColumn<String> outletId = GeneratedColumn<String>(
+    'outlet_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<String> date = GeneratedColumn<String>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _templateKeyMeta = const VerificationMeta(
+    'templateKey',
+  );
+  @override
+  late final GeneratedColumn<String> templateKey = GeneratedColumn<String>(
+    'template_key',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fetchGenerationMeta = const VerificationMeta(
+    'fetchGeneration',
+  );
+  @override
+  late final GeneratedColumn<int> fetchGeneration = GeneratedColumn<int>(
+    'fetch_generation',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    outletId,
+    date,
+    templateKey,
+    position,
+    fetchGeneration,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'visit_plans';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<PlannedVisitRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('outlet_id')) {
+      context.handle(
+        _outletIdMeta,
+        outletId.isAcceptableOrUnknown(data['outlet_id']!, _outletIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_outletIdMeta);
+    }
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    if (data.containsKey('template_key')) {
+      context.handle(
+        _templateKeyMeta,
+        templateKey.isAcceptableOrUnknown(
+          data['template_key']!,
+          _templateKeyMeta,
+        ),
+      );
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    }
+    if (data.containsKey('fetch_generation')) {
+      context.handle(
+        _fetchGenerationMeta,
+        fetchGeneration.isAcceptableOrUnknown(
+          data['fetch_generation']!,
+          _fetchGenerationMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  PlannedVisitRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return PlannedVisitRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      outletId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outlet_id'],
+      )!,
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}date'],
+      )!,
+      templateKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}template_key'],
+      ),
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      ),
+      fetchGeneration: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fetch_generation'],
+      ),
+    );
+  }
+
+  @override
+  $VisitPlansTable createAlias(String alias) {
+    return $VisitPlansTable(attachedDatabase, alias);
+  }
+}
+
+class PlannedVisitRow extends DataClass implements Insertable<PlannedVisitRow> {
+  final String id;
+  final String outletId;
+
+  /// `YYYY-MM-DD` in the outlet's time zone.
+  final String date;
+
+  /// The template the plan names, if any (ADR-0039 p. 3).
+  final String? templateKey;
+
+  /// Order in the day; null after the ordered ones.
+  final int? position;
+
+  /// The full fetch of the stream that last delivered this row (see [SyncState.fullFetch]).
+  final int? fetchGeneration;
+  const PlannedVisitRow({
+    required this.id,
+    required this.outletId,
+    required this.date,
+    this.templateKey,
+    this.position,
+    this.fetchGeneration,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['outlet_id'] = Variable<String>(outletId);
+    map['date'] = Variable<String>(date);
+    if (!nullToAbsent || templateKey != null) {
+      map['template_key'] = Variable<String>(templateKey);
+    }
+    if (!nullToAbsent || position != null) {
+      map['position'] = Variable<int>(position);
+    }
+    if (!nullToAbsent || fetchGeneration != null) {
+      map['fetch_generation'] = Variable<int>(fetchGeneration);
+    }
+    return map;
+  }
+
+  VisitPlansCompanion toCompanion(bool nullToAbsent) {
+    return VisitPlansCompanion(
+      id: Value(id),
+      outletId: Value(outletId),
+      date: Value(date),
+      templateKey: templateKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(templateKey),
+      position: position == null && nullToAbsent
+          ? const Value.absent()
+          : Value(position),
+      fetchGeneration: fetchGeneration == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fetchGeneration),
+    );
+  }
+
+  factory PlannedVisitRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return PlannedVisitRow(
+      id: serializer.fromJson<String>(json['id']),
+      outletId: serializer.fromJson<String>(json['outletId']),
+      date: serializer.fromJson<String>(json['date']),
+      templateKey: serializer.fromJson<String?>(json['templateKey']),
+      position: serializer.fromJson<int?>(json['position']),
+      fetchGeneration: serializer.fromJson<int?>(json['fetchGeneration']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'outletId': serializer.toJson<String>(outletId),
+      'date': serializer.toJson<String>(date),
+      'templateKey': serializer.toJson<String?>(templateKey),
+      'position': serializer.toJson<int?>(position),
+      'fetchGeneration': serializer.toJson<int?>(fetchGeneration),
+    };
+  }
+
+  PlannedVisitRow copyWith({
+    String? id,
+    String? outletId,
+    String? date,
+    Value<String?> templateKey = const Value.absent(),
+    Value<int?> position = const Value.absent(),
+    Value<int?> fetchGeneration = const Value.absent(),
+  }) => PlannedVisitRow(
+    id: id ?? this.id,
+    outletId: outletId ?? this.outletId,
+    date: date ?? this.date,
+    templateKey: templateKey.present ? templateKey.value : this.templateKey,
+    position: position.present ? position.value : this.position,
+    fetchGeneration: fetchGeneration.present
+        ? fetchGeneration.value
+        : this.fetchGeneration,
+  );
+  PlannedVisitRow copyWithCompanion(VisitPlansCompanion data) {
+    return PlannedVisitRow(
+      id: data.id.present ? data.id.value : this.id,
+      outletId: data.outletId.present ? data.outletId.value : this.outletId,
+      date: data.date.present ? data.date.value : this.date,
+      templateKey: data.templateKey.present
+          ? data.templateKey.value
+          : this.templateKey,
+      position: data.position.present ? data.position.value : this.position,
+      fetchGeneration: data.fetchGeneration.present
+          ? data.fetchGeneration.value
+          : this.fetchGeneration,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('PlannedVisitRow(')
+          ..write('id: $id, ')
+          ..write('outletId: $outletId, ')
+          ..write('date: $date, ')
+          ..write('templateKey: $templateKey, ')
+          ..write('position: $position, ')
+          ..write('fetchGeneration: $fetchGeneration')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, outletId, date, templateKey, position, fetchGeneration);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is PlannedVisitRow &&
+          other.id == this.id &&
+          other.outletId == this.outletId &&
+          other.date == this.date &&
+          other.templateKey == this.templateKey &&
+          other.position == this.position &&
+          other.fetchGeneration == this.fetchGeneration);
+}
+
+class VisitPlansCompanion extends UpdateCompanion<PlannedVisitRow> {
+  final Value<String> id;
+  final Value<String> outletId;
+  final Value<String> date;
+  final Value<String?> templateKey;
+  final Value<int?> position;
+  final Value<int?> fetchGeneration;
+  final Value<int> rowid;
+  const VisitPlansCompanion({
+    this.id = const Value.absent(),
+    this.outletId = const Value.absent(),
+    this.date = const Value.absent(),
+    this.templateKey = const Value.absent(),
+    this.position = const Value.absent(),
+    this.fetchGeneration = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  VisitPlansCompanion.insert({
+    required String id,
+    required String outletId,
+    required String date,
+    this.templateKey = const Value.absent(),
+    this.position = const Value.absent(),
+    this.fetchGeneration = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       outletId = Value(outletId),
+       date = Value(date);
+  static Insertable<PlannedVisitRow> custom({
+    Expression<String>? id,
+    Expression<String>? outletId,
+    Expression<String>? date,
+    Expression<String>? templateKey,
+    Expression<int>? position,
+    Expression<int>? fetchGeneration,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (outletId != null) 'outlet_id': outletId,
+      if (date != null) 'date': date,
+      if (templateKey != null) 'template_key': templateKey,
+      if (position != null) 'position': position,
+      if (fetchGeneration != null) 'fetch_generation': fetchGeneration,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  VisitPlansCompanion copyWith({
+    Value<String>? id,
+    Value<String>? outletId,
+    Value<String>? date,
+    Value<String?>? templateKey,
+    Value<int?>? position,
+    Value<int?>? fetchGeneration,
+    Value<int>? rowid,
+  }) {
+    return VisitPlansCompanion(
+      id: id ?? this.id,
+      outletId: outletId ?? this.outletId,
+      date: date ?? this.date,
+      templateKey: templateKey ?? this.templateKey,
+      position: position ?? this.position,
+      fetchGeneration: fetchGeneration ?? this.fetchGeneration,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (outletId.present) {
+      map['outlet_id'] = Variable<String>(outletId.value);
+    }
+    if (date.present) {
+      map['date'] = Variable<String>(date.value);
+    }
+    if (templateKey.present) {
+      map['template_key'] = Variable<String>(templateKey.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    if (fetchGeneration.present) {
+      map['fetch_generation'] = Variable<int>(fetchGeneration.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VisitPlansCompanion(')
+          ..write('id: $id, ')
+          ..write('outletId: $outletId, ')
+          ..write('date: $date, ')
+          ..write('templateKey: $templateKey, ')
+          ..write('position: $position, ')
+          ..write('fetchGeneration: $fetchGeneration, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $VisitsTable extends Visits with TableInfo<$VisitsTable, VisitRow> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -6550,6 +6981,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $OutletAssortmentTable outletAssortment = $OutletAssortmentTable(
     this,
   );
+  late final $VisitPlansTable visitPlans = $VisitPlansTable(this);
   late final $VisitsTable visits = $VisitsTable(this);
   late final $VisitProductsTable visitProducts = $VisitProductsTable(this);
   late final $AnswersTable answers = $AnswersTable(this);
@@ -6559,6 +6991,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final Index outletAssortmentListOutlet = Index(
     'outlet_assortment_list_outlet',
     'CREATE INDEX outlet_assortment_list_outlet ON outlet_assortment (list_id, outlet_id)',
+  );
+  late final Index visitPlansDate = Index(
+    'visit_plans_date',
+    'CREATE INDEX visit_plans_date ON visit_plans (date)',
   );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
@@ -6572,6 +7008,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     products,
     productLists,
     outletAssortment,
+    visitPlans,
     visits,
     visitProducts,
     answers,
@@ -6579,6 +7016,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     outbox,
     syncState,
     outletAssortmentListOutlet,
+    visitPlansDate,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -8227,6 +8665,236 @@ typedef $$OutletAssortmentTableProcessedTableManager =
         BaseReferences<_$AppDatabase, $OutletAssortmentTable, AssortmentRow>,
       ),
       AssortmentRow,
+      PrefetchHooks Function()
+    >;
+typedef $$VisitPlansTableCreateCompanionBuilder = VisitPlansCompanion Function({
+  required String id,
+  required String outletId,
+  required String date,
+  Value<String?> templateKey,
+  Value<int?> position,
+  Value<int?> fetchGeneration,
+  Value<int> rowid,
+});
+typedef $$VisitPlansTableUpdateCompanionBuilder = VisitPlansCompanion Function({
+  Value<String> id,
+  Value<String> outletId,
+  Value<String> date,
+  Value<String?> templateKey,
+  Value<int?> position,
+  Value<int?> fetchGeneration,
+  Value<int> rowid,
+});
+
+class $$VisitPlansTableFilterComposer
+    extends Composer<_$AppDatabase, $VisitPlansTable> {
+  $$VisitPlansTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outletId => $composableBuilder(
+    column: $table.outletId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get templateKey => $composableBuilder(
+    column: $table.templateKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fetchGeneration => $composableBuilder(
+    column: $table.fetchGeneration,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$VisitPlansTableOrderingComposer
+    extends Composer<_$AppDatabase, $VisitPlansTable> {
+  $$VisitPlansTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outletId => $composableBuilder(
+    column: $table.outletId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get templateKey => $composableBuilder(
+    column: $table.templateKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fetchGeneration => $composableBuilder(
+    column: $table.fetchGeneration,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$VisitPlansTableAnnotationComposer
+    extends Composer<_$AppDatabase, $VisitPlansTable> {
+  $$VisitPlansTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get outletId =>
+      $composableBuilder(column: $table.outletId, builder: (column) => column);
+
+  GeneratedColumn<String> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<String> get templateKey => $composableBuilder(
+    column: $table.templateKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+
+  GeneratedColumn<int> get fetchGeneration => $composableBuilder(
+    column: $table.fetchGeneration,
+    builder: (column) => column,
+  );
+}
+
+class $$VisitPlansTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $VisitPlansTable,
+          PlannedVisitRow,
+          $$VisitPlansTableFilterComposer,
+          $$VisitPlansTableOrderingComposer,
+          $$VisitPlansTableAnnotationComposer,
+          $$VisitPlansTableCreateCompanionBuilder,
+          $$VisitPlansTableUpdateCompanionBuilder,
+          (
+            PlannedVisitRow,
+            BaseReferences<_$AppDatabase, $VisitPlansTable, PlannedVisitRow>,
+          ),
+          PlannedVisitRow,
+          PrefetchHooks Function()
+        > {
+  $$VisitPlansTableTableManager(_$AppDatabase db, $VisitPlansTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VisitPlansTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VisitPlansTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VisitPlansTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> outletId = const Value.absent(),
+                Value<String> date = const Value.absent(),
+                Value<String?> templateKey = const Value.absent(),
+                Value<int?> position = const Value.absent(),
+                Value<int?> fetchGeneration = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VisitPlansCompanion(
+                id: id,
+                outletId: outletId,
+                date: date,
+                templateKey: templateKey,
+                position: position,
+                fetchGeneration: fetchGeneration,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String outletId,
+                required String date,
+                Value<String?> templateKey = const Value.absent(),
+                Value<int?> position = const Value.absent(),
+                Value<int?> fetchGeneration = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VisitPlansCompanion.insert(
+                id: id,
+                outletId: outletId,
+                date: date,
+                templateKey: templateKey,
+                position: position,
+                fetchGeneration: fetchGeneration,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$VisitPlansTable, PlannedVisitRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $VisitPlansTable,
+                    PlannedVisitRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$VisitPlansTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $VisitPlansTable,
+      PlannedVisitRow,
+      $$VisitPlansTableFilterComposer,
+      $$VisitPlansTableOrderingComposer,
+      $$VisitPlansTableAnnotationComposer,
+      $$VisitPlansTableCreateCompanionBuilder,
+      $$VisitPlansTableUpdateCompanionBuilder,
+      (
+        PlannedVisitRow,
+        BaseReferences<_$AppDatabase, $VisitPlansTable, PlannedVisitRow>,
+      ),
+      PlannedVisitRow,
       PrefetchHooks Function()
     >;
 typedef $$VisitsTableCreateCompanionBuilder = VisitsCompanion Function({
@@ -10585,6 +11253,8 @@ class $AppDatabaseManager {
       $$ProductListsTableTableManager(_db, _db.productLists);
   $$OutletAssortmentTableTableManager get outletAssortment =>
       $$OutletAssortmentTableTableManager(_db, _db.outletAssortment);
+  $$VisitPlansTableTableManager get visitPlans =>
+      $$VisitPlansTableTableManager(_db, _db.visitPlans);
   $$VisitsTableTableManager get visits =>
       $$VisitsTableTableManager(_db, _db.visits);
   $$VisitProductsTableTableManager get visitProducts =>

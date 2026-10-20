@@ -157,7 +157,7 @@ final _token = RegExp(r'\beyJ[\w-]+\.[\w-]+\.[\w-]+|\bBearer\s+[\w.~+/-]+=*');
 /// Keys whose values never leave the app in an event, at any depth.
 final _sensitiveKey = RegExp(
   r'pass(word)?|token|secret|authorization|cookie|session|e-?mail|'
-  r'^(user_?name|full_?name|first_?name|last_?name)$|^dsn$',
+  r'^(user_?name|full_?name|first_?name|last_?name)$|^dsn$|^key$',
   caseSensitive: false,
 );
 

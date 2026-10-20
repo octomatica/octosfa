@@ -26,6 +26,7 @@ describe("loadConfig", () => {
       databaseUrlApp: valid.DATABASE_URL_APP,
       databaseUrlPlatform: valid.DATABASE_URL_PLATFORM,
       jwtSecret: valid.JWT_SECRET,
+      dbKeySecret: undefined,
       adminOrigin: undefined,
       loginLimits: { perEmail: 5, perIp: 20, windowSeconds: 900 },
       refreshRetryWindowSeconds: 86_400,
@@ -35,7 +36,16 @@ describe("loadConfig", () => {
       logLevel: "info",
       sentry: undefined,
       photoStorage: undefined,
+      minAppVersion: "0.0.0",
     });
+  });
+
+  test("MIN_APP_VERSION: a version with an optional build number (ADR-0044)", () => {
+    expect(loadConfig({ ...valid, MIN_APP_VERSION: "1.4.0+12" }).minAppVersion).toBe("1.4.0+12");
+    expect(loadConfig({ ...valid, MIN_APP_VERSION: "2.0.0" }).minAppVersion).toBe("2.0.0");
+    expect(problemsOf({ ...valid, MIN_APP_VERSION: "1.4" })).toEqual([
+      "MIN_APP_VERSION must be a version like 1.4.0 or 1.4.0+12",
+    ]);
   });
 
   test("photo storage: all of bucket and keys, endpoint and path style optional", () => {
@@ -133,6 +143,19 @@ describe("loadConfig", () => {
     for (const bad of ["-1", "1.5", "day"]) {
       expect(problemsOf({ ...valid, REFRESH_RETRY_WINDOW_SECONDS: bad })).toEqual([
         expect.stringMatching(/^REFRESH_RETRY_WINDOW_SECONDS /),
+      ]);
+    }
+  });
+
+  test("DB_KEY_SECRET (ADR-0042): 32 bytes in base64, anything else rejected without its value", () => {
+    const secret = Buffer.alloc(32, 7);
+    expect(loadConfig({ ...valid, DB_KEY_SECRET: secret.toString("base64") }).dbKeySecret).toEqual(
+      secret,
+    );
+    expect(loadConfig({ ...valid, DB_KEY_SECRET: "" }).dbKeySecret).toBeUndefined();
+    for (const bad of [Buffer.alloc(16, 7).toString("base64"), `${SECRET}${SECRET}xx`]) {
+      expect(problemsOf({ ...valid, DB_KEY_SECRET: bad })).toEqual([
+        "DB_KEY_SECRET must be 32 bytes in base64 (openssl rand -base64 32)",
       ]);
     }
   });

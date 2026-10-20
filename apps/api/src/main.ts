@@ -69,6 +69,7 @@ export async function start(
     loginLimits: config.loginLimits,
     refreshRetryWindowSeconds: config.refreshRetryWindowSeconds,
     projects: projectDirectory,
+    dbKeySecret: config.dbKeySecret,
   });
   // The sfa_platform pool of `auth` also serves the platform part of `projects` (ADR-0001).
   const projects = createProjects({ appDb: db, platformDb: authDb, auth });
@@ -110,15 +111,24 @@ export async function start(
     configs: configDocuments,
     plans: syncPlans,
     settings: projectSettings,
+    minAppVersion: config.minAppVersion,
   });
   if (!config.photoStorage) logger.warn("photo storage is not configured: photo routes answer 503");
+  if (!config.dbKeySecret) {
+    logger.warn("DB_KEY_SECRET is not set: database key copy routes answer 503");
+  }
   const app = await buildApp(
     { db, logger, auth, projects, catalog, config: visitConfig, visits, sync, plans, errors },
-    { adminOrigin: config.adminOrigin, trustProxy: config.trustProxy },
+    {
+      adminOrigin: config.adminOrigin,
+      trustProxy: config.trustProxy,
+      minAppVersion: config.minAppVersion,
+    },
   );
   let stopScheduler: (() => Promise<void>) | undefined;
+  let stopRetention: (() => Promise<void>) | undefined;
   const stop = async () => {
-    await stopScheduler?.();
+    await Promise.all([stopScheduler?.(), stopRetention?.()]);
     await app.close();
     await Promise.all([db.close(), authDb.close(), errors?.close()]);
   };
@@ -138,6 +148,11 @@ export async function start(
         tenant: project.tenantId,
         project: project.id,
       }),
+  });
+  // ADR-0042 п. 5: the retention of database key copies runs in the API process too.
+  stopRetention = auth.startKeyCopyRetention({
+    logger,
+    onError: (err) => errors?.captureJobError(err, { job: "auth.db_key_retention" }),
   });
   return { app, stop };
 }

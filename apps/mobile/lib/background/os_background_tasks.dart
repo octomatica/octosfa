@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../config/app_config.dart';
+import '../device/device_registration.dart';
 import '../errors/error_reporting.dart';
 import '../reminders/end_of_day_reminder.dart';
 import '../reminders/local_notifications.dart';
@@ -98,13 +99,23 @@ Future<bool> runSyncTask({
   return done;
 }
 
-Future<bool> _sync(AppConfig config) => backgroundSync(
-  config,
-  onSkipped: ErrorReporting.backgroundSkipped,
-  onError: ErrorReporting.report,
-  afterSession: (deps) => EndOfDayReminder(
-    deps.database,
-    const LocalNotifications(),
+Future<bool> _sync(AppConfig config) async {
+  String? version;
+  try {
+    version = await installedAppVersion();
+  } catch (error, stack) {
+    // The outbox still goes: the server never refuses it by version (ADR-0044).
+    ErrorReporting.report(error, stack);
+  }
+  return backgroundSync(
+    config,
+    onSkipped: ErrorReporting.backgroundSkipped,
     onError: ErrorReporting.report,
-  ).update(),
-);
+    appVersion: version,
+    afterSession: (deps) => EndOfDayReminder(
+      deps.database,
+      const LocalNotifications(),
+      onError: ErrorReporting.report,
+    ).update(),
+  );
+}

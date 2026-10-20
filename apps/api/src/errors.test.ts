@@ -84,6 +84,7 @@ describe("scrubEvent", () => {
         refreshToken: "r",
         nested: { new_password: "p", note: "mail anna@example.test", full_name: "Anna Field" },
         list: [{ authorization: "x" }],
+        body: { key: "ab".repeat(32), key_count: 2 },
       },
       contexts: { os: { name: "Linux" }, auth: { session_id: "s" } },
     });
@@ -95,6 +96,7 @@ describe("scrubEvent", () => {
       refreshToken: FILTERED,
       nested: { new_password: FILTERED, note: `mail ${FILTERED}`, full_name: FILTERED },
       list: [{ authorization: FILTERED }],
+      body: { key: FILTERED, key_count: 2 },
     });
     expect(event.contexts).toEqual({ os: { name: "Linux" }, auth: { session_id: FILTERED } });
   });

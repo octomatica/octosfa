@@ -10,6 +10,7 @@ import 'package:sfa/app/dependencies.dart';
 import 'package:sfa/config/app_config.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/security/secure_store.dart';
+import 'package:sfa/sync/app_version.dart';
 import 'package:sfa/sync/process_ports.dart';
 
 import '../helpers/fake_api.dart';
@@ -63,9 +64,11 @@ void main() {
 
   Future<bool> run({
     SecureStore? store,
+    String? appVersion,
     Future<void> Function(BackgroundDependencies deps)? afterSession,
   }) => backgroundSync(
     _config,
+    appVersion: appVersion,
     afterSession: afterSession,
     ports: ports,
     store: store ?? h.auth.store,
@@ -113,6 +116,34 @@ void main() {
     expect(await outbox(), isEmpty);
     expect(errors, isEmpty);
     expect(ports.names, isEmpty);
+  });
+
+  test('ADR-0044: an app older than the minimum still sends; requests tell its version', () async {
+    await visitWaiting();
+    h.api.routes[visitPath(_v1)] = (_, _) => const FakeReply(
+      201,
+      {
+        'missing_photo_ids': ['$_v1-p0'],
+      },
+      {minAppVersionHeader: '2.0.0'},
+    );
+
+    expect(await run(appVersion: '1.0.0+1'), isTrue);
+
+    expect(await outbox(), isEmpty);
+    for (final r in h.api.requests) {
+      expect(r.headers[appVersionHeader], '1.0.0+1', reason: r.path);
+    }
+    final db = await AppDatabase.open(File('${dir.path}/sfa.db'), key);
+    try {
+      final row = await (db.select(
+        db.syncState,
+      )..where((s) => s.key.equals(SyncState.minAppVersion))).getSingle();
+      expect(row.value, '2.0.0');
+    } finally {
+      await db.close();
+    }
+    expect(errors, isEmpty);
   });
 
   test(

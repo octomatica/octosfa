@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../auth/session.dart';
 import '../../session/session_bloc.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/status_message.dart';
@@ -13,6 +14,8 @@ class LoginScreen extends StatefulWidget {
     super.key,
     this.sessionExpired = false,
     this.accessRevoked = false,
+    this.unlock = false,
+    this.onSignedIn,
   });
 
   /// Came here because the refresh token was rejected.
@@ -21,6 +24,12 @@ class LoginScreen extends StatefulWidget {
   /// The server revoked the device or ended the deactivated account's upload window: the local data
   /// is deleted (ADR-0038 p. 4).
   final bool accessRevoked;
+
+  /// The phone lost the key of its data: signing in brings it back (ADR-0042 p. 8).
+  final bool unlock;
+
+  /// Called on success instead of telling the [SessionBloc] (there is none before the data opens).
+  final void Function(Session session)? onSignedIn;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -48,8 +57,14 @@ class _LoginScreenState extends State<LoginScreen> {
     final text = Theme.of(context).textTheme;
     return BlocConsumer<LoginBloc, LoginState>(
       listenWhen: (previous, current) => current.status == LoginStatus.success,
-      listener: (context, state) =>
-          context.read<SessionBloc>().add(SessionLoggedIn(state.session!)),
+      listener: (context, state) {
+        final signedIn = widget.onSignedIn;
+        if (signedIn != null) {
+          signedIn(state.session!);
+        } else {
+          context.read<SessionBloc>().add(SessionLoggedIn(state.session!));
+        }
+      },
       builder: (context, state) {
         final submitting =
             state.status == LoginStatus.submitting ||
@@ -70,7 +85,11 @@ class _LoginScreenState extends State<LoginScreen> {
                           Text('OctoSFA', style: text.headlineSmall),
                           const SizedBox(height: SfaSpacing.s),
                           Text(
-                            'Sign in to start your day',
+                            widget.unlock
+                                ? 'Sign in to unlock the visits saved on '
+                                      'this phone'
+                                : 'Sign in to start your day',
+                            key: const Key('login.subtitle'),
                             style: text.bodyMedium,
                           ),
                           const SizedBox(height: SfaSpacing.xl),
@@ -159,5 +178,6 @@ String loginErrorText(LoginError error) => switch (error) {
   LoginError.tooManyAttempts =>
     'Too many sign-in attempts. Try again in a few minutes.',
   LoginError.offline => 'No connection. Signing in needs the internet once, then the app works offline.',
+  LoginError.otherUserData => 'This phone has visits of another person that are not sent yet. They need to sign in here first. If they cannot, ask your supervisor.',
   LoginError.unexpected => 'Could not sign in right now. Try again later.',
 };

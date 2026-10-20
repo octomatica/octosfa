@@ -1,7 +1,7 @@
 // Foreign keys. Auth tables (ADR-0002): a device and a session belong to an account, a refresh
-// token to a session and to the token it was issued for (ADR-0014). Tables of slices 1–3: a row
-// refers to its parent through tenant_id and project_id. Reads drizzle's table config, which
-// resolves the references.
+// token to a session and to the token it was issued for (ADR-0014), a key copy to an account and
+// a device (ADR-0042). Tables of slices 1–3: a row refers to its parent through tenant_id and
+// project_id. Reads drizzle's table config, which resolves the references.
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import { expect, test } from "vitest";
 import {
@@ -11,6 +11,7 @@ import {
   cancelReason,
   configDraft,
   configVersion,
+  dbKeyCopy,
   device,
   outlet,
   outletAssortment,
@@ -45,6 +46,8 @@ test("auth tables reference accounts, devices and sessions", () => {
     "parent_id -> refresh_token.id",
     "session_id -> auth_session.id",
   ]);
+  // A copy of a phone database key belongs to a user and to the device it was saved from (ADR-0042).
+  expect(references(dbKeyCopy)).toEqual(["device_id -> device.id", "user_id -> user.id"]);
 });
 
 test("slice 1 tables reference rows of their own project", () => {

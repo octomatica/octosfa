@@ -15,9 +15,12 @@ SyncBadgeState syncBadgeState(SyncStatus s) {
       s.uploadUntil != null) {
     return SyncBadgeState.attention;
   }
+  // An outdated app sends its outbox first (RFC-1): the count stays until it is empty, so nobody
+  // reinstalls the app over unsent visits (ADR-0044 p. 7).
   if (s.pendingVisits > 0 || s.pendingPhotos > 0) {
     return SyncBadgeState.waiting;
   }
+  if (s.appUpdateRequired) return SyncBadgeState.attention;
   return SyncBadgeState.synced;
 }
 

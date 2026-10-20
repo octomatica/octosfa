@@ -16,6 +16,10 @@ enum LoginFailure {
   /// No network or the API is unreachable.
   offline,
 
+  /// Unlocking the database on this phone (ADR-0042 p. 8): it holds unsent data of another user,
+  /// who must sign in here first; nothing is deleted.
+  otherUserData,
+
   /// Anything else (5xx, unexpected response).
   unexpected,
 }

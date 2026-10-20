@@ -2,10 +2,13 @@
 // офлайн», ADR-0038): the mechanics behind the operator commands now and the user screens of
 // slice 4. Who may call them is the caller's check; this file only changes the state.
 import type { FastifyBaseLogger } from "fastify";
+import { APP_ROLES } from "./roles.ts";
 import {
   type AuthDatabase,
+  deleteKeyCopiesOfDevice,
   devicesOf,
   findAccount,
+  outdatedDevicesOf,
   revokeDevice,
   revokeSessions,
   setDeactivatedAt,
@@ -25,6 +28,17 @@ export interface UserDevice {
   lastSignInAt: Date;
   /** Set — revoked; a new sign-in on the device clears it. */
   revokedAt: Date | null;
+}
+
+/** A device in use whose app does not understand a config version (ADR-0044 п. 6). */
+export interface OutdatedDevice {
+  id: string;
+  userId: string;
+  userName: string;
+  model: string;
+  appVersion: string;
+  /** `null` — not reported yet (builds before task 3.8): understands version 1. */
+  maxSchemaVersion: number | null;
 }
 
 export type DeactivateResult =
@@ -101,8 +115,19 @@ export class AccountAccess {
   }
 
   /**
-   * Revokes one device of the user: its sessions end now, its refresh gets the wipe answer; other
-   * devices of the user are not touched (ADR-0038).
+   * Devices in use in the project (mobile members, not revoked, active user, live refresh token)
+   * whose app does not understand visit-config `schemaVersion`: the warning of a publication
+   * (RFC-2 «Совместимость приложения», ADR-0044 п. 6). By user name.
+   */
+  outdatedDevices(projectId: string, schemaVersion: number): Promise<OutdatedDevice[]> {
+    return this.db.transaction((tx) =>
+      outdatedDevicesOf(tx, projectId, schemaVersion, APP_ROLES.mobile, this.now()),
+    );
+  }
+
+  /**
+   * Revokes one device of the user: its sessions end now, its refresh gets the wipe answer, its
+   * database key copies are deleted; other devices of the user are not touched (ADR-0038, ADR-0042).
    */
   async revokeDevice(
     userId: string,
@@ -113,9 +138,11 @@ export class AccountAccess {
     const result = await this.db.transaction(async (tx) => {
       const device = await revokeDevice(tx, userId, deviceId, now);
       if (!device.found) return undefined;
-      if (device.revokedAt) return { changed: false, at: device.revokedAt, revoked: [] };
+      if (device.revokedAt) return { changed: false, at: device.revokedAt, revoked: [], keys: 0 };
       const revoked = await revokeSessions(tx, { deviceId }, now);
-      return { changed: true, at: now, revoked };
+      // ADR-0038 п. 9, ADR-0042 п. 5: the key copies of a revoked device go with it.
+      const keys = await deleteKeyCopiesOfDevice(tx, deviceId);
+      return { changed: true, at: now, revoked, keys };
     });
     if (!result) return { found: false };
     if (result.changed) {
@@ -125,6 +152,7 @@ export class AccountAccess {
           user_id: userId,
           device: deviceId,
           revoked_sessions: result.revoked,
+          deleted_key_copies: result.keys,
         },
         "security: device revoked",
       );

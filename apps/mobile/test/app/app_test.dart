@@ -152,6 +152,18 @@ void main() {
   FakeReply revokedReply(_, _) =>
       FakeReply(403, {...error(403, 'revoked'), 'code': 'device_revoked'});
 
+  /// A refresh the server answers with `AccessRevoked`, in the test's clock: the screens read the
+  /// database while it is wiped.
+  Future<void> refuseRefresh(WidgetTester tester) async {
+    var refused = false;
+    unawaited(h.auth.refresh().then((_) {}, onError: (_) => refused = true));
+    for (var i = 0; i < 50 && !refused; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    await tester.pumpAndSettle();
+    expect(refused, isTrue);
+  }
+
   testScreens(
     'S3-7: access revoked closes the open screens and shows why on sign-in',
     (tester) async {
@@ -171,11 +183,7 @@ void main() {
       await tester.pumpAndSettle();
 
       h.api.routes[refreshPath] = revokedReply;
-      await tester.runAsync(
-        () => h.auth.refresh().then((_) {}, onError: (_) {}),
-      );
-      await tester.pumpAndSettle();
-
+      await refuseRefresh(tester);
       expect(find.text('open visit'), findsNothing);
       expect(find.byKey(const Key('login.revoked')), findsOneWidget);
     },
@@ -189,9 +197,7 @@ void main() {
       await signIn(tester);
       // As a background task would: the refresh is refused and the data deleted.
       h.api.routes[refreshPath] = revokedReply;
-      await tester.runAsync(
-        () => h.auth.refresh().then((_) {}, onError: (_) {}),
-      );
+      await refuseRefresh(tester);
 
       await restart(tester, api: FakeApi());
 

@@ -74,7 +74,8 @@ class FakeApi implements HttpClientAdapter {
     Map<String, Object?> body, [
     Map<String, String> headers = const {},
   ]) => ResponseBody.fromString(
-    jsonEncode(body),
+    // 204 has no body, as from the API.
+    status == 204 ? '' : jsonEncode(body),
     status,
     headers: {
       Headers.contentTypeHeader: [Headers.jsonContentType],
@@ -87,6 +88,9 @@ class FakeApi implements HttpClientAdapter {
 }
 
 const loginPath = '/api/mobile/v1/auth/login';
+
+/// `PUT` and `GET` of the database key copy (ADR-0042).
+String dbKeyPath(String dbId) => '/api/mobile/v1/db-keys/$dbId';
 const refreshPath = '/api/mobile/v1/auth/refresh';
 
 const userId = '11111111-1111-4111-8111-111111111111';

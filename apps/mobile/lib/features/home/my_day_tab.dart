@@ -7,10 +7,15 @@ import '../../auth/session.dart';
 import '../../data/db/database.dart';
 import '../../data/field_data.dart';
 import '../../ui/tokens/tokens.dart';
+import '../../ui/widgets/date_fields.dart' show isoDay;
 import '../visit/visit_screen.dart';
+import 'day_plan.dart';
+import 'outlets_tab.dart' show openOutlet;
 
-/// «My day» (RFC-4): the visit in progress first, then today's visits with their upload state.
-/// Slice 1 has no visit plan (slice 3): visits start from «Outlets».
+/// «My day» (RFC-4 «Карта экранов», ADR-0045): the visit in progress first, then today's plan in
+/// order with the status of each planned visit, then today's visits outside the plan with their
+/// upload state. A planned visit opens its outlet's card; visits outside the plan start from
+/// «Outlets».
 class MyDayTab extends StatefulWidget {
   const MyDayTab({
     super.key,
@@ -36,7 +41,7 @@ class MyDayTab extends StatefulWidget {
 }
 
 class _MyDayTabState extends State<MyDayTab> {
-  late Stream<List<VisitSummary>> _visits;
+  late Stream<MyDay> _day;
   Timer? _midnight;
 
   @override
@@ -45,14 +50,27 @@ class _MyDayTabState extends State<MyDayTab> {
     _watchToday();
   }
 
-  /// Follows today's visits and starts over at midnight: the app stays open all day.
+  /// Follows today's plan and visits and starts over at midnight: the app stays open all day.
   void _watchToday() {
-    final now = widget.work.clock();
-    final today = DateTime(now.year, now.month, now.day);
-    _visits = widget.work.data.watchDay(widget.session.user.id, today);
+    final work = widget.work;
+    final now = work.clock();
+    final local = now.toLocal();
+    final today = DateTime(local.year, local.month, local.day);
+    // The plan is dated in each outlet's zone: a day either side of the phone's date covers them.
+    final since = DateTime(today.year, today.month, today.day - 1);
+    final until = DateTime(today.year, today.month, today.day + 1);
+    _day = work.data
+        .watchDayRows(
+          widget.session.user.id,
+          widget.session.project.id,
+          since,
+          fromDate: isoDay(since),
+          toDate: isoDay(until),
+        )
+        .map((rows) => myDay(rows, work.clock(), today));
     _midnight?.cancel();
     _midnight = Timer(
-      DateTime(today.year, today.month, today.day + 1).difference(now),
+      DateTime(today.year, today.month, today.day + 1).difference(local),
       () => setState(_watchToday),
     );
   }
@@ -63,11 +81,17 @@ class _MyDayTabState extends State<MyDayTab> {
     super.dispose();
   }
 
+  Future<void> _openVisit(String id) async {
+    await openVisit(context, widget.work, id, onCompleted: widget.onCompleted);
+    await widget.onVisitClosed?.call();
+  }
+
   @override
-  Widget build(BuildContext context) => StreamBuilder<List<VisitSummary>>(
-    stream: _visits,
+  Widget build(BuildContext context) => StreamBuilder<MyDay>(
+    stream: _day,
     builder: (context, snapshot) {
-      final visits = snapshot.data;
+      final day = snapshot.data;
+      final text = Theme.of(context).textTheme;
       return RefreshIndicator.adaptive(
         onRefresh: widget.onRefresh,
         child: ListView(
@@ -75,11 +99,8 @@ class _MyDayTabState extends State<MyDayTab> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(SfaSpacing.l),
           children: [
-            if (visits != null && visits.isEmpty) ...[
-              Text(
-                'No visits today yet.',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
+            if (day != null && day.isEmpty) ...[
+              Text('No visits today yet.', style: text.titleMedium),
               const SizedBox(height: SfaSpacing.s),
               const Text('Pick an outlet to start a visit.'),
               const SizedBox(height: SfaSpacing.l),
@@ -89,30 +110,140 @@ class _MyDayTabState extends State<MyDayTab> {
                 child: const Text('Find an outlet'),
               ),
             ],
-            for (final v in visits ?? const <VisitSummary>[])
+            for (final v in day?.inProgress ?? const <VisitSummary>[])
               Padding(
                 padding: const EdgeInsets.only(bottom: SfaSpacing.s),
-                child: v.visit.status == VisitStatus.draft
-                    ? _InProgress(
-                        visit: v,
-                        onOpen: () async {
-                          await openVisit(
-                            context,
-                            widget.work,
-                            v.visit.id,
-                            onCompleted: widget.onCompleted,
-                          );
-                          await widget.onVisitClosed?.call();
-                        },
-                      )
-                    : _Finished(visit: v),
+                child: _InProgress(
+                  visit: v,
+                  onOpen: () => _openVisit(v.visit.id),
+                ),
               ),
+            if (day != null && day.plan.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: SfaSpacing.s),
+                child: Text(
+                  'Plan for today · ${day.closed} of ${day.plan.length} done',
+                  key: const Key('day.plan'),
+                  style: text.titleMedium,
+                ),
+              ),
+              for (final (i, p) in day.plan.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+                  child: _Planned(
+                    number: i + 1,
+                    planned: p,
+                    onTap: () => openOutlet(
+                      context,
+                      session: widget.session,
+                      work: widget.work,
+                      outlet: p.outlet,
+                      onCompleted: widget.onCompleted,
+                      onVisitClosed: widget.onVisitClosed,
+                    ),
+                  ),
+                ),
+            ],
+            if (day != null && day.other.isNotEmpty) ...[
+              if (day.plan.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: SfaSpacing.s),
+                  child: Text(
+                    'Outside the plan',
+                    key: const Key('day.other'),
+                    style: text.titleMedium,
+                  ),
+                ),
+              for (final v in day.other)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+                  child: _Finished(visit: v),
+                ),
+            ],
           ],
         ),
       );
     },
   );
 }
+
+/// A planned visit of today: its number in the plan, the outlet and the status in words and an
+/// icon (RFC-4 principle 5).
+class _Planned extends StatelessWidget {
+  const _Planned({
+    required this.number,
+    required this.planned,
+    required this.onTap,
+  });
+
+  final int number;
+  final PlannedVisit planned;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SfaColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final outlet = planned.outlet;
+    final (icon, label, color) = switch (planned.status) {
+      PlanStatus.notStarted => (
+        Icons.radio_button_unchecked,
+        'Not started',
+        c.textSecondary,
+      ),
+      PlanStatus.inProgress => (Icons.timelapse, 'In progress', c.accent),
+      PlanStatus.completed => (SfaStatus.success.icon, 'Done', c.success),
+      PlanStatus.cancelled => (
+        Icons.cancel_outlined,
+        'Cancelled',
+        c.textSecondary,
+      ),
+    };
+    final visit = planned.visit;
+    final finished = visit?.finishedAt;
+    final details = [
+      [outlet.address, outlet.city].whereType<String>().join(', '),
+      if (visit != null && finished != null)
+        '${_time(context, visit.startedAt)}–${_time(context, finished)}'
+            ' · ${_upload(visit.status)}',
+      if (planned.noForm && planned.status == PlanStatus.notStarted)
+        'No visit form for this outlet',
+    ].where((l) => l.isNotEmpty);
+    return Card(
+      key: Key('day.plan.${planned.plan.id}'),
+      child: ListTile(
+        minTileHeight: SfaSize.listRow,
+        onTap: onTap,
+        leading: CircleAvatar(
+          radius: SfaSize.icon / 2 + SfaSpacing.xs,
+          backgroundColor: c.surface,
+          foregroundColor: c.textPrimary,
+          child: Text('$number', style: text.labelLarge),
+        ),
+        title: Text(outlet.name),
+        subtitle: details.isEmpty ? null : Text(details.join('\n')),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, color: color, size: SfaSize.iconSmall),
+            const SizedBox(width: SfaSpacing.xs),
+            Text(
+              label,
+              key: Key('day.plan.${planned.plan.id}.status'),
+              style: TextStyle(color: color),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _upload(VisitStatus status) => switch (status) {
+  VisitStatus.accepted => 'Sent',
+  VisitStatus.rejected => 'Not accepted',
+  _ => 'Waiting for upload',
+};
 
 class _InProgress extends StatelessWidget {
   const _InProgress({required this.visit, required this.onOpen});

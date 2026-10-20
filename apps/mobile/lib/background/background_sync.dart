@@ -19,7 +19,8 @@ import 'background_tasks.dart';
 /// - [afterSession] runs after the task's own session, with its database still open: the reminder
 ///   of the end of the day follows what is left (ADR-0046).
 ///
-/// [http] and [storageHttp] replace the network in tests.
+/// [appVersion] goes with every request (ADR-0044). [http] and [storageHttp] replace the network
+/// in tests.
 Future<bool> backgroundSync(
   AppConfig config, {
   PortRegistry ports = const IsolatePortRegistry(),
@@ -29,6 +30,7 @@ Future<bool> backgroundSync(
   void Function(Object error, StackTrace stack)? onError,
   HttpClientAdapter? http,
   HttpClientAdapter? storageHttp,
+  String? appVersion,
   Future<void> Function(BackgroundDependencies deps)? afterSession,
 }) async {
   // A busy main thread of a budget phone must not pass for a dead app (as for the lock).
@@ -53,6 +55,7 @@ Future<bool> backgroundSync(
       lock: SessionLock(ports),
       http: http,
       storageHttp: storageHttp,
+      appVersion: appVersion,
     );
   } on KeyStoreException catch (error, stack) {
     onError?.call(error, stack);

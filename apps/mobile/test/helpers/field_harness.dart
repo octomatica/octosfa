@@ -36,6 +36,9 @@ class FakeLocation implements LocationPlatform {
   int requests = 0;
   int reads = 0;
 
+  /// How long the last read was allowed to wait.
+  Duration? timeLimit;
+
   @override
   Future<bool> serviceEnabled() async => enabled;
 
@@ -51,6 +54,7 @@ class FakeLocation implements LocationPlatform {
   @override
   Future<LocationFix> currentPosition(Duration timeLimit) {
     reads++;
+    this.timeLimit = timeLimit;
     final point = fix;
     if (point == null) return Completer<LocationFix>().future;
     return Future.value(LocationFix(point, DateTime.utc(2026, 10, 18, 9)));
@@ -176,10 +180,12 @@ FieldWork fieldWork(
   PhotoProcessor processPhoto = processInTest,
   DateTime Function()? clock,
   void Function(Object, StackTrace)? onError,
+  Future<void> Function()? deleteDatabaseKey,
+  String? appVersion,
 }) {
   var n = 0;
   return FieldWork(
-    data: FieldData(db),
+    data: FieldData(db, appVersion: appVersion),
     visits: visits ?? VisitStore(db, clock: clock),
     location: Geolocation(
       location ?? FakeLocation(),
@@ -192,6 +198,7 @@ FieldWork fieldWork(
     processPhoto: processPhoto,
     clock: clock,
     onError: onError,
+    deleteDatabaseKey: deleteDatabaseKey,
     newId: () => '00000000-0000-4000-8000-${(++n).toString().padLeft(12, '0')}',
   );
 }

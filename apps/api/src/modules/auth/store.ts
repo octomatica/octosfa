@@ -4,11 +4,15 @@ import {
   and,
   authSession,
   type ConnectionConfig,
+  dbKeyCopy,
   desc,
   device,
   eq,
+  gt,
   inArray,
   isNull,
+  lte,
+  or,
   type PoolOptions,
   projectMembership,
   refreshToken,
@@ -96,7 +100,13 @@ export async function upsertDevice(tx: Transaction, userId: string, info: Device
     .values({ userId, clientDeviceId: info.deviceId, ...values })
     .onConflictDoUpdate({
       target: [device.userId, device.clientDeviceId],
-      set: { ...values, updatedAt: sql`now()` },
+      set: {
+        ...values,
+        // Another build signed in: what the previous one understood no longer holds, and a build
+        // before task 3.8 never reports it (ADR-0044 п. 5). The next pull of a later build sets it.
+        maxSchemaVersion: sql`CASE WHEN ${device.appVersion} IS DISTINCT FROM excluded.app_version THEN NULL ELSE ${device.maxSchemaVersion} END`,
+        updatedAt: sql`now()`,
+      },
     })
     .returning({ id: device.id });
   if (!row) throw new Error("device upsert returned no row");
@@ -333,4 +343,232 @@ export async function revokeDevice(
 
 export async function setPasswordHash(tx: Transaction, userId: string, passwordHash: string) {
   await tx.update(user).set({ passwordHash, updatedAt: sql`now()` }).where(eq(user.id, userId));
+}
+
+export interface StoredKeyCopy {
+  nonce: Buffer;
+  ciphertext: Buffer;
+  seenAt: Date;
+  /** Revocation of the device the copy was saved from (ADR-0038). */
+  deviceRevokedAt: Date | null;
+  /** Deactivation of the user (ADR-0038). */
+  userDeactivatedAt: Date | null;
+}
+
+/**
+ * Saves the copy of `(dbId, userId)` from `deviceId` (ADR-0042 п. 1): a repeated save overwrites it
+ * and moves it to the device; other copies of the user on that device go (one database per
+ * installation). Returns how many of those were deleted.
+ */
+export async function saveKeyCopy(
+  tx: Transaction,
+  values: { dbId: string; userId: string; deviceId: string; nonce: Buffer; ciphertext: Buffer },
+  at: Date,
+): Promise<number> {
+  const replaced = await tx
+    .delete(dbKeyCopy)
+    .where(
+      and(
+        eq(dbKeyCopy.userId, values.userId),
+        eq(dbKeyCopy.deviceId, values.deviceId),
+        sql`${dbKeyCopy.dbId} <> ${values.dbId}`,
+      ),
+    )
+    .returning({ id: dbKeyCopy.id });
+  const content = {
+    deviceId: values.deviceId,
+    nonce: values.nonce,
+    ciphertext: values.ciphertext,
+    seenAt: at,
+    updatedAt: at,
+  };
+  await tx
+    .insert(dbKeyCopy)
+    .values({ dbId: values.dbId, userId: values.userId, ...content })
+    .onConflictDoUpdate({ target: [dbKeyCopy.dbId, dbKeyCopy.userId], set: content });
+  return replaced.length;
+}
+
+export async function findKeyCopy(
+  tx: Transaction,
+  dbId: string,
+  userId: string,
+): Promise<StoredKeyCopy | undefined> {
+  const [row] = await tx
+    .select({
+      nonce: dbKeyCopy.nonce,
+      ciphertext: dbKeyCopy.ciphertext,
+      seenAt: dbKeyCopy.seenAt,
+      deviceRevokedAt: device.revokedAt,
+      userDeactivatedAt: user.deactivatedAt,
+    })
+    .from(dbKeyCopy)
+    .innerJoin(device, eq(device.id, dbKeyCopy.deviceId))
+    .innerJoin(user, eq(user.id, dbKeyCopy.userId))
+    .where(and(eq(dbKeyCopy.dbId, dbId), eq(dbKeyCopy.userId, userId)));
+  return row;
+}
+
+/**
+ * Is there a copy of database `dbId` another user could still get (ADR-0042 п. 8): device not
+ * revoked, seen after `staleBefore`, user not deactivated? Such a database is not deleted.
+ */
+export async function otherUserHasKeyCopy(
+  tx: Transaction,
+  dbId: string,
+  userId: string,
+  staleBefore: Date,
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: dbKeyCopy.id })
+    .from(dbKeyCopy)
+    .innerJoin(device, eq(device.id, dbKeyCopy.deviceId))
+    .innerJoin(user, eq(user.id, dbKeyCopy.userId))
+    .where(
+      and(
+        eq(dbKeyCopy.dbId, dbId),
+        sql`${dbKeyCopy.userId} <> ${userId}`,
+        gt(dbKeyCopy.seenAt, staleBefore),
+        isNull(device.revokedAt),
+        isNull(user.deactivatedAt),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+/** A sign-in or refresh from the device (ADR-0042 п. 5): its copies of the user stay alive. */
+export async function touchKeyCopies(tx: Transaction, userId: string, deviceId: string, at: Date) {
+  await tx
+    .update(dbKeyCopy)
+    .set({ seenAt: at })
+    .where(and(eq(dbKeyCopy.userId, userId), eq(dbKeyCopy.deviceId, deviceId)));
+}
+
+/** Deletes the copies saved from the device (it is revoked, ADR-0038 п. 9); returns their number. */
+export async function deleteKeyCopiesOfDevice(tx: Transaction, deviceId: string): Promise<number> {
+  const rows = await tx
+    .delete(dbKeyCopy)
+    .where(eq(dbKeyCopy.deviceId, deviceId))
+    .returning({ id: dbKeyCopy.id });
+  return rows.length;
+}
+
+/**
+ * Retention of ADR-0042 п. 5: copies not seen since `staleBefore`, and copies of users deactivated
+ * before `deactivatedBefore` (their upload window is over). Returns the number of each.
+ */
+export async function deleteExpiredKeyCopies(
+  tx: Transaction,
+  staleBefore: Date,
+  deactivatedBefore: Date,
+): Promise<{ stale: number; deactivated: number }> {
+  const deactivatedUsers = tx
+    .select({ id: user.id })
+    .from(user)
+    .where(lte(user.deactivatedAt, deactivatedBefore));
+  const rows = await tx
+    .delete(dbKeyCopy)
+    .where(or(lte(dbKeyCopy.seenAt, staleBefore), inArray(dbKeyCopy.userId, deactivatedUsers)))
+    .returning({ seenAt: dbKeyCopy.seenAt });
+  const stale = rows.filter((r) => r.seenAt <= staleBefore).length;
+  return { stale, deactivated: rows.length - stale };
+}
+
+/** Device of a session and its revocation; undefined for an admin session. */
+export async function deviceOfSession(
+  tx: Transaction,
+  sessionId: string,
+): Promise<{ id: string; revokedAt: Date | null } | undefined> {
+  const [row] = await tx
+    .select({ id: device.id, revokedAt: device.revokedAt })
+    .from(authSession)
+    .innerJoin(device, eq(device.id, authSession.deviceId))
+    .where(eq(authSession.id, sessionId));
+  return row;
+}
+
+/**
+ * Keeps the version the app of the session reported (ADR-0044 п. 5) on its device; the row is not
+ * written when nothing changed. `updated_at` stays the last sign-in.
+ */
+export async function noteDeviceVersion(
+  tx: Transaction,
+  sessionId: string,
+  appVersion: string,
+  maxSchemaVersion: number | null,
+) {
+  await tx
+    .update(device)
+    .set({ appVersion, maxSchemaVersion })
+    .where(
+      and(
+        sql`${device.id} = (SELECT ${authSession.deviceId} FROM ${authSession} WHERE ${authSession.id} = ${sessionId})`,
+        sql`(${device.appVersion}, ${device.maxSchemaVersion}) IS DISTINCT FROM (${appVersion}, ${maxSchemaVersion}::integer)`,
+      ),
+    );
+}
+
+export interface OutdatedDeviceRow {
+  id: string;
+  userId: string;
+  userName: string;
+  model: string;
+  appVersion: string;
+  maxSchemaVersion: number | null;
+}
+
+/**
+ * Devices in use in the project whose app does not understand `schemaVersion` (ADR-0044 п. 6):
+ * a mobile member's device that is not revoked, of an active user, with a live refresh token. Not
+ * reported yet — version 1.
+ */
+export function outdatedDevicesOf(
+  tx: Transaction,
+  projectId: string,
+  schemaVersion: number,
+  mobileRoles: readonly string[],
+  at: Date,
+): Promise<OutdatedDeviceRow[]> {
+  const live = tx
+    .select({ one: sql`1` })
+    .from(authSession)
+    .innerJoin(refreshToken, eq(refreshToken.sessionId, authSession.id))
+    .where(
+      and(
+        eq(authSession.deviceId, device.id),
+        isNull(authSession.revokedAt),
+        isNull(refreshToken.usedAt),
+        isNull(refreshToken.voidedAt),
+        sql`${refreshToken.expiresAt} > ${at}`,
+      ),
+    );
+  return tx
+    .select({
+      id: device.id,
+      userId: device.userId,
+      userName: user.name,
+      model: device.model,
+      appVersion: device.appVersion,
+      maxSchemaVersion: device.maxSchemaVersion,
+    })
+    .from(device)
+    .innerJoin(user, eq(user.id, device.userId))
+    .innerJoin(
+      projectMembership,
+      and(
+        eq(projectMembership.userId, device.userId),
+        eq(projectMembership.projectId, projectId),
+        inArray(projectMembership.role, mobileRoles as ("field_worker" | "supervisor")[]),
+      ),
+    )
+    .where(
+      and(
+        isNull(device.revokedAt),
+        isNull(user.deactivatedAt),
+        sql`coalesce(${device.maxSchemaVersion}, 1) < ${schemaVersion}`,
+        sql`EXISTS (${live})`,
+      ),
+    )
+    .orderBy(user.name, device.id);
 }

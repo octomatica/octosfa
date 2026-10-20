@@ -28,6 +28,14 @@ void main() {
       syncBadgeState(const SyncStatus(configUpdateRequired: true)),
       SyncBadgeState.attention,
     );
+    // An outdated app with an unsent outbox still shows what waits: the outbox goes first
+    // (RFC-1, ADR-0044 p. 7); «Update the app» only once it is empty.
+    expect(
+      syncBadgeState(
+        const SyncStatus(requiredAppVersion: '2.0.0', pendingVisits: 1),
+      ),
+      SyncBadgeState.waiting,
+    );
   });
 
   test('S3-7: a deactivated account sees the upload deadline, then that it is over', () {
@@ -79,6 +87,17 @@ void main() {
     expect(
       syncBadgeText(const SyncStatus(configUpdateRequired: true), l10n),
       'Update the app',
+    );
+    expect(
+      syncBadgeText(const SyncStatus(requiredAppVersion: '2.0.0'), l10n),
+      'Update the app',
+    );
+    expect(
+      syncBadgeText(
+        const SyncStatus(requiredAppVersion: '2.0.0', pendingVisits: 4),
+        l10n,
+      ),
+      '4 visits waiting for network',
     );
     expect(syncBadgeText(const SyncStatus(running: true), l10n), 'Uploading…');
   });

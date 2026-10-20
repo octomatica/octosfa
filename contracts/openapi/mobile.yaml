@@ -55,6 +55,15 @@ components:
           maxLength: 200
       required:
         - refresh_token
+    DbKeyInput:
+      type: object
+      properties:
+        key:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: 256-bit key of the local database, 64 lowercase hex characters
+      required:
+        - key
     SyncStreamCursorInput:
       type: object
       properties:
@@ -306,6 +315,33 @@ components:
       required:
         - size_bytes
         - sha256
+    AppUpdateRequired:
+      type: object
+      properties:
+        statusCode:
+          type: number
+          enum:
+            - 426
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - app_update_required
+        min_app_version:
+          type: string
+      required:
+        - statusCode
+        - error
+        - message
+        - code
+        - min_app_version
+      additionalProperties: false
+      description: "The app is older than the minimum version (ADR-0044): keep sending
+        the outbox, start no new visits, ask to update the app between visits
+        (RFC-4)"
     ErrorResponse:
       type: object
       properties:
@@ -427,6 +463,41 @@ components:
         - refresh_token
         - refresh_expires_in
       additionalProperties: false
+    DbKey:
+      type: object
+      properties:
+        key:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: 256-bit key of the local database, 64 lowercase hex characters
+      required:
+        - key
+      additionalProperties: false
+    DbKeyRefused:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - db_key_not_found
+            - other_user
+      required:
+        - statusCode
+        - error
+        - message
+        - code
+      additionalProperties: false
+      description: "db_key_not_found (404) — there is no key to give: delete the
+        database. other_user (409) — the database holds data of another user
+        whose copy is alive: keep it, that user must sign in"
     SyncOutlet:
       type: object
       properties:
@@ -1076,6 +1147,122 @@ components:
         - rejections
       additionalProperties: false
 paths:
+  /api/mobile/v1/db-keys/{db_id}:
+    put:
+      summary: Save the copy of the local database key (repeatable)
+      description: "ADR-0042: the copy belongs to the user and the database and is
+        bound to the device of the session; a repeated save overwrites it. 403 —
+        the device is revoked, nothing saved. 503 — the server keeps no copies
+        (not configured): try again later."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DbKeyInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: db_id
+          required: true
+          description: Open id of the local database file (ADR-0042 п. 6)
+      responses:
+        "204":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: string
+                nullable: true
+                enum:
+                  - null
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      summary: The copy of the local database key, after a new sign-in on a phone that
+        lost it
+      description: "ADR-0042: only the user's own copy, whose device is not revoked
+        and signed in or refreshed within 30 days. 404 `db_key_not_found` —
+        there is no key to give: delete the database. 409 `other_user` — another
+        user of this database has a live copy: keep the database. 503 — not
+        configured: keep the database and try again later."
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: db_id
+          required: true
+          description: Open id of the local database file (ADR-0042 п. 6)
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DbKey"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DbKeyRefused"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DbKeyRefused"
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/mobile/v1/auth/login:
     post:
       summary: Sign in from the mobile app and register the device
@@ -1142,6 +1329,10 @@ paths:
     post:
       summary: Pull reference data and the plan by streams (up to 500 records per
         stream and page), the current config version and project settings
+      description: Every mobile response has the header X-Min-App-Version, the oldest
+        app version served pull and config. An older app (X-App-Version) gets
+        426 here; visits, photos and sign-in are always accepted, so it sends
+        its outbox first and asks to update between visits (ADR-0044).
       requestBody:
         required: true
         content:
@@ -1164,6 +1355,21 @@ paths:
           description: Device clock when the request is sent, RFC 3339 with an offset,
             e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong
             value is logged and does not fail the request (ADR-0019)
+        - schema:
+            type: string
+          in: header
+          name: x-app-version
+          required: false
+          description: Version of the app, as `app_version` of the device registration
+            (`1.4.0+12`). Missing or not a version — older than any minimum
+            (ADR-0044)
+        - schema:
+            type: string
+          in: header
+          name: x-config-schema-version
+          required: false
+          description: Highest visit-config `schema_version` the app understands; kept on
+            the device for the publication warning (ADR-0044)
       responses:
         "200":
           description: Default Response
@@ -1189,6 +1395,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "426":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppUpdateRequired"
   /api/mobile/v1/projects/{projectId}/config/{version}:
     get:
       summary: A published visit config version of the project; ETag, If-None-Match →
@@ -1196,7 +1408,11 @@ paths:
       description: "Any published version of the project, as stored. ETag — strong,
         stable for the version; Cache-Control: private, max-age=31536000,
         immutable. If-None-Match with that ETag or * → 304 without a body. No
-        such version in the project → 404."
+        such version in the project → 404. Every mobile response has the header
+        X-Min-App-Version, the oldest app version served pull and config. An
+        older app (X-App-Version) gets 426 here; visits, photos and sign-in are
+        always accepted, so it sends its outbox first and asks to update between
+        visits (ADR-0044)."
       parameters:
         - schema:
             type: string
@@ -1226,6 +1442,21 @@ paths:
           description: Device clock when the request is sent, RFC 3339 with an offset,
             e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong
             value is logged and does not fail the request (ADR-0019)
+        - schema:
+            type: string
+          in: header
+          name: x-app-version
+          required: false
+          description: Version of the app, as `app_version` of the device registration
+            (`1.4.0+12`). Missing or not a version — older than any minimum
+            (ADR-0044)
+        - schema:
+            type: string
+          in: header
+          name: x-config-schema-version
+          required: false
+          description: Highest visit-config `schema_version` the app understands; kept on
+            the device for the publication warning (ADR-0044)
       responses:
         "200":
           description: "The published visit config document as stored, defaults filled in:
@@ -1264,6 +1495,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "426":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppUpdateRequired"
   /api/mobile/v1/projects/{projectId}/visits/{visitId}:
     put:
       summary: Send a completed, cancelled or corrected visit; repeating it is safe.
