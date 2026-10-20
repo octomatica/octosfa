@@ -132,6 +132,15 @@ describe("S3-7 deactivation: outbox for 7 days, then the wipe answer", () => {
     });
   });
 
+  test("a retry after a lost reply within the window gets an outbox-only token too (ADR-0014)", async () => {
+    const lost = await mobileRefresh(first.refresh);
+    expect(lost.status).toBe(200);
+    const retried = await mobileRefresh(first.refresh);
+    expect(retried.status).toBe(200);
+    expect(retried.body.upload_until).toBe(lost.body.upload_until);
+    first = { refresh: retried.body.refresh_token };
+  });
+
   test("the outbox-only token does not outlive the window", async () => {
     // 2 days passed; move to one minute before the end of the window.
     h.advance(UPLOAD_WINDOW_SECONDS - 2 * DAY - 60);

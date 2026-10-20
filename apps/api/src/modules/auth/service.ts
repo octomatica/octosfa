@@ -114,6 +114,9 @@ export class AuthService {
     }
 
     const result = await db.transaction(async (tx): Promise<LoginResult> => {
+      // Re-read: the account may have been deactivated while the password was being checked.
+      if ((await findAccount(tx, account.id))?.deactivatedAt)
+        return { ok: false, reason: "deactivated" };
       const memberships = await membershipsOf(tx, account.id);
       if (!canSignIn(app, { isPlatformAdmin: account.isPlatformAdmin, memberships })) {
         return { ok: false, reason: "app_not_allowed" };
@@ -136,7 +139,9 @@ export class AuthService {
       return { ok: true, value: { ...tokens, account: publicAccount(account), user, project } };
     });
 
-    if (result.ok) {
+    if (!result.ok && result.reason === "deactivated") {
+      log.info({ event: "auth.login_deactivated", app, user_id: account.id }, "sign-in rejected");
+    } else if (result.ok) {
       log.info(
         { event: "auth.login", app, user_id: account.id, session_id: result.value.user.sessionId },
         "signed in",

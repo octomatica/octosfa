@@ -21,7 +21,7 @@ RFC-1: после деактивации «refresh перестаёт работ
 5. **Отзыв устройства** (`AccountAccess.revokeDevice`): `revoked_at`, отзыв всех сессий устройства; другие устройства пользователя не меняются. Отозванное устройство получает ответ п. 4 — это защита потерянного телефона: при первом подключении данные удаляются. Новый вход с паролем на том же устройстве снимает отзыв: пароль доказывает, что телефон у владельца.
 6. **Возврат** (`AccountAccess.reactivate`) очищает `deactivated_at`. Мобильная сессия, дожившая до возврата, снова обновляется обычным токеном; сессии, получившие ответ п. 4, требуют нового входа.
 7. **Служебные команды** до экранов среза 4: `auth:deactivate-user <email>`, `auth:reactivate-user <email>`, `auth:list-devices <email>`, `auth:revoke-device <email> <device id>` — через `sfa_platform`, идемпотентны. Экраны среза 4 вызывают тот же публичный сервис `auth.accounts`; кто вправе их вызывать, решает срез 4.
-8. **События безопасности** без токенов и email: `auth.user_deactivated`, `auth.user_reactivated`, `auth.device_revoked`, `auth.login_deactivated`, `auth.refresh_upload_only` (с `upload_until`), `auth.refresh_wipe` (с причиной и отозванными сессиями).
+8. **События безопасности** без токенов и email: `auth.user_deactivated`, `auth.user_reactivated`, `auth.device_revoked`, `auth.login_deactivated`, `auth.refresh_upload_only` (с `upload_until`), `auth.refresh_wipe` (с причиной и отозванными сессиями). Служебные команды пишут свои события в stderr JSON-ом через тот же логгер.
 9. Копия ключа БД (задача 3.9) не выдаётся отозванному устройству и деактивированному после окна — по тем же полям; удаление копий делает 3.9.
 
 ## Последствия

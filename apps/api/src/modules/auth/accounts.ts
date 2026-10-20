@@ -57,10 +57,11 @@ export class AccountAccess {
   async deactivate(userId: string, log?: SecurityLog): Promise<DeactivateResult> {
     const now = this.now();
     const result = await this.db.transaction(async (tx) => {
-      const account = await findAccount(tx, userId);
-      if (!account) return undefined;
-      if (account.deactivatedAt) return { changed: false, at: account.deactivatedAt, revoked: [] };
-      await setDeactivatedAt(tx, userId, now);
+      if (!(await setDeactivatedAt(tx, userId, now))) {
+        const account = await findAccount(tx, userId);
+        if (!account?.deactivatedAt) return undefined;
+        return { changed: false, at: account.deactivatedAt, revoked: [] };
+      }
       const revoked = await revokeSessions(tx, { userId, app: "admin" }, now);
       return { changed: true, at: now, revoked };
     });
@@ -85,11 +86,8 @@ export class AccountAccess {
    */
   async reactivate(userId: string, log?: SecurityLog): Promise<ReactivateResult> {
     const changed = await this.db.transaction(async (tx) => {
-      const account = await findAccount(tx, userId);
-      if (!account) return undefined;
-      if (!account.deactivatedAt) return false;
-      await setDeactivatedAt(tx, userId, null);
-      return true;
+      if (await setDeactivatedAt(tx, userId, null)) return true;
+      return (await findAccount(tx, userId)) ? false : undefined;
     });
     if (changed === undefined) return { found: false };
     if (changed) log?.warn({ event: "auth.user_reactivated", user_id: userId }, "user reactivated");

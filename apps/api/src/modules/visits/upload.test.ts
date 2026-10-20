@@ -765,6 +765,21 @@ describe("S3-7: outbox of a deactivated user (task 3.10, ADR-0037)", () => {
       headers: { authorization: `Bearer ${token}` },
     });
     expect(link.statusCode, link.body).toBe(200);
+    // `complete` takes the token too: the file is not uploaded yet, so 409, not 401/403.
+    const complete = await h.app.inject({
+      method: "POST",
+      url: `${API}/projects/${IDS.project}/photos/${body.photos[0]?.id}/complete`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { size_bytes: JPEG.length, sha256: SHA },
+    });
+    expect(complete.statusCode, complete.body).toBe(409);
+    expect(complete.json()).toMatchObject({ code: "not_uploaded" });
+    const config = await h.app.inject({
+      method: "GET",
+      url: `${API}/projects/${IDS.project}/config/${CONFIG}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(config.statusCode).toBe(403);
     const pull = await h.app.inject({
       method: "POST",
       url: `${API}/projects/${IDS.project}/sync/pull`,

@@ -266,12 +266,22 @@ export async function createAccount(
   return id;
 }
 
-/** ADR-0037: `at` deactivates the account, null reactivates it. */
+/**
+ * ADR-0037: `at` deactivates an active account, null reactivates a deactivated one. Returns whether
+ * the row changed: of two concurrent deactivations only the first sets the date.
+ */
 export async function setDeactivatedAt(tx: Transaction, userId: string, at: Date | null) {
-  await tx
+  const rows = await tx
     .update(user)
     .set({ deactivatedAt: at, updatedAt: sql`now()` })
-    .where(eq(user.id, userId));
+    .where(
+      and(
+        eq(user.id, userId),
+        at ? isNull(user.deactivatedAt) : sql`${user.deactivatedAt} IS NOT NULL`,
+      ),
+    )
+    .returning({ id: user.id });
+  return rows.length > 0;
 }
 
 export interface DeviceRow {

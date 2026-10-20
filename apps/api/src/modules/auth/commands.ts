@@ -1,12 +1,12 @@
 // Operator commands of `auth` (ADR-0002, ADR-0004, ADR-0037): the first Platform admin, a password
-// reset, adding a user to a project, deactivating a user and revoking a device. They run on the server through the application roles (ADR-0001):
-// sfa_platform for accounts, sfa_app with the tenant context for memberships — never as the schema
-// owner.
+// reset, adding a user to a project, deactivating a user and revoking a device. They run on the
+// server through the application roles (ADR-0001): sfa_platform for accounts, sfa_app with the
+// tenant context for memberships — never as the schema owner.
 // Passwords come from the environment or stdin — never from arguments — and are never printed.
 import { parseArgs } from "node:util";
 import { type AppDatabase, createAppDatabase } from "@sfa/db";
 import type { ProjectMembers, ProjectRef } from "../projects/index.ts";
-import { AccountAccess, UPLOAD_WINDOW_SECONDS } from "./accounts.ts";
+import { AccountAccess, type SecurityLog, UPLOAD_WINDOW_SECONDS } from "./accounts.ts";
 import { hashPassword } from "./password.ts";
 import type { Membership, MembershipRole } from "./roles.ts";
 import {
@@ -27,6 +27,8 @@ export interface CommandIO {
   readStdin?(): Promise<string>;
   /** Clock; tests move it. */
   now?: () => Date;
+  /** Security events of the account commands (ADR-0037 п. 8); the scripts log JSON to stderr. */
+  log?: SecurityLog;
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
@@ -342,7 +344,7 @@ async function withAccount(
  */
 export function runDeactivateUser(args: string[], io: CommandIO): Promise<number> {
   return withAccount(args, io, "deactivate-user <email>", 0, async (access, userId, email) => {
-    const result = await access.deactivate(userId);
+    const result = await access.deactivate(userId, io.log);
     if (!result.found) throw new Error("account disappeared");
     const until = result.uploadUntil.toISOString();
     io.print(
@@ -357,7 +359,7 @@ export function runDeactivateUser(args: string[], io: CommandIO): Promise<number
 /** Reactivates `<email>`. Idempotent: an active user — "nothing changed". */
 export function runReactivateUser(args: string[], io: CommandIO): Promise<number> {
   return withAccount(args, io, "reactivate-user <email>", 0, async (access, userId, email) => {
-    const result = await access.reactivate(userId);
+    const result = await access.reactivate(userId, io.log);
     if (!result.found) throw new Error("account disappeared");
     io.print(result.changed ? `reactivated ${email}` : `${email} is active, nothing changed`);
     return 0;
@@ -391,7 +393,7 @@ export function runRevokeDevice(args: string[], io: CommandIO): Promise<number> 
     return Promise.resolve(1);
   }
   return withAccount(args, io, usage, 1, async (access, userId, email) => {
-    const result = await access.revokeDevice(userId, (deviceId as string).toLowerCase());
+    const result = await access.revokeDevice(userId, (deviceId as string).toLowerCase(), io.log);
     if (!result.found) {
       io.print(`error: ${email} has no device ${deviceId}`);
       return 1;

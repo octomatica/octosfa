@@ -231,7 +231,10 @@ describe("S3-7 deactivation and device revocation by an operator", () => {
   test("deactivate and reactivate, both idempotent", async () => {
     const until = new Date(AT.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString();
     const first = withClock();
+    const events: unknown[] = [];
+    first.io.log = { info: () => {}, warn: (o: unknown) => events.push(o) };
     expect(await runDeactivateUser([email], first.io)).toBe(0);
+    expect(events).toEqual([expect.objectContaining({ event: "auth.user_deactivated" })]);
     expect(first.out).toEqual([`deactivated ${email}; outbox accepted until ${until}`]);
     const second = withClock();
     expect(await runDeactivateUser([email], second.io)).toBe(0);
