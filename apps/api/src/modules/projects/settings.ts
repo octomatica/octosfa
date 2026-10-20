@@ -21,17 +21,31 @@ export async function photoRetentionMonths(
 export interface DeviceSettings {
   /** «Отметить остальные: есть на полке» (RFC-4 «Быстрые действия»). */
   markRestOnShelf: boolean;
+  /**
+   * Hours after the local midnight that ends the visit day while a visit can be corrected, 0–23
+   * (RFC-4 «Завершение», ADR-0036 п. 7).
+   */
+  editWindowHours: number;
+  /** Local time of the evening «not sent» reminder, `HH:MM` (ADR-0036 п. 7, Г9). */
+  syncReminderTime: string;
 }
+
+/** A change of the settings: a field left out (or `undefined`) keeps its value. */
+export type DeviceSettingsChange = { [K in keyof DeviceSettings]?: DeviceSettings[K] | undefined };
+
+const deviceColumns = {
+  markRestOnShelf: project.markRestOnShelf,
+  editWindowHours: project.editWindowHours,
+  // `time` comes back as `HH:MM:SS`; settings are set to the minute.
+  syncReminderTime: sql<string>`to_char(${project.syncReminderTime}, 'HH24:MI')`,
+};
 
 /** Settings of the project for devices; `undefined` — no such project in the context. */
 export async function deviceSettings(
   tx: Transaction,
   projectId: string,
 ): Promise<DeviceSettings | undefined> {
-  const [row] = await tx
-    .select({ markRestOnShelf: project.markRestOnShelf })
-    .from(project)
-    .where(eq(project.id, projectId));
+  const [row] = await tx.select(deviceColumns).from(project).where(eq(project.id, projectId));
   return row;
 }
 
@@ -50,10 +64,6 @@ export interface CancelReasonEntry {
 export interface MobileSettings extends DeviceSettings {
   /** IANA time zone of the project: its «yesterday» is the first day of stream `plans`. */
   timezone: string;
-  /** Correction window: hours after the local midnight that ends the visit day (ADR-0036 п. 7). */
-  editWindowHours: number;
-  /** Local time of the evening «not sent» reminder, `HH:MM` (ADR-0036 п. 7). */
-  syncReminderTime: string;
   /** Every reason of the project, deactivated ones included, by name ignoring case. */
   cancelReasons: CancelReasonEntry[];
 }
@@ -89,14 +99,21 @@ export async function mobileSettings(
 export async function updateDeviceSettings(
   tx: Transaction,
   projectId: string,
-  change: Partial<DeviceSettings>,
+  change: DeviceSettingsChange,
 ): Promise<DeviceSettings | undefined> {
-  if (change.markRestOnShelf === undefined) return deviceSettings(tx, projectId);
+  const { markRestOnShelf, editWindowHours, syncReminderTime } = change;
+  if (
+    markRestOnShelf === undefined &&
+    editWindowHours === undefined &&
+    syncReminderTime === undefined
+  ) {
+    return deviceSettings(tx, projectId);
+  }
   const [row] = await tx
     .update(project)
-    .set({ markRestOnShelf: change.markRestOnShelf, updatedAt: sql`now()` })
+    .set({ markRestOnShelf, editWindowHours, syncReminderTime, updatedAt: sql`now()` })
     .where(eq(project.id, projectId))
-    .returning({ markRestOnShelf: project.markRestOnShelf });
+    .returning(deviceColumns);
   return row;
 }
 
