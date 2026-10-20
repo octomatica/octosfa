@@ -17,3 +17,22 @@ export async function existingProducts(
     .where(inArray(product.id, [...new Set(ids)]));
   return new Set(rows.map((r) => r.id));
 }
+
+/** What the card of a visit shows about a SKU (task 2.14). */
+export interface ProductSummary {
+  id: string;
+  externalCode: string;
+  name: string;
+}
+
+/** SKU of the project among `ids`, deactivated ones included: the card shows what was answered. */
+export async function describeProducts(
+  tx: Transaction,
+  ids: readonly string[],
+): Promise<ProductSummary[]> {
+  if (ids.length === 0) return [];
+  return tx
+    .select({ id: product.id, externalCode: product.externalCode, name: product.name })
+    .from(product)
+    .where(inArray(product.id, [...new Set(ids)]));
+}

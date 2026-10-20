@@ -121,6 +121,8 @@ export default async function globalSetup() {
       ["CREATE DATABASE sfa OWNER sfa_owner"],
     ]);
     const owner = withUser(superuser, "sfa_owner", OWNER_PASSWORD);
+    // For specs that write what the API does not allow yet (visits.spec.ts, until task 2.15).
+    process.env.E2E_OWNER_DATABASE_URL = owner;
     await runOnce(
       {
         DATABASE_URL: inNetwork("sfa_owner", OWNER_PASSWORD),

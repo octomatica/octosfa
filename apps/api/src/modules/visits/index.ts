@@ -100,6 +100,7 @@ export function createVisits(options: VisitsOptions): Visits {
     adminScope: options.adminScope,
     people: options.people,
     outlets: options.outlets,
+    products: options.products,
     configs: options.configs,
     storage: options.storage,
     now,
