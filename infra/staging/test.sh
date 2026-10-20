@@ -28,6 +28,7 @@ SFA_OWNER_DB_PASSWORD="owner-$(rnd):%+"
 SFA_APP_DB_PASSWORD="app-$(rnd)@/"
 SFA_PLATFORM_DB_PASSWORD="platform-$(rnd)&="
 JWT_SECRET="jwt-$(rnd)$(rnd)"
+DB_KEY_SECRET="$(head -c 32 /dev/urandom | base64)"
 PLATFORM_ADMIN_EMAIL="admin-$(rnd | tr '[:upper:]' '[:lower:]')@staging.test"
 PLATFORM_ADMIN_PASSWORD="admin-$(rnd)"
 # Nothing listens on port 9: an event the API might send fails fast and goes nowhere.
@@ -45,14 +46,14 @@ B2_S3_ENDPOINT=http://minio:9000
 B2_REGION=us-east-1
 # Only for MinIO: Environment staging does not set it (B2 is virtual-host style over HTTPS).
 S3_FORCE_PATH_STYLE=true
-export POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD JWT_SECRET \
+export POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD JWT_SECRET DB_KEY_SECRET \
   PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD SENTRY_DSN_API MINIO_ROOT_PASSWORD \
   B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION S3_FORCE_PATH_STYLE
 export API_LOCAL_PORT="$API_PORT" ADMIN_LOCAL_PORT="$ADMIN_PORT"
 export ADMIN_ORIGIN="http://127.0.0.1:$ADMIN_PORT"
 SECRET_NAMES=(POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD
-  JWT_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD SENTRY_DSN_API B2_KEY_ID B2_APPLICATION_KEY
-  MINIO_ROOT_PASSWORD)
+  JWT_SECRET DB_KEY_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD SENTRY_DSN_API B2_KEY_ID
+  B2_APPLICATION_KEY MINIO_ROOT_PASSWORD)
 
 images=()
 cleanup() {
@@ -165,6 +166,17 @@ if SENTRY_DSN_API="not-a-dsn-$(rnd)" bash "$ROOT/infra/staging/make-env.sh" >/de
 fi
 grep -q "SENTRY_DSN_API must be a Sentry DSN" "$WORK/err" || fail "make-env.sh does not explain the bad DSN"
 grep -q "not-a-dsn" "$WORK/err" && fail "make-env.sh printed the DSN value"
+# Copies of phone database keys (ADR-0042): required, 32 bytes in base64, value never printed.
+if (unset DB_KEY_SECRET && bash "$ROOT/infra/staging/make-env.sh" >/dev/null 2>"$WORK/err"); then
+  fail "make-env.sh accepted a missing DB_KEY_SECRET"
+fi
+grep -q "DB_KEY_SECRET is not set" "$WORK/err" || fail "make-env.sh does not name the missing DB_KEY_SECRET"
+short_key="$(head -c 16 /dev/urandom | base64)"
+if DB_KEY_SECRET="$short_key" bash "$ROOT/infra/staging/make-env.sh" >/dev/null 2>"$WORK/err"; then
+  fail "make-env.sh accepted a 16-byte DB_KEY_SECRET"
+fi
+grep -q "DB_KEY_SECRET must be 32 bytes" "$WORK/err" || fail "make-env.sh does not explain the bad DB_KEY_SECRET"
+grep -qF "$short_key" "$WORK/err" && fail "make-env.sh printed the DB_KEY_SECRET value"
 # Photo storage (task 1.13): every B2 variable is required, its format checked, values never printed.
 for name in B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION; do
   if (unset "$name" && bash "$ROOT/infra/staging/make-env.sh" >/dev/null 2>"$WORK/err"); then
@@ -265,13 +277,14 @@ step "S0-S4: verify (127.0.0.1 ports, API roles, env file)"
 deploy good verify || fail "verify failed"
 
 step "S0-S4: verify catches a port outside 127.0.0.1 and a role with BYPASSRLS"
-# It also carries the photo storage key, which only the API may have.
+# It also carries the photo storage key and DB_KEY_SECRET, which only the API may have.
 docker run -d --rm --name "$PROJECT-stray" --label "com.docker.compose.project=$PROJECT" \
-  --label com.docker.compose.service=stray -e S3_SECRET_ACCESS_KEY=stray \
+  --label com.docker.compose.service=stray -e S3_SECRET_ACCESS_KEY=stray -e DB_KEY_SECRET=stray \
   -p "0.0.0.0:$STRAY_PORT:8080" "$ADMIN_SRC" >/dev/null
 if deploy good verify; then fail "verify missed a port on 0.0.0.0"; fi
 grep -q "publishes 0.0.0.0:$STRAY_PORT" "$LOG" || fail "verify does not name the published port"
 grep -q "stray container has the photo storage key" "$LOG" || fail "verify missed the photo key outside the API"
+grep -q "stray container has DB_KEY_SECRET" "$LOG" || fail "verify missed DB_KEY_SECRET outside the API"
 docker rm -f "$PROJECT-stray" >/dev/null
 pg() { docker exec "$PROJECT-postgres-1" psql -q -U postgres -d sfa -c "$1"; }
 pg "ALTER ROLE sfa_app BYPASSRLS"

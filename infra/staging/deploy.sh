@@ -239,7 +239,8 @@ verify_release() {
     SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD PLATFORM_ADMIN_PASSWORD; do
     [[ " $env_names " != *" $name "* ]] || problems+=("API container has $name")
   done
-  # The photo storage key (task 1.13): the API has it, no other running service does.
+  # The photo storage key (task 1.13) and the key of the database key copies (ADR-0042): the API
+  # has them, no other running service does.
   if has_photo_storage "$release"; then
     for name in S3_BUCKET_PHOTOS S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
       [[ " $env_names " == *" $name "* ]] || problems+=("API container has no $name")
@@ -251,6 +252,10 @@ verify_release() {
     if docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
       cut -d= -f1 | grep -xE 'S3_ACCESS_KEY_ID|S3_SECRET_ACCESS_KEY' >/dev/null; then
       problems+=("${service:-$container} container has the photo storage key")
+    fi
+    if docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
+      cut -d= -f1 | grep -x DB_KEY_SECRET >/dev/null; then
+      problems+=("${service:-$container} container has DB_KEY_SECRET")
     fi
   done < <(docker ps --filter "label=com.docker.compose.project=$PROJECT" \
     --format '{{.Names}} {{.Label "com.docker.compose.service"}}')

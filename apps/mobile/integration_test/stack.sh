@@ -153,6 +153,7 @@ SQL
     -e "DATABASE_URL_APP=postgres://sfa_app:$role_password$in_network" \
     -e "DATABASE_URL_PLATFORM=postgres://sfa_platform:$role_password$in_network" \
     -e "JWT_SECRET=it-only-jwt-secret-0123456789abcdef" \
+    -e "DB_KEY_SECRET=$(head -c 32 /dev/urandom | base64)" \
     -e "ADMIN_ORIGIN=http://localhost:4173" \
     -e "LOGIN_LIMIT_PER_EMAIL=50" -e "LOGIN_LIMIT_PER_IP=500" \
     -e "S3_ENDPOINT=http://localhost:$s3_port" -e "S3_FORCE_PATH_STYLE=true" \

@@ -172,3 +172,8 @@ INSERT INTO "visit_rejection" (id, tenant_id, project_id, user_id, visit_id, out
   ('0b000000-0000-4000-8000-000000000064', '0b000000-0000-4000-8000-000000000001', '0b000000-0000-4000-8000-000000000002', '0b000000-0000-4000-8000-000000000003', '0b000000-0000-4000-8000-000000000025', '0b000000-0000-4000-8000-000000000021', 3, 422, 'edit_window_closed', NULL, '2026-10-15 09:00+00');
 
 UPDATE "photo" SET removed_at = '2026-10-16 12:00+00' WHERE id = '0b000000-0000-4000-8000-000000000027';
+
+-- Task 3.9 (ADR-0042): a copy of the local database key of member A's device (global auth table;
+-- nonce and ciphertext are placeholders of the right length, not a real key).
+INSERT INTO "db_key_copy" (id, db_id, user_id, device_id, nonce, ciphertext) VALUES
+  ('0a000000-0000-4000-8000-000000000041', '0a000000-0000-4000-8000-000000000042', '0a000000-0000-4000-8000-000000000003', '0a000000-0000-4000-8000-000000000005', decode(repeat('00', 12), 'hex'), decode(repeat('00', 48), 'hex'));

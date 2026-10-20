@@ -4,11 +4,15 @@ import {
   and,
   authSession,
   type ConnectionConfig,
+  dbKeyCopy,
   desc,
   device,
   eq,
+  gt,
   inArray,
   isNull,
+  lte,
+  or,
   type PoolOptions,
   projectMembership,
   refreshToken,
@@ -339,6 +343,149 @@ export async function revokeDevice(
 
 export async function setPasswordHash(tx: Transaction, userId: string, passwordHash: string) {
   await tx.update(user).set({ passwordHash, updatedAt: sql`now()` }).where(eq(user.id, userId));
+}
+
+export interface StoredKeyCopy {
+  nonce: Buffer;
+  ciphertext: Buffer;
+  seenAt: Date;
+  /** Revocation of the device the copy was saved from (ADR-0038). */
+  deviceRevokedAt: Date | null;
+  /** Deactivation of the user (ADR-0038). */
+  userDeactivatedAt: Date | null;
+}
+
+/**
+ * Saves the copy of `(dbId, userId)` from `deviceId` (ADR-0042 п. 1): a repeated save overwrites it
+ * and moves it to the device; other copies of the user on that device go (one database per
+ * installation). Returns how many of those were deleted.
+ */
+export async function saveKeyCopy(
+  tx: Transaction,
+  values: { dbId: string; userId: string; deviceId: string; nonce: Buffer; ciphertext: Buffer },
+  at: Date,
+): Promise<number> {
+  const replaced = await tx
+    .delete(dbKeyCopy)
+    .where(
+      and(
+        eq(dbKeyCopy.userId, values.userId),
+        eq(dbKeyCopy.deviceId, values.deviceId),
+        sql`${dbKeyCopy.dbId} <> ${values.dbId}`,
+      ),
+    )
+    .returning({ id: dbKeyCopy.id });
+  const content = {
+    deviceId: values.deviceId,
+    nonce: values.nonce,
+    ciphertext: values.ciphertext,
+    seenAt: at,
+    updatedAt: at,
+  };
+  await tx
+    .insert(dbKeyCopy)
+    .values({ dbId: values.dbId, userId: values.userId, ...content })
+    .onConflictDoUpdate({ target: [dbKeyCopy.dbId, dbKeyCopy.userId], set: content });
+  return replaced.length;
+}
+
+export async function findKeyCopy(
+  tx: Transaction,
+  dbId: string,
+  userId: string,
+): Promise<StoredKeyCopy | undefined> {
+  const [row] = await tx
+    .select({
+      nonce: dbKeyCopy.nonce,
+      ciphertext: dbKeyCopy.ciphertext,
+      seenAt: dbKeyCopy.seenAt,
+      deviceRevokedAt: device.revokedAt,
+      userDeactivatedAt: user.deactivatedAt,
+    })
+    .from(dbKeyCopy)
+    .innerJoin(device, eq(device.id, dbKeyCopy.deviceId))
+    .innerJoin(user, eq(user.id, dbKeyCopy.userId))
+    .where(and(eq(dbKeyCopy.dbId, dbId), eq(dbKeyCopy.userId, userId)));
+  return row;
+}
+
+/**
+ * Is there a copy of database `dbId` another user could still get (ADR-0042 п. 8): device not
+ * revoked, seen after `staleBefore`, user not deactivated? Such a database is not deleted.
+ */
+export async function otherUserHasKeyCopy(
+  tx: Transaction,
+  dbId: string,
+  userId: string,
+  staleBefore: Date,
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: dbKeyCopy.id })
+    .from(dbKeyCopy)
+    .innerJoin(device, eq(device.id, dbKeyCopy.deviceId))
+    .innerJoin(user, eq(user.id, dbKeyCopy.userId))
+    .where(
+      and(
+        eq(dbKeyCopy.dbId, dbId),
+        sql`${dbKeyCopy.userId} <> ${userId}`,
+        gt(dbKeyCopy.seenAt, staleBefore),
+        isNull(device.revokedAt),
+        isNull(user.deactivatedAt),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+}
+
+/** A sign-in or refresh from the device (ADR-0042 п. 5): its copies of the user stay alive. */
+export async function touchKeyCopies(tx: Transaction, userId: string, deviceId: string, at: Date) {
+  await tx
+    .update(dbKeyCopy)
+    .set({ seenAt: at })
+    .where(and(eq(dbKeyCopy.userId, userId), eq(dbKeyCopy.deviceId, deviceId)));
+}
+
+/** Deletes the copies saved from the device (it is revoked, ADR-0038 п. 9); returns their number. */
+export async function deleteKeyCopiesOfDevice(tx: Transaction, deviceId: string): Promise<number> {
+  const rows = await tx
+    .delete(dbKeyCopy)
+    .where(eq(dbKeyCopy.deviceId, deviceId))
+    .returning({ id: dbKeyCopy.id });
+  return rows.length;
+}
+
+/**
+ * Retention of ADR-0042 п. 5: copies not seen since `staleBefore`, and copies of users deactivated
+ * before `deactivatedBefore` (their upload window is over). Returns the number of each.
+ */
+export async function deleteExpiredKeyCopies(
+  tx: Transaction,
+  staleBefore: Date,
+  deactivatedBefore: Date,
+): Promise<{ stale: number; deactivated: number }> {
+  const deactivatedUsers = tx
+    .select({ id: user.id })
+    .from(user)
+    .where(lte(user.deactivatedAt, deactivatedBefore));
+  const rows = await tx
+    .delete(dbKeyCopy)
+    .where(or(lte(dbKeyCopy.seenAt, staleBefore), inArray(dbKeyCopy.userId, deactivatedUsers)))
+    .returning({ seenAt: dbKeyCopy.seenAt });
+  const stale = rows.filter((r) => r.seenAt <= staleBefore).length;
+  return { stale, deactivated: rows.length - stale };
+}
+
+/** Device of a session and its revocation; undefined for an admin session. */
+export async function deviceOfSession(
+  tx: Transaction,
+  sessionId: string,
+): Promise<{ id: string; revokedAt: Date | null } | undefined> {
+  const [row] = await tx
+    .select({ id: device.id, revokedAt: device.revokedAt })
+    .from(authSession)
+    .innerJoin(device, eq(device.id, authSession.deviceId))
+    .where(eq(authSession.id, sessionId));
+  return row;
 }
 
 /**

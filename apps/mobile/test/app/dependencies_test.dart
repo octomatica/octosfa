@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/app/dependencies.dart';
 import 'package:sfa/config/app_config.dart';
 import 'package:sfa/data/db/database.dart';
+import 'package:sfa/data/db/database_id.dart';
 import 'package:sfa/security/secure_store.dart';
 
 import '../helpers/fake_api.dart';
@@ -82,25 +83,147 @@ void main() {
     await db.close();
   });
 
-  test('a database file without its key: deleted and reported (until slice 3, ADR-0021 p. 11)', () async {
+  test(
+    'a new database gets its open id next to the file (ADR-0042 p. 6)',
+    () async {
+      final file = File('${dir.path}/sfa.db');
+      final store = SecureStore(const FlutterSecureStorage());
+      final db = await openDatabase(file, store);
+      await db.close();
+      final id = DatabaseId(file).read();
+      expect(id, matches(RegExp(r'^[0-9a-f-]{36}$')));
+
+      final again = await openDatabase(file, store);
+      await again.close();
+      expect(DatabaseId(file).read(), id);
+    },
+  );
+
+  test(
+    'a database of a build before 3.9 gets an id while its key still opens it',
+    () async {
+      final file = File('${dir.path}/sfa.db');
+      final store = SecureStore(const FlutterSecureStorage());
+      final legacy = await AppDatabase.open(
+        file,
+        await store.createDatabaseKey(),
+      );
+      await legacy.close();
+      expect(DatabaseId(file).read(), isNull);
+
+      final db = await openDatabase(file, store);
+      await db.close();
+      expect(DatabaseId(file).read(), isNotNull);
+    },
+  );
+
+  test(
+    'S3-9: a database without its key but with its id is kept for recovery',
+    () async {
+      final file = File('${dir.path}/sfa.db');
+      final store = SecureStore(const FlutterSecureStorage());
+      final old = await openDatabase(file, store);
+      await old.saveSession(
+        const UserRow(id: 'u', name: 'n', email: 'e'),
+        const ProjectRow(id: 'p', name: 'Kept'),
+      );
+      await old.close();
+      final id = DatabaseId(file).read();
+      await store.forgetAllForTest();
+
+      final reasons = <String>[];
+      await expectLater(
+        openDatabase(file, store, onReset: reasons.add),
+        throwsA(
+          isA<DatabaseLockedException>().having((e) => e.dbId, 'dbId', id),
+        ),
+      );
+      await expectLater(
+        AppDependencies.create(
+          const AppConfig(apiBaseUrl: 'http://api.test'),
+          store: store,
+          dataDirectory: dir,
+          device: FakeDevice(),
+          onDatabaseReset: reasons.add,
+        ),
+        throwsA(
+          isA<DatabaseLockedException>().having(
+            (e) => e.recovery,
+            'recovery',
+            isNotNull,
+          ),
+        ),
+      );
+      expect(reasons, isEmpty);
+      expect(file.existsSync(), isTrue);
+      expect(await store.readDatabaseKey(), isNull);
+    },
+  );
+
+  test('S3-9: a wrong key with the id is kept for recovery too', () async {
     final file = File('${dir.path}/sfa.db');
     final store = SecureStore(const FlutterSecureStorage());
-    final old = await openDatabase(file, store);
-    await old.saveSession(
-      const UserRow(id: 'u', name: 'n', email: 'e'),
-      const ProjectRow(id: 'p', name: 'Lost'),
-    );
-    await old.close();
-    await store.deleteSessionSecrets();
-
-    final reasons = <String>[];
-    final db = await openDatabase(file, store, onReset: reasons.add);
-
-    expect(reasons, ['key_missing']);
-    expect(await db.loadSession(), isNull);
-    expect(await store.readDatabaseKey(), isNotNull);
+    final db = await openDatabase(file, store);
     await db.close();
+    await store.writeDatabaseKey('cd' * 32);
+
+    await expectLater(
+      openDatabase(file, store),
+      throwsA(isA<DatabaseLockedException>()),
+    );
+    expect(file.existsSync(), isTrue);
   });
+
+  test(
+    'a database file without its key and without an id: deleted and reported',
+    () async {
+      final file = File('${dir.path}/sfa.db');
+      final store = SecureStore(const FlutterSecureStorage());
+      final old = await openDatabase(file, store);
+      await old.saveSession(
+        const UserRow(id: 'u', name: 'n', email: 'e'),
+        const ProjectRow(id: 'p', name: 'Lost'),
+      );
+      await old.close();
+      final oldId = DatabaseId(file).read();
+      DatabaseId(file).delete();
+      await store.deleteSessionSecrets();
+
+      final reasons = <String>[];
+      final db = await openDatabase(file, store, onReset: reasons.add);
+
+      expect(reasons, ['key_missing']);
+      expect(await db.loadSession(), isNull);
+      expect(await store.readDatabaseKey(), isNotNull);
+      expect(DatabaseId(file).read(), allOf(isNotNull, isNot(oldId)));
+      await db.close();
+    },
+  );
+
+  test(
+    'the test hook of deleting the key exists only in the staging build',
+    () async {
+      for (final staging in [false, true]) {
+        final deps = await AppDependencies.create(
+          AppConfig(apiBaseUrl: 'http://api.test', stagingBuild: staging),
+          store: SecureStore(const FlutterSecureStorage()),
+          dataDirectory: dir,
+          device: FakeDevice(),
+        );
+        expect(deps.work.deleteDatabaseKey != null, staging);
+        await deps.dispose();
+      }
+      expect(
+        AppConfig.parse(
+          'https://api.example.test',
+          sentryEnvironment: 'staging',
+          flavor: 'staging',
+        ).stagingBuild,
+        isTrue,
+      );
+      expect(AppConfig.parse('https://api.example.test').stagingBuild, isFalse);
+    },
+  );
 
   test(
     'S1-M3: the key storage fails — nothing is deleted, no new key',
