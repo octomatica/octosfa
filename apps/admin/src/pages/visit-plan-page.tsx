@@ -72,7 +72,8 @@ export function VisitPlanPage() {
   const project = useProjects([projectId])[0]?.data;
   const workers = useFieldWorkers(projectId);
   const templates = useTemplateChoices(projectId);
-  const [today] = useState(() => localDate());
+  const timezone = project?.timezone;
+  const today = useMemo(() => localDate(new Date(), timezone), [timezone]);
   const [editing, setEditing] = useState<"new" | PlanRule | undefined>();
   const [notice, setNotice] = useState<{ error: boolean; text: string } | undefined>();
   const create = useCreatePlanRule(projectId);
@@ -112,7 +113,7 @@ export function VisitPlanPage() {
       </div>
       {editing && (
         <PlanRuleForm
-          key={editing === "new" ? "new" : editing.id}
+          key={`${editing === "new" ? "new" : editing.id} ${today}`}
           projectId={projectId}
           {...(editing === "new" ? {} : { rule: editing })}
           today={today}
@@ -145,6 +146,8 @@ export function VisitPlanPage() {
         </p>
       )}
       <PlanDaySection
+        // The project's today replaces the browser's once the project has loaded.
+        key={today}
         projectId={projectId}
         today={today}
         workers={workers.data ?? []}

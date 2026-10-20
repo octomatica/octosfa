@@ -327,6 +327,26 @@ describe("S3-2: a rule from the form", () => {
     });
     expect(await activeDates(W, O.two)).toEqual(["2026-10-21"]);
   });
+
+  test("a one-off visit turned into a repeating one does not end on its date", async () => {
+    const created = await call("POST", `/projects/${P}/plan-rules`, {
+      user_id: W,
+      outlet_id: O.two,
+      weekdays: null,
+      valid_from: "2026-10-19",
+    });
+    const res = await call("PATCH", `/projects/${P}/plan-rules/${created.json().id}`, {
+      weekdays: [1, 4],
+    });
+    expect(res.json()).toMatchObject({
+      weekdays: [1, 4],
+      valid_from: "2026-10-19",
+      valid_to: null,
+    });
+    expect(await activeDates(W, O.two)).toEqual(["2026-10-19", "2026-10-21", "2026-10-22"]);
+    await call("PATCH", `/projects/${P}/plan-rules/${created.json().id}`, { active: false });
+    expect(await activeDates(W, O.two)).toEqual(["2026-10-21"]);
+  });
 });
 
 describe("S3-P1: the rule file", () => {
@@ -407,6 +427,29 @@ describe("S3-P1: the rule file", () => {
     });
     expect(removed.json()).toMatchObject({ created: 0, deactivated: 1, unchanged: 0 });
     expect(await activeDates(USERS.noPassword.id, O.three)).toEqual([]);
+  });
+
+  test("a pair with a row in error keeps its rules; its good rows are added", async () => {
+    const res = await importRules([
+      header,
+      "anna.field@example.test,W-3,Wed,,,,,would replace Tue",
+      "anna.field@example.test,W-3,Thu,,,ghost,,unknown template",
+      "anna.field@example.test,W-3,Funday,,,,,cannot be read",
+    ]);
+    expect(res.json()).toEqual({
+      created: 1,
+      deactivated: 0,
+      unchanged: 0,
+      errors: [
+        expect.objectContaining({ row: 3, code: "unknown_template" }),
+        expect.objectContaining({ row: 4, code: "invalid_weekdays" }),
+      ],
+    });
+    expect(await activeDates(W, O.three)).toEqual(["2026-10-20", "2026-10-21"]);
+    // Without errors the rows are the whole set again: Wed goes.
+    const fixed = await importRules([header, "anna.field@example.test,W-3,Tue,,,,,"]);
+    expect(fixed.json()).toMatchObject({ created: 0, deactivated: 1, unchanged: 1 });
+    expect(await activeDates(W, O.three)).toEqual(["2026-10-20"]);
   });
 
   test("a file that cannot be read is refused as a whole", async () => {
@@ -524,6 +567,19 @@ describe("planned visits", () => {
     expect(day.json().visits).toContainEqual(
       expect.objectContaining({ template_key: "audit", template_missing: true }),
     );
+  });
+
+  test("the daily expansion removes the plan of a deactivated outlet", async () => {
+    // Sunday 18th: past days stay as they were, today and later go.
+    const before = await activeDates(W, O.one);
+    expect(before).toContain("2026-10-19");
+    await query(h.db.ownerUrl, "UPDATE outlet SET active = false WHERE id = $1", [O.one]);
+    try {
+      expect(await h.plans.expandAll()).toBe(0);
+      expect(await activeDates(W, O.one)).toEqual(before.filter((d) => d < "2026-10-18"));
+    } finally {
+      await query(h.db.ownerUrl, "UPDATE outlet SET active = true WHERE id = $1", [O.one]);
+    }
   });
 });
 

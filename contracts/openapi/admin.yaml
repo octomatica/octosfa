@@ -410,7 +410,8 @@ components:
         user_email, outlet_code, weekdays, cycle_weeks, valid_from, valid_to,
         date, template_key, position, active. user_email and outlet_code are
         required, and one of weekdays or date per row. Rows of one field worker
-        and outlet replace the active rules of that pair; other columns are
+        and outlet replace the active rules of that pair; a pair with a row in
+        error keeps its rules, and its good rows are added. Other columns are
         ignored."
     ErrorResponse:
       type: object
@@ -3655,6 +3656,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PlanDay"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Default Response
           content:

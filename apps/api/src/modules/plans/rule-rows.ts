@@ -129,13 +129,20 @@ function mapColumns(header: string[]): Map<Column, number> {
 
 /**
  * Rules of the file and the errors of its rows. A row with an error is skipped as a whole; the
- * other rows are imported. Throws `FileError` if the header does not allow reading any row.
+ * other rows are imported. `failed` names the pair of each row with an error, when the row has
+ * both cells: the import deactivates no rule of such a pair (ADR-0039 п. 2). Throws `FileError` if the
+ * header does not allow reading any row.
  */
-export function ruleRows(table: Table): { rules: RuleRow[]; errors: PlanRowError[] } {
+export function ruleRows(table: Table): {
+  rules: RuleRow[];
+  errors: PlanRowError[];
+  failed: { email: string; outletCode: string }[];
+} {
   const columns = mapColumns(table.header);
   const headerOf = (c: Column) => table.header[columns.get(c) ?? -1]?.trim() ?? c;
   const rules: RuleRow[] = [];
   const errors: PlanRowError[] = [];
+  const failed: { email: string; outletCode: string }[] = [];
 
   for (const { row, cells } of table.rows) {
     const rowErrors: PlanRowError[] = [];
@@ -217,8 +224,10 @@ export function ruleRows(table: Table): { rules: RuleRow[]; errors: PlanRowError
       else active = value;
     }
 
-    if (rowErrors.length > 0) errors.push(...rowErrors);
-    else {
+    if (rowErrors.length > 0) {
+      errors.push(...rowErrors);
+      if (email !== "" && outletCode !== "") failed.push({ email, outletCode });
+    } else {
       rules.push({
         row,
         email,
@@ -233,5 +242,5 @@ export function ruleRows(table: Table): { rules: RuleRow[]; errors: PlanRowError
       });
     }
   }
-  return { rules, errors };
+  return { rules, errors, failed };
 }

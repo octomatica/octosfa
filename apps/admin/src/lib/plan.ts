@@ -45,8 +45,12 @@ export function periodText(rule: Pick<PlanRule, "weekdays" | "valid_from" | "val
     : `From ${date(rule.valid_from)}`;
 }
 
-/** `YYYY-MM-DD` of `now` in the browser's time zone. */
-export function localDate(now: Date = new Date()): string {
+/**
+ * `YYYY-MM-DD` of `now` in `timeZone` — the project's, as the server counts «today» (ADR-0039) —
+ * or in the browser's time zone while the project is not loaded.
+ */
+export function localDate(now: Date = new Date(), timeZone?: string): string {
+  if (timeZone) return new Intl.DateTimeFormat("en-CA", { timeZone }).format(now);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }

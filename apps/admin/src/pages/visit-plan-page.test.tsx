@@ -218,7 +218,9 @@ describe("plan for a day", () => {
       "Anna Field1SHOP-1 · Shop SHOP-1Main st 1, WarsawMerchandising",
     );
     expect(rows[2]?.textContent).toBe("Boris Field—SHOP-2 · Shop SHOP-2GdańskauditNo visit form");
-    expect(urls(fake, `GET ${BASE}/plan`)[0]?.searchParams.get("date")).toBe(localDate());
+    expect(urls(fake, `GET ${BASE}/plan`)[0]?.searchParams.get("date")).toBe(
+      localDate(new Date(), PROJECT.timezone),
+    );
     expect(screen.queryByText(/Preview from the rules/)).toBeNull();
 
     const plan = region("Plan for a day");
@@ -407,7 +409,7 @@ describe("the rule form", () => {
     await userEvent.click(within(form).getByLabelText("One visit"));
     expect(within(form).queryByLabelText("Mon")).toBeNull();
     const date = within(form).getByLabelText("Date");
-    expect((date as HTMLInputElement).value).toBe(localDate());
+    expect((date as HTMLInputElement).value).toBe(localDate(new Date(), PROJECT.timezone));
     fireEvent.change(date, { target: { value: "2026-11-05" } });
 
     const submit = within(form).getByRole("button", { name: "Create rule" });

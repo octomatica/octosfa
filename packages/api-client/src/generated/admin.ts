@@ -2652,6 +2652,15 @@ export interface paths {
                     };
                 };
                 /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
                 401: {
                     headers: {
                         [name: string]: unknown;
@@ -2813,7 +2822,7 @@ export interface components {
             position?: number | null;
             active?: boolean;
         };
-        /** @description Known columns (the header row; case and spaces ignored): user_email, outlet_code, weekdays, cycle_weeks, valid_from, valid_to, date, template_key, position, active. user_email and outlet_code are required, and one of weekdays or date per row. Rows of one field worker and outlet replace the active rules of that pair; other columns are ignored. */
+        /** @description Known columns (the header row; case and spaces ignored): user_email, outlet_code, weekdays, cycle_weeks, valid_from, valid_to, date, template_key, position, active. user_email and outlet_code are required, and one of weekdays or date per row. Rows of one field worker and outlet replace the active rules of that pair; a pair with a row in error keeps its rules, and its good rows are added. Other columns are ignored. */
         ImportPlanRulesRequestInput: {
             /** @enum {string} */
             format: "csv" | "xlsx";

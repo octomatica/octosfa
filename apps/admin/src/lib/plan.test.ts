@@ -54,9 +54,13 @@ describe("rules as text", () => {
     expect(periodText(rule)).toBe(text);
   });
 
-  test("localDate: the browser's calendar day", () => {
+  test("localDate: the calendar day of the project, else of the browser", () => {
     expect(localDate(new Date(2026, 0, 5, 23, 59))).toBe("2026-01-05");
     expect(localDate()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    // 22:30 UTC is already the next day in Warsaw and still the same day in New York.
+    const late = new Date("2026-10-19T22:30:00Z");
+    expect(localDate(late, "Europe/Warsaw")).toBe("2026-10-20");
+    expect(localDate(late, "America/New_York")).toBe("2026-10-19");
   });
 });
 

@@ -94,7 +94,7 @@ const UpdatePlanRuleRequest = z
 
 const ImportPlanRulesRequest = z.object(importFile).meta({
   id: "ImportPlanRulesRequest",
-  description: `Known columns (the header row; case and spaces ignored): ${PLAN_RULE_COLUMNS.join(", ")}. user_email and outlet_code are required, and one of weekdays or date per row. Rows of one field worker and outlet replace the active rules of that pair; other columns are ignored.`,
+  description: `Known columns (the header row; case and spaces ignored): ${PLAN_RULE_COLUMNS.join(", ")}. user_email and outlet_code are required, and one of weekdays or date per row. Rows of one field worker and outlet replace the active rules of that pair; a pair with a row in error keeps its rules, and its good rows are added. Other columns are ignored.`,
 });
 
 const PlanImportRowError = z
@@ -307,7 +307,7 @@ export function adminRoutes(service: PlanService, auth: Auth): FastifyPluginAsyn
             "Planned visits of a day by field worker and order; after today + 7 — a preview from the rules",
           params: ProjectParams,
           querystring: PlanQuery,
-          response: { 200: PlanDay, ...denied },
+          response: { 200: PlanDay, 400: ErrorResponse, ...denied },
         },
       },
       async (request, reply) => {

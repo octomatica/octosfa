@@ -83,7 +83,7 @@ describe("rows", () => {
   });
 
   test("errors name the row, the column as written and the code", () => {
-    const { rules, errors } = ruleRows(
+    const { rules, errors, failed } = ruleRows(
       table(
         header,
         ["", "", "1", "", "", "", "", "", "", "", ""],
@@ -107,6 +107,8 @@ describe("rows", () => {
       [6, "template_key", "too_long"],
       [7, "date", "invalid_date"],
     ]);
+    // The pair of each row in error that names one, for the import to leave as it is.
+    expect(failed).toEqual(Array(5).fill({ email: "a@x.test", outletCode: "O-1" }));
   });
 
   test("a row without weekdays and date: required at the column the file has", () => {

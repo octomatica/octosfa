@@ -260,7 +260,13 @@ export class PlanService {
         weekdays: weekdays === null ? null : [...weekdays],
         cycleWeeks: input.cycleWeeks ?? stored?.cycleWeeks ?? 1,
         validFrom: input.validFrom !== undefined ? input.validFrom : (stored?.validFrom ?? null),
-        validTo: input.validTo !== undefined ? input.validTo : (stored?.validTo ?? null),
+        // A one-off visit turned into a repeating one does not keep its date as the end.
+        validTo:
+          input.validTo !== undefined
+            ? input.validTo
+            : stored?.weekdays === null && weekdays !== null
+              ? null
+              : (stored?.validTo ?? null),
         templateKey:
           input.templateKey !== undefined
             ? input.templateKey || null
@@ -347,18 +353,31 @@ export class PlanService {
 
     const summary = await this.deps.appDb.withContext(ctx, async (tx) => {
       await lockChangeSeq(tx, projectId);
-      const outlets = await this.deps.outlets.byCode(
-        tx,
-        parsed.rules.map((r) => r.outletCode),
-      );
+      const outlets = await this.deps.outlets.byCode(tx, [
+        ...parsed.rules.map((r) => r.outletCode),
+        ...parsed.failed.map((r) => r.outletCode),
+      ]);
       const templates = new Set((await this.deps.configs.currentTemplateKeys(tx, projectId)) ?? []);
       const today = localDate(ctx.timezone, this.deps.now());
+
+      // A pair with a row in error keeps its rules: its rows in the file are not its whole set,
+      // and the rules of the rows in error would otherwise be deactivated (ADR-0039 п. 2). Its
+      // good rows are still added (S3-P1).
+      const held = new Set<string>();
+      const hold = (email: string, outletCode: string) => {
+        const userId = byEmail.get(email.toLowerCase());
+        const outletId = outlets.get(outletCode)?.id;
+        if (userId && outletId) held.add(pairKey({ userId, outletId }));
+      };
+      for (const row of parsed.failed) hold(row.email, row.outletCode);
 
       // Rows that passed every check, by pair: the whole set of the pair's active rules.
       const pairs = new Map<string, { pair: Pair; rows: RuleRow[] }>();
       for (const row of parsed.rules) {
-        const rowError = (column: string, code: PlanRowError["code"], message: string) =>
+        const rowError = (column: string, code: PlanRowError["code"], message: string) => {
           errors.push({ row: row.row, column, code, message });
+          hold(row.email, row.outletCode);
+        };
         const userId = byEmail.get(row.email.toLowerCase());
         const outlet = outlets.get(row.outletCode);
         if (!userId) {
@@ -424,7 +443,7 @@ export class PlanService {
             changed = true;
           }
         }
-        if (left.length > 0) {
+        if (left.length > 0 && !held.has(k)) {
           deactivate.push(...left.map((r) => r.id));
           changed = true;
         }
