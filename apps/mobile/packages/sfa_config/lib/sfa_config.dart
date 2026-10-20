@@ -7,7 +7,7 @@ import 'dart:convert';
 
 import 'src/generated/visit_config.g.dart';
 
-export 'src/answers.dart' hide startedScopes;
+export 'src/answers.dart';
 export 'src/conditions.dart' hide isNoAnswer;
 export 'src/progress.dart';
 export 'src/generated/visit_answers.g.dart';

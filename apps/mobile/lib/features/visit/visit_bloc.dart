@@ -28,9 +28,12 @@ final class _ContentChanged extends VisitEvent {
 }
 
 final class AnswerChanged extends VisitEvent {
-  const AnswerChanged(this.questionKey, this.value);
+  const AnswerChanged(this.questionKey, this.value, {this.product});
 
   final String questionKey;
+
+  /// SKU of a question of a per_product block.
+  final String? product;
 
   /// JSON value of the answer.
   final Object? value;
@@ -43,9 +46,13 @@ final class PhotoTaken extends VisitEvent {
     this.questionKey,
     this.shotPath, {
     this.source = PhotoSource.camera,
+    this.product,
   });
 
   final String questionKey;
+
+  /// SKU of a question of a per_product block.
+  final String? product;
   final String shotPath;
   final PhotoSource source;
 }
@@ -54,6 +61,20 @@ final class PhotoRemoved extends VisitEvent {
   const PhotoRemoved(this.photoId);
 
   final String photoId;
+}
+
+/// «Mark the rest: on the shelf» (RFC-4 «Быстрые действия»): answers [questionKey] with «Yes»
+/// for each of [products] still without an answer to it.
+final class RestMarked extends VisitEvent {
+  const RestMarked(this.questionKey, this.products);
+
+  final String questionKey;
+  final List<String> products;
+}
+
+/// Undoes the last [RestMarked] within [VisitBloc.undoWindow].
+final class RestMarkUndone extends VisitEvent {
+  const RestMarkUndone();
 }
 
 /// «Finish visit»: the check of the whole visit (RFC-4 «Завершение»).
@@ -73,7 +94,12 @@ final class FinishCancelled extends VisitEvent {
 
 /// A question or block the finish check found unanswered or wrong.
 class Gap extends Equatable {
-  const Gap({required this.block, required this.code, this.question});
+  const Gap({
+    required this.block,
+    required this.code,
+    this.question,
+    this.product,
+  });
 
   final Block block;
 
@@ -81,8 +107,27 @@ class Gap extends Equatable {
   final Question? question;
   final AnswerErrorCode code;
 
+  /// SKU of a gap in a per_product block.
+  final String? product;
+
   @override
-  List<Object?> get props => [block.key, question?.key, code];
+  List<Object?> get props => [block.key, question?.key, code, product];
+}
+
+/// The last «Mark the rest»: what it answered, so it can be undone.
+class RestMark extends Equatable {
+  const RestMark({
+    required this.questionKey,
+    required this.products,
+    required this.at,
+  });
+
+  final String questionKey;
+  final List<String> products;
+  final DateTime at;
+
+  @override
+  List<Object?> get props => [questionKey, products, at];
 }
 
 enum VisitStage {
@@ -110,12 +155,15 @@ class VisitState extends Equatable {
     this.currency = '',
     this.context = const AnswerContext(),
     this.visibility = const {},
+    this.started = const {},
     this.errors = const [],
     this.gaps,
     this.checks = 0,
     this.processing = const {},
     this.photoFailed = 0,
     this.finishFailed = 0,
+    this.markRest = false,
+    this.restMark,
   });
 
   final VisitStage stage;
@@ -132,6 +180,10 @@ class VisitState extends Equatable {
   /// условий»).
   final Map<String, bool> visibility;
 
+  /// [visibilityKey] of each single block and each SKU of a per_product block the answers start
+  /// (`startedScopes` of sfa_config): a started SKU row needs its required questions.
+  final Set<String> started;
+
   /// What the validator finds in the answers now; the screens show the wrong values at once and
   /// the missing ones after a finish check ([gaps]).
   final List<AnswerError> errors;
@@ -143,7 +195,7 @@ class VisitState extends Equatable {
   /// Grows each time a finish check finds gaps: the screen lists them then, not on every change.
   final int checks;
 
-  /// Shots being processed, by question key.
+  /// Shots being processed, by [visibilityKey] of their question.
   final Map<String, int> processing;
 
   /// Grows each time a shot could not be saved; the screen says so.
@@ -151,6 +203,12 @@ class VisitState extends Equatable {
 
   /// Grows each time the visit could not be closed; it stays open.
   final int finishFailed;
+
+  /// The project flag «Mark the rest: on the shelf» (ADR-0031 p. 8).
+  final bool markRest;
+
+  /// The last «Mark the rest» that can still be undone; null when none.
+  final RestMark? restMark;
 
   bool get isProcessing => processing.values.any((n) => n > 0);
 
@@ -161,12 +219,15 @@ class VisitState extends Equatable {
     String? currency,
     AnswerContext? context,
     Map<String, bool>? visibility,
+    Set<String>? started,
     List<AnswerError>? errors,
     List<Gap>? Function()? gaps,
     int? checks,
     Map<String, int>? processing,
     int? photoFailed,
     int? finishFailed,
+    bool? markRest,
+    RestMark? Function()? restMark,
   }) => VisitState(
     stage: stage ?? this.stage,
     content: content ?? this.content,
@@ -174,12 +235,15 @@ class VisitState extends Equatable {
     currency: currency ?? this.currency,
     context: context ?? this.context,
     visibility: visibility ?? this.visibility,
+    started: started ?? this.started,
     errors: errors ?? this.errors,
     gaps: gaps == null ? this.gaps : gaps(),
     checks: checks ?? this.checks,
     processing: processing ?? this.processing,
     photoFailed: photoFailed ?? this.photoFailed,
     finishFailed: finishFailed ?? this.finishFailed,
+    markRest: markRest ?? this.markRest,
+    restMark: restMark == null ? this.restMark : restMark(),
   );
 
   @override
@@ -189,12 +253,15 @@ class VisitState extends Equatable {
     template,
     currency,
     visibility,
+    started,
     errors,
     gaps,
     checks,
     processing,
     photoFailed,
     finishFailed,
+    markRest,
+    restMark,
   ];
 }
 
@@ -209,6 +276,8 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     on<AnswerChanged>(_onAnswer);
     on<PhotoTaken>(_onPhoto);
     on<PhotoRemoved>(_onPhotoRemoved);
+    on<RestMarked>(_onRestMarked);
+    on<RestMarkUndone>(_onRestMarkUndone);
     on<FinishRequested>(_onFinishRequested);
     on<FinishConfirmed>(_onFinishConfirmed);
     on<FinishCancelled>(
@@ -226,6 +295,9 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
 
   /// How long a processed photo waits for its own position.
   static const photoFixWait = Duration(seconds: 2);
+
+  /// How long «Mark the rest» can be undone (RFC-4 «Быстрые действия»).
+  static const undoWindow = Duration(seconds: 10);
 
   Future<void> _onOpened(VisitOpened event, Emitter<VisitState> emit) async {
     await _content?.cancel();
@@ -245,7 +317,9 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     }
     var template = state.template;
     var currency = state.currency;
+    var markRest = state.markRest;
     if (template == null) {
+      markRest = await _work.data.markRestOnShelf();
       final config = await _work.data.config(
         content.visit.projectId,
         content.visit.configVersion,
@@ -275,6 +349,7 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
         content: content,
         template: template,
         currency: currency,
+        markRest: markRest,
         context: context,
         visibility: computeVisibility(
           template,
@@ -282,6 +357,7 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
           snapshots: context.snapshots,
           answers: answers,
         ),
+        started: startedScopes(template, answers, context),
         errors: errors,
         gaps: state.gaps == null ? null : () => gapsOf(template!, errors),
       ),
@@ -293,12 +369,55 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
 
   Future<void> _onAnswer(AnswerChanged event, Emitter<VisitState> emit) async {
     if (!_editable) return;
-    await _work.visits.saveAnswer(visitId, event.questionKey, event.value);
+    await _work.visits.saveAnswer(
+      visitId,
+      event.questionKey,
+      event.value,
+      product: event.product,
+    );
+  }
+
+  Future<void> _onRestMarked(RestMarked event, Emitter<VisitState> emit) async {
+    if (!_editable || event.products.isEmpty) return;
+    final added = await _work.visits.answerUnanswered(
+      visitId,
+      event.questionKey,
+      event.products,
+      true,
+    );
+    emit(
+      state.copyWith(
+        restMark: () => added.isEmpty
+            ? null
+            : RestMark(
+                questionKey: event.questionKey,
+                products: added,
+                at: _work.clock(),
+              ),
+      ),
+    );
+  }
+
+  Future<void> _onRestMarkUndone(
+    RestMarkUndone event,
+    Emitter<VisitState> emit,
+  ) async {
+    final mark = state.restMark;
+    if (mark == null) return;
+    emit(state.copyWith(restMark: () => null));
+    if (!_editable || _work.clock().difference(mark.at) > undoWindow) return;
+    await _work.visits.removeUnchanged(
+      visitId,
+      mark.questionKey,
+      mark.products,
+      true,
+    );
   }
 
   Future<void> _onPhoto(PhotoTaken event, Emitter<VisitState> emit) async {
     final key = event.questionKey;
-    _count(emit, key, 1);
+    final slot = visibilityKey(key, event.product);
+    _count(emit, slot, 1);
     final id = _work.newId();
     final path = _work.photoPath(id);
     try {
@@ -317,13 +436,14 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
         takenAt: camera ? now : exifTime ?? now,
         source: event.source,
         location: located == null ? null : await _photoPoint(located),
+        product: event.product,
       );
     } on Object catch (error, stack) {
       _work.onError?.call(error, stack);
       deleteFiles([event.shotPath, path, '$path.part']);
       emit(state.copyWith(photoFailed: state.photoFailed + 1));
     } finally {
-      _count(emit, key, -1);
+      _count(emit, slot, -1);
     }
   }
 
@@ -375,13 +495,14 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     if (state.stage != VisitStage.confirming) return;
     final content = state.content!;
     final answers = answersOf(content);
+    HiddenAnswer id(Answer a) => (key: a.key, product: a.product);
     final kept = {
       for (final a in withoutHidden(state.template!, answers, state.context))
-        a.key,
+        id(a),
     };
     final hidden = {
       for (final a in answers)
-        if (!kept.contains(a.key)) a.key,
+        if (!kept.contains(id(a))) id(a),
     };
     emit(state.copyWith(stage: VisitStage.finishing));
     final finishedAt = _work.clock();
@@ -419,6 +540,10 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
 List<Answer> answersOf(VisitContent content) => [
   for (final MapEntry(:key, :value) in content.answers.entries)
     Answer(key: key, value: value),
+  for (final MapEntry(key: product, value: answers)
+      in content.productAnswers.entries)
+    for (final MapEntry(:key, :value) in answers.entries)
+      Answer(key: key, product: product, value: value),
 ];
 
 /// [errors] of the validator of `sfa_config` with their block and question for the screen.
@@ -427,12 +552,19 @@ List<Gap> gapsOf(Template template, List<AnswerError> errors) {
   for (final e in errors) {
     for (final block in template.blocks) {
       if (block.key == e.key) {
-        gaps.add(Gap(block: block, code: e.code));
+        gaps.add(Gap(block: block, code: e.code, product: e.product));
         break;
       }
       final question = block.questions.where((q) => q.key == e.key).firstOrNull;
       if (question != null) {
-        gaps.add(Gap(block: block, question: question, code: e.code));
+        gaps.add(
+          Gap(
+            block: block,
+            question: question,
+            code: e.code,
+            product: e.product,
+          ),
+        );
         break;
       }
     }

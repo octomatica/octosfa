@@ -287,7 +287,7 @@ jobs:
             sleep $((attempt * 10))
           done
       # API 29 = Android 10, the oldest Android the app supports (RFC-1).
-      - name: Scenarios S0-3, S0-6, S0-M1, S0-M4, S1-M1, S1-M2, S1-5 on the emulator
+      - name: Scenarios S0-3, S0-6, S0-M1, S0-M4, S1-M1, S1-M2, S1-5, S2-UI1 on the emulator
         if: env.HOSTED
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -296,11 +296,14 @@ jobs:
           target: default
           disable-animations: true
           disk-size: 4G
+          # A weak device (RFC-4 principle 8, S2-UI1): 2 cores and 3 GB, as integration_test/emulator.sh.
+          cores: 2
+          ram-size: 3072M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           working-directory: apps/mobile
           script: integration_test/run-android.sh
       # The owner's machine boots its own AVD (Android 10), from a clean state on every run.
-      - name: Scenarios S0-3, S0-6, S0-M1, S0-M4, S1-M1, S1-M2, S1-5 on the emulator (self-hosted)
+      - name: Scenarios S0-3, S0-6, S0-M1, S0-M4, S1-M1, S1-M2, S1-5, S2-UI1 on the emulator (self-hosted)
         if: ${{ !env.HOSTED }}
         working-directory: apps/mobile
         run: |

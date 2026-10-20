@@ -458,6 +458,6 @@ class _FailingStore extends VisitStore {
     String visitId, {
     required DateTime finishedAt,
     GeoPoint? finish,
-    Set<String> hidden = const {},
+    Set<HiddenAnswer> hidden = const {},
   }) async => throw StateError('disk full');
 }

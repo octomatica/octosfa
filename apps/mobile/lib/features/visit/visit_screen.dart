@@ -253,7 +253,7 @@ Future<void> _showGaps(
           ),
         ),
         const SizedBox(height: SfaSpacing.s),
-        for (final gap in state.gaps!)
+        for (final gap in state.gaps!.where((g) => g.product == null))
           ListTile(
             minTileHeight: SfaSize.listRow,
             leading: Icon(
@@ -271,12 +271,30 @@ Future<void> _showGaps(
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
               Navigator.of(sheet).pop();
+              openBlock(context, work, _blockIndex(state, gap.block));
+            },
+          ),
+        // A per_product block is one line: its rows with gaps open filtered.
+        for (final (block, count) in _productGaps(state.gaps!))
+          ListTile(
+            key: Key('gaps.${block.key}'),
+            minTileHeight: SfaSize.listRow,
+            leading: Icon(
+              SfaStatus.warning.icon,
+              color: SfaColors.of(sheet).warning,
+            ),
+            title: Text(block.title),
+            subtitle: Text(
+              count == 1 ? '1 product has gaps' : '$count products have gaps',
+            ),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              Navigator.of(sheet).pop();
               openBlock(
                 context,
                 work,
-                state.template!.blocks.indexWhere(
-                  (b) => b.key == gap.block.key,
-                ),
+                _blockIndex(state, block),
+                gapsOnly: true,
               );
             },
           ),
@@ -284,6 +302,20 @@ Future<void> _showGaps(
     ),
   ),
 );
+
+int _blockIndex(VisitState state, Block block) =>
+    state.template!.blocks.indexWhere((b) => b.key == block.key);
+
+/// Per_product blocks with gaps and how many SKU have them, in gap order.
+List<(Block, int)> _productGaps(List<Gap> gaps) {
+  final products = <String, (Block, Set<String>)>{};
+  for (final g in gaps) {
+    final product = g.product;
+    if (product == null) continue;
+    products.putIfAbsent(g.block.key, () => (g.block, {})).$2.add(product);
+  }
+  return [for (final (block, ids) in products.values) (block, ids.length)];
+}
 
 /// Time in the visit, updated every minute.
 class _Elapsed extends StatefulWidget {
