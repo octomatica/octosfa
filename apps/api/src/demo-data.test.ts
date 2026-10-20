@@ -1,6 +1,6 @@
-// Tasks 1.12 and 2.15: the demo set (demo/) goes through the imports of outlets (1.5), SKU and lists
-// (2.5) and the publication of the visit template (2.8) over the admin API against a migrated
-// Postgres, in the order of demo/README.md, as on staging.
+// Tasks 1.12, 2.15 and 3.15: the demo set (demo/) goes through the imports of outlets (1.5), SKU and
+// lists (2.5), the plan rules (3.2) and the publication of the visit template (2.8) over the admin
+// API against a migrated Postgres, in the order of demo/README.md, as on staging.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -184,6 +184,8 @@ describe("demo visit template", () => {
     const slice1 = template();
     const [merch] = slice1.templates;
     slice1.templates = [merch];
+    delete merch.gps;
+    delete merch.duration;
     const kept = [
       "shelf_photo_before",
       "planogram_compliant",
@@ -207,7 +209,7 @@ describe("demo visit template", () => {
     const current = await call("GET", `/projects/${IDS.project}/config-versions/2`);
     const { templates } = current.json().document;
     type Block = { repeat: { mode: string }; questions: { type: string }[] };
-    // The app starts a visit only from a template allowed outside a plan (no plans until slice 3).
+    // Both templates stay allowed outside a plan: the demo outlets are planned, but a visit may still start off-plan.
     expect(
       templates.map((t: { key: string; allow_unplanned: boolean }) => [t.key, t.allow_unplanned]),
     ).toEqual([
@@ -235,5 +237,79 @@ describe("demo visit template", () => {
         t.blocks.filter((b) => b.repeat.mode === "per_product").map((b) => b.repeat.product_list),
     );
     expect(perProduct).toEqual(["main_matrix", "focus_sku"]);
+    // S3-3 on staging: the start of a visit checks the geofence, the duration is flagged.
+    expect(
+      templates.map((t: { key: string; gps: unknown; duration: unknown }) => [
+        t.key,
+        t.gps,
+        t.duration,
+      ]),
+    ).toEqual([
+      ["merch_visit", { required: true, radius_m: 100 }, { min_minutes: 5, max_minutes: 120 }],
+      ["focus_check", { required: true, radius_m: 100 }, { min_minutes: 2, max_minutes: 30 }],
+    ]);
+  });
+});
+
+describe("demo visit plan", () => {
+  /** The file names `demo2` by the email of the staging instruction; here it is the fixture's worker. */
+  const DEMO2 = "merch@example.com";
+  const planFile = () => {
+    const text = demo("visit-plan.csv").toString("utf8");
+    expect(text.split(DEMO2).length - 1).toBe(15);
+    return Buffer.from(text.replaceAll(DEMO2, USERS.fieldWorker.email));
+  };
+  const importPlan = () =>
+    call("POST", `/projects/${IDS.project}/plan-rules/import`, {
+      format: "csv",
+      content_base64: planFile().toString("base64"),
+    });
+
+  test("the weekly route of demo2 over the 15 outlets of Rumia imports without errors", async () => {
+    const res = await importPlan();
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ created: 15, deactivated: 0, unchanged: 0, errors: [] });
+
+    const rules = await query<{ city: string; weekdays: number[]; cycle_weeks: number }>(
+      h.db.ownerUrl,
+      `SELECT o.city, r.weekdays, r.cycle_weeks FROM visit_plan_rule r
+       JOIN outlet o ON o.id = r.outlet_id
+       WHERE r.project_id = $1 AND r.user_id = $2 AND r.active`,
+      [IDS.project, USERS.fieldWorker.id],
+    );
+    expect(new Set(rules.map((r) => r.city))).toEqual(new Set(["Rumia"]));
+    // Monday to Friday: 8 outlets on Monday and Thursday (the day map of S3-10), 7 on Tuesday and
+    // Friday, the hypermarket and the supermarkets on Wednesday too; one outlet every other week.
+    const perDay = [1, 2, 3, 4, 5, 6, 7].map(
+      (day) => rules.filter((r) => r.weekdays.includes(day)).length,
+    );
+    expect(perDay).toEqual([8, 7, 3, 8, 7, 0, 0]);
+    expect(rules.filter((r) => r.cycle_weeks === 2)).toHaveLength(1);
+
+    // The rules assign every outlet of Rumia to demo2 (ADR-0039 п. 4): no separate assignment step.
+    const assigned = await query<{ n: number }>(
+      h.db.ownerUrl,
+      `SELECT count(*)::int AS n FROM outlet o
+       JOIN assignment a ON a.outlet_id = o.id AND a.active AND a.user_id = $2
+       WHERE o.project_id = $1 AND o.city = 'Rumia'`,
+      [IDS.project, USERS.fieldWorker.id],
+    );
+    expect(assigned).toEqual([{ n: 15 }]);
+  });
+
+  test("a repeated import of the same file changes nothing", async () => {
+    const res = await importPlan();
+    expect(res.json()).toEqual({ created: 0, deactivated: 0, unchanged: 15, errors: [] });
+  });
+
+  test("the standard cancel reasons of the project are enough for S3-4", async () => {
+    const res = await call("GET", `/projects/${IDS.project}/cancel-reasons`);
+    expect(res.statusCode).toBe(200);
+    const reasons = res.json();
+    expect(reasons.map((r: { key: string; active: boolean }) => [r.key, r.active]).sort()).toEqual([
+      ["no_access", true],
+      ["outlet_closed", true],
+      ["started_by_mistake", true],
+    ]);
   });
 });
