@@ -1,45 +1,97 @@
-// Publication of visit configs (task 1.4, RFC-0 «Версионирование», RFC-2 «Валидация»).
-// Results are plain values; routes.ts turns them into HTTP responses.
-import { checkPublication, type PublishIssue, type VisitConfig } from "@sfa/config";
+// Visit-config versions and the draft they are published from (task 1.4; task 2.8, ADR-0028;
+// RFC-0 «Версионирование», RFC-2 «Валидация»). Results are plain values; routes.ts turns them into
+// HTTP responses.
+import {
+  type Catalog,
+  type ConfigChange,
+  checkPublication,
+  configChanges,
+  type PublishIssue,
+  type VisitConfig,
+} from "@sfa/config";
 import type { AppDatabase, Transaction } from "@sfa/db";
 import type { CurrentUser } from "../auth/index.ts";
 import { type AdminProjectScope, type AdminRole, currentConfigVersion } from "../projects/index.ts";
 import {
   allDocuments,
+  type DraftRow,
+  getDraft,
   getVersion,
+  getVersionById,
   insertVersion,
   listVersions,
   type VersionRow,
+  writeDraft,
 } from "./repository.ts";
 
 export type { VersionRow };
+
+/** The draft as the admin sees it; nobody saved it yet — the current version, revision 0. */
+export interface DraftView {
+  /** `null` — no draft and nothing published. */
+  document: Record<string, unknown> | null;
+  revision: number;
+  savedAt: Date | null;
+  savedBy: string | null;
+}
+
+export interface PublishedDraft {
+  version: VersionRow;
+  /** The version that was current before; `null` — the first publication. */
+  previousVersion: number | null;
+  /** Changes against `previousVersion`; `null` for the first version (ADR-0028 п. 8). */
+  changes: ConfigChange[] | null;
+  /** The draft after publication: the published document. */
+  draft: DraftView;
+}
 
 export type Result<T> =
   | { ok: true; value: T }
   /** The project does not exist or is not visible to the user: one answer for both. */
   | { ok: false; reason: "not_found" }
-  /** The user sees the project but may not publish. */
+  /** The user sees the project but may not edit and publish its template. */
   | { ok: false; reason: "forbidden" }
-  /** The document may not be published; the current version is unchanged. */
-  | { ok: false; reason: "rejected"; issues: PublishIssue[] };
+  /** The draft may not be published; the current version and the draft are unchanged. */
+  | { ok: false; reason: "rejected"; issues: PublishIssue[] }
+  /**
+   * `draft_conflict` — the draft has another revision than the request is based on;
+   * `nothing_published` — nothing to revert to. Nothing is changed; `draft` is the draft as it is.
+   */
+  | {
+      ok: false;
+      reason: "conflict";
+      code: "draft_conflict" | "nothing_published";
+      draft: DraftView;
+    };
 
 export interface VersionList {
   current: number | null;
   versions: VersionRow[];
 }
 
-/** Who publishes (task 1.4): Platform admin and Project admin of the project. */
+/** Who edits the draft and publishes (task 1.4, ADR-0028 п. 9): Platform admin and Project admin. */
 const PUBLISHERS: readonly AdminRole[] = ["platform_admin", "project_admin"];
 
 export interface ConfigServiceDeps {
   appDb: AppDatabase;
   /** The user's scope in a project (`projects`). */
   adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
+  /** Names of the project catalog for the publication checks (`catalog`). */
+  catalog(tx: Transaction, projectId: string): Promise<Catalog>;
   now?: () => Date;
 }
 
 const notFound = { ok: false, reason: "not_found" } as const;
 const forbidden = { ok: false, reason: "forbidden" } as const;
+
+/** What a write to the draft sees under the lock of the project row. */
+interface Locked {
+  tx: Transaction;
+  scope: AdminProjectScope;
+  /** The current version with its document; `undefined` — nothing published. */
+  current: (VersionRow & { document: unknown }) | undefined;
+  draft: DraftView;
+}
 
 export class ConfigService {
   private readonly deps: ConfigServiceDeps;
@@ -60,9 +112,37 @@ export class ConfigService {
     return this.deps.appDb.withContext(ctx, (tx) => fn(tx, scope));
   }
 
+  /**
+   * Runs `fn` for a publisher with the project row locked, so that writes to the draft and
+   * publications of one project run one after another. A request based on another revision of the
+   * draft than `revision` is a conflict, and `fn` is not called.
+   */
+  private editDraft<T>(
+    user: CurrentUser,
+    projectId: string,
+    revision: number,
+    fn: (locked: Locked) => Promise<Result<T>>,
+  ): Promise<Result<T>> {
+    return this.inProject(user, projectId, async (tx, scope) => {
+      if (!PUBLISHERS.includes(scope.role)) return forbidden;
+      const currentId = await currentConfigVersion.get(tx, projectId, { lock: true });
+      // Under the wrong tenant (a bug in the checks) RLS hides the project.
+      if (currentId === undefined) return notFound;
+      const current = currentId === null ? undefined : await getVersionById(tx, currentId);
+      const draft = draftView(await getDraft(tx, projectId), current);
+      if (draft.revision !== revision) {
+        return { ok: false, reason: "conflict", code: "draft_conflict", draft };
+      }
+      return fn({ tx, scope, current, draft });
+    });
+  }
+
+  private now(): Date {
+    return this.deps.now?.() ?? new Date();
+  }
+
   listVersions(user: CurrentUser, projectId: string): Promise<Result<VersionList>> {
     return this.inProject(user, projectId, async (tx) => {
-      // Under the wrong tenant (a bug in the checks) RLS hides the project: 404, not an empty list.
       const currentId = await currentConfigVersion.get(tx, projectId);
       if (currentId === undefined) return notFound;
       const versions = await listVersions(tx, projectId);
@@ -82,28 +162,75 @@ export class ConfigService {
     });
   }
 
-  /**
-   * Publishes `document` as the next version of the project and makes it current. The server sets
-   * `config_version` and `published_at` of the document; whatever the file had there is replaced.
-   * Publications of one project run one after another (the project row is locked).
-   */
-  publish(user: CurrentUser, projectId: string, document: unknown): Promise<Result<VersionRow>> {
+  /** The draft of the project (export of the draft, ADR-0028 п. 6). */
+  getDraft(user: CurrentUser, projectId: string): Promise<Result<DraftView>> {
     return this.inProject(user, projectId, async (tx, scope) => {
       if (!PUBLISHERS.includes(scope.role)) return forbidden;
-      if ((await currentConfigVersion.get(tx, projectId, { lock: true })) === undefined) {
-        return notFound;
-      }
+      const currentId = await currentConfigVersion.get(tx, projectId);
+      if (currentId === undefined) return notFound;
+      const current = currentId === null ? undefined : await getVersionById(tx, currentId);
+      return { ok: true, value: draftView(await getDraft(tx, projectId), current) };
+    });
+  }
+
+  /**
+   * Saves `document` as the draft if the draft is still at `revision` (ADR-0028 п. 1). Only the
+   * shape is checked (a JSON object, by the route): a draft in the middle of editing is incomplete.
+   */
+  saveDraft(
+    user: CurrentUser,
+    projectId: string,
+    revision: number,
+    document: Record<string, unknown>,
+  ): Promise<Result<DraftView>> {
+    return this.editDraft(user, projectId, revision, async ({ tx, scope, draft }) => {
+      const row = await this.write(tx, scope, user, projectId, document, draft.revision + 1);
+      return { ok: true, value: draftView(row, undefined) };
+    });
+  }
+
+  /** «Отменить изменения»: the draft becomes the current version (ADR-0028 п. 3). */
+  revertDraft(user: CurrentUser, projectId: string, revision: number): Promise<Result<DraftView>> {
+    return this.editDraft(user, projectId, revision, async ({ tx, scope, current, draft }) => {
+      if (!current) return { ok: false, reason: "conflict", code: "nothing_published", draft };
+      const row = await this.write(
+        tx,
+        scope,
+        user,
+        projectId,
+        current.document,
+        draft.revision + 1,
+      );
+      return { ok: true, value: draftView(row, undefined) };
+    });
+  }
+
+  /**
+   * Publishes the saved draft at `revision` as the next version of the project and makes it current
+   * (ADR-0028 п. 5). The server sets `config_version` and `published_at` of the document; the draft
+   * becomes the published document.
+   */
+  publishDraft(
+    user: CurrentUser,
+    projectId: string,
+    revision: number,
+  ): Promise<Result<PublishedDraft>> {
+    return this.editDraft(user, projectId, revision, async ({ tx, scope, current, draft }) => {
       const previous = (await allDocuments(tx, projectId)).map((v) => ({
         version: v.version,
         // Stored documents passed these checks when they were published.
         config: v.document as VisitConfig,
       }));
       const version = Math.max(0, ...previous.map((v) => v.version)) + 1;
-      const publishedAt = this.deps.now?.() ?? new Date();
-      const stamped = isObject(document)
-        ? { ...document, config_version: version, published_at: publishedAt.toISOString() }
-        : document;
-      const check = checkPublication(stamped, previous);
+      const publishedAt = this.now();
+      const stamped = draft.document && {
+        ...draft.document,
+        config_version: version,
+        published_at: publishedAt.toISOString(),
+      };
+      const check = checkPublication(stamped, previous, {
+        catalog: await this.deps.catalog(tx, projectId),
+      });
       if (!check.ok) return { ok: false, reason: "rejected", issues: check.issues };
       const row = await insertVersion(tx, {
         tenantId: scope.tenantId,
@@ -115,10 +242,55 @@ export class ConfigService {
         publishedBy: user.id,
       });
       await currentConfigVersion.set(tx, projectId, row.id);
-      return { ok: true, value: row };
+      const saved = await this.write(tx, scope, user, projectId, check.config, draft.revision + 1);
+      return {
+        ok: true,
+        value: {
+          version: row,
+          previousVersion: current?.version ?? null,
+          changes: current ? configChanges(current.document as VisitConfig, check.config) : null,
+          draft: draftView(saved, undefined),
+        },
+      };
+    });
+  }
+
+  private write(
+    tx: Transaction,
+    scope: AdminProjectScope,
+    user: CurrentUser,
+    projectId: string,
+    document: unknown,
+    revision: number,
+  ): Promise<DraftRow> {
+    return writeDraft(tx, {
+      tenantId: scope.tenantId,
+      projectId,
+      document,
+      revision,
+      savedAt: this.now(),
+      savedBy: user.id,
     });
   }
 }
 
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+/** The saved draft, or the current version (revision 0) while nobody has saved one. */
+function draftView(
+  row: DraftRow | undefined,
+  current: { document: unknown } | undefined,
+): DraftView {
+  if (row) {
+    return {
+      document: row.document as Record<string, unknown>,
+      revision: row.revision,
+      savedAt: row.savedAt,
+      savedBy: row.savedBy,
+    };
+  }
+  return {
+    document: (current?.document as Record<string, unknown> | undefined) ?? null,
+    revision: 0,
+    savedAt: null,
+    savedBy: null,
+  };
+}

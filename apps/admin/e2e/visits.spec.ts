@@ -113,10 +113,19 @@ async function seed(jpeg: Buffer): Promise<Seeded> {
   });
   const project = admin.user.memberships[0]?.project_id ?? "";
   const token = admin.access_token;
-  const published = await call<{ version: number }>(
-    `${ADMIN_API}/projects/${project}/config-versions`,
-    { method: "POST", token, body: JSON.stringify({ document: DOCUMENT }) },
-  );
+  // Upload into the draft at the revision it has now, then publish it (ADR-0028).
+  const draftUrl = `${ADMIN_API}/projects/${project}/config-draft`;
+  const draft = await call<{ revision: number }>(draftUrl, { token });
+  const saved = await call<{ revision: number }>(draftUrl, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ revision: draft.revision, document: DOCUMENT }),
+  });
+  const published = await call<{ version: number }>(`${draftUrl}/publish`, {
+    method: "POST",
+    token,
+    body: JSON.stringify({ revision: saved.revision }),
+  });
   const csv = `external_code,name,address,city,latitude,longitude,timezone\n${OUTLET_CODE},Visit shop,1 Market sq,Warsaw,52.2297,21.0122,Europe/Warsaw\n`;
   await call(`${ADMIN_API}/projects/${project}/outlets/import`, {
     method: "POST",

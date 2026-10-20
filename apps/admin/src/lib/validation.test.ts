@@ -5,7 +5,10 @@ import { parse } from "yaml";
 import {
   browserTimeZone,
   knownTimeZones,
+  LIST_KEY_MAX_LENGTH,
+  LIST_KEY_PATTERN,
   NAME_MAX_LENGTH,
+  validateListKey,
   validateName,
   validateTimeZone,
 } from "./validation";
@@ -59,8 +62,37 @@ test("name limits match the request schemas of contracts/openapi/admin.yaml", as
     await readFile(new URL("../../../../contracts/openapi/admin.yaml", import.meta.url), "utf8"),
   );
   const schemas = doc.components.schemas;
-  for (const id of ["CreateTenantRequestInput", "CreateProjectRequestInput"]) {
+  for (const id of [
+    "CreateTenantRequestInput",
+    "CreateProjectRequestInput",
+    "CreateProductListRequestInput",
+  ]) {
     expect(schemas[id].properties.name).toMatchObject({ minLength: 1, maxLength: NAME_MAX_LENGTH });
   }
   expect(schemas.CreateProjectRequestInput.required).toEqual(["name", "timezone"]);
+});
+
+describe("validateListKey", () => {
+  test.each([
+    ["", "Key is required"],
+    ["  ", "Key is required"],
+    ["x".repeat(65), "Key must be at most 64 characters"],
+    ["Main", "Lower-case latin letters, digits and _, starting with a letter"],
+    ["1st", "Lower-case latin letters, digits and _, starting with a letter"],
+    ["must-have", "Lower-case latin letters, digits and _, starting with a letter"],
+  ])("%j: %s", (value, error) => {
+    expect(validateListKey(value)).toBe(error);
+  });
+
+  test.each(["msl", " main_matrix_2 ", "x".repeat(64)])("%j is valid", (value) => {
+    expect(validateListKey(value)).toBeUndefined();
+  });
+
+  test("the rules of the key match admin.yaml", async () => {
+    const doc = parse(
+      await readFile(new URL("../../../../contracts/openapi/admin.yaml", import.meta.url), "utf8"),
+    );
+    const key = doc.components.schemas.CreateProductListRequestInput.properties.key;
+    expect(key).toMatchObject({ maxLength: LIST_KEY_MAX_LENGTH, pattern: LIST_KEY_PATTERN.source });
+  });
 });

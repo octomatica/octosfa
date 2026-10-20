@@ -14,6 +14,7 @@ export const queryKeys = {
   tenantProjects: (tenantId: string) => ["tenants", tenantId, "projects"] as const,
   project: (projectId: string) => ["projects", projectId] as const,
   configVersions: (projectId: string) => ["projects", projectId, "config-versions"] as const,
+  configDraft: (projectId: string) => ["projects", projectId, "config-draft"] as const,
 };
 
 export function useTenants() {
@@ -104,20 +105,61 @@ export function useFetchConfigVersion(projectId: string) {
     );
 }
 
-export function usePublishConfig(projectId: string) {
+/** The visit-config draft of a project (task 2.8, ADR-0028): Platform admin and Project admin. */
+export function useConfigDraft(projectId: string, enabled: boolean) {
   const { client } = useApi();
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async (document: Record<string, unknown>) =>
+  return useQuery({
+    queryKey: queryKeys.configDraft(projectId),
+    queryFn: async () =>
       unwrap(
-        await client.POST("/api/admin/v1/projects/{projectId}/config-versions", {
+        await client.GET("/api/admin/v1/projects/{projectId}/config-draft", {
           params: { path: { projectId } },
-          body: { document },
         }),
       ),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: queryKeys.configVersions(projectId) }),
+    enabled,
   });
+}
+
+/**
+ * Upload into the draft, revert and publish (ADR-0028). Each sends the revision the draft was read
+ * with; afterwards the draft and the versions are read again, also after a conflict.
+ */
+export function useDraftActions(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  const params = { path: { projectId } };
+  const reload = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.configDraft(projectId) }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.configVersions(projectId) }),
+    ]);
+  const settled = { onSettled: reload };
+  const save = useMutation({
+    mutationFn: async (body: { revision: number; document: Record<string, unknown> }) =>
+      unwrap(await client.PUT("/api/admin/v1/projects/{projectId}/config-draft", { params, body })),
+    ...settled,
+  });
+  const revert = useMutation({
+    mutationFn: async (revision: number) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/config-draft/revert", {
+          params,
+          body: { revision },
+        }),
+      ),
+    ...settled,
+  });
+  const publish = useMutation({
+    mutationFn: async (revision: number) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/config-draft/publish", {
+          params,
+          body: { revision },
+        }),
+      ),
+    ...settled,
+  });
+  return { save, revert, publish };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -182,7 +224,13 @@ export function useImportOutlets(projectId: string) {
           body,
         }),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: outletKeys.all(projectId) }),
+    // Outlet cards too: their fields, field workers and the assortment of matrices change.
+    onSuccess: () =>
+      Promise.all(
+        [outletKeys.all, productKeys.outlets].map((key) =>
+          queryClient.invalidateQueries({ queryKey: key(projectId) }),
+        ),
+      ),
   });
 }
 
@@ -203,7 +251,13 @@ export function useAssignment(projectId: string) {
               body: { outlet_ids: outletIds },
             }),
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: outletKeys.all(projectId) }),
+    // Outlet cards too: their fields, field workers and the assortment of matrices change.
+    onSuccess: () =>
+      Promise.all(
+        [outletKeys.all, productKeys.outlets].map((key) =>
+          queryClient.invalidateQueries({ queryKey: key(projectId) }),
+        ),
+      ),
   });
 }
 
@@ -281,5 +335,172 @@ export function useVisit(projectId: string, visitId: string) {
         }),
       ),
     refetchInterval: VISIT_REFRESH_MS,
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// SKU, SKU lists and the assortment of an outlet (task 2.5, ADR-0030).
+
+export interface ProductQuery {
+  search: string;
+  /** Empty — every brand. */
+  brand: string;
+  /** Empty — every category. */
+  category: string;
+  offset: number;
+  limit: number;
+}
+
+const productKeys = {
+  all: (projectId: string) => ["projects", projectId, "products"] as const,
+  page: (projectId: string, q: ProductQuery) => ["projects", projectId, "products", q] as const,
+  lists: (projectId: string) => ["projects", projectId, "product-lists"] as const,
+  entries: (projectId: string, listId: string, offset: number, limit: number) =>
+    ["projects", projectId, "product-lists", listId, { offset, limit }] as const,
+  /** The card of an outlet and its assortment. */
+  outlets: (projectId: string) => ["projects", projectId, "outlet"] as const,
+  outlet: (projectId: string, outletId: string) =>
+    ["projects", projectId, "outlet", outletId] as const,
+  assortment: (projectId: string, outletId: string) =>
+    ["projects", projectId, "outlet", outletId, "assortment"] as const,
+};
+
+export function useProducts(projectId: string, q: ProductQuery) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: productKeys.page(projectId, q),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/products", {
+          params: {
+            path: { projectId },
+            query: {
+              ...(q.search.trim() ? { search: q.search.trim() } : {}),
+              ...(q.brand ? { brand: q.brand } : {}),
+              ...(q.category ? { category: q.category } : {}),
+              offset: q.offset,
+              limit: q.limit,
+            },
+          },
+        }),
+      ),
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** SKU changes the assortment of matrices: the lists and the outlet cards are read again. */
+export function useImportProducts(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { format: "csv" | "xlsx"; content_base64: string }) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/products/import", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: () =>
+      Promise.all(
+        [productKeys.all, productKeys.lists, productKeys.outlets].map((key) =>
+          queryClient.invalidateQueries({ queryKey: key(projectId) }),
+        ),
+      ),
+  });
+}
+
+export function useProductLists(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: productKeys.lists(projectId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/product-lists", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+export function useCreateProductList(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { key: string; name: string; kind: "static" | "matrix" }) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/product-lists", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: productKeys.lists(projectId) }),
+  });
+}
+
+/** SKU of a static list or rules of a matrix, one page. */
+export function useProductListEntries(
+  projectId: string,
+  listId: string,
+  offset: number,
+  limit: number,
+) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: productKeys.entries(projectId, listId, offset, limit),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/product-lists/{listId}/entries", {
+          params: { path: { projectId, listId }, query: { offset, limit } },
+        }),
+      ),
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** A new file replaces the list: its size, entries and the outlet cards are read again. */
+export function useImportProductList(projectId: string, listId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { format: "csv" | "xlsx"; content_base64: string }) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/product-lists/{listId}/import", {
+          params: { path: { projectId, listId } },
+          body,
+        }),
+      ),
+    onSuccess: () =>
+      Promise.all(
+        [productKeys.lists, productKeys.outlets].map((key) =>
+          queryClient.invalidateQueries({ queryKey: key(projectId) }),
+        ),
+      ),
+  });
+}
+
+export function useOutlet(projectId: string, outletId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: productKeys.outlet(projectId, outletId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/outlets/{outletId}", {
+          params: { path: { projectId, outletId } },
+        }),
+      ),
+  });
+}
+
+/** SKU of the outlet in every active list. */
+export function useOutletAssortment(projectId: string, outletId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: productKeys.assortment(projectId, outletId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/outlets/{outletId}/assortment", {
+          params: { path: { projectId, outletId } },
+        }),
+      ),
   });
 }

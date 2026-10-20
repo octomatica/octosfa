@@ -1,11 +1,17 @@
-// Module `catalog`: outlets and their assignments (task 1.5); SKU and matrix come in slice 2.
+// Module `catalog`: outlets and their assignments (task 1.5); SKU, SKU lists and the assortment of
+// outlets (task 2.5).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
+import type { Catalog as CheckCatalog } from "@sfa/config";
 import type { AppDatabase, Transaction } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth } from "../auth/index.ts";
 import type { ProjectLookup } from "../projects/index.ts";
 import { type CatalogAccess, catalogAccess } from "./access.ts";
+import { ProductRepository } from "./product-repository.ts";
+import { productRoutes } from "./product-routes.ts";
+import { ProductService } from "./product-service.ts";
+import { publicationCatalog } from "./publication-catalog.ts";
 import { CatalogRepository } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
 import { CatalogService } from "./service.ts";
@@ -13,7 +19,9 @@ import { outletPage, outletScope, type SyncOutletRow } from "./sync-outlets.ts";
 import { describeOutlets, findOutlet, type OutletSummary, wasAssigned } from "./visit-outlets.ts";
 
 export type { CatalogAccess, CatalogAccessDecision } from "./access.ts";
+export { MATRIX_COLUMNS, STATIC_LIST_COLUMNS } from "./list-rows.ts";
 export { OUTLET_COLUMNS } from "./outlet-rows.ts";
+export { PRODUCT_COLUMNS } from "./product-rows.ts";
 export type { SyncOutletRow } from "./sync-outlets.ts";
 export type { OutletSummary } from "./visit-outlets.ts";
 
@@ -28,17 +36,33 @@ export interface CatalogOptions {
 }
 
 export interface Catalog {
-  /** `/projects/{projectId}/outlets…`, `/field-workers`, `/assignments…` under the admin prefix. */
+  /**
+   * `/projects/{projectId}/outlets…`, `/field-workers`, `/assignments…`, `/products…`,
+   * `/product-lists…` under the admin prefix.
+   */
   adminRoutes: FastifyPluginAsyncZod;
 }
 
 export function createCatalog(options: CatalogOptions): Catalog {
+  const access = options.access ?? catalogAccess;
   const service = new CatalogService({
     repository: new CatalogRepository(options.appDb),
     projects: options.projects,
-    access: options.access ?? catalogAccess,
+    access,
   });
-  return { adminRoutes: adminRoutes(service, options.auth) };
+  const products = new ProductService({
+    repository: new ProductRepository(options.appDb),
+    projects: options.projects,
+    access,
+  });
+  const outlets = adminRoutes(service, options.auth);
+  const catalog = productRoutes(products, options.auth);
+  return {
+    adminRoutes: async (app, opts) => {
+      await outlets(app, opts);
+      await catalog(app, opts);
+    },
+  };
 }
 
 /**
@@ -74,3 +98,13 @@ export interface SyncOutlets {
 }
 
 export const syncOutlets: SyncOutlets = { page: outletPage, scope: outletScope };
+
+/**
+ * Names of the project catalog for the publication checks of `config` (ADR-0026 п. 3, ADR-0028
+ * п. 7), inside the caller's transaction with project context.
+ */
+export interface ConfigCatalog {
+  get(tx: Transaction, projectId: string): Promise<CheckCatalog>;
+}
+
+export const configCatalog: ConfigCatalog = { get: publicationCatalog };

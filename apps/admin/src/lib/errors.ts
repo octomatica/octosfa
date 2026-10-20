@@ -24,6 +24,8 @@ export function unwrap<T>(result: {
 /** Errors of a create form, by field; `form` — not about a field. */
 export interface FormErrors {
   name?: string;
+  /** Key of a SKU list (task 2.5). */
+  key?: string;
   timezone?: string;
   form?: string;
 }
@@ -39,5 +41,8 @@ export function formErrors(err: unknown): FormErrors {
   if (err.status === 400 && /name/i.test(err.message)) return { name: "Invalid name" };
   return { form: err.message };
 }
+
+/** Text of a refused request: the API's message, or that the server is out of reach. */
+export const errorText = (err: unknown) => (err instanceof ApiError ? err.message : CANNOT_REACH);
 
 export { CANNOT_REACH };

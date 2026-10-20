@@ -3,7 +3,12 @@ import type { AppDatabase } from "@sfa/db";
 import { pino } from "pino";
 import { type App, buildApp, SURFACES, type Surface } from "./app.ts";
 import { type AuthDatabase, createAuth } from "./modules/auth/index.ts";
-import { createCatalog, syncOutlets, visitOutlets } from "./modules/catalog/index.ts";
+import {
+  configCatalog,
+  createCatalog,
+  syncOutlets,
+  visitOutlets,
+} from "./modules/catalog/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
 import {
   createProjects,
@@ -53,7 +58,7 @@ export function offlineModules() {
     auth,
     projects,
     catalog: createCatalog({ appDb, projects: lookup, auth }),
-    config: createConfig({ appDb, auth, projects }),
+    config: createConfig({ appDb, auth, projects, catalog: configCatalog }),
     sync: createSync({ appDb, auth, outlets: syncOutlets, configs: configDocuments }),
     visits: createVisits({
       appDb,

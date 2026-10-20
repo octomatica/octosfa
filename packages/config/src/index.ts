@@ -5,6 +5,7 @@ export {
   validateAnswers,
   withoutHidden,
 } from "./answers.ts";
+export { type ConfigChange, configChanges } from "./changes.ts";
 export {
   type Attributes,
   type ConditionAttributes,

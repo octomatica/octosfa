@@ -18,7 +18,10 @@ import type { Api } from "./lib/api";
 import { AppLayout } from "./pages/app-layout";
 import { LoginPage } from "./pages/login-page";
 import { MyProjectsPage } from "./pages/my-projects-page";
+import { OutletPage } from "./pages/outlet-page";
 import { OutletsPage } from "./pages/outlets-page";
+import { ProductListsPage } from "./pages/product-lists-page";
+import { ProductsPage } from "./pages/products-page";
 import { TenantProjectsPage } from "./pages/tenant-projects-page";
 import { TenantsPage } from "./pages/tenants-page";
 import { VisitTemplatePage } from "./pages/visit-template-page";
@@ -103,6 +106,26 @@ const outletsRoute = createRoute({
   component: OutletsPage,
 });
 
+/** The card of an outlet with its assortment (task 2.5): as the outlets. */
+const outletRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/outlets/$outletId",
+  component: OutletPage,
+});
+
+/** SKU and SKU lists of a project (task 2.5): Platform admin and the Project admin, as outlets. */
+const productsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/products",
+  component: ProductsPage,
+});
+
+const productListsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/product-lists",
+  component: ProductListsPage,
+});
+
 /** Visit template of a project (task 1.4): anyone who sees the project; the API checks access. */
 const visitTemplateRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -134,6 +157,9 @@ const routeTree = rootRoute.addChildren([
     tenantProjectsRoute,
     projectsRoute,
     outletsRoute,
+    outletRoute,
+    productsRoute,
+    productListsRoute,
     visitTemplateRoute,
     visitsRoute,
     visitRoute,

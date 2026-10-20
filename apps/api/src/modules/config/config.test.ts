@@ -1,5 +1,6 @@
-// Task 1.4, S1-2 and S1-P1: publication of visit configs over the admin API against a migrated
-// Postgres (Testcontainers): checks of RFC-2, versions, rights and isolation (RLS).
+// Task 1.4, S1-2 and S1-P1; task 2.8, S2-7, S2-8 and ADR-0028: the draft of a visit config and its
+// publication over the admin API against a migrated Postgres (Testcontainers): revisions, revert,
+// checks of RFC-2 with the project catalog, change summary, versions, rights and isolation (RLS).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -73,13 +74,71 @@ function get(h: Harness, accessToken: string, version: number | string, projectI
   });
 }
 
-function publish(h: Harness, accessToken: string, document: unknown, projectId = IDS.project) {
+const draftUrl = (projectId: string) => `${API}/projects/${projectId}/config-draft`;
+
+function readDraft(h: Harness, accessToken: string, projectId = IDS.project) {
+  return h.app.inject({
+    method: "GET",
+    url: draftUrl(projectId),
+    headers: { authorization: `Bearer ${accessToken}` },
+  });
+}
+
+function saveDraft(
+  h: Harness,
+  accessToken: string,
+  revision: number,
+  document: unknown,
+  projectId = IDS.project,
+) {
+  return h.app.inject({
+    method: "PUT",
+    url: draftUrl(projectId),
+    headers: { authorization: `Bearer ${accessToken}` },
+    payload: { revision, document },
+  });
+}
+
+function draftAction(
+  h: Harness,
+  accessToken: string,
+  action: "revert" | "publish",
+  revision: number,
+  projectId = IDS.project,
+) {
   return h.app.inject({
     method: "POST",
-    url: versionsUrl(projectId),
+    url: `${draftUrl(projectId)}/${action}`,
     headers: { authorization: `Bearer ${accessToken}` },
-    payload: { document },
+    payload: { revision },
   });
+}
+
+/** Revision of the draft as the user reads it; a project the user may not see — 0. */
+async function revisionOf(h: Harness, accessToken: string, projectId: string): Promise<number> {
+  const res = await readDraft(h, accessToken, projectId);
+  return res.statusCode === 200 ? res.json().revision : 0;
+}
+
+/**
+ * Uploads `document` into the draft and publishes it: what the «Visit template» page does with a
+ * file. Returns the response of the publication, or of the save if it failed.
+ */
+async function publish(
+  h: Harness,
+  accessToken: string,
+  document: unknown,
+  projectId = IDS.project,
+) {
+  const saved = await saveDraft(
+    h,
+    accessToken,
+    await revisionOf(h, accessToken, projectId),
+    document,
+    projectId,
+  );
+  if (saved.statusCode !== 200) return saved;
+  return draftAction(h, accessToken, "publish", saved.json().revision, projectId);
 }
 
 let h: Harness;
@@ -160,17 +219,25 @@ describe("S1-2: a template is published by uploading JSON", () => {
     file.published_at = "2020-01-01T00:00:00Z";
     const res = await publish(h, tokens.projectAdmin, file);
     expect(res.statusCode).toBe(201);
-    expect(res.json()).toEqual({
+    const version = {
       version: 1,
       published_at: "2026-10-15T08:00:00.000Z",
       published_by: USERS.projectAdmin.id,
+    };
+    // The first version: nothing to compare with. Each refused upload above stayed in the draft
+    // (revisions 1–4); this one is revision 5, and the draft became the published document.
+    expect(res.json()).toEqual({
+      ...version,
+      previous_version: null,
+      changes: null,
+      draft_revision: 6,
     });
     expect(
       h.sink.lines.find((l) => l.event === "config.published" && l.version === 1),
     ).toMatchObject({ project_id: IDS.project, user_id: USERS.projectAdmin.id });
 
     const versions = await list(h, tokens.projectAdmin);
-    expect(versions.json()).toEqual({ current_version: 1, versions: [res.json()] });
+    expect(versions.json()).toEqual({ current_version: 1, versions: [version] });
 
     const exported = await get(h, tokens.projectAdmin, 1);
     expect(exported.statusCode).toBe(200);
@@ -263,14 +330,222 @@ describe("S1-P1: versions are immutable", () => {
     expect((await publish(h, tokens.projectAdmin, back)).json().version).toBe(4);
   });
 
-  test("simultaneous publications get consecutive versions", async () => {
+  test("simultaneous publications of one revision: one version, the other is a conflict", async () => {
+    const revision = await revisionOf(h, tokens.projectAdmin, IDS.project);
     const results = await Promise.all([
-      publish(h, tokens.projectAdmin, slice1()),
-      publish(h, tokens.platformAdmin, slice1()),
+      draftAction(h, tokens.projectAdmin, "publish", revision),
+      draftAction(h, tokens.platformAdmin, "publish", revision),
     ]);
-    expect(results.map((r) => r.statusCode)).toEqual([201, 201]);
-    expect(results.map((r) => r.json().version).sort()).toEqual([5, 6]);
-    expect((await list(h, tokens.projectAdmin)).json().current_version).toBe(6);
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 409]);
+    const published = results.find((r) => r.statusCode === 201);
+    expect(published?.json().version).toBe(5);
+    expect(results.find((r) => r.statusCode === 409)?.json()).toMatchObject({
+      code: "draft_conflict",
+      draft: { revision: revision + 1 },
+    });
+    expect((await list(h, tokens.projectAdmin)).json().current_version).toBe(5);
+  });
+});
+
+describe("S2-8: the draft (ADR-0028) — client B's project, nothing in it yet", () => {
+  const read = () => readDraft(h, tokens.adminB, B.project);
+  const save = (revision: number, document: unknown, token = tokens.adminB) =>
+    saveDraft(h, token, revision, document, B.project);
+  const act = (action: "revert" | "publish", revision: number, token = tokens.adminB) =>
+    draftAction(h, token, action, revision, B.project);
+  const versionsOfB = async () => (await list(h, tokens.adminB, B.project)).json();
+
+  test("nobody saved it, nothing published: empty, revision 0; nothing to revert or publish", async () => {
+    const empty = { document: null, revision: 0, saved_at: null, saved_by: null };
+    expect((await read()).json()).toEqual(empty);
+    const revert = await act("revert", 0);
+    expect(revert.statusCode).toBe(409);
+    expect(revert.json()).toMatchObject({ code: "nothing_published", draft: empty });
+    const publish = await act("publish", 0);
+    expect(publish.statusCode).toBe(422);
+    expect(publish.json().issues).toEqual([expect.objectContaining({ path: "", code: "schema" })]);
+    expect((await versionsOfB()).current_version).toBeNull();
+  });
+
+  test("any JSON object is saved; a save on an old revision is a conflict that changes nothing", async () => {
+    const first = await save(0, { unfinished: true });
+    expect(first.statusCode).toBe(200);
+    expect(first.json()).toEqual({
+      document: { unfinished: true },
+      revision: 1,
+      saved_at: "2026-10-15T09:00:00.000Z",
+      saved_by: B.admin.id,
+    });
+
+    // Platform admin saves on top of revision 1; the Project admin still has revision 1 open.
+    const other = await save(1, slice1(), tokens.platformAdmin);
+    expect(other.json()).toMatchObject({ revision: 2, saved_by: USERS.platformAdmin.id });
+    const stale = await save(1, { mine: true });
+    expect(stale.statusCode).toBe(409);
+    expect(stale.json()).toEqual({
+      statusCode: 409,
+      error: "Conflict",
+      message: "The draft was saved by someone else: load the current draft",
+      code: "draft_conflict",
+      draft: {
+        document: slice1(),
+        revision: 2,
+        saved_at: "2026-10-15T09:00:00.000Z",
+        saved_by: USERS.platformAdmin.id,
+      },
+    });
+    expect((await act("revert", 1)).json().code).toBe("draft_conflict");
+    expect((await act("publish", 1)).json().code).toBe("draft_conflict");
+    expect((await read()).json().revision).toBe(2);
+    expect((await versionsOfB()).current_version).toBeNull();
+  });
+
+  test("publish: the saved draft becomes version 1, the draft becomes its document", async () => {
+    const res = await act("publish", 2);
+    expect(res.statusCode).toBe(201);
+    expect(res.json()).toMatchObject({
+      version: 1,
+      previous_version: null,
+      changes: null,
+      draft_revision: 3,
+    });
+    const draft = (await read()).json();
+    expect(draft.revision).toBe(3);
+    expect(draft.document).toEqual((await get(h, tokens.adminB, 1, B.project)).json().document);
+  });
+
+  test("S2-8: draft edits stay in the draft; the app still gets version 1; revert restores it", async () => {
+    const edited = slice1();
+    edited.templates[0].blocks[1].questions.push({
+      key: "fridge_ok",
+      type: "boolean",
+      label: "Fridge ok?",
+    });
+    expect((await save(3, edited)).json().revision).toBe(4);
+
+    // Back after closing the browser: the edits are there; the published version is not changed.
+    expect((await read()).json()).toMatchObject({ document: edited, revision: 4 });
+    expect((await versionsOfB()).current_version).toBe(1);
+
+    const reverted = await act("revert", 4);
+    expect(reverted.statusCode).toBe(200);
+    expect(reverted.json()).toMatchObject({ revision: 5, saved_by: B.admin.id });
+    expect(reverted.json().document).toEqual(
+      (await get(h, tokens.adminB, 1, B.project)).json().document,
+    );
+    expect((await versionsOfB()).versions).toHaveLength(1);
+  });
+
+  test("S2-7: errors of the draft are listed, no version; fixed — version 2 with the summary", async () => {
+    const broken = slice1();
+    const [template] = broken.templates;
+    const [, checks, promo] = template.blocks;
+    // Refers to a question below it.
+    checks.questions[0].visible_if = { q: "promo_present", op: "eq", value: true };
+    // `price_tags_ok` was boolean in version 1; as text `gt` does not apply to it.
+    checks.questions[1] = { key: "price_tags_ok", type: "text", label: "Price tags" };
+    promo.questions[1].visible_if = { q: "price_tags_ok", op: "gt", value: "a" };
+    // Not an attribute of B's outlets, not a product list of B.
+    promo.visible_if = { attr: "segment", op: "eq", value: "A" };
+    template.blocks.push({
+      key: "availability",
+      title: "Availability",
+      repeat: { mode: "per_product", product_list: "core" },
+      questions: [{ key: "on_shelf", type: "boolean", label: "On shelf?" }],
+    });
+    const saved = await save(5, broken);
+    const res = await act("publish", saved.json().revision);
+    expect(res.statusCode).toBe(422);
+    const codes = res.json().issues.map((i: { code: string }) => i.code);
+    expect(codes).toEqual(
+      expect.arrayContaining([
+        "forward_reference",
+        "key_type_changed",
+        "operator_not_allowed",
+        "unknown_attribute",
+        "unknown_product_list",
+      ]),
+    );
+    expect((await versionsOfB()).current_version).toBe(1);
+    expect((await read()).json()).toMatchObject({ document: broken, revision: 6 });
+
+    const fixed = slice1();
+    fixed.templates[0].blocks[1].questions.push({
+      key: "fridge_ok",
+      type: "boolean",
+      label: "Fridge ok?",
+    });
+    fixed.templates[0].blocks[2].title = "Promo stand";
+    fixed.templates.splice(1, 1);
+    const published = await act("publish", (await save(6, fixed)).json().revision);
+    expect(published.statusCode).toBe(201);
+    expect(published.json()).toMatchObject({ version: 2, previous_version: 1, draft_revision: 8 });
+    expect(published.json().changes).toEqual([
+      {
+        kind: "question",
+        action: "added",
+        template: "slice1_visit",
+        key: "fridge_ok",
+        title: "Fridge ok?",
+      },
+      {
+        kind: "block",
+        action: "changed",
+        template: "slice1_visit",
+        key: "promo",
+        title: "Promo stand",
+        fields: ["title"],
+      },
+      {
+        kind: "template",
+        action: "removed",
+        template: "photo_check",
+        key: "photo_check",
+        title: "Photo check",
+      },
+    ]);
+  });
+
+  test("names of attributes and product lists are checked against the project catalog", async () => {
+    const draft = slice1();
+    draft.templates[0].blocks[2].visible_if = { attr: "segment", op: "eq", value: "A" };
+    draft.templates[0].blocks.push({
+      key: "availability",
+      title: "Availability",
+      repeat: {
+        mode: "per_product",
+        product_list: "core",
+        product_filter: { product_attr: "volume", op: "eq", value: "1l" },
+      },
+      questions: [{ key: "on_shelf", type: "boolean", label: "On shelf?" }],
+    });
+    const codesOf = async () => {
+      const saved = await save((await read()).json().revision, draft);
+      const res = await act("publish", saved.json().revision);
+      expect(res.statusCode).toBe(422);
+      return res.json().issues.map((i: { code: string }) => i.code);
+    };
+    const unknown = ["unknown_attribute", "unknown_product_attribute", "unknown_product_list"];
+    expect(await codesOf()).toEqual(expect.arrayContaining(unknown));
+
+    for (const sql of [
+      "INSERT INTO outlet_attribute (tenant_id, project_id, key, name) VALUES ($1, $2, 'segment', 'Segment')",
+      "INSERT INTO product_attribute (tenant_id, project_id, key, name) VALUES ($1, $2, 'volume', 'Volume')",
+      "INSERT INTO product_list (tenant_id, project_id, key, name, kind) VALUES ($1, $2, 'core', 'Core', 'static')",
+    ]) {
+      await query(h.db.ownerUrl, sql, [B.tenant, B.project]);
+    }
+    // Slice 1 still refuses conditions and per-product blocks, but the names are known now.
+    const known = await codesOf();
+    expect(known).toContain("unsupported");
+    for (const code of unknown) expect(known).not.toContain(code);
+
+    // A deactivated list is not in the catalog.
+    await query(h.db.ownerUrl, "UPDATE product_list SET active = false WHERE project_id = $1", [
+      B.project,
+    ]);
+    expect(await codesOf()).toContain("unknown_product_list");
+    expect((await versionsOfB()).current_version).toBe(2);
   });
 });
 
@@ -279,12 +554,14 @@ describe("requests", () => {
     expect((await publish(h, tokens.projectAdmin, [slice1()])).statusCode).toBe(400);
     expect((await publish(h, tokens.projectAdmin, "text")).statusCode).toBe(400);
     const noBody = await h.app.inject({
-      method: "POST",
-      url: versionsUrl(IDS.project),
+      method: "PUT",
+      url: draftUrl(IDS.project),
       headers: { authorization: `Bearer ${tokens.projectAdmin}` },
       payload: {},
     });
     expect(noBody.statusCode).toBe(400);
+    expect((await saveDraft(h, tokens.projectAdmin, -1, slice1())).statusCode).toBe(400);
+    expect((await draftAction(h, tokens.projectAdmin, "publish", 1.5)).statusCode).toBe(400);
   });
 
   test("a version that does not exist: 404; not a number: 400", async () => {
@@ -307,13 +584,16 @@ describe("rights: Platform admin and Project admin publish", () => {
   });
 
   test.each(["observer", "supervisor"] as const)(
-    "%s sees versions but does not publish",
+    "%s sees versions but does not read, edit or publish the draft",
     async (role) => {
       expect((await list(h, tokens[role])).statusCode).toBe(200);
       expect((await get(h, tokens[role], 1)).statusCode).toBe(200);
       const res = await publish(h, tokens[role], slice1());
       expect(res.statusCode).toBe(403);
-      expect(res.json().message).toBe("Only Platform admin and Project admin publish");
+      expect(res.json().message).toBe("Only Platform admin and Project admin edit and publish");
+      expect((await readDraft(h, tokens[role])).statusCode).toBe(403);
+      expect((await draftAction(h, tokens[role], "revert", 0)).statusCode).toBe(403);
+      expect((await draftAction(h, tokens[role], "publish", 0)).statusCode).toBe(403);
     },
   );
 
@@ -333,8 +613,12 @@ describe("rights: Platform admin and Project admin publish", () => {
 });
 
 describe("isolation between clients", () => {
-  test("Project admin of B: client A's versions are 404", async () => {
+  test("Project admin of B: client A's versions and draft are 404", async () => {
     expect((await list(h, tokens.adminB, IDS.project)).statusCode).toBe(404);
+    expect((await readDraft(h, tokens.adminB, IDS.project)).statusCode).toBe(404);
+    expect((await saveDraft(h, tokens.adminB, 0, slice1(), IDS.project)).statusCode).toBe(404);
+    expect((await draftAction(h, tokens.adminB, "revert", 0, IDS.project)).statusCode).toBe(404);
+    expect((await draftAction(h, tokens.adminB, "publish", 0, IDS.project)).statusCode).toBe(404);
     expect((await get(h, tokens.adminB, 1, IDS.project)).statusCode).toBe(404);
     expect((await publish(h, tokens.adminB, slice1(), IDS.project)).statusCode).toBe(404);
   });
@@ -367,6 +651,17 @@ describe("isolation between clients", () => {
       expect(exported.statusCode).toBe(404);
       expect(exported.body).not.toContain("slice1_visit");
       expect((await publish(open, bToken, slice1(), IDS.project)).statusCode).toBe(404);
+      const draft = await readDraft(open, bToken, IDS.project);
+      expect(draft.statusCode).toBe(404);
+      expect(draft.body).not.toContain("slice1_visit");
+      expect((await saveDraft(open, bToken, 2, { b: true }, IDS.project)).statusCode).toBe(404);
+      expect((await draftAction(open, bToken, "revert", 2, IDS.project)).statusCode).toBe(404);
+      const drafts = await query(
+        open.db.ownerUrl,
+        "SELECT revision, saved_by FROM config_draft WHERE project_id = $1",
+        [IDS.project],
+      );
+      expect(drafts).toEqual([{ revision: 2, saved_by: USERS.projectAdmin.id }]);
       const rows = await query(
         open.db.ownerUrl,
         "SELECT version FROM config_version WHERE project_id = $1",

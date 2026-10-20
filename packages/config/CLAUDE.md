@@ -15,6 +15,7 @@ Zod-схемы конфигурации визита, вычислитель у�
 | `src/conditions.ts` | вычислитель условий: `templateApplies` (`applies_to`), `productSnapshot` (снимок SKU по `product_filter`), `computeVisibility` (видимость за один проход, ключи `visibilityKey`), `conditionAttributes` (какие атрибуты точки и SKU читают условия `visible_if` — их телефон кладёт в `context` визита); фикстуры `contracts/fixtures/conditions/`, `contracts/fixtures/attributes/` |
 | `src/publish.ts` | `checkPublication(document, previous, { catalog, slice1 })` — проверки RFC-2 «при публикации», ошибки `{path, code, message}`, коды `PUBLISH_ISSUE_CODES`; `slice1` (по умолчанию включён до 2.15) добавляет `unsupported` на всё сверх среза 1. Только сервер: мобилка не публикует, поэтому фикстуры `contracts/fixtures/publish/` проходит только этот пакет |
 | `src/publish-conditions.ts` | условия и ссылки (ADR-0024, ADR-0026): где какой источник, `q` только назад и не в чужой блок `per_product`, оператор и литерал по типу, имена атрибутов и списков по `Catalog` (стандартные поля — `STANDARD_OUTLET_ATTRIBUTES`, `STANDARD_PRODUCT_ATTRIBUTES`), существующие даты в границах |
+| `src/changes.ts` | `configChanges(previous, next)` — сводка изменений между версиями (2.8, [ADR-0028](../../docs/adr/0028-config-draft.md) п. 8): шаблоны, блоки и вопросы по ключу, `added`/`removed`/`changed` с изменёнными полями (`order`, `block` — перенос вопроса) и условиями отдельно. Только сервер и админка |
 | `scripts/generate.mjs` | генератор |
 
 ## Правила

@@ -1,11 +1,11 @@
 // HTTP of `config` under the admin prefix (`/api/admin/v1`): visit-config versions of a project
-// (task 1.4).
+// (task 1.4) and the draft they are published from (task 2.8, ADR-0028).
 import { PUBLISH_ISSUE_CODES } from "@sfa/config";
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
-import type { ConfigService, Result, VersionRow } from "./service.ts";
+import type { ConfigService, DraftView, Result, VersionRow } from "./service.ts";
 
 const ConfigVersion = z
   .object({
@@ -32,9 +32,56 @@ const ConfigVersionDocument = ConfigVersion.extend({ document: VisitConfigDocume
   id: "ConfigVersionDocument",
 });
 
-const PublishConfigRequest = z
-  .object({ document: VisitConfigDocument })
-  .meta({ id: "PublishConfigRequest" });
+const ConfigDraft = z
+  .object({
+    document: VisitConfigDocument.nullable().meta({
+      description:
+        "Not checked against the schema until publication. Nobody saved the draft yet — the current version; nothing published either — `null`.",
+    }),
+    revision: z.number().int().nonnegative().meta({
+      description: "Sent back with the next save, revert or publication; 0 — nobody saved it yet.",
+    }),
+    saved_at: z.iso.datetime().nullable(),
+    saved_by: z.uuid().nullable(),
+  })
+  .meta({ id: "ConfigDraft" });
+
+const Revision = z.number().int().nonnegative().max(2_147_483_647);
+
+const SaveConfigDraftRequest = z
+  .object({ revision: Revision, document: VisitConfigDocument })
+  .meta({ id: "SaveConfigDraftRequest" });
+
+const ConfigDraftRevision = z.object({ revision: Revision }).meta({ id: "ConfigDraftRevision" });
+
+const ConfigDraftConflict = ErrorResponse.extend({
+  /**
+   * `draft_conflict` — the draft was saved by someone else since the request's revision;
+   * `nothing_published` — revert with no published version.
+   */
+  code: z.enum(["draft_conflict", "nothing_published"]),
+  draft: ConfigDraft,
+}).meta({ id: "ConfigDraftConflict" });
+
+const ConfigChange = z
+  .object({
+    kind: z.enum(["template", "block", "question"]),
+    action: z.enum(["added", "removed", "changed"]),
+    template: z.string(),
+    key: z.string(),
+    title: z.string(),
+    fields: z.array(z.string()).optional(),
+    conditions: z.array(z.string()).optional(),
+  })
+  .meta({ id: "ConfigChange" });
+
+const PublishedConfigDraft = ConfigVersion.extend({
+  previous_version: z.number().int().nullable(),
+  /** `null` — the first version, nothing to compare with. */
+  changes: z.array(ConfigChange).nullable(),
+  /** The draft after publication: the published document. */
+  draft_revision: z.number().int(),
+}).meta({ id: "PublishedConfigDraft" });
 
 const PublishIssue = z
   .object({
@@ -57,7 +104,12 @@ const VersionParams = ProjectParams.extend({
 
 const STATUS = {
   not_found: [404, "Not Found", "Not found"],
-  forbidden: [403, "Forbidden", "Only Platform admin and Project admin publish"],
+  forbidden: [403, "Forbidden", "Only Platform admin and Project admin edit and publish"],
+} as const;
+
+const CONFLICT_MESSAGE = {
+  draft_conflict: "The draft was saved by someone else: load the current draft",
+  nothing_published: "Nothing is published yet: there is no version to revert to",
 } as const;
 
 function sendFailure(reply: FastifyReply, result: Exclude<Result<unknown>, { ok: true }>) {
@@ -69,6 +121,15 @@ function sendFailure(reply: FastifyReply, result: Exclude<Result<unknown>, { ok:
       issues: result.issues,
     });
   }
+  if (result.reason === "conflict") {
+    return reply.code(409).send({
+      statusCode: 409,
+      error: "Conflict",
+      message: CONFLICT_MESSAGE[result.code],
+      code: result.code,
+      draft: draftBody(result.draft),
+    });
+  }
   const [status, error, message] = STATUS[result.reason];
   return reply.code(status).send({ statusCode: status, error, message });
 }
@@ -78,6 +139,22 @@ const versionBody = (v: VersionRow) => ({
   published_at: v.publishedAt.toISOString(),
   published_by: v.publishedBy,
 });
+
+const draftBody = (d: DraftView) => ({
+  document: d.document,
+  revision: d.revision,
+  saved_at: d.savedAt?.toISOString() ?? null,
+  saved_by: d.savedBy,
+});
+
+const draftResponses = {
+  200: ConfigDraft,
+  400: ErrorResponse,
+  401: ErrorResponse,
+  403: ErrorResponse,
+  404: ErrorResponse,
+  409: ConfigDraftConflict,
+};
 
 export function adminRoutes(service: ConfigService, auth: Auth): FastifyPluginAsyncZod {
   return async (app) => {
@@ -124,23 +201,92 @@ export function adminRoutes(service: ConfigService, auth: Auth): FastifyPluginAs
       },
     );
 
-    app.post(
-      "/projects/:projectId/config-versions",
+    app.get(
+      "/projects/:projectId/config-draft",
       {
         preHandler: signedIn,
         schema: {
-          summary:
-            "Publish a visit-config document as the next version (Platform admin, Project admin)",
+          summary: "The visit-config draft of a project (Platform admin, Project admin)",
           description:
-            "The server sets `config_version` and `published_at`. Checks of RFC-2 in the scope of slice 1; on failure — 422 with the issues, the current version is unchanged.",
+            "Also the export of the draft. Nobody saved it yet — the current version with revision 0 (ADR-0028).",
           params: ProjectParams,
-          body: PublishConfigRequest,
           response: {
-            201: ConfigVersion,
+            200: ConfigDraft,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.getDraft(currentUser(request), request.params.projectId);
+        if (!result.ok) return sendFailure(reply, result);
+        return draftBody(result.value);
+      },
+    );
+
+    app.put(
+      "/projects/:projectId/config-draft",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Save the draft (Platform admin, Project admin)",
+          description:
+            "Any JSON object is saved: the checks of RFC-2 run at publication. `revision` is the one the draft was read with; the draft was saved by someone else since — 409 `draft_conflict` with the draft as it is, nothing changed (ADR-0028).",
+          params: ProjectParams,
+          body: SaveConfigDraftRequest,
+          response: draftResponses,
+        },
+      },
+      async (request, reply) => {
+        const { revision, document } = request.body;
+        const user = currentUser(request);
+        const { projectId } = request.params;
+        const result = await service.saveDraft(user, projectId, revision, document);
+        if (!result.ok) return sendFailure(reply, result);
+        return draftBody(result.value);
+      },
+    );
+
+    app.post(
+      "/projects/:projectId/config-draft/revert",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Revert the draft to the current version (Platform admin, Project admin)",
+          description:
+            "Nothing published — 409 `nothing_published`; another revision — 409 `draft_conflict` (ADR-0028).",
+          params: ProjectParams,
+          body: ConfigDraftRevision,
+          response: draftResponses,
+        },
+      },
+      async (request, reply) => {
+        const user = currentUser(request);
+        const { projectId } = request.params;
+        const result = await service.revertDraft(user, projectId, request.body.revision);
+        if (!result.ok) return sendFailure(reply, result);
+        return draftBody(result.value);
+      },
+    );
+
+    app.post(
+      "/projects/:projectId/config-draft/publish",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Publish the draft as the next version (Platform admin, Project admin)",
+          description:
+            "Publishes the saved draft at `revision` with the checks of RFC-2 and the project catalog. The server sets `config_version` and `published_at`; on failure — 422 with the issues, nothing changes. On success the draft becomes the published document; `changes` — against the previous version (ADR-0028).",
+          params: ProjectParams,
+          body: ConfigDraftRevision,
+          response: {
+            201: PublishedConfigDraft,
             400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,
+            409: ConfigDraftConflict,
             422: PublishRejected,
           },
         },
@@ -148,18 +294,24 @@ export function adminRoutes(service: ConfigService, auth: Auth): FastifyPluginAs
       async (request, reply) => {
         const user = currentUser(request);
         const { projectId } = request.params;
-        const result = await service.publish(user, projectId, request.body.document);
+        const result = await service.publishDraft(user, projectId, request.body.revision);
         if (!result.ok) return sendFailure(reply, result);
+        const { version, previousVersion, changes, draft } = result.value;
         request.log.info(
           {
             event: "config.published",
             project_id: projectId,
-            version: result.value.version,
+            version: version.version,
             user_id: user.id,
           },
           "visit config published",
         );
-        return reply.code(201).send(versionBody(result.value));
+        return reply.code(201).send({
+          ...versionBody(version),
+          previous_version: previousVersion,
+          changes,
+          draft_revision: draft.revision,
+        });
       },
     );
   };
