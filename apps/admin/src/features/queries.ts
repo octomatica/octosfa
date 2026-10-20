@@ -15,6 +15,7 @@ export const queryKeys = {
   project: (projectId: string) => ["projects", projectId] as const,
   configVersions: (projectId: string) => ["projects", projectId, "config-versions"] as const,
   configDraft: (projectId: string) => ["projects", projectId, "config-draft"] as const,
+  settings: (projectId: string) => ["projects", projectId, "settings"] as const,
 };
 
 export function useTenants() {
@@ -502,5 +503,35 @@ export function useOutletAssortment(projectId: string, outletId: string) {
           params: { path: { projectId, outletId } },
         }),
       ),
+  });
+}
+
+/** Settings of a project for devices (task 2.6, ADR-0031 п. 8). */
+export function useProjectSettings(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: queryKeys.settings(projectId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/settings", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+/** Changes the given settings; the answer — all of them — replaces the cached ones. */
+export function useUpdateProjectSettings(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { mark_rest_on_shelf?: boolean }) =>
+      unwrap(
+        await client.PATCH("/api/admin/v1/projects/{projectId}/settings", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: (settings) => queryClient.setQueryData(queryKeys.settings(projectId), settings),
   });
 }
