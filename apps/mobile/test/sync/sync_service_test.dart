@@ -1022,6 +1022,8 @@ void main() {
 
       expect(h.paths, [visitPath(v2)]);
       expect((await h.visit(v2)).status, VisitStatus.accepted);
+      // Nothing was pulled: no «last sync» (ADR-0021 p. 7).
+      expect(await h.state(SyncState.lastSuccessAt), isNull);
     });
 
     test('a plain 403 of the pull without the upload window still stops the session', () async {

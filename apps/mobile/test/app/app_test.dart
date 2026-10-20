@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -145,6 +146,61 @@ void main() {
 
       expect(find.byKey(const Key('login.expired')), findsOneWidget);
       expect(find.text('Demo Merch'), findsNothing);
+    },
+  );
+
+  FakeReply revokedReply(_, _) =>
+      FakeReply(403, {...error(403, 'revoked'), 'code': 'device_revoked'});
+
+  testScreens(
+    'S3-7: access revoked closes the open screens and shows why on sign-in',
+    (tester) async {
+      h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
+      await start(tester, h);
+      await signIn(tester);
+      // A visit or «Upload» is open over «My day».
+      unawaited(
+        tester
+            .state<NavigatorState>(find.byType(Navigator))
+            .push(
+              MaterialPageRoute<void>(
+                builder: (_) => const Scaffold(body: Text('open visit')),
+              ),
+            ),
+      );
+      await tester.pumpAndSettle();
+
+      h.api.routes[refreshPath] = revokedReply;
+      await tester.runAsync(
+        () => h.auth.refresh().then((_) {}, onError: (_) {}),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('open visit'), findsNothing);
+      expect(find.byKey(const Key('login.revoked')), findsOneWidget);
+    },
+  );
+
+  testScreens(
+    'S3-7: data deleted while the app was closed -> the next start says why',
+    (tester) async {
+      h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
+      await start(tester, h);
+      await signIn(tester);
+      // As a background task would: the refresh is refused and the data deleted.
+      h.api.routes[refreshPath] = revokedReply;
+      await tester.runAsync(
+        () => h.auth.refresh().then((_) {}, onError: (_) {}),
+      );
+
+      await restart(tester, api: FakeApi());
+
+      expect(find.byKey(const Key('login.revoked')), findsOneWidget);
+
+      // A new sign-in clears the mark.
+      h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
+      await signIn(tester);
+      expect(await h.auth.wasRevoked(), isFalse);
     },
   );
 

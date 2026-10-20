@@ -295,6 +295,10 @@ class SyncState extends Table {
   /// API then accepts only the outbox, so the pull is skipped (ADR-0046).
   static const uploadUntil = 'auth.upload_until';
 
+  /// The `AccessRevoked` code of the last wipe (ADR-0038 p. 4), until the next sign-in: the sign-in
+  /// screen says why the data is gone, also after a wipe in a background task (ADR-0046).
+  static const revoked = 'auth.revoked';
+
   /// The worker was asked for notifications once, after the first finished visit (ADR-0046, Г9).
   static const reminderAsked = 'reminder.permission_asked';
 }

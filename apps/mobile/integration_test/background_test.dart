@@ -202,6 +202,11 @@ void main() {
     // The start sync of the app: nothing to send yet.
     await app.sync.sync();
     final visitId = await finishVisit(app.database);
+    // The outlet is new to the phone again: only a pull after the pause brings it back.
+    await app.database.delete(app.database.outlets).go();
+    await (app.database.delete(
+      app.database.syncState,
+    )..where((s) => s.key.equals(SyncState.cursor('outlets')))).go();
 
     paused = true;
     scheduler.didChangeAppLifecycleState(AppLifecycleState.paused);

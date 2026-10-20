@@ -130,14 +130,14 @@ class SyncService {
       if (stored == null) return;
       final user = stored.$1.id;
       final project = stored.$2.id;
-      // A deactivated account only sends (ADR-0038 p. 3): its pull would answer 403.
-      if (!request.upOnly && !await _uploadOnly()) {
-        ok = await _pullOrSend(project);
-      }
+      // A deactivated account only sends (ADR-0038 p. 3): its pull would answer 403. Without a
+      // pull the session is not a successful sync (ADR-0021 p. 7).
+      final pull = !request.upOnly && !await _uploadOnly();
+      if (pull) ok = await _pullOrSend(project);
       ok = await _sendVisits(user, project, request.manual) && ok;
       ok = await _sendPhotos(user, project, request.manual) && ok;
       await _setState(SyncState.noAccess, null);
-      if (ok && !request.upOnly) {
+      if (ok && pull) {
         await _setState(
           SyncState.lastSuccessAt,
           _clock().toUtc().toIso8601String(),

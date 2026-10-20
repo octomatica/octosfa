@@ -72,6 +72,7 @@ class AppDependencies {
       device: device,
       onSyncError: onSyncError,
       lock: lock,
+      photosDirectory: Directory('${directory.path}/photos'),
     );
     final work = FieldWork(
       data: FieldData(database),
@@ -136,6 +137,7 @@ class _Core {
     SessionLock? lock,
     HttpClientAdapter? http,
     HttpClientAdapter? storageHttp,
+    Directory? photosDirectory,
   }) {
     // Sign-in and refresh: without the auth interceptor.
     final authDio = createDio(config.apiBaseUrl);
@@ -146,6 +148,7 @@ class _Core {
       database: database,
       device: device ?? PlatformDeviceRegistration(secrets),
       lock: lock,
+      photosDirectory: photosDirectory,
     );
     // Authorised endpoints (sync from slice 1): access token, refresh on 401.
     apiDio = createDio(config.apiBaseUrl);
@@ -229,6 +232,7 @@ class BackgroundDependencies {
         lock: lock,
         http: http,
         storageHttp: storageHttp,
+        photosDirectory: Directory('${directory.path}/photos'),
       ),
     );
   }

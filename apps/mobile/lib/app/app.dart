@@ -74,6 +74,7 @@ class _SfaAppState extends State<SfaApp> {
         );
 
   StreamSubscription<int>? _pending;
+  final _navigator = GlobalKey<NavigatorState>();
 
   @override
   void dispose() {
@@ -89,6 +90,10 @@ class _SfaAppState extends State<SfaApp> {
       _scheduler?.start();
       _followOutbox();
     } else if (state is SessionSignedOut) {
+      // The data is gone (ADR-0038 p. 4): no visit or «Upload» stays open over the sign-in screen.
+      if (state.revoked) {
+        _navigator.currentState?.popUntil((route) => route.isFirst);
+      }
       _scheduler?.signedOut();
       unawaited(_pending?.cancel());
       _pending = null;
@@ -121,6 +126,7 @@ class _SfaAppState extends State<SfaApp> {
         child: BlocListener<SessionBloc, SessionState>(
           listener: (_, state) => _onSession(state),
           child: MaterialApp(
+            navigatorKey: _navigator,
             title: 'OctoSFA',
             debugShowCheckedModeBanner: false,
             theme: SfaTheme.light(),

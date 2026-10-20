@@ -15,7 +15,10 @@ void main() {
 
   setUp(() async {
     dir = Directory.systemTemp.createTempSync('sfa_auth_test');
-    h = await AuthHarness.create(directory: dir);
+    h = await AuthHarness.create(
+      directory: dir,
+      photosDirectory: Directory('${dir.path}/photos'),
+    );
   });
 
   tearDown(() async {
@@ -204,6 +207,22 @@ void main() {
         },
       );
     }
+
+    test('AccessRevoked empties the photo directory, files without a row too; the mark stays until sign-in', () async {
+      final photos = Directory('${dir.path}/photos')..createSync();
+      final orphan = File('${photos.path}/orphan.jpg')..writeAsStringSync('x');
+      h.api.routes[refreshPath] = (_, _) =>
+          FakeReply(403, {...error(403, 'revoked'), 'code': 'device_revoked'});
+
+      await expectLater(
+        h.auth.refresh(),
+        throwsA(isA<AccessRevokedException>()),
+      );
+
+      expect(orphan.existsSync(), isFalse);
+      expect(photos.existsSync(), isTrue);
+      expect(await h.auth.wasRevoked(), isTrue);
+    });
 
     test(
       'a 403 without the AccessRevoked code deletes nothing (ADR-0021 p. 2)',

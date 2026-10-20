@@ -17,7 +17,7 @@ import workmanager_apple
     }
     WorkmanagerPlugin.registerBGProcessingTask(withIdentifier: "io.octomatica.sfa.upload")
     WorkmanagerPlugin.registerPeriodicTask(
-      withIdentifier: "io.octomatica.sfa.sync", frequency: NSNumber(value: 15 * 60))
+      withIdentifier: "io.octomatica.sfa.sync", earliestBeginInSeconds: NSNumber(value: 15 * 60))
     // The reminder at the end of the day (ADR-0046) is shown with the app open too.
     UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
     return super.application(application, didFinishLaunchingWithOptions: launchOptions)

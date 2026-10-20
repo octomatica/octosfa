@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show Value;
@@ -26,6 +27,7 @@ class AuthRepository {
     required AppDatabase database,
     required this._device,
     this._lock,
+    this._photosDirectory,
     DateTime Function()? clock,
   }) : _db = database,
        _clock = clock ?? DateTime.now;
@@ -38,6 +40,9 @@ class AuthRepository {
   final AppDatabase _db;
   final DeviceRegistrationSource _device;
   final SessionLock? _lock;
+
+  /// Where the photo files are: a wipe empties it, files without a row too.
+  final Directory? _photosDirectory;
   final DateTime Function() _clock;
 
   final _expired = StreamController<void>.broadcast();
@@ -59,6 +64,15 @@ class AuthRepository {
       return null;
     }
     return _accessToken;
+  }
+
+  /// The data was deleted by the server's order (ADR-0038 p. 4), here or in a background task, and
+  /// nobody signed in since: the sign-in screen says why.
+  Future<bool> wasRevoked() async {
+    final row = await (_db.select(
+      _db.syncState,
+    )..where((s) => s.key.equals(SyncState.revoked))).getSingleOrNull();
+    return row?.value != null;
   }
 
   /// The session stored on the device, if the user signed in and was not signed out. Works offline.
@@ -96,6 +110,7 @@ class AuthRepository {
     await _db.saveSession(session.user, session.project);
     // A new sign-in is never upload-only: sign-in of a deactivated account is refused.
     await _setUploadUntil(null);
+    await _setRevoked(null);
     return session;
   }
 
@@ -151,25 +166,37 @@ class AuthRepository {
   static String? _revokedCodeOf(DioException e) {
     if (e.response?.statusCode != 403) return null;
     final data = e.response?.data;
-    final code = data is Map ? data['code'] : null;
-    return code == 'user_deactivated' || code == 'device_revoked'
-        ? code as String
-        : null;
+    if (data is! Map<String, Object?>) return null;
+    try {
+      return AccessRevoked.fromJson(data).code.json;
+    } catch (_) {
+      return null;
+    }
   }
 
-  Future<void> _setUploadUntil(DateTime? until) => _db
+  Future<void> _setUploadUntil(DateTime? until) =>
+      _setState(SyncState.uploadUntil, until?.toUtc().toIso8601String());
+
+  Future<void> _setRevoked(String? code) => _setState(SyncState.revoked, code);
+
+  Future<void> _setState(String key, String? value) => _db
       .into(_db.syncState)
       .insertOnConflictUpdate(
-        SyncStateCompanion.insert(
-          key: SyncState.uploadUntil,
-          value: Value(until?.toUtc().toIso8601String()),
-        ),
+        SyncStateCompanion.insert(key: key, value: Value(value)),
       );
 
   /// The server ordered it (ADR-0038 p. 4): every local record and photo file goes, unsent ones
-  /// too, then the tokens; the app shows the sign-in screen.
+  /// too, then the tokens; the app shows the sign-in screen, and so does the next start (the mark of
+  /// [wasRevoked]).
   Future<void> _wipe(String code) async {
     deleteFiles(await _db.wipe());
+    final photos = _photosDirectory;
+    if (photos != null && photos.existsSync()) {
+      for (final file in photos.listSync()) {
+        file.deleteSync(recursive: true);
+      }
+    }
+    await _setRevoked(code);
     _accessToken = null;
     _accessValidUntil = null;
     await _store.deleteRefreshToken();

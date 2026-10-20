@@ -95,11 +95,20 @@ class SessionBloc extends Bloc<SessionEvent, SessionState> {
       session = null;
     }
     if (session == null) {
-      emit(const SessionSignedOut());
+      // Deleted by the server's order, maybe while the app was closed: the sign-in screen says why.
+      emit(SessionSignedOut(revoked: await _wasRevoked()));
       return;
     }
     emit(SessionSignedIn(session));
     unawaited(_renewTokens());
+  }
+
+  Future<bool> _wasRevoked() async {
+    try {
+      return await _auth.wasRevoked();
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> _renewTokens() async {

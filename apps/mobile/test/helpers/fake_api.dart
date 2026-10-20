@@ -152,6 +152,7 @@ class AuthHarness {
     Map<String, String> secrets = const {},
     bool resetSecrets = true,
     SessionLock? lock,
+    Directory? photosDirectory,
   }) async {
     if (resetSecrets) {
       FlutterSecureStorage.setMockInitialValues(Map.of(secrets));
@@ -170,6 +171,7 @@ class AuthHarness {
       database: database,
       device: FakeDevice(),
       lock: lock,
+      photosDirectory: photosDirectory,
       clock: clock.call,
     );
     final apiDio = createDio('http://api.test')..httpClientAdapter = fake;
