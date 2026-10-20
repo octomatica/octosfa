@@ -261,7 +261,7 @@ const FAMILIES = [
   },
 ] as const;
 
-const PRODUCT_HEADER = ["external_code", "name", "brand", "category", "Volume"];
+const PRODUCT_HEADER = ["external_code", "name", "brand", "category", "volume"];
 const products: string[][] = [];
 for (const f of FAMILIES) {
   for (const line of f.lines) {

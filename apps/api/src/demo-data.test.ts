@@ -127,7 +127,7 @@ describe("demo SKU and lists", () => {
       "SELECT key FROM product_attribute WHERE project_id = $1",
       [IDS.project],
     );
-    expect(attributes).toEqual([{ key: "Volume" }]);
+    expect(attributes).toEqual([{ key: "volume" }]);
   });
 
   test("the static list takes its 20 focus SKU", async () => {
@@ -207,7 +207,7 @@ describe("demo visit template", () => {
     const current = await call("GET", `/projects/${IDS.project}/config-versions/2`);
     const { templates } = current.json().document;
     type Block = { repeat: { mode: string }; questions: { type: string }[] };
-    // The app starts a visit only from a template allowed outside a plan (no plans until slice 4).
+    // The app starts a visit only from a template allowed outside a plan (no plans until slice 3).
     expect(
       templates.map((t: { key: string; allow_unplanned: boolean }) => [t.key, t.allow_unplanned]),
     ).toEqual([
