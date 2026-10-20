@@ -4,7 +4,7 @@
 //
 // The app runs in debug mode under `flutter test`; the first open compiles the screen's code
 // (just in time), which a release build has ahead of time. So the first open warms up and the
-// next ones are measured.
+// next three are measured, each within the limit.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -85,7 +85,7 @@ void main() {
     await open();
     final times = [for (var i = 0; i < 3; i++) await open()]..sort();
     debugPrint('S2-UI1: opened in ${times.map((t) => t.inMilliseconds)} ms');
-    expect(times[1], lessThanOrEqualTo(limit));
+    expect(times.last, lessThanOrEqualTo(limit));
 
     // The lazy list reaches its last row.
     await tester.scrollUntilVisible(

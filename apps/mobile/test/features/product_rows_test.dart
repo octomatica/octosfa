@@ -52,6 +52,7 @@ void main() {
       items,
       filters,
       (p) => rowStatus(s ?? state, block, p),
+      (p) => rowStarted(s ?? state, block, p),
     ))
       i.id,
   ];
@@ -71,6 +72,12 @@ void main() {
     );
     expect(rowStatus(checked, block, 'a'), RowStatus.gap);
     expect(ids(const RowFilters(status: RowFilter.gaps), checked), ['a', 'c']);
+    // Still not filled in: «Not filled» and «Mark the rest» keep it.
+    expect(ids(const RowFilters(status: RowFilter.unfilled), checked), [
+      'a',
+      'd',
+    ]);
+    expect(restToMark(checked, block, items), ['a']);
   });
 
   test('search by name and code, any case, around spaces', () {

@@ -88,6 +88,7 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
       items,
       _filters,
       (p) => rowStatus(state, block, p, failed),
+      (p) => rowStarted(state, block, p),
     );
   }
 
@@ -100,39 +101,34 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
   }
 
   void _onAnswered(String product, Question question) {
-    // Typed values save on every key: only a tap answer moves the list on.
+    // Typed values save on every key: a typed answer moves the list on when the worker leaves
+    // the field (keyboard «Done» or a tap elsewhere), a tap answer at once.
     _advanceFrom = question is BooleanQuestion || question is SelectQuestion
         ? product
         : null;
   }
 
-  /// After a tap answer fills its row in, the next row of the list that is still empty.
+  void _onFieldLeft(String product) {
+    _advanceFrom = product;
+    _onState(context.read<VisitBloc>().state);
+  }
+
+  /// After the answer that fills its row in, the next row of the list not started yet.
   void _onState(VisitState state) {
     final from = _advanceFrom;
     final rows = _rows;
     final block = _blockOf(state);
     if (from == null || rows == null || block == null) return;
-    if (!_rowFilled(state, block, from)) return;
+    // Started, and the validator finds nothing in it: every required question it shows has its
+    // answer.
+    if (rowStatus(state, block, from) != RowStatus.done) return;
     _advanceFrom = null;
-    final failed = productsWithErrors(state, block);
     final at = rows.indexWhere((r) => r.id == from);
     final next = rows
         .skip(at + 1)
-        .where((r) => rowStatus(state, block, r.id, failed) == RowStatus.empty)
+        .where((r) => !rowStarted(state, block, r.id))
         .firstOrNull;
     if (next != null) _reveal(next.id);
-  }
-
-  /// Every required question the row shows is answered and the validator finds nothing in it.
-  bool _rowFilled(VisitState state, Block block, String product) {
-    if (rowStatus(state, block, product) != RowStatus.done) return false;
-    final answers = state.content?.productAnswers[product] ?? const {};
-    return block.questions.every(
-      (q) =>
-          !q.required ||
-          state.visibility[visibilityKey(q.key, product)] != true ||
-          answers[q.key] != null,
-    );
   }
 
   /// Scrolls [product]'s row into view. A row the lazy list has not built yet is reached by
@@ -142,6 +138,7 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
       if (!mounted) return;
       final row = _rowKeys[product]?.currentContext;
       if (row != null && row.mounted) {
+        if (_inView(row)) return;
         await Scrollable.ensureVisible(
           row,
           alignment: 0.15,
@@ -160,6 +157,18 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
       );
       await WidgetsBinding.instance.endOfFrame;
     }
+  }
+
+  /// The whole row is on screen, below the pinned category header: nothing to scroll.
+  bool _inView(BuildContext row) {
+    final box = row.findRenderObject();
+    final view = Scrollable.maybeOf(row)?.context.findRenderObject();
+    if (box is! RenderBox || view is! RenderBox) return false;
+    final top = box.localToGlobal(Offset.zero).dy;
+    final viewTop = view.localToGlobal(Offset.zero).dy + SfaSize.minTouchTarget;
+    return top >= viewTop &&
+        top + box.size.height <=
+            viewTop - SfaSize.minTouchTarget + view.size.height;
   }
 
   @override
@@ -324,6 +333,7 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
                     currency: currency,
                     visitDate: date,
                     onAnswered: _onAnswered,
+                    onFieldLeft: _onFieldLeft,
                   );
                 },
               ),
@@ -713,6 +723,7 @@ class _ProductRow extends StatelessWidget {
     required this.currency,
     required this.visitDate,
     required this.onAnswered,
+    required this.onFieldLeft,
   });
 
   final FieldWork work;
@@ -721,6 +732,9 @@ class _ProductRow extends StatelessWidget {
   final String currency;
   final String visitDate;
   final void Function(String product, Question question) onAnswered;
+
+  /// The worker left a typed field of the row.
+  final void Function(String product) onFieldLeft;
 
   @override
   Widget build(BuildContext context) =>
@@ -827,7 +841,9 @@ class _RowView extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final code = data.errors[q.key];
     final product = row.item.id;
-    final field = q is PhotoQuestion
+    final typed =
+        q is NumberQuestion || q is MoneyQuestion || q is TextQuestion;
+    final input = q is PhotoQuestion
         ? PhotoAnswer(
             work: row.work,
             question: q,
@@ -848,6 +864,16 @@ class _RowView extends StatelessWidget {
               );
             },
           );
+    final field = typed
+        ? Focus(
+            canRequestFocus: false,
+            skipTraversal: true,
+            onFocusChange: (focused) {
+              if (!focused) row.onFieldLeft(product);
+            },
+            child: input,
+          )
+        : input;
     return Column(
       key: Key('question.${q.key}'),
       crossAxisAlignment: CrossAxisAlignment.stretch,

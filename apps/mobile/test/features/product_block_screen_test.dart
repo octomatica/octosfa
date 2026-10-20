@@ -301,6 +301,11 @@ void main() {
       await tester.enterText(inRow(31, find.byType(TextField)), '5');
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(row(31)).dy, at);
+      // «Done» on the keyboard ends the price: the list moves to row 32.
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(row(31)).dy, lessThan(at));
+      expect(row(32), findsOneWidget);
     },
   );
 
@@ -384,6 +389,18 @@ void main() {
       expect(row(1), findsOneWidget);
       expect(row(2), findsOneWidget);
       expect(inRow(2, find.byKey(const Key('question.error'))), findsOneWidget);
+
+      // The rows not started are gaps now, yet still not filled: «Mark the rest» takes them.
+      await tapKey(tester, 'block.mark_rest');
+      expect(find.text('Mark 2 products as on the shelf?'), findsOneWidget);
+      await tapKey(tester, 'mark_rest.confirm');
+      expect(await saved(), {
+        'on_shelf@${productId(1)}': true,
+        'on_shelf@${productId(2)}': true,
+        'on_shelf@${productId(3)}': true,
+      });
+      await tapKey(tester, 'rows.filter.unfilled');
+      expect(find.byKey(const Key('rows.none')), findsOneWidget);
 
       await tapKey(tester, 'block.next');
       expect(find.text('After'), findsOneWidget);

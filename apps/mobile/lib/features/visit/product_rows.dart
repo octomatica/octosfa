@@ -62,7 +62,7 @@ RowStatus rowStatus(
   String product, [
   Set<String>? withErrors,
 ]) {
-  if (state.started.contains(visibilityKey(block.key, product))) {
+  if (rowStarted(state, block, product)) {
     final failed = withErrors ?? productsWithErrors(state, block);
     return failed.contains(product) ? RowStatus.gap : RowStatus.done;
   }
@@ -74,11 +74,18 @@ RowStatus rowStatus(
   return listed ? RowStatus.gap : RowStatus.empty;
 }
 
-/// The rows of [items] that pass [filters], in their order. [status] gives the status of a SKU.
+/// Whether an answer starts the row of SKU [product] of [block] (`startedScopes` of sfa_config).
+bool rowStarted(VisitState state, Block block, String product) =>
+    state.started.contains(visibilityKey(block.key, product));
+
+/// The rows of [items] that pass [filters], in their order. [status] gives the status of a SKU,
+/// [started] whether an answer starts its row: «Not filled» are the rows not started, also those
+/// a finish check marks as gaps.
 List<SnapshotItem> filterRows(
   List<SnapshotItem> items,
   RowFilters filters,
   RowStatus Function(String product) status,
+  bool Function(String product) started,
 ) {
   final query = filters.query.trim().toLowerCase();
   return [
@@ -90,7 +97,7 @@ List<SnapshotItem> filterRows(
               item.externalCode.toLowerCase().contains(query)) &&
           switch (filters.status) {
             RowFilter.all => true,
-            RowFilter.unfilled => status(item.id) == RowStatus.empty,
+            RowFilter.unfilled => !started(item.id),
             RowFilter.gaps => status(item.id) == RowStatus.gap,
           })
         item,
@@ -105,7 +112,8 @@ BooleanQuestion? markRestQuestion(Block block) =>
       _ => null,
     };
 
-/// SKU of [rows] that «Mark the rest» answers: the empty rows whose first question is shown.
+/// SKU of [rows] that «Mark the rest» answers: the rows not started whose first question is
+/// shown, also after a finish check marked them as gaps.
 List<String> restToMark(
   VisitState state,
   Block block,
@@ -113,11 +121,10 @@ List<String> restToMark(
 ) {
   final question = markRestQuestion(block);
   if (question == null) return const [];
-  final failed = productsWithErrors(state, block);
   return [
     for (final item in rows)
       if (state.visibility[visibilityKey(question.key, item.id)] == true &&
-          rowStatus(state, block, item.id, failed) == RowStatus.empty)
+          !rowStarted(state, block, item.id))
         item.id,
   ];
 }
