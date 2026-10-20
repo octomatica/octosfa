@@ -244,6 +244,30 @@ describe("the device keeps what the app reports on pull", () => {
     });
   });
 
+  test("a sign-in with another build forgets the schema version, the same build keeps it", async () => {
+    await pull(versions("1.4.1+20", "2"));
+    const signIn = (appVersion: string) =>
+      h.app.inject({
+        method: "POST",
+        url: `${MOBILE}/auth/login`,
+        payload: {
+          email: USERS.fieldWorker.email,
+          password: PASSWORD,
+          device: { ...DEVICE, app_version: appVersion },
+        },
+      });
+    expect((await signIn("1.4.1+20")).statusCode).toBe(200);
+    expect(await deviceOf(USERS.fieldWorker.id)).toMatchObject({ max_schema_version: 2 });
+    // A build before 3.8 never reports it: the device must count as understanding 1 again.
+    const login = await signIn("1.3.0+5");
+    expect(login.statusCode).toBe(200);
+    expect(await deviceOf(USERS.fieldWorker.id)).toMatchObject({
+      app_version: "1.3.0+5",
+      max_schema_version: null,
+    });
+    worker = login.json().access_token;
+  });
+
   test("no header changes nothing", async () => {
     await pull(versions("1.4.1+20", "2"));
     await pull({});

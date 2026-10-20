@@ -132,6 +132,25 @@ void main() {
       },
     );
 
+    test('the same minimum again is stored after another writer changed it (background task)', () async {
+      h.api.routes[pullPath] = (_, _) =>
+          FakeReply(200, pullBody(), {minAppVersionHeader: '1.4.0'});
+      await h.sync.sync();
+      expect(await stored(), '1.4.0');
+      // The background task, with its own interceptor, stored a lowered minimum meanwhile.
+      await h.db
+          .into(h.db.syncState)
+          .insertOnConflictUpdate(
+            SyncStateCompanion.insert(
+              key: SyncState.minAppVersion,
+              value: const Value('1.2.0'),
+            ),
+          );
+      await h.sync.sync();
+      expect(await stored(), '1.4.0');
+      expect((await h.sync.watchStatus().first).appUpdateRequired, isTrue);
+    });
+
     test(
       'a visit in progress or an unsent outbox keeps the screen away',
       () async {

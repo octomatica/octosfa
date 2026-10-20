@@ -96,7 +96,13 @@ export async function upsertDevice(tx: Transaction, userId: string, info: Device
     .values({ userId, clientDeviceId: info.deviceId, ...values })
     .onConflictDoUpdate({
       target: [device.userId, device.clientDeviceId],
-      set: { ...values, updatedAt: sql`now()` },
+      set: {
+        ...values,
+        // Another build signed in: what the previous one understood no longer holds, and a build
+        // before task 3.8 never reports it (ADR-0044 п. 5). The next pull of a later build sets it.
+        maxSchemaVersion: sql`CASE WHEN ${device.appVersion} IS DISTINCT FROM excluded.app_version THEN NULL ELSE ${device.maxSchemaVersion} END`,
+        updatedAt: sql`now()`,
+      },
     })
     .returning({ id: device.id });
   if (!row) throw new Error("device upsert returned no row");

@@ -45,26 +45,34 @@ bool isOutdated(String? installed, String? minimum) {
 }
 
 /// Tells the API the app version in every request and keeps the minimum version every response
-/// tells, errors included (ADR-0044 p. 2, 4). [onMinimum] stores it; it is called only when the
-/// value changes, and its failure does not fail the request ([onStoreError]).
+/// tells, errors included (ADR-0044 p. 2, 4). [onMinimum] stores it on every response that names
+/// it: the background task keeps the same row from its own isolate, so a value remembered here
+/// could be stale. Its failure does not fail the request ([onStoreError]).
 class AppVersionInterceptor extends Interceptor {
   AppVersionInterceptor(this.installed, this.onMinimum, {this.onStoreError});
 
-  /// Keeps the minimum in `sync_state` of [database] ([SyncState.minAppVersion]).
+  /// Keeps the minimum in `sync_state` of [database] ([SyncState.minAppVersion]); an unchanged
+  /// value is not written, so the status streams do not re-read on every request.
   factory AppVersionInterceptor.storing(
     String installed,
     AppDatabase database, {
     void Function(Object error, StackTrace stack)? onStoreError,
   }) => AppVersionInterceptor(
     installed,
-    (minimum) => database
-        .into(database.syncState)
-        .insertOnConflictUpdate(
-          SyncStateCompanion.insert(
-            key: SyncState.minAppVersion,
-            value: Value(minimum),
-          ),
-        ),
+    (minimum) => database.transaction(() async {
+      final row = await (database.select(
+        database.syncState,
+      )..where((s) => s.key.equals(SyncState.minAppVersion))).getSingleOrNull();
+      if (row?.value == minimum) return;
+      await database
+          .into(database.syncState)
+          .insertOnConflictUpdate(
+            SyncStateCompanion.insert(
+              key: SyncState.minAppVersion,
+              value: Value(minimum),
+            ),
+          );
+    }),
     onStoreError: onStoreError,
   );
 
@@ -72,8 +80,6 @@ class AppVersionInterceptor extends Interceptor {
   final String installed;
   final Future<void> Function(String minimum) onMinimum;
   final void Function(Object error, StackTrace stack)? onStoreError;
-
-  String? _last;
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
@@ -104,10 +110,9 @@ class AppVersionInterceptor extends Interceptor {
   Future<void> _note(Headers headers) async {
     final value = headers.value(minAppVersionHeader)?.trim();
     // A response without the header (a proxy error page) says nothing about the minimum.
-    if (value == null || value.isEmpty || value == _last) return;
+    if (value == null || value.isEmpty) return;
     try {
       await onMinimum(value);
-      _last = value;
     } catch (error, stack) {
       onStoreError?.call(error, stack);
     }

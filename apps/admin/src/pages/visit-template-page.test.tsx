@@ -239,6 +239,7 @@ describe("Visit template page", () => {
         plan_rules_without_template: [],
         outdated_devices: [
           {
+            device_id: "7d0c8f8e-3b1a-4c55-9a51-0f4f1d2b6a10",
             user_id: IDS.user,
             user_name: "Anna Field",
             model: "Samsung Galaxy A15",
@@ -274,6 +275,27 @@ describe("Visit template page", () => {
     await open(fake);
     await click("Publish");
     expect(await screen.findByText(/Published version 2/)).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Outdated devices" })).toBeNull();
+  });
+
+  test("the list could not be read: the version is published, the admin is told", async () => {
+    const fake = server().on(`POST ${BASE}/config-draft/publish`, () =>
+      json(201, {
+        ...V2,
+        previous_version: 1,
+        changes: [],
+        draft_revision: 4,
+        outdated_devices: null,
+      }),
+    );
+    await open(fake);
+    await click("Publish");
+    expect(await screen.findByText(/Published version 2/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Could not check which devices understand this version. The version is published.",
+      ),
+    ).toBeTruthy();
     expect(screen.queryByRole("list", { name: "Outdated devices" })).toBeNull();
   });
 

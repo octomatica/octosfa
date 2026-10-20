@@ -93,16 +93,22 @@ const PublishedConfigDraft = ConfigVersion.extend({
    * understand the `schema_version` of this version: they keep visiting on the last version they
    * understand until the app is updated (RFC-2, ADR-0044). A warning, the publication is done.
    */
-  outdated_devices: z.array(
-    z.object({
-      user_id: z.uuid(),
-      user_name: z.string(),
-      model: z.string(),
-      app_version: z.string(),
-      /** `null` — the app has not reported it (builds before task 3.8): it understands 1. */
-      max_schema_version: z.number().int().nullable(),
-    }),
-  ),
+  outdated_devices: z
+    .array(
+      z.object({
+        device_id: z.uuid(),
+        user_id: z.uuid(),
+        user_name: z.string(),
+        model: z.string(),
+        app_version: z.string(),
+        /** `null` — the app has not reported it (builds before task 3.8): it understands 1. */
+        max_schema_version: z.number().int().nullable(),
+      }),
+    )
+    .nullable()
+    .describe(
+      "Devices in use whose app does not understand the schema_version of this version (ADR-0044 п. 6); null — the list could not be read, the version is published all the same.",
+    ),
 }).meta({ id: "PublishedConfigDraft" });
 
 const PublishIssue = z
@@ -325,7 +331,18 @@ export function adminRoutes(service: ConfigService, auth: Auth): FastifyPluginAs
           draft,
           planRulesWithoutTemplate,
           outdatedDevices,
+          outdatedDevicesError,
         } = result.value;
+        if (outdatedDevices === null) {
+          request.log.error(
+            {
+              event: "config.outdated_devices_failed",
+              project_id: projectId,
+              err: outdatedDevicesError,
+            },
+            "outdated devices of a publication could not be read",
+          );
+        }
         request.log.info(
           {
             event: "config.published",
@@ -344,13 +361,15 @@ export function adminRoutes(service: ConfigService, auth: Auth): FastifyPluginAs
             template_key: w.templateKey,
             rules: w.rules,
           })),
-          outdated_devices: outdatedDevices.map((d) => ({
-            user_id: d.userId,
-            user_name: d.userName,
-            model: d.model,
-            app_version: d.appVersion,
-            max_schema_version: d.maxSchemaVersion,
-          })),
+          outdated_devices:
+            outdatedDevices?.map((d) => ({
+              device_id: d.id,
+              user_id: d.userId,
+              user_name: d.userName,
+              model: d.model,
+              app_version: d.appVersion,
+              max_schema_version: d.maxSchemaVersion,
+            })) ?? null,
         });
       },
     );

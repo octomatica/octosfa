@@ -90,7 +90,8 @@ void main() {
     await storeMinimum(minimum);
     await show(tester);
     await emit(tester, required);
-    // The outbox is not sent yet: the app still works, the badge says why visits stop.
+    // The outbox is not sent yet: the app still works, the badge counts what is waiting —
+    // nobody reinstalls the app over unsent visits (RFC-1: the outbox goes first).
     await emit(
       tester,
       const SyncStatus(
@@ -100,7 +101,8 @@ void main() {
       ),
     );
     expect(find.byKey(const Key('update.screen')), findsNothing);
-    expect(find.text('Update the app'), findsOneWidget);
+    expect(find.text('1 visit waiting for network'), findsOneWidget);
+    expect(find.text('Update the app'), findsNothing);
 
     await tapKey(tester, 'tab.outlets');
     await tapKey(tester, 'outlet.$outletA');

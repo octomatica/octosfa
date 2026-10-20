@@ -155,6 +155,8 @@ export async function harness(
     start?: Date;
     /** `MIN_APP_VERSION` (ADR-0044); unset — no minimum. */
     minAppVersion?: string;
+    /** Replaces the outdated devices of a publication (ADR-0044 п. 6), e.g. with a failure. */
+    outdatedDevices?: AccountAccess["outdatedDevices"];
   } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
@@ -181,7 +183,14 @@ export async function harness(
   });
   const config = createConfig({
     appDb,
-    auth,
+    auth: options.outdatedDevices
+      ? {
+          ...auth,
+          accounts: Object.assign(Object.create(auth.accounts), {
+            outdatedDevices: options.outdatedDevices,
+          }),
+        }
+      : auth,
     projects,
     catalog: configCatalog,
     plans: planTemplates,

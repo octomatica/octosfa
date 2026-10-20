@@ -105,11 +105,15 @@ export const publishedOutcome = (v: PublishedConfigDraft): Outcome => ({
   version: v.version,
   changes: v.changes,
   withoutTemplate: v.plan_rules_without_template ?? [],
-  outdatedDevices: v.outdated_devices ?? [],
+  // An answer without the field (an API before task 3.8) has no warning; `null` — not read.
+  outdatedDevices: v.outdated_devices === undefined ? [] : v.outdated_devices,
 });
 
 /** The warning of a publication some devices cannot use yet (ADR-0044 п. 6). */
 export function outdatedDevicesText(devices: OutdatedDevices): string | undefined {
+  if (devices === null) {
+    return "Could not check which devices understand this version. The version is published.";
+  }
   if (devices.length === 0) return undefined;
   const which =
     devices.length === 1 ? "1 device has an app" : `${devices.length} devices have an app`;
@@ -172,13 +176,15 @@ export function OutcomeView({
           {devices && (
             <div className="grid gap-1 text-sm text-destructive">
               <p>{devices}</p>
-              <ul aria-label="Outdated devices" className="list-disc pl-5">
-                {outcome.outdatedDevices.map((d) => (
-                  <li key={`${d.user_id}:${d.model}:${d.app_version}`}>
-                    {d.user_name} — {d.model}, app {d.app_version}
-                  </li>
-                ))}
-              </ul>
+              {outcome.outdatedDevices && (
+                <ul aria-label="Outdated devices" className="list-disc pl-5">
+                  {outcome.outdatedDevices.map((d) => (
+                    <li key={d.device_id}>
+                      {d.user_name} — {d.model}, app {d.app_version}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
           {warning && (

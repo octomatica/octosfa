@@ -51,8 +51,11 @@ export interface PublishedDraft {
   /**
    * Devices in use in the project whose app does not understand the `schema_version` of the new
    * version (RFC-2 «Совместимость приложения», ADR-0044 п. 6): a warning, not a refusal.
+   * `null` — the list could not be read; the version is published all the same.
    */
-  outdatedDevices: OutdatedDevice[];
+  outdatedDevices: OutdatedDevice[] | null;
+  /** Why `outdatedDevices` is `null`, for the log. */
+  outdatedDevicesError?: unknown;
 }
 
 export type Result<T> =
@@ -234,17 +237,27 @@ export class ConfigService {
   ): Promise<Result<PublishedDraft>> {
     const result = await this.publish(user, projectId, revision);
     if (!result.ok) return result;
-    // After the commit: the devices live in the `auth` pool, outside the project transaction.
-    const outdatedDevices = await this.deps.outdatedDevices(projectId, result.value.schemaVersion);
-    const { schemaVersion: _, ...value } = result.value;
-    return { ok: true, value: { ...value, outdatedDevices } };
+    const { schemaVersion, ...value } = result.value;
+    // After the commit: the devices live in the `auth` pool, outside the project transaction. The
+    // version is published already, so a failure here only loses the warning, never the answer:
+    // a retry with the same revision would get 409 and leave the admin guessing.
+    try {
+      const outdatedDevices = await this.deps.outdatedDevices(projectId, schemaVersion);
+      return { ok: true, value: { ...value, outdatedDevices } };
+    } catch (error) {
+      return { ok: true, value: { ...value, outdatedDevices: null, outdatedDevicesError: error } };
+    }
   }
 
   private publish(
     user: CurrentUser,
     projectId: string,
     revision: number,
-  ): Promise<Result<Omit<PublishedDraft, "outdatedDevices"> & { schemaVersion: number }>> {
+  ): Promise<
+    Result<
+      Omit<PublishedDraft, "outdatedDevices" | "outdatedDevicesError"> & { schemaVersion: number }
+    >
+  > {
     return this.editDraft(user, projectId, revision, async ({ tx, scope, current, draft }) => {
       const previous = (await allDocuments(tx, projectId)).map((v) => ({
         version: v.version,

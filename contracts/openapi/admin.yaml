@@ -1146,10 +1146,18 @@ components:
               - rules
             additionalProperties: false
         outdated_devices:
+          nullable: true
+          description: Devices in use whose app does not understand the schema_version of
+            this version (ADR-0044 п. 6); null — the list could not be read, the
+            version is published all the same.
           type: array
           items:
             type: object
             properties:
+              device_id:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
               user_id:
                 type: string
                 format: uuid
@@ -1166,6 +1174,7 @@ components:
                 minimum: -9007199254740991
                 maximum: 9007199254740991
             required:
+              - device_id
               - user_id
               - user_name
               - model
