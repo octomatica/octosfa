@@ -4,20 +4,27 @@
 // phone does. Nothing is saved.
 import type { Answer, Question, Template } from "@sfa/config";
 import { visibilityKey } from "@sfa/config";
-import { useId, useMemo, useState } from "react";
+import { useCallback, useId, useMemo, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useOutletAssortment } from "@/features/queries";
+import { SEARCH_DELAY_MS, useDebounced } from "@/features/list-controls";
+import { useOutletAssortment, useOutlets } from "@/features/queries";
 import { locate } from "@/lib/builder/document";
 import {
   answerOf,
+  type Outlet,
   outletAttributes,
   type PreviewProduct,
   previewVisit,
   setAnswer,
 } from "@/lib/builder/preview";
 import { useBuilder } from "./context";
+
+/** Outlets offered as test outlets at a time; the search finds the others. */
+export const OUTLET_CHOICES = 50;
+
+const NO_ANSWERS: Answer[] = [];
 
 /** SKU rows shown per block: enough to try the conditions, light enough for a long matrix. */
 export const PREVIEW_PRODUCTS = 20;
@@ -292,27 +299,46 @@ function ProductRows({
 
 /** The preview of the template of the selected node (none — the first template). */
 export function Preview() {
-  const { doc, config, outlets, projectId, selected } = useBuilder();
+  const { doc, config, projectId, selected } = useBuilder();
   const at = selected ? locate(doc, selected) : undefined;
   const index = at ? doc.templates.indexOf(at.template) : 0;
   const template = config.templates[index];
   const nodes = doc.templates[index];
-  const [outletId, setOutletId] = useState("");
+  /** The chosen test outlet is kept as it was found: another search does not drop it. */
+  const [outlet, setOutlet] = useState<Outlet>();
   const [find, setFind] = useState("");
-  const [answers, setAnswers] = useState<Answer[]>([]);
-  const outlet = outlets.find((o) => o.id === outletId);
-  const assortment = useOutletAssortment(projectId, outletId, outlet !== undefined);
-  const attrs = useMemo(() => (outlet ? outletAttributes(outlet) : {}), [outlet]);
-  const shown = outlets.filter((o) => {
-    const f = find.trim().toLowerCase();
-    return (
-      o.id === outletId || f === "" || `${o.external_code} ${o.name}`.toLowerCase().includes(f)
-    );
+  // Answers belong to one template: another template starts with none.
+  const [answered, setAnswered] = useState<{ index: number; answers: Answer[] }>({
+    index,
+    answers: [],
   });
+  // Adjusting state while rendering (React: «storing information from previous renders»).
+  if (answered.index !== index) setAnswered({ index, answers: [] });
+  const answers = answered.index === index ? answered.answers : NO_ANSWERS;
+  const setAnswers = useCallback(
+    (change: (answers: Answer[]) => Answer[]) =>
+      setAnswered((a) => ({ index, answers: change(a.index === index ? a.answers : []) })),
+    [index],
+  );
+  // The whole project is searched on the server (code, name, address, city), as on the outlets
+  // screen; without a search — its first page.
+  const search = useDebounced(find, SEARCH_DELAY_MS);
+  const found = useOutlets(projectId, {
+    search,
+    unassigned: false,
+    offset: 0,
+    limit: OUTLET_CHOICES,
+  });
+  const outlets = found.data?.outlets ?? [];
+  const total = found.data?.total ?? 0;
+  const shown = outlet && !outlets.some((o) => o.id === outlet.id) ? [outlet, ...outlets] : outlets;
+  const assortment = useOutletAssortment(projectId, outlet?.id ?? "", outlet !== undefined);
+  const attrs = useMemo(() => (outlet ? outletAttributes(outlet) : {}), [outlet]);
 
-  const result = template
-    ? previewVisit(template, attrs, assortment.data ?? [], answers)
-    : undefined;
+  const result = useMemo(
+    () => (template ? previewVisit(template, attrs, assortment.data ?? [], answers) : undefined),
+    [template, attrs, assortment.data, answers],
+  );
   const attributesText = Object.entries(attrs)
     .map(([k, v]) => `${k}: ${String(v)}`)
     .join(" · ");
@@ -329,8 +355,8 @@ export function Preview() {
         <select
           aria-label="Test outlet"
           className={inputClass}
-          value={outletId}
-          onChange={(e) => setOutletId(e.target.value)}
+          value={outlet?.id ?? ""}
+          onChange={(e) => setOutlet(shown.find((o) => o.id === e.target.value))}
         >
           <option value="">No outlet: no attributes, no SKU</option>
           {shown.map((o) => (
@@ -344,9 +370,17 @@ export function Preview() {
             {attributesText ? `Attributes: ${attributesText}` : "The outlet has no attributes."}
           </p>
         )}
-        {outlets.length === 0 && (
+        {found.data && total === 0 && search.trim() === "" && (
           <p className="text-xs text-muted-foreground">
             The project has no outlets yet: conditions by outlet attributes see no values.
+          </p>
+        )}
+        {found.data && total === 0 && search.trim() !== "" && (
+          <p className="text-xs text-muted-foreground">No outlet matches the search.</p>
+        )}
+        {total > outlets.length && (
+          <p className="text-xs text-muted-foreground">
+            {outlets.length} of {total} outlets: search to find another.
           </p>
         )}
       </div>
@@ -365,12 +399,17 @@ export function Preview() {
           ) : (
             <>
               <p className="text-base font-semibold">{template.title || template.key}</p>
-              {!result.applies && (
-                <Alert>
-                  This template is not offered at this outlet («Applies to»). The visit below is
-                  only for trying it.
-                </Alert>
-              )}
+              {!result.applies &&
+                (outlet ? (
+                  <Alert>
+                    This template is not offered at this outlet («Applies to»). The visit below is
+                    only for trying it.
+                  </Alert>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Choose a test outlet to check «Applies to».
+                  </p>
+                ))}
               {outlet && assortment.isPending && (
                 <p className="text-xs text-muted-foreground">Loading the assortment…</p>
               )}
@@ -421,7 +460,7 @@ export function Preview() {
           variant="outline"
           size="sm"
           disabled={answers.length === 0}
-          onClick={() => setAnswers([])}
+          onClick={() => setAnswers(() => [])}
         >
           Clear answers
         </Button>

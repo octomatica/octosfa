@@ -48,6 +48,7 @@ import {
   type ProjectProduct,
   projectCatalog,
   usedAttributes,
+  withUsed,
 } from "@/lib/builder/preview";
 import { type BrokenReference, newBrokenReferences } from "@/lib/condition-editor";
 import { ApiError, CANNOT_REACH } from "@/lib/errors";
@@ -74,6 +75,10 @@ function statusText(status: SaveStatus, draft: ConfigDraft): string {
 interface Broken {
   refs: BrokenReference[];
   before: BuilderDoc;
+  /** The draft right after the change. */
+  after: BuilderDoc;
+  /** The draft changed again since: «Undo» would drop those edits, so it is not offered. */
+  stale: boolean;
 }
 
 /** {@link newBrokenReferences} of a change; a draft the checks cannot read breaks nothing here. */
@@ -134,10 +139,15 @@ function BrokenWarning({
           </li>
         ))}
       </ul>
+      {broken.stale && (
+        <p className="mb-2 text-xs">The draft changed since: fix the conditions in the editor.</p>
+      )}
       <div className="flex gap-2">
-        <Button type="button" size="sm" variant="outline" onClick={onUndo}>
-          Undo
-        </Button>
+        {!broken.stale && (
+          <Button type="button" size="sm" variant="outline" onClick={onUndo}>
+            Undo
+          </Button>
+        )}
         <Button type="button" size="sm" variant="ghost" onClick={onKeep}>
           Keep the change
         </Button>
@@ -176,6 +186,7 @@ function Builder(props: BuilderProps) {
   const conflict = saver.status.kind === "conflict";
   const busy = working || conflict || outcome?.kind === "conflict";
 
+  const [broken, setBroken] = useState<Broken>();
   const edit = useCallback(
     (change: (d: BuilderDoc) => BuilderDoc) => {
       const current = docRef.current;
@@ -184,11 +195,12 @@ function Builder(props: BuilderProps) {
       if (next === current) return;
       docRef.current = next;
       setDoc(next);
+      // Another edit after a broken change: «Undo» would drop it, so it goes away.
+      setBroken((b) => (b && !b.stale && b.after !== next ? { ...b, stale: true } : b));
       saver.schedule(toDocument(next));
     },
     [saver.schedule],
   );
-  const [broken, setBroken] = useState<Broken>();
   const restructure = useCallback(
     (change: (d: BuilderDoc) => BuilderDoc) => {
       const before = docRef.current;
@@ -196,15 +208,15 @@ function Builder(props: BuilderProps) {
       const after = docRef.current;
       if (!before || !after || after === before) return;
       const refs = brokenBy(before, after);
-      setBroken(refs.length > 0 ? { refs, before } : undefined);
+      setBroken(refs.length > 0 ? { refs, before, after, stale: false } : undefined);
     },
     [edit],
   );
   const config = useMemo(() => (doc ? looseConfig(doc) : undefined), [doc]);
-  const catalog = useMemo(
-    () => projectCatalog(outlets, products, config && usedAttributes(config)),
-    [outlets, products, config],
-  );
+  // The rows are read once; the names the draft uses change with it (compared by value).
+  const rows = useMemo(() => projectCatalog(outlets, products), [outlets, products]);
+  const used = JSON.stringify(config ? usedAttributes(config) : { outlet: [], product: [] });
+  const catalog = useMemo(() => withUsed(rows, JSON.parse(used)), [rows, used]);
   const add = useCallback(
     (operation: (d: BuilderDoc) => Added) => {
       let id = "";
@@ -297,7 +309,6 @@ function Builder(props: BuilderProps) {
           select: setSelected,
           config,
           catalog,
-          outlets,
           projectId,
         }
       : null;

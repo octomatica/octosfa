@@ -117,6 +117,20 @@ const ASSORTMENT = [
   },
 ];
 
+/** A page of `outlets` as the API gives it: `search` by code and name, `total` of all matches. */
+function outletPage(
+  request: Request,
+  outlets: readonly ReturnType<typeof outlet>[],
+  total?: number,
+) {
+  const search = new URL(request.url).searchParams.get("search")?.toLowerCase();
+  if (!search) return json(200, { total: total ?? outlets.length, outlets });
+  const found = outlets.filter((o) =>
+    `${o.external_code} ${o.name}`.toLowerCase().includes(search),
+  );
+  return json(200, { total: found.length, outlets: found });
+}
+
 interface State {
   document: Record<string, unknown> | null;
   revision: number;
@@ -131,7 +145,7 @@ function server(state: State = { document: draftDocument(), revision: 3, saved_a
     .on(`GET ${BASE}/config-versions/1`, () => json(200, { ...V1, document: PUBLISHED }))
     .on(`GET ${BASE}/config-draft`, () => json(200, draft()))
     .on(`GET ${BASE}/product-lists`, () => json(200, LISTS))
-    .on(`GET ${BASE}/outlets`, () => json(200, { total: OUTLETS.length, outlets: OUTLETS }))
+    .on(`GET ${BASE}/outlets`, (request) => outletPage(request, OUTLETS))
     .on(`GET ${BASE}/products`, () =>
       json(200, { total: PRODUCTS.length, products: PRODUCTS, brands: [], categories: [] }),
     )
@@ -801,6 +815,63 @@ describe("Condition editor", () => {
     await userEvent.click(within(editor()).getByRole("button", { name: "Delete question" }));
     expect(screen.queryByRole("alert", { name: "Broken conditions" })).toBeNull();
   });
+
+  test("«Undo» is offered only until the next edit", async () => {
+    const fake = server();
+    await open(fake);
+    await pick("Question Shelf ok?");
+    await userEvent.click(within(editor()).getByRole("button", { name: "Delete question" }));
+    const warning = screen.getByRole("alert", { name: "Broken conditions" });
+    expect(within(warning).getByRole("button", { name: "Undo" })).toBeTruthy();
+    await pick("Question Fridge ok?");
+    await userEvent.type(field("Hint"), "x");
+    expect(within(warning).queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(within(warning).getByText(/The draft changed since/)).toBeTruthy();
+    const saved = await lastSaved(fake);
+    expect(saved.document.templates[0]?.blocks[0]?.questions.map((q) => q.key)).toEqual([
+      "reason",
+      "fridge_ok",
+    ]);
+  });
+
+  test("a drag that puts a block above the question it reads warns «is now below it»", async () => {
+    const d = draftDocument() as unknown as { templates: { blocks: Record<string, unknown>[] }[] };
+    d.templates[0]?.blocks.push({
+      key: "fridge",
+      title: "Fridge",
+      repeat: { mode: "single" },
+      visible_if: { q: "fridge_ok", op: "eq", value: true },
+      questions: [{ key: "temp", type: "number", label: "Temperature" }],
+    });
+    // jsdom lays nothing out: each element gets its own row, in document order.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const top = [...document.querySelectorAll("*")].indexOf(this) * 10;
+      return {
+        x: 0,
+        y: top,
+        top,
+        left: 0,
+        width: 200,
+        height: 10,
+        bottom: top + 10,
+        right: 200,
+        toJSON: () => ({}),
+      } as DOMRect;
+    });
+    const fake = server({ document: d as never, revision: 3, saved_at: null });
+    await open(fake);
+    const handle = within(tree()).getByRole("button", { name: "Drag Fridge" });
+    handle.focus();
+    await userEvent.keyboard(" ");
+    await userEvent.keyboard("{ArrowUp}");
+    await userEvent.keyboard(" ");
+    const warning = await screen.findByRole("alert", { name: "Broken conditions" });
+    expect(warning.textContent).toContain("«Fridge» reads «Fridge ok?», which is now below it.");
+    const saved = await lastSaved(fake);
+    expect(saved.document.templates[0]?.blocks.map((b) => b.key)).toEqual(["fridge", "checks"]);
+  });
 });
 
 /** A draft for the preview: a block at hyper outlets and a per_product block filtered by brand. */
@@ -848,7 +919,9 @@ describe("Preview", () => {
     await open(fake);
     const preview = screen.getByRole("complementary", { name: "Preview" });
     expect(within(phone()).getByText("Visit")).toBeTruthy();
-    expect(within(phone()).getByText(/not offered at this outlet/)).toBeTruthy();
+    // No outlet: «Applies to» is not judged yet.
+    expect(within(phone()).getByText("Choose a test outlet to check «Applies to».")).toBeTruthy();
+    expect(within(phone()).queryByText(/not offered at this outlet/)).toBeNull();
     expect(previewQuestion("Shelf ok?")).toBeTruthy();
     expect(previewQuestion("Reason")).toBeNull();
     expect(previewQuestion("Fridge ok?")).toBeNull();
@@ -864,8 +937,10 @@ describe("Preview", () => {
     expect(previewQuestion("Reason")).toBeNull();
 
     // A super outlet: no SKU lists; a hyper one: the question by format and the filtered SKU.
+    await within(preview).findByRole("option", { name: "SHOP-1 · Shop SHOP-1" });
     await userEvent.selectOptions(select(preview, "Test outlet"), "SHOP-1 · Shop SHOP-1");
     expect(await within(phone()).findByText("No SKU of the list at this outlet.")).toBeTruthy();
+    expect(within(phone()).getByText(/not offered at this outlet/)).toBeTruthy();
     expect(
       within(preview).getByText("Attributes: city: Warsaw · chain: A · format: super"),
     ).toBeTruthy();
@@ -881,19 +956,70 @@ describe("Preview", () => {
     expect(previewQuestion("Why?", acme)).toBeTruthy();
 
     // The outlet search keeps the chosen one; clearing answers hides the dependent question.
+    // The search goes to the server; the chosen outlet stays a choice.
     await userEvent.type(within(preview).getByLabelText("Search outlets"), "shop-1");
-    expect(optionTexts(select(preview, "Test outlet"))).toEqual([
-      "No outlet: no attributes, no SKU",
-      "SHOP-1 · Shop SHOP-1",
-      "SHOP-2 · Shop SHOP-2",
-    ]);
+    await waitFor(() =>
+      expect(optionTexts(select(preview, "Test outlet"))).toEqual([
+        "No outlet: no attributes, no SKU",
+        "SHOP-2 · Shop SHOP-2",
+        "SHOP-1 · Shop SHOP-1",
+      ]),
+    );
     await userEvent.clear(within(preview).getByLabelText("Search outlets"));
     await userEvent.type(within(preview).getByLabelText("Search outlets"), "nothing");
+    expect(await within(preview).findByText("No outlet matches the search.")).toBeTruthy();
     expect(optionTexts(select(preview, "Test outlet"))).toHaveLength(2);
     await userEvent.click(within(preview).getByRole("button", { name: "Clear answers" }));
     expect(previewQuestion("Why?", acme)).toBeNull();
     // Nothing of the preview is saved.
     expect(fake.calls().filter((c) => c.startsWith("PUT"))).toEqual([]);
+  });
+
+  test("the test outlet is searched on the server: one beyond the first page is found", async () => {
+    const far = { ...outlet(9, "SHOP-1201", "hyper"), id: "0d000000-0000-4000-8000-000000001201" };
+    const fake = server().on(`GET ${BASE}/outlets`, (request) =>
+      new URL(request.url).searchParams.get("search")
+        ? outletPage(request, [...OUTLETS, far])
+        : outletPage(request, OUTLETS, 1201),
+    );
+    await open(fake);
+    const preview = screen.getByRole("complementary", { name: "Preview" });
+    expect(
+      await within(preview).findByText("2 of 1201 outlets: search to find another."),
+    ).toBeTruthy();
+    expect(optionTexts(select(preview, "Test outlet"))).not.toContain("SHOP-1201 · Shop SHOP-1201");
+    await userEvent.type(within(preview).getByLabelText("Search outlets"), "1201");
+    await waitFor(() =>
+      expect(optionTexts(select(preview, "Test outlet"))).toContain("SHOP-1201 · Shop SHOP-1201"),
+    );
+    await userEvent.selectOptions(select(preview, "Test outlet"), "SHOP-1201 · Shop SHOP-1201");
+    expect(
+      within(preview).getByText("Attributes: city: Warsaw · chain: A · format: hyper"),
+    ).toBeTruthy();
+    const searches = fake.requests
+      .map((r) => new URL(r.url))
+      .filter((u) => u.pathname === `${BASE}/outlets` && u.searchParams.has("search"))
+      .map((u) => u.searchParams.get("search"));
+    // Typing waits for a pause: one request, not one per key.
+    expect(searches).toEqual(["1201"]);
+  });
+
+  test("a long assortment shows the first 20 SKU and how many more", async () => {
+    const many = Array.from({ length: 22 }, (_, i) => ({
+      ...product(1, "Acme"),
+      id: `0e000000-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`,
+      name: `Acme ${i + 1}`,
+    }));
+    const fake = server({ document: previewDraft(), revision: 3, saved_at: null }).on(
+      `GET ${BASE}/outlets/${OUTLETS[1]?.id}/assortment`,
+      () => json(200, [{ ...ASSORTMENT[0], products: many }]),
+    );
+    await open(fake);
+    const preview = screen.getByRole("complementary", { name: "Preview" });
+    await within(preview).findByRole("option", { name: "SHOP-2 · Shop SHOP-2" });
+    await userEvent.selectOptions(select(preview, "Test outlet"), "SHOP-2 · Shop SHOP-2");
+    expect(await within(phone()).findByText("and 2 more SKU (22 in all).")).toBeTruthy();
+    expect(within(phone()).getAllByRole("group", { name: /^SKU / })).toHaveLength(20);
   });
 
   test("answers of every type; the template of the selected node", async () => {
@@ -955,6 +1081,10 @@ describe("Preview", () => {
     await userEvent.clear(p.getByLabelText("Period: from"));
     await userEvent.clear(p.getByLabelText("Period: to"));
     expect(p.getByText("The camera opens on the phone.")).toBeTruthy();
+    // Answers belong to the template: another template starts empty, and so does coming back.
+    await pick("Template Visit");
+    await pick("Template Types");
+    expect((within(phone()).getByLabelText("Count") as HTMLInputElement).value).toBe("");
   });
 
   test("a draft whose condition the evaluator cannot read; no templates", async () => {

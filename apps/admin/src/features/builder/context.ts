@@ -4,7 +4,7 @@ import type { VisitConfig } from "@sfa/config";
 import { createContext, useContext } from "react";
 import type { Added, BuilderDoc } from "@/lib/builder/document";
 import type { PublishedKeys } from "@/lib/builder/keys";
-import type { Outlet, ProjectCatalog } from "@/lib/builder/preview";
+import type { ProjectCatalog } from "@/lib/builder/preview";
 
 export type ProductList = components["schemas"]["ProductList"];
 
@@ -28,8 +28,6 @@ export interface BuilderState {
   config: VisitConfig;
   /** Attributes of the project's outlets and SKU for the condition editor. */
   catalog: ProjectCatalog;
-  /** Outlets of the project for the preview. */
-  outlets: readonly Outlet[];
   projectId: string;
 }
 

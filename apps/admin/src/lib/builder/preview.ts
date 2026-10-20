@@ -74,17 +74,33 @@ function collect(rows: readonly Attributes[], standard: readonly string[]) {
 export function projectCatalog(
   outlets: readonly Outlet[],
   products: readonly ProjectProduct[],
-  used: { outlet: readonly string[]; product: readonly string[] } = { outlet: [], product: [] },
+  used?: { outlet: readonly string[]; product: readonly string[] },
 ): ProjectCatalog {
   const o = collect(outlets.map(outletAttributes), STANDARD_OUTLET_ATTRIBUTES);
   const p = collect(products.map(productAttributes), STANDARD_PRODUCT_ATTRIBUTES);
+  const catalog = {
+    outletAttributes: o.extra,
+    productAttributes: p.extra,
+    outletValues: o.sorted,
+    productValues: p.sorted,
+  };
+  return used ? withUsed(catalog, used) : catalog;
+}
+
+/**
+ * `catalog` with the names the conditions of the draft use: the rows are read once, the names
+ * follow every edit.
+ */
+export function withUsed(
+  catalog: ProjectCatalog,
+  used: { outlet: readonly string[]; product: readonly string[] },
+): ProjectCatalog {
   const merge = (a: readonly string[], b: readonly string[], standard: readonly string[]) =>
     [...new Set([...a, ...b.filter((k) => !standard.includes(k))])].sort();
   return {
-    outletAttributes: merge(o.extra, used.outlet, STANDARD_OUTLET_ATTRIBUTES),
-    productAttributes: merge(p.extra, used.product, STANDARD_PRODUCT_ATTRIBUTES),
-    outletValues: o.sorted,
-    productValues: p.sorted,
+    ...catalog,
+    outletAttributes: merge(catalog.outletAttributes, used.outlet, STANDARD_OUTLET_ATTRIBUTES),
+    productAttributes: merge(catalog.productAttributes, used.product, STANDARD_PRODUCT_ATTRIBUTES),
   };
 }
 
