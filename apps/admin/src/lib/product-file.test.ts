@@ -31,7 +31,7 @@ describe("SKU template", () => {
   test("the known columns are the ones the API lists in admin.yaml", () => {
     const description: string = schemas.ImportProductsRequestInput.description;
     const known = /Known columns[^:]*: ([^.]+)\./.exec(description)?.[1]?.split(", ");
-    expect(PRODUCT_TEMPLATE_COLUMNS.filter((c) => c !== "Volume")).toEqual(known);
+    expect(PRODUCT_TEMPLATE_COLUMNS.filter((c) => c !== "volume")).toEqual(known);
   });
 });
 
