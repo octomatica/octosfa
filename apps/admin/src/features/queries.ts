@@ -180,7 +180,9 @@ export function useDraftActions(projectId: string) {
           body: { revision },
         }),
       ),
-    ...settled,
+    // A new version can drop templates of plan rules: «No visit form» follows (ADR-0039 п. 3).
+    onSettled: () =>
+      Promise.all([reload(), queryClient.invalidateQueries({ queryKey: planKeys.all(projectId) })]),
   });
   return { save, revert, publish };
 }
@@ -673,5 +675,126 @@ export function useBuilderProducts(projectId: string) {
         );
         return { total: page.total, rows: page.products };
       }),
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// The visit plan of a project: rules, their import and the plan of a day (task 3.2, ADR-0039).
+
+export interface PlanRuleQuery {
+  /** Empty — every employee. */
+  userId: string;
+  /** Empty — every outlet. */
+  outletId: string;
+  /** Deactivated rules too. */
+  withInactive: boolean;
+  offset: number;
+  limit: number;
+}
+
+const planKeys = {
+  all: (projectId: string) => ["projects", projectId, "plan"] as const,
+  rules: (projectId: string, q: PlanRuleQuery) =>
+    ["projects", projectId, "plan", "rules", q] as const,
+  day: (projectId: string, date: string, userId: string) =>
+    ["projects", projectId, "plan", "day", { date, userId }] as const,
+};
+
+export function usePlanRules(projectId: string, q: PlanRuleQuery) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: planKeys.rules(projectId, q),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/plan-rules", {
+          params: {
+            path: { projectId },
+            query: {
+              ...(q.userId ? { user_id: q.userId } : {}),
+              ...(q.outletId ? { outlet_id: q.outletId } : {}),
+              ...(q.withInactive ? {} : { active: "true" as const }),
+              offset: q.offset,
+              limit: q.limit,
+            },
+          },
+        }),
+      ),
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** Planned visits of a day; after today + 7 — a preview from the rules. */
+export function usePlanDay(projectId: string, date: string, userId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: planKeys.day(projectId, date, userId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/plan", {
+          params: { path: { projectId }, query: { date, ...(userId ? { user_id: userId } : {}) } },
+        }),
+      ),
+    enabled: date !== "",
+    placeholderData: (previous) => previous,
+  });
+}
+
+/**
+ * A rule changes the plan and assigns its outlet (ADR-0039 п. 4): the rules, the plan and the
+ * outlets (their field workers) are read again.
+ */
+const planChanged = (queryClient: QueryClient, projectId: string) =>
+  Promise.all(
+    [planKeys.all, outletKeys.all, productKeys.outlets].map((key) =>
+      queryClient.invalidateQueries({ queryKey: key(projectId) }),
+    ),
+  );
+
+type CreatePlanRuleRequest = components["schemas"]["CreatePlanRuleRequestInput"];
+type UpdatePlanRuleRequest = components["schemas"]["UpdatePlanRuleRequestInput"];
+
+export function useCreatePlanRule(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: CreatePlanRuleRequest) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/plan-rules", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: () => planChanged(queryClient, projectId),
+  });
+}
+
+/** Change, deactivate or return a rule. */
+export function useUpdatePlanRule(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ ruleId, body }: { ruleId: string; body: UpdatePlanRuleRequest }) =>
+      unwrap(
+        await client.PATCH("/api/admin/v1/projects/{projectId}/plan-rules/{ruleId}", {
+          params: { path: { projectId, ruleId } },
+          body,
+        }),
+      ),
+    onSuccess: () => planChanged(queryClient, projectId),
+  });
+}
+
+export function useImportPlanRules(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { format: "csv" | "xlsx"; content_base64: string }) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/plan-rules/import", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: () => planChanged(queryClient, projectId),
   });
 }

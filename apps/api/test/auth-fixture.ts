@@ -18,12 +18,14 @@ import {
   type CatalogAccess,
   configCatalog,
   createCatalog,
+  planOutlets,
   syncOutlets,
   syncProducts,
   visitOutlets,
   visitProducts,
 } from "../src/modules/catalog/index.ts";
 import { configDocuments, createConfig } from "../src/modules/config/index.ts";
+import { createPlans, type Plans, planTemplates } from "../src/modules/plans/index.ts";
 import {
   createProjects,
   type ProjectAccess,
@@ -32,7 +34,12 @@ import {
   projectSettings,
 } from "../src/modules/projects/index.ts";
 import { createSync } from "../src/modules/sync/index.ts";
-import { createVisits, type PhotoStorage, type Visits } from "../src/modules/visits/index.ts";
+import {
+  createVisits,
+  type PhotoStorage,
+  planLinks,
+  type Visits,
+} from "../src/modules/visits/index.ts";
 import { migratedDatabase, query, type TestDatabase } from "./db.ts";
 import { LogSink } from "./log-sink.ts";
 import { testSecret } from "./secrets.ts";
@@ -104,6 +111,8 @@ export interface Harness {
   app: App;
   /** Read side of `visits` (task 1.11) on the same database. */
   visits: Visits;
+  /** The visit plan (task 3.2): `expandAll` runs the daily expansion on the API clock. */
+  plans: Plans;
   db: TestDatabase;
   sink: LogSink;
   /** Deactivation and device revocation of `auth` (ADR-0038) on the API clock. */
@@ -162,7 +171,24 @@ export async function harness(
     auth,
     access: options.catalogAccess,
   });
-  const config = createConfig({ appDb, auth, projects, catalog: configCatalog, now: () => now });
+  const config = createConfig({
+    appDb,
+    auth,
+    projects,
+    catalog: configCatalog,
+    plans: planTemplates,
+    now: () => now,
+  });
+  const plans = createPlans({
+    appDb,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    people: lookup,
+    outlets: planOutlets,
+    configs: configDocuments,
+    links: planLinks,
+    now: () => now,
+  });
   const visits = createVisits({
     appDb,
     auth,
@@ -195,6 +221,7 @@ export async function harness(
       config,
       visits,
       sync,
+      plans,
       errors: options.errors,
     },
     { adminOrigin: "https://admin.example.test" },
@@ -229,6 +256,7 @@ export async function harness(
   return {
     app,
     visits,
+    plans,
     db,
     sink,
     accounts: auth.accounts,

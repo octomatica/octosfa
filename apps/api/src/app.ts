@@ -23,6 +23,7 @@ import { healthRoutes } from "./health.ts";
 import type { Auth } from "./modules/auth/index.ts";
 import type { Catalog } from "./modules/catalog/index.ts";
 import type { Config } from "./modules/config/index.ts";
+import type { Plans } from "./modules/plans/index.ts";
 import type { Projects } from "./modules/projects/index.ts";
 import type { Sync } from "./modules/sync/index.ts";
 import type { Visits } from "./modules/visits/index.ts";
@@ -55,6 +56,7 @@ export interface AppDeps {
   config: Config;
   visits: Visits;
   sync: Sync;
+  plans: Plans;
   /** Sentry (task 0.11); unset — server errors are only logged. */
   errors?: ErrorReporter | undefined;
 }
@@ -226,6 +228,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       await admin.register(deps.catalog.adminRoutes);
       await admin.register(deps.config.adminRoutes);
       await admin.register(deps.visits.adminRoutes);
+      await admin.register(deps.plans.adminRoutes);
     },
     { prefix: SURFACES.admin.prefix },
   );

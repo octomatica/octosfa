@@ -7,6 +7,7 @@ import { APP_ROLES, type Auth, type CurrentUser, type MembershipRole } from "../
 import { type ProjectAccess, projectAccess } from "./access.ts";
 import {
   findProject,
+  liveProjects,
   type PlatformDatabase,
   type ProjectRef,
   type ProjectSummary,
@@ -16,6 +17,7 @@ import {
 } from "./platform/store.ts";
 import {
   currentConfigVersionId,
+  type ProjectAccount,
   type ProjectMember,
   ProjectRepository,
   type ProjectRow,
@@ -27,7 +29,7 @@ import { type DeviceSettings, deviceSettings, photoRetentionMonths } from "./set
 
 export { ADMIN_PROJECT_ROLES, type ProjectAccess, type ProjectFilter } from "./access.ts";
 export type { ProjectRef, ProjectSummary } from "./platform/store.ts";
-export type { ProjectMember, ProjectRow } from "./repository.ts";
+export type { ProjectAccount, ProjectMember, ProjectRow } from "./repository.ts";
 export type { AdminProjectScope, AdminRole } from "./service.ts";
 export type { DeviceSettings } from "./settings.ts";
 export { hasIanaShape } from "./timezone.ts";
@@ -106,6 +108,16 @@ export interface ProjectLookup {
     ctx: { tenantId: string; userId: string },
     projectId: string,
   ): Promise<ProjectMember[]>;
+  /** Field workers of the project with their emails, ordered by name (plan rule file, task 3.2). */
+  fieldWorkerAccounts(
+    ctx: { tenantId: string; userId: string },
+    projectId: string,
+  ): Promise<ProjectAccount[]>;
+  /**
+   * Projects of every tenant that are not archived (sfa_platform): background work over all of
+   * them, such as the daily expansion of the visit plan (ADR-0039 п. 6).
+   */
+  liveProjects(): Promise<{ id: string; tenantId: string; timezone: string }[]>;
   /**
    * Members who make visits in the mobile app (field workers and supervisors, ADR-0002), ordered by
    * name: authors of the visits of the project (task 1.11).
@@ -122,6 +134,9 @@ export function projectLookup(appDb: AppDatabase, platformDb: PlatformDatabase):
     tenantOf: (projectId) => tenantIdOfProject(platformDb, projectId),
     get: (ctx, projectId) => repository.get({ ...ctx, projectId }, projectId),
     fieldWorkers: (ctx, projectId) => repository.fieldWorkers({ ...ctx, projectId }, projectId),
+    fieldWorkerAccounts: (ctx, projectId) =>
+      repository.fieldWorkerAccounts({ ...ctx, projectId }, projectId),
+    liveProjects: () => liveProjects(platformDb),
     mobileMembers: (ctx, projectId) =>
       repository.members({ ...ctx, projectId }, projectId, APP_ROLES.mobile),
   };

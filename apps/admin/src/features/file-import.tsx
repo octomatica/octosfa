@@ -1,5 +1,6 @@
-// Import of a CSV or XLSX file (outlets, SKU, SKU lists): choose a file, send it as base64, show
-// the counts of the result and the rows with errors. Row errors share one shape across imports.
+// Import of a CSV or XLSX file (outlets, SKU, SKU lists, plan rules): choose a file, send it as
+// base64, show the counts of the result and the rows with errors. Row errors share one shape across
+// imports (only their codes differ).
 import type { components } from "@sfa/api-client";
 import { type ChangeEvent, type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,9 @@ import {
   type Template,
 } from "@/lib/outlet-file";
 
-type ImportRowError = components["schemas"]["ImportRowError"];
+type ImportRowError =
+  | components["schemas"]["ImportRowError"]
+  | components["schemas"]["PlanImportRowError"];
 
 export interface ImportFile {
   format: "csv" | "xlsx";

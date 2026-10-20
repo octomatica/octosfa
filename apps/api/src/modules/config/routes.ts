@@ -81,6 +81,13 @@ const PublishedConfigDraft = ConfigVersion.extend({
   changes: z.array(ConfigChange).nullable(),
   /** The draft after publication: the published document. */
   draft_revision: z.number().int(),
+  /**
+   * Templates that active plan rules name but this version does not have, with the number of such
+   * rules: their planned visits have no visit form until a rule or the template changes (ADR-0039).
+   */
+  plan_rules_without_template: z.array(
+    z.object({ template_key: z.string(), rules: z.number().int() }),
+  ),
 }).meta({ id: "PublishedConfigDraft" });
 
 const PublishIssue = z
@@ -296,7 +303,7 @@ export function adminRoutes(service: ConfigService, auth: Auth): FastifyPluginAs
         const { projectId } = request.params;
         const result = await service.publishDraft(user, projectId, request.body.revision);
         if (!result.ok) return sendFailure(reply, result);
-        const { version, previousVersion, changes, draft } = result.value;
+        const { version, previousVersion, changes, draft, planRulesWithoutTemplate } = result.value;
         request.log.info(
           {
             event: "config.published",
@@ -311,6 +318,10 @@ export function adminRoutes(service: ConfigService, auth: Auth): FastifyPluginAs
           previous_version: previousVersion,
           changes,
           draft_revision: draft.revision,
+          plan_rules_without_template: planRulesWithoutTemplate.map((w) => ({
+            template_key: w.templateKey,
+            rules: w.rules,
+          })),
         });
       },
     );
