@@ -23,7 +23,13 @@ import {
 } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
 import { type AdminProjectScope, ProjectsService } from "./service.ts";
-import { type DeviceSettings, deviceSettings, photoRetentionMonths } from "./settings.ts";
+import {
+  type DeviceSettings,
+  deviceSettings,
+  editWindowHours,
+  hasCancelReason,
+  photoRetentionMonths,
+} from "./settings.ts";
 
 export { ADMIN_PROJECT_ROLES, type ProjectAccess, type ProjectFilter } from "./access.ts";
 export type { ProjectRef, ProjectSummary } from "./platform/store.ts";
@@ -60,9 +66,18 @@ export interface ProjectSettings {
   photoRetentionMonths(tx: AppTransaction, projectId: string): Promise<number | undefined>;
   /** Settings for devices, sent in the mobile pull (ADR-0031 п. 8). */
   deviceSettings(tx: AppTransaction, projectId: string): Promise<DeviceSettings | undefined>;
+  /** Hours after the midnight following the day of a visit while it can be corrected (RFC-4). */
+  editWindowHours(tx: AppTransaction, projectId: string): Promise<number | undefined>;
+  /** Whether the project has this cancellation reason, deactivated ones included (ADR-0036 п. 5). */
+  hasCancelReason(tx: AppTransaction, projectId: string, key: string): Promise<boolean>;
 }
 
-export const projectSettings: ProjectSettings = { photoRetentionMonths, deviceSettings };
+export const projectSettings: ProjectSettings = {
+  photoRetentionMonths,
+  deviceSettings,
+  editWindowHours,
+  hasCancelReason,
+};
 
 /**
  * What the operator command «add a user to a project» (ADR-0004, task 0.13) needs from

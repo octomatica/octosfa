@@ -2,13 +2,28 @@
 // of the sfa_app pool with the project context: RLS hides outlets of other projects.
 import { and, assignment, eq, inArray, outlet, type Transaction } from "@sfa/db";
 
-/** The outlet of a visit: its time zone gives the local date (ADR-0003). */
+/** What visit acceptance reads of the outlet of a visit. */
+export interface VisitOutlet {
+  /** Gives the local date (ADR-0003). */
+  timezone: string;
+  /** Position and geofence radius: the distance of the visit start (ADR-0039 п. 5). */
+  latitude: number | null;
+  longitude: number | null;
+  geofenceRadiusM: number | null;
+}
+
+/** The outlet of a visit, active or not. */
 export async function findOutlet(
   tx: Transaction,
   outletId: string,
-): Promise<{ timezone: string } | undefined> {
+): Promise<VisitOutlet | undefined> {
   const [row] = await tx
-    .select({ timezone: outlet.timezone })
+    .select({
+      timezone: outlet.timezone,
+      latitude: outlet.latitude,
+      longitude: outlet.longitude,
+      geofenceRadiusM: outlet.geofenceRadiusM,
+    })
     .from(outlet)
     .where(eq(outlet.id, outletId));
   return row;

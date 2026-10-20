@@ -50,7 +50,11 @@ export function lowerIds<
   // string (a choice, a text) is not an identifier.
   const lowerPhotoId = (v: unknown) =>
     typeof v === "string" && photoIds.has(v.toLowerCase()) ? v.toLowerCase() : v;
-  const { context, ...rest } = body;
+  const { context, ...all } = body;
+  // ADR-0039 п. 1: a null of the fields added in slice 3 is the same as their absence.
+  const rest = Object.fromEntries(
+    Object.entries(all).filter(([k, v]) => v !== null || !NULL_AS_ABSENT.has(k)),
+  );
   const snapshots = context?.snapshots?.map((s) => ({
     ...s,
     products: s.products.map((p) => ({ ...p, id: p.id.toLowerCase() })),
@@ -68,6 +72,17 @@ export function lowerIds<
       : { context: snapshots === undefined ? context : { ...context, snapshots } }),
   } as unknown as T;
 }
+
+/** Fields of the body whose `null` is dropped before hashing (ADR-0039 п. 1). */
+const NULL_AS_ABSENT = new Set([
+  "status",
+  "finished_at",
+  "cancel_reason",
+  "cancel_comment",
+  "cancelled_at",
+  "corrected_at",
+  "duration_seconds",
+]);
 
 /** JSON with object keys sorted at every level; arrays keep their order. */
 export function canonicalJson(value: unknown): string {
@@ -219,4 +234,99 @@ export function photoProducts(
     products.set(p.id, owner.product);
   }
   return products.size === listed.size ? products : undefined;
+}
+
+/** Geofence radius when neither the outlet nor the template has one (ADR-0039 п. 5, Г3). */
+export const DEFAULT_GEOFENCE_RADIUS_M = 150;
+
+/** Mean Earth radius (IUGG), metres. */
+const EARTH_RADIUS_M = 6_371_008.8;
+
+export interface Point {
+  latitude: number;
+  longitude: number;
+}
+
+/** Great-circle distance in metres (haversine). */
+export function distanceMeters(a: Point, b: Point): number {
+  const rad = Math.PI / 180;
+  const dLat = (b.latitude - a.latitude) * rad;
+  const dLon = (b.longitude - a.longitude) * rad;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/**
+ * ADR-0039 п. 5: the distance of the visit start from the outlet in whole metres and whether it is
+ * outside the geofence — radius of the outlet, else of the template, else 150 m. Both `null` without
+ * the coordinates of the start or of the outlet.
+ */
+export function geofence(
+  start: Point | null | undefined,
+  outlet: { latitude: number | null; longitude: number | null; geofenceRadiusM: number | null },
+  template: Pick<Template, "gps">,
+): { distanceM: number | null; outsideGeofence: boolean | null } {
+  if (!start || outlet.latitude === null || outlet.longitude === null) {
+    return { distanceM: null, outsideGeofence: null };
+  }
+  const distanceM = Math.round(
+    distanceMeters(start, { latitude: outlet.latitude, longitude: outlet.longitude }),
+  );
+  const radius = outlet.geofenceRadiusM ?? template.gps?.radius_m ?? DEFAULT_GEOFENCE_RADIUS_M;
+  return { distanceM, outsideGeofence: distanceM > radius };
+}
+
+/**
+ * ADR-0039 п. 4, RFC-2 `duration`: «short» below `min_minutes`, «long» above `max_minutes` of the
+ * template of the visit's version; `null` within them or without a duration.
+ */
+export function durationFlag(
+  template: Pick<Template, "duration">,
+  seconds: number | null | undefined,
+): "short" | "long" | null {
+  if (seconds == null) return null;
+  const { min_minutes: min, max_minutes: max } = template.duration ?? {};
+  if (min !== undefined && seconds < min * 60) return "short";
+  if (max !== undefined && seconds > max * 60) return "long";
+  return null;
+}
+
+/** RFC-1 «Время»: a visit whose device clock was off by more than this is flagged. */
+export const CLOCK_SKEW_LIMIT_SECONDS = 600;
+
+/** ADR-0039 п. 7: the skew `device_time − received_at` of the visit exceeds the limit. */
+export const clockSkewFlagged = (deviceTime: Date, receivedAt: Date): boolean =>
+  Math.abs(deviceTime.getTime() - receivedAt.getTime()) > CLOCK_SKEW_LIMIT_SECONDS * 1000;
+
+/**
+ * ADR-0039 п. 3: when the correction was made by the server clock — the device time of the correction
+ * moved by the skew of the device clock at sending.
+ */
+export const correctionTime = (correctedAt: Date, deviceTime: Date, receivedAt: Date): Date =>
+  new Date(correctedAt.getTime() + (receivedAt.getTime() - deviceTime.getTime()));
+
+/**
+ * ADR-0039 п. 2: a cancelled visit carries the header only — revision 1, no answers, photos,
+ * context, finish or correction time.
+ */
+export function isHeaderOnly(body: {
+  revision: number;
+  answers: readonly unknown[];
+  photos: readonly unknown[];
+  context?: unknown;
+  finished_at?: string | null | undefined;
+  finish?: unknown;
+  corrected_at?: string | null | undefined;
+}): boolean {
+  return (
+    body.revision === 1 &&
+    body.answers.length === 0 &&
+    body.photos.length === 0 &&
+    body.context == null &&
+    body.finished_at == null &&
+    body.finish == null &&
+    body.corrected_at == null
+  );
 }

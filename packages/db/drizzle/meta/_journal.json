@@ -141,6 +141,13 @@
       "when": 1792494940636,
       "tag": "0019_user_deactivation",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1792499859208,
+      "tag": "0020_visit_upload_v2",
+      "breakpoints": true
     }
   ]
 }

@@ -216,6 +216,25 @@ describe("S1-U2: refusals", () => {
     ).toBe(404);
   });
 
+  test("a photo removed by a correction of its visit (ADR-0039 п. 3): 404", async () => {
+    const removed = "0f000000-0000-4000-8000-0000000000fe";
+    await query(
+      h.db.ownerUrl,
+      `INSERT INTO photo (id, tenant_id, project_id, visit_id, local_date, question_key, storage_key,
+                          taken_at, source, removed_at)
+       VALUES ($1, $2, $3, $4, '2026-10-15', 'shelf_photo_after', 'k', '2026-10-15 09:10+00',
+               'camera', now())`,
+      [removed, IDS.tenant, IDS.project, VISIT.worker],
+    );
+    for (const res of [
+      await uploadUrl(worker, removed),
+      await complete(worker, removed, { size_bytes: JPEG.length, sha256: SHA }),
+    ]) {
+      expect(res.statusCode).toBe(404);
+      expect(res.json().code).toBe("photo_not_found");
+    }
+  });
+
   test("no token: 401; an admin token: 401", async () => {
     expect((await uploadUrl(undefined, PHOTO.shared)).statusCode).toBe(401);
     const admin = await h.app.inject({

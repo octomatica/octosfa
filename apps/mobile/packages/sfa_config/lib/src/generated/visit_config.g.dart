@@ -112,7 +112,7 @@ final class Gps {
 
   final bool required;
 
-  /// Geofence radius; the outlet's radius when absent.
+  /// Geofence radius of the template; the outlet's own radius takes precedence, 150 m when neither has one (ADR-0039).
   final int? radiusM;
 
   Map<String, Object?> toJson() => {'required': required, 'radius_m': ?radiusM};

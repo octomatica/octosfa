@@ -60,7 +60,7 @@ abstract class FallbackClient {
     @Header('x-device-time') String? xDeviceTime,
   });
 
-  /// Send a completed visit; repeating it is safe. 201 — accepted, 200 — already accepted.
+  /// Send a completed, cancelled or corrected visit; repeating it is safe. 201 — accepted, 200 — already accepted or corrected.
   ///
   /// [xDeviceTime] - Device clock when the request is sent, RFC 3339 with an offset, e.g. 2026-10-17T10:31:00+02:00 (ADR-0017).
   @PUT('/api/mobile/v1/projects/{projectId}/visits/{visitId}')

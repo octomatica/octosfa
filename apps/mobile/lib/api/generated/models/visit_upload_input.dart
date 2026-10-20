@@ -8,6 +8,7 @@ import 'answer_input.dart';
 import 'location_input.dart';
 import 'photo_metadata_input.dart';
 import 'visit_context_input.dart';
+import 'visit_upload_input_status.dart';
 
 part 'visit_upload_input.g.dart';
 
@@ -19,12 +20,18 @@ class VisitUploadInput {
     required this.templateKey,
     required this.revision,
     required this.startedAt,
-    required this.finishedAt,
     required this.answers,
     required this.photos,
+    this.status,
+    this.finishedAt,
     this.start,
     this.finish,
     this.context,
+    this.cancelReason,
+    this.cancelComment,
+    this.cancelledAt,
+    this.correctedAt,
+    this.durationSeconds,
   });
 
   factory VisitUploadInput.fromJson(Map<String, Object?> json) =>
@@ -37,15 +44,26 @@ class VisitUploadInput {
   @JsonKey(name: 'template_key')
   final String templateKey;
   final int revision;
+  final VisitUploadInputStatus? status;
   @JsonKey(name: 'started_at')
   final DateTime startedAt;
   @JsonKey(name: 'finished_at')
-  final DateTime finishedAt;
+  final DateTime? finishedAt;
   final LocationInput? start;
   final LocationInput? finish;
   final List<AnswerInput> answers;
   final List<PhotoMetadataInput> photos;
   final VisitContextInput? context;
+  @JsonKey(name: 'cancel_reason')
+  final String? cancelReason;
+  @JsonKey(name: 'cancel_comment')
+  final String? cancelComment;
+  @JsonKey(name: 'cancelled_at')
+  final DateTime? cancelledAt;
+  @JsonKey(name: 'corrected_at')
+  final DateTime? correctedAt;
+  @JsonKey(name: 'duration_seconds')
+  final int? durationSeconds;
 
   Map<String, Object?> toJson() => _$VisitUploadInputToJson(this);
 }

@@ -1,11 +1,20 @@
-// Pure parts of visit acceptance (ADR-0017, ADR-0027): normalisation, hash, local date, photo key,
-// the visit context and the photo ↔ answer check.
+// Pure parts of visit acceptance (ADR-0017, ADR-0027, ADR-0039): normalisation, hash, local date,
+// photo key, the visit context, the photo ↔ answer check, geofence, duration, clock skew and the
+// shape of a cancellation.
 import { parseVisitConfig, type Template } from "@sfa/config";
 import { describe, expect, test } from "vitest";
 import {
+  CLOCK_SKEW_LIMIT_SECONDS,
   canonicalJson,
   checkContext,
+  clockSkewFlagged,
   contentHash,
+  correctionTime,
+  DEFAULT_GEOFENCE_RADIUS_M,
+  distanceMeters,
+  durationFlag,
+  geofence,
+  isHeaderOnly,
   localDate,
   lowerIds,
   photoKey,
@@ -310,5 +319,122 @@ describe("photoProducts", () => {
     ],
   ])("%s: undefined", (_name, a, p) => {
     expect(photoProducts(template, a, p)).toBeUndefined();
+  });
+});
+
+describe("ADR-0039 п. 1: null of a field added in slice 3 is its absence", () => {
+  const body = { outlet_id: U1, answers: [], photos: [] };
+  test("the hash does not change", () => {
+    const withNulls = {
+      ...body,
+      status: null,
+      finished_at: null,
+      cancel_reason: null,
+      cancel_comment: null,
+      cancelled_at: null,
+      corrected_at: null,
+      duration_seconds: null,
+    };
+    expect(contentHash(lowerIds(withNulls))).toBe(contentHash(lowerIds(body)));
+    expect(contentHash(lowerIds({ ...body, duration_seconds: 0 }))).not.toBe(
+      contentHash(lowerIds(body)),
+    );
+  });
+  test("a null of an older field stays content", () => {
+    expect(contentHash(lowerIds({ ...body, start: null }))).not.toBe(contentHash(lowerIds(body)));
+  });
+});
+
+describe("geofence (ADR-0039 п. 5)", () => {
+  const at = { latitude: 52.23, longitude: 21.01 };
+  const north = (m: number) => ({ latitude: 52.23 + m / 111_195.08, longitude: 21.01 });
+  const outlet = (r: number | null) => ({ ...at, geofenceRadiusM: r });
+
+  test("distanceMeters: haversine in metres", () => {
+    expect(distanceMeters(at, at)).toBe(0);
+    expect(distanceMeters(at, north(300))).toBeCloseTo(300, 0);
+    // Warsaw — Berlin, about 517 km.
+    expect(distanceMeters(at, { latitude: 52.52, longitude: 13.405 }) / 1000).toBeCloseTo(517, -1);
+  });
+
+  test("radius: outlet, then template, then 150 m; a distance equal to it is inside", () => {
+    expect(geofence(north(120), outlet(100), { gps: { required: true, radius_m: 200 } })).toEqual({
+      distanceM: 120,
+      outsideGeofence: true,
+    });
+    expect(geofence(north(180), outlet(null), { gps: { required: false, radius_m: 200 } })).toEqual(
+      {
+        distanceM: 180,
+        outsideGeofence: false,
+      },
+    );
+    expect(geofence(north(160), outlet(null), {})).toEqual({
+      distanceM: 160,
+      outsideGeofence: true,
+    });
+    expect(geofence(north(DEFAULT_GEOFENCE_RADIUS_M), outlet(null), {})).toEqual({
+      distanceM: DEFAULT_GEOFENCE_RADIUS_M,
+      outsideGeofence: false,
+    });
+  });
+
+  test("no start or no outlet coordinates: both empty", () => {
+    const empty = { distanceM: null, outsideGeofence: null };
+    expect(geofence(null, outlet(100), {})).toEqual(empty);
+    expect(geofence(undefined, outlet(100), {})).toEqual(empty);
+    expect(geofence(at, { latitude: null, longitude: 21, geofenceRadiusM: null }, {})).toEqual(
+      empty,
+    );
+    expect(geofence(at, { latitude: 52, longitude: null, geofenceRadiusM: null }, {})).toEqual(
+      empty,
+    );
+  });
+});
+
+test("durationFlag: short below min, long above max, none without bounds or a duration", () => {
+  const template = { duration: { min_minutes: 5, max_minutes: 120 } };
+  expect(durationFlag(template, 299)).toBe("short");
+  expect(durationFlag(template, 300)).toBeNull();
+  expect(durationFlag(template, 7200)).toBeNull();
+  expect(durationFlag(template, 7201)).toBe("long");
+  expect(durationFlag(template, null)).toBeNull();
+  expect(durationFlag(template, undefined)).toBeNull();
+  expect(durationFlag({}, 1)).toBeNull();
+  expect(durationFlag({ duration: { max_minutes: 1 } }, 0)).toBeNull();
+});
+
+test("clockSkewFlagged: more than 10 minutes either way", () => {
+  const received = new Date("2026-10-17T12:00:00Z");
+  const off = (s: number) => new Date(received.getTime() + s * 1000);
+  expect(clockSkewFlagged(off(CLOCK_SKEW_LIMIT_SECONDS), received)).toBe(false);
+  expect(clockSkewFlagged(off(CLOCK_SKEW_LIMIT_SECONDS + 1), received)).toBe(true);
+  expect(clockSkewFlagged(off(-CLOCK_SKEW_LIMIT_SECONDS - 1), received)).toBe(true);
+});
+
+test("correctionTime: the device time of the correction moved by the skew of the request", () => {
+  const behindByADay = correctionTime(
+    new Date("2026-10-17T07:59:00Z"),
+    new Date("2026-10-17T08:00:00Z"),
+    new Date("2026-10-18T08:00:00Z"),
+  );
+  expect(behindByADay).toEqual(new Date("2026-10-18T07:59:00Z"));
+});
+
+describe("isHeaderOnly (ADR-0039 п. 2)", () => {
+  const header = { revision: 1, answers: [], photos: [] };
+  test("revision 1 without answers, photos, context, finish or correction", () => {
+    expect(isHeaderOnly(header)).toBe(true);
+    expect(isHeaderOnly({ ...header, context: null, finish: null, finished_at: null })).toBe(true);
+  });
+  test.each([
+    { revision: 2 },
+    { answers: [{}] },
+    { photos: [{}] },
+    { context: {} },
+    { finished_at: "2026-10-17T11:00:00Z" },
+    { finish: { latitude: 1, longitude: 1 } },
+    { corrected_at: "2026-10-17T11:00:00Z" },
+  ])("not with %o", (change) => {
+    expect(isHeaderOnly({ ...header, ...change })).toBe(false);
   });
 });

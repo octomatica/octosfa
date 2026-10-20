@@ -17,3 +17,14 @@ export async function lockChangeSeq(tx: Transaction, projectId: string): Promise
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${changeSeqLockKey(projectId)}, 0))`,
   );
 }
+
+/**
+ * Takes the same key shared until the transaction ends (ADR-0039 п. 6): readers that must not
+ * interleave with a writer of the project's synchronisable tables (visit acceptance reading the plan)
+ * wait for it, and it waits for them, but they never wait for each other.
+ */
+export async function lockChangeSeqShared(tx: Transaction, projectId: string): Promise<void> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock_shared(hashtextextended(${changeSeqLockKey(projectId)}, 0))`,
+  );
+}

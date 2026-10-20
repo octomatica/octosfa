@@ -1,6 +1,6 @@
 // Project settings other modules need inside their own transaction (sfa_app with the project
 // context): they never read the `project` table themselves.
-import { eq, project, sql, type Transaction } from "@sfa/db";
+import { and, cancelReason, eq, project, sql, type Transaction } from "@sfa/db";
 
 /** Photo retention of the project in months (RFC-0 «Масштаб»); `undefined` — no such project. */
 export async function photoRetentionMonths(
@@ -51,4 +51,35 @@ export async function updateDeviceSettings(
     .where(eq(project.id, projectId))
     .returning({ markRestOnShelf: project.markRestOnShelf });
   return row;
+}
+
+/**
+ * Hours after the local midnight that follows the day of a visit while it can still be corrected
+ * (RFC-4 «Завершение», ADR-0036 п. 7); `undefined` — no such project in the context.
+ */
+export async function editWindowHours(
+  tx: Transaction,
+  projectId: string,
+): Promise<number | undefined> {
+  const [row] = await tx
+    .select({ hours: project.editWindowHours })
+    .from(project)
+    .where(eq(project.id, projectId));
+  return row?.hours;
+}
+
+/**
+ * Whether the project has the cancellation reason `key`, deactivated ones included: a visit may have
+ * been cancelled offline before the reason was deactivated (ADR-0036 п. 5).
+ */
+export async function hasCancelReason(
+  tx: Transaction,
+  projectId: string,
+  key: string,
+): Promise<boolean> {
+  const rows = await tx
+    .select({ id: cancelReason.id })
+    .from(cancelReason)
+    .where(and(eq(cancelReason.projectId, projectId), eq(cancelReason.key, key)));
+  return rows.length > 0;
 }

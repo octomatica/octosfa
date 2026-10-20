@@ -25,7 +25,14 @@ import {
   type SyncProductListRow,
   type SyncProductRow,
 } from "./sync-products.ts";
-import { describeOutlets, findOutlet, type OutletSummary, wasAssigned } from "./visit-outlets.ts";
+import {
+  describeOutlets,
+  findOutlet,
+  type OutletSummary,
+  type VisitOutlet,
+  wasAssigned,
+} from "./visit-outlets.ts";
+import { findPlannedVisit } from "./visit-plans.ts";
 import { describeProducts, existingProducts, type ProductSummary } from "./visit-products.ts";
 
 export type { CatalogAccess, CatalogAccessDecision } from "./access.ts";
@@ -34,7 +41,7 @@ export { OUTLET_COLUMNS } from "./outlet-rows.ts";
 export { PRODUCT_COLUMNS } from "./product-rows.ts";
 export type { SyncOutletRow } from "./sync-outlets.ts";
 export type { SyncAssortmentRow, SyncProductListRow, SyncProductRow } from "./sync-products.ts";
-export type { OutletSummary } from "./visit-outlets.ts";
+export type { OutletSummary, VisitOutlet } from "./visit-outlets.ts";
 export type { ProductSummary } from "./visit-products.ts";
 
 export interface CatalogOptions {
@@ -83,7 +90,7 @@ export function createCatalog(options: CatalogOptions): Catalog {
  */
 export interface VisitOutlets {
   /** The outlet of the project; `undefined` if there is none. */
-  find(tx: Transaction, outletId: string): Promise<{ timezone: string } | undefined>;
+  find(tx: Transaction, outletId: string): Promise<VisitOutlet | undefined>;
   /** Whether the outlet is or was assigned to the user. */
   wasAssigned(tx: Transaction, outletId: string, userId: string): Promise<boolean>;
   /** Outlets of the project among `ids`, deactivated ones included. */
@@ -95,6 +102,23 @@ export const visitOutlets: VisitOutlets = {
   wasAssigned,
   describe: describeOutlets,
 };
+
+/**
+ * The plan a received visit belongs to (ADR-0036 п. 1, ADR-0039 п. 6), read inside the transaction
+ * of visit acceptance. The caller holds the shared `change_seq` lock of the project, so that the
+ * plan cannot change until the visit is committed.
+ */
+export interface VisitPlans {
+  /** The active planned visit of the user, outlet and local date; `undefined` — unplanned. */
+  find(
+    tx: Transaction,
+    userId: string,
+    outletId: string,
+    date: string,
+  ): Promise<string | undefined>;
+}
+
+export const visitPlans: VisitPlans = { find: findPlannedVisit };
 /**
  * Stream `outlets` of the mobile pull (ADR-0019 п. 3, 5), inside the caller's snapshot transaction
  * with project context.

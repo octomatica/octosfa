@@ -9,13 +9,16 @@ import {
   eq,
   gte,
   inArray,
+  isNull,
   lte,
+  notInArray,
   photo,
   type SessionContext,
   type SQL,
   sql,
   type Transaction,
   visit,
+  visitRejection,
 } from "@sfa/db";
 
 /** Context of a project: both ids are required by the RLS policies of these tables. */
@@ -175,7 +178,7 @@ export class VisitRepository {
             eq(visit.localDate, photo.localDate),
           ),
         )
-        .where(and(eq(photo.id, photoId), eq(visit.userId, userId))),
+        .where(and(eq(photo.id, photoId), eq(visit.userId, userId), isNull(photo.removedAt))),
     );
     // The id of a photo is unique within a project: visit acceptance refuses a taken one.
     if (rows.length > 1) throw new Error(`photo ${photoId}: ${rows.length} rows in one project`);
@@ -264,21 +267,48 @@ export class VisitRepository {
       const photos = await tx
         .select(photoColumns)
         .from(photo)
-        .where(and(eq(photo.localDate, row.localDate), eq(photo.visitId, row.id)))
+        .where(
+          and(
+            eq(photo.localDate, row.localDate),
+            eq(photo.visitId, row.id),
+            isNull(photo.removedAt),
+          ),
+        )
         .orderBy(asc(photo.takenAt), asc(photo.id));
       return { ...row, answers, photos, context };
     });
   }
 }
 
-/** A visit as stored, for the repeat check (RFC-1 шаг 3). */
+/** A visit as stored, for the repeat check and a correction (RFC-1 шаги 3–4, ADR-0039 п. 3). */
 export interface StoredVisit {
   revision: number;
   contentHash: string;
   localDate: string;
+  status: "in_progress" | "completed" | "cancelled";
+  outletId: string;
+  configVersion: number;
+  templateKey: string;
+  startedAt: Date;
+  startedLatitude: number | null;
+  startedLongitude: number | null;
 }
 
-export interface NewVisit {
+/** What a correction replaces in a received visit (ADR-0039 п. 3). */
+export interface VisitContent {
+  revision: number;
+  contentHash: string;
+  /** `null` — a cancelled visit. */
+  finishedAt: Date | null;
+  finish: Location | null;
+  durationSeconds: number | null;
+  /** ADR-0027: the context as sent (ids in lower case); `null` — none. */
+  context: unknown;
+  /** Reception of a correction; `null` — revision 1. */
+  correctedAt: Date | null;
+}
+
+export interface NewVisit extends VisitContent {
   id: string;
   tenantId: string;
   projectId: string;
@@ -286,17 +316,18 @@ export interface NewVisit {
   outletId: string;
   configVersion: number;
   templateKey: string;
+  status: "completed" | "cancelled";
   startedAt: Date;
   start: Location | null;
-  finishedAt: Date;
-  finish: Location | null;
   localDate: string;
   deviceTime: Date;
   receivedAt: Date;
-  revision: number;
-  contentHash: string;
-  /** ADR-0027: the context as sent (ids in lower case); `null` — none. */
-  context: unknown;
+  /** ADR-0039 п. 2: set exactly for a cancelled visit. */
+  cancel: { reasonKey: string; comment: string | null; cancelledAt: Date } | null;
+  distanceM: number | null;
+  outsideGeofence: boolean | null;
+  /** ADR-0036 п. 1: the planned visit of the same user, outlet and date. */
+  visitPlanId: string | null;
 }
 
 export interface Location {
@@ -316,7 +347,10 @@ export interface NewPhoto {
   source: "camera" | "gallery";
 }
 
-/** The visit `visitId` of the project of the transaction; `undefined` if there is none. */
+/**
+ * The visit `visitId` of the project of the transaction, locked `FOR UPDATE` (corrections of one
+ * visit go one after another, ADR-0039 п. 3); `undefined` if there is none.
+ */
 export async function findVisit(
   tx: Transaction,
   visitId: string,
@@ -326,9 +360,17 @@ export async function findVisit(
       revision: visit.revision,
       contentHash: visit.contentHash,
       localDate: visit.localDate,
+      status: visit.status,
+      outletId: visit.outletId,
+      configVersion: visit.configVersion,
+      templateKey: visit.templateKey,
+      startedAt: visit.startedAt,
+      startedLatitude: visit.startedLatitude,
+      startedLongitude: visit.startedLongitude,
     })
     .from(visit)
-    .where(eq(visit.id, visitId));
+    .where(eq(visit.id, visitId))
+    .for("update");
   return row;
 }
 
@@ -347,7 +389,7 @@ export async function insertVisit(tx: Transaction, v: NewVisit): Promise<boolean
       outletId: v.outletId,
       configVersion: v.configVersion,
       templateKey: v.templateKey,
-      status: "completed",
+      status: v.status,
       startedAt: v.startedAt,
       startedLatitude: v.start?.latitude ?? null,
       startedLongitude: v.start?.longitude ?? null,
@@ -361,11 +403,150 @@ export async function insertVisit(tx: Transaction, v: NewVisit): Promise<boolean
       receivedAt: v.receivedAt,
       revision: v.revision,
       contentHash: v.contentHash,
-      context: v.context === null ? null : sql`${JSON.stringify(v.context)}::jsonb`,
+      context: jsonOrNull(v.context),
+      cancelReasonKey: v.cancel?.reasonKey ?? null,
+      cancelComment: v.cancel?.comment ?? null,
+      cancelledAt: v.cancel?.cancelledAt ?? null,
+      durationSeconds: v.durationSeconds,
+      distanceM: v.distanceM,
+      outsideGeofence: v.outsideGeofence,
+      visitPlanId: v.visitPlanId,
+      correctedAt: v.correctedAt,
     })
     .onConflictDoNothing({ target: visit.id })
     .returning({ id: visit.id });
   return rows.length > 0;
+}
+
+const jsonOrNull = (value: unknown) =>
+  value === null ? null : sql`${JSON.stringify(value)}::jsonb`;
+
+/** ADR-0039 п. 3: the new content of a corrected visit; start, outlet and author stay. */
+export async function updateContent(
+  tx: Transaction,
+  target: { id: string; localDate: string },
+  c: VisitContent,
+): Promise<void> {
+  await tx
+    .update(visit)
+    .set({
+      revision: c.revision,
+      contentHash: c.contentHash,
+      finishedAt: c.finishedAt,
+      finishedLatitude: c.finish?.latitude ?? null,
+      finishedLongitude: c.finish?.longitude ?? null,
+      finishedAccuracyM: c.finish?.accuracyM ?? null,
+      durationSeconds: c.durationSeconds,
+      context: jsonOrNull(c.context),
+      correctedAt: c.correctedAt,
+      updatedAt: sql`now()`,
+    })
+    .where(and(eq(visit.id, target.id), eq(visit.localDate, target.localDate)));
+}
+
+/** ADR-0039 п. 3: a correction replaces all answers of the visit. */
+export async function deleteAnswers(
+  tx: Transaction,
+  target: { id: string; localDate: string },
+): Promise<void> {
+  await tx
+    .delete(answer)
+    .where(and(eq(answer.localDate, target.localDate), eq(answer.visitId, target.id)));
+}
+
+/** Ids of all photos of the visit, removed ones included. */
+export async function visitPhotoIds(
+  tx: Transaction,
+  target: { id: string; localDate: string },
+): Promise<string[]> {
+  const rows = await tx
+    .select({ id: photo.id })
+    .from(photo)
+    .where(and(eq(photo.localDate, target.localDate), eq(photo.visitId, target.id)));
+  return rows.map((r) => r.id);
+}
+
+/** A photo kept by a correction: its answer may have changed, a removal mark is lifted. */
+export async function keepPhoto(
+  tx: Transaction,
+  target: { id: string; localDate: string },
+  p: { id: string; questionKey: string; productId: string | null },
+): Promise<void> {
+  await tx
+    .update(photo)
+    .set({ questionKey: p.questionKey, productId: p.productId, removedAt: null })
+    .where(
+      and(eq(photo.localDate, target.localDate), eq(photo.visitId, target.id), eq(photo.id, p.id)),
+    );
+}
+
+/** ADR-0039 п. 3: photos of the visit not in its latest revision are marked removed. */
+export async function removePhotosExcept(
+  tx: Transaction,
+  target: { id: string; localDate: string },
+  keep: readonly string[],
+  at: Date,
+): Promise<void> {
+  await tx
+    .update(photo)
+    .set({ removedAt: at })
+    .where(
+      and(
+        eq(photo.localDate, target.localDate),
+        eq(photo.visitId, target.id),
+        isNull(photo.removedAt),
+        keep.length > 0 ? notInArray(photo.id, [...keep]) : undefined,
+      ),
+    );
+}
+
+/**
+ * ADR-0039 п. 3: the end of the edit window of a visit — the local midnight after `localDate` in
+ * `timezone` plus `hours`.
+ */
+export async function editWindowEnd(
+  tx: Transaction,
+  localDate: string,
+  timezone: string,
+  hours: number,
+): Promise<Date> {
+  const rows = await tx.execute<{ end: string }>(
+    sql`SELECT ((${localDate}::date + 1)::timestamp + make_interval(hours => ${hours}::int)) AT TIME ZONE ${timezone} AS "end"`,
+  );
+  const end = rows.rows[0]?.end;
+  if (end === undefined) throw new Error("edit window end: no row");
+  return new Date(end);
+}
+
+/** A row of the journal of refused uploads (ADR-0039 п. 9). */
+export interface Rejection {
+  tenantId: string;
+  projectId: string;
+  userId: string;
+  visitId: string;
+  outletId: string | null;
+  revision: number | null;
+  statusCode: 400 | 409 | 422;
+  code: string;
+  details: unknown;
+  deviceTime: Date | null;
+  receivedAt: Date;
+}
+
+export async function insertRejection(tx: Transaction, r: Rejection): Promise<void> {
+  await tx.insert(visitRejection).values({
+    tenantId: r.tenantId,
+    projectId: r.projectId,
+    userId: r.userId,
+    visitId: r.visitId,
+    outletId: r.outletId,
+    revision: r.revision,
+    statusCode: r.statusCode,
+    code: r.code,
+    details: r.details === undefined ? null : jsonOrNull(r.details),
+    deviceTime: r.deviceTime,
+    receivedAt: r.receivedAt,
+  });
 }
 
 /** Answers and photo metadata of a new visit (same project and partition key as the visit). */
@@ -416,16 +597,25 @@ export async function insertContent(
  * (the key of `photo` is `(local_date, id)`). Accepted risk: photo ids are UUID v4 made by the
  * device, a collision is a client bug, not a race the server has to win.
  */
-export async function takenPhotoIds(tx: Transaction, ids: readonly string[]): Promise<string[]> {
+export async function takenPhotoIds(
+  tx: Transaction,
+  ids: readonly string[],
+  exceptVisitId?: string,
+): Promise<string[]> {
   if (ids.length === 0) return [];
   const rows = await tx
     .select({ id: photo.id })
     .from(photo)
-    .where(inArray(photo.id, [...ids]));
+    .where(
+      and(
+        inArray(photo.id, [...ids]),
+        exceptVisitId === undefined ? undefined : sql`${photo.visitId} <> ${exceptVisitId}`,
+      ),
+    );
   return rows.map((r) => r.id);
 }
 
-/** Photos of the visit the server has not received yet (RFC-1 шаг 5). */
+/** Photos of the visit the server has not received yet (RFC-1 шаг 5), removed ones aside. */
 export async function pendingPhotoIds(
   tx: Transaction,
   visitId: string,
@@ -439,6 +629,7 @@ export async function pendingPhotoIds(
         eq(photo.localDate, localDate),
         eq(photo.visitId, visitId),
         eq(photo.uploadStatus, "pending"),
+        isNull(photo.removedAt),
       ),
     )
     .orderBy(asc(photo.takenAt), asc(photo.id));

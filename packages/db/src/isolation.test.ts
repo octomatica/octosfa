@@ -86,7 +86,7 @@ test("slice 2 tables are project-level", () => {
 // S3-12 (SQL part): plans and cancellation reasons of another project are invisible.
 test("slice 3 tables are project-level", () => {
   expect(projectTables.map((t) => t.name)).toEqual(
-    expect.arrayContaining(["cancel_reason", "visit_plan", "visit_plan_rule"]),
+    expect.arrayContaining(["cancel_reason", "visit_plan", "visit_plan_rule", "visit_rejection"]),
   );
 });
 
