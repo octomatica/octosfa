@@ -168,10 +168,11 @@ FieldWork fieldWork(
   PhotoProcessor processPhoto = processInTest,
   DateTime Function()? clock,
   void Function(Object, StackTrace)? onError,
+  String? appVersion,
 }) {
   var n = 0;
   return FieldWork(
-    data: FieldData(db),
+    data: FieldData(db, appVersion: appVersion),
     visits: visits ?? VisitStore(db, clock: clock),
     location: Geolocation(
       location ?? FakeLocation(),

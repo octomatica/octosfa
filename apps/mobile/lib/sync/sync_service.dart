@@ -16,6 +16,7 @@ import 'package:sfa_config/sfa_config.dart'
 import '../api/generated/export.dart';
 import '../auth/auth_errors.dart';
 import '../data/db/database.dart';
+import 'app_version.dart';
 import 'backoff.dart';
 import 'process_ports.dart';
 import 'sync_status.dart';
@@ -57,6 +58,7 @@ class SyncService {
     Backoff? backoff,
     this._onError,
     this._lock,
+    this._appVersion,
   }) : _db = database,
        _apiDio = api,
        _client = FallbackClient(api),
@@ -73,6 +75,9 @@ class SyncService {
   final Backoff _backoff;
   final void Function(Object error, StackTrace stack)? _onError;
   final SessionLock? _lock;
+
+  /// Version of this app; null — unknown, never «update the app» (ADR-0044).
+  final String? _appVersion;
 
   Future<void>? _active;
   _Request? _next;
@@ -1144,11 +1149,16 @@ SELECT
      WHERE p.status = 'rejected' AND v.user_id = (SELECT id FROM users)) AS rejected_photos,
   (SELECT value FROM sync_state WHERE key = 'sync.last_success_at') AS last_success_at,
   (SELECT value FROM sync_state WHERE key = 'sync.no_access') AS no_access,
-  (SELECT value FROM sync_state WHERE key = 'config.update_required') AS update_required
+  (SELECT value FROM sync_state WHERE key = 'config.update_required') AS update_required,
+  (SELECT value FROM sync_state WHERE key = 'app.min_version') AS min_app_version,
+  (SELECT count(*) FROM visits v
+     WHERE v.status = 'draft' AND v.user_id = (SELECT id FROM users)) AS draft_visits
 ''';
 
-  static SyncStatus _statusOf(QueryRow row) {
+  SyncStatus _statusOf(QueryRow row) {
     final last = row.read<String?>('last_success_at');
+    final minimum = row.read<String?>('min_app_version');
+    final outdated = isOutdated(_appVersion, minimum);
     return SyncStatus(
       pendingVisits: row.read<int>('pending_visits'),
       pendingPhotos: row.read<int>('pending_photos'),
@@ -1157,6 +1167,9 @@ SELECT
       lastSuccessAt: last == null ? null : DateTime.parse(last),
       noAccess: row.read<String?>('no_access') == 'true',
       configUpdateRequired: row.read<String?>('update_required') != null,
+      requiredAppVersion: outdated ? minimum : null,
+      installedAppVersion: outdated ? _appVersion : null,
+      visitInProgress: row.read<int>('draft_visits') > 0,
     );
   }
 

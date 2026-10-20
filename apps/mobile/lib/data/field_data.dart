@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:sfa_config/sfa_config.dart' show VisitConfig, parseVisitConfig;
 
+import '../sync/app_version.dart' show isOutdated;
 import 'db/database.dart';
 import 'visits.dart' show SnapshotItem;
 
@@ -75,9 +76,20 @@ class CurrentConfig {
 /// What the screens read from the local database (RFC-1 «Данные на устройстве»). Streams follow
 /// every write, the sync's included.
 class FieldData {
-  FieldData(this._db);
+  FieldData(this._db, {this._appVersion});
 
   final AppDatabase _db;
+
+  /// Version of this app; null — unknown, never «update the app» (ADR-0044).
+  final String? _appVersion;
+
+  /// This app is older than the minimum version the API told last: no new visits (ADR-0044).
+  Future<bool> appUpdateRequired() async {
+    final row = await (_db.select(
+      _db.syncState,
+    )..where((s) => s.key.equals(SyncState.minAppVersion))).getSingleOrNull();
+    return isOutdated(_appVersion, row?.value);
+  }
 
   /// Active outlets of the worker by name.
   Stream<List<OutletRow>> watchOutlets() =>

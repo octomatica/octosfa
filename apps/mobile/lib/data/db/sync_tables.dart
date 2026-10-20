@@ -305,4 +305,7 @@ class SyncState extends Table {
   /// published; absent while a pull of them is unfinished (ADR-0033 p. 5–6).
   static const skuComplete = 'sku.complete';
   static const noAccess = 'sync.no_access';
+
+  /// The minimum app version the API told last (`X-Min-App-Version`, ADR-0044).
+  static const minAppVersion = 'app.min_version';
 }

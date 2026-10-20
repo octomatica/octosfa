@@ -228,6 +228,8 @@ describe("S1-2: a template is published by uploading JSON", () => {
       draft_revision: 6,
       // No plan rules in the project (ADR-0039 п. 3).
       plan_rules_without_template: [],
+      // No device signed in to the project (ADR-0044 п. 6).
+      outdated_devices: [],
     });
     expect(
       h.sink.lines.find((l) => l.event === "config.published" && l.version === 1),
@@ -671,5 +673,26 @@ describe("isolation between clients", () => {
       const paToken = await token(open, USERS.projectAdmin.email);
       expect((await publish(open, paToken, slice1(), IDS.otherProject)).statusCode).toBe(201);
     });
+  });
+});
+
+describe("the outdated devices of a publication cannot be read (ADR-0044 п. 6)", () => {
+  let failing: Harness;
+  beforeAll(async () => {
+    failing = await harness(undefined, {
+      seed: seedB,
+      outdatedDevices: () => Promise.reject(new Error("auth pool timed out")),
+    });
+  });
+  afterAll(() => failing.close());
+
+  test("the version is published and answered; the list is null and the failure logged", async () => {
+    const res = await publish(failing, await token(failing, USERS.projectAdmin.email), slice1());
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json()).toMatchObject({ version: 1, outdated_devices: null });
+    expect(
+      failing.sink.lines.find((l) => l.event === "config.outdated_devices_failed"),
+    ).toMatchObject({ project_id: IDS.project });
+    expect(failing.sink.lines.some((l) => l.event === "config.published")).toBe(true);
   });
 });

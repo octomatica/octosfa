@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isAppVersion, NO_MINIMUM_APP_VERSION } from "./modules/sync/index.ts";
 
 const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
 
@@ -92,6 +93,17 @@ const EnvSchema = z.object({
   S3_ACCESS_KEY_ID: z.preprocess(unsetIfEmpty, z.string().optional()),
   /** Secret of the environment (ADR-0006): never printed. */
   S3_SECRET_ACCESS_KEY: z.preprocess(unsetIfEmpty, z.string().optional()),
+  /**
+   * Oldest app version the mobile API still serves pull and config to (ADR-0044): `X.Y.Z` or
+   * `X.Y.Z+build`. Unset — no minimum (`0.0.0`).
+   */
+  MIN_APP_VERSION: z.preprocess(
+    unsetIfEmpty,
+    z
+      .string()
+      .refine(isAppVersion, "must be a version like 1.4.0 or 1.4.0+12")
+      .default(NO_MINIMUM_APP_VERSION),
+  ),
 });
 
 /** Variables that configure the photo storage together: all of them or none. */
@@ -115,6 +127,8 @@ export interface AppConfig {
   sentry: { dsn: string; environment: string; release: string | undefined } | undefined;
   /** Photo storage; undefined — not configured, the photo routes answer 503. */
   photoStorage: PhotoStorageConfig | undefined;
+  /** Oldest app version served pull and config (ADR-0044); `0.0.0` — no minimum. */
+  minAppVersion: string;
 }
 
 export interface PhotoStorageConfig {
@@ -189,5 +203,6 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
             secretAccessKey: e.S3_SECRET_ACCESS_KEY,
           }
         : undefined,
+    minAppVersion: e.MIN_APP_VERSION,
   };
 }

@@ -11,6 +11,9 @@ class SyncStatus extends Equatable {
     this.lastSuccessAt,
     this.noAccess = false,
     this.configUpdateRequired = false,
+    this.requiredAppVersion,
+    this.installedAppVersion,
+    this.visitInProgress = false,
     this.running = false,
   });
 
@@ -31,8 +34,28 @@ class SyncStatus extends Equatable {
   /// The published config is newer than this app understands: «update the app» (ADR-0021 p. 9).
   final bool configUpdateRequired;
 
+  /// The minimum app version the API told, set only while this app is older (ADR-0044).
+  final String? requiredAppVersion;
+
+  /// Version of this app, set with [requiredAppVersion].
+  final String? installedAppVersion;
+
+  /// A visit of the signed-in user is started and not finished.
+  final bool visitInProgress;
+
   /// A session is in progress.
   final bool running;
+
+  /// This app is older than the minimum version: no new visits (RFC-1, ADR-0044).
+  bool get appUpdateRequired => requiredAppVersion != null;
+
+  /// «Update the app» takes the whole screen (RFC-4 «Чего нет»: only between visits): the update
+  /// is required, no visit is in progress and the outbox is sent.
+  bool get appBlocked =>
+      appUpdateRequired &&
+      !visitInProgress &&
+      pendingVisits == 0 &&
+      pendingPhotos == 0;
 
   SyncStatus copyWith({bool? running}) => SyncStatus(
     pendingVisits: pendingVisits,
@@ -42,6 +65,9 @@ class SyncStatus extends Equatable {
     lastSuccessAt: lastSuccessAt,
     noAccess: noAccess,
     configUpdateRequired: configUpdateRequired,
+    requiredAppVersion: requiredAppVersion,
+    installedAppVersion: installedAppVersion,
+    visitInProgress: visitInProgress,
     running: running ?? this.running,
   );
 
@@ -54,6 +80,9 @@ class SyncStatus extends Equatable {
     lastSuccessAt,
     noAccess,
     configUpdateRequired,
+    requiredAppVersion,
+    installedAppVersion,
+    visitInProgress,
     running,
   ];
 }

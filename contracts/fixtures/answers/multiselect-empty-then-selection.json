@@ -12,9 +12,7 @@
     },
     {
       "key": "tags",
-      "value": [
-        "y"
-      ]
+      "value": ["y"]
     }
   ],
   "expect": {
