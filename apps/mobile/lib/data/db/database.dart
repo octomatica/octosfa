@@ -52,7 +52,11 @@ class DatabaseKeyException implements Exception {
     Projects,
     ConfigVersions,
     Outlets,
+    Products,
+    ProductLists,
+    OutletAssortment,
     Visits,
+    VisitProducts,
     Answers,
     Photos,
     Outbox,
@@ -105,9 +109,10 @@ class AppDatabase extends _$AppDatabase {
     return db;
   }
 
-  /// 1: user and project (0.8). 2: sync and outbox tables (1.8).
+  /// 1: user and project (0.8). 2: sync and outbox tables (1.8). 3: SKU, lists, assortment and
+  /// the visit snapshot (2.11, ADR-0033 p. 7); only additions.
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -126,6 +131,19 @@ class AppDatabase extends _$AppDatabase {
           await m.createTable(table);
         }
       }
+      if (from < 3) {
+        for (final table in <TableInfo>[
+          products,
+          productLists,
+          outletAssortment,
+          visitProducts,
+        ]) {
+          await m.createTable(table);
+        }
+        await m.createIndex(outletAssortmentListOutlet);
+        // A table created at schema 2 above already has the column.
+        if (from == 2) await m.addColumn(visits, visits.outletAttrs);
+      }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
@@ -141,6 +159,9 @@ class AppDatabase extends _$AppDatabase {
       final previous = await select(users).getSingleOrNull();
       if (previous != null && previous.id != user.id) {
         await delete(outlets).go();
+        await delete(products).go();
+        await delete(productLists).go();
+        await delete(outletAssortment).go();
         await delete(configVersions).go();
         await delete(syncState).go();
         // Drafts and sent visits go; unsent and rejected ones stay with their files, as do sent
@@ -200,7 +221,7 @@ class AppDatabase extends _$AppDatabase {
                   o.entityId.isIn(photoIds)),
         ))
         .go();
-    // Answers and photos go with the visit (ON DELETE CASCADE).
+    // Answers, photos and the SKU snapshot go with the visit (ON DELETE CASCADE).
     await (delete(visits)..where((v) => v.id.isIn(ids))).go();
     return files;
   }

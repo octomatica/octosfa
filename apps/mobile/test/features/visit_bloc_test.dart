@@ -121,7 +121,8 @@ void main() {
     'only templates that allow visits outside the plan can start one',
     () async {
       final config = (await work.data.currentConfig(projectId))!;
-      expect(unplannedTemplates(config).map((t) => t.key), [
+      final outlet = (await work.data.outlet(outletA))!;
+      expect(availableTemplates(config, outlet).map((t) => t.key), [
         'slice1_visit',
         'photo_check',
       ]);
@@ -136,7 +137,7 @@ void main() {
             ),
           );
       expect(
-        unplannedTemplates((await work.data.currentConfig(projectId))!),
+        availableTemplates((await work.data.currentConfig(projectId))!, outlet),
         isEmpty,
       );
     },

@@ -94,8 +94,12 @@ SQL
   # Slice 1 (tasks 1.8, 1.9): an outlet assigned to the field worker and the published config of the
   # shared fixture (contracts/fixtures/configs/slice1_visit.json) as version 1, its templates
   # allowed outside the plan: the app starts a visit from the outlet list (no plans until slice 4).
+  # Task 2.11: version 1 also has the template `sku_visit` with a per_product block over the static
+  # list `it_core` of two SKU.
+  local sku_template='{"key":"sku_visit","title":"SKU visit","allow_unplanned":true,"blocks":[{"key":"sku_shelf","title":"Shelf","repeat":{"mode":"per_product","product_list":"it_core"},"questions":[{"key":"sku_on_shelf","type":"boolean","label":"On shelf?"}]}]}'
   docker exec -i "$name-db" psql -q -U sfa_owner -d sfa -v ON_ERROR_STOP=1 \
-    -v config="$(jq -c '.templates |= map(. + {allow_unplanned: true})' \
+    -v config="$(jq -c --argjson sku "$sku_template" \
+      '.templates |= map(. + {allow_unplanned: true}) + [$sku]' \
       "$root/contracts/fixtures/configs/slice1_visit.json")" <<SQL
 INSERT INTO outlet (id, tenant_id, project_id, external_code, name, city, latitude, longitude, timezone)
   VALUES ('$outlet', '$tenant', '$project', 'IT-1', 'Integration Shop', 'Warsaw', 52.23, 21.01, 'Europe/Warsaw');
@@ -107,6 +111,16 @@ WITH v AS (
     RETURNING id
 )
 UPDATE project SET current_config_version_id = (SELECT id FROM v) WHERE id = '$project';
+INSERT INTO product (tenant_id, project_id, external_code, name, brand, category)
+  VALUES ('$tenant', '$project', 'IT-SKU-1', 'Integration Cola', 'X', 'drinks'),
+         ('$tenant', '$project', 'IT-SKU-2', 'Integration Juice', 'Y', 'juice');
+WITH l AS (
+  INSERT INTO product_list (tenant_id, project_id, key, name, kind)
+    VALUES ('$tenant', '$project', 'it_core', 'Integration core', 'static')
+    RETURNING id
+)
+INSERT INTO product_list_item (tenant_id, project_id, list_id, product_id)
+  SELECT '$tenant', '$project', l.id, p.id FROM l, product p WHERE p.project_id = '$project';
 SQL
 
   # Same MinIO image as infra/compose.yaml. It owns the network namespace the API joins, so it

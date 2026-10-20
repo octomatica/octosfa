@@ -1,6 +1,6 @@
 import 'package:drift/drift.dart';
 
-// Tables of slice 1 (RFC-1 «Данные на устройстве», ADR-0021). Times are stored as UTC.
+// Tables of sync (RFC-1 «Данные на устройстве», ADR-0021, ADR-0033). Times are stored as UTC.
 
 /// Visit config documents: the current one and those of draft visits (RFC-1).
 @DataClassName('ConfigVersionRow')
@@ -46,6 +46,69 @@ class Outlets extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// SKU of the project, active and not (stream `products`, ADR-0031 p. 2).
+@DataClassName('ProductRow')
+class Products extends Table {
+  TextColumn get id => text()();
+  TextColumn get externalCode => text()();
+  TextColumn get name => text()();
+  TextColumn get brand => text().nullable()();
+  TextColumn get category => text().nullable()();
+
+  /// JSON object «key → string».
+  TextColumn get attributes => text()();
+  BoolColumn get active => boolean()();
+
+  /// The full fetch of the stream that last delivered this row (see [SyncState.fullFetch]).
+  IntColumn get fetchGeneration => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// SKU lists of the current config (stream `product_lists`, ADR-0031 p. 3).
+@DataClassName('ProductListRow')
+class ProductLists extends Table {
+  TextColumn get id => text()();
+
+  /// The key `repeat.product_list` refers to.
+  TextColumn get key => text()();
+  TextColumn get name => text()();
+
+  /// `static` or `matrix`.
+  TextColumn get kind => text()();
+  BoolColumn get active => boolean()();
+
+  /// SKU of a static list, JSON array of ids; empty for a matrix (its rows are [OutletAssortment]).
+  TextColumn get productIds => text()();
+
+  /// The full fetch of the stream that last delivered this row (see [SyncState.fullFetch]).
+  IntColumn get fetchGeneration => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Assortment of matrix lists by outlet (stream `outlet_assortment`, ADR-0031 p. 4). Only active
+/// rows are kept.
+@DataClassName('AssortmentRow')
+@TableIndex(
+  name: 'outlet_assortment_list_outlet',
+  columns: {#listId, #outletId},
+)
+class OutletAssortment extends Table {
+  TextColumn get id => text()();
+  TextColumn get listId => text()();
+  TextColumn get outletId => text()();
+  TextColumn get productId => text()();
+
+  /// The full fetch of the stream that last delivered this row (see [SyncState.fullFetch]).
+  IntColumn get fetchGeneration => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Lifecycle of a visit on the device.
 enum VisitStatus {
   /// Being filled in; never sent (RFC-1).
@@ -85,8 +148,35 @@ class Visits extends Table {
   /// `code` of the rejection (`VisitRejected`), or the HTTP status when the body has none.
   TextColumn get rejection => text().nullable()();
 
+  /// Attributes of the outlet at the visit start, JSON «name → string» (ADR-0033 p. 3): conditions
+  /// of the visit read them, not the outlet as it is now. Null for a visit started by a build
+  /// without them.
+  TextColumn get outletAttrs => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
+}
+
+/// The SKU snapshot of a visit: the SKU of each per_product block, fixed at the visit start
+/// (RFC-2, ADR-0027, ADR-0033 p. 2–3). A block with no SKU has no rows.
+@DataClassName('VisitProductRow')
+class VisitProducts extends Table {
+  TextColumn get visitId =>
+      text().references(Visits, #id, onDelete: KeyAction.cascade)();
+  TextColumn get blockKey => text()();
+
+  /// Order of the SKU in the block.
+  IntColumn get position => integer()();
+  TextColumn get productId => text()();
+  TextColumn get externalCode => text()();
+  TextColumn get name => text()();
+
+  /// Attributes of the SKU at the visit start, JSON «name → string»: `brand`, `category` and those
+  /// of the import (ADR-0026 p. 2).
+  TextColumn get attrs => text()();
+
+  @override
+  Set<Column> get primaryKey => {visitId, blockKey, productId};
 }
 
 /// Answers of a visit by `question_key` (RFC-0). [value] is JSON.
@@ -182,5 +272,12 @@ class SyncState extends Table {
   /// The published version newer than this app, if any (ADR-0021 p. 9).
   static const configUpdateRequired = 'config.update_required';
   static const lastSuccessAt = 'sync.last_success_at';
+
+  /// Project settings for the device from the last pull, JSON (ADR-0031 p. 8).
+  static const settings = 'sync.settings';
+
+  /// The config version the SKU streams were last pulled to the end for, `none` when nothing is
+  /// published; absent while a pull of them is unfinished (ADR-0033 p. 5–6).
+  static const skuComplete = 'sku.complete';
   static const noAccess = 'sync.no_access';
 }

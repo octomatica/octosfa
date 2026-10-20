@@ -99,8 +99,65 @@ void main() {
     expect(await db.select(db.outbox).get(), isEmpty);
     expect(await db.select(db.visits).get(), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 2);
+    expect(version.read<int>('user_version'), 3);
     await db.close();
+  });
+
+  test('migrates a database of schema 2 (slice 1): visits stay, SKU tables and '
+      'the outlet attributes of a visit appear (ADR-0033 p. 7)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    await VisitStore(db).createDraft(
+      id: 'v1',
+      userId: user.id,
+      projectId: project.id,
+      outletId: 'o1',
+      configVersion: 1,
+      templateKey: 't',
+      startedAt: DateTime.utc(2026, 10, 20),
+    );
+    await db.close();
+    // Back to schema 2: without what schema 3 adds.
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    for (final table in [
+      'visit_products',
+      'outlet_assortment',
+      'product_lists',
+      'products',
+    ]) {
+      old.execute('DROP TABLE $table');
+    }
+    old.execute('ALTER TABLE visits DROP COLUMN outlet_attrs');
+    old.execute('PRAGMA user_version = 2');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    final visit = await migrated.select(migrated.visits).getSingle();
+    expect((visit.id, visit.outletAttrs), ('v1', null));
+    await migrated
+        .into(migrated.visitProducts)
+        .insert(
+          VisitProductsCompanion.insert(
+            visitId: 'v1',
+            blockKey: 'b',
+            position: 0,
+            productId: 'p',
+            externalCode: 'P',
+            name: 'P',
+            attrs: '{}',
+          ),
+        );
+    expect(await migrated.select(migrated.products).get(), isEmpty);
+    expect(await migrated.select(migrated.outletAssortment).get(), isEmpty);
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 3);
+    // The snapshot goes with its visit.
+    await migrated.deleteVisits((v) => v.id.equals('v1'));
+    expect(await migrated.select(migrated.visitProducts).get(), isEmpty);
+    await migrated.close();
   });
 
   test('another user signing in: downloaded data and sent visits of the previous one go; unsent, rejected and photos to send stay', () async {
