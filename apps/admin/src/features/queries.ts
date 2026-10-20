@@ -532,9 +532,10 @@ export function useOutlet(projectId: string, outletId: string) {
 }
 
 /** SKU of the outlet in every active list. */
-export function useOutletAssortment(projectId: string, outletId: string) {
+export function useOutletAssortment(projectId: string, outletId: string, enabled = true) {
   const { client } = useApi();
   return useQuery({
+    enabled,
     queryKey: productKeys.assortment(projectId, outletId),
     queryFn: async () =>
       unwrap(
@@ -572,5 +573,57 @@ export function useUpdateProjectSettings(projectId: string) {
         }),
       ),
     onSuccess: (settings) => queryClient.setQueryData(queryKeys.settings(projectId), settings),
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Outlets and SKU of a project for the condition editor and the preview of the builder (task 2.10).
+
+/** Rows read for the builder: the attribute names and test outlets of a usual project. */
+export const BUILDER_ROWS = 1000;
+const PAGE = 200;
+
+/** Up to `BUILDER_ROWS` rows of a paged list, page by page. */
+async function firstRows<T>(page: (offset: number) => Promise<{ total: number; rows: T[] }>) {
+  const rows: T[] = [];
+  for (let offset = 0; offset < BUILDER_ROWS; offset += PAGE) {
+    const next = await page(offset);
+    rows.push(...next.rows);
+    if (rows.length >= next.total || next.rows.length < PAGE) break;
+  }
+  return rows;
+}
+
+/** Outlets of the project (test outlets of the preview, outlet attributes). */
+export function useBuilderOutlets(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: [...outletKeys.all(projectId), "builder"] as const,
+    queryFn: () =>
+      firstRows(async (offset) => {
+        const page = unwrap(
+          await client.GET("/api/admin/v1/projects/{projectId}/outlets", {
+            params: { path: { projectId }, query: { offset, limit: PAGE } },
+          }),
+        );
+        return { total: page.total, rows: page.outlets };
+      }),
+  });
+}
+
+/** SKU of the project (SKU attributes and their values). */
+export function useBuilderProducts(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: [...productKeys.all(projectId), "builder"] as const,
+    queryFn: () =>
+      firstRows(async (offset) => {
+        const page = unwrap(
+          await client.GET("/api/admin/v1/projects/{projectId}/products", {
+            params: { path: { projectId }, query: { offset, limit: PAGE } },
+          }),
+        );
+        return { total: page.total, rows: page.products };
+      }),
   });
 }

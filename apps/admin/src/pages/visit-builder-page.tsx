@@ -1,6 +1,8 @@
 // Visit builder (task 2.9, RFC-4 «Конструктор визита»): Project admin and Platform admin edit the
 // draft of the visit template (ADR-0028) — structure on the left, the editor of the selected node in
-// the middle, a place for the preview on the right (task 2.10). The draft saves itself.
+// the middle with the condition editor, the preview in a phone frame on the right (task 2.10). The
+// draft saves itself.
+import type { VisitConfig } from "@sfa/config";
 import { Link, useParams } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -8,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { autosave, type SaveStatus, useAutosave } from "@/features/builder/autosave";
 import { BuilderContext, type BuilderState, type ProductList } from "@/features/builder/context";
 import { NodeEditor } from "@/features/builder/editor";
+import { Preview } from "@/features/builder/preview";
 import { Structure } from "@/features/builder/structure";
 import {
   type ConfigDraft,
@@ -20,6 +23,8 @@ import {
 } from "@/features/draft-outcome";
 import {
   useAutosaveDraft,
+  useBuilderOutlets,
+  useBuilderProducts,
   useConfigDraft,
   useConfigVersionDocuments,
   useConfigVersions,
@@ -37,6 +42,15 @@ import {
   toDocument,
 } from "@/lib/builder/document";
 import { type PublishedKeys, publishedKeys } from "@/lib/builder/keys";
+import { looseConfig } from "@/lib/builder/loose-config";
+import {
+  type Outlet,
+  type ProjectProduct,
+  projectCatalog,
+  usedAttributes,
+  withUsed,
+} from "@/lib/builder/preview";
+import { type BrokenReference, newBrokenReferences } from "@/lib/condition-editor";
 import { ApiError, CANNOT_REACH } from "@/lib/errors";
 import { LoadState, PageTitle } from "./app-layout";
 
@@ -57,11 +71,99 @@ function statusText(status: SaveStatus, draft: ConfigDraft): string {
   }
 }
 
+/** A drag or a deletion that broke «only backwards» references, and the draft before it. */
+interface Broken {
+  refs: BrokenReference[];
+  before: BuilderDoc;
+  /** The draft right after the change. */
+  after: BuilderDoc;
+  /** The draft changed again since: «Undo» would drop those edits, so it is not offered. */
+  stale: boolean;
+}
+
+/** {@link newBrokenReferences} of a change; a draft the checks cannot read breaks nothing here. */
+function brokenBy(before: BuilderDoc, after: BuilderDoc): BrokenReference[] {
+  try {
+    return newBrokenReferences(looseConfig(before), looseConfig(after));
+  } catch {
+    return [];
+  }
+}
+
+const BROKEN_TEXT: Record<string, string> = {
+  forward_reference: "is now below it",
+  unknown_question: "is gone",
+  per_product_reference: "is now in a block per SKU",
+};
+
+/** Label of the block or question `key` of the template at `path`. */
+function labelAt(config: VisitConfig, path: string, key: string): string {
+  const template = config.templates[Number(path.split(".")[1])];
+  for (const block of template?.blocks ?? []) {
+    if (block.key === key) return block.title || key;
+    for (const q of block.questions) if (q.key === key) return q.label || key;
+  }
+  return key;
+}
+
+function BrokenWarning({
+  broken,
+  config,
+  onSelect,
+  onUndo,
+  onKeep,
+}: {
+  broken: Broken;
+  config: VisitConfig;
+  onSelect: (path: string) => void;
+  onUndo: () => void;
+  onKeep: () => void;
+}) {
+  return (
+    <Alert variant="destructive" aria-label="Broken conditions">
+      <p className="font-medium">
+        This change breaks conditions: a condition reads only questions above it.
+      </p>
+      <ul className="my-2 grid gap-1">
+        {broken.refs.map((r) => (
+          <li key={r.path}>
+            <Button
+              type="button"
+              variant="link"
+              className="h-auto p-0 text-left text-destructive"
+              onClick={() => onSelect(r.path)}
+            >
+              «{labelAt(config, r.path, r.owner)}» reads «{labelAt(config, r.path, r.question)}»,
+              which {BROKEN_TEXT[r.code] ?? "it may not read"}.
+            </Button>
+          </li>
+        ))}
+      </ul>
+      {broken.stale && (
+        <p className="mb-2 text-xs">The draft changed since: fix the conditions in the editor.</p>
+      )}
+      <div className="flex gap-2">
+        {!broken.stale && (
+          <Button type="button" size="sm" variant="outline" onClick={onUndo}>
+            Undo
+          </Button>
+        )}
+        <Button type="button" size="sm" variant="ghost" onClick={onKeep}>
+          Keep the change
+        </Button>
+      </div>
+    </Alert>
+  );
+}
+
 interface BuilderProps {
   projectId: string;
   draft: ConfigDraft;
   published: PublishedKeys;
   lists: readonly ProductList[];
+  /** Outlets and SKU of the project for the condition editor and the preview. */
+  outlets: readonly Outlet[];
+  products: readonly ProjectProduct[];
   hasCurrent: boolean;
   outcome: Outcome | undefined;
   setOutcome: (outcome: Outcome | undefined) => void;
@@ -70,7 +172,8 @@ interface BuilderProps {
 }
 
 function Builder(props: BuilderProps) {
-  const { projectId, draft, published, lists, hasCurrent, outcome, setOutcome, reload } = props;
+  const { projectId, draft, published, lists, outlets, products, hasCurrent } = props;
+  const { outcome, setOutcome, reload } = props;
   const [initial] = useState(() => fromDocument(draft.document));
   const [doc, setDoc] = useState<BuilderDoc | undefined>(initial);
   const docRef = useRef(doc);
@@ -83,6 +186,7 @@ function Builder(props: BuilderProps) {
   const conflict = saver.status.kind === "conflict";
   const busy = working || conflict || outcome?.kind === "conflict";
 
+  const [broken, setBroken] = useState<Broken>();
   const edit = useCallback(
     (change: (d: BuilderDoc) => BuilderDoc) => {
       const current = docRef.current;
@@ -91,10 +195,28 @@ function Builder(props: BuilderProps) {
       if (next === current) return;
       docRef.current = next;
       setDoc(next);
+      // Another edit after a broken change: «Undo» would drop it, so it goes away.
+      setBroken((b) => (b && !b.stale && b.after !== next ? { ...b, stale: true } : b));
       saver.schedule(toDocument(next));
     },
     [saver.schedule],
   );
+  const restructure = useCallback(
+    (change: (d: BuilderDoc) => BuilderDoc) => {
+      const before = docRef.current;
+      edit(change);
+      const after = docRef.current;
+      if (!before || !after || after === before) return;
+      const refs = brokenBy(before, after);
+      setBroken(refs.length > 0 ? { refs, before, after, stale: false } : undefined);
+    },
+    [edit],
+  );
+  const config = useMemo(() => (doc ? looseConfig(doc) : undefined), [doc]);
+  // The rows are read once; the names the draft uses change with it (compared by value).
+  const rows = useMemo(() => projectCatalog(outlets, products), [outlets, products]);
+  const used = JSON.stringify(config ? usedAttributes(config) : { outlet: [], product: [] });
+  const catalog = useMemo(() => withUsed(rows, JSON.parse(used)), [rows, used]);
   const add = useCallback(
     (operation: (d: BuilderDoc) => Added) => {
       let id = "";
@@ -174,9 +296,22 @@ function Builder(props: BuilderProps) {
       ? (failure(saver.status.error, saver.status.mine) as Outcome)
       : outcome;
 
-  const state: BuilderState | null = doc
-    ? { doc, edit, add, published, lists, selected, select: setSelected }
-    : null;
+  const state: BuilderState | null =
+    doc && config
+      ? {
+          doc,
+          edit,
+          add,
+          restructure,
+          published,
+          lists,
+          selected,
+          select: setSelected,
+          config,
+          catalog,
+          projectId,
+        }
+      : null;
 
   return (
     <>
@@ -236,6 +371,21 @@ function Builder(props: BuilderProps) {
           }}
         />
       )}
+      {broken && config && (
+        <BrokenWarning
+          broken={broken}
+          config={config}
+          onSelect={(path) => {
+            const id = doc && nodeAtPath(doc, path);
+            if (id) setSelected(id);
+          }}
+          onUndo={() => {
+            edit(() => broken.before);
+            setBroken(undefined);
+          }}
+          onKeep={() => setBroken(undefined)}
+        />
+      )}
       {state ? (
         <BuilderContext.Provider value={state}>
           <fieldset
@@ -249,12 +399,9 @@ function Builder(props: BuilderProps) {
               <h2 className="text-sm font-semibold">Editor</h2>
               <NodeEditor />
             </section>
-            {/* Column «Preview» of RFC-4: the visit in a phone frame comes with task 2.10. */}
             <aside aria-label="Preview" className="grid content-start gap-2 rounded-lg border p-4">
               <h2 className="text-sm font-semibold">Preview</h2>
-              <p className="text-sm text-muted-foreground">
-                The visit preview comes with the condition editor.
-              </p>
+              <Preview />
             </aside>
           </fieldset>
         </BuilderContext.Provider>
@@ -268,6 +415,8 @@ function Builder(props: BuilderProps) {
   );
 }
 
+const NONE: never[] = [];
+
 /** Project admin and Platform admin: the visit builder of a project (task 2.9). */
 export function VisitBuilderPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId/builder" });
@@ -277,6 +426,9 @@ export function VisitBuilderPage() {
   const versions = useConfigVersions(projectId);
   const draft = useConfigDraft(projectId, allowed);
   const lists = useProductLists(projectId);
+  // Not waited for: the builder opens without them, the editor and the preview fill in.
+  const outlets = useBuilderOutlets(projectId);
+  const products = useBuilderProducts(projectId);
   const numbers = useMemo(
     () => versions.data?.versions.map((v) => v.version) ?? [],
     [versions.data],
@@ -327,6 +479,8 @@ export function VisitBuilderPage() {
               draft={draft.data}
               published={published}
               lists={lists.data ?? []}
+              outlets={outlets.data ?? NONE}
+              products={products.data ?? NONE}
               hasCurrent={current !== null && current !== undefined}
               outcome={outcome}
               setOutcome={setOutcome}
