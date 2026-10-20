@@ -34,7 +34,7 @@ describe("project", () => {
     await insert(B.tenant, "Only in A");
   });
 
-  test("timezone is required; defaults: draft, en, 12 months, no config version", async () => {
+  test("timezone is required; defaults: draft, en, 12 months, no config version, flag off", async () => {
     expect(
       await rejectionCode(
         q(`INSERT INTO project (tenant_id, name) VALUES ($1, 'No tz')`, [A.tenant]),
@@ -42,7 +42,8 @@ describe("project", () => {
     ).toBe("23502");
     const [p] = await q(
       `INSERT INTO project (tenant_id, name, timezone) VALUES ($1, 'Defaults', 'Europe/Warsaw')
-       RETURNING status, language, photo_retention_months, current_config_version_id`,
+       RETURNING status, language, photo_retention_months, current_config_version_id,
+                 mark_rest_on_shelf`,
       [A.tenant],
     );
     expect(p).toEqual({
@@ -50,6 +51,7 @@ describe("project", () => {
       language: "en",
       photo_retention_months: 12,
       current_config_version_id: null,
+      mark_rest_on_shelf: false,
     });
   });
 

@@ -83,6 +83,11 @@ export const project = pgTable(
      */
     currentConfigVersionId: uuid("current_config_version_id"),
     photoRetentionMonths: integer("photo_retention_months").notNull().default(12),
+    /**
+     * «Отметить остальные: есть на полке» (RFC-4 «Быстрые действия», ADR-0031 п. 8): a project flag
+     * for devices, sent in every pull; off by default.
+     */
+    markRestOnShelf: boolean("mark_rest_on_shelf").notNull().default(false),
     ...timestamps,
   },
   (t) => [
