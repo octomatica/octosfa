@@ -228,6 +228,55 @@ describe("Visit template page", () => {
     expect(link.getAttribute("href")).toBe(`/projects/${IDS.project}/plan`);
   });
 
+  test("devices whose app does not understand the version: a warning with the list", async () => {
+    const fake = server().on(`POST ${BASE}/config-draft/publish`, () =>
+      json(201, {
+        ...V2,
+        version: 3,
+        previous_version: 2,
+        draft_revision: 4,
+        changes: [],
+        plan_rules_without_template: [],
+        outdated_devices: [
+          {
+            user_id: IDS.user,
+            user_name: "Anna Field",
+            model: "Samsung Galaxy A15",
+            app_version: "1.3.0+5",
+            max_schema_version: null,
+          },
+        ],
+      }),
+    );
+    await open(fake);
+    await click("Publish");
+    const list = await screen.findByRole("list", { name: "Outdated devices" });
+    expect(within(list).getByRole("listitem").textContent).toBe(
+      "Anna Field — Samsung Galaxy A15, app 1.3.0+5",
+    );
+    expect(
+      screen.getByText(
+        "1 device has an app that does not understand this version. They keep using the previous version until the app is updated:",
+      ),
+    ).toBeTruthy();
+  });
+
+  test("no outdated devices: no warning", async () => {
+    const fake = server().on(`POST ${BASE}/config-draft/publish`, () =>
+      json(201, {
+        ...V2,
+        previous_version: 1,
+        changes: [],
+        draft_revision: 4,
+        outdated_devices: [],
+      }),
+    );
+    await open(fake);
+    await click("Publish");
+    expect(await screen.findByText(/Published version 2/)).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Outdated devices" })).toBeNull();
+  });
+
   test("a refused draft lists its errors with the place in the document", async () => {
     const fake = server().on(`POST ${BASE}/config-draft/publish`, () =>
       json(422, {

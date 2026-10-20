@@ -109,11 +109,16 @@ export async function start(
     products: syncProducts,
     configs: configDocuments,
     settings: projectSettings,
+    minAppVersion: config.minAppVersion,
   });
   if (!config.photoStorage) logger.warn("photo storage is not configured: photo routes answer 503");
   const app = await buildApp(
     { db, logger, auth, projects, catalog, config: visitConfig, visits, sync, plans, errors },
-    { adminOrigin: config.adminOrigin, trustProxy: config.trustProxy },
+    {
+      adminOrigin: config.adminOrigin,
+      trustProxy: config.trustProxy,
+      minAppVersion: config.minAppVersion,
+    },
   );
   let stopScheduler: (() => Promise<void>) | undefined;
   const stop = async () => {

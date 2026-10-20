@@ -334,3 +334,88 @@ export async function revokeDevice(
 export async function setPasswordHash(tx: Transaction, userId: string, passwordHash: string) {
   await tx.update(user).set({ passwordHash, updatedAt: sql`now()` }).where(eq(user.id, userId));
 }
+
+/**
+ * Keeps the version the app of the session reported (ADR-0041 п. 5) on its device; the row is not
+ * written when nothing changed. `updated_at` stays the last sign-in.
+ */
+export async function noteDeviceVersion(
+  tx: Transaction,
+  sessionId: string,
+  appVersion: string,
+  maxSchemaVersion: number | null,
+) {
+  await tx
+    .update(device)
+    .set({ appVersion, maxSchemaVersion })
+    .where(
+      and(
+        sql`${device.id} = (SELECT ${authSession.deviceId} FROM ${authSession} WHERE ${authSession.id} = ${sessionId})`,
+        sql`(${device.appVersion}, ${device.maxSchemaVersion}) IS DISTINCT FROM (${appVersion}, ${maxSchemaVersion}::integer)`,
+      ),
+    );
+}
+
+export interface OutdatedDeviceRow {
+  id: string;
+  userId: string;
+  userName: string;
+  model: string;
+  appVersion: string;
+  maxSchemaVersion: number | null;
+}
+
+/**
+ * Devices in use in the project whose app does not understand `schemaVersion` (ADR-0041 п. 6):
+ * a mobile member's device that is not revoked, of an active user, with a live refresh token. Not
+ * reported yet — version 1.
+ */
+export function outdatedDevicesOf(
+  tx: Transaction,
+  projectId: string,
+  schemaVersion: number,
+  mobileRoles: readonly string[],
+  at: Date,
+): Promise<OutdatedDeviceRow[]> {
+  const live = tx
+    .select({ one: sql`1` })
+    .from(authSession)
+    .innerJoin(refreshToken, eq(refreshToken.sessionId, authSession.id))
+    .where(
+      and(
+        eq(authSession.deviceId, device.id),
+        isNull(authSession.revokedAt),
+        isNull(refreshToken.usedAt),
+        isNull(refreshToken.voidedAt),
+        sql`${refreshToken.expiresAt} > ${at}`,
+      ),
+    );
+  return tx
+    .select({
+      id: device.id,
+      userId: device.userId,
+      userName: user.name,
+      model: device.model,
+      appVersion: device.appVersion,
+      maxSchemaVersion: device.maxSchemaVersion,
+    })
+    .from(device)
+    .innerJoin(user, eq(user.id, device.userId))
+    .innerJoin(
+      projectMembership,
+      and(
+        eq(projectMembership.userId, device.userId),
+        eq(projectMembership.projectId, projectId),
+        inArray(projectMembership.role, mobileRoles as ("field_worker" | "supervisor")[]),
+      ),
+    )
+    .where(
+      and(
+        isNull(device.revokedAt),
+        isNull(user.deactivatedAt),
+        sql`coalesce(${device.maxSchemaVersion}, 1) < ${schemaVersion}`,
+        sql`EXISTS (${live})`,
+      ),
+    )
+    .orderBy(user.name, device.id);
+}

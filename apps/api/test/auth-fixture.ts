@@ -147,6 +147,8 @@ export async function harness(
     storage?: PhotoStorage;
     /** Start of the API clock; 2026-10-15T08:00:00Z unless a test needs real time (storage). */
     start?: Date;
+    /** `MIN_APP_VERSION` (ADR-0041); unset — no minimum. */
+    minAppVersion?: string;
   } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
@@ -209,6 +211,7 @@ export async function harness(
     products: syncProducts,
     configs: configDocuments,
     settings: projectSettings,
+    minAppVersion: options.minAppVersion,
     now: () => now,
   });
   const sink = new LogSink();
@@ -225,7 +228,7 @@ export async function harness(
       plans,
       errors: options.errors,
     },
-    { adminOrigin: "https://admin.example.test" },
+    { adminOrigin: "https://admin.example.test", minAppVersion: options.minAppVersion },
   );
   const Me = z.object({ id: z.string(), is_platform_admin: z.boolean() });
   const me = (request: Parameters<typeof currentUser>[0]) => {

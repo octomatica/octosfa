@@ -22,12 +22,11 @@ class PlatformDeviceRegistration implements DeviceRegistrationSource {
   @override
   Future<DeviceRegistrationInput> read() async {
     final (model, os) = await _modelAndOs();
-    final package = await PackageInfo.fromPlatform();
     return deviceRegistration(
       deviceId: await _store.installationId(),
       model: model,
       osVersion: os,
-      appVersion: '${package.version}+${package.buildNumber}',
+      appVersion: await installedAppVersion(),
     );
   }
 
@@ -45,6 +44,13 @@ class PlatformDeviceRegistration implements DeviceRegistrationSource {
     }
     return (Platform.operatingSystem, Platform.operatingSystemVersion);
   }
+}
+
+/// Version of this app as the API sees it: `version+build` of pubspec.yaml (`1.4.0+12`), in the
+/// device registration and in `X-App-Version` of every request (ADR-0041).
+Future<String> installedAppVersion() async {
+  final package = await PackageInfo.fromPlatform();
+  return '${package.version}+${package.buildNumber}';
 }
 
 /// Builds the registration within the contract's limits: blank values become `unknown`, long ones

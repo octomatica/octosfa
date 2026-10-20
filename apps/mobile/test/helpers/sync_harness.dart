@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/visits.dart';
+import 'package:sfa/sync/app_version.dart';
 import 'package:sfa/sync/backoff.dart';
 import 'package:sfa/sync/process_ports.dart';
 import 'package:sfa/sync/sync_service.dart';
@@ -125,9 +126,25 @@ class SyncHarness {
   );
 
   /// [lock] is shared by the sign-in and the sync, as in the app (ADR-0022 p. 3).
-  static Future<SyncHarness> create(Directory dir, {SessionLock? lock}) async {
+  ///
+  /// [appVersion]: the app tells its version and keeps the minimum of the answers (ADR-0041).
+  static Future<SyncHarness> create(
+    Directory dir, {
+    SessionLock? lock,
+    String? appVersion,
+  }) async {
     final errors = <Object>[];
     final auth = await AuthHarness.create(directory: dir, lock: lock);
+    if (appVersion != null) {
+      auth.apiDio.interceptors.insert(
+        0,
+        AppVersionInterceptor.storing(
+          appVersion,
+          auth.database,
+          onStoreError: (error, _) => errors.add(error),
+        ),
+      );
+    }
     auth.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
     auth.api.routes[refreshPath] = (_, _) =>
         FakeReply(200, tokensBody('access-2', 'refresh-2'));
@@ -142,6 +159,7 @@ class SyncHarness {
       backoff: Backoff(MidRandom()),
       onError: (error, _) => errors.add(error),
       lock: lock,
+      appVersion: appVersion,
     );
     return SyncHarness._(
       auth,

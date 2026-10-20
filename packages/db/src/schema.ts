@@ -180,6 +180,12 @@ export const device = pgTable(
     osVersion: text("os_version").notNull(),
     appVersion: text("app_version").notNull(),
     /**
+     * Highest visit-config `schema_version` the app on the device understands, as it last told the
+     * API (header `X-Config-Schema-Version` of pull, ADR-0041). `null` — not told yet (builds before
+     * task 3.8): such an app understands version 1.
+     */
+    maxSchemaVersion: integer("max_schema_version"),
+    /**
      * Revoked by an admin (RFC-1 «Привязка к устройству», ADR-0038): its refresh tells the app to
      * wipe local data. A new sign-in on the device clears it.
      */

@@ -1145,6 +1145,33 @@ components:
               - template_key
               - rules
             additionalProperties: false
+        outdated_devices:
+          type: array
+          items:
+            type: object
+            properties:
+              user_id:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              user_name:
+                type: string
+              model:
+                type: string
+              app_version:
+                type: string
+              max_schema_version:
+                nullable: true
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+            required:
+              - user_id
+              - user_name
+              - model
+              - app_version
+              - max_schema_version
+            additionalProperties: false
       required:
         - version
         - published_at
@@ -1153,6 +1180,7 @@ components:
         - changes
         - draft_revision
         - plan_rules_without_template
+        - outdated_devices
       additionalProperties: false
     PublishIssue:
       type: object

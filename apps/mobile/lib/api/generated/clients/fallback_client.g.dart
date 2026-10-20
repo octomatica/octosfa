@@ -85,11 +85,17 @@ class _FallbackClient implements FallbackClient {
     required String projectId,
     required SyncPullRequestInput body,
     String? xDeviceTime,
+    String? xAppVersion,
+    String? xConfigSchemaVersion,
   }) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
     queryParameters.removeWhere((k, v) => v == null);
-    final _headers = <String, dynamic>{r'x-device-time': xDeviceTime};
+    final _headers = <String, dynamic>{
+      r'x-device-time': xDeviceTime,
+      r'x-app-version': xAppVersion,
+      r'x-config-schema-version': xConfigSchemaVersion,
+    };
     _headers.removeWhere((k, v) => v == null);
     final _data = <String, dynamic>{};
     _data.addAll(body.toJson());
@@ -120,6 +126,8 @@ class _FallbackClient implements FallbackClient {
     required int version,
     String? ifNoneMatch,
     String? xDeviceTime,
+    String? xAppVersion,
+    String? xConfigSchemaVersion,
   }) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
@@ -127,6 +135,8 @@ class _FallbackClient implements FallbackClient {
     final _headers = <String, dynamic>{
       r'if-none-match': ifNoneMatch,
       r'x-device-time': xDeviceTime,
+      r'x-app-version': xAppVersion,
+      r'x-config-schema-version': xConfigSchemaVersion,
     };
     _headers.removeWhere((k, v) => v == null);
     const Map<String, dynamic>? _data = null;

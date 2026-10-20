@@ -1,14 +1,24 @@
-// HTTP of `sync` under the mobile prefix (`/api/mobile/v1`): pull and config (ADR-0019).
-import type { FastifyReply } from "fastify";
+// HTTP of `sync` under the mobile prefix (`/api/mobile/v1`): pull and config (ADR-0019); both
+// refuse an app older than the minimum version with 426 (ADR-0041).
+import type { FastifyReply, FastifyRequest } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
+import { type Auth, currentUser, ErrorResponse, mobileContext } from "../auth/index.ts";
 import type {
   SyncAssortmentRow,
   SyncOutletRow,
   SyncProductListRow,
   SyncProductRow,
 } from "../catalog/index.ts";
+import {
+  APP_VERSION_HEADER,
+  AppUpdateRequired,
+  appVersionHeaders,
+  clientVersion,
+  isOutdated,
+  SCHEMA_VERSION_HEADER,
+  sendUpdateRequired,
+} from "./app-version.ts";
 import { DEVICE_TIME_HEADER, noteDeviceTime, optionalDeviceTime } from "./device-time.ts";
 import type { StreamPage, SyncService } from "./service.ts";
 
@@ -178,13 +188,17 @@ const VisitConfigDocument = z.unknown().meta({
     "The published visit config document as stored, defaults filled in: contracts/visit-config.schema.json, parsed on the device by sfa_config (ADR-0019)",
 });
 
-const PullHeaders = z.object({ [DEVICE_TIME_HEADER]: optionalDeviceTime() });
+const PullHeaders = z.object({
+  [DEVICE_TIME_HEADER]: optionalDeviceTime(),
+  ...appVersionHeaders,
+});
 const ConfigHeaders = z.object({
   "if-none-match": z
     .string()
     .optional()
     .meta({ description: "ETag of a downloaded copy, or *: 304 if it is still this version" }),
   [DEVICE_TIME_HEADER]: optionalDeviceTime(),
+  ...appVersionHeaders,
 });
 
 /** A published version never changes: the client may keep it for good. */
@@ -261,21 +275,55 @@ function page<R, J>(p: StreamPage<R>, record: (r: R) => J) {
   };
 }
 
+/** Every mobile response carries the header; only pull and config refuse (ADR-0041). */
+const MIN_VERSION_NOTE =
+  "Every mobile response has the header X-Min-App-Version, the oldest app version served pull and config. An older app (X-App-Version) gets 426 here; visits, photos and sign-in are always accepted, so it sends its outbox first and asks to update between visits (ADR-0041).";
+
+const header = (request: FastifyRequest, name: string): string | undefined => {
+  const value = request.headers[name];
+  return typeof value === "string" ? value : undefined;
+};
+
 export function mobileRoutes(
   service: SyncService,
   auth: Auth,
   now: () => Date,
+  minAppVersion: string,
 ): FastifyPluginAsyncZod {
   return async (app) => {
     const signedIn = auth.guard("mobile");
 
+    /**
+     * After the guard (ADR-0041): keeps the version the app reported on its device, then refuses
+     * an app older than the minimum with 426 — after the membership check, so a stranger to the
+     * project still gets 403.
+     */
+    async function supportedApp(
+      request: FastifyRequest<{ Params: { projectId: string } }>,
+      reply: FastifyReply,
+    ) {
+      const user = currentUser(request);
+      const appVersion = header(request, APP_VERSION_HEADER);
+      const reported = clientVersion(appVersion, header(request, SCHEMA_VERSION_HEADER));
+      if (reported) await auth.noteClientVersion(user, reported);
+      if (!mobileContext(user, request.params.projectId)) return forbidden(reply);
+      if (isOutdated(appVersion, minAppVersion)) {
+        request.log.info(
+          { event: "sync.app_update_required", user_id: user.id, app_version: appVersion ?? null },
+          "app older than the minimum version",
+        );
+        return sendUpdateRequired(reply, minAppVersion);
+      }
+    }
+
     app.post(
       "/projects/:projectId/sync/pull",
       {
-        preHandler: signedIn,
+        preHandler: [signedIn, supportedApp],
         schema: {
           summary:
             "Pull reference data by streams (up to 500 records per stream and page), the current config version and project settings",
+          description: MIN_VERSION_NOTE,
           params: ProjectParams,
           headers: PullHeaders,
           body: SyncPullRequest,
@@ -284,6 +332,7 @@ export function mobileRoutes(
             400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
+            426: AppUpdateRequired,
           },
         },
       },
@@ -318,12 +367,11 @@ export function mobileRoutes(
     app.get(
       "/projects/:projectId/config/:version",
       {
-        preHandler: signedIn,
+        preHandler: [signedIn, supportedApp],
         schema: {
           summary:
             "A published visit config version of the project; ETag, If-None-Match → 304 (ADR-0019)",
-          description:
-            "Any published version of the project, as stored. ETag — strong, stable for the version; Cache-Control: private, max-age=31536000, immutable. If-None-Match with that ETag or * → 304 without a body. No such version in the project → 404.",
+          description: `Any published version of the project, as stored. ETag — strong, stable for the version; Cache-Control: private, max-age=31536000, immutable. If-None-Match with that ETag or * → 304 without a body. No such version in the project → 404. ${MIN_VERSION_NOTE}`,
           params: ConfigParams,
           headers: ConfigHeaders,
           response: {
@@ -337,6 +385,7 @@ export function mobileRoutes(
             401: ErrorResponse,
             403: ErrorResponse,
             404: ErrorResponse,
+            426: AppUpdateRequired,
           },
         },
       },

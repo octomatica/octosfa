@@ -107,6 +107,7 @@ class _OutletsTabState extends State<OutletsTab> {
       for (final t in templates)
         if (!await skuReady(work.data, config!, t, outlet)) t.key,
     };
+    final updateRequired = await work.data.appUpdateRequired();
     if (!context.mounted) return;
     final visitId = await showModalBottomSheet<String>(
       context: context,
@@ -120,6 +121,7 @@ class _OutletsTabState extends State<OutletsTab> {
         config: config,
         templates: templates,
         notReady: notReady,
+        updateRequired: updateRequired,
       ),
     );
     if (visitId != null && context.mounted) {
@@ -144,6 +146,7 @@ class OutletSheet extends StatefulWidget {
     required this.config,
     this.templates = const [],
     this.notReady = const {},
+    this.updateRequired = false,
   });
 
   final Session session;
@@ -159,6 +162,10 @@ class OutletSheet extends StatefulWidget {
 
   /// Keys of [templates] whose SKU data is not fully on the phone yet ([skuReady]).
   final Set<String> notReady;
+
+  /// This app is older than the minimum version: the visit in progress goes on, no new one starts
+  /// (RFC-4 «Чего нет», ADR-0041).
+  final bool updateRequired;
 
   @override
   State<OutletSheet> createState() => _OutletSheetState();
@@ -210,6 +217,14 @@ class _OutletSheetState extends State<OutletSheet> {
           key: const Key('outlet.continue'),
           onPressed: () => Navigator.of(context).pop(draft.id),
           child: Text(here ? 'Continue visit' : 'Open the visit in progress'),
+        ),
+      ];
+    } else if (widget.updateRequired) {
+      actions = const [
+        Text(
+          'Update the app to start new visits. This version is no longer '
+          'supported.',
+          key: Key('outlet.update_required'),
         ),
       ];
     } else if (config == null) {

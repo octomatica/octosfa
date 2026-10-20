@@ -1,6 +1,7 @@
 // Module `sync`: mobile pull and config download (task 1.6, RFC-1 «Синхронизация вниз», ADR-0019;
 // SKU streams and project settings, task 2.6, ADR-0031);
-// the device clock header of mobile requests (RFC-1 «Время»). Outbox push is the visits module.
+// the device clock header of mobile requests (RFC-1 «Время»); the minimum app version (task 3.8,
+// ADR-0041). Outbox push is the visits module.
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase } from "@sfa/db";
@@ -9,9 +10,21 @@ import type { Auth } from "../auth/index.ts";
 import type { SyncOutlets, SyncProducts } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
 import type { ProjectSettings } from "../projects/index.ts";
+import { NO_MINIMUM_APP_VERSION } from "./app-version.ts";
 import { mobileRoutes } from "./routes.ts";
 import { SyncService } from "./service.ts";
 
+export {
+  APP_VERSION_HEADER,
+  AppUpdateRequired,
+  type ClientVersion,
+  isAppVersion,
+  isOutdated,
+  MIN_APP_VERSION_HEADER,
+  NO_MINIMUM_APP_VERSION,
+  parseAppVersion,
+  SCHEMA_VERSION_HEADER,
+} from "./app-version.ts";
 export {
   DEVICE_TIME_HEADER,
   isDeviceTime,
@@ -32,6 +45,8 @@ export interface SyncOptions {
   configs: ConfigDocuments;
   /** Project settings for devices (`projectSettings` of the `projects` module). */
   settings: Pick<ProjectSettings, "deviceSettings">;
+  /** Oldest app version served pull and config (ADR-0041); unset — `0.0.0`, no minimum. */
+  minAppVersion?: string | undefined;
   /** Clock of the device-time skew; tests move it. */
   now?: () => Date;
 }
@@ -49,5 +64,12 @@ export function createSync(options: SyncOptions): Sync {
     configs: options.configs,
     settings: options.settings,
   });
-  return { mobileRoutes: mobileRoutes(service, options.auth, options.now ?? (() => new Date())) };
+  return {
+    mobileRoutes: mobileRoutes(
+      service,
+      options.auth,
+      options.now ?? (() => new Date()),
+      options.minAppVersion ?? NO_MINIMUM_APP_VERSION,
+    ),
+  };
 }

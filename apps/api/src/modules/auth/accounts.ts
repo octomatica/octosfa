@@ -2,10 +2,12 @@
 // офлайн», ADR-0038): the mechanics behind the operator commands now and the user screens of
 // slice 4. Who may call them is the caller's check; this file only changes the state.
 import type { FastifyBaseLogger } from "fastify";
+import { APP_ROLES } from "./roles.ts";
 import {
   type AuthDatabase,
   devicesOf,
   findAccount,
+  outdatedDevicesOf,
   revokeDevice,
   revokeSessions,
   setDeactivatedAt,
@@ -25,6 +27,17 @@ export interface UserDevice {
   lastSignInAt: Date;
   /** Set — revoked; a new sign-in on the device clears it. */
   revokedAt: Date | null;
+}
+
+/** A device in use whose app does not understand a config version (ADR-0041 п. 6). */
+export interface OutdatedDevice {
+  id: string;
+  userId: string;
+  userName: string;
+  model: string;
+  appVersion: string;
+  /** `null` — not reported yet (builds before task 3.8): understands version 1. */
+  maxSchemaVersion: number | null;
 }
 
 export type DeactivateResult =
@@ -98,6 +111,17 @@ export class AccountAccess {
   async devices(userId: string): Promise<UserDevice[]> {
     const rows = await this.db.transaction((tx) => devicesOf(tx, userId));
     return rows.map(({ updatedAt, ...row }) => ({ ...row, lastSignInAt: updatedAt }));
+  }
+
+  /**
+   * Devices in use in the project (mobile members, not revoked, active user, live refresh token)
+   * whose app does not understand visit-config `schemaVersion`: the warning of a publication
+   * (RFC-2 «Совместимость приложения», ADR-0041 п. 6). By user name.
+   */
+  outdatedDevices(projectId: string, schemaVersion: number): Promise<OutdatedDevice[]> {
+    return this.db.transaction((tx) =>
+      outdatedDevicesOf(tx, projectId, schemaVersion, APP_ROLES.mobile, this.now()),
+    );
   }
 
   /**

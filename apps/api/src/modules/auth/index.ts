@@ -9,12 +9,13 @@ import { LoginLimiter, type LoginLimits } from "./rate-limit.ts";
 import type { App, CurrentUser } from "./roles.ts";
 import { adminRoutes, mobileRoutes, sendError } from "./routes.ts";
 import { AuthService } from "./service.ts";
-import type { AuthDatabase } from "./store.ts";
+import { type AuthDatabase, noteDeviceVersion } from "./store.ts";
 import { AccessTokens } from "./tokens.ts";
 
 export {
   AccountAccess,
   type DeactivateResult,
+  type OutdatedDevice,
   type ReactivateResult,
   type RevokeDeviceResult,
   type SecurityLog,
@@ -86,6 +87,14 @@ export interface Auth {
   guard(app: App, options?: GuardOptions): preHandlerAsyncHookHandler;
   /** Deactivation and device revocation for the user screens (slice 4). */
   accounts: AccountAccess;
+  /**
+   * Keeps on the device of the user's mobile session the app version and the highest config
+   * `schema_version` the app reported (pull, ADR-0041 п. 5). Admin sessions have no device.
+   */
+  noteClientVersion(
+    user: CurrentUser,
+    version: { appVersion: string; maxSchemaVersion: number | null },
+  ): Promise<void>;
 }
 
 const users = new WeakMap<FastifyRequest, CurrentUser>();
@@ -117,6 +126,12 @@ export function createAuth(options: AuthOptions): Auth {
     mobileRoutes: mobileRoutes(service),
     adminRoutes: adminRoutes(service),
     accounts: new AccountAccess(options.db, UPLOAD_WINDOW_SECONDS, now),
+    async noteClientVersion(user, version) {
+      if (user.app !== "mobile") return;
+      await options.db.transaction((tx) =>
+        noteDeviceVersion(tx, user.sessionId, version.appVersion, version.maxSchemaVersion),
+      );
+    },
     guard(app, { platformAdmin = false, outbox = false } = {}) {
       return async function authGuard(request: FastifyRequest, reply: FastifyReply) {
         const token = BEARER.exec(request.headers.authorization ?? "")?.[1];

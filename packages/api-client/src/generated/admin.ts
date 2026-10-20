@@ -3060,6 +3060,14 @@ export interface components {
                 template_key: string;
                 rules: number;
             }[];
+            outdated_devices: {
+                /** Format: uuid */
+                user_id: string;
+                user_name: string;
+                model: string;
+                app_version: string;
+                max_schema_version: number | null;
+            }[];
         };
         PublishIssue: {
             path: string;

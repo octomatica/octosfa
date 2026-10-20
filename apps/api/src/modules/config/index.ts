@@ -44,6 +44,8 @@ export function createConfig(options: ConfigOptions): Config {
     adminScope: (user, projectId) => options.projects.adminScope(user, projectId),
     catalog: (tx, projectId) => options.catalog.get(tx, projectId),
     planRulesWithoutTemplate: (tx, keys) => options.plans.withoutTemplate(tx, keys),
+    outdatedDevices: (projectId, schemaVersion) =>
+      options.auth.accounts.outdatedDevices(projectId, schemaVersion),
     ...(options.now ? { now: options.now } : {}),
   });
   return { adminRoutes: adminRoutes(service, options.auth) };

@@ -10,7 +10,7 @@ import {
   type VisitConfig,
 } from "@sfa/config";
 import type { AppDatabase, Transaction } from "@sfa/db";
-import type { CurrentUser } from "../auth/index.ts";
+import type { CurrentUser, OutdatedDevice } from "../auth/index.ts";
 import { type AdminProjectScope, type AdminRole, currentConfigVersion } from "../projects/index.ts";
 import {
   allDocuments,
@@ -48,6 +48,11 @@ export interface PublishedDraft {
    * such rules (ADR-0039 п. 3): a warning, the publication is not refused.
    */
   planRulesWithoutTemplate: { templateKey: string; rules: number }[];
+  /**
+   * Devices in use in the project whose app does not understand the `schema_version` of the new
+   * version (RFC-2 «Совместимость приложения», ADR-0041 п. 6): a warning, not a refusal.
+   */
+  outdatedDevices: OutdatedDevice[];
 }
 
 export type Result<T> =
@@ -88,6 +93,8 @@ export interface ConfigServiceDeps {
     tx: Transaction,
     keys: readonly string[],
   ): Promise<{ templateKey: string; rules: number }[]>;
+  /** Devices whose app does not understand `schemaVersion` (`auth`, ADR-0041 п. 6). */
+  outdatedDevices(projectId: string, schemaVersion: number): Promise<OutdatedDevice[]>;
   now?: () => Date;
 }
 
@@ -220,11 +227,24 @@ export class ConfigService {
    * (ADR-0028 п. 5). The server sets `config_version` and `published_at` of the document; the draft
    * becomes the published document.
    */
-  publishDraft(
+  async publishDraft(
     user: CurrentUser,
     projectId: string,
     revision: number,
   ): Promise<Result<PublishedDraft>> {
+    const result = await this.publish(user, projectId, revision);
+    if (!result.ok) return result;
+    // After the commit: the devices live in the `auth` pool, outside the project transaction.
+    const outdatedDevices = await this.deps.outdatedDevices(projectId, result.value.schemaVersion);
+    const { schemaVersion: _, ...value } = result.value;
+    return { ok: true, value: { ...value, outdatedDevices } };
+  }
+
+  private publish(
+    user: CurrentUser,
+    projectId: string,
+    revision: number,
+  ): Promise<Result<Omit<PublishedDraft, "outdatedDevices"> & { schemaVersion: number }>> {
     return this.editDraft(user, projectId, revision, async ({ tx, scope, current, draft }) => {
       const previous = (await allDocuments(tx, projectId)).map((v) => ({
         version: v.version,
@@ -264,6 +284,7 @@ export class ConfigService {
             tx,
             check.config.templates.map((t) => t.key),
           ),
+          schemaVersion: check.config.schema_version,
         },
       };
     });

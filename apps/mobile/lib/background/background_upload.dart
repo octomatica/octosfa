@@ -17,7 +17,8 @@ import 'background_tasks.dart';
 ///   key store retries it.
 /// - Done (true) when nothing is left to send: empty outbox, signed out, no access (p. 2).
 ///
-/// [http] and [storageHttp] replace the network in tests.
+/// [appVersion] goes with every request (ADR-0041). [http] and [storageHttp] replace the network
+/// in tests.
 Future<bool> backgroundUpload(
   AppConfig config, {
   PortRegistry ports = const IsolatePortRegistry(),
@@ -27,6 +28,7 @@ Future<bool> backgroundUpload(
   void Function(Object error, StackTrace stack)? onError,
   HttpClientAdapter? http,
   HttpClientAdapter? storageHttp,
+  String? appVersion,
 }) async {
   // A busy main thread of a budget phone must not pass for a dead app (as for the lock).
   final delegated = await callPort(
@@ -50,6 +52,7 @@ Future<bool> backgroundUpload(
       lock: SessionLock(ports),
       http: http,
       storageHttp: storageHttp,
+      appVersion: appVersion,
     );
   } on KeyStoreException catch (error, stack) {
     onError?.call(error, stack);

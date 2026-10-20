@@ -110,6 +110,16 @@ class _UploadScreenState extends State<UploadScreen> {
             text: 'You have no access to the project. $rejectionAdvice',
           ),
         ],
+        if (status.appUpdateRequired) ...[
+          const SizedBox(height: SfaSpacing.m),
+          const StatusMessage(
+            key: Key('upload.app_update'),
+            status: SfaStatus.warning,
+            text:
+                'This version of the app is no longer supported. What you did '
+                'is still sent; update the app to start new visits.',
+          ),
+        ],
         if (status.configUpdateRequired) ...[
           const SizedBox(height: SfaSpacing.m),
           const StatusMessage(

@@ -101,7 +101,16 @@ const EXPECTED_COLUMNS: Record<
       INSERT: ["email", "is_platform_admin", "name", "password_hash"],
       UPDATE: ["deactivated_at", "password_hash", "updated_at"],
     },
-    device: { UPDATE: ["app_version", "model", "os_version", "revoked_at", "updated_at"] },
+    device: {
+      UPDATE: [
+        "app_version",
+        "max_schema_version",
+        "model",
+        "os_version",
+        "revoked_at",
+        "updated_at",
+      ],
+    },
     auth_session: { UPDATE: ["revoked_at"] },
     refresh_token: { UPDATE: ["used_at", "voided_at"] },
   },

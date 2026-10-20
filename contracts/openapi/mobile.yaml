@@ -302,6 +302,33 @@ components:
       required:
         - size_bytes
         - sha256
+    AppUpdateRequired:
+      type: object
+      properties:
+        statusCode:
+          type: number
+          enum:
+            - 426
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - app_update_required
+        min_app_version:
+          type: string
+      required:
+        - statusCode
+        - error
+        - message
+        - code
+        - min_app_version
+      additionalProperties: false
+      description: "The app is older than the minimum version (ADR-0041): keep sending
+        the outbox, start no new visits, ask to update the app between visits
+        (RFC-4)"
     ErrorResponse:
       type: object
       properties:
@@ -952,6 +979,10 @@ paths:
     post:
       summary: Pull reference data by streams (up to 500 records per stream and page),
         the current config version and project settings
+      description: Every mobile response has the header X-Min-App-Version, the oldest
+        app version served pull and config. An older app (X-App-Version) gets
+        426 here; visits, photos and sign-in are always accepted, so it sends
+        its outbox first and asks to update between visits (ADR-0041).
       requestBody:
         required: true
         content:
@@ -974,6 +1005,21 @@ paths:
           description: Device clock when the request is sent, RFC 3339 with an offset,
             e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong
             value is logged and does not fail the request (ADR-0019)
+        - schema:
+            type: string
+          in: header
+          name: x-app-version
+          required: false
+          description: Version of the app, as `app_version` of the device registration
+            (`1.4.0+12`). Missing or not a version — older than any minimum
+            (ADR-0041)
+        - schema:
+            type: string
+          in: header
+          name: x-config-schema-version
+          required: false
+          description: Highest visit-config `schema_version` the app understands; kept on
+            the device for the publication warning (ADR-0041)
       responses:
         "200":
           description: Default Response
@@ -999,6 +1045,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "426":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppUpdateRequired"
   /api/mobile/v1/projects/{projectId}/config/{version}:
     get:
       summary: A published visit config version of the project; ETag, If-None-Match →
@@ -1006,7 +1058,11 @@ paths:
       description: "Any published version of the project, as stored. ETag — strong,
         stable for the version; Cache-Control: private, max-age=31536000,
         immutable. If-None-Match with that ETag or * → 304 without a body. No
-        such version in the project → 404."
+        such version in the project → 404. Every mobile response has the header
+        X-Min-App-Version, the oldest app version served pull and config. An
+        older app (X-App-Version) gets 426 here; visits, photos and sign-in are
+        always accepted, so it sends its outbox first and asks to update between
+        visits (ADR-0041)."
       parameters:
         - schema:
             type: string
@@ -1036,6 +1092,21 @@ paths:
           description: Device clock when the request is sent, RFC 3339 with an offset,
             e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong
             value is logged and does not fail the request (ADR-0019)
+        - schema:
+            type: string
+          in: header
+          name: x-app-version
+          required: false
+          description: Version of the app, as `app_version` of the device registration
+            (`1.4.0+12`). Missing or not a version — older than any minimum
+            (ADR-0041)
+        - schema:
+            type: string
+          in: header
+          name: x-config-schema-version
+          required: false
+          description: Highest visit-config `schema_version` the app understands; kept on
+            the device for the publication warning (ADR-0041)
       responses:
         "200":
           description: "The published visit config document as stored, defaults filled in:
@@ -1074,6 +1145,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "426":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppUpdateRequired"
   /api/mobile/v1/projects/{projectId}/visits/{visitId}:
     put:
       summary: Send a completed, cancelled or corrected visit; repeating it is safe.

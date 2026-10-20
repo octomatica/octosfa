@@ -18,6 +18,7 @@ import '../location/geolocation.dart';
 import '../features/visit/visit_context.dart' show loadTimeZones;
 import '../photos/camera.dart';
 import '../photos/gallery.dart';
+import '../sync/app_version.dart';
 import '../sync/process_ports.dart';
 import '../sync/sync_service.dart';
 import 'field_work.dart';
@@ -40,7 +41,9 @@ class AppDependencies {
   /// offers to retry. [onDatabaseReset] reports a database deleted for a lost key; [onSyncError]
   /// reports unexpected errors of the sync and the field screens. [lock] makes sync sessions and
   /// refreshes wait for a background task's and [background] schedules the upload task
-  /// (ADR-0022). Other parameters replace platform parts in tests.
+  /// (ADR-0022). [appVersion] goes with every request and is compared with the minimum version
+  /// (ADR-0041); null — not told, never «update the app». Other parameters replace platform parts
+  /// in tests.
   static Future<AppDependencies> create(
     AppConfig config, {
     SecureStore? store,
@@ -53,6 +56,7 @@ class AppDependencies {
     GallerySource? gallery,
     SessionLock? lock,
     BackgroundTasks? background,
+    String? appVersion,
   }) async {
     loadTimeZones();
     final secrets = store ?? SecureStore();
@@ -69,9 +73,10 @@ class AppDependencies {
       device: device,
       onSyncError: onSyncError,
       lock: lock,
+      appVersion: appVersion,
     );
     final work = FieldWork(
-      data: FieldData(database),
+      data: FieldData(database, appVersion: appVersion),
       visits: VisitStore(database),
       location: Geolocation(location ?? const GeolocatorPlatformLocation()),
       camera: camera ?? const PluginCameraSource(),
@@ -127,10 +132,20 @@ class _Core {
     SessionLock? lock,
     HttpClientAdapter? http,
     HttpClientAdapter? storageHttp,
+    String? appVersion,
   }) {
+    // The app version in every request, the minimum version of every response (ADR-0041).
+    final version = appVersion == null
+        ? null
+        : AppVersionInterceptor.storing(
+            appVersion,
+            database,
+            onStoreError: onSyncError,
+          );
     // Sign-in and refresh: without the auth interceptor.
     final authDio = createDio(config.apiBaseUrl);
     if (http != null) authDio.httpClientAdapter = http;
+    if (version != null) authDio.interceptors.add(version);
     auth = AuthRepository(
       api: FallbackClient(authDio),
       store: secrets,
@@ -141,6 +156,7 @@ class _Core {
     // Authorised endpoints (sync from slice 1): access token, refresh on 401.
     apiDio = createDio(config.apiBaseUrl);
     if (http != null) apiDio.httpClientAdapter = http;
+    if (version != null) apiDio.interceptors.add(version);
     apiDio.interceptors.add(AuthInterceptor(auth, apiDio));
     // Presigned uploads to the photo storage: absolute URLs, no auth header, no JSON default.
     final storageDio = Dio(
@@ -157,6 +173,7 @@ class _Core {
       storage: storageDio,
       onError: onSyncError,
       lock: lock,
+      appVersion: appVersion,
     );
     dios = [authDio, apiDio, storageDio];
   }
@@ -175,8 +192,8 @@ class BackgroundDependencies {
   /// Opens the existing database for a background task, or null when there is nothing a task may
   /// do: no database, or its key is missing or wrong (ADR-0022 p. 4: only the app, when opened,
   /// handles that; [onSkipped] reports each case). Never deletes nor creates a database or a key.
-  /// Throws [KeyStoreException] if the secure storage cannot be read. [http] and [storageHttp]
-  /// replace the network in tests.
+  /// Throws [KeyStoreException] if the secure storage cannot be read. [appVersion] as in
+  /// [AppDependencies.create]. [http] and [storageHttp] replace the network in tests.
   static Future<BackgroundDependencies?> open(
     AppConfig config, {
     SecureStore? store,
@@ -187,6 +204,7 @@ class BackgroundDependencies {
     SessionLock? lock,
     HttpClientAdapter? http,
     HttpClientAdapter? storageHttp,
+    String? appVersion,
   }) async {
     final secrets = store ?? SecureStore();
     final directory = dataDirectory ?? await getApplicationSupportDirectory();
@@ -220,6 +238,7 @@ class BackgroundDependencies {
         lock: lock,
         http: http,
         storageHttp: storageHttp,
+        appVersion: appVersion,
       ),
     );
   }

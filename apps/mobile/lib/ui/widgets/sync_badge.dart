@@ -11,7 +11,8 @@ SyncBadgeState syncBadgeState(SyncStatus s) {
   if (s.rejectedVisits > 0 ||
       s.rejectedPhotos > 0 ||
       s.noAccess ||
-      s.configUpdateRequired) {
+      s.configUpdateRequired ||
+      s.appUpdateRequired) {
     return SyncBadgeState.attention;
   }
   if (s.pendingVisits > 0 || s.pendingPhotos > 0) {
