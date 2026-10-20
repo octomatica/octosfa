@@ -82,6 +82,17 @@ void main() {
     ]);
   });
 
+  test('only the maps adapter uses url_launcher («Navigate», ADR-0048)', () {
+    expect(importersOf('url_launcher'), ['lib/map/maps_launcher.dart']);
+  });
+
+  test('flutter_map only in the tiles and the day map (ADR-0048)', () {
+    expect(importersOf('flutter_map').toSet(), {
+      'lib/map/map_tiles.dart',
+      'lib/features/home/day_map.dart',
+    });
+  });
+
   test('only the storage adapter uses storage_space', () {
     expect(importersOf('storage_space'), ['lib/device/storage.dart']);
   });

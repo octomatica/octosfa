@@ -19,6 +19,7 @@ import '../security/secure_store.dart';
 import '../data/field_data.dart';
 import '../data/visits.dart';
 import '../location/geolocation.dart';
+import '../map/map_tiles.dart';
 import '../features/visit/visit_context.dart' show loadTimeZones;
 import '../photos/camera.dart';
 import '../photos/gallery.dart';
@@ -115,6 +116,13 @@ class AppDependencies {
       onError: onSyncError,
       // ADR-0042 p. 9: the test hook of acceptance S3-9, only in the staging build.
       deleteDatabaseKey: config.stagingBuild ? secrets.forgetAllForTest : null,
+      tiles: switch (config.stadiaMapsApiKey) {
+        final key? => MapTiles(
+          apiKey: key,
+          cacheDirectory: '${directory.path}/map_tiles',
+        ),
+        null => null,
+      },
     );
     return AppDependencies._(
       database,

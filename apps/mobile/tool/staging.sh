@@ -8,8 +8,9 @@
 #   tool/staging.sh run --release -d <device>  # build, install and start on a connected phone
 #   tool/staging.sh build ipa                  # iOS archive (on a Mac, signed by Xcode)
 #
-# SENTRY_DSN comes from the environment, never from the repository (ADR-0006); without it the
-# build reports no errors.
+# SENTRY_DSN and STADIA_MAPS_API_KEY come from the environment, never from the repository (ADR-0006,
+# ADR-0048); without the DSN the build reports no errors, without the key the day map has no tiles
+# (grey background, markers and route still shown).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 flutter_cmd=${FLUTTER:-fvm flutter}
@@ -32,5 +33,10 @@ if [ -n "${SENTRY_DSN:-}" ]; then
   args+=("--dart-define=SENTRY_DSN=$SENTRY_DSN")
 else
   echo "warning: SENTRY_DSN is not set: errors of this build do not reach Sentry" >&2
+fi
+if [ -n "${STADIA_MAPS_API_KEY:-}" ]; then
+  args+=("--dart-define=STADIA_MAPS_API_KEY=$STADIA_MAPS_API_KEY")
+else
+  echo "warning: STADIA_MAPS_API_KEY is not set: the day map of this build shows no tiles" >&2
 fi
 exec "${flutter[@]}" "${command[@]}" "${args[@]}" "$@"

@@ -109,7 +109,8 @@ class _OutletsTabState extends State<OutletsTab> {
 }
 
 /// Opens the card of [outlet] and then the visit it starts or continues (RFC-4 «Начало визита»):
-/// from «Outlets» and from a planned visit of «My day».
+/// from «Outlets», from a planned visit of «My day» and from a marker of the day map, whose card
+/// also has «Navigate» ([navigate], RFC-4 «Карта дня»).
 Future<void> openOutlet(
   BuildContext context, {
   required Session session,
@@ -117,6 +118,7 @@ Future<void> openOutlet(
   required OutletRow outlet,
   Future<void> Function()? onCompleted,
   Future<void> Function()? onVisitClosed,
+  bool navigate = false,
 }) async {
   final draft = await work.data.draftOf(session.user.id);
   final config = await work.data.currentConfig(session.project.id);
@@ -144,6 +146,7 @@ Future<void> openOutlet(
       notReady: notReady,
       planned: plan != null,
       updateRequired: updateRequired,
+      navigate: navigate,
     ),
   );
   if (visitId != null && context.mounted) {
@@ -170,6 +173,7 @@ class OutletSheet extends StatefulWidget {
     this.notReady = const {},
     this.planned = false,
     this.updateRequired = false,
+    this.navigate = false,
   });
 
   final Session session;
@@ -192,6 +196,10 @@ class OutletSheet extends StatefulWidget {
   /// This app is older than the minimum version: the visit in progress goes on, no new one starts
   /// (RFC-4 «Чего нет», ADR-0044).
   final bool updateRequired;
+
+  /// «Navigate» under the actions: the phone's maps app with the way to the outlet (the day map,
+  /// RFC-4 «Карта дня»). Only for an outlet with coordinates.
+  final bool navigate;
 
   @override
   State<OutletSheet> createState() => _OutletSheetState();
@@ -220,6 +228,23 @@ class _OutletSheetState extends State<OutletSheet> {
       return;
     }
     await _create(template, start);
+  }
+
+  Future<void> _navigate() async {
+    final outlet = widget.outlet;
+    final opened = await widget.work.maps.navigate(
+      outlet.latitude!,
+      outlet.longitude!,
+      outlet.name,
+    );
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          key: Key('outlet.navigate_failed'),
+          content: Text('No maps app on the phone could open the way.'),
+        ),
+      );
+    }
   }
 
   Future<void> _create(Template template, VisitStart start) async {
@@ -391,6 +416,17 @@ class _OutletSheetState extends State<OutletSheet> {
             Text('Code ${outlet.externalCode}', style: text.bodyMedium),
             const SizedBox(height: SfaSpacing.l),
             ...actions,
+            if (widget.navigate &&
+                outlet.latitude != null &&
+                outlet.longitude != null) ...[
+              const SizedBox(height: SfaSpacing.s),
+              OutlinedButton.icon(
+                key: const Key('outlet.navigate'),
+                onPressed: _navigate,
+                icon: const Icon(Icons.directions_outlined),
+                label: const Text('Navigate'),
+              ),
+            ],
           ],
         ),
       ),

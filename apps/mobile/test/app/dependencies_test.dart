@@ -225,6 +225,24 @@ void main() {
     },
   );
 
+  test('map tiles only with a key; their cache is in the data directory '
+      '(ADR-0048)', () async {
+    for (final key in [null, 'k-1']) {
+      final deps = await AppDependencies.create(
+        AppConfig(apiBaseUrl: 'http://api.test', stadiaMapsApiKey: key),
+        store: SecureStore(const FlutterSecureStorage()),
+        dataDirectory: dir,
+        device: FakeDevice(),
+      );
+      final tiles = deps.work.tiles;
+      expect(tiles?.apiKey, key);
+      if (tiles != null) {
+        expect(tiles.cacheDirectory, '${dir.path}/map_tiles');
+      }
+      await deps.dispose();
+    }
+  });
+
   test(
     'S1-M3: the key storage fails — nothing is deleted, no new key',
     () async {

@@ -9,13 +9,14 @@ import '../../data/field_data.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/date_fields.dart' show isoDay;
 import '../visit/visit_screen.dart';
+import 'day_map.dart';
 import 'day_plan.dart';
 import 'outlets_tab.dart' show openOutlet;
 
 /// «My day» (RFC-4 «Карта экранов», ADR-0045): the visit in progress first, then today's plan in
 /// order with the status of each planned visit, then today's visits outside the plan with their
 /// upload state. A planned visit opens its outlet's card; visits outside the plan start from
-/// «Outlets».
+/// «Outlets». «List / Map» switches to the day map of the plan (RFC-4 «Карта дня»).
 class MyDayTab extends StatefulWidget {
   const MyDayTab({
     super.key,
@@ -40,8 +41,16 @@ class MyDayTab extends StatefulWidget {
   State<MyDayTab> createState() => _MyDayTabState();
 }
 
+/// How «My day» shows the day.
+enum DayView { list, map }
+
 class _MyDayTabState extends State<MyDayTab> {
   late Stream<MyDay> _day;
+  DayView _view = DayView.list;
+
+  /// The map is built the first time it is shown and then kept: its position is asked once, not on
+  /// every switch.
+  bool _mapShown = false;
   Timer? _midnight;
 
   /// Rebuilds «My day» when the earliest edit window of [MyDay.correctable] closes.
@@ -106,116 +115,172 @@ class _MyDayTabState extends State<MyDayTab> {
     await widget.onVisitClosed?.call();
   }
 
+  void _openPlanned(PlannedVisit p, {bool navigate = false}) => openOutlet(
+    context,
+    session: widget.session,
+    work: widget.work,
+    outlet: p.outlet,
+    onCompleted: widget.onCompleted,
+    onVisitClosed: widget.onVisitClosed,
+    navigate: navigate,
+  );
+
   @override
   Widget build(BuildContext context) => StreamBuilder<MyDay>(
     stream: _day,
     builder: (context, snapshot) {
       final day = snapshot.data;
-      final text = Theme.of(context).textTheme;
-      return RefreshIndicator.adaptive(
-        onRefresh: widget.onRefresh,
-        child: ListView(
-          key: const Key('day.list'),
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(SfaSpacing.l),
-          children: [
-            if (day != null && day.isEmpty) ...[
-              Text('No visits today yet.', style: text.titleMedium),
-              const SizedBox(height: SfaSpacing.s),
-              const Text('Pick an outlet to start a visit.'),
-              const SizedBox(height: SfaSpacing.l),
-              OutlinedButton(
-                key: const Key('day.find_outlet'),
-                onPressed: widget.onFindOutlet,
-                child: const Text('Find an outlet'),
-              ),
-            ],
-            for (final v in day?.inProgress ?? const <VisitSummary>[])
-              Padding(
-                padding: const EdgeInsets.only(bottom: SfaSpacing.s),
-                child: _InProgress(
-                  visit: v,
-                  onOpen: () => _openVisit(v.visit.id),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              SfaSpacing.l,
+              SfaSpacing.s,
+              SfaSpacing.l,
+              0,
+            ),
+            child: SegmentedButton<DayView>(
+              key: const Key('day.view'),
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(
+                  value: DayView.list,
+                  icon: Icon(Icons.list),
+                  label: Text('List', key: Key('day.view.list')),
                 ),
-              ),
-            if (day != null && day.correctable.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: SfaSpacing.s),
-                child: Text(
-                  'Can still be corrected',
-                  key: const Key('day.correctable'),
-                  style: text.titleMedium,
+                ButtonSegment(
+                  value: DayView.map,
+                  icon: Icon(Icons.map_outlined),
+                  label: Text('Map', key: Key('day.view.map')),
                 ),
-              ),
-              for (final v in day.correctable)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: SfaSpacing.s),
-                  child: _Finished(
-                    visit: v,
-                    reasons: day.reasons,
-                    onOpen: () => _openVisit(v.visit.id),
-                    withDate: true,
-                  ),
-                ),
-            ],
-            if (day != null && day.plan.isNotEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: SfaSpacing.s),
-                child: Text(
-                  'Plan for today · ${day.closed} of ${day.plan.length} done',
-                  key: const Key('day.plan'),
-                  style: text.titleMedium,
-                ),
-              ),
-              for (final (i, p) in day.plan.indexed)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: SfaSpacing.s),
-                  child: _Planned(
-                    number: i + 1,
-                    planned: p,
-                    reasons: day.reasons,
-                    // A finished planned visit opens to read or correct; otherwise the outlet's
-                    // card starts or continues one (ADR-0047 p. 6).
-                    onTap: p.status == PlanStatus.completed && p.visit != null
-                        ? () => _openVisit(p.visit!.id)
-                        : () => openOutlet(
-                            context,
-                            session: widget.session,
-                            work: widget.work,
-                            outlet: p.outlet,
-                            onCompleted: widget.onCompleted,
-                            onVisitClosed: widget.onVisitClosed,
-                          ),
-                  ),
-                ),
-            ],
-            if (day != null && day.other.isNotEmpty) ...[
-              if (day.plan.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: SfaSpacing.s),
-                  child: Text(
-                    'Outside the plan',
-                    key: const Key('day.other'),
-                    style: text.titleMedium,
-                  ),
-                ),
-              for (final v in day.other)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: SfaSpacing.s),
-                  child: _Finished(
-                    visit: v,
-                    reasons: day.reasons,
-                    onOpen: v.visit.cancelledAt == null
-                        ? () => _openVisit(v.visit.id)
-                        : null,
-                  ),
-                ),
-            ],
-          ],
-        ),
+              ],
+              selected: {_view},
+              onSelectionChanged: (v) => setState(() {
+                _view = v.single;
+                if (_view == DayView.map) _mapShown = true;
+              }),
+            ),
+          ),
+          Expanded(
+            child: IndexedStack(
+              index: _view.index,
+              children: [
+                _list(context, day),
+                if (_mapShown)
+                  DayMap(
+                    plan: day?.plan ?? const [],
+                    work: widget.work,
+                    onOpen: (p) => _openPlanned(p, navigate: true),
+                  )
+                else
+                  const SizedBox.shrink(),
+              ],
+            ),
+          ),
+        ],
       );
     },
   );
+
+  Widget _list(BuildContext context, MyDay? day) {
+    final text = Theme.of(context).textTheme;
+    return RefreshIndicator.adaptive(
+      onRefresh: widget.onRefresh,
+      child: ListView(
+        key: const Key('day.list'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(SfaSpacing.l),
+        children: [
+          if (day != null && day.isEmpty) ...[
+            Text('No visits today yet.', style: text.titleMedium),
+            const SizedBox(height: SfaSpacing.s),
+            const Text('Pick an outlet to start a visit.'),
+            const SizedBox(height: SfaSpacing.l),
+            OutlinedButton(
+              key: const Key('day.find_outlet'),
+              onPressed: widget.onFindOutlet,
+              child: const Text('Find an outlet'),
+            ),
+          ],
+          for (final v in day?.inProgress ?? const <VisitSummary>[])
+            Padding(
+              padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+              child: _InProgress(
+                visit: v,
+                onOpen: () => _openVisit(v.visit.id),
+              ),
+            ),
+          if (day != null && day.correctable.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: SfaSpacing.s),
+              child: Text(
+                'Can still be corrected',
+                key: const Key('day.correctable'),
+                style: text.titleMedium,
+              ),
+            ),
+            for (final v in day.correctable)
+              Padding(
+                padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+                child: _Finished(
+                  visit: v,
+                  reasons: day.reasons,
+                  onOpen: () => _openVisit(v.visit.id),
+                  withDate: true,
+                ),
+              ),
+          ],
+          if (day != null && day.plan.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: SfaSpacing.s),
+              child: Text(
+                'Plan for today · ${day.closed} of ${day.plan.length} done',
+                key: const Key('day.plan'),
+                style: text.titleMedium,
+              ),
+            ),
+            for (final (i, p) in day.plan.indexed)
+              Padding(
+                padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+                child: _Planned(
+                  number: i + 1,
+                  planned: p,
+                  reasons: day.reasons,
+                  // A finished planned visit opens to read or correct; otherwise the outlet's
+                  // card starts or continues one (ADR-0047 p. 6).
+                  onTap: p.status == PlanStatus.completed && p.visit != null
+                      ? () => _openVisit(p.visit!.id)
+                      : () => _openPlanned(p),
+                ),
+              ),
+          ],
+          if (day != null && day.other.isNotEmpty) ...[
+            if (day.plan.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: SfaSpacing.s),
+                child: Text(
+                  'Outside the plan',
+                  key: const Key('day.other'),
+                  style: text.titleMedium,
+                ),
+              ),
+            for (final v in day.other)
+              Padding(
+                padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+                child: _Finished(
+                  visit: v,
+                  reasons: day.reasons,
+                  onOpen: v.visit.cancelledAt == null
+                      ? () => _openVisit(v.visit.id)
+                      : null,
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// A planned visit of today: its number in the plan, the outlet and the status in words and an

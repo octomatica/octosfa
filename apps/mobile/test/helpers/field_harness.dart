@@ -12,6 +12,8 @@ import 'package:sfa/data/field_data.dart';
 import 'package:sfa/data/visits.dart';
 import 'package:sfa/device/storage.dart';
 import 'package:sfa/location/geolocation.dart';
+import 'package:sfa/map/map_tiles.dart';
+import 'package:sfa/map/maps_launcher.dart';
 import 'package:sfa/photos/camera.dart';
 import 'package:sfa/photos/gallery.dart';
 import 'package:sfa/photos/photo_processing.dart';
@@ -58,6 +60,20 @@ class FakeLocation implements LocationPlatform {
     final point = fix;
     if (point == null) return Completer<LocationFix>().future;
     return Future.value(LocationFix(point, DateTime.utc(2026, 10, 18, 9)));
+  }
+}
+
+/// The phone's maps app in tests: records «Navigate» and answers [opens].
+class FakeMaps implements MapsLauncher {
+  FakeMaps({this.opens = true});
+
+  bool opens;
+  final List<(double, double, String)> opened = [];
+
+  @override
+  Future<bool> navigate(double latitude, double longitude, String name) async {
+    opened.add((latitude, longitude, name));
+    return opens;
   }
 }
 
@@ -182,6 +198,8 @@ FieldWork fieldWork(
   void Function(Object, StackTrace)? onError,
   Future<void> Function()? deleteDatabaseKey,
   String? appVersion,
+  MapsLauncher? maps,
+  MapTiles? tiles,
 }) {
   var n = 0;
   return FieldWork(
@@ -199,6 +217,8 @@ FieldWork fieldWork(
     clock: clock,
     onError: onError,
     deleteDatabaseKey: deleteDatabaseKey,
+    maps: maps ?? FakeMaps(),
+    tiles: tiles,
     newId: () => '00000000-0000-4000-8000-${(++n).toString().padLeft(12, '0')}',
   );
 }
