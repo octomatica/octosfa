@@ -207,6 +207,50 @@ void main() {
     expect(find.byKey(const Key('visit.blocks')), findsNothing);
   });
 
+  testScreens('the window closing while the visit is open: «Edit visit» says '
+      'so and goes', (tester) async {
+    await seedSettings(db);
+    await show(tester);
+    await tapKey(tester, 'tab.outlets');
+    await tapKey(tester, 'outlet.$outletA');
+    await tapKey(tester, 'outlet.start.quick');
+    await answerAndFinish(tester);
+    await tapKey(tester, 'tab.day');
+    await tapKey(tester, 'day.visit.${(await onlyVisit()).id}');
+    expect(find.byKey(const Key('visit.edit')), findsOneWidget);
+
+    // Midnight in Warsaw passes before the screen learns of it.
+    now = DateTime.utc(2026, 10, 18, 22, 0, 1);
+    await tapKey(tester, 'visit.edit');
+
+    expect(
+      find.text('The time to correct this visit is over.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('visit.edit')), findsNothing);
+    expect(find.byKey(const Key('visit.read_only')), findsOneWidget);
+    expect((await onlyVisit()).revision, 1);
+  });
+
+  testScreens('…and at the end of the window the screen drops «Edit visit» '
+      'by itself', (tester) async {
+    await seedSettings(db);
+    await show(tester);
+    await tapKey(tester, 'tab.outlets');
+    await tapKey(tester, 'outlet.$outletA');
+    await tapKey(tester, 'outlet.start.quick');
+    await answerAndFinish(tester);
+    await tapKey(tester, 'tab.day');
+    await tapKey(tester, 'day.visit.${(await onlyVisit()).id}');
+
+    now = DateTime.utc(2026, 10, 18, 22, 0, 0, 1);
+    await tester.pump(const Duration(hours: 13));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('visit.edit')), findsNothing);
+    expect(find.byKey(const Key('visit.read_only')), findsOneWidget);
+  });
+
   testScreens('S3-5: after the window the visit is read-only: no «Edit», no '
       'answer changes, no new photos', (tester) async {
     await seedSettings(db);
@@ -235,6 +279,56 @@ void main() {
     final answer = await db.select(db.answers).getSingle();
     expect(answer.value, 'true');
     expect((await onlyVisit()).revision, 1);
+  });
+
+  testScreens('S3-5, Г5: after midnight yesterday\'s visit stays on «My day» '
+      'while its edit window is open and opens with «Edit»', (tester) async {
+    await seedSettings(db, editWindowHours: 2);
+    // A zone the app does not know: the window counts in the phone's own, whatever it is on the
+    // machine running the test.
+    await (db.update(db.outlets)..where((o) => o.id.equals(outletA))).write(
+      const OutletsCompanion(timezone: Value('Phone/Local')),
+    );
+    now = DateTime(2026, 10, 18, 15).toUtc();
+    await show(tester);
+    await tapKey(tester, 'tab.outlets');
+    await tapKey(tester, 'outlet.$outletA');
+    await tapKey(tester, 'outlet.start.quick');
+    await answerAndFinish(tester);
+    final id = (await onlyVisit()).id;
+
+    // 01:00 the next day, the window is open until 02:00.
+    now = DateTime(2026, 10, 19, 1).toUtc();
+    await tester.pumpWidget(const SizedBox());
+    await show(tester);
+    expect(find.byKey(const Key('day.correctable')), findsOneWidget);
+    await tapKey(tester, 'day.visit.$id');
+    expect(find.byKey(const Key('visit.edit_until')), findsOneWidget);
+    await tapKey(tester, 'visit.edit');
+    expect(find.byKey(const Key('visit.correcting')), findsOneWidget);
+    expect((await onlyVisit()).revision, 2);
+  });
+
+  testScreens('after the edit window yesterday\'s visit leaves «My day»', (
+    tester,
+  ) async {
+    await seedSettings(db, editWindowHours: 2);
+    await (db.update(db.outlets)..where((o) => o.id.equals(outletA))).write(
+      const OutletsCompanion(timezone: Value('Phone/Local')),
+    );
+    now = DateTime(2026, 10, 18, 15).toUtc();
+    await show(tester);
+    await tapKey(tester, 'tab.outlets');
+    await tapKey(tester, 'outlet.$outletA');
+    await tapKey(tester, 'outlet.start.quick');
+    await answerAndFinish(tester);
+    final id = (await onlyVisit()).id;
+
+    now = DateTime(2026, 10, 19, 2, 30).toUtc();
+    await tester.pumpWidget(const SizedBox());
+    await show(tester);
+    expect(find.byKey(const Key('day.correctable')), findsNothing);
+    expect(find.byKey(Key('day.visit.$id')), findsNothing);
   });
 
   testScreens(

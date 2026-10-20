@@ -71,8 +71,37 @@ class _VisitScreenState extends State<VisitScreen> {
     _lifecycle;
   }
 
+  /// Rebuilds the screen when the edit window closes: «Edit visit» goes (ADR-0047 p. 2).
+  Timer? _windowClose;
+  DateTime? _windowCloseAt;
+
+  void _closeWindowAt(DateTime? end) {
+    if (end == _windowCloseAt) return;
+    _windowCloseAt = end;
+    _windowClose?.cancel();
+    _windowClose = end == null
+        ? null
+        // The window includes its end: the screen is rebuilt just after it.
+        : Timer(
+            end.difference(work.clock()) + const Duration(milliseconds: 1),
+            () {
+              if (mounted) setState(() {});
+            },
+          );
+  }
+
+  void _edit(BuildContext context, VisitState state) {
+    if (state.canEdit(work.clock())) {
+      context.read<VisitBloc>().add(const EditRequested());
+      return;
+    }
+    setState(() {});
+    _say(context, 'The time to correct this visit is over.');
+  }
+
   @override
   void dispose() {
+    _windowClose?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -135,6 +164,8 @@ class _VisitScreenState extends State<VisitScreen> {
     final progress = visitProgress(template, answersOf(content), state.context);
     final visit = content.visit;
     final viewing = state.stage == VisitStage.viewing;
+    final canEdit = viewing && state.canEdit(work.clock());
+    _closeWindowAt(canEdit ? state.editUntil : null);
     final busy =
         state.stage == VisitStage.finishing ||
         state.stage == VisitStage.cancelling ||
@@ -207,12 +238,11 @@ class _VisitScreenState extends State<VisitScreen> {
         ],
       ),
       bottomNavigationBar: viewing
-          ? (state.canEdit(work.clock())
+          ? (canEdit
                 ? BottomActionBar(
                     child: FilledButton.tonal(
                       key: const Key('visit.edit'),
-                      onPressed: () =>
-                          context.read<VisitBloc>().add(const EditRequested()),
+                      onPressed: () => _edit(context, state),
                       child: const Text('Edit visit'),
                     ),
                   )

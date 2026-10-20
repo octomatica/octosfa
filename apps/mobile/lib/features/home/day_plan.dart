@@ -58,6 +58,8 @@ class MyDay {
     this.inProgress = const [],
     this.plan = const [],
     this.other = const [],
+    this.correctable = const [],
+    this.correctableUntil,
     this.reasons = const {},
   });
 
@@ -70,10 +72,22 @@ class MyDay {
   /// Today's finished and cancelled visits that match no planned visit, newest first.
   final List<VisitSummary> other;
 
+  /// Finished visits of earlier days whose edit window is still open, newest first (Г5,
+  /// ADR-0047 p. 2): after midnight the edit window of yesterday's visits stays open
+  /// `edit_window_hours` more, and «My day» is the way to them.
+  final List<VisitSummary> correctable;
+
+  /// The earliest end of the edit windows of [correctable]: «My day» is rebuilt then.
+  final DateTime? correctableUntil;
+
   /// Names of the cancel reasons by key.
   final Map<String, String> reasons;
 
-  bool get isEmpty => inProgress.isEmpty && plan.isEmpty && other.isEmpty;
+  bool get isEmpty =>
+      inProgress.isEmpty &&
+      plan.isEmpty &&
+      other.isEmpty &&
+      correctable.isEmpty;
 
   /// Planned visits finished or cancelled.
   int get closed => plan
@@ -125,6 +139,20 @@ MyDay myDay(DayRows rows, DateTime now, DateTime dayStart) {
     return a.outlet.name.toLowerCase().compareTo(b.outlet.name.toLowerCase());
   });
   final dayStartUtc = dayStart.toUtc();
+  final until = <String, DateTime>{};
+  for (final v in rows.visits) {
+    final visit = v.visit;
+    if (!visit.startedAt.isBefore(dayStartUtc) || matched.contains(visit.id)) {
+      continue;
+    }
+    if (!correctableStatus(visit)) continue;
+    final end = editWindowEnd(
+      visit.startedAt,
+      v.outlet?.timezone,
+      rows.editWindowHours,
+    );
+    if (end.isAfter(now)) until[visit.id] = end;
+  }
   return MyDay(
     inProgress: [
       for (final v in rows.visits)
@@ -139,5 +167,21 @@ MyDay myDay(DayRows rows, DateTime now, DateTime dayStart) {
             !v.visit.startedAt.isBefore(dayStartUtc))
           v,
     ],
+    correctable: [
+      for (final v in rows.visits)
+        if (until.containsKey(v.visit.id)) v,
+    ],
+    correctableUntil: until.values.fold<DateTime?>(
+      null,
+      (min, end) => min == null || end.isBefore(min) ? end : min,
+    ),
   );
 }
+
+/// A visit «Edit» can reopen (ADR-0047 p. 2): finished, not cancelled, and not waiting on a
+/// rejected upload.
+bool correctableStatus(VisitRow visit) =>
+    visit.finishedAt != null &&
+    visit.cancelledAt == null &&
+    (visit.status == VisitStatus.completed ||
+        visit.status == VisitStatus.accepted);

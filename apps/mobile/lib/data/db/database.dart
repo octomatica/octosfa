@@ -112,7 +112,7 @@ class AppDatabase extends _$AppDatabase {
 
   /// 1: user and project (0.8). 2: sync and outbox tables (1.8). 3: SKU, lists, assortment and
   /// the visit snapshot (2.11, ADR-0033 p. 7). 4: the visit plan (3.7, ADR-0045). 6: cancel,
-  /// correction and duration of a visit (3.11, ADR-0047 p. 5; 5 is task 3.13's). Only additions.
+  /// correction and duration of a visit (3.11, ADR-0047 p. 4; 5 is task 3.13's). Only additions.
   @override
   int get schemaVersion => 6;
 
@@ -155,7 +155,7 @@ class AppDatabase extends _$AppDatabase {
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
 
-  /// The columns of a cancelled, corrected and timed visit (ADR-0047 p. 5). Each is added only if
+  /// The columns of a cancelled, corrected and timed visit (ADR-0047 p. 4). Each is added only if
   /// missing: the step does not depend on the order in which schema steps of parallel tasks land.
   Future<void> _addVisitClosing(Migrator m) async {
     final existing = {
@@ -173,6 +173,20 @@ class AppDatabase extends _$AppDatabase {
       visits.clockAnchorMs,
     ]) {
       if (!existing.contains(column.name)) await m.addColumn(visits, column);
+    }
+    final photoColumns = {
+      for (final row in await customSelect(
+        "SELECT name FROM pragma_table_info('photos')",
+      ).get())
+        row.read<String>('name'),
+    };
+    if (!photoColumns.contains(photos.awaited.name)) {
+      await m.addColumn(photos, photos.awaited);
+      // Queued photos of accepted visits are the ones the server awaits.
+      await customStatement(
+        "UPDATE photos SET awaited = 1 WHERE status = 'pending' AND visit_id IN "
+        "(SELECT id FROM visits WHERE status = 'accepted')",
+      );
     }
   }
 

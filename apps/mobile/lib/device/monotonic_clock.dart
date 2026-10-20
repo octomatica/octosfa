@@ -10,10 +10,15 @@ abstract interface class MonotonicClock {
 }
 
 /// [MonotonicClock] of the OS through `clock_gettime`: `CLOCK_BOOTTIME` on Android and Linux,
-/// `CLOCK_MONOTONIC` on iOS and macOS (it counts sleep there). No plugin and no native code of our
-/// own: libc is in every process.
+/// `CLOCK_MONOTONIC_RAW` on iOS and macOS — `mach_continuous_time` in Apple's Libc, a hardware
+/// counter that counts sleep and does not follow the system time (ADR-0047 p. 3). No plugin and no
+/// native code of our own: libc is in every process. One per isolate ([instance]): the symbols are
+/// looked up and the buffer allocated once.
 class SystemMonotonicClock implements MonotonicClock {
-  SystemMonotonicClock() : _read = _reader();
+  SystemMonotonicClock._() : _read = _reader();
+
+  /// The clock of this isolate.
+  static final SystemMonotonicClock instance = SystemMonotonicClock._();
 
   final Duration? Function()? _read;
 
@@ -25,7 +30,10 @@ class SystemMonotonicClock implements MonotonicClock {
     if (Platform.isAndroid || Platform.isLinux) {
       clock = 7; // CLOCK_BOOTTIME
     } else if (Platform.isIOS || Platform.isMacOS) {
-      clock = 6; // CLOCK_MONOTONIC (Darwin: includes sleep)
+      // CLOCK_MONOTONIC_RAW (<time.h>: 4). Not CLOCK_MONOTONIC (6): Libc counts it as
+      // `gettimeofday` minus `kern.boottime`, so it hangs on how the kernel moves the boot time
+      // when the system time is set or adjusted.
+      clock = 4;
     } else {
       return null;
     }

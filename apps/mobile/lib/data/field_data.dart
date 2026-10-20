@@ -59,6 +59,7 @@ class DayRows {
     this.visits,
     this.config, {
     this.reasons = const {},
+    this.editWindowHours = 0,
   });
 
   /// Planned visits whose outlet is on the device and active.
@@ -72,6 +73,9 @@ class DayRows {
 
   /// Names of the project's cancel reasons by key, for cancelled visits (ADR-0041 p. 4).
   final Map<String, String> reasons;
+
+  /// `settings.edit_window_hours` of the project from the last pull (Г5).
+  final int editWindowHours;
 }
 
 /// The config new visits are started on.
@@ -182,6 +186,7 @@ class FieldData {
           _draftsFirst(await _dayQuery(userId, since).get()),
           await currentConfig(projectId),
           reasons: {for (final r in await cancelReasons()) r.key: r.name},
+          editWindowHours: await editWindowHours(),
         );
       });
 
@@ -447,19 +452,24 @@ Map<String, Object?> productAttributes(ProductRow product) => {
   ..._object(product.attributes),
 };
 
-/// The cancel reasons of stored project [settings]; a malformed entry is skipped.
+/// The cancel reasons of stored project [settings], read by the generated model; a malformed entry
+/// is skipped.
 List<SyncCancelReason> cancelReasonsOf(Map<String, Object?> settings) => [
   for (final r
       in settings['cancel_reasons'] is List
           ? settings['cancel_reasons']! as List
           : const [])
-    if (r case {
-      'key': final String key,
-      'name': final String name,
-      'active': final bool active,
-    })
-      SyncCancelReason(key: key, name: name, active: active),
+    ?_cancelReason(r),
 ];
+
+SyncCancelReason? _cancelReason(Object? json) {
+  if (json is! Map<String, Object?>) return null;
+  try {
+    return SyncCancelReason.fromJson(json);
+  } on TypeError {
+    return null;
+  }
+}
 
 Map<String, Object?> _object(String json) {
   try {

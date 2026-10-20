@@ -55,7 +55,7 @@ class FrozenContext {
 class VisitStore {
   VisitStore(this._db, {DateTime Function()? clock, MonotonicClock? monotonic})
     : _clock = clock ?? DateTime.now,
-      _monotonic = monotonic ?? SystemMonotonicClock();
+      _monotonic = monotonic ?? SystemMonotonicClock.instance;
 
   final AppDatabase _db;
   final DateTime Function() _clock;
@@ -283,6 +283,8 @@ class VisitStore {
             .getSingleOrNull();
     if (photo == null) return null;
     await (_db.delete(_db.photos)..where((p) => p.id.equals(photoId))).go();
+    // A photo of an accepted revision removed in a correction is not uploaded (ADR-0047 p. 4).
+    await _deletePhotoEntries([photoId]);
     // The answer that holds the photo: per_product questions have one per SKU.
     final answers =
         await (_db.select(_db.answers)..where(
@@ -372,9 +374,9 @@ class VisitStore {
       }
       final rows = await photos.get();
       dropped.addAll([for (final p in rows) p.filePath]);
-      await (_db.delete(
-        _db.photos,
-      )..where((p) => p.id.isIn([for (final p in rows) p.id]))).go();
+      final ids = [for (final p in rows) p.id];
+      await (_db.delete(_db.photos)..where((p) => p.id.isIn(ids))).go();
+      await _deletePhotoEntries(ids);
       await _deleteAnswer(visitId, key, product);
     }
     final correction = visit.revision > 1 && visit.finishedAt != null;
@@ -415,6 +417,7 @@ class VisitStore {
         ),
       );
       for (final id in photoIds) {
+        // A photo the server awaits from an accepted revision keeps its entry (ADR-0047 p. 4).
         b.insert(
           _db.outbox,
           OutboxCompanion.insert(
@@ -422,6 +425,7 @@ class VisitStore {
             entityId: id,
             createdAt: now,
           ),
+          mode: InsertMode.insertOrIgnore,
         );
       }
     });
@@ -500,9 +504,13 @@ class VisitStore {
     if (!finished) {
       throw StateError('visit $visitId is not a finished visit');
     }
+    // Photos the server awaits from the accepted revision keep uploading (ADR-0047 p. 4); the
+    // others are queued again when the correction is finished.
     final photoIds = _db.selectOnly(_db.photos)
       ..addColumns([_db.photos.id])
-      ..where(_db.photos.visitId.equals(visitId));
+      ..where(
+        _db.photos.visitId.equals(visitId) & _db.photos.awaited.equals(false),
+      );
     await (_db.delete(_db.outbox)..where(
           (o) =>
               (o.kind.equalsValue(OutboxKind.visit) &
@@ -518,6 +526,15 @@ class VisitStore {
       ),
     );
   });
+
+  Future<void> _deletePhotoEntries(List<String> photoIds) async {
+    if (photoIds.isEmpty) return;
+    await (_db.delete(_db.outbox)..where(
+          (o) =>
+              o.kind.equalsValue(OutboxKind.photo) & o.entityId.isIn(photoIds),
+        ))
+        .go();
+  }
 
   /// Brings the time in a draft up to date by the monotonic clock (ADR-0047 p. 3): the visit
   /// screen calls it when it opens and when the app goes to the background.

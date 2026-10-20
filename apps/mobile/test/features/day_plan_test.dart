@@ -226,6 +226,56 @@ void main() {
       expect(myDay(const DayRows([], [], null), now, dayStart).isEmpty, isTrue);
     });
 
+    test('after midnight finished visits of yesterday stay while their edit '
+        'window is open (Г5, ADR-0047 p. 2)', () {
+      // 01:00 on the 19th in Warsaw; the window of the 18th closes at 02:00.
+      final night = DateTime.utc(2026, 10, 18, 23);
+      final nightStart = DateTime.utc(2026, 10, 18, 22);
+      final late = visitAt('v-late', a, DateTime.utc(2026, 10, 18, 18));
+      final early = visitAt(
+        'v-early',
+        b,
+        DateTime.utc(2026, 10, 18, 7),
+        status: VisitStatus.accepted,
+      );
+      final rejected = visitAt(
+        'v-rejected',
+        c,
+        DateTime.utc(2026, 10, 18, 9),
+        status: VisitStatus.rejected,
+      );
+      final cancelled = VisitSummary(
+        visitAt(
+          'v-cancelled',
+          c,
+          DateTime.utc(2026, 10, 18, 10),
+        ).visit.copyWith(cancelledAt: Value(DateTime.utc(2026, 10, 18, 10))),
+        c,
+      );
+      final older = visitAt('v-older', a, DateTime.utc(2026, 10, 17, 10));
+      DayRows rows(int hours) => DayRows(
+        const [],
+        [late, early, rejected, cancelled, older],
+        null,
+        editWindowHours: hours,
+      );
+
+      final open = myDay(rows(2), night, nightStart);
+      expect(
+        [for (final v in open.correctable) v.visit.id],
+        ['v-late', 'v-early'],
+      );
+      expect(open.correctableUntil, DateTime.utc(2026, 10, 19));
+      expect(open.other, isEmpty);
+      expect(open.isEmpty, isFalse);
+      // Without extra hours the window closed at midnight.
+      expect(myDay(rows(0), night, nightStart).correctable, isEmpty);
+      // At 02:00 it closes.
+      final closed = myDay(rows(2), DateTime.utc(2026, 10, 19), nightStart);
+      expect(closed.correctable, isEmpty);
+      expect(closed.correctableUntil, isNull);
+    });
+
     test('a planned visit no template can start is marked (Г2)', () {
       final config = currentConfig(slice1Config(unplanned: false));
       final day = myDay(

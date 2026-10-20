@@ -273,7 +273,7 @@ void main() {
   });
 
   test('the system clock of this platform counts since boot', () {
-    final clock = SystemMonotonicClock();
+    final clock = SystemMonotonicClock.instance;
     final first = clock.sinceBoot();
     expect(first, isNotNull);
     expect(first! > Duration.zero, isTrue);

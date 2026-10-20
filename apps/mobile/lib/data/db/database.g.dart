@@ -5845,6 +5845,21 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _awaitedMeta = const VerificationMeta(
+    'awaited',
+  );
+  @override
+  late final GeneratedColumn<bool> awaited = GeneratedColumn<bool>(
+    'awaited',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("awaited" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -5861,6 +5876,7 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
     status,
     reuploads,
     rejection,
+    awaited,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -5964,6 +5980,12 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
         rejection.isAcceptableOrUnknown(data['rejection']!, _rejectionMeta),
       );
     }
+    if (data.containsKey('awaited')) {
+      context.handle(
+        _awaitedMeta,
+        awaited.isAcceptableOrUnknown(data['awaited']!, _awaitedMeta),
+      );
+    }
     return context;
   }
 
@@ -6031,6 +6053,10 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
         DriftSqlType.string,
         data['${effectivePrefix}rejection'],
       ),
+      awaited: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}awaited'],
+      )!,
     );
   }
 
@@ -6066,6 +6092,10 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
   /// Uploads repeated after `409 not_uploaded` / `size_mismatch` in a row (ADR-0018 p. 2).
   final int reuploads;
   final String? rejection;
+
+  /// The server awaits the file: the photo was in `missing_photo_ids` of an accepted revision. It
+  /// uploads while a correction of the visit is open or rejected (ADR-0047 p. 4).
+  final bool awaited;
   const PhotoRow({
     required this.id,
     required this.visitId,
@@ -6081,6 +6111,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     required this.status,
     required this.reuploads,
     this.rejection,
+    required this.awaited,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -6115,6 +6146,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     if (!nullToAbsent || rejection != null) {
       map['rejection'] = Variable<String>(rejection);
     }
+    map['awaited'] = Variable<bool>(awaited);
     return map;
   }
 
@@ -6146,6 +6178,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
       rejection: rejection == null && nullToAbsent
           ? const Value.absent()
           : Value(rejection),
+      awaited: Value(awaited),
     );
   }
 
@@ -6171,6 +6204,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
       ),
       reuploads: serializer.fromJson<int>(json['reuploads']),
       rejection: serializer.fromJson<String?>(json['rejection']),
+      awaited: serializer.fromJson<bool>(json['awaited']),
     );
   }
   @override
@@ -6193,6 +6227,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
       ),
       'reuploads': serializer.toJson<int>(reuploads),
       'rejection': serializer.toJson<String?>(rejection),
+      'awaited': serializer.toJson<bool>(awaited),
     };
   }
 
@@ -6211,6 +6246,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     PhotoStatus? status,
     int? reuploads,
     Value<String?> rejection = const Value.absent(),
+    bool? awaited,
   }) => PhotoRow(
     id: id ?? this.id,
     visitId: visitId ?? this.visitId,
@@ -6226,6 +6262,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     status: status ?? this.status,
     reuploads: reuploads ?? this.reuploads,
     rejection: rejection.present ? rejection.value : this.rejection,
+    awaited: awaited ?? this.awaited,
   );
   PhotoRow copyWithCompanion(PhotosCompanion data) {
     return PhotoRow(
@@ -6245,6 +6282,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
       status: data.status.present ? data.status.value : this.status,
       reuploads: data.reuploads.present ? data.reuploads.value : this.reuploads,
       rejection: data.rejection.present ? data.rejection.value : this.rejection,
+      awaited: data.awaited.present ? data.awaited.value : this.awaited,
     );
   }
 
@@ -6264,7 +6302,8 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
           ..write('sha256: $sha256, ')
           ..write('status: $status, ')
           ..write('reuploads: $reuploads, ')
-          ..write('rejection: $rejection')
+          ..write('rejection: $rejection, ')
+          ..write('awaited: $awaited')
           ..write(')'))
         .toString();
   }
@@ -6285,6 +6324,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     status,
     reuploads,
     rejection,
+    awaited,
   );
   @override
   bool operator ==(Object other) =>
@@ -6303,7 +6343,8 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
           other.sha256 == this.sha256 &&
           other.status == this.status &&
           other.reuploads == this.reuploads &&
-          other.rejection == this.rejection);
+          other.rejection == this.rejection &&
+          other.awaited == this.awaited);
 }
 
 class PhotosCompanion extends UpdateCompanion<PhotoRow> {
@@ -6321,6 +6362,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
   final Value<PhotoStatus> status;
   final Value<int> reuploads;
   final Value<String?> rejection;
+  final Value<bool> awaited;
   final Value<int> rowid;
   const PhotosCompanion({
     this.id = const Value.absent(),
@@ -6337,6 +6379,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     this.status = const Value.absent(),
     this.reuploads = const Value.absent(),
     this.rejection = const Value.absent(),
+    this.awaited = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PhotosCompanion.insert({
@@ -6354,6 +6397,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     required PhotoStatus status,
     this.reuploads = const Value.absent(),
     this.rejection = const Value.absent(),
+    this.awaited = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        visitId = Value(visitId),
@@ -6377,6 +6421,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     Expression<String>? status,
     Expression<int>? reuploads,
     Expression<String>? rejection,
+    Expression<bool>? awaited,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -6394,6 +6439,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
       if (status != null) 'status': status,
       if (reuploads != null) 'reuploads': reuploads,
       if (rejection != null) 'rejection': rejection,
+      if (awaited != null) 'awaited': awaited,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -6413,6 +6459,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     Value<PhotoStatus>? status,
     Value<int>? reuploads,
     Value<String?>? rejection,
+    Value<bool>? awaited,
     Value<int>? rowid,
   }) {
     return PhotosCompanion(
@@ -6430,6 +6477,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
       status: status ?? this.status,
       reuploads: reuploads ?? this.reuploads,
       rejection: rejection ?? this.rejection,
+      awaited: awaited ?? this.awaited,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -6481,6 +6529,9 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     if (rejection.present) {
       map['rejection'] = Variable<String>(rejection.value);
     }
+    if (awaited.present) {
+      map['awaited'] = Variable<bool>(awaited.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -6504,6 +6555,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
           ..write('status: $status, ')
           ..write('reuploads: $reuploads, ')
           ..write('rejection: $rejection, ')
+          ..write('awaited: $awaited, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -10702,6 +10754,7 @@ typedef $$PhotosTableCreateCompanionBuilder = PhotosCompanion Function({
   required PhotoStatus status,
   Value<int> reuploads,
   Value<String?> rejection,
+  Value<bool> awaited,
   Value<int> rowid,
 });
 typedef $$PhotosTableUpdateCompanionBuilder = PhotosCompanion Function({
@@ -10719,6 +10772,7 @@ typedef $$PhotosTableUpdateCompanionBuilder = PhotosCompanion Function({
   Value<PhotoStatus> status,
   Value<int> reuploads,
   Value<String?> rejection,
+  Value<bool> awaited,
   Value<int> rowid,
 });
 
@@ -10816,6 +10870,11 @@ class $$PhotosTableFilterComposer
 
   ColumnFilters<String> get rejection => $composableBuilder(
     column: $table.rejection,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get awaited => $composableBuilder(
+    column: $table.awaited,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10917,6 +10976,11 @@ class $$PhotosTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get awaited => $composableBuilder(
+    column: $table.awaited,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$VisitsTableOrderingComposer get visitId {
     final $$VisitsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -10991,6 +11055,9 @@ class $$PhotosTableAnnotationComposer
   GeneratedColumn<String> get rejection =>
       $composableBuilder(column: $table.rejection, builder: (column) => column);
 
+  GeneratedColumn<bool> get awaited =>
+      $composableBuilder(column: $table.awaited, builder: (column) => column);
+
   $$VisitsTableAnnotationComposer get visitId {
     final $$VisitsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -11057,6 +11124,7 @@ class $$PhotosTableTableManager
                 Value<PhotoStatus> status = const Value.absent(),
                 Value<int> reuploads = const Value.absent(),
                 Value<String?> rejection = const Value.absent(),
+                Value<bool> awaited = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PhotosCompanion(
                 id: id,
@@ -11073,6 +11141,7 @@ class $$PhotosTableTableManager
                 status: status,
                 reuploads: reuploads,
                 rejection: rejection,
+                awaited: awaited,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -11091,6 +11160,7 @@ class $$PhotosTableTableManager
                 required PhotoStatus status,
                 Value<int> reuploads = const Value.absent(),
                 Value<String?> rejection = const Value.absent(),
+                Value<bool> awaited = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PhotosCompanion.insert(
                 id: id,
@@ -11107,6 +11177,7 @@ class $$PhotosTableTableManager
                 status: status,
                 reuploads: reuploads,
                 rejection: rejection,
+                awaited: awaited,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

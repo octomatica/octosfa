@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/visits.dart';
+import 'package:sfa/sync/sync_service.dart'
+    show durationSeconds, maxVisitDurationSeconds;
 
 import '../helpers/fake_api.dart';
 import '../helpers/fake_monotonic.dart';
@@ -200,6 +202,108 @@ void main() {
     expect(await h.outbox(), isEmpty);
   });
 
+  /// A visit accepted with its [n] photos still awaited by the server: their upload failed.
+  Future<List<String>> acceptedAwaiting(int n) async {
+    final photos = await draft(photos: n);
+    await store.complete(v1, finishedAt: h.clock.now);
+    h.api.routes[visitPath(v1)] = (_, _) => FakeReply(201, accepted(photos));
+    for (final id in photos) {
+      h.api.routes[uploadUrlPath(id)] = (_, _) => FakeReply(503, {});
+    }
+    await h.sync.sync();
+    for (final id in photos) {
+      final photo = await h.photo(id);
+      expect((photo.status, photo.awaited), (PhotoStatus.pending, true));
+    }
+    return photos;
+  }
+
+  Future<List<String>> photoEntries() async => [
+    for (final e in await h.outbox())
+      if (e.kind == OutboxKind.photo) e.entityId,
+  ];
+
+  test('ADR-0047 p. 4: «Edit» keeps the photos the server awaits from the '
+      'accepted revision in the outbox; they upload while the correction is '
+      'open', () async {
+    final photos = await acceptedAwaiting(1);
+
+    await store.reopen(v1);
+    expect(await photoEntries(), photos);
+    acceptPhotos(photos);
+    await h.sync.sync(manual: true);
+
+    expect((await h.visit(v1)).status, VisitStatus.draft);
+    expect((await h.photo(photos.single)).status, PhotoStatus.uploaded);
+    expect(await h.outbox(), isEmpty);
+  });
+
+  test('…a rejected correction does not reject them, and finishing it queues '
+      'each photo once', () async {
+    final photos = await acceptedAwaiting(1);
+    await store.reopen(v1);
+    await store.complete(v1, finishedAt: h.clock.now);
+    expect(await photoEntries(), photos);
+    h.api.routes[visitPath(v1)] = (_, _) => FakeReply(422, {
+      'statusCode': 422,
+      'error': 'Unprocessable Entity',
+      'message': 'The visit can no longer be corrected',
+      'code': 'edit_window_closed',
+    });
+    acceptPhotos(photos);
+
+    await h.sync.sync(manual: true);
+
+    expect((await h.visit(v1)).status, VisitStatus.rejected);
+    expect((await h.photo(photos.single)).status, PhotoStatus.uploaded);
+    expect(await h.outbox(), isEmpty);
+  });
+
+  test('…a photo removed in the correction leaves the outbox', () async {
+    final photos = await acceptedAwaiting(2);
+    await store.reopen(v1);
+
+    await store.detachPhoto(v1, photos.first);
+
+    expect(await photoEntries(), [photos.last]);
+  });
+
+  test('…a photo of a hidden question goes from the outbox when the '
+      'correction is finished', () async {
+    await acceptedAwaiting(1);
+    await store.reopen(v1);
+
+    await store.complete(
+      v1,
+      finishedAt: h.clock.now,
+      hidden: {(key: 'shelf_photo_before', product: null)},
+    );
+
+    expect(await h.db.select(h.db.photos).get(), isEmpty);
+    expect(await photoEntries(), isEmpty);
+  });
+
+  test('a draft forgotten for over 7 days goes with the longest duration the '
+      'API takes (ADR-0047 p. 3)', () async {
+    await draft();
+    monotonic.advance(const Duration(days: 8));
+    await store.cancel(
+      v1,
+      reason: 'started_by_mistake',
+      cancelledAt: h.clock.now,
+    );
+    h.api.routes[visitPath(v1)] = (_, _) => FakeReply(201, accepted());
+
+    await h.sync.sync();
+
+    expect(lastBodyOf(h, v1)['duration_seconds'], maxVisitDurationSeconds);
+    expect((await h.visit(v1)).status, VisitStatus.accepted);
+    expect(durationSeconds(null), isNull);
+    expect(durationSeconds(1999), 1);
+    expect(durationSeconds(604800999), 604800);
+    expect(durationSeconds(604801000), 604800);
+  });
+
   test('«Edit» while the visit is on the way: the answer to the sent revision '
       'does not touch the draft of the next one', () async {
     final photos = await draft(photos: 1);
@@ -236,8 +340,8 @@ void main() {
     expect((visit.status, visit.rejection), (VisitStatus.draft, null));
   });
 
-  test('the config of a sent visit stays while the visit is on the phone: it '
-      'opens for reading and «Edit»', () async {
+  test('the config of a sent or rejected visit stays while the visit is on '
+      'the phone: it opens for reading and «Edit»', () async {
     final config = File('../../contracts/fixtures/configs/slice1_visit.json')
         .readAsStringSync();
     for (final version in [1, 2]) {
@@ -255,6 +359,27 @@ void main() {
     await store.complete(v1, finishedAt: h.clock.now);
     h.api.routes[visitPath(v1)] = (_, _) => FakeReply(201, accepted());
     await h.sync.sync();
+    // A rejected one too: it opens from «My day» and «Upload».
+    const v2 = 'aaaaaaaa-0000-4000-8000-000000000012';
+    await store.createDraft(
+      id: v2,
+      userId: userId,
+      projectId: projectId,
+      outletId: outletId,
+      configVersion: 1,
+      templateKey: 'slice1_visit',
+      startedAt: h.clock.now,
+    );
+    await store.complete(v2, finishedAt: h.clock.now);
+    h.api.routes[visitPath(v2)] = (_, _) => FakeReply(409, {
+      'statusCode': 409,
+      'error': 'Conflict',
+      'message': 'conflict',
+      'code': 'conflict',
+    });
+    await h.sync.sync();
+    expect((await h.visit(v2)).status, VisitStatus.rejected);
+    await h.db.delete(h.db.visits).delete(await h.visit(v1));
     h.api.routes[pullPath] = (_, _) =>
         FakeReply(200, pullBody(configVersion: 2));
 

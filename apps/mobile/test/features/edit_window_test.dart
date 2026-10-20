@@ -88,7 +88,7 @@ void main() {
       expect(await data.markRestOnShelf(), isTrue);
       await store(
         '{"edit_window_hours": -1, "cancel_reasons": '
-        '[{"key": "a"}, {"key": "b", "name": "B", "active": true}]}',
+        '[{"key": "a"}, 7, {"key": "b", "name": "B", "active": true}]}',
       );
       expect(await data.editWindowHours(), 0);
       expect([for (final r in await data.cancelReasons()) r.key], ['b']);

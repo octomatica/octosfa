@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:dio/dio.dart';
@@ -559,20 +560,13 @@ SELECT
       _db.transaction(() async {
         await _setState(SyncState.currentConfig, '$version');
         await _setState(SyncState.configUpdateRequired, null);
-        // Kept: the current version and those of drafts (RFC-1 `config_versions`), of finished
-        // visits not yet sent: their `context` is cut to the attributes of their template
-        // (ADR-0033), and of sent ones still on the phone: they open for reading and «Edit»
-        // (ADR-0047 p. 2).
+        // Kept: the current version and those of every visit on the phone: drafts (RFC-1
+        // `config_versions`), finished visits not yet sent — their `context` is cut to the
+        // attributes of their template (ADR-0033) — and sent or rejected ones: they open for
+        // reading and «Edit» (ADR-0047 p. 2).
         final drafts = _db.selectOnly(_db.visits)
           ..addColumns([_db.visits.configVersion])
-          ..where(
-            _db.visits.status.isInValues([
-                  VisitStatus.draft,
-                  VisitStatus.completed,
-                  VisitStatus.accepted,
-                ]) &
-                _db.visits.projectId.equals(project),
-          );
+          ..where(_db.visits.projectId.equals(project));
         await (_db.delete(_db.configVersions)..where(
               (c) =>
                   c.projectId.equals(project).not() |
@@ -616,22 +610,27 @@ SELECT
     String project,
   ) async {
     {
-      final visit =
-          await (_db.select(_db.visits)..where(
-                (v) =>
-                    v.id.equals(entry.entityId) &
-                    v.userId.equals(user) &
-                    v.projectId.equals(project),
-              ))
-              .getSingleOrNull();
-      if (visit == null) return _Outcome.done;
+      // The row, its answers and photos in one read: «Edit» between them would mix revisions.
+      final read = await _db.transaction(() async {
+        final visit =
+            await (_db.select(_db.visits)..where(
+                  (v) =>
+                      v.id.equals(entry.entityId) &
+                      v.userId.equals(user) &
+                      v.projectId.equals(project),
+                ))
+                .getSingleOrNull();
+        return visit == null ? null : (visit, await _visitBody(visit));
+      });
+      if (read == null) return _Outcome.done;
+      final (visit, body) = read;
       final VisitAccepted accepted;
       try {
         accepted = await _client.putApiMobileV1ProjectsProjectIdVisitsVisitId(
           projectId: project,
           visitId: visit.id,
           xDeviceTime: _deviceTime(),
-          body: await _visitBody(visit),
+          body: body,
         );
       } on DioException catch (e) {
         final status = _failureOf(e);
@@ -651,6 +650,7 @@ SELECT
     }
   }
 
+  /// Reads within the transaction of the caller: the row and what it has must be of one revision.
   Future<VisitUploadInput> _visitBody(VisitRow visit) async {
     final duration = visit.clockAnchorMs == null ? visit.durationMs : null;
     final cancelledAt = visit.cancelledAt;
@@ -673,7 +673,7 @@ SELECT
         cancelReason: visit.cancelReason,
         cancelComment: visit.cancelComment,
         cancelledAt: cancelledAt.toUtc(),
-        durationSeconds: duration == null ? null : duration ~/ 1000,
+        durationSeconds: durationSeconds(duration),
       );
     }
     // A stable order: a repeat with another order is other content for the server (ADR-0017 p. 3).
@@ -719,7 +719,7 @@ SELECT
       correctedAt: visit.revision > 1
           ? (visit.correctedAt ?? visit.finishedAt!).toUtc()
           : null,
-      durationSeconds: duration == null ? null : duration ~/ 1000,
+      durationSeconds: durationSeconds(duration),
       photos: [
         for (final p in photos)
           PhotoMetadataInput(
@@ -847,7 +847,12 @@ SELECT
               .get();
       final files = <String>[];
       for (final photo in photos) {
-        if (missingIds.contains(photo.id.toLowerCase())) continue;
+        if (missingIds.contains(photo.id.toLowerCase())) {
+          // The server awaits it: it uploads even while a correction is open (ADR-0047 p. 4).
+          await (_db.update(_db.photos)..where((p) => p.id.equals(photo.id)))
+              .write(const PhotosCompanion(awaited: Value(true)));
+          continue;
+        }
         await _markUploaded(photo.id);
         files.add(photo.filePath);
       }
@@ -874,7 +879,9 @@ SELECT
           await (_db.select(_db.photos)..where(
                 (p) =>
                     p.visitId.equals(visitId) &
-                    p.status.equalsValue(PhotoStatus.pending),
+                    p.status.equalsValue(PhotoStatus.pending) &
+                    // Those of an accepted revision are still awaited (ADR-0047 p. 4).
+                    p.awaited.equals(false),
               ))
               .get();
       for (final photo in photos) {
@@ -952,7 +959,8 @@ SELECT
     }
   }
 
-  /// The photo of [photoId] if its visit is of [user] in [project] and the server accepted it.
+  /// The photo of [photoId] if its visit is of [user] in [project] and the server accepted it or
+  /// awaits the photo from an accepted revision (ADR-0047 p. 4).
   Future<PhotoRow?> _photoToSend(
     String photoId,
     String user,
@@ -964,7 +972,8 @@ SELECT
         ])..where(
           _db.photos.id.equals(photoId) &
               _db.photos.status.equalsValue(PhotoStatus.pending) &
-              _db.visits.status.equalsValue(VisitStatus.accepted) &
+              (_db.visits.status.equalsValue(VisitStatus.accepted) |
+                  _db.photos.awaited.equals(true)) &
               _db.visits.userId.equals(user) &
               _db.visits.projectId.equals(project),
         );
@@ -1294,3 +1303,12 @@ String _isoDay(DateTime day) =>
     '${day.year.toString().padLeft(4, '0')}-'
     '${day.month.toString().padLeft(2, '0')}-'
     '${day.day.toString().padLeft(2, '0')}';
+
+/// The upper bound of `duration_seconds` in the mobile API: 7 days (ADR-0047 p. 3).
+const maxVisitDurationSeconds = 604800;
+
+/// `duration_seconds` of a visit counted [ms] milliseconds, capped at [maxVisitDurationSeconds]:
+/// a draft forgotten for a week and cancelled then is still accepted, with the longest duration
+/// the API takes (ADR-0047 p. 3). Null — not counted.
+int? durationSeconds(int? ms) =>
+    ms == null ? null : math.min(ms ~/ 1000, maxVisitDurationSeconds);

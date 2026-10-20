@@ -201,7 +201,7 @@ void main() {
   });
 
   test('migrates a database of schema 4 (3.7): visits stay, the columns of a '
-      'cancelled, corrected and timed visit appear (ADR-0047 p. 5)', () async {
+      'cancelled, corrected and timed visit appear (ADR-0047 p. 4)', () async {
     final db = await AppDatabase.open(file, keyA);
     await db.saveSession(user, project);
     await VisitStore(db).createDraft(
@@ -213,9 +213,34 @@ void main() {
       templateKey: 't',
       startedAt: DateTime.utc(2026, 10, 20),
     );
+    // A sent visit whose photo is still queued, and a draft's photo.
+    for (final id in ['v1', 'v2']) {
+      if (id == 'v2') {
+        await VisitStore(db).createDraft(
+          id: id,
+          userId: user.id,
+          projectId: project.id,
+          outletId: 'o1',
+          configVersion: 1,
+          templateKey: 't',
+          startedAt: DateTime.utc(2026, 10, 20),
+        );
+      }
+      await VisitStore(db).attachPhoto(
+        id: 'p-$id',
+        visitId: id,
+        questionKey: 'q',
+        filePath: '${file.parent.path}/$id.jpg',
+        takenAt: DateTime.utc(2026, 10, 20),
+      );
+    }
+    await (db.update(db.visits)..where((v) => v.id.equals('v2'))).write(
+      const VisitsCompanion(status: Value(VisitStatus.accepted)),
+    );
     await db.close();
     final old = raw.sqlite3.open(file.path);
     old.execute("PRAGMA key = \"x'$keyA'\"");
+    old.execute('ALTER TABLE photos DROP COLUMN awaited');
     for (final column in [
       'cancelled_at',
       'cancel_reason',
@@ -230,8 +255,18 @@ void main() {
     old.close();
 
     final migrated = await AppDatabase.open(file, keyA);
-    final visit = await migrated.select(migrated.visits).getSingle();
+    final visit = await (migrated.select(
+      migrated.visits,
+    )..where((v) => v.id.equals('v1'))).getSingle();
     expect((visit.id, visit.durationMs, visit.cancelledAt), ('v1', null, null));
+    // The server awaits the queued photo of the accepted visit (ADR-0047 p. 4).
+    expect(
+      {
+        for (final p in await migrated.select(migrated.photos).get())
+          p.id: p.awaited,
+      },
+      {'p-v1': false, 'p-v2': true},
+    );
     final store = VisitStore(migrated);
     await store.cancel(
       'v1',
@@ -239,7 +274,9 @@ void main() {
       cancelledAt: DateTime.utc(2026, 10, 20, 1),
     );
     expect(
-      (await migrated.select(migrated.visits).getSingle()).cancelReason,
+      (await (migrated.select(
+        migrated.visits,
+      )..where((v) => v.id.equals('v1'))).getSingle()).cancelReason,
       'outlet_closed',
     );
     final version = await migrated

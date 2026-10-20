@@ -18,6 +18,8 @@ import 'package:sfa/app/app.dart';
 import 'package:sfa/app/dependencies.dart';
 import 'package:sfa/config/app_config.dart';
 import 'package:sfa/data/db/database.dart';
+import 'package:sfa/features/visit/visit_context.dart' show loadTimeZones;
+import 'package:timezone/timezone.dart' as tz;
 
 import '../test/helpers/field_harness.dart';
 
@@ -46,6 +48,26 @@ void main() {
       await tester.pump();
     }
     await tester.pumpAndSettle();
+  }
+
+  /// Waits, pumping frames, until the outlet's midnight is more than 15 minutes away: the visit and
+  /// its correction must fall on one day at the outlet, whatever `edit_window_hours` the stand has.
+  Future<void> clearOfMidnight(WidgetTester tester, String timezone) async {
+    loadTimeZones();
+    final zone = tz.getLocation(timezone);
+    final now = tz.TZDateTime.now(zone);
+    final left = tz.TZDateTime(
+      zone,
+      now.year,
+      now.month,
+      now.day + 1,
+    ).difference(now);
+    if (left > const Duration(minutes: 15)) return;
+    final until = DateTime.now().add(left + const Duration(minutes: 1));
+    while (DateTime.now().isBefore(until)) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      await tester.pump();
+    }
   }
 
   Future<void> tapKey(WidgetTester tester, String key) async {
@@ -177,6 +199,10 @@ void main() {
     await pumpUntil(tester, find.text('Cancelled'));
 
     // The outlet starts a new visit (S3-4); it is finished and sent.
+    final outlet = await (db.select(
+      db.outlets,
+    )..where((o) => o.id.equals(outletId))).getSingle();
+    await clearOfMidnight(tester, outlet.timezone);
     await tapKey(tester, 'tab.outlets');
     await tapKey(tester, 'outlet.$outletId');
     await tapKey(tester, 'outlet.start.slice1_visit');

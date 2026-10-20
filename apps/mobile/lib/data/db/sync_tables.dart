@@ -266,6 +266,10 @@ class Photos extends Table {
   IntColumn get reuploads => integer().withDefault(const Constant(0))();
   TextColumn get rejection => text().nullable()();
 
+  /// The server awaits the file: the photo was in `missing_photo_ids` of an accepted revision. It
+  /// uploads while a correction of the visit is open or rejected (ADR-0047 p. 4).
+  BoolColumn get awaited => boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column> get primaryKey => {id};
 }
