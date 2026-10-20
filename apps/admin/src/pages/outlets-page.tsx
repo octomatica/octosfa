@@ -26,7 +26,7 @@ import { LoadState, PageTitle } from "./app-layout";
 /**
  * Platform admin, Project admin: outlets of a project — import from CSV or XLSX, the list with
  * search and the «without field worker» filter, assigning field workers to selected outlets
- * (task 1.5, ADR-0015 В2).
+ * (task 1.5, ADR-0015 В2), «New outlet» (task 3.5).
  */
 export function OutletsPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId/outlets" });
@@ -36,7 +36,14 @@ export function OutletsPage() {
       <Link to="/" className="text-sm text-muted-foreground hover:underline">
         ← Projects
       </Link>
-      <PageTitle>Outlets{project ? `: ${project.name}` : ""}</PageTitle>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <PageTitle>Outlets{project ? `: ${project.name}` : ""}</PageTitle>
+        <Button asChild size="sm">
+          <Link to="/projects/$projectId/outlets/new" params={{ projectId }}>
+            New outlet
+          </Link>
+        </Button>
+      </div>
       <ImportCard projectId={projectId} />
       <OutletList projectId={projectId} />
     </>
@@ -176,7 +183,9 @@ function OutletList({ projectId }: { projectId: string }) {
       <LoadState isPending={outlets.isPending} error={outlets.error} />
       {outlets.data && total === 0 && (
         <p className="text-sm text-muted-foreground">
-          {search || unassigned ? "No outlets match." : "No outlets yet: import a file."}
+          {search || unassigned
+            ? "No outlets match."
+            : "No outlets yet: import a file or add an outlet."}
         </p>
       )}
       {page.length > 0 && (

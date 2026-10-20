@@ -1,5 +1,7 @@
 import type { components } from "@sfa/api-client";
 import { Link, useParams } from "@tanstack/react-router";
+import { type ReactNode, useState } from "react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -9,8 +11,10 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { useOutlet, useOutletAssortment } from "@/features/queries";
-import { ApiError } from "@/lib/errors";
+import { OutletForm } from "@/features/outlet-form";
+import { useOutlet, useOutletAssortment, useUpdateOutlet } from "@/features/queries";
+import { ApiError, errorText } from "@/lib/errors";
+import { osmUrl, outletFormErrors, updateRequest } from "@/lib/outlet-form";
 import { LIST_KIND_LABELS } from "@/lib/product-file";
 import { LoadState, PageTitle } from "./app-layout";
 
@@ -19,7 +23,8 @@ type OutletAssortment = components["schemas"]["OutletAssortment"];
 
 /**
  * The card of an outlet (task 2.5, S2-3): its fields and its assortment — the SKU of every active
- * list for this outlet (a static list as is, a matrix as computed by its rules).
+ * list for this outlet (a static list as is, a matrix as computed by its rules). «Edit» opens the
+ * outlet form, «Deactivate» and «Activate» switch it (task 3.5, S3-6).
  */
 export function OutletPage() {
   const { projectId, outletId } = useParams({
@@ -44,7 +49,7 @@ export function OutletPage() {
       ) : (
         <LoadState isPending={outlet.isPending} error={outlet.error} />
       )}
-      {outlet.data && <OutletCard outlet={outlet.data} />}
+      {outlet.data && <OutletDetails projectId={projectId} outlet={outlet.data} />}
       {outlet.data && (
         <>
           <h2 className="text-xl font-semibold">Assortment</h2>
@@ -63,11 +68,93 @@ export function OutletPage() {
 
 const orDash = (value: string | number | null) => (value === null ? "—" : String(value));
 
+function OutletDetails({ projectId, outlet }: { projectId: string; outlet: Outlet }) {
+  const update = useUpdateOutlet(projectId, outlet.id);
+  const [editing, setEditing] = useState(false);
+  const [notice, setNotice] = useState<{ error: boolean; text: string } | undefined>();
+
+  async function switchActive() {
+    setNotice(undefined);
+    try {
+      const saved = await update.mutateAsync({ active: !outlet.active });
+      setNotice({
+        error: false,
+        text: saved.active
+          ? "Activated: field workers get the outlet back with their next sync."
+          : "Deactivated: the outlet leaves field workers' phones with their next sync; its visits stay.",
+      });
+    } catch (err) {
+      setNotice({ error: true, text: errorText(err) });
+    }
+  }
+
+  const title = (
+    <PageTitle>
+      Outlet: {outlet.external_code} · {outlet.name}
+    </PageTitle>
+  );
+  if (editing) {
+    return (
+      <>
+        {title}
+        <OutletForm
+          outlet={outlet}
+          submitLabel="Save"
+          onCancel={() => setEditing(false)}
+          onSubmit={async (values) => {
+            try {
+              await update.mutateAsync(updateRequest(outlet, values));
+              setEditing(false);
+              setNotice({ error: false, text: "Saved." });
+              return undefined;
+            } catch (err) {
+              return outletFormErrors(err);
+            }
+          }}
+        />
+      </>
+    );
+  }
+  return (
+    <>
+      {title}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          size="sm"
+          onClick={() => {
+            setNotice(undefined);
+            setEditing(true);
+          }}
+        >
+          Edit
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={update.isPending}
+          onClick={() => void switchActive()}
+        >
+          {outlet.active ? "Deactivate" : "Activate"}
+        </Button>
+      </div>
+      {notice && (
+        <p
+          role={notice.error ? "alert" : "status"}
+          className={notice.error ? "text-sm text-destructive" : "text-sm"}
+        >
+          {notice.text}
+        </p>
+      )}
+      <OutletCard outlet={outlet} />
+    </>
+  );
+}
+
 /** Prefix of the React key of an extra attribute: never the name of a standard field. */
 const ATTRIBUTE = "attribute:";
 
 function OutletCard({ outlet }: { outlet: Outlet }) {
-  const facts: [string, string][] = [
+  const facts: [string, ReactNode][] = [
     ["Code", outlet.external_code],
     ["Address", orDash(outlet.address)],
     ["City", orDash(outlet.city)],
@@ -76,43 +163,50 @@ function OutletCard({ outlet }: { outlet: Outlet }) {
     ["Channel", orDash(outlet.channel)],
     [
       "Coordinates",
-      outlet.latitude === null || outlet.longitude === null
-        ? "No coordinates"
-        : `${outlet.latitude}, ${outlet.longitude}`,
+      outlet.latitude === null || outlet.longitude === null ? (
+        "No coordinates"
+      ) : (
+        <>
+          {outlet.latitude}, {outlet.longitude} ·{" "}
+          <a
+            href={osmUrl(outlet.latitude, outlet.longitude)}
+            target="_blank"
+            rel="noreferrer"
+            className="underline"
+          >
+            Open on OpenStreetMap
+          </a>
+        </>
+      ),
     ],
     ["Geofence radius, m", orDash(outlet.geofence_radius_m)],
     ["Time zone", outlet.timezone],
     ["Field worker", outlet.assignees.map((a) => a.name).join(", ") || "—"],
     ["Status", outlet.active ? "Active" : "Inactive"],
     // An extra attribute may be named like a standard field («Status»): its key is marked.
-    ...Object.entries(outlet.attributes).map(([key, value]): [string, string] => [
+    ...Object.entries(outlet.attributes).map(([key, value]): [string, ReactNode] => [
       `${ATTRIBUTE}${key}`,
       value,
     ]),
   ];
   return (
-    <>
-      <PageTitle>
-        Outlet: {outlet.external_code} · {outlet.name}
-      </PageTitle>
-      <Card>
-        <CardContent>
-          <dl
-            aria-label="Outlet details"
-            className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm"
-          >
-            {facts.map(([id, value]) => (
-              <div key={id} className="contents">
-                <dt className="text-muted-foreground">
-                  {id.startsWith(ATTRIBUTE) ? id.slice(ATTRIBUTE.length) : id}
-                </dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        </CardContent>
-      </Card>
-    </>
+    <Card>
+      <CardContent>
+        <dl
+          aria-label="Outlet details"
+          className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm"
+        >
+          {facts.map(([id, value]) => (
+            <div key={id} className="contents">
+              <dt className="text-muted-foreground">
+                {id.startsWith(ATTRIBUTE) ? id.slice(ATTRIBUTE.length) : id}
+              </dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </CardContent>
+    </Card>
   );
 }
 

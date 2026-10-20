@@ -217,7 +217,7 @@ async function allOutletsExist(tx: Transaction, ids: readonly string[]): Promise
   return row?.n === unique.length;
 }
 
-/** Writes of one import, inside its transaction. */
+/** Writes of one import or one save of the admin form, inside its transaction. */
 export class ImportTransaction {
   private readonly tx: Transaction;
   private readonly ctx: ProjectContext;
@@ -261,6 +261,27 @@ export class ImportTransaction {
     return found;
   }
 
+  /** The outlet of the project with this id; `undefined` if there is none. */
+  async outletById(id: string): Promise<StoredOutlet | undefined> {
+    const [row] = await this.tx.select(storedColumns).from(outlet).where(eq(outlet.id, id));
+    return row ? asStored(row) : undefined;
+  }
+
+  /** A new outlet of the admin form (task 3.5); its id. */
+  async insertOutlet(externalCode: string, values: OutletValues): Promise<string> {
+    const [row] = await this.tx
+      .insert(outlet)
+      .values({
+        tenantId: this.ctx.tenantId,
+        projectId: this.ctx.projectId,
+        externalCode,
+        ...values,
+      })
+      .returning({ id: outlet.id });
+    if (!row) throw new Error("The outlet was not inserted");
+    return row.id;
+  }
+
   async insertOutlets(rows: { externalCode: string; values: OutletValues }[]): Promise<void> {
     for (let i = 0; i < rows.length; i += INSERT_CHUNK) {
       await this.tx.insert(outlet).values(
@@ -274,10 +295,11 @@ export class ImportTransaction {
     }
   }
 
-  async updateOutlet(id: string, values: OutletValues): Promise<void> {
+  /** `externalCode` — only the admin form changes the code (task 3.5); an import matches by it. */
+  async updateOutlet(id: string, values: OutletValues, externalCode?: string): Promise<void> {
     await this.tx
       .update(outlet)
-      .set({ ...values, updatedAt: sql`now()` })
+      .set({ ...values, ...(externalCode ? { externalCode } : {}), updatedAt: sql`now()` })
       .where(eq(outlet.id, id));
   }
 

@@ -18,6 +18,7 @@ import type { Api } from "./lib/api";
 import { AppLayout } from "./pages/app-layout";
 import { LoginPage } from "./pages/login-page";
 import { MyProjectsPage } from "./pages/my-projects-page";
+import { NewOutletPage } from "./pages/new-outlet-page";
 import { OutletPage } from "./pages/outlet-page";
 import { OutletsPage } from "./pages/outlets-page";
 import { ProductListsPage } from "./pages/product-lists-page";
@@ -107,7 +108,14 @@ const outletsRoute = createRoute({
   component: OutletsPage,
 });
 
-/** The card of an outlet with its assortment (task 2.5): as the outlets. */
+/** A new outlet by hand (task 3.5): as the outlets. */
+const newOutletRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/outlets/new",
+  component: NewOutletPage,
+});
+
+/** The card of an outlet with its assortment (task 2.5), its edit and deactivation (3.5). */
 const outletRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/projects/$projectId/outlets/$outletId",
@@ -176,6 +184,7 @@ const routeTree = rootRoute.addChildren([
     tenantProjectsRoute,
     projectsRoute,
     outletsRoute,
+    newOutletRoute,
     outletRoute,
     productsRoute,
     productListsRoute,
