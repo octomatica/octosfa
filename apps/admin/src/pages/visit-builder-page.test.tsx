@@ -82,6 +82,55 @@ const LISTS = [
   { id: "2", key: "old", name: "Old list", kind: "static", active: false, size: 3 },
 ];
 
+const outlet = (n: number, code: string, format: string) => ({
+  id: `0d000000-0000-4000-8000-00000000000${n}`,
+  external_code: code,
+  name: `Shop ${code}`,
+  address: null,
+  city: "Warsaw",
+  region: null,
+  chain: "A",
+  channel: null,
+  latitude: null,
+  longitude: null,
+  geofence_radius_m: null,
+  timezone: "Europe/Warsaw",
+  attributes: { format },
+  active: true,
+  assignees: [],
+});
+const OUTLETS = [outlet(1, "SHOP-1", "super"), outlet(2, "SHOP-2", "hyper")];
+const product = (n: number, brand: string) => ({
+  id: `0e000000-0000-4000-8000-00000000000${n}`,
+  external_code: `SKU-${n}`,
+  name: `${brand} ${n}`,
+  brand,
+  category: "Drinks",
+  attributes: { size: "1l" },
+  active: true,
+});
+const PRODUCTS = [product(1, "Acme"), product(2, "Other")];
+const ASSORTMENT = [
+  {
+    list: { id: "1", key: "core", name: "Core assortment", kind: "matrix", active: true },
+    products: PRODUCTS,
+  },
+];
+
+/** A page of `outlets` as the API gives it: `search` by code and name, `total` of all matches. */
+function outletPage(
+  request: Request,
+  outlets: readonly ReturnType<typeof outlet>[],
+  total?: number,
+) {
+  const search = new URL(request.url).searchParams.get("search")?.toLowerCase();
+  if (!search) return json(200, { total: total ?? outlets.length, outlets });
+  const found = outlets.filter((o) =>
+    `${o.external_code} ${o.name}`.toLowerCase().includes(search),
+  );
+  return json(200, { total: found.length, outlets: found });
+}
+
 interface State {
   document: Record<string, unknown> | null;
   revision: number;
@@ -96,6 +145,11 @@ function server(state: State = { document: draftDocument(), revision: 3, saved_a
     .on(`GET ${BASE}/config-versions/1`, () => json(200, { ...V1, document: PUBLISHED }))
     .on(`GET ${BASE}/config-draft`, () => json(200, draft()))
     .on(`GET ${BASE}/product-lists`, () => json(200, LISTS))
+    .on(`GET ${BASE}/outlets`, (request) => outletPage(request, OUTLETS))
+    .on(`GET ${BASE}/products`, () =>
+      json(200, { total: PRODUCTS.length, products: PRODUCTS, brands: [], categories: [] }),
+    )
+    .on(`GET ${BASE}/outlets/${OUTLETS[1]?.id}/assortment`, () => json(200, ASSORTMENT))
     .on(`PUT ${BASE}/config-draft`, async (request) => {
       const body = (await request.json()) as { revision: number; document: State["document"] };
       if (body.revision !== state.revision) {
@@ -231,7 +285,7 @@ describe("Visit builder", () => {
     await userEvent.selectOptions(field("SKU list"), "core");
     expect(within(tree()).getByText("· per SKU")).toBeTruthy();
     expect(within(editor()).getByText("Product filter")).toBeTruthy();
-    expect(within(editor()).getByText("Every SKU of the list.")).toBeTruthy();
+    expect(within(editor()).getByText("Every SKU of the list")).toBeTruthy();
     await userEvent.click(field("Required"));
     const saved = await lastSaved(fake);
     expect(saved.document.templates[0]?.blocks[0]).toMatchObject({
@@ -244,7 +298,9 @@ describe("Visit builder", () => {
     const fake = server();
     await open(fake);
     await pick("Question Reason");
-    expect(within(editor()).getByText(/"q": "shelf_ok"/)).toBeTruthy();
+    expect(within(editor()).getAllByLabelText("In words")[0]?.textContent).toBe(
+      "Show if Shelf ok? = No",
+    );
     // A published option keeps its key; a new one gets one from its text.
     expect((within(editor()).getByLabelText("Option key") as HTMLInputElement).readOnly).toBe(true);
     await userEvent.click(within(editor()).getByRole("button", { name: "+ option" }));
@@ -540,5 +596,516 @@ describe("Visit builder", () => {
       await screen.findByText("Only Platform admin and the Project admin edit the visit template."),
     ).toBeTruthy();
     expect(fake.calls()).not.toContain(`GET ${BASE}/config-draft`);
+  });
+});
+
+// ——— Task 2.10: the condition editor, the «only backwards» warning and the preview. ———
+
+/** The section of a condition in the editor. */
+const conditionSection = (title: string) => within(editor()).getByRole("region", { name: title });
+const rows = (section: HTMLElement) =>
+  within(section).getAllByRole("listitem", { name: "Condition" });
+const inWords = (section: HTMLElement) => within(section).getByLabelText("In words").textContent;
+const select = (scope: HTMLElement, label: string) =>
+  within(scope).getByLabelText(label) as HTMLSelectElement;
+const optionTexts = (el: HTMLSelectElement) => [...el.options].map((o) => o.textContent);
+
+/** A draft with conditions of every place: by a question below, a negation, a per_product block. */
+function conditionsDraft() {
+  const d = draftDocument() as unknown as {
+    templates: { applies_to?: unknown; blocks: Record<string, unknown>[] }[];
+  };
+  const [t] = d.templates;
+  if (!t) throw new Error();
+  const questions = t.blocks[0]?.questions as Record<string, unknown>[];
+  questions[0] = { ...questions[0], visible_if: { q: "fridge_ok", op: "answered" } };
+  questions[1] = { ...questions[1], visible_if: { not: { q: "shelf_ok", op: "eq", value: true } } };
+  return d as unknown as Record<string, unknown>;
+}
+
+describe("Condition editor", () => {
+  test("a condition by an earlier answer and by an outlet attribute, groups up to three levels", async () => {
+    const fake = server();
+    await open(fake);
+    await pick("Question Fridge ok?");
+    const section = conditionSection("Show if…");
+    expect(inWords(section)).toBe("Always shown");
+    await userEvent.click(within(section).getByRole("button", { name: "+ condition" }));
+    let [first] = rows(section);
+    if (!first) throw new Error();
+    // Only the questions above, then the outlet attributes of the project.
+    expect(optionTexts(select(first, "Source"))).toEqual([
+      "Shelf ok?",
+      "Reason",
+      "city",
+      "region",
+      "chain",
+      "channel",
+      "format",
+    ]);
+    expect(optionTexts(select(first, "Operator"))).toEqual([
+      "=",
+      "≠",
+      "in",
+      "not in",
+      "is answered",
+      "is not answered",
+    ]);
+    expect(within(first).getByText("Enter a value.")).toBeTruthy();
+    await userEvent.selectOptions(select(first, "Value"), "Yes");
+    let saved = await lastSaved(fake);
+    expect(saved.document.templates[0]?.blocks[0]?.questions[2]).toMatchObject({
+      visible_if: { q: "shelf_ok", op: "eq", value: true },
+    });
+    expect(inWords(section)).toBe("Show if Shelf ok? = Yes");
+
+    await userEvent.click(
+      within(section).getAllByRole("button", { name: "+ condition" })[0] as HTMLElement,
+    );
+    let second = rows(section)[1] as HTMLElement;
+    await userEvent.selectOptions(select(second, "Source"), "attr:format");
+    // A yes/no value does not fit an attribute: it goes away.
+    await userEvent.type(within(second).getByLabelText("Value"), "hyper");
+    await userEvent.selectOptions(select(section, "Match"), "any");
+    expect(inWords(section)).toBe("Show if Shelf ok? = Yes or format = hyper");
+    await userEvent.selectOptions(select(second, "Operator"), "in");
+    second = rows(section)[1] as HTMLElement;
+    expect((within(second).getByLabelText("Values") as HTMLInputElement).value).toBe("hyper");
+    await userEvent.type(within(second).getByLabelText("Values"), ", super");
+    saved = await lastSaved(fake);
+    expect(saved.document.templates[0]?.blocks[0]?.questions[2]?.visible_if).toEqual({
+      any: [
+        { q: "shelf_ok", op: "eq", value: true },
+        { attr: "format", op: "in", value: ["hyper", "super"] },
+      ],
+    });
+
+    // «+ group» down to the third level.
+    await userEvent.click(
+      within(section).getAllByRole("button", { name: "+ group" })[0] as HTMLElement,
+    );
+    const level2 = within(section).getByRole("group", { name: "Group" });
+    await userEvent.click(within(level2).getByRole("button", { name: "+ group" }));
+    const level3 = within(level2).getByRole("group", { name: "Group" });
+    expect(
+      (within(level3).getByRole("button", { name: "+ group" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    await userEvent.selectOptions(select(level3, "Value"), "No");
+    await userEvent.selectOptions(within(level3).getByLabelText("Match"), "all");
+    saved = await lastSaved(fake);
+    expect(saved.document.templates[0]?.blocks[0]?.questions[2]?.visible_if).toMatchObject({
+      any: [
+        {},
+        {},
+        { any: [{ q: "shelf_ok" }, { all: [{ q: "shelf_ok", op: "eq", value: false }] }] },
+      ],
+    });
+    await userEvent.click(within(level3).getByRole("button", { name: "Remove group" }));
+    await userEvent.click(within(level2).getByRole("button", { name: "Remove group" }));
+    // Operators without a value; removing every row removes the condition.
+    first = rows(section)[0] as HTMLElement;
+    await userEvent.selectOptions(select(first, "Operator"), "answered");
+    expect(within(first).queryByLabelText("Value")).toBeNull();
+    expect(inWords(section)).toBe("Show if Shelf ok? is answered or format in (hyper, super)");
+    while (within(section).queryAllByRole("button", { name: "Remove condition" }).length > 0) {
+      await userEvent.click(
+        within(section).getAllByRole("button", { name: "Remove condition" })[0] as HTMLElement,
+      );
+    }
+    expect(inWords(section)).toBe("Always shown");
+    saved = await lastSaved(fake);
+    expect(saved.document.templates[0]?.blocks[0]?.questions[2]).not.toHaveProperty("visible_if");
+  });
+
+  test("read-only parts, a question below, applies_to and product_filter", async () => {
+    const fake = server({ document: conditionsDraft(), revision: 3, saved_at: null });
+    await open(fake);
+    await pick("Question Reason");
+    let section = conditionSection("Show if…");
+    const readOnly = within(section).getByRole("listitem", { name: "Read-only condition" });
+    expect(readOnly.textContent).toContain("not (Shelf ok? = Yes)");
+    expect(readOnly.textContent).toContain("A negation (not) is not edited here.");
+    await userEvent.click(within(readOnly).getByRole("button", { name: "Replace" }));
+    expect(within(section).getByText("Enter a value.")).toBeTruthy();
+    let saved = await lastSaved(fake);
+    expect(saved.document.templates[0]?.blocks[0]?.questions[1]?.visible_if).toEqual({
+      q: "shelf_ok",
+      op: "eq",
+    });
+
+    await pick("Question Shelf ok?");
+    section = conditionSection("Show if…");
+    const [row] = rows(section);
+    if (!row) throw new Error();
+    expect(select(row, "Source").value).toBe("q:fridge_ok");
+    expect(optionTexts(select(row, "Source"))[0]).toBe("fridge_ok (not available here)");
+    expect(within(row).getByText(/a condition reads only questions above it/)).toBeTruthy();
+
+    await pick("Template Visit");
+    section = conditionSection("Applies to");
+    expect(inWords(section)).toBe("Use at every outlet");
+    await userEvent.click(within(section).getByRole("button", { name: "+ condition" }));
+    const groups = [
+      ...select(rows(section)[0] as HTMLElement, "Source").querySelectorAll("optgroup"),
+    ];
+    expect(groups.map((g) => g.label)).toEqual(["Outlet attributes"]);
+
+    await pick("Block Checks");
+    await userEvent.selectOptions(field("Questions are asked"), "For each SKU of a list");
+    await userEvent.selectOptions(field("SKU list"), "core");
+    section = conditionSection("Product filter");
+    await userEvent.click(within(section).getByRole("button", { name: "+ condition" }));
+    const filterRow = rows(section)[0] as HTMLElement;
+    expect(optionTexts(select(filterRow, "Source"))).toEqual([
+      "city",
+      "region",
+      "chain",
+      "channel",
+      "format",
+      "brand",
+      "category",
+      "size",
+    ]);
+    await userEvent.selectOptions(select(filterRow, "Source"), "product_attr:brand");
+    await userEvent.type(within(filterRow).getByLabelText("Value"), "Acme");
+    expect(inWords(section)).toBe("Only SKU where brand = Acme");
+    saved = await lastSaved(fake);
+    expect(saved.document.templates[0]?.blocks[0]?.repeat).toEqual({
+      mode: "per_product",
+      product_list: "core",
+      product_filter: { product_attr: "brand", op: "eq", value: "Acme" },
+    });
+    await userEvent.click(within(section).getByRole("button", { name: "Remove condition" }));
+    saved = await lastSaved(fake);
+    expect(saved.document.templates[0]?.blocks[0]?.repeat).toEqual({
+      mode: "per_product",
+      product_list: "core",
+    });
+  });
+
+  test("a deletion that breaks «only backwards» warns: undo, or keep the change", async () => {
+    const fake = server();
+    await open(fake);
+    await pick("Question Shelf ok?");
+    await userEvent.click(within(editor()).getByRole("button", { name: "Delete question" }));
+    const warning = screen.getByRole("alert", { name: "Broken conditions" });
+    expect(warning.textContent).toContain("«Reason» reads «shelf_ok», which is gone.");
+    await userEvent.click(within(warning).getByRole("button", { name: /«Reason»/ }));
+    expect(field("Text").value).toBe("Reason");
+    await userEvent.click(within(warning).getByRole("button", { name: "Undo" }));
+    expect(screen.queryByRole("alert", { name: "Broken conditions" })).toBeNull();
+    let saved = await lastSaved(fake);
+    expect(saved.document.templates[0]?.blocks[0]?.questions.map((q) => q.key)).toEqual([
+      "shelf_ok",
+      "reason",
+      "fridge_ok",
+    ]);
+
+    await pick("Question Shelf ok?");
+    await userEvent.click(within(editor()).getByRole("button", { name: "Delete question" }));
+    await userEvent.click(screen.getByRole("button", { name: "Keep the change" }));
+    expect(screen.queryByRole("alert", { name: "Broken conditions" })).toBeNull();
+    saved = await lastSaved(fake);
+    expect(saved.document.templates[0]?.blocks[0]?.questions.map((q) => q.key)).toEqual([
+      "reason",
+      "fridge_ok",
+    ]);
+    // A deletion that breaks nothing does not warn.
+    await pick("Question Fridge ok?");
+    await userEvent.click(within(editor()).getByRole("button", { name: "Delete question" }));
+    expect(screen.queryByRole("alert", { name: "Broken conditions" })).toBeNull();
+  });
+
+  test("«Undo» is offered only until the next edit", async () => {
+    const fake = server();
+    await open(fake);
+    await pick("Question Shelf ok?");
+    await userEvent.click(within(editor()).getByRole("button", { name: "Delete question" }));
+    const warning = screen.getByRole("alert", { name: "Broken conditions" });
+    expect(within(warning).getByRole("button", { name: "Undo" })).toBeTruthy();
+    await pick("Question Fridge ok?");
+    await userEvent.type(field("Hint"), "x");
+    expect(within(warning).queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(within(warning).getByText(/The draft changed since/)).toBeTruthy();
+    const saved = await lastSaved(fake);
+    expect(saved.document.templates[0]?.blocks[0]?.questions.map((q) => q.key)).toEqual([
+      "reason",
+      "fridge_ok",
+    ]);
+  });
+
+  test("a drag that puts a block above the question it reads warns «is now below it»", async () => {
+    const d = draftDocument() as unknown as { templates: { blocks: Record<string, unknown>[] }[] };
+    d.templates[0]?.blocks.push({
+      key: "fridge",
+      title: "Fridge",
+      repeat: { mode: "single" },
+      visible_if: { q: "fridge_ok", op: "eq", value: true },
+      questions: [{ key: "temp", type: "number", label: "Temperature" }],
+    });
+    // jsdom lays nothing out: each element gets its own row, in document order.
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: Element,
+    ) {
+      const top = [...document.querySelectorAll("*")].indexOf(this) * 10;
+      return {
+        x: 0,
+        y: top,
+        top,
+        left: 0,
+        width: 200,
+        height: 10,
+        bottom: top + 10,
+        right: 200,
+        toJSON: () => ({}),
+      } as DOMRect;
+    });
+    const fake = server({ document: d as never, revision: 3, saved_at: null });
+    await open(fake);
+    const handle = within(tree()).getByRole("button", { name: "Drag Fridge" });
+    handle.focus();
+    await userEvent.keyboard(" ");
+    await userEvent.keyboard("{ArrowUp}");
+    await userEvent.keyboard(" ");
+    const warning = await screen.findByRole("alert", { name: "Broken conditions" });
+    expect(warning.textContent).toContain("«Fridge» reads «Fridge ok?», which is now below it.");
+    const saved = await lastSaved(fake);
+    expect(saved.document.templates[0]?.blocks.map((b) => b.key)).toEqual(["fridge", "checks"]);
+  });
+});
+
+/** A draft for the preview: a block at hyper outlets and a per_product block filtered by brand. */
+function previewDraft() {
+  const d = draftDocument() as unknown as {
+    templates: { applies_to?: unknown; blocks: Record<string, unknown>[] }[];
+  };
+  const [t] = d.templates;
+  if (!t) throw new Error();
+  t.applies_to = { attr: "format", op: "eq", value: "hyper" };
+  const questions = t.blocks[0]?.questions as Record<string, unknown>[];
+  questions[2] = { ...questions[2], visible_if: { attr: "format", op: "eq", value: "hyper" } };
+  t.blocks.push({
+    key: "shelf",
+    title: "Shelf",
+    required: false,
+    repeat: {
+      mode: "per_product",
+      product_list: "core",
+      product_filter: { product_attr: "brand", op: "eq", value: "Acme" },
+    },
+    questions: [
+      { key: "on_shelf", type: "boolean", label: "On shelf?", required: true },
+      {
+        key: "why",
+        type: "text",
+        label: "Why?",
+        visible_if: { q: "on_shelf", op: "eq", value: false },
+      },
+    ],
+  });
+  return d as unknown as Record<string, unknown>;
+}
+
+const phone = () => screen.getByRole("region", { name: "Phone" });
+const previewQuestion = (label: string, scope: HTMLElement = phone()) =>
+  within(scope).queryByRole("group", { name: `Question ${label}` });
+
+describe("Preview", () => {
+  test("S2-4: questions show and hide by the answers and by the test outlet; SKU of its assortment", async () => {
+    const fake = server({ document: previewDraft(), revision: 3, saved_at: null }).on(
+      `GET ${BASE}/outlets/${OUTLETS[0]?.id}/assortment`,
+      () => json(200, []),
+    );
+    await open(fake);
+    const preview = screen.getByRole("complementary", { name: "Preview" });
+    expect(within(phone()).getByText("Visit")).toBeTruthy();
+    // No outlet: «Applies to» is not judged yet.
+    expect(within(phone()).getByText("Choose a test outlet to check «Applies to».")).toBeTruthy();
+    expect(within(phone()).queryByText(/not offered at this outlet/)).toBeNull();
+    expect(previewQuestion("Shelf ok?")).toBeTruthy();
+    expect(previewQuestion("Reason")).toBeNull();
+    expect(previewQuestion("Fridge ok?")).toBeNull();
+    expect(
+      within(phone()).getByText("Choose a test outlet to see the SKU of its assortment."),
+    ).toBeTruthy();
+
+    // An answer shows the question, another hides it.
+    const shelf = previewQuestion("Shelf ok?") as HTMLElement;
+    await userEvent.click(within(shelf).getByRole("radio", { name: "No" }));
+    expect(previewQuestion("Reason")).toBeTruthy();
+    await userEvent.click(within(shelf).getByRole("radio", { name: "Yes" }));
+    expect(previewQuestion("Reason")).toBeNull();
+
+    // A super outlet: no SKU lists; a hyper one: the question by format and the filtered SKU.
+    await within(preview).findByRole("option", { name: "SHOP-1 · Shop SHOP-1" });
+    await userEvent.selectOptions(select(preview, "Test outlet"), "SHOP-1 · Shop SHOP-1");
+    expect(await within(phone()).findByText("No SKU of the list at this outlet.")).toBeTruthy();
+    expect(within(phone()).getByText(/not offered at this outlet/)).toBeTruthy();
+    expect(
+      within(preview).getByText("Attributes: city: Warsaw · chain: A · format: super"),
+    ).toBeTruthy();
+    await userEvent.selectOptions(select(preview, "Test outlet"), "SHOP-2 · Shop SHOP-2");
+    const acme = await within(phone()).findByRole("group", { name: "SKU Acme 1" });
+    expect(within(phone()).queryByRole("group", { name: "SKU Other 2" })).toBeNull();
+    expect(within(phone()).queryByText(/not offered/)).toBeNull();
+    expect(previewQuestion("Fridge ok?")).toBeTruthy();
+    expect(previewQuestion("Why?", acme)).toBeNull();
+    await userEvent.click(
+      within(previewQuestion("On shelf?", acme) as HTMLElement).getByRole("radio", { name: "No" }),
+    );
+    expect(previewQuestion("Why?", acme)).toBeTruthy();
+
+    // The outlet search keeps the chosen one; clearing answers hides the dependent question.
+    // The search goes to the server; the chosen outlet stays a choice.
+    await userEvent.type(within(preview).getByLabelText("Search outlets"), "shop-1");
+    await waitFor(() =>
+      expect(optionTexts(select(preview, "Test outlet"))).toEqual([
+        "No outlet: no attributes, no SKU",
+        "SHOP-2 · Shop SHOP-2",
+        "SHOP-1 · Shop SHOP-1",
+      ]),
+    );
+    await userEvent.clear(within(preview).getByLabelText("Search outlets"));
+    await userEvent.type(within(preview).getByLabelText("Search outlets"), "nothing");
+    expect(await within(preview).findByText("No outlet matches the search.")).toBeTruthy();
+    expect(optionTexts(select(preview, "Test outlet"))).toHaveLength(2);
+    await userEvent.click(within(preview).getByRole("button", { name: "Clear answers" }));
+    expect(previewQuestion("Why?", acme)).toBeNull();
+    // Nothing of the preview is saved.
+    expect(fake.calls().filter((c) => c.startsWith("PUT"))).toEqual([]);
+  });
+
+  test("the test outlet is searched on the server: one beyond the first page is found", async () => {
+    const far = { ...outlet(9, "SHOP-1201", "hyper"), id: "0d000000-0000-4000-8000-000000001201" };
+    const fake = server().on(`GET ${BASE}/outlets`, (request) =>
+      new URL(request.url).searchParams.get("search")
+        ? outletPage(request, [...OUTLETS, far])
+        : outletPage(request, OUTLETS, 1201),
+    );
+    await open(fake);
+    const preview = screen.getByRole("complementary", { name: "Preview" });
+    expect(
+      await within(preview).findByText("2 of 1201 outlets: search to find another."),
+    ).toBeTruthy();
+    expect(optionTexts(select(preview, "Test outlet"))).not.toContain("SHOP-1201 · Shop SHOP-1201");
+    await userEvent.type(within(preview).getByLabelText("Search outlets"), "1201");
+    await waitFor(() =>
+      expect(optionTexts(select(preview, "Test outlet"))).toContain("SHOP-1201 · Shop SHOP-1201"),
+    );
+    await userEvent.selectOptions(select(preview, "Test outlet"), "SHOP-1201 · Shop SHOP-1201");
+    expect(
+      within(preview).getByText("Attributes: city: Warsaw · chain: A · format: hyper"),
+    ).toBeTruthy();
+    const searches = fake.requests
+      .map((r) => new URL(r.url))
+      .filter((u) => u.pathname === `${BASE}/outlets` && u.searchParams.has("search"))
+      .map((u) => u.searchParams.get("search"));
+    // Typing waits for a pause: one request, not one per key.
+    expect(searches).toEqual(["1201"]);
+  });
+
+  test("a long assortment shows the first 20 SKU and how many more", async () => {
+    const many = Array.from({ length: 22 }, (_, i) => ({
+      ...product(1, "Acme"),
+      id: `0e000000-0000-4000-8000-0000000001${String(i).padStart(2, "0")}`,
+      name: `Acme ${i + 1}`,
+    }));
+    const fake = server({ document: previewDraft(), revision: 3, saved_at: null }).on(
+      `GET ${BASE}/outlets/${OUTLETS[1]?.id}/assortment`,
+      () => json(200, [{ ...ASSORTMENT[0], products: many }]),
+    );
+    await open(fake);
+    const preview = screen.getByRole("complementary", { name: "Preview" });
+    await within(preview).findByRole("option", { name: "SHOP-2 · Shop SHOP-2" });
+    await userEvent.selectOptions(select(preview, "Test outlet"), "SHOP-2 · Shop SHOP-2");
+    expect(await within(phone()).findByText("and 2 more SKU (22 in all).")).toBeTruthy();
+    expect(within(phone()).getAllByRole("group", { name: /^SKU / })).toHaveLength(20);
+  });
+
+  test("answers of every type; the template of the selected node", async () => {
+    const d = draftDocument() as unknown as { templates: Record<string, unknown>[] };
+    const block = (key: string, questions: Record<string, unknown>[]) => ({
+      key,
+      title: key,
+      repeat: { mode: "single" },
+      questions,
+    });
+    const answered = (q: string) => ({ q, op: "answered" });
+    d.templates.push({
+      key: "types",
+      title: "Types",
+      blocks: [
+        block("all_types", [
+          { key: "n", type: "number", label: "Count" },
+          { key: "m", type: "money", label: "Price", hint: "With VAT" },
+          { key: "d", type: "date", label: "Date" },
+          { key: "s", type: "select", label: "Kind", options: [{ key: "a", label: "A" }] },
+          { key: "ms", type: "multiselect", label: "Kinds", options: [{ key: "a", label: "A" }] },
+          { key: "ph", type: "photo", label: "Photo" },
+          { key: "dr", type: "daterange", label: "Period" },
+          { key: "t", type: "text", label: "Note" },
+          {
+            key: "done",
+            type: "boolean",
+            label: "Done",
+            visible_if: {
+              all: ["n", "m", "d", "s", "ms", "ph", "dr", "t"].map(answered),
+            },
+          },
+        ]),
+      ],
+    });
+    const fake = server({ document: d as never, revision: 3, saved_at: null });
+    await open(fake);
+    await pick("Template Types");
+    expect(within(phone()).getByText("Types")).toBeTruthy();
+    expect(within(phone()).getByText("With VAT")).toBeTruthy();
+    const p = within(phone());
+    await userEvent.type(p.getByLabelText("Count"), "3");
+    await userEvent.type(p.getByLabelText("Price"), "1.50");
+    await userEvent.type(p.getByLabelText("Date"), "2026-10-20");
+    await userEvent.selectOptions(p.getByLabelText("Kind"), "a");
+    const kinds = p.getByRole("group", { name: "Kinds" });
+    await userEvent.click(within(kinds).getByRole("checkbox", { name: "A" }));
+    await userEvent.click(p.getByRole("button", { name: "Add a test photo" }));
+    await userEvent.click(p.getByRole("button", { name: "Add a test photo" }));
+    expect(p.getByText("2 photos")).toBeTruthy();
+    await userEvent.type(p.getByLabelText("Period: from"), "2026-10-01");
+    await userEvent.type(p.getByLabelText("Period: to"), "2026-10-02");
+    expect(previewQuestion("Done")).toBeNull();
+    await userEvent.type(p.getByLabelText("Note"), "ok");
+    expect(previewQuestion("Done")).toBeTruthy();
+    await userEvent.click(p.getByRole("button", { name: "Remove" }));
+    expect(previewQuestion("Done")).toBeNull();
+    await userEvent.click(within(kinds).getByRole("checkbox", { name: "A" }));
+    await userEvent.clear(p.getByLabelText("Period: from"));
+    await userEvent.clear(p.getByLabelText("Period: to"));
+    expect(p.getByText("The camera opens on the phone.")).toBeTruthy();
+    // Answers belong to the template: another template starts empty, and so does coming back.
+    await pick("Template Visit");
+    await pick("Template Types");
+    expect((within(phone()).getByLabelText("Count") as HTMLInputElement).value).toBe("");
+  });
+
+  test("a draft whose condition the evaluator cannot read; no templates", async () => {
+    const d = draftDocument() as unknown as { templates: { blocks: Record<string, unknown>[] }[] };
+    const first = d.templates[0]?.blocks[0];
+    if (first) first.visible_if = { all: 5 };
+    await open(server({ document: d as never, revision: 3, saved_at: null }));
+    expect(within(phone()).getByText(/cannot be evaluated/)).toBeTruthy();
+    // The checks cannot read it either: a deletion does not warn.
+    await pick("Question Fridge ok?");
+    await userEvent.click(within(editor()).getByRole("button", { name: "Delete question" }));
+    expect(screen.queryByRole("alert", { name: "Broken conditions" })).toBeNull();
+  });
+
+  test("no templates, no outlets", async () => {
+    const fake = server({ document: null, revision: 0, saved_at: null }).on(
+      `GET ${BASE}/outlets`,
+      () => json(200, { total: 0, outlets: [] }),
+    );
+    await open(fake);
+    expect(within(phone()).getByText("No template yet.")).toBeTruthy();
+    expect(await screen.findByText(/The project has no outlets yet/)).toBeTruthy();
   });
 });

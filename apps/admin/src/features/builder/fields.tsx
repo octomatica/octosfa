@@ -252,33 +252,3 @@ export function Section({ title, children }: { title: string; children: ReactNod
     </section>
   );
 }
-
-/**
- * Where a condition is edited (the condition editor comes with task 2.10). A condition of the
- * document is shown and kept as it is.
- */
-export function ConditionSlot({
-  title,
-  condition,
-  empty,
-}: {
-  title: string;
-  condition: unknown;
-  empty: string;
-}) {
-  return (
-    <Section title={title}>
-      {condition === undefined ? (
-        <p className="text-sm text-muted-foreground">{empty}</p>
-      ) : (
-        <pre className="overflow-x-auto rounded-md bg-muted p-2 text-xs">
-          {JSON.stringify(condition, null, 2)}
-        </pre>
-      )}
-      <p className="text-xs text-muted-foreground">
-        Conditions are edited in the JSON file for now (Export JSON, Import JSON); the condition
-        editor comes later.
-      </p>
-    </Section>
-  );
-}

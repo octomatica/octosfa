@@ -180,7 +180,7 @@ function TemplateItem({ template }: { template: TemplateNode }) {
 
 /** The tree of the draft. */
 export function Structure() {
-  const { doc, edit, add, published } = useBuilder();
+  const { doc, restructure, add, published } = useBuilder();
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -195,7 +195,7 @@ export function Structure() {
       ),
     });
   const onDragEnd = ({ active, over }: DragEndEvent) => {
-    if (over) edit((d) => applyDrop(d, String(active.id), String(over.id)));
+    if (over) restructure((d) => applyDrop(d, String(active.id), String(over.id)));
   };
   return (
     <nav aria-label="Structure" className="grid content-start gap-3">
