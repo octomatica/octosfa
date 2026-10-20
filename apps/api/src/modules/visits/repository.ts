@@ -247,6 +247,61 @@ export class VisitRepository {
     });
   }
 
+  /**
+   * What the server received from `userId` in the project of the context since `since` (task 3.13,
+   * RFC-1 `GET /me/sync-status`): visits by reception, their photos (not removed ones) and the
+   * newest `limit` rows of the journal of refused uploads (ADR-0040 п. 9).
+   */
+  syncStatus(
+    ctx: ProjectContext,
+    userId: string,
+    since: Date,
+    limit: number,
+  ): Promise<SyncStatusRow> {
+    return this.db.withContext(ctx, async (tx) => {
+      const own = and(eq(visit.userId, userId), gte(visit.receivedAt, since));
+      const [visits] = await tx
+        .select({
+          received: sql<number>`count(*)::int`,
+          lastReceivedAt: sql<Date | null>`max(${visit.receivedAt})`.mapWith(visit.receivedAt),
+          cancelled: sql<number>`(count(*) FILTER (WHERE ${visit.status} = 'cancelled'))::int`,
+          corrected: sql<number>`(count(*) FILTER (WHERE ${visit.correctedAt} IS NOT NULL))::int`,
+        })
+        .from(visit)
+        .where(own);
+      const [photos] = await tx
+        .select({
+          uploaded: sql<number>`(count(*) FILTER (WHERE ${photo.uploadStatus} = 'uploaded'))::int`,
+          missing: sql<number>`(count(*) FILTER (WHERE ${photo.uploadStatus} = 'pending'))::int`,
+        })
+        .from(photo)
+        .innerJoin(
+          visit,
+          and(
+            eq(visit.tenantId, photo.tenantId),
+            eq(visit.projectId, photo.projectId),
+            eq(visit.id, photo.visitId),
+            eq(visit.localDate, photo.localDate),
+          ),
+        )
+        .where(and(own, isNull(photo.removedAt)));
+      const rejections = await tx
+        .select({
+          visitId: visitRejection.visitId,
+          revision: visitRejection.revision,
+          statusCode: visitRejection.statusCode,
+          code: visitRejection.code,
+          receivedAt: visitRejection.receivedAt,
+        })
+        .from(visitRejection)
+        .where(and(eq(visitRejection.userId, userId), gte(visitRejection.receivedAt, since)))
+        .orderBy(desc(visitRejection.receivedAt), desc(visitRejection.id))
+        .limit(limit);
+      if (!visits || !photos) throw new Error("aggregate without a row");
+      return { visits, photos, rejections };
+    });
+  }
+
   /** Visits of the project, newest local date first (admin list, task 1.11). */
   listVisits(ctx: ProjectContext, filter: VisitFilter): Promise<VisitRow[]> {
     const conditions: (SQL | undefined)[] = [
@@ -549,6 +604,19 @@ export async function editWindowEnd(
   const end = rows.rows[0]?.end;
   if (end === undefined) throw new Error("edit window end: no row");
   return new Date(end);
+}
+
+/** `syncStatus`: counts of the user's visits and photos, and the refusals (task 3.13). */
+export interface SyncStatusRow {
+  visits: { received: number; lastReceivedAt: Date | null; cancelled: number; corrected: number };
+  photos: { uploaded: number; missing: number };
+  rejections: {
+    visitId: string;
+    revision: number | null;
+    statusCode: number;
+    code: string;
+    receivedAt: Date;
+  }[];
 }
 
 /** A row of the journal of refused uploads (ADR-0040 п. 9). */

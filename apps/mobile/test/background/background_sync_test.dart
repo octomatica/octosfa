@@ -5,7 +5,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/background/background_tasks.dart';
-import 'package:sfa/background/background_upload.dart';
+import 'package:sfa/background/background_sync.dart';
+import 'package:sfa/app/dependencies.dart';
 import 'package:sfa/config/app_config.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/security/secure_store.dart';
@@ -38,9 +39,12 @@ void main() {
 
   tearDown(() => dir.deleteSync(recursive: true));
 
-  /// A finished visit with a photo in the outbox, the server accepting both; the app is closed.
+  /// A finished visit with a photo in the outbox, the server accepting both and serving one
+  /// outlet in the pull; the app is closed.
   Future<void> visitWaiting() async {
     final photos = await h.addVisit(_v1, photos: 1);
+    h.api.routes[pullPath] = (_, _) =>
+        FakeReply(200, pullBody(records: [outletJson(outletId, name: 'New')]));
     h.api.routes[visitPath(_v1)] = (_, _) =>
         FakeReply(201, {'missing_photo_ids': photos});
     h.api.routes[uploadUrlPath(photos.single)] = (_, _) => FakeReply(200, {
@@ -58,18 +62,22 @@ void main() {
     h.api.requests.clear();
   }
 
-  Future<bool> run({SecureStore? store, String? appVersion}) =>
-      backgroundUpload(
-        _config,
-        appVersion: appVersion,
-        ports: ports,
-        store: store ?? h.auth.store,
-        dataDirectory: dir,
-        onSkipped: skipped.add,
-        onError: (error, _) => errors.add(error),
-        http: h.api,
-        storageHttp: h.storage,
-      );
+  Future<bool> run({
+    SecureStore? store,
+    String? appVersion,
+    Future<void> Function(BackgroundDependencies deps)? afterSession,
+  }) => backgroundSync(
+    _config,
+    appVersion: appVersion,
+    afterSession: afterSession,
+    ports: ports,
+    store: store ?? h.auth.store,
+    dataDirectory: dir,
+    onSkipped: skipped.add,
+    onError: (error, _) => errors.add(error),
+    http: h.api,
+    storageHttp: h.storage,
+  );
 
   Future<List<OutboxRow>> outbox() async {
     final db = await AppDatabase.open(File('${dir.path}/sfa.db'), key);
@@ -80,25 +88,35 @@ void main() {
     }
   }
 
-  test(
-    'S1-9: without the app, the task sends the visit and its photo, no pull',
-    () async {
-      await visitWaiting();
+  test('S3-B1: without the app, the task pulls, then sends the visit and its photo', () async {
+    await visitWaiting();
+    final outlets = <String>[];
 
-      expect(await run(), isTrue);
+    expect(
+      await run(
+        afterSession: (deps) async => outlets.addAll(
+          (await deps.database.select(deps.database.outlets).get()).map(
+            (o) => o.name,
+          ),
+        ),
+      ),
+      isTrue,
+    );
 
-      expect(h.paths, [
-        visitPath(_v1),
-        uploadUrlPath('$_v1-p0'),
-        completePath('$_v1-p0'),
-      ]);
-      expect(h.api.count(refreshPath), 1);
-      expect(h.storage.puts, hasLength(1));
-      expect(await outbox(), isEmpty);
-      expect(errors, isEmpty);
-      expect(ports.names, isEmpty);
-    },
-  );
+    // The pull came down before the app opened; the reminder hook saw it.
+    expect(outlets, ['New']);
+    expect(h.paths, [
+      pullPath,
+      visitPath(_v1),
+      uploadUrlPath('$_v1-p0'),
+      completePath('$_v1-p0'),
+    ]);
+    expect(h.api.count(refreshPath), 1);
+    expect(h.storage.puts, hasLength(1));
+    expect(await outbox(), isEmpty);
+    expect(errors, isEmpty);
+    expect(ports.names, isEmpty);
+  });
 
   test('ADR-0044: an app older than the minimum still sends; requests tell its version', () async {
     await visitWaiting();

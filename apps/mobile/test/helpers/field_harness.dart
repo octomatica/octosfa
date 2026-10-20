@@ -10,6 +10,7 @@ import 'package:sfa/app/field_work.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/field_data.dart';
 import 'package:sfa/data/visits.dart';
+import 'package:sfa/device/storage.dart';
 import 'package:sfa/location/geolocation.dart';
 import 'package:sfa/photos/camera.dart';
 import 'package:sfa/photos/gallery.dart';
@@ -153,6 +154,16 @@ class _FakeSession implements CameraSession {
   Future<void> close() async => _camera.closed++;
 }
 
+/// Free space of the phone in tests: plenty unless set.
+class FakeStorageInfo implements StorageInfo {
+  FakeStorageInfo([this.free = 10 * 1024 * 1024 * 1024]);
+
+  int? free;
+
+  @override
+  Future<int?> freeBytes() async => free;
+}
+
 /// Photo processing in the test isolate (fake async does not wait for other isolates).
 Future<DateTime?> processInTest(String source, String target) async =>
     processPhotoSync(source, target);
@@ -164,6 +175,7 @@ FieldWork fieldWork(
   FakeLocation? location,
   FakeCamera? camera,
   GallerySource? gallery,
+  StorageInfo? storage,
   VisitStore? visits,
   PhotoProcessor processPhoto = processInTest,
   DateTime Function()? clock,
@@ -181,6 +193,7 @@ FieldWork fieldWork(
     ),
     camera: camera ?? FakeCamera(dir),
     gallery: gallery ?? FakeGallery(dir),
+    storage: storage ?? FakeStorageInfo(),
     photosDirectory: Directory('${dir.path}/photos'),
     processPhoto: processPhoto,
     clock: clock,

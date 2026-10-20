@@ -1049,6 +1049,103 @@ components:
         - uploaded_at
         - expires_at
       additionalProperties: false
+    SyncStatusRejection:
+      type: object
+      properties:
+        visit_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        revision:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        http_status:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        code:
+          type: string
+        received_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - visit_id
+        - revision
+        - http_status
+        - code
+        - received_at
+      additionalProperties: false
+    SyncStatusVisits:
+      type: object
+      properties:
+        received:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        last_received_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        cancelled:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        corrected:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - received
+        - last_received_at
+        - cancelled
+        - corrected
+      additionalProperties: false
+    SyncStatusPhotos:
+      type: object
+      properties:
+        uploaded:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        missing:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - uploaded
+        - missing
+      additionalProperties: false
+    SyncStatusResponse:
+      type: object
+      properties:
+        server_time:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        window_days:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        visits:
+          $ref: "#/components/schemas/SyncStatusVisits"
+        photos:
+          $ref: "#/components/schemas/SyncStatusPhotos"
+        rejections:
+          maxItems: 100
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncStatusRejection"
+      required:
+        - server_time
+        - window_days
+        - visits
+        - photos
+        - rejections
+      additionalProperties: false
 paths:
   /api/mobile/v1/db-keys/{db_id}:
     put:
@@ -1480,6 +1577,51 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/VisitRejected"
+  /api/mobile/v1/projects/{projectId}/me/sync-status:
+    get:
+      summary: "What the server received from you in the project over the last 30
+        days: visits, photos and refused uploads"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+          in: header
+          name: x-device-time
+          required: false
+          description: Device clock when the request is sent, RFC 3339 with an offset,
+            e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong
+            value is logged and does not fail the request (ADR-0019)
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncStatusResponse"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/mobile/v1/projects/{projectId}/photos/{photoId}/upload-url:
     post:
       summary: "Presigned upload link (15 minutes) for a photo of an accepted visit;

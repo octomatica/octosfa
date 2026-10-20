@@ -22,6 +22,7 @@ import '../location/geolocation.dart';
 import '../features/visit/visit_context.dart' show loadTimeZones;
 import '../photos/camera.dart';
 import '../photos/gallery.dart';
+import '../reminders/end_of_day_reminder.dart';
 import '../sync/app_version.dart';
 import '../sync/process_ports.dart';
 import '../sync/sync_service.dart';
@@ -39,6 +40,7 @@ class AppDependencies {
     this.work,
     this._dios,
     this.background,
+    this.reminder,
   );
 
   /// Opens the encrypted database and wires the API clients for [config].
@@ -64,6 +66,7 @@ class AppDependencies {
     GallerySource? gallery,
     SessionLock? lock,
     BackgroundTasks? background,
+    Notifications? notifications,
     HttpClientAdapter? http,
     String? appVersion,
   }) async {
@@ -97,6 +100,7 @@ class AppDependencies {
       device: registration,
       onSyncError: onSyncError,
       lock: lock,
+      photosDirectory: Directory('${directory.path}/photos'),
       http: http,
       dbId: DatabaseId(file).read(),
       appVersion: appVersion,
@@ -120,6 +124,9 @@ class AppDependencies {
       work,
       core.dios,
       background,
+      notifications == null
+          ? null
+          : EndOfDayReminder(database, notifications, onError: onSyncError),
     );
   }
 
@@ -136,6 +143,9 @@ class AppDependencies {
 
   /// Background tasks of the OS (ADR-0022); null in tests without them.
   final BackgroundTasks? background;
+
+  /// The reminder at the end of the day (ADR-0046); null in tests without notifications.
+  final EndOfDayReminder? reminder;
 
   final List<Dio> _dios;
 
@@ -160,6 +170,7 @@ class _Core {
     SessionLock? lock,
     HttpClientAdapter? http,
     HttpClientAdapter? storageHttp,
+    Directory? photosDirectory,
     String? dbId,
     String? appVersion,
   }) {
@@ -183,6 +194,7 @@ class _Core {
       onSignedIn: () => backup?.signedIn(),
       device: device ?? PlatformDeviceRegistration(secrets),
       lock: lock,
+      photosDirectory: photosDirectory,
     );
     // Authorised endpoints (sync from slice 1): access token, refresh on 401.
     apiDio = createDio(config.apiBaseUrl);
@@ -279,6 +291,7 @@ class BackgroundDependencies {
         lock: lock,
         http: http,
         storageHttp: storageHttp,
+        photosDirectory: Directory('${directory.path}/photos'),
         appVersion: appVersion,
       ),
     );

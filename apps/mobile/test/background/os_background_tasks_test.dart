@@ -47,6 +47,33 @@ class _Platform extends WorkmanagerPlatform {
   };
 
   @override
+  Future<void> registerPeriodicTask(
+    String uniqueName,
+    String taskName, {
+    Duration? frequency,
+    Duration? flexInterval,
+    Map<String, dynamic>? inputData,
+    Duration? initialDelay,
+    Constraints? constraints,
+    ExistingPeriodicWorkPolicy? existingWorkPolicy,
+    BackoffPolicy? backoffPolicy,
+    Duration? backoffPolicyDelay,
+    String? tag,
+    ForegroundServiceConfig? foregroundServiceConfig,
+  }) async => calls['periodic'] = {
+    'uniqueName': uniqueName,
+    'taskName': taskName,
+    'frequency': frequency,
+    'initialDelay': initialDelay,
+    'network': constraints?.networkType,
+    'policy': existingWorkPolicy,
+  };
+
+  @override
+  Future<void> cancelByUniqueName(String uniqueName) async =>
+      calls['cancel'] = {'uniqueName': uniqueName};
+
+  @override
   Future<void> registerProcessingTask(
     String uniqueName,
     String taskName, {
@@ -62,10 +89,15 @@ class _Platform extends WorkmanagerPlatform {
 
 /// Keeps the events of the envelopes instead of sending them.
 class _Transport implements Transport {
+  _Transport({this.delay = Duration.zero});
+
+  /// How long the network takes: a slow send must not be cut off by `close`.
+  final Duration delay;
   final events = <Map<String, dynamic>>[];
 
   @override
   Future<SentryId?> send(SentryEnvelope envelope) async {
+    await Future<void>.delayed(delay);
     for (final item in envelope.items) {
       if (item.header.type == 'event') {
         events.add(
@@ -128,16 +160,45 @@ void main() {
     expect(platform.calls, isNot(contains('oneOff')));
   });
 
+  test('ADR-0046 Android: a periodic sync every 15 minutes with network, updated in place', () async {
+    await const OsBackgroundTasks(ios: false).schedulePeriodicSync();
+    expect(platform.calls['periodic'], {
+      'uniqueName': syncTask,
+      'taskName': syncTask,
+      'frequency': const Duration(minutes: 15),
+      'initialDelay': null,
+      'network': NetworkType.connected,
+      'policy': ExistingPeriodicWorkPolicy.update,
+    });
+  });
+
+  test('ADR-0046 iOS: an app refresh task, not before 15 minutes', () async {
+    await const OsBackgroundTasks(ios: true).schedulePeriodicSync();
+    expect(platform.calls['periodic'], {
+      'uniqueName': syncTask,
+      'taskName': syncTask,
+      'frequency': null,
+      'initialDelay': const Duration(minutes: 15),
+      'network': NetworkType.connected,
+      'policy': null,
+    });
+  });
+
+  test('signing out cancels the periodic sync', () async {
+    await const OsBackgroundTasks(ios: false).cancelPeriodicSync();
+    expect(platform.calls['cancel'], {'uniqueName': syncTask});
+  });
+
   group('the task in the background isolate', () {
     final noSentry = AppConfig.parse('https://api.example.test');
 
     test('answers what the upload answered', () async {
       expect(
-        await runUploadTask(config: noSentry, upload: (_) async => true),
+        await runSyncTask(config: noSentry, sync: (_) async => true),
         isTrue,
       );
       expect(
-        await runUploadTask(config: noSentry, upload: (_) async => false),
+        await runSyncTask(config: noSentry, sync: (_) async => false),
         isFalse,
       );
     });
@@ -172,10 +233,32 @@ void main() {
         }
         expect(
           jsonEncode(transport.events.first),
-          contains('background upload skipped: key_missing'),
+          contains('background sync skipped: key_missing'),
         );
         expect(Sentry.isEnabled, isFalse);
       },
     );
+
+    test('#123: a report nobody awaits (the sync\'s onError) still goes before Sentry closes', () async {
+      final transport = _Transport(delay: const Duration(milliseconds: 50));
+      final config = AppConfig.parse(
+        'https://api.example.test',
+        sentryDsn: 'https://public@sentry.example.test/1',
+      );
+      // As SyncService calls it: a void callback, the future dropped.
+      // ignore: prefer_function_declarations_over_variables
+      void Function(Object error, StackTrace stack) onError = (e, s) =>
+          ErrorReporting.report(e, s);
+
+      await ErrorReporting.runBackground(config, () async {
+        onError(TypeError(), StackTrace.current);
+      }, transport: transport);
+
+      expect(transport.events, hasLength(1));
+      expect(
+        transport.events.single['tags'],
+        containsPair('background', 'true'),
+      );
+    });
   });
 }
