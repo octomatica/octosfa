@@ -448,5 +448,6 @@ test("tenant B rows stay untouched by the tests above", async () => {
           + (SELECT count(*) FROM photo WHERE tenant_id = $1 AND upload_status = 'uploaded')::int AS n`,
     [B.tenant],
   );
-  expect(Number(row?.n)).toBe(3);
+  // Outlet, visit and uploaded photo of slice 1, the cancelled visit of slice 3.
+  expect(Number(row?.n)).toBe(4);
 });

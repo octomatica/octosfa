@@ -70,13 +70,14 @@ const seqOf = async (table: Synced, id: string) =>
   );
 
 describe("S2-D1: change_seq of the synchronisable tables", () => {
-  test("only SKU, lists, list items and the assortment carry change_seq with the trigger", async () => {
+  test("SKU, lists, list items and the assortment carry change_seq with the trigger", async () => {
     const rows = await q<{ table: string }>(
       `SELECT c.relname AS table FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
         WHERE NOT t.tgisinternal AND t.tgfoid = 'sfa_set_change_seq'::regproc ORDER BY 1`,
     );
     expect(rows.map((r) => r.table)).toEqual(
-      ["assignment", "outlet", ...SYNCED].sort((x, y) => x.localeCompare(y)),
+      // visit_plan: slice 3 (slice3-tables.test.ts).
+      ["assignment", "outlet", "visit_plan", ...SYNCED].sort((x, y) => x.localeCompare(y)),
     );
   });
 

@@ -83,6 +83,13 @@ test("slice 2 tables are project-level", () => {
   );
 });
 
+// S3-12 (SQL part): plans and cancellation reasons of another project are invisible.
+test("slice 3 tables are project-level", () => {
+  expect(projectTables.map((t) => t.name)).toEqual(
+    expect.arrayContaining(["cancel_reason", "visit_plan", "visit_plan_rule"]),
+  );
+});
+
 // S1-11 (SQL part), S1-D1: two projects of one tenant (A and A2) see only their own rows.
 describe.each(projectTables)("$name (project-level)", ({ name }) => {
   const table = sql.identifier(name);
