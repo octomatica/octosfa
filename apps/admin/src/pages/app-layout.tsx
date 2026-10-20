@@ -1,4 +1,4 @@
-import { Link, Outlet } from "@tanstack/react-router";
+import { Link, Outlet, useMatches } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ export function AppLayout() {
     (listener) => api.session.subscribe(listener),
     () => api.session.get()?.user,
   );
+  const wide = useMatches({ select: (matches) => matches.some((m) => m.staticData?.wide) });
   return (
     <div className="min-h-svh">
       <header className="border-b">
@@ -38,7 +39,9 @@ export function AppLayout() {
           </div>
         </div>
       </header>
-      <main className="mx-auto grid max-w-5xl gap-6 p-6">
+      <main
+        className={wide ? "grid gap-6 overflow-x-auto p-6" : "mx-auto grid max-w-5xl gap-6 p-6"}
+      >
         <Outlet />
       </main>
     </div>

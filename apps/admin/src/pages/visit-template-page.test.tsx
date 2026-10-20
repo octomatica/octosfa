@@ -6,6 +6,7 @@ import { cleanup, render, screen, waitFor, within } from "@testing-library/react
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { App } from "@/app";
+import { describePath } from "@/features/draft-outcome";
 import type { Api } from "@/lib/api";
 import type { SessionUser } from "@/lib/session";
 import {
@@ -18,7 +19,6 @@ import {
   sessionBody,
   user,
 } from "@/testing/fake-api";
-import { describePath } from "./visit-template-page";
 
 const PROJECT = {
   id: IDS.project,
