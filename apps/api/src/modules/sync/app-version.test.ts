@@ -1,4 +1,4 @@
-// ADR-0041: app versions of the mobile API — parsing, «older than the minimum», reported headers.
+// ADR-0044: app versions of the mobile API — parsing, «older than the minimum», reported headers.
 import { describe, expect, test } from "vitest";
 import { clientVersion, isAppVersion, isOutdated, parseAppVersion } from "./app-version.ts";
 

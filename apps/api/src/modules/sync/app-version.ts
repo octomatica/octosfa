@@ -1,5 +1,5 @@
 // Minimum app version of the mobile API (task 3.8, RFC-1 «Минимальная версия приложения», RFC-2
-// «Совместимость приложения», ADR-0041). Every mobile response tells the minimum in a header; pull
+// «Совместимость приложения», ADR-0044). Every mobile response tells the minimum in a header; pull
 // and config refuse an older app with 426, the outbox (visits, photos) and sign-in never do.
 import type { FastifyReply } from "fastify";
 import { z } from "zod";
@@ -48,7 +48,7 @@ export function isOutdated(version: string | undefined, minimum: string): boolea
   return false;
 }
 
-/** What the app reported about itself, kept on its device (ADR-0041 п. 5). */
+/** What the app reported about itself, kept on its device (ADR-0044 п. 5). */
 export interface ClientVersion {
   appVersion: string;
   /** `null` — the header is missing or not a number. */
@@ -76,11 +76,11 @@ export function clientVersion(
 export const appVersionHeaders = {
   [APP_VERSION_HEADER]: z.string().optional().meta({
     description:
-      "Version of the app, as `app_version` of the device registration (`1.4.0+12`). Missing or not a version — older than any minimum (ADR-0041)",
+      "Version of the app, as `app_version` of the device registration (`1.4.0+12`). Missing or not a version — older than any minimum (ADR-0044)",
   }),
   [SCHEMA_VERSION_HEADER]: z.string().optional().meta({
     description:
-      "Highest visit-config `schema_version` the app understands; kept on the device for the publication warning (ADR-0041)",
+      "Highest visit-config `schema_version` the app understands; kept on the device for the publication warning (ADR-0044)",
   }),
 };
 
@@ -96,7 +96,7 @@ export const AppUpdateRequired = z
   .meta({
     id: "AppUpdateRequired",
     description:
-      "The app is older than the minimum version (ADR-0041): keep sending the outbox, start no new visits, ask to update the app between visits (RFC-4)",
+      "The app is older than the minimum version (ADR-0044): keep sending the outbox, start no new visits, ask to update the app between visits (RFC-4)",
   });
 
 export function sendUpdateRequired(reply: FastifyReply, minimum: string) {

@@ -12,7 +12,7 @@ import '../helpers/sync_harness.dart';
 
 const _v1 = 'aaaaaaaa-0000-4000-8000-000000000001';
 
-/// ADR-0041: the app tells its version, keeps the minimum of every answer, and its sync status
+/// ADR-0044: the app tells its version, keeps the minimum of every answer, and its sync status
 /// says «update the app» only while it is older.
 void main() {
   group('isOutdated', () {

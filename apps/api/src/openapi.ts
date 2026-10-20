@@ -13,7 +13,7 @@ import {
   visitProducts,
 } from "./modules/catalog/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
-import { createPlans, planTemplates, visitPlans } from "./modules/plans/index.ts";
+import { createPlans, planTemplates, syncPlans, visitPlans } from "./modules/plans/index.ts";
 import {
   createProjects,
   projectDirectory,
@@ -78,6 +78,7 @@ export function offlineModules() {
       outlets: syncOutlets,
       products: syncProducts,
       configs: configDocuments,
+      plans: syncPlans,
       settings: projectSettings,
     }),
     visits: createVisits({

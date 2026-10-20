@@ -65,10 +65,10 @@ class FieldData {
 
   final AppDatabase _db;
 
-  /// Version of this app; null — unknown, never «update the app» (ADR-0041).
+  /// Version of this app; null — unknown, never «update the app» (ADR-0044).
   final String? _appVersion;
 
-  /// This app is older than the minimum version the API told last: no new visits (ADR-0041).
+  /// This app is older than the minimum version the API told last: no new visits (ADR-0044).
   Future<bool> appUpdateRequired() async {
     final row = await (_db.select(
       _db.syncState,

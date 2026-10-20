@@ -91,7 +91,7 @@ const PublishedConfigDraft = ConfigVersion.extend({
   /**
    * Devices in use in the project (field workers and supervisors signed in) whose app does not
    * understand the `schema_version` of this version: they keep visiting on the last version they
-   * understand until the app is updated (RFC-2, ADR-0041). A warning, the publication is done.
+   * understand until the app is updated (RFC-2, ADR-0044). A warning, the publication is done.
    */
   outdated_devices: z.array(
     z.object({

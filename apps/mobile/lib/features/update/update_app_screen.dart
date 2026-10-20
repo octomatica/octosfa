@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../sync/sync_status.dart';
 import '../../ui/tokens/tokens.dart';
 
-/// «Update the app» (RFC-1 «Минимальная версия приложения», RFC-4 «Чего нет», ADR-0041): this app
+/// «Update the app» (RFC-1 «Минимальная версия приложения», RFC-4 «Чего нет», ADR-0044): this app
 /// is older than the minimum version, no visit is in progress and everything is sent, so the work
 /// stops here until the app is updated. «Check again» syncs: the minimum may have been lowered.
 class UpdateAppScreen extends StatelessWidget {

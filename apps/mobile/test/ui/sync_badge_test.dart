@@ -28,7 +28,7 @@ void main() {
       syncBadgeState(const SyncStatus(configUpdateRequired: true)),
       SyncBadgeState.attention,
     );
-    // An outdated app with an unsent outbox: attention wins over waiting (ADR-0041).
+    // An outdated app with an unsent outbox: attention wins over waiting (ADR-0044).
     expect(
       syncBadgeState(
         const SyncStatus(requiredAppVersion: '2.0.0', pendingVisits: 1),

@@ -164,7 +164,7 @@ class OutletSheet extends StatefulWidget {
   final Set<String> notReady;
 
   /// This app is older than the minimum version: the visit in progress goes on, no new one starts
-  /// (RFC-4 «Чего нет», ADR-0041).
+  /// (RFC-4 «Чего нет», ADR-0044).
   final bool updateRequired;
 
   @override

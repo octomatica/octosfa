@@ -69,7 +69,7 @@ export interface AppOptions {
   /** Registers @fastify/swagger producing the document of this surface (OpenAPI generation). */
   openapi?: Surface;
   /**
-   * Oldest app version served pull and config (ADR-0041), told in `X-Min-App-Version` of every
+   * Oldest app version served pull and config (ADR-0044), told in `X-Min-App-Version` of every
    * mobile response; unset — `0.0.0`. The `sync` module refuses older apps with the same value.
    */
   minAppVersion?: string | undefined;
@@ -211,7 +211,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
   await app.register(
     async (mobile) => {
       // Every mobile response, errors included: the app learns the minimum on any request,
-      // the outbox upload too (ADR-0041 п. 2).
+      // the outbox upload too (ADR-0044 п. 2).
       mobile.addHook("onRequest", async (_request, reply) => {
         reply.header(MIN_APP_VERSION_HEADER, minAppVersion);
       });

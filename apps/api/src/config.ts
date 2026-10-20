@@ -94,7 +94,7 @@ const EnvSchema = z.object({
   /** Secret of the environment (ADR-0006): never printed. */
   S3_SECRET_ACCESS_KEY: z.preprocess(unsetIfEmpty, z.string().optional()),
   /**
-   * Oldest app version the mobile API still serves pull and config to (ADR-0041): `X.Y.Z` or
+   * Oldest app version the mobile API still serves pull and config to (ADR-0044): `X.Y.Z` or
    * `X.Y.Z+build`. Unset — no minimum (`0.0.0`).
    */
   MIN_APP_VERSION: z.preprocess(
@@ -127,7 +127,7 @@ export interface AppConfig {
   sentry: { dsn: string; environment: string; release: string | undefined } | undefined;
   /** Photo storage; undefined — not configured, the photo routes answer 503. */
   photoStorage: PhotoStorageConfig | undefined;
-  /** Oldest app version served pull and config (ADR-0041); `0.0.0` — no minimum. */
+  /** Oldest app version served pull and config (ADR-0044); `0.0.0` — no minimum. */
   minAppVersion: string;
 }
 

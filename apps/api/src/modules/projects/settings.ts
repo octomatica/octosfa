@@ -1,6 +1,6 @@
 // Project settings other modules need inside their own transaction (sfa_app with the project
 // context): they never read the `project` table themselves.
-import { and, cancelReason, eq, project, sql, type Transaction } from "@sfa/db";
+import { and, asc, cancelReason, eq, project, sql, type Transaction } from "@sfa/db";
 
 /** Photo retention of the project in months (RFC-0 «Масштаб»); `undefined` — no such project. */
 export async function photoRetentionMonths(
@@ -33,6 +33,53 @@ export async function deviceSettings(
     .from(project)
     .where(eq(project.id, projectId));
   return row;
+}
+
+/** A cancellation reason of the project (ADR-0036 п. 5). */
+export interface CancelReasonEntry {
+  key: string;
+  name: string;
+  /** false — not offered for new cancellations; still names visits cancelled with it. */
+  active: boolean;
+}
+
+/**
+ * What every mobile pull carries about the project (ADR-0031 п. 8, ADR-0041 п. 4): the device
+ * settings, the cancellation reasons and the time zone that bounds the plan window.
+ */
+export interface MobileSettings extends DeviceSettings {
+  /** IANA time zone of the project: its «yesterday» is the first day of stream `plans`. */
+  timezone: string;
+  /** Correction window: hours after the local midnight that ends the visit day (ADR-0036 п. 7). */
+  editWindowHours: number;
+  /** Local time of the evening «not sent» reminder, `HH:MM` (ADR-0036 п. 7). */
+  syncReminderTime: string;
+  /** Every reason of the project, deactivated ones included, by name ignoring case. */
+  cancelReasons: CancelReasonEntry[];
+}
+
+/** Settings of the project for the mobile pull; `undefined` — no such project in the context. */
+export async function mobileSettings(
+  tx: Transaction,
+  projectId: string,
+): Promise<MobileSettings | undefined> {
+  const [row] = await tx
+    .select({
+      timezone: project.timezone,
+      markRestOnShelf: project.markRestOnShelf,
+      editWindowHours: project.editWindowHours,
+      syncReminderTime: project.syncReminderTime,
+    })
+    .from(project)
+    .where(eq(project.id, projectId));
+  if (!row) return undefined;
+  const reasons = await tx
+    .select({ key: cancelReason.key, name: cancelReason.name, active: cancelReason.active })
+    .from(cancelReason)
+    .where(eq(cancelReason.projectId, projectId))
+    .orderBy(sql`lower(${cancelReason.name})`, asc(cancelReason.key));
+  // Postgres `time` reads as `HH:MM:SS`; the setting has minute precision.
+  return { ...row, syncReminderTime: row.syncReminderTime.slice(0, 5), cancelReasons: reasons };
 }
 
 /**

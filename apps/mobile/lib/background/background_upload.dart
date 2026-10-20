@@ -17,7 +17,7 @@ import 'background_tasks.dart';
 ///   key store retries it.
 /// - Done (true) when nothing is left to send: empty outbox, signed out, no access (p. 2).
 ///
-/// [appVersion] goes with every request (ADR-0041). [http] and [storageHttp] replace the network
+/// [appVersion] goes with every request (ADR-0044). [http] and [storageHttp] replace the network
 /// in tests.
 Future<bool> backgroundUpload(
   AppConfig config, {

@@ -14,7 +14,7 @@ import 'outlets_tab.dart';
 /// The main screen of a signed-in worker (RFC-4 «Карта экранов»): «My day» and «Outlets», the
 /// project name and `SyncBadge` on top. Everything comes from the local database: it opens without
 /// network (S0-6). An app older than the minimum version shows «Update the app» instead, once no
-/// visit is in progress and the outbox is sent (ADR-0041).
+/// visit is in progress and the outbox is sent (ADR-0044).
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -47,7 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
       stream: _status,
       builder: (context, snapshot) {
         final status = snapshot.data ?? const SyncStatus();
-        // Only between visits and after the outbox is sent (RFC-4 «Чего нет», ADR-0041).
+        // Only between visits and after the outbox is sent (RFC-4 «Чего нет», ADR-0044).
         if (status.appBlocked) {
           return UpdateAppScreen(
             projectName: widget.session.project.name,

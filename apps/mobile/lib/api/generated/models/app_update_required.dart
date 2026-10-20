@@ -9,7 +9,7 @@ import 'app_update_required_status_code.dart';
 
 part 'app_update_required.g.dart';
 
-/// The app is older than the minimum version (ADR-0041): keep sending the outbox, start no new visits, ask to update the app between visits (RFC-4)
+/// The app is older than the minimum version (ADR-0044): keep sending the outbox, start no new visits, ask to update the app between visits (RFC-4)
 @JsonSerializable()
 class AppUpdateRequired {
   const AppUpdateRequired({

@@ -89,7 +89,7 @@ export interface Auth {
   accounts: AccountAccess;
   /**
    * Keeps on the device of the user's mobile session the app version and the highest config
-   * `schema_version` the app reported (pull, ADR-0041 п. 5). Admin sessions have no device.
+   * `schema_version` the app reported (pull, ADR-0044 п. 5). Admin sessions have no device.
    */
   noteClientVersion(
     user: CurrentUser,

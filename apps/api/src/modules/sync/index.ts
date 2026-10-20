@@ -1,7 +1,8 @@
 // Module `sync`: mobile pull and config download (task 1.6, RFC-1 «Синхронизация вниз», ADR-0019;
-// SKU streams and project settings, task 2.6, ADR-0031);
+// SKU streams and project settings, task 2.6, ADR-0031; stream `plans`, the plan outlets in the
+// scope and the cancellation reasons in the settings, task 3.3, ADR-0041);
 // the device clock header of mobile requests (RFC-1 «Время»); the minimum app version (task 3.8,
-// ADR-0041). Outbox push is the visits module.
+// ADR-0044). Outbox push is the visits module.
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase } from "@sfa/db";
@@ -9,6 +10,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth } from "../auth/index.ts";
 import type { SyncOutlets, SyncProducts } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
+import type { SyncPlans } from "../plans/index.ts";
 import type { ProjectSettings } from "../projects/index.ts";
 import { NO_MINIMUM_APP_VERSION } from "./app-version.ts";
 import { mobileRoutes } from "./routes.ts";
@@ -43,11 +45,13 @@ export interface SyncOptions {
   products: SyncProducts;
   /** Published config versions (`configDocuments` of the `config` module). */
   configs: ConfigDocuments;
+  /** Stream `plans` and the plan outlets of the scope (`syncPlans` of the `plans` module). */
+  plans: SyncPlans;
   /** Project settings for devices (`projectSettings` of the `projects` module). */
-  settings: Pick<ProjectSettings, "deviceSettings">;
-  /** Oldest app version served pull and config (ADR-0041); unset — `0.0.0`, no minimum. */
+  settings: Pick<ProjectSettings, "mobileSettings">;
+  /** Oldest app version served pull and config (ADR-0044); unset — `0.0.0`, no minimum. */
   minAppVersion?: string | undefined;
-  /** Clock of the device-time skew; tests move it. */
+  /** Clock of the device-time skew and of the plan window; tests move it. */
   now?: () => Date;
 }
 
@@ -57,18 +61,21 @@ export interface Sync {
 }
 
 export function createSync(options: SyncOptions): Sync {
+  const now = options.now ?? (() => new Date());
   const service = new SyncService({
     appDb: options.appDb,
     outlets: options.outlets,
     products: options.products,
     configs: options.configs,
+    plans: options.plans,
     settings: options.settings,
+    now,
   });
   return {
     mobileRoutes: mobileRoutes(
       service,
       options.auth,
-      options.now ?? (() => new Date()),
+      now,
       options.minAppVersion ?? NO_MINIMUM_APP_VERSION,
     ),
   };

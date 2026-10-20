@@ -14,7 +14,7 @@ import 'package:sfa/ui/tokens/tokens.dart';
 import '../helpers/fake_api.dart' show projectId, userId;
 import '../helpers/field_harness.dart';
 
-/// Task 3.8, S3-8 (ADR-0041): an app older than the minimum version finishes the visit in
+/// Task 3.8, S3-8 (ADR-0044): an app older than the minimum version finishes the visit in
 /// progress, starts no new one and asks to update only between visits, after the outbox is sent.
 void main() {
   late Directory dir;

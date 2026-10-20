@@ -25,7 +25,13 @@ import {
   visitProducts,
 } from "../src/modules/catalog/index.ts";
 import { configDocuments, createConfig } from "../src/modules/config/index.ts";
-import { createPlans, type Plans, planTemplates, visitPlans } from "../src/modules/plans/index.ts";
+import {
+  createPlans,
+  type Plans,
+  planTemplates,
+  syncPlans,
+  visitPlans,
+} from "../src/modules/plans/index.ts";
 import {
   createProjects,
   type ProjectAccess,
@@ -147,7 +153,7 @@ export async function harness(
     storage?: PhotoStorage;
     /** Start of the API clock; 2026-10-15T08:00:00Z unless a test needs real time (storage). */
     start?: Date;
-    /** `MIN_APP_VERSION` (ADR-0041); unset — no minimum. */
+    /** `MIN_APP_VERSION` (ADR-0044); unset — no minimum. */
     minAppVersion?: string;
   } = {},
 ): Promise<Harness> {
@@ -210,6 +216,7 @@ export async function harness(
     outlets: syncOutlets,
     products: syncProducts,
     configs: configDocuments,
+    plans: syncPlans,
     settings: projectSettings,
     minAppVersion: options.minAppVersion,
     now: () => now,

@@ -73,7 +73,7 @@ Future<bool> _upload(AppConfig config) async {
   try {
     version = await installedAppVersion();
   } catch (error, stack) {
-    // The outbox still goes: the server never refuses it by version (ADR-0041).
+    // The outbox still goes: the server never refuses it by version (ADR-0044).
     ErrorReporting.report(error, stack);
   }
   return backgroundUpload(

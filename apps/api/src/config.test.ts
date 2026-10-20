@@ -39,7 +39,7 @@ describe("loadConfig", () => {
     });
   });
 
-  test("MIN_APP_VERSION: a version with an optional build number (ADR-0041)", () => {
+  test("MIN_APP_VERSION: a version with an optional build number (ADR-0044)", () => {
     expect(loadConfig({ ...valid, MIN_APP_VERSION: "1.4.0+12" }).minAppVersion).toBe("1.4.0+12");
     expect(loadConfig({ ...valid, MIN_APP_VERSION: "2.0.0" }).minAppVersion).toBe("2.0.0");
     expect(problemsOf({ ...valid, MIN_APP_VERSION: "1.4" })).toEqual([

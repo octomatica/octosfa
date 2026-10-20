@@ -50,7 +50,7 @@ export interface PublishedDraft {
   planRulesWithoutTemplate: { templateKey: string; rules: number }[];
   /**
    * Devices in use in the project whose app does not understand the `schema_version` of the new
-   * version (RFC-2 «Совместимость приложения», ADR-0041 п. 6): a warning, not a refusal.
+   * version (RFC-2 «Совместимость приложения», ADR-0044 п. 6): a warning, not a refusal.
    */
   outdatedDevices: OutdatedDevice[];
 }
@@ -93,7 +93,7 @@ export interface ConfigServiceDeps {
     tx: Transaction,
     keys: readonly string[],
   ): Promise<{ templateKey: string; rules: number }[]>;
-  /** Devices whose app does not understand `schemaVersion` (`auth`, ADR-0041 п. 6). */
+  /** Devices whose app does not understand `schemaVersion` (`auth`, ADR-0044 п. 6). */
   outdatedDevices(projectId: string, schemaVersion: number): Promise<OutdatedDevice[]>;
   now?: () => Date;
 }

@@ -35,15 +35,15 @@ abstract class FallbackClient {
     @Body() required MobileRefreshRequestInput body,
   });
 
-  /// Pull reference data by streams (up to 500 records per stream and page), the current config version and project settings.
+  /// Pull reference data and the plan by streams (up to 500 records per stream and page), the current config version and project settings.
   ///
-  /// Every mobile response has the header X-Min-App-Version, the oldest app version served pull and config. An older app (X-App-Version) gets 426 here; visits, photos and sign-in are always accepted, so it sends its outbox first and asks to update between visits (ADR-0041).
+  /// Every mobile response has the header X-Min-App-Version, the oldest app version served pull and config. An older app (X-App-Version) gets 426 here; visits, photos and sign-in are always accepted, so it sends its outbox first and asks to update between visits (ADR-0044).
   ///
   /// [xDeviceTime] - Device clock when the request is sent, RFC 3339 with an offset, e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong value is logged and does not fail the request (ADR-0019).
   ///
-  /// [xAppVersion] - Version of the app, as `app_version` of the device registration (`1.4.0+12`). Missing or not a version — older than any minimum (ADR-0041).
+  /// [xAppVersion] - Version of the app, as `app_version` of the device registration (`1.4.0+12`). Missing or not a version — older than any minimum (ADR-0044).
   ///
-  /// [xConfigSchemaVersion] - Highest visit-config `schema_version` the app understands; kept on the device for the publication warning (ADR-0041).
+  /// [xConfigSchemaVersion] - Highest visit-config `schema_version` the app understands; kept on the device for the publication warning (ADR-0044).
   @POST('/api/mobile/v1/projects/{projectId}/sync/pull')
   Future<SyncPullResponse> postApiMobileV1ProjectsProjectIdSyncPull({
     @Path('projectId') required String projectId,
@@ -55,15 +55,15 @@ abstract class FallbackClient {
 
   /// A published visit config version of the project; ETag, If-None-Match → 304 (ADR-0019).
   ///
-  /// Any published version of the project, as stored. ETag — strong, stable for the version; Cache-Control: private, max-age=31536000, immutable. If-None-Match with that ETag or * → 304 without a body. No such version in the project → 404. Every mobile response has the header X-Min-App-Version, the oldest app version served pull and config. An older app (X-App-Version) gets 426 here; visits, photos and sign-in are always accepted, so it sends its outbox first and asks to update between visits (ADR-0041).
+  /// Any published version of the project, as stored. ETag — strong, stable for the version; Cache-Control: private, max-age=31536000, immutable. If-None-Match with that ETag or * → 304 without a body. No such version in the project → 404. Every mobile response has the header X-Min-App-Version, the oldest app version served pull and config. An older app (X-App-Version) gets 426 here; visits, photos and sign-in are always accepted, so it sends its outbox first and asks to update between visits (ADR-0044).
   ///
   /// [ifNoneMatch] - ETag of a downloaded copy, or *: 304 if it is still this version.
   ///
   /// [xDeviceTime] - Device clock when the request is sent, RFC 3339 with an offset, e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong value is logged and does not fail the request (ADR-0019).
   ///
-  /// [xAppVersion] - Version of the app, as `app_version` of the device registration (`1.4.0+12`). Missing or not a version — older than any minimum (ADR-0041).
+  /// [xAppVersion] - Version of the app, as `app_version` of the device registration (`1.4.0+12`). Missing or not a version — older than any minimum (ADR-0044).
   ///
-  /// [xConfigSchemaVersion] - Highest visit-config `schema_version` the app understands; kept on the device for the publication warning (ADR-0041).
+  /// [xConfigSchemaVersion] - Highest visit-config `schema_version` the app understands; kept on the device for the publication warning (ADR-0044).
   @GET('/api/mobile/v1/projects/{projectId}/config/{version}')
   Future<dynamic> getApiMobileV1ProjectsProjectIdConfigVersion({
     @Path('projectId') required String projectId,

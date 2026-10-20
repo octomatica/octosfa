@@ -100,7 +100,7 @@ void main() {
     },
   );
 
-  test('ADR-0041: an app older than the minimum still sends; requests tell its version', () async {
+  test('ADR-0044: an app older than the minimum still sends; requests tell its version', () async {
     await visitWaiting();
     h.api.routes[visitPath(_v1)] = (_, _) => const FakeReply(
       201,

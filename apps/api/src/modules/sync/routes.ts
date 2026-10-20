@@ -1,5 +1,5 @@
 // HTTP of `sync` under the mobile prefix (`/api/mobile/v1`): pull and config (ADR-0019); both
-// refuse an app older than the minimum version with 426 (ADR-0041).
+// refuse an app older than the minimum version with 426 (ADR-0044).
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import type {
   SyncProductListRow,
   SyncProductRow,
 } from "../catalog/index.ts";
+import type { SyncPlanRow } from "../plans/index.ts";
 import {
   APP_VERSION_HEADER,
   AppUpdateRequired,
@@ -49,6 +50,7 @@ const SyncPullRequest = z
         products: StreamCursor.nullish(),
         product_lists: StreamCursor.nullish(),
         outlet_assortment: StreamCursor.nullish(),
+        plans: StreamCursor.nullish(),
       })
       .meta({ id: "SyncPullStreams" }),
   })
@@ -155,10 +157,56 @@ const SyncOutletAssortmentPage = streamPageSchema(
   "true — the cursor no longer fits (assignments changed, the current config version refers to other lists, or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local rows that did not come (ADR-0031).",
 );
 
+const SyncPlannedVisit = z
+  .object({
+    id: z.uuid(),
+    outlet_id: z.uuid(),
+    /**
+     * Calendar day `YYYY-MM-DD` of the visit in the outlet's time zone (ADR-0036 п. 1). A plain
+     * string, not `format: date`: a day is not an instant and must not shift with the device zone.
+     */
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    /** Template of the planned visit; `null` — chosen by `applies_to` (ADR-0039 п. 3). */
+    template_key: z.string().nullable(),
+    /** Order in the day; `null` — after the ordered ones. */
+    position: z.number().int().nullable(),
+    /** false — removed from the plan: delete it on the device. */
+    active: z.boolean(),
+  })
+  .meta({ id: "SyncPlannedVisit" });
+
+const SyncPlansPage = streamPageSchema(
+  SyncPlannedVisit,
+  "SyncPlansPage",
+  "true — the cursor no longer fits (an outlet of the plan was deactivated or returned, or the stream format changed): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local planned visits that did not come (ADR-0041 п. 2).",
+);
+
+const SyncCancelReason = z
+  .object({
+    /** What a cancelled visit sends as `cancel_reason_key`. */
+    key: z.string(),
+    name: z.string(),
+    /** false — offer it no more; a visit already cancelled with it is still accepted. */
+    active: z.boolean(),
+  })
+  .meta({ id: "SyncCancelReason" });
+
 const SyncProjectSettings = z
   .object({
     /** «Mark the rest: on shelf» on the visit screen (RFC-4 «Быстрые действия»); off by default. */
     mark_rest_on_shelf: z.boolean(),
+    /**
+     * A completed visit can be corrected until this many hours after the local midnight that ends
+     * its day (RFC-4 «Завершение», ADR-0036 п. 7), 0–23.
+     */
+    edit_window_hours: z.number().int().min(0).max(23),
+    /** Local time `HH:MM` of the evening reminder about visits not sent (RFC-4, ADR-0036 п. 7). */
+    sync_reminder_time: z.string().regex(/^\d{2}:\d{2}$/),
+    /**
+     * Cancellation reasons of the project by name, deactivated ones included
+     * (ADR-0036 п. 5); the visit screen offers the active ones.
+     */
+    cancel_reasons: z.array(SyncCancelReason),
   })
   .meta({ id: "SyncProjectSettings" });
 
@@ -176,6 +224,7 @@ const SyncPullResponse = z
         products: SyncProductsPage.nullish(),
         product_lists: SyncProductListsPage.nullish(),
         outlet_assortment: SyncOutletAssortmentPage.nullish(),
+        plans: SyncPlansPage.nullish(),
       })
       .meta({ id: "SyncPulledStreams" }),
   })
@@ -266,6 +315,15 @@ const assortmentRecord = (r: SyncAssortmentRow) => ({
   active: r.active,
 });
 
+const planRecord = (r: SyncPlanRow) => ({
+  id: r.id,
+  outlet_id: r.outletId,
+  date: r.date,
+  template_key: r.templateKey,
+  position: r.position,
+  active: r.active,
+});
+
 function page<R, J>(p: StreamPage<R>, record: (r: R) => J) {
   return {
     records: p.records.map(record),
@@ -275,9 +333,9 @@ function page<R, J>(p: StreamPage<R>, record: (r: R) => J) {
   };
 }
 
-/** Every mobile response carries the header; only pull and config refuse (ADR-0041). */
+/** Every mobile response carries the header; only pull and config refuse (ADR-0044). */
 const MIN_VERSION_NOTE =
-  "Every mobile response has the header X-Min-App-Version, the oldest app version served pull and config. An older app (X-App-Version) gets 426 here; visits, photos and sign-in are always accepted, so it sends its outbox first and asks to update between visits (ADR-0041).";
+  "Every mobile response has the header X-Min-App-Version, the oldest app version served pull and config. An older app (X-App-Version) gets 426 here; visits, photos and sign-in are always accepted, so it sends its outbox first and asks to update between visits (ADR-0044).";
 
 const header = (request: FastifyRequest, name: string): string | undefined => {
   const value = request.headers[name];
@@ -294,7 +352,7 @@ export function mobileRoutes(
     const signedIn = auth.guard("mobile");
 
     /**
-     * After the guard (ADR-0041): keeps the version the app reported on its device, then refuses
+     * After the guard (ADR-0044): keeps the version the app reported on its device, then refuses
      * an app older than the minimum with 426 — after the membership check, so a stranger to the
      * project still gets 403.
      */
@@ -322,7 +380,7 @@ export function mobileRoutes(
         preHandler: [signedIn, supportedApp],
         schema: {
           summary:
-            "Pull reference data by streams (up to 500 records per stream and page), the current config version and project settings",
+            "Pull reference data and the plan by streams (up to 500 records per stream and page), the current config version and project settings",
           description: MIN_VERSION_NOTE,
           params: ProjectParams,
           headers: PullHeaders,
@@ -349,7 +407,12 @@ export function mobileRoutes(
         const { configVersion, settings, streams } = result.value;
         return {
           config_version: configVersion,
-          settings: { mark_rest_on_shelf: settings.markRestOnShelf },
+          settings: {
+            mark_rest_on_shelf: settings.markRestOnShelf,
+            edit_window_hours: settings.editWindowHours,
+            sync_reminder_time: settings.syncReminderTime,
+            cancel_reasons: settings.cancelReasons,
+          },
           streams: {
             ...(streams.outlets && { outlets: page(streams.outlets, outletRecord) }),
             ...(streams.products && { products: page(streams.products, productRecord) }),
@@ -359,6 +422,7 @@ export function mobileRoutes(
             ...(streams.outlet_assortment && {
               outlet_assortment: page(streams.outlet_assortment, assortmentRecord),
             }),
+            ...(streams.plans && { plans: page(streams.plans, planRecord) }),
           },
         };
       },

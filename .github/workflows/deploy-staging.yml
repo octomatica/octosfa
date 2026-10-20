@@ -146,7 +146,7 @@ jobs:
           SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
-          # Not a secret (ADR-0041): an Environment variable, empty — no minimum.
+          # Not a secret (ADR-0044): an Environment variable, empty — no minimum.
           MIN_APP_VERSION: ${{ vars.MIN_APP_VERSION }}
         run: |
           umask 077

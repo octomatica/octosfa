@@ -47,7 +47,7 @@ class PlatformDeviceRegistration implements DeviceRegistrationSource {
 }
 
 /// Version of this app as the API sees it: `version+build` of pubspec.yaml (`1.4.0+12`), in the
-/// device registration and in `X-App-Version` of every request (ADR-0041).
+/// device registration and in `X-App-Version` of every request (ADR-0044).
 Future<String> installedAppVersion() async {
   final package = await PackageInfo.fromPlatform();
   return '${package.version}+${package.buildNumber}';

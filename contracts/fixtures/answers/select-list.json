@@ -8,9 +8,7 @@
   "answers": [
     {
       "key": "reason",
-      "value": [
-        "no_stock"
-      ]
+      "value": ["no_stock"]
     }
   ],
   "expect": {

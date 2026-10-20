@@ -6,14 +6,14 @@ import 'package:sfa_config/sfa_config.dart' show maxSchemaVersion;
 
 import '../data/db/database.dart';
 
-/// Request header: the version of this app, as `app_version` of the device registration (ADR-0041).
+/// Request header: the version of this app, as `app_version` of the device registration (ADR-0044).
 const appVersionHeader = 'x-app-version';
 
-/// Request header: the highest visit-config `schema_version` this app understands (ADR-0041).
+/// Request header: the highest visit-config `schema_version` this app understands (ADR-0044).
 const schemaVersionHeader = 'x-config-schema-version';
 
 /// Header of every mobile API response: the oldest app version the server still serves pull and
-/// config to (RFC-1 «Минимальная версия приложения», ADR-0041).
+/// config to (RFC-1 «Минимальная версия приложения», ADR-0044).
 const minAppVersionHeader = 'x-min-app-version';
 
 /// `major.minor.patch`, an ignored suffix after `-` and a build number after `+` (missing — 0):
@@ -45,7 +45,7 @@ bool isOutdated(String? installed, String? minimum) {
 }
 
 /// Tells the API the app version in every request and keeps the minimum version every response
-/// tells, errors included (ADR-0041 p. 2, 4). [onMinimum] stores it; it is called only when the
+/// tells, errors included (ADR-0044 p. 2, 4). [onMinimum] stores it; it is called only when the
 /// value changes, and its failure does not fail the request ([onStoreError]).
 class AppVersionInterceptor extends Interceptor {
   AppVersionInterceptor(this.installed, this.onMinimum, {this.onStoreError});

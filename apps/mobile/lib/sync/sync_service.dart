@@ -75,7 +75,7 @@ class SyncService {
   final void Function(Object error, StackTrace stack)? _onError;
   final SessionLock? _lock;
 
-  /// Version of this app; null — unknown, never «update the app» (ADR-0041).
+  /// Version of this app; null — unknown, never «update the app» (ADR-0044).
   final String? _appVersion;
 
   Future<void>? _active;
@@ -240,6 +240,8 @@ SELECT
               products: cursorOf(productsStream),
               productLists: cursorOf(productListsStream),
               outletAssortment: cursorOf(outletAssortmentStream),
+              // Stream `plans` (ADR-0041) is applied on the device by task 3.7.
+              plans: null,
             ),
           ),
         );

@@ -181,7 +181,7 @@ export const device = pgTable(
     appVersion: text("app_version").notNull(),
     /**
      * Highest visit-config `schema_version` the app on the device understands, as it last told the
-     * API (header `X-Config-Schema-Version` of pull, ADR-0041). `null` — not told yet (builds before
+     * API (header `X-Config-Schema-Version` of pull, ADR-0044). `null` — not told yet (builds before
      * task 3.8): such an app understands version 1.
      */
     maxSchemaVersion: integer("max_schema_version"),

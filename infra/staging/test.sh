@@ -194,7 +194,7 @@ bad_env "B2_REGION must be a region like eu-central-003" B2_REGION="Region$(rnd)
 bad_env "B2_BUCKET_PHOTOS must be a bucket name" B2_BUCKET_PHOTOS="Bucket_$(rnd)"
 bad_env "S3_FORCE_PATH_STYLE must be true or false" S3_FORCE_PATH_STYLE="yes$(rnd)"
 bad_env "MIN_APP_VERSION must be a version like 1.4.0" MIN_APP_VERSION="v1.$(rnd)"
-# The minimum app version (ADR-0041) is optional: empty when the Environment has none.
+# The minimum app version (ADR-0044) is optional: empty when the Environment has none.
 env -u MIN_APP_VERSION bash "$ROOT/infra/staging/make-env.sh" | grep -qx "MIN_APP_VERSION=''" ||
   fail "make-env.sh does not write an empty MIN_APP_VERSION"
 MIN_APP_VERSION=1.4.0+12 bash "$ROOT/infra/staging/make-env.sh" | grep -qx "MIN_APP_VERSION='1.4.0+12'" ||

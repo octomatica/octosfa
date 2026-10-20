@@ -1,4 +1,4 @@
-// Task 3.8, S3-8 (ADR-0041): the minimum app version of the mobile API against Postgres in a
+// Task 3.8, S3-8 (ADR-0044): the minimum app version of the mobile API against Postgres in a
 // container — the header of every mobile response, 426 on pull and config, the outbox and sign-in
 // accepted from an older app, the version the app reports kept on its device, and the devices whose
 // app does not understand a config version.

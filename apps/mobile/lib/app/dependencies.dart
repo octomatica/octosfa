@@ -42,7 +42,7 @@ class AppDependencies {
   /// reports unexpected errors of the sync and the field screens. [lock] makes sync sessions and
   /// refreshes wait for a background task's and [background] schedules the upload task
   /// (ADR-0022). [appVersion] goes with every request and is compared with the minimum version
-  /// (ADR-0041); null — not told, never «update the app». Other parameters replace platform parts
+  /// (ADR-0044); null — not told, never «update the app». Other parameters replace platform parts
   /// in tests.
   static Future<AppDependencies> create(
     AppConfig config, {
@@ -134,7 +134,7 @@ class _Core {
     HttpClientAdapter? storageHttp,
     String? appVersion,
   }) {
-    // The app version in every request, the minimum version of every response (ADR-0041).
+    // The app version in every request, the minimum version of every response (ADR-0044).
     final version = appVersion == null
         ? null
         : AppVersionInterceptor.storing(

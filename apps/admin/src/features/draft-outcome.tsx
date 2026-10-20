@@ -33,7 +33,7 @@ export type Outcome =
       changes: ConfigChange[] | null;
       /** Active plan rules whose templates the version dropped (ADR-0039 п. 3). */
       withoutTemplate: WithoutTemplate;
-      /** Devices in use whose app does not understand the version (ADR-0041 п. 6). */
+      /** Devices in use whose app does not understand the version (ADR-0044 п. 6). */
       outdatedDevices: OutdatedDevices;
     }
   | { kind: "issues"; issues: PublishIssue[]; document: unknown }
@@ -108,7 +108,7 @@ export const publishedOutcome = (v: PublishedConfigDraft): Outcome => ({
   outdatedDevices: v.outdated_devices ?? [],
 });
 
-/** The warning of a publication some devices cannot use yet (ADR-0041 п. 6). */
+/** The warning of a publication some devices cannot use yet (ADR-0044 п. 6). */
 export function outdatedDevicesText(devices: OutdatedDevices): string | undefined {
   if (devices.length === 0) return undefined;
   const which =

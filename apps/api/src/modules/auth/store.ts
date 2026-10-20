@@ -336,7 +336,7 @@ export async function setPasswordHash(tx: Transaction, userId: string, passwordH
 }
 
 /**
- * Keeps the version the app of the session reported (ADR-0041 п. 5) on its device; the row is not
+ * Keeps the version the app of the session reported (ADR-0044 п. 5) on its device; the row is not
  * written when nothing changed. `updated_at` stays the last sign-in.
  */
 export async function noteDeviceVersion(
@@ -366,7 +366,7 @@ export interface OutdatedDeviceRow {
 }
 
 /**
- * Devices in use in the project whose app does not understand `schemaVersion` (ADR-0041 п. 6):
+ * Devices in use in the project whose app does not understand `schemaVersion` (ADR-0044 п. 6):
  * a mobile member's device that is not revoked, of an active user, with a live refresh token. Not
  * reported yet — version 1.
  */

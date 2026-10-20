@@ -1,4 +1,4 @@
-// Mobile pull and config download (RFC-1 «Синхронизация вниз», ADR-0019, ADR-0031). Results are
+// Mobile pull and config download (RFC-1 «Синхронизация вниз», ADR-0019, ADR-0031, ADR-0041). Results are
 // plain values; routes.ts turns them into HTTP responses.
 import { createHash } from "node:crypto";
 import type { AppDatabase, Transaction } from "@sfa/db";
@@ -13,7 +13,8 @@ import type {
   SyncProducts,
 } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
-import type { DeviceSettings, ProjectSettings } from "../projects/index.ts";
+import type { SyncPlanRow, SyncPlans } from "../plans/index.ts";
+import type { MobileSettings, ProjectSettings } from "../projects/index.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 
 /** ADR-0019 п. 6: records per stream and page; a server constant, not a request parameter. */
@@ -29,6 +30,7 @@ export const STREAM_VERSIONS = {
   products: 1,
   product_lists: 1,
   outlet_assortment: 1,
+  plans: 1,
 } as const;
 
 /** Stream `outlets` (ADR-0019); kept by name for the tests of slice 1. */
@@ -56,13 +58,14 @@ export interface StreamPage<R> {
 export interface PullResult {
   /** Current published config version; `null` — nothing is published. */
   configVersion: number | null;
-  /** Project settings for devices, read in the same snapshot (ADR-0031 п. 8). */
-  settings: DeviceSettings;
+  /** Project settings for devices, read in the same snapshot (ADR-0031 п. 8, ADR-0041 п. 4). */
+  settings: MobileSettings;
   streams: {
     outlets?: StreamPage<SyncOutletRow>;
     products?: StreamPage<SyncProductRow>;
     product_lists?: StreamPage<SyncProductListRow>;
     outlet_assortment?: StreamPage<SyncAssortmentRow>;
+    plans?: StreamPage<SyncPlanRow>;
   };
 }
 
@@ -75,7 +78,10 @@ export interface SyncServiceDeps {
   outlets: SyncOutlets;
   products: SyncProducts;
   configs: ConfigDocuments;
-  settings: Pick<ProjectSettings, "deviceSettings">;
+  plans: SyncPlans;
+  settings: Pick<ProjectSettings, "mobileSettings">;
+  /** Clock of the plan window; tests move it. */
+  now: () => Date;
 }
 
 /** Reads of one pull see one snapshot: records, scope fingerprints and config version agree. */
@@ -95,6 +101,23 @@ const SCOPE_CHANGED = {
 export function fingerprint(text: string): number {
   return createHash("sha256").update(text, "utf8").digest().readUIntBE(0, 6);
 }
+
+/**
+ * Fingerprint of stream `outlets` (ADR-0019 п. 3, ADR-0041 п. 3): the greatest `change_seq` of
+ * the user's assignments as is while no outlet is in the scope through the plan alone, so that
+ * cursors given before the plan stay valid; otherwise the hash of it and those outlets.
+ */
+export const outletsScope = (assignments: number, planned: readonly string[]) =>
+  planned.length === 0
+    ? assignments
+    : fingerprint(`${assignments}:${[...planned].sort().join(",")}`);
+
+/**
+ * Fingerprint of stream `plans` (ADR-0041 п. 2): 0 while every outlet of the user's plan is
+ * active, otherwise the hash of the sorted deactivated ones, whose planned visits are not sent.
+ */
+export const plansScope = (inactiveOutlets: readonly string[]) =>
+  inactiveOutlets.length === 0 ? 0 : fingerprint([...inactiveOutlets].sort().join(","));
 
 /** Fingerprint of stream `product_lists`: the sorted ids of the needed lists. */
 export const listsScope = (listIds: readonly string[]) =>
@@ -179,8 +202,8 @@ export class SyncService {
     projectId: string,
     request: PullRequest,
   ): Promise<PullResult> {
-    const { outlets, products, configs } = this.deps;
-    const settings = await this.deps.settings.deviceSettings(tx, projectId);
+    const { outlets, products, configs, plans } = this.deps;
+    const settings = await this.deps.settings.mobileSettings(tx, projectId);
     if (!settings) throw new Error(`project ${projectId} not visible in its context`);
     const result: PullResult = {
       configVersion: await configs.currentVersion(tx, projectId),
@@ -189,9 +212,18 @@ export class SyncService {
     };
     const wanted = request.streams;
     // Scopes are computed only for the streams asked for, all in this snapshot.
+    const from = plans.windowStart(settings.timezone, this.deps.now());
+    let planOutletIds: string[] | undefined;
+    const planOutletIdsOnce = async () => {
+      planOutletIds ??= await plans.outletIds(tx, ctx.userId, from);
+      return planOutletIds;
+    };
     let outletScope: number | undefined;
     const outletScopeOnce = async () => {
-      outletScope ??= await outlets.scope(tx, ctx.userId);
+      if (outletScope === undefined) {
+        const scope = await outlets.scope(tx, ctx.userId, await planOutletIdsOnce());
+        outletScope = outletsScope(scope.assignments, scope.planned);
+      }
       return outletScope;
     };
     let listIds: string[] | undefined;
@@ -209,7 +241,8 @@ export class SyncService {
         STREAM_VERSIONS.outlets,
         await outletScopeOnce(),
         wanted.outlets.cursor,
-        (after, limit) => outlets.page(tx, ctx.userId, after, limit),
+        async (after, limit) =>
+          outlets.page(tx, ctx.userId, await planOutletIdsOnce(), after, limit),
       );
     }
     if (wanted.products) {
@@ -235,7 +268,25 @@ export class SyncService {
         STREAM_VERSIONS.outlet_assortment,
         assortmentScope(await outletScopeOnce(), ids),
         wanted.outlet_assortment.cursor,
-        (after, limit) => products.assortment(tx, projectId, ctx.userId, ids, after, limit),
+        async (after, limit) =>
+          products.assortment(
+            tx,
+            projectId,
+            ctx.userId,
+            await planOutletIdsOnce(),
+            ids,
+            after,
+            limit,
+          ),
+      );
+    }
+    if (wanted.plans) {
+      const inactive = await outlets.inactive(tx, await planOutletIdsOnce());
+      result.streams.plans = await streamPage(
+        STREAM_VERSIONS.plans,
+        plansScope(inactive),
+        wanted.plans.cursor,
+        (after, limit) => plans.page(tx, ctx.userId, from, inactive, after, limit),
       );
     }
     return result;

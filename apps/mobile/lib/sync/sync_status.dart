@@ -34,7 +34,7 @@ class SyncStatus extends Equatable {
   /// The published config is newer than this app understands: «update the app» (ADR-0021 p. 9).
   final bool configUpdateRequired;
 
-  /// The minimum app version the API told, set only while this app is older (ADR-0041).
+  /// The minimum app version the API told, set only while this app is older (ADR-0044).
   final String? requiredAppVersion;
 
   /// Version of this app, set with [requiredAppVersion].
@@ -46,7 +46,7 @@ class SyncStatus extends Equatable {
   /// A session is in progress.
   final bool running;
 
-  /// This app is older than the minimum version: no new visits (RFC-1, ADR-0041).
+  /// This app is older than the minimum version: no new visits (RFC-1, ADR-0044).
   bool get appUpdateRequired => requiredAppVersion != null;
 
   /// «Update the app» takes the whole screen (RFC-4 «Чего нет»: only between visits): the update

@@ -29,7 +29,7 @@ export interface UserDevice {
   revokedAt: Date | null;
 }
 
-/** A device in use whose app does not understand a config version (ADR-0041 п. 6). */
+/** A device in use whose app does not understand a config version (ADR-0044 п. 6). */
 export interface OutdatedDevice {
   id: string;
   userId: string;
@@ -116,7 +116,7 @@ export class AccountAccess {
   /**
    * Devices in use in the project (mobile members, not revoked, active user, live refresh token)
    * whose app does not understand visit-config `schemaVersion`: the warning of a publication
-   * (RFC-2 «Совместимость приложения», ADR-0041 п. 6). By user name.
+   * (RFC-2 «Совместимость приложения», ADR-0044 п. 6). By user name.
    */
   outdatedDevices(projectId: string, schemaVersion: number): Promise<OutdatedDevice[]> {
     return this.db.transaction((tx) =>
