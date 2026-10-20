@@ -153,27 +153,14 @@ describe("checkPublication", () => {
     );
   });
 
-  test("names everything beyond slice 1", () => {
-    const doc = readJson("configs/standard_visit.json") as Doc;
-    expect(issuesOf(doc).map(({ path, message }) => `${path}: ${message}`)).toEqual([
-      "templates.0.blocks.1.repeat: Blocks per product are not supported yet: use a single block",
-      "templates.0.blocks.1.questions.1.type: Only boolean and photo questions can be published for now",
-      "templates.0.blocks.1.questions.1.visible_if: Conditions (visible_if) are not supported yet",
-      "templates.0.blocks.1.questions.2.type: Only boolean and photo questions can be published for now",
-      "templates.0.blocks.1.questions.2.visible_if: Conditions (visible_if) are not supported yet",
-      "templates.0.blocks.2.visible_if: Conditions (visible_if) are not supported yet",
-      "templates.0.blocks.2.questions.0.type: Only boolean and photo questions can be published for now",
-    ]);
-  });
-
-  test("applies_to and gallery photos are not published", () => {
+  test("every question type, per-product blocks, conditions and gallery photos are published", () => {
+    // The slice 1 restriction (ADR-0015) is lifted in task 2.15: the app renders all of RFC-2.
+    expect(issuesOf(readJson("configs/standard_visit.json"))).toEqual([]);
+    expect(issuesOf(readJson("configs/answer_types.json"))).toEqual([]);
     const doc = slice1();
     doc.templates[0].applies_to = { attr: "channel", op: "eq", value: "hyper" };
     doc.templates[0].blocks[0].questions[0].allow_gallery = true;
-    expect(issuesOf(doc).map((i) => i.message)).toEqual([
-      "Template conditions (applies_to) are not supported yet",
-      "Photos from the gallery are not supported yet: camera only",
-    ]);
+    expect(issuesOf(doc)).toEqual([]);
   });
 
   test("option keys of a select are unique", () => {
@@ -190,7 +177,6 @@ describe("checkPublication", () => {
     };
     expect(issuesOf(doc).map(({ path, code }) => ({ path, code }))).toEqual([
       { path: "templates.0.blocks.1.questions.0.options.2.key", code: "duplicate_key" },
-      { path: "templates.0.blocks.1.questions.0.type", code: "unsupported" },
     ]);
   });
 });
@@ -229,7 +215,7 @@ const documentOf = (f: PublishFixture): unknown =>
       };
 
 // Publication fixtures (RFC-2 «Общие тест-фикстуры», ADR-0026): server only, sfa_config does not
-// publish. Checked beyond slice 1: the restriction of ADR-0015 has its own tests above.
+// publish.
 describe("publication fixtures", () => {
   test("at least 25 invalid configs", () => {
     expect(publishFixtures.filter((f) => f.file.startsWith("invalid-")).length).toBeGreaterThan(24);
@@ -238,7 +224,6 @@ describe("publication fixtures", () => {
   test.each(publishFixtures)("$file", ({ file, fixture }) => {
     const result = checkPublication(documentOf(fixture), [], {
       catalog: catalogOf(fixture.catalog),
-      slice1: false,
     });
     const issues = result.ok ? [] : result.issues;
     expect(
@@ -262,17 +247,9 @@ describe("checkPublication: conditions", () => {
     return doc;
   };
 
-  test("slice 1 still rejects conditions by default, after their own issues", () => {
-    const doc = withCondition({ q: "display_ok", op: "gt", value: true });
-    expect(issuesOf(doc).map(({ path, code }) => ({ path, code }))).toEqual([
-      { path: "templates.0.blocks.2.questions.0.visible_if.op", code: "operator_not_allowed" },
-      { path: "templates.0.blocks.2.questions.0.visible_if", code: "unsupported" },
-    ]);
-  });
-
   test("messages say what to do", () => {
     const check = (visible_if: unknown) => {
-      const result = checkPublication(withCondition(visible_if), [], { catalog, slice1: false });
+      const result = checkPublication(withCondition(visible_if), [], { catalog });
       return result.ok ? [] : result.issues.map((i) => i.message);
     };
     expect(check({ q: "display_ok", op: "gt", value: true })).toEqual([
@@ -301,7 +278,7 @@ describe("checkPublication: conditions", () => {
       op: "contains",
       value: ["a"],
     };
-    const result = checkPublication(doc, [], { slice1: false });
+    const result = checkPublication(doc, []);
     expect(result.ok ? [] : result.issues.map(({ path, code }) => ({ path, code }))).toEqual([
       { path: "templates.0.blocks.2.questions.0.key", code: "duplicate_key" },
       // A repeated key reads the first question with it, which stands above.
@@ -323,7 +300,7 @@ describe("checkPublication: conditions", () => {
       op: "contains",
       value: ["a"],
     };
-    const result = checkPublication(doc, [], { slice1: false });
+    const result = checkPublication(doc, []);
     expect(result.ok ? [] : result.issues.map((i) => i.message)).toEqual([
       "contains takes one value, not a list",
     ]);
@@ -341,7 +318,7 @@ describe("checkPublication: conditions", () => {
       ],
     };
     doc.templates[0].blocks[2].questions[0].visible_if = { q: "reason", op: "eq", value: "c" };
-    const result = checkPublication(doc, [], { slice1: false });
+    const result = checkPublication(doc, []);
     expect(result.ok ? [] : result.issues.map((i) => i.message)).toEqual([
       'Value "c" does not fit a select question: expected an option key of the question (a, b)',
     ]);

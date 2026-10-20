@@ -52,7 +52,7 @@ const roundTrip = (c: Condition | undefined) => toCondition(fromCondition(c, nam
 
 describe("fromCondition / toCondition", () => {
   test("the sample template passes publication", () => {
-    expect(checkPublication(conditionConfig(), [], { slice1: false })).toMatchObject({ ok: true });
+    expect(checkPublication(conditionConfig(), [])).toMatchObject({ ok: true });
   });
 
   test.each<[string, Condition]>([
@@ -665,7 +665,7 @@ describe("S2-4 built in the editor", () => {
     const config = withCondition(questionPlace, questionIf);
     const block = config.templates[0].blocks[2];
     if (block !== undefined) block.visible_if = blockIf;
-    expect(checkPublication(config, [], { slice1: false, catalog: fullCatalog })).toMatchObject({
+    expect(checkPublication(config, [], { catalog: fullCatalog })).toMatchObject({
       ok: true,
     });
   });

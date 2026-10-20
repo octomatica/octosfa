@@ -1,8 +1,6 @@
 export {
   type AnswerContext,
   isExistingDate,
-  slice1Unsupported,
-  type UnsupportedFeature,
   validateAnswers,
   withoutHidden,
 } from "./answers.ts";

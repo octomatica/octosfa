@@ -417,9 +417,9 @@ const ALL_TYPES = {
 };
 
 /**
- * Writes the next config version of the project straight into the table: publication of these
- * types and of per_product blocks opens with task 2.15 (ADR-0015, `slice1` of the publish checks).
- * The API reads published versions as they are, whatever wrote them.
+ * Writes the next config version of the project straight into the table, without the project
+ * catalog the publication checks need (the list `e2e_core`). The API reads published versions as
+ * they are, whatever wrote them.
  */
 async function publishDirectly(project: string): Promise<number> {
   const client = new pg.Client({ connectionString: process.env.E2E_OWNER_DATABASE_URL });

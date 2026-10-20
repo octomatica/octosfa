@@ -1,0 +1,12 @@
+{
+  "name": "the visit template of the demo set publishes against the catalog of the demo set",
+  "config": "../../demo/visit-template.json",
+  "catalog": {
+    "outlet_attributes": ["Category", "Format"],
+    "product_attributes": ["Volume"],
+    "product_lists": ["focus_sku", "main_matrix"]
+  },
+  "expect": {
+    "issues": []
+  }
+}

@@ -449,8 +449,9 @@ describe("Visit builder", () => {
         issues: [
           {
             path: "templates.0.blocks.0.questions.1.type",
-            code: "unsupported",
-            message: "Only boolean and photo questions can be published for now",
+            code: "key_type_changed",
+            message:
+              'Key "reason" was a boolean in version 1; a key never changes its type, use a new key',
           },
         ],
       }),
