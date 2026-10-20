@@ -127,13 +127,18 @@ class _MyDayTabState extends State<MyDayTab> {
                   child: _Planned(
                     number: i + 1,
                     planned: p,
-                    onTap: () => openOutlet(
-                      context,
-                      session: widget.session,
-                      work: widget.work,
-                      outlet: p.outlet,
-                      onCompleted: widget.onCompleted,
-                    ),
+                    reasons: day.reasons,
+                    // A finished planned visit opens to read or correct; otherwise the outlet's
+                    // card starts or continues one (ADR-0047 p. 6).
+                    onTap: p.status == PlanStatus.completed && p.visit != null
+                        ? () => _openVisit(p.visit!.id)
+                        : () => openOutlet(
+                            context,
+                            session: widget.session,
+                            work: widget.work,
+                            outlet: p.outlet,
+                            onCompleted: widget.onCompleted,
+                          ),
                   ),
                 ),
             ],
@@ -150,7 +155,13 @@ class _MyDayTabState extends State<MyDayTab> {
               for (final v in day.other)
                 Padding(
                   padding: const EdgeInsets.only(bottom: SfaSpacing.s),
-                  child: _Finished(visit: v),
+                  child: _Finished(
+                    visit: v,
+                    reasons: day.reasons,
+                    onOpen: v.visit.cancelledAt == null
+                        ? () => _openVisit(v.visit.id)
+                        : null,
+                  ),
                 ),
             ],
           ],
@@ -167,11 +178,15 @@ class _Planned extends StatelessWidget {
     required this.number,
     required this.planned,
     required this.onTap,
+    this.reasons = const {},
   });
 
   final int number;
   final PlannedVisit planned;
   final VoidCallback onTap;
+
+  /// Names of the cancel reasons by key.
+  final Map<String, String> reasons;
 
   @override
   Widget build(BuildContext context) {
@@ -198,7 +213,7 @@ class _Planned extends StatelessWidget {
       [outlet.address, outlet.city].whereType<String>().join(', '),
       if (visit != null && finished != null)
         '${_time(context, visit.startedAt)}–${_time(context, finished)}'
-            ' · ${_upload(visit.status)}',
+            ' · ${visit.cancelledAt == null ? _upload(visit.status) : _reason(reasons, visit)}',
       if (planned.noForm && planned.status == PlanStatus.notStarted)
         'No visit form for this outlet',
     ].where((l) => l.isNotEmpty);
@@ -231,6 +246,10 @@ class _Planned extends StatelessWidget {
     );
   }
 }
+
+/// The name of the cancel reason of [visit]; its key when the phone does not know it.
+String _reason(Map<String, String> reasons, VisitRow visit) =>
+    reasons[visit.cancelReason] ?? visit.cancelReason ?? '';
 
 String _upload(VisitStatus status) => switch (status) {
   VisitStatus.accepted => 'Sent',
@@ -277,15 +296,21 @@ class _InProgress extends StatelessWidget {
   }
 }
 
+/// A visit of today outside the plan: finished with its upload state, or cancelled with its reason
+/// (S3-4). A finished one opens to read or correct.
 class _Finished extends StatelessWidget {
-  const _Finished({required this.visit});
+  const _Finished({required this.visit, this.reasons = const {}, this.onOpen});
 
   final VisitSummary visit;
+  final Map<String, String> reasons;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
     final c = SfaColors.of(context);
+    final cancelled = visit.visit.cancelledAt != null;
     final (icon, label, color) = switch (visit.visit.status) {
+      _ when cancelled => (Icons.cancel_outlined, 'Cancelled', c.textSecondary),
       VisitStatus.accepted => (SfaStatus.success.icon, 'Sent', c.success),
       VisitStatus.rejected => (
         SfaStatus.warning.icon,
@@ -299,12 +324,16 @@ class _Finished extends StatelessWidget {
       key: Key('day.visit.${visit.visit.id}'),
       child: ListTile(
         minTileHeight: SfaSize.listRow,
+        onTap: onOpen,
         title: Text(visit.outlet?.name ?? 'Outlet'),
         subtitle: Text(
           [
-            _time(context, visit.visit.startedAt),
-            if (finished != null) _time(context, finished),
-          ].join('–'),
+            [
+              _time(context, visit.visit.startedAt),
+              if (finished != null) _time(context, finished),
+            ].join('–'),
+            if (cancelled) _reason(reasons, visit.visit),
+          ].join(' · '),
         ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,

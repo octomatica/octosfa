@@ -124,15 +124,20 @@ class BlockScreen extends StatelessWidget {
                                   question: q,
                                   photos: content.photos[q.key] ?? const [],
                                   processing: state.processing[q.key] ?? 0,
+                                  readOnly: !state.isEditable,
                                 )
-                              : answerField(
-                                  question: q,
-                                  value: content.answers[q.key],
-                                  currency: state.currency,
-                                  visitDate: date,
-                                  onChanged: (v) => context
-                                      .read<VisitBloc>()
-                                      .add(AnswerChanged(q.key, v)),
+                              // A finished visit is read, not changed (RFC-4 «Завершение»).
+                              : IgnorePointer(
+                                  ignoring: !state.isEditable,
+                                  child: answerField(
+                                    question: q,
+                                    value: content.answers[q.key],
+                                    currency: state.currency,
+                                    visitDate: date,
+                                    onChanged: (v) => context
+                                        .read<VisitBloc>()
+                                        .add(AnswerChanged(q.key, v)),
+                                  ),
                                 ),
                         ),
                       ),
@@ -263,7 +268,7 @@ class _QuestionCard extends StatelessWidget {
 
 /// Photo slots of a question (for SKU [product] in a per_product block): the photos taken, the
 /// ones being saved, and an empty slot while the limit of the config is not reached (RFC-4
-/// «Фото»).
+/// «Фото»). [readOnly]: the photos open without «Delete» and no slot is empty.
 class PhotoAnswer extends StatelessWidget {
   const PhotoAnswer({
     super.key,
@@ -272,6 +277,7 @@ class PhotoAnswer extends StatelessWidget {
     required this.photos,
     required this.processing,
     this.product,
+    this.readOnly = false,
   });
 
   final FieldWork work;
@@ -279,6 +285,7 @@ class PhotoAnswer extends StatelessWidget {
   final String? product;
   final List<PhotoRow> photos;
   final int processing;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -304,7 +311,7 @@ class PhotoAnswer extends StatelessWidget {
                 dimension: SfaSize.photoSlot,
                 child: Center(child: CircularProgressIndicator.adaptive()),
               ),
-            if (left == null || left > 0)
+            if (!readOnly && (left == null || left > 0))
               EmptyPhotoSlot(
                 key: Key('photo.add.${visibilityKey(question.key, product)}'),
                 onTap: () => _add(context, left),
@@ -385,7 +392,7 @@ class PhotoAnswer extends StatelessWidget {
       MaterialPageRoute<void>(
         builder: (_) => PhotoViewScreen(
           photo: photo,
-          onDelete: () => bloc.add(PhotoRemoved(photo.id)),
+          onDelete: readOnly ? null : () => bloc.add(PhotoRemoved(photo.id)),
         ),
       ),
     );

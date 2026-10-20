@@ -551,14 +551,17 @@ SELECT
       _db.transaction(() async {
         await _setState(SyncState.currentConfig, '$version');
         await _setState(SyncState.configUpdateRequired, null);
-        // Kept: the current version and those of drafts (RFC-1 `config_versions`) and of finished
-        // visits not yet sent: their `context` is cut to the attributes of their template (ADR-0033).
+        // Kept: the current version and those of drafts (RFC-1 `config_versions`), of finished
+        // visits not yet sent: their `context` is cut to the attributes of their template
+        // (ADR-0033), and of sent ones still on the phone: they open for reading and «Edit»
+        // (ADR-0047 p. 2).
         final drafts = _db.selectOnly(_db.visits)
           ..addColumns([_db.visits.configVersion])
           ..where(
             _db.visits.status.isInValues([
                   VisitStatus.draft,
                   VisitStatus.completed,
+                  VisitStatus.accepted,
                 ]) &
                 _db.visits.projectId.equals(project),
           );
@@ -629,18 +632,42 @@ SELECT
           return _Outcome.offline;
         }
         if (status == 400 || status == 409 || status == 422) {
-          await _rejectVisit(visit.id, _codeOf(e) ?? '$status');
+          await _rejectVisit(visit, _codeOf(e) ?? '$status');
           return _Outcome.done;
         }
         await _retryLater(entry, '$status');
         return _Outcome.failed;
       }
-      await _acceptVisit(visit.id, accepted.missingPhotoIds);
+      await _acceptVisit(visit, accepted.missingPhotoIds);
       return _Outcome.done;
     }
   }
 
   Future<VisitUploadInput> _visitBody(VisitRow visit) async {
+    final duration = visit.clockAnchorMs == null ? visit.durationMs : null;
+    final cancelledAt = visit.cancelledAt;
+    if (cancelledAt != null) {
+      // A header with the reason: no answers, photos, context or finish (В4, ADR-0040 p. 2).
+      return VisitUploadInput(
+        outletId: visit.outletId,
+        configVersion: visit.configVersion,
+        templateKey: visit.templateKey,
+        revision: visit.revision,
+        status: VisitUploadInputStatus.cancelled,
+        startedAt: visit.startedAt.toUtc(),
+        start: _location(
+          visit.startLatitude,
+          visit.startLongitude,
+          visit.startAccuracyM,
+        ),
+        answers: const [],
+        photos: const [],
+        cancelReason: visit.cancelReason,
+        cancelComment: visit.cancelComment,
+        cancelledAt: cancelledAt.toUtc(),
+        durationSeconds: duration == null ? null : duration ~/ 1000,
+      );
+    }
     // A stable order: a repeat with another order is other content for the server (ADR-0017 p. 3).
     final answers =
         await (_db.select(_db.answers)
@@ -679,6 +706,12 @@ SELECT
           ),
       ],
       context: await _contextOf(visit),
+      // A correction is the whole visit with its revision and the time it was finished again
+      // (RFC-1 p. 4, ADR-0040 p. 3); the duration stays that of the visit at the outlet.
+      correctedAt: visit.revision > 1
+          ? (visit.correctedAt ?? visit.finishedAt!).toUtc()
+          : null,
+      durationSeconds: duration == null ? null : duration ~/ 1000,
       photos: [
         for (final p in photos)
           PhotoMetadataInput(
@@ -778,13 +811,24 @@ SELECT
       ? null
       : LocationInput(latitude: lat, longitude: lon, accuracyM: accuracy);
 
+  /// The visit as it was sent is still the one on the phone: «Edit» while it was on the way made
+  /// it a draft of the next revision, and the answer to the old one must not touch it
+  /// (ADR-0047 p. 2).
+  Expression<bool> _asSent($VisitsTable v, VisitRow sent) =>
+      v.id.equals(sent.id) &
+      v.revision.equals(sent.revision) &
+      v.status.equalsValue(VisitStatus.completed);
+
   /// The server has the visit; photos it does not list as missing are already there.
-  Future<void> _acceptVisit(String visitId, List<String> missing) async {
+  Future<void> _acceptVisit(VisitRow sent, List<String> missing) async {
+    final visitId = sent.id;
     final missingIds = missing.map((id) => id.toLowerCase()).toSet();
     final files = await _db.transaction(() async {
-      await (_db.update(_db.visits)..where((v) => v.id.equals(visitId))).write(
-        const VisitsCompanion(status: Value(VisitStatus.accepted)),
-      );
+      final updated =
+          await (_db.update(_db.visits)..where((v) => _asSent(v, sent))).write(
+            const VisitsCompanion(status: Value(VisitStatus.accepted)),
+          );
+      if (updated == 0) return const <String>[];
       await _deleteEntry(OutboxKind.visit, visitId);
       final photos =
           await (_db.select(_db.photos)..where(
@@ -804,15 +848,19 @@ SELECT
     deleteFiles(files);
   }
 
-  /// The visit and its photos go to «rejected» (RFC-1; ADR-0021 p. 5). Files stay.
-  Future<void> _rejectVisit(String visitId, String code) => _db.transaction(
+  /// The visit and its photos go to «rejected» (RFC-1; ADR-0021 p. 5). Files stay. A correction
+  /// after the edit window (`edit_window_closed`) goes there too (S3-5).
+  Future<void> _rejectVisit(VisitRow sent, String code) => _db.transaction(
     () async {
-      await (_db.update(_db.visits)..where((v) => v.id.equals(visitId))).write(
-        VisitsCompanion(
-          status: const Value(VisitStatus.rejected),
-          rejection: Value(code),
-        ),
-      );
+      final visitId = sent.id;
+      final updated =
+          await (_db.update(_db.visits)..where((v) => _asSent(v, sent))).write(
+            VisitsCompanion(
+              status: const Value(VisitStatus.rejected),
+              rejection: Value(code),
+            ),
+          );
+      if (updated == 0) return;
       await _deleteEntry(OutboxKind.visit, visitId);
       final photos =
           await (_db.select(_db.photos)..where(

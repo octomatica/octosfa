@@ -178,6 +178,25 @@ class Visits extends Table {
   /// without them.
   TextColumn get outletAttrs => text().nullable()();
 
+  /// Set: the worker cancelled the visit (В4, ADR-0047 p. 1). It is sent as a header with the
+  /// reason; [finishedAt] is the cancellation time on the device and does not go to the server.
+  DateTimeColumn get cancelledAt => dateTime().nullable()();
+
+  /// Key of the cancel reason of the project (`settings.cancel_reasons` of the pull).
+  TextColumn get cancelReason => text().nullable()();
+  TextColumn get cancelComment => text().nullable()();
+
+  /// When the last correction was finished (revision above 1, ADR-0040 p. 3, ADR-0047 p. 2).
+  DateTimeColumn get correctedAt => dateTime().nullable()();
+
+  /// Time in the visit by the monotonic clock up to [clockAnchorMs], milliseconds (Г4, ADR-0047
+  /// p. 3); null for a visit started by a build without it.
+  IntColumn get durationMs => integer().nullable()();
+
+  /// The monotonic clock (time since boot) when [durationMs] was last brought up to date; null
+  /// once the visit is finished or cancelled: [durationMs] is then its duration.
+  IntColumn get clockAnchorMs => integer().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }

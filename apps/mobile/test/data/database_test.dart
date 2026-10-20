@@ -99,7 +99,7 @@ void main() {
     expect(await db.select(db.outbox).get(), isEmpty);
     expect(await db.select(db.visits).get(), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 4);
+    expect(version.read<int>('user_version'), 6);
     await db.close();
   });
 
@@ -154,7 +154,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 4);
+    expect(version.read<int>('user_version'), 6);
     // The snapshot goes with its visit.
     await migrated.deleteVisits((v) => v.id.equals('v1'));
     expect(await migrated.select(migrated.visitProducts).get(), isEmpty);
@@ -196,7 +196,79 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 4);
+    expect(version.read<int>('user_version'), 6);
+    await migrated.close();
+  });
+
+  test('migrates a database of schema 4 (3.7): visits stay, the columns of a '
+      'cancelled, corrected and timed visit appear (ADR-0047 p. 5)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    await VisitStore(db).createDraft(
+      id: 'v1',
+      userId: user.id,
+      projectId: project.id,
+      outletId: 'o1',
+      configVersion: 1,
+      templateKey: 't',
+      startedAt: DateTime.utc(2026, 10, 20),
+    );
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    for (final column in [
+      'cancelled_at',
+      'cancel_reason',
+      'cancel_comment',
+      'corrected_at',
+      'duration_ms',
+      'clock_anchor_ms',
+    ]) {
+      old.execute('ALTER TABLE visits DROP COLUMN $column');
+    }
+    old.execute('PRAGMA user_version = 4');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    final visit = await migrated.select(migrated.visits).getSingle();
+    expect((visit.id, visit.durationMs, visit.cancelledAt), ('v1', null, null));
+    final store = VisitStore(migrated);
+    await store.cancel(
+      'v1',
+      reason: 'outlet_closed',
+      cancelledAt: DateTime.utc(2026, 10, 20, 1),
+    );
+    expect(
+      (await migrated.select(migrated.visits).getSingle()).cancelReason,
+      'outlet_closed',
+    );
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 6);
+    await migrated.close();
+  });
+
+  test('the step of schema 6 adds only the columns that are missing: it does '
+      'not depend on the order of parallel schema steps', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    old.execute('ALTER TABLE visits DROP COLUMN corrected_at');
+    old.execute('PRAGMA user_version = 5');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    final columns = [
+      for (final row
+          in await migrated
+              .customSelect("SELECT name FROM pragma_table_info('visits')")
+              .get())
+        row.read<String>('name'),
+    ];
+    expect(columns.where((c) => c == 'corrected_at'), hasLength(1));
+    expect(columns.where((c) => c == 'duration_ms'), hasLength(1));
     await migrated.close();
   });
 

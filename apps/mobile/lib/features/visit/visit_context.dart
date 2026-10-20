@@ -76,3 +76,29 @@ String localDate(DateTime at, String timezone) {
   }
   return isoDay(local);
 }
+
+/// The end of the edit window of a visit started at [startedAt] (RFC-4 «Завершение», Г5): the
+/// midnight after the visit day in the outlet's zone plus [hours] of the project
+/// (`settings.edit_window_hours`), as the server counts it (ADR-0040 p. 3). Without the outlet's
+/// zone ([timezone] null or unknown) the phone's own.
+DateTime editWindowEnd(DateTime startedAt, String? timezone, int hours) {
+  loadTimeZones();
+  tz.Location? location;
+  try {
+    location = timezone == null ? null : tz.getLocation(timezone);
+  } on tz.LocationNotFoundException {
+    location = null;
+  }
+  if (location == null) {
+    final day = startedAt.toLocal();
+    return DateTime(day.year, day.month, day.day + 1, hours).toUtc();
+  }
+  final day = tz.TZDateTime.from(startedAt, location);
+  return tz.TZDateTime(
+    location,
+    day.year,
+    day.month,
+    day.day + 1,
+    hours,
+  ).toUtc();
+}

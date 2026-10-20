@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/app/field_work.dart';
 import 'package:sfa/data/db/database.dart';
@@ -78,14 +79,40 @@ CurrentConfig currentConfig(String document) =>
 
 void main() {
   group('planStatus (S3-2)', () {
-    test('in progress wins, then finished whatever the upload, else not '
-        'started', () {
+    final o = outletRow('o');
+    final at = DateTime.utc(2026, 10, 18, 8);
+    VisitRow v(VisitStatus status, {bool cancelled = false}) {
+      final row = visitAt('v', o, at, status: status).visit;
+      return cancelled ? row.copyWith(cancelledAt: Value(at)) : row;
+    }
+
+    test('in progress wins, then finished whatever the upload, then '
+        'cancelled, else not started', () {
       expect(planStatus(const []), PlanStatus.notStarted);
-      expect(planStatus([VisitStatus.completed]), PlanStatus.completed);
-      expect(planStatus([VisitStatus.accepted]), PlanStatus.completed);
-      expect(planStatus([VisitStatus.rejected]), PlanStatus.completed);
+      expect(planStatus([v(VisitStatus.completed)]), PlanStatus.completed);
+      expect(planStatus([v(VisitStatus.accepted)]), PlanStatus.completed);
+      expect(planStatus([v(VisitStatus.rejected)]), PlanStatus.completed);
       expect(
-        planStatus([VisitStatus.accepted, VisitStatus.draft]),
+        planStatus([v(VisitStatus.accepted), v(VisitStatus.draft)]),
+        PlanStatus.inProgress,
+      );
+      // S3-4, В4: a cancelled visit does not fulfil the plan.
+      expect(
+        planStatus([v(VisitStatus.accepted, cancelled: true)]),
+        PlanStatus.cancelled,
+      );
+      expect(
+        planStatus([
+          v(VisitStatus.accepted, cancelled: true),
+          v(VisitStatus.completed),
+        ]),
+        PlanStatus.completed,
+      );
+      expect(
+        planStatus([
+          v(VisitStatus.completed, cancelled: true),
+          v(VisitStatus.draft),
+        ]),
         PlanStatus.inProgress,
       );
     });

@@ -10,15 +10,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:sfa_config/sfa_config.dart' hide Duration;
 
+import '../../api/generated/models/sync_cancel_reason.dart';
 import '../../app/field_work.dart';
+import '../../data/db/database.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/block_header.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
+import '../upload/reasons.dart';
 import 'answer_errors.dart';
 import 'block_screen.dart';
 import 'visit_bloc.dart';
 
-/// Opens the visit [visitId] on its overview.
+/// Opens the visit [visitId] on its overview: a draft to fill in, a finished visit to read and,
+/// within its edit window, to correct.
 Future<void> openVisit(
   BuildContext context,
   FieldWork work,
@@ -36,11 +40,44 @@ Future<void> openVisit(
 );
 
 /// Overview of a visit (RFC-4 «Обзор визита»): the outlet and the time in the visit, the blocks
-/// with their progress, «Finish visit» at the bottom. «Back» leaves the visit in progress.
-class VisitScreen extends StatelessWidget {
+/// with their progress, «Finish visit» at the bottom and «Cancel visit» in the menu. «Back» leaves
+/// the visit in progress. A finished visit opens for reading, with «Edit visit» while its edit
+/// window is open (RFC-4 «Завершение», ADR-0047).
+class VisitScreen extends StatefulWidget {
   const VisitScreen({super.key, required this.work});
 
   final FieldWork work;
+
+  @override
+  State<VisitScreen> createState() => _VisitScreenState();
+}
+
+class _VisitScreenState extends State<VisitScreen> {
+  /// The time in the visit is brought up to date when the app goes to the background and back
+  /// (ADR-0047 p. 3).
+  late final AppLifecycleListener _lifecycle = AppLifecycleListener(
+    onHide: _checkpoint,
+    onShow: _checkpoint,
+  );
+
+  void _checkpoint() {
+    final bloc = context.read<VisitBloc>();
+    if (bloc.state.isEditable) bloc.add(const VisitClockCheckpoint());
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle;
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  FieldWork get work => widget.work;
 
   @override
   Widget build(BuildContext context) => MultiBlocListener(
@@ -68,6 +105,11 @@ class VisitScreen extends StatelessWidget {
         listener: (context, _) =>
             _say(context, 'The visit could not be finished. Try again.'),
       ),
+      BlocListener<VisitBloc, VisitState>(
+        listenWhen: (a, b) => b.cancelFailed > a.cancelFailed,
+        listener: (context, _) =>
+            _say(context, 'The visit could not be cancelled. Try again.'),
+      ),
     ],
     child: BlocBuilder<VisitBloc, VisitState>(builder: _build),
   );
@@ -91,11 +133,30 @@ class VisitScreen extends StatelessWidget {
     final outlet = content.outlet;
     final gapBlocks = {for (final g in state.gaps ?? <Gap>[]) g.block.key};
     final progress = visitProgress(template, answersOf(content), state.context);
+    final visit = content.visit;
+    final viewing = state.stage == VisitStage.viewing;
     final busy =
         state.stage == VisitStage.finishing ||
+        state.stage == VisitStage.cancelling ||
         state.stage == VisitStage.finished;
     return Scaffold(
-      appBar: AppBar(title: Text(outlet?.name ?? 'Visit')),
+      appBar: AppBar(
+        title: Text(outlet?.name ?? 'Visit'),
+        actions: [
+          // A correction is finished again, not cancelled (ADR-0040 p. 2).
+          if (state.stage == VisitStage.open && !state.isCorrection)
+            PopupMenuButton<void>(
+              key: const Key('visit.menu'),
+              itemBuilder: (_) => [
+                PopupMenuItem<void>(
+                  key: const Key('visit.cancel'),
+                  onTap: () => _cancel(context, state.cancelReasons),
+                  child: const Text('Cancel visit'),
+                ),
+              ],
+            ),
+        ],
+      ),
       body: ListView(
         key: const Key('visit.blocks'),
         padding: const EdgeInsets.all(SfaSpacing.l),
@@ -105,7 +166,21 @@ class VisitScreen extends StatelessWidget {
               outlet!.address!,
               style: Theme.of(context).textTheme.bodyMedium,
             ),
-          _Elapsed(since: content.visit.startedAt, clock: work.clock),
+          if (viewing) ...[
+            _Closed(visit: visit, reasons: state.cancelReasons),
+            const SizedBox(height: SfaSpacing.s),
+            _EditWindow(state: state, work: work),
+          ] else
+            _Elapsed(visit: visit, work: work),
+          if (state.isCorrection && !viewing)
+            Padding(
+              padding: const EdgeInsets.only(top: SfaSpacing.xs),
+              child: Text(
+                'Correcting the visit. Finish it again to send the correction.',
+                key: const Key('visit.correcting'),
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ),
           if (content.visit.startLatitude == null)
             Padding(
               padding: const EdgeInsets.only(top: SfaSpacing.xs),
@@ -131,18 +206,44 @@ class VisitScreen extends StatelessWidget {
               ),
         ],
       ),
-      bottomNavigationBar: BottomActionBar(
-        child: FilledButton(
-          key: const Key('visit.finish'),
-          onPressed: busy || state.isProcessing
-              ? null
-              : () => context.read<VisitBloc>().add(const FinishRequested()),
-          child: Text(
-            state.stage == VisitStage.finishing ? 'Finishing…' : 'Finish visit',
-          ),
-        ),
-      ),
+      bottomNavigationBar: viewing
+          ? (state.canEdit(work.clock())
+                ? BottomActionBar(
+                    child: FilledButton.tonal(
+                      key: const Key('visit.edit'),
+                      onPressed: () =>
+                          context.read<VisitBloc>().add(const EditRequested()),
+                      child: const Text('Edit visit'),
+                    ),
+                  )
+                : null)
+          : BottomActionBar(
+              child: FilledButton(
+                key: const Key('visit.finish'),
+                onPressed: busy || state.isProcessing
+                    ? null
+                    : () => context.read<VisitBloc>().add(
+                        const FinishRequested(),
+                      ),
+                child: Text(switch (state.stage) {
+                  VisitStage.finishing => 'Finishing…',
+                  VisitStage.cancelling => 'Cancelling…',
+                  _ => 'Finish visit',
+                }),
+              ),
+            ),
     );
+  }
+
+  Future<void> _cancel(
+    BuildContext context,
+    List<SyncCancelReason> reasons,
+  ) async {
+    final bloc = context.read<VisitBloc>();
+    final chosen = await chooseCancelReason(context, reasons);
+    if (chosen != null) {
+      bloc.add(CancelConfirmed(chosen.reason, comment: chosen.comment));
+    }
   }
 
   Future<void> _onStage(BuildContext context, VisitState state) async {
@@ -152,12 +253,14 @@ class VisitScreen extends StatelessWidget {
         unawaited(HapticFeedback.mediumImpact());
         if (context.mounted) Navigator.of(context).pop();
       case VisitStage.confirming:
-        final ok = await confirmFinish(context);
+        final ok = await confirmFinish(context, correction: state.isCorrection);
         bloc.add(ok ? const FinishConfirmed() : const FinishCancelled());
       case VisitStage.loading ||
           VisitStage.missing ||
+          VisitStage.viewing ||
           VisitStage.open ||
-          VisitStage.finishing:
+          VisitStage.finishing ||
+          VisitStage.cancelling:
         break;
     }
   }
@@ -168,16 +271,21 @@ class VisitScreen extends StatelessWidget {
 }
 
 /// «Finish the visit?» as RFC-4 asks for confirmations: a bottom sheet on Android, an action
-/// sheet on iOS. True when the worker finishes.
-Future<bool> confirmFinish(BuildContext context) async {
+/// sheet on iOS. True when the worker finishes. A [correction] is sent as one.
+Future<bool> confirmFinish(
+  BuildContext context, {
+  bool correction = false,
+}) async {
   const title = 'Finish the visit?';
-  const message = 'It will be sent as soon as there is network.';
+  final message = correction
+      ? 'The correction will be sent as soon as there is network.'
+      : 'It will be sent as soon as there is network.';
   final Future<bool?> asked = switch (Theme.of(context).platform) {
     TargetPlatform.iOS || TargetPlatform.macOS => showCupertinoModalPopup<bool>(
       context: context,
       builder: (sheet) => CupertinoActionSheet(
         title: const Text(title),
-        message: const Text(message),
+        message: Text(message),
         actions: [
           CupertinoActionSheetAction(
             key: const Key('confirm.finish'),
@@ -210,7 +318,7 @@ Future<bool> confirmFinish(BuildContext context) async {
             children: [
               Text(title, style: Theme.of(sheet).textTheme.titleLarge),
               const SizedBox(height: SfaSpacing.s),
-              const Text(message),
+              Text(message),
               const SizedBox(height: SfaSpacing.l),
               FilledButton(
                 key: const Key('confirm.finish'),
@@ -317,12 +425,13 @@ List<(Block, int)> _productGaps(List<Gap> gaps) {
   return [for (final (block, ids) in products.values) (block, ids.length)];
 }
 
-/// Time in the visit, updated every minute.
+/// Time in the visit, updated every minute: by the monotonic clock of the visit (Г4), by the wall
+/// clock for a visit started without it.
 class _Elapsed extends StatefulWidget {
-  const _Elapsed({required this.since, required this.clock});
+  const _Elapsed({required this.visit, required this.work});
 
-  final DateTime since;
-  final DateTime Function() clock;
+  final VisitRow visit;
+  final FieldWork work;
 
   @override
   State<_Elapsed> createState() => _ElapsedState();
@@ -345,10 +454,226 @@ class _ElapsedState extends State<_Elapsed> {
 
   @override
   Widget build(BuildContext context) {
-    final minutes = widget.clock().difference(widget.since).inMinutes;
+    final work = widget.work;
+    final visit = widget.visit;
+    final elapsed =
+        work.visits.elapsed(visit) ?? work.clock().difference(visit.startedAt);
+    final minutes = elapsed.inMinutes;
     return Text(
       'In the visit for ${minutes < 1 ? 'less than a minute' : '$minutes min'}',
       style: Theme.of(context).textTheme.bodyMedium,
+    );
+  }
+}
+
+/// How a visit opened for reading ended: cancelled with its reason, or finished, corrected, not
+/// accepted; and how long it took.
+class _Closed extends StatelessWidget {
+  const _Closed({required this.visit, required this.reasons});
+
+  final VisitRow visit;
+  final List<SyncCancelReason> reasons;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final finished = visit.finishedAt;
+    final duration = visit.clockAnchorMs == null ? visit.durationMs : null;
+    final corrected = visit.correctedAt;
+    final lines = [
+      if (visit.cancelledAt case final at?)
+        'Cancelled at ${_time(context, at)}: '
+            '${cancelReasonName(reasons, visit.cancelReason)}'
+      else if (finished != null)
+        'Finished at ${_time(context, finished)}',
+      if (duration != null) 'Took ${_minutes(duration)}',
+      if (corrected != null) 'Corrected at ${_time(context, corrected)}',
+      if (visit.status == VisitStatus.rejected)
+        'Not accepted: ${visitRejectionText(visit.rejection)}',
+    ];
+    return Text(
+      lines.join('\n'),
+      key: const Key('visit.closed'),
+      style: text.bodyMedium,
+    );
+  }
+}
+
+/// Until when a visit opened for reading can be corrected with «Edit visit», or why it cannot be
+/// changed (RFC-4 «Завершение»).
+class _EditWindow extends StatelessWidget {
+  const _EditWindow({required this.state, required this.work});
+
+  final VisitState state;
+  final FieldWork work;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context).textTheme.bodyLarge;
+    final now = work.clock();
+    final until = state.editUntil;
+    if (!state.canEdit(now) || until == null) {
+      final visit = state.content?.visit;
+      return Text(
+        visit?.cancelledAt != null
+            ? 'A cancelled visit cannot be changed.'
+            : 'This visit can no longer be changed.',
+        key: const Key('visit.read_only'),
+        style: style,
+      );
+    }
+    final local = until.toLocal();
+    final today = now.toLocal();
+    final sameDay =
+        local.year == today.year &&
+        local.month == today.month &&
+        local.day == today.day;
+    final l10n = MaterialLocalizations.of(context);
+    final when = sameDay
+        ? _time(context, until)
+        : '${l10n.formatMediumDate(local)}, ${_time(context, until)}';
+    return Text(
+      'You can correct it until $when.',
+      key: const Key('visit.edit_until'),
+      style: style,
+    );
+  }
+}
+
+/// The name of reason [key] among [reasons]; the key itself when the phone does not know it.
+String cancelReasonName(List<SyncCancelReason> reasons, String? key) =>
+    reasons.where((r) => r.key == key).firstOrNull?.name ?? key ?? '';
+
+String _minutes(int ms) {
+  final minutes = ms ~/ 60000;
+  return minutes < 1 ? 'less than a minute' : '$minutes min';
+}
+
+String _time(BuildContext context, DateTime at) =>
+    MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.fromDateTime(at.toLocal()),
+      alwaysUse24HourFormat: true,
+    );
+
+/// A cancel reason and the worker's comment.
+typedef CancelChoice = ({String reason, String? comment});
+
+/// «Cancel visit» (В4, RFC-4 «Прерывание»): the active reasons of the project, an optional
+/// comment and the confirmation in one bottom sheet. Null when the worker keeps the visit.
+Future<CancelChoice?> chooseCancelReason(
+  BuildContext context,
+  List<SyncCancelReason> reasons,
+) => showModalBottomSheet<CancelChoice>(
+  context: context,
+  showDragHandle: true,
+  isScrollControlled: true,
+  builder: (_) => _CancelSheet(
+    reasons: [
+      for (final r in reasons)
+        if (r.active) r,
+    ],
+  ),
+);
+
+class _CancelSheet extends StatefulWidget {
+  const _CancelSheet({required this.reasons});
+
+  final List<SyncCancelReason> reasons;
+
+  @override
+  State<_CancelSheet> createState() => _CancelSheetState();
+}
+
+class _CancelSheetState extends State<_CancelSheet> {
+  String? _reason;
+  final _comment = TextEditingController();
+
+  @override
+  void dispose() {
+    _comment.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final reasons = widget.reasons;
+    final reason = _reason;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          SfaSpacing.l,
+          0,
+          SfaSpacing.l,
+          SfaSpacing.l + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            key: const Key('cancel.sheet'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('Cancel the visit?', style: text.titleLarge),
+              const SizedBox(height: SfaSpacing.s),
+              const Text(
+                'Its answers and photos are deleted from the phone. The '
+                'cancellation with its reason is sent to the server.',
+              ),
+              const SizedBox(height: SfaSpacing.m),
+              if (reasons.isEmpty)
+                const Text(
+                  'The cancel reasons have not reached the phone yet. Connect '
+                  'to the network and sync.',
+                  key: Key('cancel.no_reasons'),
+                )
+              else ...[
+                Text('Why?', style: text.titleMedium),
+                RadioGroup<String>(
+                  groupValue: reason,
+                  onChanged: (v) => setState(() => _reason = v),
+                  child: Column(
+                    children: [
+                      for (final r in reasons)
+                        RadioListTile<String>.adaptive(
+                          key: Key('cancel.reason.${r.key}'),
+                          value: r.key,
+                          title: Text(r.name),
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                    ],
+                  ),
+                ),
+                TextField(
+                  key: const Key('cancel.comment'),
+                  controller: _comment,
+                  maxLength: 1000,
+                  minLines: 1,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    hintText: 'Comment (optional)',
+                  ),
+                ),
+              ],
+              const SizedBox(height: SfaSpacing.m),
+              FilledButton(
+                key: const Key('cancel.confirm'),
+                onPressed: reason == null
+                    ? null
+                    : () =>
+                          Navigator.of(context)
+                              .pop((reason: reason, comment: _comment.text)),
+                child: const Text('Cancel visit'),
+              ),
+              const SizedBox(height: SfaSpacing.s),
+              TextButton(
+                key: const Key('cancel.keep'),
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Keep the visit'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

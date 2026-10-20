@@ -8,12 +8,27 @@ enum PlanStatus { notStarted, inProgress, completed, cancelled }
 
 /// The status a planned visit takes from the worker's visits at its outlet on its day (Г1: the
 /// device matches by outlet and local date, as the server does): one in progress wins, then a
-/// finished one, whatever its upload state. A cancelled visit comes with task 3.11.
-PlanStatus planStatus(Iterable<VisitStatus> visits) {
-  if (visits.contains(VisitStatus.draft)) return PlanStatus.inProgress;
-  if (visits.isNotEmpty) return PlanStatus.completed;
+/// finished one, whatever its upload state, then a cancelled one — it does not fulfil the plan
+/// (В4, ADR-0045 p. 2).
+PlanStatus planStatus(Iterable<VisitRow> visits) {
+  if (visits.any((v) => v.status == VisitStatus.draft)) {
+    return PlanStatus.inProgress;
+  }
+  if (visits.any((v) => v.cancelledAt == null)) return PlanStatus.completed;
+  if (visits.isNotEmpty) return PlanStatus.cancelled;
   return PlanStatus.notStarted;
 }
+
+/// The visit that gives a planned visit its [status], newest first.
+VisitRow? _visitOf(PlanStatus status, List<VisitRow> visits) =>
+    switch (status) {
+      PlanStatus.inProgress => visits.firstWhere(
+        (v) => v.status == VisitStatus.draft,
+      ),
+      PlanStatus.completed => visits.firstWhere((v) => v.cancelledAt == null),
+      PlanStatus.cancelled => visits.first,
+      PlanStatus.notStarted => null,
+    };
 
 /// A planned visit of today on «My day».
 class PlannedVisit {
@@ -43,6 +58,7 @@ class MyDay {
     this.inProgress = const [],
     this.plan = const [],
     this.other = const [],
+    this.reasons = const {},
   });
 
   /// The visit in progress, on top.
@@ -51,8 +67,11 @@ class MyDay {
   /// Today's planned visits in plan order: `position`, then those without one by outlet name.
   final List<PlannedVisit> plan;
 
-  /// Today's finished visits that match no planned visit, newest first.
+  /// Today's finished and cancelled visits that match no planned visit, newest first.
   final List<VisitSummary> other;
+
+  /// Names of the cancel reasons by key.
+  final Map<String, String> reasons;
 
   bool get isEmpty => inProgress.isEmpty && plan.isEmpty && other.isEmpty;
 
@@ -82,16 +101,14 @@ MyDay myDay(DayRows rows, DateTime now, DateTime dayStart) {
           v.visit,
     ];
     matched.addAll(visits.map((v) => v.id));
-    final status = planStatus(visits.map((v) => v.status));
+    final status = planStatus(visits);
     final config = rows.config;
     plan.add(
       PlannedVisit(
         plan: row,
         outlet: outlet,
         status: status,
-        visit: status == PlanStatus.inProgress
-            ? visits.firstWhere((v) => v.status == VisitStatus.draft)
-            : visits.firstOrNull,
+        visit: _visitOf(status, visits),
         noForm:
             config != null &&
             availableTemplates(config, outlet, plan: row).isEmpty,
@@ -114,6 +131,7 @@ MyDay myDay(DayRows rows, DateTime now, DateTime dayStart) {
         if (v.visit.status == VisitStatus.draft) v,
     ],
     plan: plan,
+    reasons: rows.reasons,
     other: [
       for (final v in rows.visits)
         if (v.visit.status != VisitStatus.draft &&

@@ -111,9 +111,10 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// 1: user and project (0.8). 2: sync and outbox tables (1.8). 3: SKU, lists, assortment and
-  /// the visit snapshot (2.11, ADR-0033 p. 7). 4: the visit plan (3.7, ADR-0045). Only additions.
+  /// the visit snapshot (2.11, ADR-0033 p. 7). 4: the visit plan (3.7, ADR-0045). 6: cancel,
+  /// correction and duration of a visit (3.11, ADR-0047 p. 5; 5 is task 3.13's). Only additions.
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -149,9 +150,31 @@ class AppDatabase extends _$AppDatabase {
         await m.createTable(visitPlans);
         await m.createIndex(visitPlansDate);
       }
+      if (from >= 2 && from < 6) await _addVisitClosing(m);
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
+
+  /// The columns of a cancelled, corrected and timed visit (ADR-0047 p. 5). Each is added only if
+  /// missing: the step does not depend on the order in which schema steps of parallel tasks land.
+  Future<void> _addVisitClosing(Migrator m) async {
+    final existing = {
+      for (final row in await customSelect(
+        "SELECT name FROM pragma_table_info('visits')",
+      ).get())
+        row.read<String>('name'),
+    };
+    for (final column in <GeneratedColumn>[
+      visits.cancelledAt,
+      visits.cancelReason,
+      visits.cancelComment,
+      visits.correctedAt,
+      visits.durationMs,
+      visits.clockAnchorMs,
+    ]) {
+      if (!existing.contains(column.name)) await m.addColumn(visits, column);
+    }
+  }
 
   /// Replaces the stored user and project after sign-in.
   ///
