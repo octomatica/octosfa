@@ -1,21 +1,40 @@
-// Mobile pull and config download (RFC-1 «Синхронизация вниз», ADR-0019). Results are plain
-// values; routes.ts turns them into HTTP responses.
+// Mobile pull and config download (RFC-1 «Синхронизация вниз», ADR-0019, ADR-0031). Results are
+// plain values; routes.ts turns them into HTTP responses.
+import { createHash } from "node:crypto";
 import type { AppDatabase, Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
 import { type CurrentUser, type MobileContext, mobileContext } from "../auth/index.ts";
-import type { SyncOutletRow, SyncOutlets } from "../catalog/index.ts";
+import type {
+  SyncAssortmentRow,
+  SyncOutletRow,
+  SyncOutlets,
+  SyncProductListRow,
+  SyncProductRow,
+  SyncProducts,
+} from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
+import type { DeviceSettings, ProjectSettings } from "../projects/index.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 
 /** ADR-0019 п. 6: records per stream and page; a server constant, not a request parameter. */
 export const PAGE_SIZE = 500;
 
 /**
- * ADR-0019 п. 8: version of the format and scope rules of stream `outlets`. Raise it when a record
- * gets a new field or the scope rule changes (supervisor, slice 4): old cursors then give
+ * ADR-0019 п. 8: version of the format and scope rules of each stream. Raise it when a record gets
+ * a new field or the scope rule changes (supervisor, slice 4): old cursors then give
  * `scope_changed` and devices download the stream once again.
  */
-export const OUTLETS_STREAM_VERSION = 1;
+export const STREAM_VERSIONS = {
+  outlets: 1,
+  products: 1,
+  product_lists: 1,
+  outlet_assortment: 1,
+} as const;
+
+/** Stream `outlets` (ADR-0019); kept by name for the tests of slice 1. */
+export const OUTLETS_STREAM_VERSION = STREAM_VERSIONS.outlets;
+
+export type StreamName = keyof typeof STREAM_VERSIONS;
 
 export interface StreamRequest {
   /** `null` or missing — from the beginning. */
@@ -23,7 +42,7 @@ export interface StreamRequest {
 }
 
 export interface PullRequest {
-  streams: { outlets?: StreamRequest | null | undefined };
+  streams: { [S in StreamName]?: StreamRequest | null | undefined };
 }
 
 export interface StreamPage<R> {
@@ -37,7 +56,14 @@ export interface StreamPage<R> {
 export interface PullResult {
   /** Current published config version; `null` — nothing is published. */
   configVersion: number | null;
-  streams: { outlets?: StreamPage<SyncOutletRow> };
+  /** Project settings for devices, read in the same snapshot (ADR-0031 п. 8). */
+  settings: DeviceSettings;
+  streams: {
+    outlets?: StreamPage<SyncOutletRow>;
+    products?: StreamPage<SyncProductRow>;
+    product_lists?: StreamPage<SyncProductListRow>;
+    outlet_assortment?: StreamPage<SyncAssortmentRow>;
+  };
 }
 
 export type Result<T> = { ok: true; value: T } | { ok: false; reason: "forbidden" | "not_found" };
@@ -47,10 +73,12 @@ const forbidden = { ok: false, reason: "forbidden" } as const;
 export interface SyncServiceDeps {
   appDb: AppDatabase;
   outlets: SyncOutlets;
+  products: SyncProducts;
   configs: ConfigDocuments;
+  settings: Pick<ProjectSettings, "deviceSettings">;
 }
 
-/** Reads of one pull see one snapshot: records, scope fingerprint and config version agree. */
+/** Reads of one pull see one snapshot: records, scope fingerprints and config version agree. */
 const SNAPSHOT = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
 
 const SCOPE_CHANGED = {
@@ -60,6 +88,52 @@ const SCOPE_CHANGED = {
   scopeChanged: true,
 } as const satisfies StreamPage<never>;
 
+/**
+ * Scope fingerprint from text (ADR-0031 п. 5): the first 6 bytes of its SHA-256 as an unsigned
+ * integer, below 2⁴⁸ — exact in JS and Dart numbers.
+ */
+export function fingerprint(text: string): number {
+  return createHash("sha256").update(text, "utf8").digest().readUIntBE(0, 6);
+}
+
+/** Fingerprint of stream `product_lists`: the sorted ids of the needed lists. */
+export const listsScope = (listIds: readonly string[]) =>
+  fingerprint([...listIds].sort().join(","));
+
+/** Fingerprint of stream `outlet_assortment`: the `outlets` fingerprint and the needed lists. */
+export const assortmentScope = (outletScope: number, listIds: readonly string[]) =>
+  fingerprint(`${outletScope}:${[...listIds].sort().join(",")}`);
+
+/** A page of one stream: up to `limit` records with a number above `after`. */
+type Fetch<R> = (after: number, limit: number) => Promise<R[]>;
+
+/**
+ * The page of a stream after `cursorText` (ADR-0019 п. 2–6). A cursor that does not decode, of
+ * another version or another scope gives `scope_changed`, not 400: the client downloads again.
+ */
+async function streamPage<R extends { changeSeq: number }>(
+  version: number,
+  scope: number,
+  cursorText: string | null | undefined,
+  fetch: Fetch<R>,
+): Promise<StreamPage<R>> {
+  let after = 0;
+  if (cursorText != null) {
+    const cursor = decodeCursor(cursorText);
+    if (!cursor || cursor.v !== version || cursor.scope !== scope) return SCOPE_CHANGED;
+    after = cursor.seq;
+  }
+  const rows = await fetch(after, PAGE_SIZE + 1);
+  const records = rows.slice(0, PAGE_SIZE);
+  const last = records.at(-1);
+  return {
+    records,
+    nextCursor: encodeCursor({ v: version, seq: last ? last.changeSeq : after, scope }),
+    hasMore: rows.length > PAGE_SIZE,
+    scopeChanged: false,
+  };
+}
+
 export class SyncService {
   private readonly deps: SyncServiceDeps;
 
@@ -67,7 +141,7 @@ export class SyncService {
     this.deps = deps;
   }
 
-  /** `POST /sync/pull` (ADR-0019 п. 7): only the requested streams. */
+  /** `POST /sync/pull` (ADR-0019 п. 7, ADR-0031): only the requested streams, always settings. */
   async pull(
     user: CurrentUser,
     projectId: string,
@@ -78,60 +152,93 @@ export class SyncService {
     if (!ctx) return forbidden;
     const value = await this.deps.appDb.withContext(
       ctx,
-      async (tx) => {
-        const result: PullResult = {
-          configVersion: await this.deps.configs.currentVersion(tx, projectId),
-          streams: {},
-        };
-        const { outlets } = request.streams;
-        if (outlets) result.streams.outlets = await this.outletsPage(tx, ctx, outlets.cursor);
-        return result;
-      },
+      (tx) => this.snapshot(tx, ctx, projectId, request),
       SNAPSHOT,
     );
-    const page = value.streams.outlets;
+    const counts: Record<string, number | boolean> = {};
+    for (const [name, page] of Object.entries(value.streams)) {
+      counts[name] = page.records.length;
+      counts[`${name}_scope_changed`] = page.scopeChanged;
+    }
     log.info(
       {
         config_version: value.configVersion,
         streams: Object.keys(request.streams).filter(
-          (k) => request.streams[k as keyof PullRequest["streams"]] != null,
+          (k) => request.streams[k as StreamName] != null,
         ),
-        ...(page ? { outlets: page.records.length, outlets_scope_changed: page.scopeChanged } : {}),
+        ...counts,
       },
       "sync.pull",
     );
     return { ok: true, value };
   }
 
-  private async outletsPage(
+  private async snapshot(
     tx: Transaction,
     ctx: MobileContext,
-    cursorText: string | null | undefined,
-  ): Promise<StreamPage<SyncOutletRow>> {
-    const scope = await this.deps.outlets.scope(tx, ctx.userId);
-    let after = 0;
-    if (cursorText != null) {
-      // A cursor that does not decode, of another version or another scope: download again
-      // (ADR-0019 п. 2), the client recovers by itself.
-      const cursor = decodeCursor(cursorText);
-      if (!cursor || cursor.v !== OUTLETS_STREAM_VERSION || cursor.scope !== scope) {
-        return SCOPE_CHANGED;
-      }
-      after = cursor.seq;
-    }
-    const rows = await this.deps.outlets.page(tx, ctx.userId, after, PAGE_SIZE + 1);
-    const records = rows.slice(0, PAGE_SIZE);
-    const last = records.at(-1);
-    return {
-      records,
-      nextCursor: encodeCursor({
-        v: OUTLETS_STREAM_VERSION,
-        seq: last ? last.changeSeq : after,
-        scope,
-      }),
-      hasMore: rows.length > PAGE_SIZE,
-      scopeChanged: false,
+    projectId: string,
+    request: PullRequest,
+  ): Promise<PullResult> {
+    const { outlets, products, configs } = this.deps;
+    const settings = await this.deps.settings.deviceSettings(tx, projectId);
+    if (!settings) throw new Error(`project ${projectId} not visible in its context`);
+    const result: PullResult = {
+      configVersion: await configs.currentVersion(tx, projectId),
+      settings,
+      streams: {},
     };
+    const wanted = request.streams;
+    // Scopes are computed only for the streams asked for, all in this snapshot.
+    let outletScope: number | undefined;
+    const outletScopeOnce = async () => {
+      outletScope ??= await outlets.scope(tx, ctx.userId);
+      return outletScope;
+    };
+    let listIds: string[] | undefined;
+    const listIdsOnce = async () => {
+      listIds ??= await products.listIds(
+        tx,
+        projectId,
+        await configs.currentProductLists(tx, projectId),
+      );
+      return listIds;
+    };
+
+    if (wanted.outlets) {
+      result.streams.outlets = await streamPage(
+        STREAM_VERSIONS.outlets,
+        await outletScopeOnce(),
+        wanted.outlets.cursor,
+        (after, limit) => outlets.page(tx, ctx.userId, after, limit),
+      );
+    }
+    if (wanted.products) {
+      result.streams.products = await streamPage(
+        STREAM_VERSIONS.products,
+        0,
+        wanted.products.cursor,
+        (after, limit) => products.products(tx, projectId, after, limit),
+      );
+    }
+    if (wanted.product_lists) {
+      const ids = await listIdsOnce();
+      result.streams.product_lists = await streamPage(
+        STREAM_VERSIONS.product_lists,
+        listsScope(ids),
+        wanted.product_lists.cursor,
+        (after, limit) => products.lists(tx, ids, after, limit),
+      );
+    }
+    if (wanted.outlet_assortment) {
+      const ids = await listIdsOnce();
+      result.streams.outlet_assortment = await streamPage(
+        STREAM_VERSIONS.outlet_assortment,
+        assortmentScope(await outletScopeOnce(), ids),
+        wanted.outlet_assortment.cursor,
+        (after, limit) => products.assortment(tx, ctx.userId, ids, after, limit),
+      );
+    }
+    return result;
   }
 
   /** `GET /config/{version}` (ADR-0019 п. 10): any published version of the project. */

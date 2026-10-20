@@ -213,11 +213,12 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
     async (admin) => {
       if (options.adminOrigin) {
         // A list, not a string: other origins get no CORS headers at all. PUT — the draft of the
-        // visit config (ADR-0028); @fastify/cors allows only GET, HEAD and POST by default.
+        // visit config (ADR-0028), PATCH — project settings (ADR-0031 п. 8); @fastify/cors allows
+        // only GET, HEAD and POST by default.
         await admin.register(cors, {
           origin: [options.adminOrigin],
           credentials: true,
-          methods: ["GET", "HEAD", "POST", "PUT"],
+          methods: ["GET", "HEAD", "POST", "PUT", "PATCH"],
         });
       }
       await admin.register(deps.auth.adminRoutes);

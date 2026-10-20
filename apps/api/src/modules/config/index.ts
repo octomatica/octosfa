@@ -7,7 +7,13 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth } from "../auth/index.ts";
 import type { ConfigCatalog } from "../catalog/index.ts";
 import type { Projects } from "../projects/index.ts";
-import { currentVersion, findDocument, findVersion, type PublishedVersion } from "./documents.ts";
+import {
+  currentProductLists,
+  currentVersion,
+  findDocument,
+  findVersion,
+  type PublishedVersion,
+} from "./documents.ts";
 import { adminRoutes } from "./routes.ts";
 import { ConfigService } from "./service.ts";
 
@@ -55,10 +61,16 @@ export interface ConfigDocuments {
   ): Promise<PublishedVersion | undefined>;
   /** Number of the current published version; `null` — nothing is published. */
   currentVersion(tx: Transaction, projectId: string): Promise<number | null>;
+  /**
+   * Keys of the SKU lists the current published version refers to (`repeat.product_list`,
+   * ADR-0031 п. 1), sorted; nothing published — none.
+   */
+  currentProductLists(tx: Transaction, projectId: string): Promise<string[]>;
 }
 
 export const configDocuments: ConfigDocuments = {
   find: findDocument,
   findVersion,
   currentVersion,
+  currentProductLists,
 };

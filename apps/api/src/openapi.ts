@@ -7,6 +7,7 @@ import {
   configCatalog,
   createCatalog,
   syncOutlets,
+  syncProducts,
   visitOutlets,
   visitProducts,
 } from "./modules/catalog/index.ts";
@@ -60,7 +61,14 @@ export function offlineModules() {
     projects,
     catalog: createCatalog({ appDb, projects: lookup, auth }),
     config: createConfig({ appDb, auth, projects, catalog: configCatalog }),
-    sync: createSync({ appDb, auth, outlets: syncOutlets, configs: configDocuments }),
+    sync: createSync({
+      appDb,
+      auth,
+      outlets: syncOutlets,
+      products: syncProducts,
+      configs: configDocuments,
+      settings: projectSettings,
+    }),
     visits: createVisits({
       appDb,
       auth,

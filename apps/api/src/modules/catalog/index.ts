@@ -16,6 +16,15 @@ import { CatalogRepository } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
 import { CatalogService } from "./service.ts";
 import { outletPage, outletScope, type SyncOutletRow } from "./sync-outlets.ts";
+import {
+  assortmentPage,
+  listIdsByKeys,
+  productListPage,
+  productPage,
+  type SyncAssortmentRow,
+  type SyncProductListRow,
+  type SyncProductRow,
+} from "./sync-products.ts";
 import { describeOutlets, findOutlet, type OutletSummary, wasAssigned } from "./visit-outlets.ts";
 import { existingProducts } from "./visit-products.ts";
 
@@ -24,6 +33,7 @@ export { MATRIX_COLUMNS, STATIC_LIST_COLUMNS } from "./list-rows.ts";
 export { OUTLET_COLUMNS } from "./outlet-rows.ts";
 export { PRODUCT_COLUMNS } from "./product-rows.ts";
 export type { SyncOutletRow } from "./sync-outlets.ts";
+export type { SyncAssortmentRow, SyncProductListRow, SyncProductRow } from "./sync-products.ts";
 export type { OutletSummary } from "./visit-outlets.ts";
 
 export interface CatalogOptions {
@@ -99,6 +109,51 @@ export interface SyncOutlets {
 }
 
 export const syncOutlets: SyncOutlets = { page: outletPage, scope: outletScope };
+
+/**
+ * Streams `products`, `product_lists` and `outlet_assortment` of the mobile pull (ADR-0031 п. 2–4),
+ * inside the caller's snapshot transaction with project context. Every page is up to `limit`
+ * records with a number above `afterSeq`, in the order of that number.
+ */
+export interface SyncProducts {
+  /** SKU of the project, active and deactivated. */
+  products(
+    tx: Transaction,
+    projectId: string,
+    afterSeq: number,
+    limit: number,
+  ): Promise<SyncProductRow[]>;
+  /** Ids of the project's lists with one of `keys`, sorted; keys of no list are skipped. */
+  listIds(tx: Transaction, projectId: string, keys: readonly string[]): Promise<string[]>;
+  /**
+   * Lists among `listIds` with their members; the number of a list is the greatest `change_seq` of
+   * the list and its items.
+   */
+  lists(
+    tx: Transaction,
+    listIds: readonly string[],
+    afterSeq: number,
+    limit: number,
+  ): Promise<SyncProductListRow[]>;
+  /**
+   * Assortment rows of lists among `listIds` for outlets with an active assignment of the user,
+   * deactivated rows included.
+   */
+  assortment(
+    tx: Transaction,
+    userId: string,
+    listIds: readonly string[],
+    afterSeq: number,
+    limit: number,
+  ): Promise<SyncAssortmentRow[]>;
+}
+
+export const syncProducts: SyncProducts = {
+  products: productPage,
+  listIds: listIdsByKeys,
+  lists: productListPage,
+  assortment: assortmentPage,
+};
 
 /**
  * Names of the project catalog for the publication checks of `config` (ADR-0026 п. 3, ADR-0028

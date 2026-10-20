@@ -102,6 +102,7 @@ Map<String, Object?> pullBody({
   bool scopeChanged = false,
 }) => {
   'config_version': configVersion,
+  'settings': {'mark_rest_on_shelf': false},
   'streams': {
     'outlets': {
       'records': records,
