@@ -222,6 +222,12 @@ describe("S1-A1: list", () => {
         timezone: "Europe/Warsaw",
       },
       author: { id: USERS.fieldWorker.id, name: "fieldWorker" },
+      // Slice 3 fields of a visit sent before slice 3 (task 3.6).
+      planned: false,
+      duration_seconds: null,
+      duration_flag: null,
+      outside_geofence: null,
+      corrected_at: null,
     });
     expect(body.visits[2].author).toEqual({ id: USERS.supervisor.id, name: "supervisor" });
   });

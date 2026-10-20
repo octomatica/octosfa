@@ -1,8 +1,8 @@
-// Project settings screen (task 2.6, ADR-0031 п. 8): the switch «Mark the rest: on shelf» on a
-// fake API.
+// Project settings screen (tasks 2.6 and 3.6, ADR-0031 п. 8): the switch «Mark the rest: on shelf»,
+// the correction window and the reminder, cancellation reasons — on a fake API.
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import { App } from "@/app";
@@ -29,18 +29,52 @@ const PROJECT = {
   created_at: "2026-10-15T08:00:00.000Z",
 };
 const SETTINGS = `${API}/projects/${IDS.project}/settings`;
+const REASONS = `${API}/projects/${IDS.project}/cancel-reasons`;
+
+type Reason = { id: string; key: string; name: string; active: boolean };
+const reason = (n: number, key: string, name: string, active = true): Reason => ({
+  id: `0a000000-0000-4000-8000-${String(n).padStart(12, "0")}`,
+  key,
+  name,
+  active,
+});
 
 function server(initial = false) {
-  let flag = initial;
-  return new FakeServer()
+  let settings = { mark_rest_on_shelf: initial, edit_window_hours: 0, sync_reminder_time: "19:00" };
+  const reasons: Reason[] = [
+    reason(1, "no_access", "No access"),
+    reason(2, "outlet_closed", "Outlet closed"),
+    reason(3, "old_reason", "Old reason", false),
+  ];
+  const fake = new FakeServer()
     .on(`GET ${API}/projects/${IDS.project}`, () => json(200, PROJECT))
     .on(`GET ${API}/tenants/${IDS.tenant}/projects`, () => json(200, [PROJECT]))
-    .on(`GET ${SETTINGS}`, () => json(200, { mark_rest_on_shelf: flag }))
+    .on(`GET ${SETTINGS}`, () => json(200, settings))
     .on(`PATCH ${SETTINGS}`, async (request) => {
-      const body = (await request.json()) as { mark_rest_on_shelf?: boolean };
-      flag = body.mark_rest_on_shelf ?? flag;
-      return json(200, { mark_rest_on_shelf: flag });
+      settings = { ...settings, ...((await request.json()) as object) };
+      return json(200, settings);
+    })
+    .on(`GET ${REASONS}`, () => json(200, reasons))
+    .on(`POST ${REASONS}`, async (request) => {
+      const body = (await request.json()) as { key: string; name: string };
+      if (reasons.some((r) => r.key === body.key)) {
+        return refused(409, "body/key This key is already used in the project");
+      }
+      const created = reason(reasons.length + 1, body.key, body.name);
+      reasons.push(created);
+      return json(201, created);
     });
+  // The fake routes by exact path: one PATCH route per reason id it may hand out.
+  for (let n = 1; n <= 9; n++) {
+    const id = reason(n, "", "").id;
+    fake.on(`PATCH ${REASONS}/${id}`, async (request) => {
+      const target = reasons.find((r) => r.id === id);
+      if (!target) return refused(404, "Not found");
+      Object.assign(target, (await request.json()) as object);
+      return json(200, target);
+    });
+  }
+  return fake;
 }
 
 async function open(fake: FakeServer, path = `/projects/${IDS.project}/settings`) {
@@ -105,5 +139,136 @@ describe("project settings", () => {
   test("a refused load is shown", async () => {
     await open(server().on(`GET ${SETTINGS}`, () => refused(403, "Only admins")));
     expect(await screen.findByText("Could not load: Only admins")).toBeTruthy();
+  });
+});
+
+describe("corrections and reminder (task 3.6)", () => {
+  test("shows the saved values and saves both together", async () => {
+    const fake = server();
+    await open(fake);
+    const window = (await screen.findByLabelText("Correction window")) as HTMLSelectElement;
+    const reminder = screen.getByLabelText("Reminder about visits not sent") as HTMLInputElement;
+    expect(window.selectedOptions[0]?.textContent).toBe("Until midnight of the visit day");
+    expect(reminder.value).toBe("19:00");
+    const save = screen.getByRole("button", { name: "Save" });
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+
+    await userEvent.selectOptions(window, "3");
+    expect(window.selectedOptions[0]?.textContent).toBe("Until 03:00 the next day");
+    await userEvent.clear(reminder);
+    await userEvent.type(reminder, "18:30");
+    await userEvent.click(save);
+    expect(await screen.findByText("Saved")).toBeTruthy();
+    expect(await patches(fake)).toEqual([{ edit_window_hours: 3, sync_reminder_time: "18:30" }]);
+    expect((save as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test("a refused save says why", async () => {
+    await open(server().on(`PATCH ${SETTINGS}`, () => refused(400, "body/edit_window_hours Bad")));
+    await userEvent.selectOptions(await screen.findByLabelText("Correction window"), "1");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Could not save: body/edit_window_hours Bad")).toBeTruthy();
+  });
+});
+
+describe("cancellation reasons (task 3.6)", () => {
+  const list = () => screen.findByRole("list", { name: "Cancellation reasons" });
+
+  test("lists reasons with keys; the inactive one is marked", async () => {
+    await open(server());
+    const reasons = await list();
+    const rows = within(reasons).getAllByRole("listitem");
+    expect(rows.map((r) => r.getAttribute("aria-label"))).toEqual([
+      "No access",
+      "Outlet closed",
+      "Old reason",
+    ]);
+    expect(within(rows[0] as HTMLElement).getByText("no_access")).toBeTruthy();
+    expect(within(rows[2] as HTMLElement).getByText("Inactive")).toBeTruthy();
+    expect(within(rows[2] as HTMLElement).getByRole("button", { name: "Activate" })).toBeTruthy();
+  });
+
+  test("adds a reason with the key from its name", async () => {
+    const fake = server();
+    await open(fake);
+    await list();
+    await userEvent.type(screen.getByLabelText("New reason"), "No stock (warehouse)");
+    expect((screen.getByLabelText("Key") as HTMLInputElement).value).toBe("no_stock_warehouse");
+    await userEvent.click(screen.getByRole("button", { name: "Add reason" }));
+    expect(await within(await list()).findByText("No stock (warehouse)")).toBeTruthy();
+    expect((screen.getByLabelText("New reason") as HTMLInputElement).value).toBe("");
+    const posts = fake.requests.filter(
+      (r) => r.method === "POST" && r.url.endsWith("/cancel-reasons"),
+    );
+    expect(await Promise.all(posts.map((r) => r.json()))).toEqual([
+      { key: "no_stock_warehouse", name: "No stock (warehouse)" },
+    ]);
+  });
+
+  test("a taken or bad key is shown at the key, and nothing is sent", async () => {
+    const fake = server();
+    await open(fake);
+    await list();
+    await userEvent.type(screen.getByLabelText("New reason"), "No access");
+    expect(screen.getByText("This key is already used here")).toBeTruthy();
+    await userEvent.clear(screen.getByLabelText("Key"));
+    await userEvent.type(screen.getByLabelText("Key"), "1st");
+    await userEvent.click(screen.getByRole("button", { name: "Add reason" }));
+    expect(
+      screen.getByText("Lowercase letters, digits and _, starting with a letter"),
+    ).toBeTruthy();
+    expect(
+      fake.requests.some((r) => r.method === "POST" && r.url.endsWith("/cancel-reasons")),
+    ).toBe(false);
+  });
+
+  test("a key refused by the API is shown at the key", async () => {
+    await open(
+      server().on(`POST ${REASONS}`, () =>
+        refused(409, "body/key This key is already used in the project"),
+      ),
+    );
+    await list();
+    await userEvent.type(screen.getByLabelText("New reason"), "Brand new");
+    await userEvent.click(screen.getByRole("button", { name: "Add reason" }));
+    expect(await screen.findByText("This key is already used in the project")).toBeTruthy();
+  });
+
+  test("renames and deactivates a reason", async () => {
+    const fake = server();
+    await open(fake);
+    const row = within(await list()).getAllByRole("listitem")[1] as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Rename" }));
+    const input = within(row).getByLabelText("Name of outlet_closed");
+    await userEvent.clear(input);
+    await userEvent.type(input, "Shop closed");
+    await userEvent.click(within(row).getByRole("button", { name: "Save" }));
+    const renamed = await within(await list()).findByRole("listitem", { name: "Shop closed" });
+    await userEvent.click(within(renamed).getByRole("button", { name: "Deactivate" }));
+    await waitFor(() => expect(within(renamed).getByText("Inactive")).toBeTruthy());
+    const sent = await Promise.all(
+      fake.requests
+        .filter((r) => r.method === "PATCH" && r.url.includes("/cancel-reasons/"))
+        .map((r) => r.json()),
+    );
+    expect(sent).toEqual([{ name: "Shop closed" }, { active: false }]);
+  });
+
+  test("deactivating the last active reason is refused with the reason", async () => {
+    await open(
+      server().on(`PATCH ${REASONS}/${reason(1, "", "").id}`, () =>
+        refused(
+          409,
+          "body/active At least one reason must stay active, otherwise phones cannot cancel a visit",
+        ),
+      ),
+    );
+    const row = within(await list()).getAllByRole("listitem")[0] as HTMLElement;
+    await userEvent.click(within(row).getByRole("button", { name: "Deactivate" }));
+    expect(
+      await within(row).findByText(
+        "At least one reason must stay active, otherwise phones cannot cancel a visit",
+      ),
+    ).toBeTruthy();
   });
 });

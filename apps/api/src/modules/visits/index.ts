@@ -115,6 +115,7 @@ export function createVisits(options: VisitsOptions): Visits {
     visits: reader,
     adminScope: options.adminScope,
     people: options.people,
+    settings: options.projects,
     outlets: options.outlets,
     products: options.products,
     configs: options.configs,
