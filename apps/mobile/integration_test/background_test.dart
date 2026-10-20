@@ -32,6 +32,9 @@ void main() {
   late Directory data;
   AppDependencies? deps;
 
+  /// The session lock of the app's sync: the test changes sync state only while no session runs.
+  late SessionLock lock;
+
   setUp(() async {
     expect(
       [fieldWorker, password, outletId],
@@ -49,7 +52,7 @@ void main() {
     await OsBackgroundTasks.initialize();
     deps = await AppDependencies.create(
       AppConfig.fromEnvironment(),
-      lock: SessionLock(const IsolatePortRegistry()),
+      lock: lock = SessionLock(const IsolatePortRegistry()),
       onSyncError: (error, stack) => fail('sync error: $error\n$stack'),
     );
     await deps!.auth.login(fieldWorker, password);
@@ -202,11 +205,16 @@ void main() {
     // The start sync of the app: nothing to send yet.
     await app.sync.sync();
     final visitId = await finishVisit(app.database);
-    // The outlet is new to the phone again: only a pull after the pause brings it back.
-    await app.database.delete(app.database.outlets).go();
-    await (app.database.delete(
-      app.database.syncState,
-    )..where((s) => s.key.equals(SyncState.cursor('outlets')))).go();
+    // The outlet is new to the phone again: only a pull after the pause brings it back. Under the
+    // session lock: the periodic task the scheduler set up runs at once and has the app run a
+    // session; one whose pull left with the old cursor would write that cursor back after the
+    // delete, and no later pull would bring the outlet.
+    await lock.run(() async {
+      await app.database.delete(app.database.outlets).go();
+      await (app.database.delete(
+        app.database.syncState,
+      )..where((s) => s.key.equals(SyncState.cursor('outlets')))).go();
+    });
 
     paused = true;
     scheduler.didChangeAppLifecycleState(AppLifecycleState.paused);

@@ -35,6 +35,9 @@ const _filePut = 'file PUT';
 /// an hour, keeps the time around midnight [awayFromMidnight] waits through short.
 const _correctedAgo = Duration(minutes: 1);
 
+/// A test that waits for [awayFromMidnight]: up to 7 minutes, more than a test's default 30 s.
+const _nearMidnight = Timeout(Duration(minutes: 10));
+
 /// Waits, a few minutes at most, until midnight at the outlet of the stand (Europe/Warsaw,
 /// stack.sh) is far enough on both sides: a visit started [_correctedAgo] ago and its correction
 /// within the next 5 minutes fall on one local day, inside the edit window of the server (ADR-0040
@@ -184,7 +187,7 @@ void main() {
           ], contains(added));
           expect(await stack.outboxSize(), 0);
           await expectExactlyOnServer([visitId]);
-        });
+        }, timeout: _nearMidnight);
       }
     }
 
@@ -203,7 +206,7 @@ void main() {
       expect(card['photos'], hasLength(3));
       expect(await stack.outboxSize(), 0);
       await expectExactlyOnServer([visitId]);
-    });
+    }, timeout: _nearMidnight);
 
     for (final fault in Break.values) {
       test('a cancellation, killed at visit (${fault.name})', () async {
@@ -323,5 +326,5 @@ void main() {
     final rebooted = await expectDelivered(inProgress);
     expect(rebooted['photos'], hasLength(2));
     expect(rebooted['duration_seconds'], 930);
-  });
+  }, timeout: _nearMidnight);
 }
