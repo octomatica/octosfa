@@ -103,7 +103,18 @@ class _UploadScreenState extends State<UploadScreen> {
           key: const Key('upload.last'),
           style: text.bodyLarge,
         ),
-        if (status.noAccess) ...[
+        if (status.uploadUntil case final until?) ...[
+          const SizedBox(height: SfaSpacing.m),
+          StatusMessage(
+            key: const Key('upload.deactivated'),
+            status: SfaStatus.warning,
+            text:
+                'Your account is deactivated. Connect to the network to send '
+                'your visits by ${_when(l10n, until)}: after that they are '
+                'deleted from this phone. $rejectionAdvice',
+          ),
+        ],
+        if (status.noAccess && status.uploadUntil == null) ...[
           const SizedBox(height: SfaSpacing.m),
           const StatusMessage(
             status: SfaStatus.warning,
@@ -180,9 +191,43 @@ class _UploadScreenState extends State<UploadScreen> {
               title: 'Photo, ${_when(l10n, p.takenAt)}',
               reason: photoRejectionText(p.rejection),
             ),
-          Text(rejectionAdvice, style: text.bodyLarge),
+          Text(
+            '$rejectionAdvice They stay on this phone for '
+            '${rejectedRetention.inDays} days.',
+            style: text.bodyLarge,
+          ),
+        ],
+        if (widget.work.deleteDatabaseKey case final deleteKey?) ...[
+          const SizedBox(height: SfaSpacing.xxl),
+          OutlinedButton(
+            key: const Key('upload.test.delete_key'),
+            onPressed: () => _deleteKey(context, deleteKey),
+            child: const Text('Delete database key (test)'),
+          ),
         ],
       ],
+    );
+  }
+
+  /// Staging build only (ADR-0042 p. 9): the phone loses its database key, as after a failed
+  /// Keystore; the app recovers it from the server on the next start (S3-9).
+  Future<void> _deleteKey(
+    BuildContext context,
+    Future<void> Function() deleteKey,
+  ) async {
+    await deleteKey();
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const AlertDialog(
+        key: Key('upload.test.key_deleted'),
+        title: Text('Database key deleted'),
+        content: Text(
+          'Close the app completely and open it again. It will ask you to '
+          'sign in to unlock the saved visits.',
+        ),
+      ),
     );
   }
 }

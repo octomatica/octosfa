@@ -18,6 +18,8 @@ const SECRET_KEYS = [
   "refresh_token",
   "secretAccessKey",
   "secret_access_key",
+  // ADR-0042: the raw key of a phone database (body of `PUT /db-keys/{db_id}`).
+  "key",
 ];
 
 /** Redaction paths (fast-redact syntax): `key`, `*.key`, `*.*.key`, `*.*.*.key`. */

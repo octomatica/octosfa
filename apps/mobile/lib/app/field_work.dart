@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:uuid/uuid.dart';
 
 import '../data/field_data.dart';
+import '../device/storage.dart';
 import '../data/visits.dart';
 import '../location/geolocation.dart';
 import '../photos/camera.dart';
@@ -27,8 +28,10 @@ class FieldWork {
     required this.camera,
     required this.photosDirectory,
     this.gallery = const PluginGallerySource(),
+    this.storage = const PluginStorageInfo(),
     this.processPhoto = photos.processPhoto,
     this.onError,
+    this.deleteDatabaseKey,
     DateTime Function()? clock,
     String Function()? newId,
   }) : clock = clock ?? DateTime.now,
@@ -42,6 +45,9 @@ class FieldWork {
   /// Pictures for questions with `allow_gallery` (RFC-4 «Фото»).
   final GallerySource gallery;
 
+  /// Free space of the phone, for the warning before a visit (RFC-4 «Нехватка места»).
+  final StorageInfo storage;
+
   /// Where photos are kept until uploaded.
   final Directory photosDirectory;
   final PhotoProcessor processPhoto;
@@ -49,8 +55,21 @@ class FieldWork {
   /// Unexpected errors (Sentry in the app).
   final void Function(Object error, StackTrace stack)? onError;
 
+  /// Test hook of the staging build (ADR-0042 p. 9): forgets the database key as a failed Keystore
+  /// would; null in other builds.
+  final Future<void> Function()? deleteDatabaseKey;
+
   final DateTime Function() clock;
   final String Function() newId;
+
+  /// The number of photos of [userId] not uploaded yet when the phone has less than
+  /// [lowStorageBytes] free (RFC-4 «Нехватка места»); null when there is enough space or the OS
+  /// does not say.
+  Future<int?> lowStorage(String userId) async {
+    final free = await storage.freeBytes();
+    if (free == null || free >= lowStorageBytes) return null;
+    return data.unsentPhotoCount(userId);
+  }
 
   /// Path of the stored file of photo [id].
   String photoPath(String id) => '${photosDirectory.path}/$id.jpg';
@@ -62,6 +81,7 @@ class SyncControls {
     required this.watchStatus,
     required this.syncNow,
     required this.visitCompleted,
+    this.reminderPermission,
   });
 
   /// State for `SyncBadge` and «Upload»: a new stream per listener, starting with the current state.
@@ -72,4 +92,18 @@ class SyncControls {
 
   /// A visit was finished: send it now.
   final Future<void> Function() visitCompleted;
+
+  /// Asking once for the reminder at the end of the day (ADR-0046, Г9); null without reminders.
+  final ReminderPermission? reminderPermission;
+}
+
+/// The one question about notifications, after the first finished visit (Г9).
+class ReminderPermission {
+  const ReminderPermission({required this.shouldAsk, required this.ask});
+
+  /// Not asked yet.
+  final Future<bool> Function() shouldAsk;
+
+  /// Records the answer to the explanation; [request]: ask the OS too.
+  final Future<void> Function({required bool request}) ask;
 }

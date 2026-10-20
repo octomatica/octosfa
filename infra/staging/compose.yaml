@@ -105,6 +105,8 @@ services:
       DATABASE_URL_APP: ${DATABASE_URL_APP:?is not set}
       DATABASE_URL_PLATFORM: ${DATABASE_URL_PLATFORM:?is not set}
       JWT_SECRET: ${JWT_SECRET:?is not set}
+      # Copies of phone database keys (ADR-0042); only the API has it.
+      DB_KEY_SECRET: ${DB_KEY_SECRET:?is not set}
       ADMIN_ORIGIN: ${ADMIN_ORIGIN:?is not set}
       # Errors to Sentry (task 0.11); the release (commit sha) is baked into the image.
       SENTRY_DSN: ${SENTRY_DSN_API:?is not set}

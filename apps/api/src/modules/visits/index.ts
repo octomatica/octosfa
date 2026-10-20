@@ -77,8 +77,8 @@ export interface VisitReader {
 
 export interface Visits {
   /**
-   * `PUT /projects/{projectId}/visits/{visitId}`, `/projects/{projectId}/photos/{photoId}/upload-url`
-   * and `/complete` under the mobile prefix.
+   * `PUT /projects/{projectId}/visits/{visitId}`, `/projects/{projectId}/photos/{photoId}/upload-url`,
+   * `/complete` and `GET /projects/{projectId}/me/sync-status` (task 3.13) under the mobile prefix.
    */
   mobileRoutes: FastifyPluginAsyncZod;
   /**

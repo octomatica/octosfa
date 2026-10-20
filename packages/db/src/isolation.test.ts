@@ -19,9 +19,9 @@ import type { SessionContext } from "./context.ts";
 import type { Transaction } from "./pool.ts";
 
 /** Tables without a tenant: each must have its own visibility test below. */
-const GLOBAL_TABLES = ["user", "device", "auth_session", "refresh_token"];
+const GLOBAL_TABLES = ["user", "device", "auth_session", "refresh_token", "db_key_copy"];
 /** Global tables used only through sfa_platform by the `auth` module: invisible to sfa_app. */
-const AUTH_TABLES = ["device", "auth_session", "refresh_token"];
+const AUTH_TABLES = ["device", "auth_session", "refresh_token", "db_key_copy"];
 /**
  * Tables filtered by tenant only (ADR-0001 «Уровни контекста», ADR-0008). Every other table with
  * a tenant must have `project_id` and hide rows of other projects of the same tenant.

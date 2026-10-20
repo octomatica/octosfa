@@ -111,9 +111,10 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// 1: user and project (0.8). 2: sync and outbox tables (1.8). 3: SKU, lists, assortment and
-  /// the visit snapshot (2.11, ADR-0033 p. 7). 4: the visit plan (3.7, ADR-0045). Only additions.
+  /// the visit snapshot (2.11, ADR-0033 p. 7). 4: the visit plan (3.7, ADR-0045). 5: time of a
+  /// rejection (3.13, ADR-0046). Only additions.
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -148,6 +149,19 @@ class AppDatabase extends _$AppDatabase {
       if (from < 4) {
         await m.createTable(visitPlans);
         await m.createIndex(visitPlansDate);
+      }
+      // A table created at schema 1 above already has the columns.
+      if (from >= 2 && from < 5) {
+        await m.addColumn(visits, visits.rejectedAt);
+        await m.addColumn(photos, photos.rejectedAt);
+        // Rejected before the column existed: their retention starts with this version.
+        final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+        for (final table in ['visits', 'photos']) {
+          await customStatement(
+            "UPDATE $table SET rejected_at = ? WHERE status = 'rejected'",
+            [now],
+          );
+        }
       }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
@@ -188,13 +202,38 @@ class AppDatabase extends _$AppDatabase {
     deleteFiles(files);
   }
 
-  /// Visits with a photo still to send or rejected: their files are the only copy.
-  JoinedSelectStatement<$PhotosTable, PhotoRow> visitsWithPhotosToKeep() =>
-      selectOnly(photos)
-        ..addColumns([photos.visitId])
-        ..where(
-          photos.status.isInValues([PhotoStatus.pending, PhotoStatus.rejected]),
-        );
+  /// Visits with a photo still to send or rejected: their files are the only copy. With
+  /// [rejectedBefore], a photo rejected before it no longer keeps its visit (ADR-0046).
+  JoinedSelectStatement<$PhotosTable, PhotoRow> visitsWithPhotosToKeep({
+    DateTime? rejectedBefore,
+  }) {
+    final rejected = photos.status.equalsValue(PhotoStatus.rejected);
+    return selectOnly(photos)
+      ..addColumns([photos.visitId])
+      ..where(
+        photos.status.equalsValue(PhotoStatus.pending) |
+            (rejectedBefore == null
+                ? rejected
+                : rejected &
+                      (photos.rejectedAt.isNull() |
+                          photos.rejectedAt.isBiggerOrEqualValue(
+                            rejectedBefore,
+                          ))),
+      );
+  }
+
+  /// Deletes everything of every user, unsent visits included, and returns the photo files to
+  /// delete: the server revoked this device or the upload window of a deactivated user is over
+  /// (ADR-0038 p. 4, ADR-0046).
+  Future<List<String>> wipe() => transaction(() async {
+    final files = await (selectOnly(photos)..addColumns([photos.filePath]))
+        .map((r) => r.read(photos.filePath)!)
+        .get();
+    for (final table in allTables.toList().reversed) {
+      await delete(table).go();
+    }
+    return files;
+  });
 
   /// Deletes the visits matching [where] with their answers, photos and outbox entries; returns
   /// the paths of their photo files for [deleteFiles] after the transaction.

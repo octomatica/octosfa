@@ -8,6 +8,7 @@ import '../helpers/fake_ports.dart';
 
 class _FakeTasks implements BackgroundTasks {
   int scheduled = 0;
+  bool periodic = false;
   Object? fails;
 
   @override
@@ -16,6 +17,16 @@ class _FakeTasks implements BackgroundTasks {
     if (error != null) throw error;
     scheduled++;
   }
+
+  @override
+  Future<void> schedulePeriodicSync() async {
+    final error = fails;
+    if (error != null) throw error;
+    periodic = true;
+  }
+
+  @override
+  Future<void> cancelPeriodicSync() async => periodic = false;
 }
 
 void main() {
@@ -125,27 +136,42 @@ void main() {
       scheduler.start();
       scheduler.didChangeAppLifecycleState(AppLifecycleState.paused);
       await pumpEventQueue();
-      expect(errors.single, isA<StateError>());
+      // The periodic task at start, the upload at the pause.
+      expect(errors, [isA<StateError>(), isA<StateError>()]);
+      expect(calls, ['auto']);
     });
 
-    test(
-      'while running, a background task has the app send the outbox',
-      () async {
-        scheduler.start();
-        await pumpEventQueue();
-        calls.clear();
-        settled = true;
+    test('ADR-0046: signed in, the periodic sync of the OS runs; signing out cancels it, closing the app '
+        'does not', () async {
+      scheduler.start();
+      await pumpEventQueue();
+      expect(tasks.periodic, isTrue);
 
-        expect(await callPort(ports, appSyncPort, 'upload'), isTrue);
-        expect(calls, ['up']);
+      scheduler.stop();
+      await pumpEventQueue();
+      expect(tasks.periodic, isTrue, reason: 'the app closed, still signed in');
 
-        scheduler.stop();
-        await pumpEventQueue();
-        expect(
-          await callPort(ports, appSyncPort, 'upload'),
-          isA<PortUnavailable>(),
-        );
-      },
-    );
+      scheduler.start();
+      scheduler.signedOut();
+      await pumpEventQueue();
+      expect(tasks.periodic, isFalse);
+    });
+
+    test('while running, a background task has the app run a full session (ADR-0046)', () async {
+      scheduler.start();
+      await pumpEventQueue();
+      calls.clear();
+      settled = true;
+
+      expect(await callPort(ports, appSyncPort, 'sync'), isTrue);
+      expect(calls, ['auto']);
+
+      scheduler.stop();
+      await pumpEventQueue();
+      expect(
+        await callPort(ports, appSyncPort, 'upload'),
+        isA<PortUnavailable>(),
+      );
+    });
   });
 }

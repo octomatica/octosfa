@@ -18,12 +18,16 @@ class OutletsTab extends StatefulWidget {
     required this.work,
     required this.onRefresh,
     this.onCompleted,
+    this.onVisitClosed,
   });
 
   final Session session;
   final FieldWork work;
   final Future<void> Function() onRefresh;
   final Future<void> Function()? onCompleted;
+
+  /// The visit screen closed (after [onCompleted], if it finished).
+  final Future<void> Function()? onVisitClosed;
 
   @override
   State<OutletsTab> createState() => _OutletsTabState();
@@ -93,6 +97,7 @@ class _OutletsTabState extends State<OutletsTab> {
                     work: widget.work,
                     outlet: o,
                     onCompleted: widget.onCompleted,
+                    onVisitClosed: widget.onVisitClosed,
                   ),
                 ),
               ),
@@ -111,6 +116,7 @@ Future<void> openOutlet(
   required FieldWork work,
   required OutletRow outlet,
   Future<void> Function()? onCompleted,
+  Future<void> Function()? onVisitClosed,
 }) async {
   final draft = await work.data.draftOf(session.user.id);
   final config = await work.data.currentConfig(session.project.id);
@@ -142,6 +148,7 @@ Future<void> openOutlet(
   );
   if (visitId != null && context.mounted) {
     await openVisit(context, work, visitId, onCompleted: onCompleted);
+    await onVisitClosed?.call();
   }
 }
 
@@ -199,6 +206,10 @@ class _OutletSheetState extends State<OutletSheet> {
 
   Future<void> _start(Template template) async {
     setState(() => _starting = true);
+    // A warning, not a stop: the camera keeps working (RFC-4 «Нехватка места»).
+    final unsent = await widget.work.lowStorage(widget.session.user.id);
+    if (unsent != null && mounted) await showLowStorageWarning(context, unsent);
+    if (!mounted) return;
     final start = await locateStart(widget.work, widget.outlet, template);
     if (!mounted) return;
     if (start.warn) {
@@ -386,6 +397,30 @@ class _OutletSheetState extends State<OutletSheet> {
     );
   }
 }
+
+/// The phone is almost full (RFC-4 «Нехватка места»): how many photos are not sent and what helps.
+/// The visit starts after it whatever the answer.
+Future<void> showLowStorageWarning(
+  BuildContext context,
+  int unsentPhotos,
+) => showAdaptiveDialog<void>(
+  context: context,
+  builder: (context) => AlertDialog.adaptive(
+    key: const Key('visit.low_storage'),
+    title: const Text('The phone is almost full'),
+    content: Text(
+      'Less than 500 MB is free. '
+      '${unsentPhotos == 0 ? 'Free some space on the phone.' : '$unsentPhotos photo${unsentPhotos == 1 ? ' is' : 's are'} not uploaded yet: connect to the network to send them and free the space.'}',
+    ),
+    actions: [
+      TextButton(
+        key: const Key('visit.low_storage.ok'),
+        onPressed: () => Navigator.of(context).pop(),
+        child: const Text('Start visit'),
+      ),
+    ],
+  ),
+);
 
 /// A distance for people: metres up to a kilometre, then kilometres with one decimal.
 String formatDistance(int metres) =>

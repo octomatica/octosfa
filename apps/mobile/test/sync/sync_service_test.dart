@@ -943,6 +943,121 @@ void main() {
       expect((await h.visit(v2)).status, VisitStatus.completed);
       expect((await h.visit(v3)).status, VisitStatus.rejected);
     });
+
+    test('ADR-0046: rejected visits and photos go 30 days after the rejection, with their files', () async {
+      final old = h.clock.now.subtract(const Duration(days: 40));
+      final rejectedPhotos = await h.addVisit(v1, photos: 1, finishedAt: old);
+      final keptPhotos = await h.addVisit(v2, photos: 1, finishedAt: old);
+      h.api.routes[visitPath(v1)] = (_, _) =>
+          FakeReply(422, rejected(422, 'invalid_answers'));
+      h.api.routes[visitPath(v2)] = (_, _) =>
+          FakeReply(201, accepted(keptPhotos));
+      h.api.routes[uploadUrlPath(keptPhotos.single)] = (_, _) =>
+          FakeReply(422, rejected(422, 'too_large'));
+      await h.sync.sync();
+      final rejectedAt = h.clock.now;
+      expect((await h.visit(v1)).rejectedAt?.toUtc(), rejectedAt);
+      expect(
+        (await h.photo(keptPhotos.single)).rejectedAt?.toUtc(),
+        rejectedAt,
+      );
+      final files = [
+        (await h.photo(rejectedPhotos.single)).filePath,
+        (await h.photo(keptPhotos.single)).filePath,
+      ];
+
+      h.clock.now = rejectedAt.add(const Duration(days: 29));
+      await h.sync.sync();
+      expect((await h.visit(v1)).status, VisitStatus.rejected);
+      expect((await h.visit(v2)).status, VisitStatus.accepted);
+
+      h.clock.now = rejectedAt.add(const Duration(days: 30, minutes: 1));
+      await h.sync.sync();
+      expect(await h.db.select(h.db.visits).get(), isEmpty);
+      expect(await h.db.select(h.db.photos).get(), isEmpty);
+      expect(files.where((f) => File(f).existsSync()), isEmpty);
+    });
+  });
+
+  group('deactivated account (ADR-0038, ADR-0046)', () {
+    final until = DateTime.utc(2026, 10, 23, 9);
+
+    Map<String, Object?> uploadOnlyTokens() => {
+      ...tokensBody('access-up', 'refresh-up'),
+      'upload_until': until.toIso8601String(),
+    };
+
+    /// The access token of the sign-in expired; the next refresh is upload-only and the pull
+    /// answers 403, as the API does for such a token.
+    void deactivated() {
+      h.clock.now = h.clock.now.add(const Duration(minutes: 20));
+      h.api.routes[refreshPath] = (_, _) => FakeReply(200, uploadOnlyTokens());
+      h.api.routes[pullPath] = (_, _) => FakeReply(
+        403,
+        error(403, 'Account deactivated: only the outbox upload is accepted'),
+      );
+    }
+
+    test('S3-7: the first session finds out in its pull and still sends the outbox', () async {
+      await h.addVisit(v1);
+      serverAcceptsAll([v1], const []);
+      deactivated();
+
+      await h.sync.sync();
+
+      expect((await h.visit(v1)).status, VisitStatus.accepted);
+      final status = await h.sync.watchStatus().first;
+      expect(status.uploadUntil, until);
+      expect(status.noAccess, isFalse);
+    });
+
+    test('later sessions skip the pull and only send', () async {
+      deactivated();
+      await h.sync.sync();
+      await h.addVisit(v2);
+      serverAcceptsAll([v2], const []);
+      h.api.requests.clear();
+
+      await h.sync.sync();
+
+      expect(h.paths, [visitPath(v2)]);
+      expect((await h.visit(v2)).status, VisitStatus.accepted);
+      // Nothing was pulled: no «last sync» (ADR-0021 p. 7).
+      expect(await h.state(SyncState.lastSuccessAt), isNull);
+    });
+
+    test('a plain 403 of the pull without the upload window still stops the session', () async {
+      await h.addVisit(v1);
+      serverAcceptsAll([v1], const []);
+      h.api.routes[pullPath] = (_, _) =>
+          FakeReply(403, error(403, 'forbidden'));
+
+      await h.sync.sync();
+
+      expect((await h.visit(v1)).status, VisitStatus.completed);
+      expect((await h.sync.watchStatus().first).noAccess, isTrue);
+    });
+
+    test('S3-7: after the window the refresh answers AccessRevoked: everything local goes', () async {
+      final photos = await h.addVisit(v1, photos: 1);
+      final file = (await h.photo(photos.single)).filePath;
+      h.clock.now = h.clock.now.add(const Duration(minutes: 20));
+      h.api.routes[refreshPath] = (_, _) => FakeReply(403, {
+        ...error(403, 'Access revoked'),
+        'code': 'user_deactivated',
+      });
+      final revoked = h.auth.auth.accessRevoked.first;
+
+      await h.sync.sync();
+
+      expect(await revoked, 'user_deactivated');
+      expect(await h.db.select(h.db.visits).get(), isEmpty);
+      expect(await h.db.select(h.db.outbox).get(), isEmpty);
+      expect(await h.db.loadSession(), isNull);
+      expect(File(file).existsSync(), isFalse);
+      expect(await h.auth.store.readRefreshToken(), isNull);
+      expect(h.paths, isNot(contains(visitPath(v1))));
+    });
   });
 
   test('the status counts what waits and what was rejected', () async {

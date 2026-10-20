@@ -46,6 +46,10 @@ class SecureStore {
   Future<String?> readDatabaseKey() =>
       _guard(() => _storage.read(key: _databaseKey));
 
+  /// Puts back the key of an existing database, as the server returned it (ADR-0042 p. 8).
+  Future<void> writeDatabaseKey(String key) =>
+      _guard(() => _storage.write(key: _databaseKey, value: key));
+
   /// Creates and stores a new database key. Only for a database file that does not exist yet.
   Future<String> createDatabaseKey() => _guard(() async {
     final random = Random.secure();
@@ -66,6 +70,15 @@ class SecureStore {
   /// be opened with its key. The installation id stays.
   Future<void> deleteSessionSecrets() => _guard(() async {
     for (final key in [_refreshToken, _databaseKey]) {
+      await _storage.delete(key: key);
+    }
+  });
+
+  /// Test hook of the staging build (ADR-0042 p. 9): forgets everything a failed Android Keystore
+  /// or an iPhone restored from a backup loses — the database key, the refresh token and the
+  /// installation id. The database file and its id stay.
+  Future<void> forgetAllForTest() => _guard(() async {
+    for (final key in [_refreshToken, _databaseKey, _installationId]) {
       await _storage.delete(key: key);
     }
   });

@@ -16,6 +16,10 @@ enum LoginFailure {
   /// No network or the API is unreachable.
   offline,
 
+  /// Unlocking the database on this phone (ADR-0042 p. 8): it holds unsent data of another user,
+  /// who must sign in here first; nothing is deleted.
+  otherUserData,
+
   /// Anything else (5xx, unexpected response).
   unexpected,
 }
@@ -35,6 +39,18 @@ class SessionExpiredException implements Exception {
 
   @override
   String toString() => 'SessionExpiredException';
+}
+
+/// The server revoked this device or the upload window of the deactivated account is over
+/// (403 `AccessRevoked`, ADR-0038 p. 4): the local data is deleted and the user must sign in again.
+class AccessRevokedException extends SessionExpiredException {
+  const AccessRevokedException(this.code);
+
+  /// `user_deactivated` or `device_revoked`.
+  final String code;
+
+  @override
+  String toString() => 'AccessRevokedException($code)';
 }
 
 /// Is this a network problem rather than an answer of the API?

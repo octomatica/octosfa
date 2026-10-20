@@ -1,6 +1,7 @@
-// Integration test of task 1.10 on an Android emulator against the API and MinIO in containers
-// (integration_test/stack.sh): the upload task of the OS (WorkManager) delivers a visit and its
-// photos, with the app closed and with the app in the background (ADR-0022, S1-9).
+// Integration test of tasks 1.10 and 3.13 on an Android emulator against the API and MinIO in
+// containers (integration_test/stack.sh): the tasks of the OS (WorkManager) run a full session,
+// pull included, with the app closed and with the app in the background (ADR-0022, ADR-0046;
+// S1-9, S3-B1).
 //
 //   integration_test/stack.sh up
 //   fvm flutter test integration_test/background_test.dart --dart-define-from-file=integration_test/stack.json
@@ -55,9 +56,36 @@ void main() {
   });
 
   tearDown(() async {
+    await const OsBackgroundTasks().cancelPeriodicSync();
     await deps?.dispose();
     deps = null;
   });
+
+  /// Reads the database with a connection of its own: the app is closed.
+  Future<T> readClosed<T>(Future<T> Function(AppDatabase db) query) async {
+    final key = (await SecureStore().readDatabaseKey())!;
+    final db = await AppDatabase.open(File('${data.path}/sfa.db'), key);
+    try {
+      return await query(db);
+    } finally {
+      await db.close();
+    }
+  }
+
+  /// Waits until a pull brought the stack's outlet to the phone.
+  Future<void> pulled(
+    Future<T> Function<T>(Future<T> Function(AppDatabase db)) read,
+  ) async {
+    final deadline = DateTime.now().add(const Duration(minutes: 3));
+    while (!await read(
+      (db) async => (await (db.select(
+        db.outlets,
+      )..where((o) => o.id.equals(outletId))).get()).isNotEmpty,
+    )) {
+      if (DateTime.now().isAfter(deadline)) fail('the outlet was not pulled');
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+  }
 
   /// A finished, valid visit of slice1_visit with two photos in the outbox.
   Future<String> finishVisit(AppDatabase db) async {
@@ -124,36 +152,45 @@ void main() {
     }
   }
 
+  test('S1-9, S3-B1: with the app closed, the upload task pulls and delivers the visit and its photos', () async {
+    // Signed in, never synced: the outlets have not reached the phone yet.
+    final visitId = await finishVisit(deps!.database);
+    // The app is gone: no port of its isolate, no database open.
+    await deps!.dispose();
+    deps = null;
+
+    await const OsBackgroundTasks().scheduleUpload();
+
+    await delivered(visitId, readClosed);
+    await pulled(readClosed);
+  }, timeout: const Timeout(Duration(minutes: 5)));
+
   test(
-    'S1-9: with the app closed, WorkManager delivers the visit and its photos',
+    'S3-B1: with the app closed and nothing to send, the periodic task pulls',
     () async {
-      final visitId = await finishVisit(deps!.database);
-      // The app is gone: no port of its isolate, no database open.
+      expect(
+        await deps!.database.select(deps!.database.outlets).get(),
+        isEmpty,
+      );
       await deps!.dispose();
       deps = null;
 
-      await const OsBackgroundTasks().scheduleUpload();
+      // WorkManager runs a new periodic task right away, then every 15 minutes.
+      await const OsBackgroundTasks().schedulePeriodicSync();
 
-      final key = (await SecureStore().readDatabaseKey())!;
-      await delivered(visitId, <T>(query) async {
-        final db = await AppDatabase.open(File('${data.path}/sfa.db'), key);
-        try {
-          return await query(db);
-        } finally {
-          await db.close();
-        }
-      });
+      await pulled(readClosed);
     },
     timeout: const Timeout(Duration(minutes: 5)),
   );
 
-  test('S1-9: with the app in the background, the task has the app send the outbox', () async {
+  test('S1-9, S3-B1: with the app in the background, the task has the app run the session', () async {
     final app = deps!;
-    // Upload sessions of the app: after the pause only the task asks for one, through the port.
-    var appUploads = 0;
+    // Sessions of the app after the pause: only a task asks for one, through the port.
+    var paused = false;
+    final background = <bool>[];
     final scheduler = SyncScheduler(
       ({upOnly = false, manual = false}) {
-        if (upOnly) appUploads++;
+        if (paused) background.add(upOnly);
         return app.sync.sync(upOnly: upOnly, manual: manual);
       },
       background: BackgroundHooks(
@@ -165,11 +202,23 @@ void main() {
     // The start sync of the app: nothing to send yet.
     await app.sync.sync();
     final visitId = await finishVisit(app.database);
+    // The outlet is new to the phone again: only a pull after the pause brings it back.
+    await app.database.delete(app.database.outlets).go();
+    await (app.database.delete(
+      app.database.syncState,
+    )..where((s) => s.key.equals(SyncState.cursor('outlets')))).go();
 
+    paused = true;
     scheduler.didChangeAppLifecycleState(AppLifecycleState.paused);
 
     await delivered(visitId, <T>(query) => query(app.database));
-    expect(appUploads, greaterThan(0), reason: 'the app sent, not the task');
+    await pulled(<T>(query) => query(app.database));
+    expect(background, isNotEmpty, reason: 'the app synced, not the task');
+    expect(
+      background,
+      everyElement(isFalse),
+      reason: 'a full session, pull too',
+    );
     scheduler.stop();
   }, timeout: const Timeout(Duration(minutes: 5)));
 }
