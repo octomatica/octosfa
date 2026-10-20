@@ -282,6 +282,25 @@ export const planRepository = {
       );
   },
 
+  /** The active planned visit of a user at an outlet on a date; `undefined` — none. */
+  async activePlanId(
+    tx: Transaction,
+    day: { userId: string; outletId: string; date: string },
+  ): Promise<string | undefined> {
+    const [row] = await tx
+      .select({ id: visitPlan.id })
+      .from(visitPlan)
+      .where(
+        and(
+          eq(visitPlan.userId, day.userId),
+          eq(visitPlan.outletId, day.outletId),
+          eq(visitPlan.planDate, day.date),
+          eq(visitPlan.active, true),
+        ),
+      );
+    return row?.id;
+  },
+
   /** Active rules naming a template not among `keys`: the key and the number of rules. */
   async withoutTemplate(
     tx: Transaction,

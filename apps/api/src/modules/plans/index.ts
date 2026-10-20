@@ -86,3 +86,17 @@ export interface PlanTemplates {
 }
 
 export const planTemplates: PlanTemplates = { withoutTemplate: planRepository.withoutTemplate };
+
+/**
+ * The planned visit of a received visit (`visits`, task 3.4, ADR-0036 п. 1), inside its
+ * transaction with the project context, after the shared `change_seq` lock.
+ */
+export interface VisitPlans {
+  /** The active planned visit of the user at the outlet on the local date; `undefined` — none. */
+  activePlanId(
+    tx: Transaction,
+    day: { userId: string; outletId: string; date: string },
+  ): Promise<string | undefined>;
+}
+
+export const visitPlans: VisitPlans = { activePlanId: planRepository.activePlanId };

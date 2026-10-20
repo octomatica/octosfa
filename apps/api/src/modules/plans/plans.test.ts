@@ -572,3 +572,28 @@ describe("access", () => {
     expect(day.json().visits).toEqual([]);
   });
 });
+
+describe("visitPlans for visit acceptance", () => {
+  test("finds the active planned visit of a day, and nothing for a day without one", async () => {
+    const { visitPlans } = await import("./index.ts");
+    const { createAppDatabase } = await import("@sfa/db");
+    const db = createAppDatabase(h.db.appUrl);
+    try {
+      const [row] = await query<{ id: string; date: string }>(
+        h.db.ownerUrl,
+        "SELECT id, plan_date::text AS date FROM visit_plan WHERE outlet_id = $1 AND active LIMIT 1",
+        [O.three],
+      );
+      const found = await db.withContext({ tenantId: IDS.tenant, projectId: P }, (tx) =>
+        visitPlans.activePlanId(tx, { userId: W, outletId: O.three, date: row?.date ?? "" }),
+      );
+      expect(found).toBe(row?.id);
+      const none = await db.withContext({ tenantId: IDS.tenant, projectId: P }, (tx) =>
+        visitPlans.activePlanId(tx, { userId: W, outletId: O.three, date: "2027-01-01" }),
+      );
+      expect(none).toBeUndefined();
+    } finally {
+      await db.close();
+    }
+  });
+});
