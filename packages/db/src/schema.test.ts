@@ -1,6 +1,6 @@
 // Foreign keys. Auth tables (ADR-0002): a device and a session belong to an account, a refresh
-// token to a session and to the token it was issued for (ADR-0014). Slice 1 tables (task 1.3): a
-// row refers to its parent through tenant_id and project_id. Reads drizzle's table config, which
+// token to a session and to the token it was issued for (ADR-0014). Tables of slices 1–3: a row
+// refers to its parent through tenant_id and project_id. Reads drizzle's table config, which
 // resolves the references.
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import { expect, test } from "vitest";
@@ -8,6 +8,7 @@ import {
   answer,
   assignment,
   authSession,
+  cancelReason,
   configDraft,
   configVersion,
   device,
@@ -22,6 +23,8 @@ import {
   productListRule,
   refreshToken,
   visit,
+  visitPlan,
+  visitPlanRule,
 } from "./schema.ts";
 
 function references(table: PgTable) {
@@ -54,9 +57,12 @@ test("slice 1 tables reference rows of their own project", () => {
     "published_by -> user.id",
     "tenant_id,project_id -> project.tenant_id,id",
   ]);
+  // Plan link and cancellation reason: slice 3 (ADR-0036).
   expect(references(visit)).toEqual([
+    "tenant_id,project_id,cancel_reason_key -> cancel_reason.tenant_id,project_id,key",
     "tenant_id,project_id,config_version -> config_version.tenant_id,project_id,version",
     "tenant_id,project_id,outlet_id -> outlet.tenant_id,project_id,id",
+    "tenant_id,project_id,visit_plan_id,user_id,outlet_id,local_date -> visit_plan.tenant_id,project_id,id,user_id,outlet_id,plan_date",
     "user_id -> user.id",
   ]);
   // product_id of answers and photos: the SKU of a per_product block (slice 2, ADR-0027).
@@ -80,4 +86,15 @@ test("slice 2 tables reference rows of their own project", () => {
   expect(references(productListRule)).toEqual([toList, toOutlet, toProduct]);
   expect(references(outletAssortment)).toEqual([toList, toOutlet, toProduct]);
   expect(references(configDraft)).toEqual(["saved_by -> user.id", toProject]);
+});
+
+test("slice 3 tables reference rows of their own project", () => {
+  const toOutlet = "tenant_id,project_id,outlet_id -> outlet.tenant_id,project_id,id";
+  expect(references(cancelReason)).toEqual(["tenant_id,project_id -> project.tenant_id,id"]);
+  expect(references(visitPlanRule)).toEqual([toOutlet, "user_id -> user.id"]);
+  expect(references(visitPlan)).toEqual([
+    toOutlet,
+    "tenant_id,project_id,rule_id -> visit_plan_rule.tenant_id,project_id,id",
+    "user_id -> user.id",
+  ]);
 });
