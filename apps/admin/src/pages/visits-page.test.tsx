@@ -655,7 +655,7 @@ describe("slice 3: plan, duration, geofence, cancellation, correction (task 3.6)
     expect(value("Cancellation reason").textContent).toBe("Outlet closed");
     expect(value("Comment").textContent).toBe("Closed for inventory");
     expect(value("Cancelled at").textContent).toBe("17 Oct 2026, 09:05 (Europe/Warsaw)");
-    expect(value("Distance").textContent).toBe("No coordinates");
+    expect(value("Distance").textContent).toBe("Not computed");
     expect(value("Device clock").textContent).toBe("1 min behind");
     expect(within(facts).queryByText("Finished")).toBeNull();
     expect(

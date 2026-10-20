@@ -396,7 +396,10 @@ export class VisitsAdmin {
             ...v,
             author: authorOf(authors, v.userId),
             outlet: outletOf(outlets, v),
-            durationFlag: template ? durationFlag(template, v.durationSeconds) : null,
+            durationFlag:
+              template && v.status === "completed"
+                ? durationFlag(template, v.durationSeconds)
+                : null,
           };
         }),
         nextCursor: rows.length > query.limit && last ? encodeCursor(last) : null,
@@ -460,7 +463,11 @@ export class VisitsAdmin {
           template &&
           cardTemplate(template, rows, new Map(products.map((p) => [p.id, p])), sent?.snapshots),
         currency,
-        durationFlag: template ? durationFlag(template, visit.durationSeconds) : null,
+        // A cancelled visit was cut short on purpose: its duration is shown but not flagged.
+        durationFlag:
+          template && visit.status === "completed"
+            ? durationFlag(template, visit.durationSeconds)
+            : null,
         cancelReason:
           reasonKey === null
             ? undefined

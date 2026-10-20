@@ -110,9 +110,15 @@ export function distanceText(metres: number): string {
   return metres < 1000 ? `${metres} m` : `${(metres / 1000).toFixed(1)} km`;
 }
 
-/** The card: `300 m from the outlet, outside the geofence`; no coordinates — «No coordinates». */
-export function geofenceDetail(v: Pick<VisitDetail, "distance_m" | "outside_geofence">): string {
-  if (v.distance_m === null) return NO_COORDINATES;
+/**
+ * The card: `300 m from the outlet, outside the geofence`; no start coordinates — «No coordinates»;
+ * coordinates but no distance (the outlet has none) — «Not computed».
+ */
+export function geofenceDetail(
+  v: Pick<VisitDetail, "start" | "distance_m" | "outside_geofence">,
+): string {
+  if (v.start === null) return NO_COORDINATES;
+  if (v.distance_m === null) return "Not computed";
   const zone = v.outside_geofence ? "outside the geofence" : "inside the geofence";
   return `${distanceText(v.distance_m)} from the outlet, ${zone}`;
 }

@@ -64,7 +64,7 @@ async function seed(db: TestDatabase): Promise<void> {
                         status, started_at, local_date, device_time, received_at, content_hash,
                         duration_seconds, cancel_reason_key, cancel_comment, cancelled_at)
      VALUES ($5, $1, $2, $3, $4, 3, 'standard_visit', 'cancelled', '2026-10-19T08:00:00Z',
-             '2026-10-19', '2026-10-19T08:06:00Z', '2026-10-19T08:06:30Z', 'h-cancelled', 300,
+             '2026-10-19', '2026-10-19T08:06:00Z', '2026-10-19T08:06:30Z', 'h-cancelled', 120,
              'outlet_closed', 'Closed for inventory', '2026-10-19T08:05:00Z')`,
     [...a, V.cancelled],
   );
@@ -133,6 +133,8 @@ describe("the list", () => {
       status: "cancelled",
       planned: false,
       finished_at: null,
+      // Two minutes is under the template minimum, but a cancelled visit is not flagged.
+      duration_seconds: 120,
       duration_flag: null,
     });
     // A visit of slice 1: none of the new fields, and its version has no template.

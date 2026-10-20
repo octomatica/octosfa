@@ -226,10 +226,16 @@ describe("slice 3 facts (task 3.6)", () => {
     expect(geofenceText(false)).toBe("Inside");
     expect(distanceText(300)).toBe("300 m");
     expect(distanceText(1250)).toBe("1.3 km");
-    expect(geofenceDetail({ distance_m: 40, outside_geofence: false })).toBe(
+    const start = { latitude: 53.9, longitude: 27.56, accuracy_m: 10 };
+    expect(geofenceDetail({ start, distance_m: 40, outside_geofence: false })).toBe(
       "40 m from the outlet, inside the geofence",
     );
-    expect(geofenceDetail({ distance_m: null, outside_geofence: null })).toBe("No coordinates");
+    expect(geofenceDetail({ start: null, distance_m: null, outside_geofence: null })).toBe(
+      "No coordinates",
+    );
+    expect(geofenceDetail({ start, distance_m: null, outside_geofence: null })).toBe(
+      "Not computed",
+    );
   });
 
   test("status and the device clock", () => {

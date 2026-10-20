@@ -78,7 +78,7 @@ export function ProjectSettingsPage() {
         </Card>
       )}
       {settings.data && <VisitTimesCard projectId={projectId} saved={settings.data} />}
-      <CancelReasonsCard projectId={projectId} />
+      {settings.data && <CancelReasonsCard projectId={projectId} />}
     </>
   );
 }
