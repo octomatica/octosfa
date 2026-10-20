@@ -204,6 +204,28 @@ describe("Visit template page", () => {
     await open(fake);
     await click("Publish");
     expect(await screen.findByText("The first version.")).toBeTruthy();
+    expect(screen.queryByText(/plan rule/)).toBeNull();
+  });
+
+  test("plan rules whose templates the version dropped: a warning with the visit plan link", async () => {
+    const fake = server().on(`POST ${BASE}/config-draft/publish`, () =>
+      json(201, {
+        ...V2,
+        version: 3,
+        previous_version: 2,
+        draft_revision: 4,
+        changes: [],
+        plan_rules_without_template: [{ template_key: "audit", rules: 1 }],
+      }),
+    );
+    await open(fake);
+    await click("Publish");
+    const link = await screen.findByRole("link", { name: "Open the visit plan" });
+    const warning = link.closest("p") as HTMLElement;
+    expect(warning.textContent).toBe(
+      "1 plan rule uses a template that is not in this version: audit (1). Their planned visits show “No visit form”. Open the visit plan",
+    );
+    expect(link.getAttribute("href")).toBe(`/projects/${IDS.project}/plan`);
   });
 
   test("a refused draft lists its errors with the place in the document", async () => {

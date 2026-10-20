@@ -83,3 +83,14 @@ export function canViewVisits(user: SessionUser, projectId: string): boolean {
     user.memberships.some((m) => m.project_id === projectId && m.role === "project_admin")
   );
 }
+
+/**
+ * Who keeps the visit plan of a project (task 3.2, ADR-0039 п. 7): Platform admin and its Project
+ * admin, as outlets (a rule assigns its outlet).
+ */
+export function canManagePlan(user: SessionUser, projectId: string): boolean {
+  return (
+    user.is_platform_admin ||
+    user.memberships.some((m) => m.project_id === projectId && m.role === "project_admin")
+  );
+}

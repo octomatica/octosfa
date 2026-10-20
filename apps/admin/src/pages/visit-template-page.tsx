@@ -20,6 +20,7 @@ import {
   formatTime,
   type Outcome,
   OutcomeView,
+  publishedOutcome,
   readJsonObject,
 } from "@/features/draft-outcome";
 import {
@@ -80,10 +81,9 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
     if (!current) return;
     const { document } = current;
     setOutcome(
-      await publish.mutateAsync(current.revision).then(
-        (v): Outcome => ({ kind: "published", version: v.version, changes: v.changes }),
-        (err: unknown) => failure(err, undefined, document),
-      ),
+      await publish
+        .mutateAsync(current.revision)
+        .then(publishedOutcome, (err: unknown) => failure(err, undefined, document)),
     );
   }
 
@@ -164,7 +164,7 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
             </form>
           </>
         )}
-        {outcome && <OutcomeView outcome={outcome} onReload={reload} />}
+        {outcome && <OutcomeView outcome={outcome} projectId={projectId} onReload={reload} />}
       </CardContent>
     </Card>
   );

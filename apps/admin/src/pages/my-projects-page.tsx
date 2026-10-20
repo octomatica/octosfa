@@ -1,12 +1,12 @@
 import { useProjects } from "@/features/queries";
-import { canViewVisits, ownProjects } from "@/lib/access";
+import { canManagePlan, canViewVisits, ownProjects } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import { LoadState, PageTitle } from "./app-layout";
 import { ProjectsTable } from "./projects-table";
 
 /**
  * Project admin, observer, supervisor: the projects they are members of, with the sections of their
- * role (outlets, SKU, SKU lists and visits — Project admin). Observer sections come in slice 5, supervisor ones in
+ * role (outlets, SKU, SKU lists, visit plan and visits — Project admin). Observer sections come in slice 5, supervisor ones in
  * slice 4.
  */
 export function MyProjectsPage() {
@@ -17,7 +17,15 @@ export function MyProjectsPage() {
     const project = results[i]?.data;
     if (!project || !user) return [];
     const manage = p.roles.includes("project_admin");
-    return [{ project, roles: p.roles, manage, visits: canViewVisits(user, p.projectId) }];
+    return [
+      {
+        project,
+        roles: p.roles,
+        manage,
+        visits: canViewVisits(user, p.projectId),
+        plan: canManagePlan(user, p.projectId),
+      },
+    ];
   });
   const pending = results.some((r) => r.isPending);
   const error = results.find((r) => r.error)?.error ?? null;
