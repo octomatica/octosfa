@@ -101,6 +101,7 @@ export async function listIdsByKeys(
  */
 export async function productListPage(
   tx: Transaction,
+  projectId: string,
   listIds: readonly string[],
   afterSeq: number,
   limit: number,
@@ -109,7 +110,7 @@ export async function productListPage(
   // Spelled out with table names: drizzle leaves columns of a one-table select unqualified, and
   // `id` inside the subqueries would then be the item's.
   const itemsSeq = sql`(SELECT max(i.change_seq) FROM product_list_item i
-    WHERE i.list_id = product_list.id)`;
+    WHERE i.project_id = ${projectId} AND i.list_id = product_list.id)`;
   const seq = sql<string>`greatest(product_list.change_seq, coalesce(${itemsSeq}, 0))`;
   const rows = await tx
     .select({
@@ -120,11 +121,18 @@ export async function productListPage(
       active: productList.active,
       productIds: sql<string[]>`CASE WHEN product_list.kind = 'static' THEN coalesce(
         (SELECT array_agg(i.product_id ORDER BY i.product_id) FROM product_list_item i
-          WHERE i.list_id = product_list.id AND i.active), '{}') ELSE '{}' END`,
+          WHERE i.project_id = ${projectId} AND i.list_id = product_list.id AND i.active), '{}')
+        ELSE '{}' END`,
       changeSeq: seq,
     })
     .from(productList)
-    .where(and(inArray(productList.id, [...listIds]), sql`${seq} > ${afterSeq}`))
+    .where(
+      and(
+        eq(productList.projectId, projectId),
+        inArray(productList.id, [...listIds]),
+        sql`${seq} > ${afterSeq}`,
+      ),
+    )
     .orderBy(asc(seq))
     .limit(limit);
   return rows.map((r) => ({ ...r, changeSeq: Number(r.changeSeq) }));
@@ -133,9 +141,11 @@ export async function productListPage(
 /**
  * Up to `limit` assortment rows of lists among `listIds` for outlets with an active assignment of
  * the user, with `change_seq` above `afterSeq`, in `change_seq` order; deactivated rows included.
+ * Only lists of kind `matrix` have an assortment (ADR-0030 п. 5); the kind is checked anyway.
  */
 export async function assortmentPage(
   tx: Transaction,
+  projectId: string,
   userId: string,
   listIds: readonly string[],
   afterSeq: number,
@@ -154,10 +164,14 @@ export async function assortmentPage(
     .from(outletAssortment)
     .where(
       and(
+        eq(outletAssortment.projectId, projectId),
         inArray(outletAssortment.listId, [...listIds]),
         gt(outletAssortment.changeSeq, afterSeq),
+        sql`EXISTS (SELECT 1 FROM ${productList} WHERE ${productList.id} = ${outletAssortment.listId}
+          AND ${productList.projectId} = ${projectId} AND ${productList.kind} = 'matrix')`,
         sql`EXISTS (SELECT 1 FROM ${assignment} WHERE ${assignment.outletId} = ${outletAssortment.outletId}
-          AND ${assignment.userId} = ${userId} AND ${assignment.active})`,
+          AND ${assignment.projectId} = ${projectId} AND ${assignment.userId} = ${userId}
+          AND ${assignment.active})`,
       ),
     )
     .orderBy(asc(outletAssortment.changeSeq))

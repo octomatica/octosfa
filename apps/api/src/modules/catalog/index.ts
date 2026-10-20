@@ -131,16 +131,18 @@ export interface SyncProducts {
    */
   lists(
     tx: Transaction,
+    projectId: string,
     listIds: readonly string[],
     afterSeq: number,
     limit: number,
   ): Promise<SyncProductListRow[]>;
   /**
-   * Assortment rows of lists among `listIds` for outlets with an active assignment of the user,
+   * Assortment rows of `matrix` lists among `listIds` for outlets with an active assignment of the user,
    * deactivated rows included.
    */
   assortment(
     tx: Transaction,
+    projectId: string,
     userId: string,
     listIds: readonly string[],
     afterSeq: number,

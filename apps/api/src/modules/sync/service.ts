@@ -226,7 +226,7 @@ export class SyncService {
         STREAM_VERSIONS.product_lists,
         listsScope(ids),
         wanted.product_lists.cursor,
-        (after, limit) => products.lists(tx, ids, after, limit),
+        (after, limit) => products.lists(tx, projectId, ids, after, limit),
       );
     }
     if (wanted.outlet_assortment) {
@@ -235,7 +235,7 @@ export class SyncService {
         STREAM_VERSIONS.outlet_assortment,
         assortmentScope(await outletScopeOnce(), ids),
         wanted.outlet_assortment.cursor,
-        (after, limit) => products.assortment(tx, ctx.userId, ids, after, limit),
+        (after, limit) => products.assortment(tx, projectId, ctx.userId, ids, after, limit),
       );
     }
     return result;

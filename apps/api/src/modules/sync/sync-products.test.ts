@@ -10,6 +10,7 @@ import { B, mobileToken, OUTLET, seedVisits } from "../../../test/visits-fixture
 import { SURFACES } from "../../app.ts";
 import { syncProducts } from "../catalog/index.ts";
 import { ProductRepository } from "../catalog/product-repository.ts";
+import { CatalogRepository } from "../catalog/repository.ts";
 import { encodeCursor } from "./cursor.ts";
 import {
   assortmentScope,
@@ -621,6 +622,95 @@ describe("ADR-0031 п. 6: a concurrent import never makes a pull skip rows", () 
   });
 });
 
+describe("ADR-0031 п. 6: list and outlet imports never make a pull skip rows", () => {
+  const ctx = { tenantId: IDS.tenant, projectId: P, userId: USERS.projectAdmin.id };
+
+  /** Applies incremental records onto a downloaded state, by record id. */
+  const merged = <R extends { id: string }>(base: R[], changes: R[]) => {
+    const state = new Map(base.map((r) => [r.id, r]));
+    for (const r of changes) state.set(r.id, r);
+    return [...state.values()].sort((a, b) => a.id.localeCompare(b.id));
+  };
+  const sorted = <R extends { id: string }>(rows: R[]) =>
+    [...rows].sort((a, b) => a.id.localeCompare(b.id));
+
+  test("static list import held open, another one waits; pull product_lists misses nothing", async () => {
+    const before = await pullAll<ListRecord>("product_lists");
+    const release = gate();
+    const started = gate();
+    const [p2, p3, p4, p6] = await ids("product", [sku(2), sku(3), sku(4), sku(6)]);
+    const appDb = createAppDatabase(h.db.appUrl);
+    const held = new ProductRepository(appDb)
+      .transaction(ctx, async (tx) => {
+        await tx.lockProject();
+        await tx.replaceItems(lists.promo, [p2 ?? "", p3 ?? "", p4 ?? ""]);
+        started.open();
+        await release.opened;
+      })
+      .finally(() => appDb.close());
+    await started.opened;
+    const second = admin("POST", `/projects/${P}/product-lists/${lists.promo}/import`, {
+      format: "csv",
+      content_base64: csvBase64(["product_code", sku(2), sku(3), sku(4), sku(6)]),
+    });
+    expect(await settles(second)).toBe(false);
+    const between = await page<ListRecord>("product_lists", before.cursor);
+    expect(between.records).toEqual([]);
+    release.open();
+    await held;
+    expect((await second).statusCode).toBe(200);
+    const after = await pullAll<ListRecord>("product_lists", between.next_cursor);
+    expect(after.records.map((r) => [r.key, r.product_ids])).toEqual([
+      ["promo", [p2, p3, p4, p6].sort()],
+    ]);
+    const fresh = await pullAll<ListRecord>("product_lists");
+    expect(merged(before.records, after.records)).toEqual(sorted(fresh.records));
+  });
+
+  test("outlet import held open, another one waits; pull outlet_assortment misses nothing", async () => {
+    const before = await pullAll<AssortmentRecord>("outlet_assortment");
+    const release = gate();
+    const started = gate();
+    const appDb = createAppDatabase(h.db.appUrl);
+    // S-3 moves to Warsaw in a held transaction; the API import then moves S-1 to Krakow.
+    const held = new CatalogRepository(appDb)
+      .transaction(ctx, async (tx) => {
+        await tx.lockProject();
+        const [stored] = (await tx.outletsByCode(["S-3"])).values();
+        if (!stored) throw new Error("no outlet S-3");
+        const { id, externalCode: _code, ...values } = stored;
+        await tx.updateOutlet(id, { ...values, city: "Warsaw" });
+        await tx.recomputeAssortment();
+        started.open();
+        await release.opened;
+      })
+      .finally(() => appDb.close());
+    await started.opened;
+    const second = admin("POST", `/projects/${P}/outlets/import`, {
+      format: "csv",
+      content_base64: csvBase64(["external_code,name,city", "S-1,Shop 1,Krakow"]),
+    });
+    expect(await settles(second)).toBe(false);
+    const between = await page<AssortmentRecord>("outlet_assortment", before.cursor);
+    expect(between.records).toEqual([]);
+    release.open();
+    await held;
+    expect((await second).statusCode).toBe(200);
+    const after = await pullAll<AssortmentRecord>("outlet_assortment", between.next_cursor);
+    expect(after.pages.every((p) => !p.scope_changed)).toBe(true);
+    const [s1, s3] = await ids("outlet", ["S-1", "S-3"]);
+    expect(after.records.some((r) => r.outlet_id === s1 && !r.active)).toBe(true);
+    expect(after.records.some((r) => r.outlet_id === s3 && r.active)).toBe(true);
+    const fresh = await pullAll<AssortmentRecord>("outlet_assortment");
+    expect(merged(before.records, after.records)).toEqual(sorted(fresh.records));
+    // S-3 now has the Warsaw assortment, S-1 the Krakow one.
+    const active = (outlet: string | undefined) =>
+      fresh.records.filter((r) => r.outlet_id === outlet && r.active).length;
+    expect(active(s3)).toBe(WARSAW_SKU - 1);
+    expect(active(s1)).toBe(2);
+  });
+});
+
 describe("settings in pull (ADR-0031 п. 8)", () => {
   test("always in the response, also with no streams; follows the project flag", async () => {
     const first = await pull(tokens.worker, {});
@@ -683,14 +773,18 @@ describe("access and isolation (S2-11)", () => {
       await appDb.withContext(asA, async (tx) => {
         expect(await syncProducts.products(tx, B.project, 0, 10)).toEqual([]);
         expect(await syncProducts.listIds(tx, B.project, ["core"])).toEqual([]);
-        expect(await syncProducts.lists(tx, bLists, 0, 10)).toEqual([]);
-        expect(await syncProducts.assortment(tx, B.worker.id, bLists, 0, 10)).toEqual([]);
+        expect(await syncProducts.lists(tx, B.project, bLists, 0, 10)).toEqual([]);
+        expect(await syncProducts.assortment(tx, B.project, B.worker.id, bLists, 0, 10)).toEqual(
+          [],
+        );
+        // B's ids under A's own project id: the explicit filter alone hides them too.
+        expect(await syncProducts.lists(tx, P, bLists, 0, 10)).toEqual([]);
       });
       // Project B's id under tenant A's context: nothing at all.
       const mixed = { tenantId: IDS.tenant, projectId: B.project, userId: B.worker.id };
       await appDb.withContext(mixed, async (tx) => {
         expect(await syncProducts.products(tx, B.project, 0, 10)).toEqual([]);
-        expect(await syncProducts.lists(tx, bLists, 0, 10)).toEqual([]);
+        expect(await syncProducts.lists(tx, B.project, bLists, 0, 10)).toEqual([]);
       });
     } finally {
       await appDb.close();
