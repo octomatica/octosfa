@@ -383,6 +383,21 @@ describe("S3-U1, S3-5: corrections", () => {
     expect((await visitRow(id))?.duration_seconds).toBe(1500);
   });
 
+  test("RFC-1: only the author repeats or corrects a visit; a supervisor of the project gets 409", async () => {
+    const id = randomUUID();
+    const body = visitBody();
+    expect((await putVisit(id, body)).statusCode).toBe(201);
+    const other = await mobileToken(h, USERS.supervisor.email);
+    expectRejected(await putVisit(id, body, { token: other }), 409, "conflict");
+    expectRejected(await putVisit(id, corrected(body), { token: other }), 409, "conflict");
+    expect(await visitRow(id)).toMatchObject({ revision: 1, corrected_at: null });
+    expect((await answers(id)).find((a) => a.question_key === "display_ok")?.value).toBe(true);
+    expect(await rejections(id)).toMatchObject([
+      { user_id: USERS.supervisor.id, status_code: 409, code: "conflict" },
+      { user_id: USERS.supervisor.id, status_code: 409, code: "conflict" },
+    ]);
+  });
+
   test("a correction never changes the start, the outlet or the template: 409", async () => {
     const id = randomUUID();
     const body = visitBody();
@@ -532,16 +547,19 @@ describe("S3-5: the edit window (ADR-0039 п. 3)", () => {
     await query(h.db.ownerUrl, "UPDATE project SET edit_window_hours = 3 WHERE id = $1", [
       IDS.project,
     ]);
-    expect((await putVisit(id, late)).statusCode).toBe(200);
-    await moveClock(new Date("2026-10-18T01:30:00Z")); // 03:30 in Warsaw
-    expectRejected(
-      await putVisit(id, { ...corrected(body, 3), corrected_at: now.toISOString() }),
-      422,
-      "edit_window_closed",
-    );
-    await query(h.db.ownerUrl, "UPDATE project SET edit_window_hours = 0 WHERE id = $1", [
-      IDS.project,
-    ]);
+    try {
+      expect((await putVisit(id, late)).statusCode).toBe(200);
+      await moveClock(new Date("2026-10-18T01:30:00Z")); // 03:30 in Warsaw
+      expectRejected(
+        await putVisit(id, { ...corrected(body, 3), corrected_at: now.toISOString() }),
+        422,
+        "edit_window_closed",
+      );
+    } finally {
+      await query(h.db.ownerUrl, "UPDATE project SET edit_window_hours = 0 WHERE id = $1", [
+        IDS.project,
+      ]);
+    }
   });
 
   test("a correction made offline in the window is accepted the next day", async () => {

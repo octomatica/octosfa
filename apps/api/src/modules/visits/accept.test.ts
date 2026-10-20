@@ -340,6 +340,34 @@ describe("ADR-0039 п. 1: null of a field added in slice 3 is its absence", () =
       contentHash(lowerIds(body)),
     );
   });
+  test("a body of slice 2 hashes as on main before slice 3 (reference computed there)", () => {
+    const slice2 = {
+      outlet_id: "0D000000-0000-4000-8000-0000000000C1",
+      config_version: 2,
+      template_key: "slice1_visit",
+      revision: 1,
+      started_at: "2026-10-17T11:00:00Z",
+      finished_at: "2026-10-17T11:25:00Z",
+      start: { latitude: 52.23, longitude: 21.01, accuracy_m: 9 },
+      finish: null,
+      context: { outlet: { region: "north" } },
+      answers: [
+        { key: "display_ok", value: true },
+        { key: "sku_price", product: "0D000000-0000-4000-8000-0000000000E1", value: 12.5 },
+      ],
+      photos: [
+        {
+          id: "0D000000-0000-4000-8000-0000000000F1",
+          question_key: "shelf_photo_before",
+          taken_at: "2026-10-17T11:02:00Z",
+          source: "camera",
+        },
+      ],
+    };
+    expect(contentHash(lowerIds(slice2))).toBe(
+      "47fa67b4f76487ef42c4d8c20eeacea42ac300ccb1ff9742ef5e09c283beab7c",
+    );
+  });
   test("a null of an older field stays content", () => {
     expect(contentHash(lowerIds({ ...body, start: null }))).not.toBe(contentHash(lowerIds(body)));
   });

@@ -282,6 +282,8 @@ export class VisitRepository {
 
 /** A visit as stored, for the repeat check and a correction (RFC-1 шаги 3–4, ADR-0039 п. 3). */
 export interface StoredVisit {
+  /** The author: only they repeat or correct the visit. */
+  userId: string;
   revision: number;
   contentHash: string;
   localDate: string;
@@ -357,6 +359,7 @@ export async function findVisit(
 ): Promise<StoredVisit | undefined> {
   const [row] = await tx
     .select({
+      userId: visit.userId,
       revision: visit.revision,
       contentHash: visit.contentHash,
       localDate: visit.localDate,

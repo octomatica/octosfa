@@ -477,6 +477,9 @@ export class VisitUploads {
     stored: StoredVisit,
   ): Promise<UploadResult> {
     const target = { id: a.id, localDate: stored.localDate };
+    // RFC-1 «Конфликты»: a visit is changed only by its author; another user of the project gets
+    // neither a repeat nor a correction of it.
+    if (stored.userId !== a.userId) return rejected("conflict");
     if (stored.contentHash === a.hash) {
       return {
         ok: true,
