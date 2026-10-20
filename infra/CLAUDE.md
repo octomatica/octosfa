@@ -118,7 +118,7 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
 | `["self-hosted","Linux","X64","octosfa-mobile"]` | только Manjaro |
 | `["self-hosted","octosfa-mobile"]` | любая свободная из двух: `mobile-it` двух PR идут параллельно |
 
-**Машина офлайн** (выключена, спит, нет сети): джоб стоит в очереди до 24 часов, `CI result` не считается, PR не сливается. Если подходящих машин в сети нет, очисти переменную (Settings → Secrets and variables → Actions → Variables) и перезапусти CI: джоб уйдёт на GitHub. Это же — откат.
+**Машина офлайн** (выключена, спит, нет сети): если задан секрет `RUNNER_STATUS_TOKEN` (раздел «Раннеры ts и dart», шаг 1), джоб `changes` видит, что раннера с этими метками нет в сети, и отправляет джоб на GitHub с предупреждением в логе (ADR-0037). Без секрета джоб стоит в очереди до 24 часов, `CI result` не считается, PR не сливается: очисти переменную (Settings → Secrets and variables → Actions → Variables) и перезапусти CI. Очистка переменной — это же откат. Машина ушла офлайн уже после выбора — джоб ждёт её; перезапуск CI выберет заново.
 
 **Безопасность** (обе машины). На раннере выполняется код любой ветки этого репозитория, в том числе написанный агентами. Поэтому:
 - раннер работает под отдельным пользователем `octosfa-ci` без прав администратора (`sudo`), без входа в iCloud, браузеры и почту, без SSH-ключей и токенов владельца;
@@ -205,3 +205,28 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
 8. Задай переменную `MOBILE_IT_RUNNER` (таблица выше) и перезапусти CI любого PR, который меняет `apps/mobile`.
 
 **Отличия от раннера GitHub.** На Mac образ API и Postgres — arm64, а не amd64, как на staging, и эмулятор — arm64; на Manjaro всё x86_64, как на GitHub. Один раннер выполняет один джоб за раз: с одной машиной `mobile-it` двух PR идут по очереди, с двумя — параллельно. Обновление Flutter в `.fvmrc` ставится шагом `fvm install` самого джоба.
+
+## Раннеры ts и dart
+
+Джобы `ts` (TypeScript: линтер, типы, тесты с Testcontainers) и `dart` (формат, analyze, тесты мобилки) могут идти на той же машине Manjaro, что и `mobile-it` (ADR-0037). Там тёплые кэши (pnpm store, pub cache, Flutter через fvm, образы Docker) и процессор быстрее облачного: это два самых долгих джоба на критическом пути CI. Куда идут, решает переменная репозитория `CI_RUNNER`:
+
+| Значение | Где идут `ts` и `dart` |
+|---|---|
+| не задана или пустая | `ubuntu-latest`, как раньше |
+| `["self-hosted","Linux","X64","octosfa-ci"]` | Manjaro, если раннер с этими метками в сети, иначе GitHub |
+
+`e2e`, `migrations`, `staging`, `security`, `changes`, `CI result` и workflow `deploy-staging.yml` остаются на GitHub: `e2e` ставит системные пакеты Playwright через `apt` и `sudo`, `staging` занимает фиксированные порты и имена контейнеров, деплой staging получает SSH-ключ сервера, остальные короче минуты.
+
+**Безопасность** — как у раннера `mobile-it` выше: тот же пользователь `octosfa-ci` без `sudo` и групп `docker`/`wheel`/`adbusers`, rootless Docker, закрытый домашний каталог владельца. Новых секретов эти джобы не получают; на машине выполняется тот же код веток, что уже выполняет `mobile-it`.
+
+**Параллельность.** Один раннер — один джоб за раз. Чтобы `ts`, `dart` и `mobile-it` одного PR шли одновременно, на машине работают ещё два экземпляра раннера с меткой `octosfa-ci` (без `octosfa-mobile`: эмулятор — только у первого). Все три делят процессор: эмулятор CI ограничен 2 ядрами, но при 4 ядрах машины и меньше тест скорости S2-UI1 может стать нестабильным — тогда оставь один экземпляр `octosfa-ci`.
+
+**Установка (один раз, после раздела «Установка на Manjaro» выше).**
+1. Токен для проверки, в сети ли машина: GitHub → Settings (твой профиль) → Developer settings → Fine-grained tokens → Generate new token. Resource owner — `champion-automatica`, Repository access — только `octosfa`, Permissions → Repository → **Administration: Read-only**, больше ничего; срок — год (напоминание в календарь). Сохрани в репозитории: Settings → Secrets and variables → Actions → New repository secret `RUNNER_STATUS_TOKEN`. Токен читает настройки репозитория и список раннеров, менять ничего не может; его, как и конфиг Firebase, видит код любой ветки этого репозитория. Истёк — CI пишет предупреждение `cannot read self-hosted runners` и идёт на GitHub.
+2. Под `octosfa-ci` (`sudo machinectl shell octosfa-ci@`) два экземпляра: GitHub → Settings → Actions → Runners → New self-hosted runner → Linux, x64; для каждого — свой каталог `~/actions-runner-ci-1`, `~/actions-runner-ci-2`, в `config.sh` добавь `--name manjaro-ci-1` (`-2`) `--labels octosfa-ci`. `.env` и `.path` — как у раннера `mobile-it` (шаг 6 выше; Android-переменные не мешают). Затем из своего пользователя: `sudo sh -c 'cd /home/octosfa-ci/actions-runner-ci-1 && ./svc.sh install octosfa-ci && ./svc.sh start'`, так же для `-2`.
+3. Проверка под `octosfa-ci`: `docker run --rm hello-world`, `fvm --version`. Node ставит сам джоб (`setup-node`, кэш в `~/actions-runner-ci-*/_work/_tool`), pnpm — corepack.
+4. Задай переменную `CI_RUNNER` (таблица выше) и перезапусти CI любого PR, который меняет TS- и Dart-код. В логе джоба `changes`, шаг «Runners», видно, куда пошёл каждый джоб.
+
+**Если Testcontainers не стартует на rootless Docker** (ошибка про Ryuk или сокет): добавь в `.env` экземпляров `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/user/<uid>/docker.sock` и перезапусти службы. Пока не починено — очисти `CI_RUNNER`.
+
+**Откат:** очистить переменную `CI_RUNNER` — `ts` и `dart` снова на GitHub со следующего прогона.

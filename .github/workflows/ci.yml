@@ -3,8 +3,9 @@ name: CI
 # Gates 1, 2, 4, 5, 6 and 7 of RFC-3 (quality). Gate 2 (generated contracts, compatibility of the
 # mobile API) and gate 5 (tenant isolation, Testcontainers, part of the @sfa/db tests) run in the
 # `ts` job. Required branch-protection check: "CI result".
-# No environment secrets are used: scanners run as local binaries / public APIs. The only repository
-# secret is the Firebase app config of the mobile app (mobile-it, scripts/ci/firebase-config.sh).
+# No environment secrets are used: scanners run as local binaries / public APIs. Repository secrets:
+# the Firebase app config of the mobile app (mobile-it, scripts/ci/firebase-config.sh) and a read-only
+# token for the runners list (`changes`, scripts/ci/pick-runner.sh, ADR-0037).
 
 on:
   pull_request:
@@ -35,6 +36,9 @@ jobs:
       mobile_it: ${{ steps.paths.outputs.mobile_it }}
       staging: ${{ steps.paths.outputs.staging }}
       base: ${{ steps.base.outputs.base }}
+      ts_runner: ${{ steps.runner.outputs.ts }}
+      dart_runner: ${{ steps.runner.outputs.dart }}
+      mobile_it_runner: ${{ steps.runner.outputs.mobile_it }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,12 +56,26 @@ jobs:
         env:
           BASE: ${{ steps.base.outputs.base }}
         run: scripts/ci/changed-paths.sh "$BASE" | tee -a "$GITHUB_OUTPUT"
+      # ADR-0037: `ts`, `dart` and `mobile-it` go to the owner's machine when the repository variables
+      # name its labels and a runner with them is online (RUNNER_STATUS_TOKEN reads the runners;
+      # without the token they wait for the machine). Otherwise to GitHub's runner. infra/CLAUDE.md#раннеры-ts-и-dart.
+      - id: runner
+        name: Runners (owner's machine or GitHub)
+        env:
+          GH_TOKEN: ${{ secrets.RUNNER_STATUS_TOKEN }}
+          CI_RUNNER: ${{ vars.CI_RUNNER }}
+          MOBILE_IT_RUNNER: ${{ vars.MOBILE_IT_RUNNER }}
+        run: |
+          scripts/ci/pick-runner.sh "ts=$CI_RUNNER" "dart=$CI_RUNNER" "mobile_it=$MOBILE_IT_RUNNER" \
+            | tee -a "$GITHUB_OUTPUT"
 
   ts:
     name: TypeScript (format, lint, types, tests)
     needs: changes
     if: needs.changes.outputs.ts == 'true'
-    runs-on: ubuntu-latest
+    # GitHub's runner or the owner's machine (`changes`, ADR-0037): Node from setup-node, the pnpm
+    # store and Docker images stay warm between runs there; Testcontainers uses its rootless Docker.
+    runs-on: ${{ fromJSON(needs.changes.outputs.ts_runner) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -93,54 +111,65 @@ jobs:
     name: Dart (format, analyze, tests)
     needs: changes
     if: needs.changes.outputs.dart == 'true'
-    runs-on: ubuntu-latest
+    # GitHub's runner or the owner's machine (`changes`, ADR-0037), which has fvm and a warm pub cache.
+    runs-on: ${{ fromJSON(needs.changes.outputs.dart_runner) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Runner kind
+        run: |
+          if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
+            { echo "HOSTED=true"; echo "FLUTTER=flutter"; echo "DART=dart"; } >> "$GITHUB_ENV"
+          else
+            { echo "FLUTTER=fvm flutter"; echo "DART=fvm dart"; } >> "$GITHUB_ENV"
+          fi
       - name: Read Flutter version from apps/mobile/.fvmrc
+        if: env.HOSTED
         id: fvm
         run: echo "flutter=$(jq -r .flutter apps/mobile/.fvmrc)" >> "$GITHUB_OUTPUT"
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        if: env.HOSTED
         with:
           flutter-version: ${{ steps.fvm.outputs.flutter }}
           channel: stable
           cache: true
+      # On the owner's machine: the Flutter of .fvmrc, installed by fvm if this commit changed it.
+      - name: Flutter of apps/mobile/.fvmrc (self-hosted)
+        if: ${{ !env.HOSTED }}
+        working-directory: apps/mobile
+        run: fvm install
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
       - name: apps/mobile - pub get
         working-directory: apps/mobile
-        run: flutter pub get
+        run: $FLUTTER pub get
       - name: apps/mobile - generated code is up to date (gate 2)
-        env:
-          DART: dart
         run: scripts/ci/mobile-codegen-check.sh
       - name: apps/mobile - format
         working-directory: apps/mobile
-        run: dart format --set-exit-if-changed .
+        run: $DART format --set-exit-if-changed .
       - name: apps/mobile - analyze
         working-directory: apps/mobile
-        run: flutter analyze
+        run: $FLUTTER analyze
       - name: apps/mobile - test
         working-directory: apps/mobile
-        run: flutter test --coverage
+        run: $FLUTTER test --coverage
       - name: sfa_config - pub get
         working-directory: apps/mobile/packages/sfa_config
-        run: dart pub get
+        run: $DART pub get
       - name: sfa_config - generated models are up to date (gate 2)
-        env:
-          DART: dart
         run: scripts/ci/sfa-config-codegen-check.sh
       - name: sfa_config - format
         working-directory: apps/mobile/packages/sfa_config
-        run: dart format --set-exit-if-changed .
+        run: $DART format --set-exit-if-changed .
       - name: sfa_config - analyze
         working-directory: apps/mobile/packages/sfa_config
-        run: dart analyze
+        run: $DART analyze
       - name: sfa_config - test
         working-directory: apps/mobile/packages/sfa_config
-        run: dart test --coverage-path=coverage/lcov.info
+        run: $DART test --coverage-path=coverage/lcov.info
       - name: Coverage of changed lines (gate 4)
         env:
           BASE: ${{ needs.changes.outputs.base }}
@@ -186,11 +215,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.mobile_it == 'true'
     # The owner's machine (Mac M1 or Manjaro Linux) when the repository variable MOBILE_IT_RUNNER holds
-    # runner labels as JSON (`["self-hosted","octosfa-mobile"]`), GitHub's runner when it is unset or
-    # empty. The machine has the toolchain, a warm Gradle and an AVD: no setup steps. When it is offline
-    # the job waits in the queue; emptying the variable sends the next runs to GitHub's runner again.
-    # Setup: infra/CLAUDE.md#раннер-mobile-it.
-    runs-on: ${{ vars.MOBILE_IT_RUNNER && fromJSON(vars.MOBILE_IT_RUNNER) || 'ubuntu-latest' }}
+    # runner labels as JSON (`["self-hosted","octosfa-mobile"]`) and such a runner is online, GitHub's
+    # runner otherwise (`changes`, ADR-0037). The machine has the toolchain, a warm Gradle and an AVD:
+    # no setup steps. Setup: infra/CLAUDE.md#раннер-mobile-it.
+    runs-on: ${{ fromJSON(needs.changes.outputs.mobile_it_runner) }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
