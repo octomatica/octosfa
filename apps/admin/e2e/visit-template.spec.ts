@@ -1,5 +1,7 @@
 // Acceptance of task 1.4 (docs/scenarios/slice-1.md): S1-2 — the template is published by uploading
-// a JSON file; S1-P1 — the history keeps every version.
+// a JSON file; S1-P1 — the history keeps every version. Task 2.8 (docs/scenarios/slice-2.md): the
+// file goes into the draft first; S2-7 — the summary of changes; S2-8 — the draft keeps edits until
+// published, «Revert changes» brings back the current version.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
@@ -30,12 +32,22 @@ const versionRow = (page: Page, version: number) =>
     .getByRole("row")
     .filter({ has: page.getByRole("cell", { name: new RegExp(`^${version}( \\(current\\))?$`) }) });
 
-async function upload(page: Page, text: string) {
+/** Uploads a file into the draft. */
+async function toDraft(page: Page, text: string) {
   await page.getByLabel("Template file (JSON)").setInputFiles({
     name: "template.json",
     mimeType: "application/json",
     buffer: Buffer.from(text),
   });
+  await page.getByRole("button", { name: "Upload to draft" }).click();
+  await expect(
+    page.getByText("The file is in the draft. Publish it to make it the current version."),
+  ).toBeVisible();
+}
+
+/** Uploads a file into the draft and publishes the draft. */
+async function upload(page: Page, text: string) {
+  await toDraft(page, text);
   await page.getByRole("button", { name: "Publish" }).click();
 }
 
@@ -47,6 +59,7 @@ test("S1-2: Project admin publishes the slice 1 template; a file with errors is 
 
   await upload(page, slice1);
   await expect(page.getByText("Published version 1. It is now the current version.")).toBeVisible();
+  await expect(page.getByText("The first version.")).toBeVisible();
   await expect(page.getByText(/^Current version: 1, published/)).toBeVisible();
 
   // JSON Schema violation, a repeated key and a money question (not in slice 1).
@@ -66,7 +79,7 @@ test("S1-2: Project admin publishes the slice 1 template; a file with errors is 
   await expect(errors).toContainText("Only boolean and photo questions can be published for now");
   await expect(errors).toContainText('Key "promo_present" is already used');
   await expect(
-    page.getByText("The file was not published; the current version is unchanged."),
+    page.getByText("The draft was not published; the current version is unchanged."),
   ).toBeVisible();
 
   await page.reload();
@@ -83,6 +96,10 @@ test("S1-P1: a new file makes version 2; version 1 stays as it was and downloads
   next.templates[0].title = "Slice 1 visit, v2";
   await upload(page, JSON.stringify(next));
   await expect(page.getByText(/^Current version: 2, published/)).toBeVisible();
+  await expect(page.getByText("1 template changed.")).toBeVisible();
+  await expect(page.getByRole("list", { name: "Changes" })).toContainText(
+    "Template “Slice 1 visit, v2” changed: title",
+  );
 
   const changed = JSON.parse(slice1);
   changed.templates[0].blocks[1].questions[0].type = "photo";
@@ -98,6 +115,38 @@ test("S1-P1: a new file makes version 2; version 1 stays as it was and downloads
   const exported = JSON.parse(readFileSync(await file.path(), "utf8"));
   expect(exported.config_version).toBe(1);
   expect(exported.templates[0].title).toBe("Slice 1 visit");
+});
+
+test("S2-8: the draft keeps edits over a reload; Revert changes brings back version 2", async ({
+  page,
+}) => {
+  await openTemplate(page, USERS.projectAdmin);
+  // The refused file of S1-P1 stayed in the draft: start from the current version.
+  await page.getByRole("button", { name: "Revert changes" }).click();
+  await expect(page.getByText("The draft is the current version again.")).toBeVisible();
+
+  const edited = JSON.parse(slice1);
+  edited.templates[0].title = "Slice 1 visit, v2";
+  edited.templates[0].blocks[1].questions.push({ key: "fridge_ok", type: "boolean", label: "F" });
+  await toDraft(page, JSON.stringify(edited));
+
+  // Back after closing the browser: the edits are in the draft, version 2 is still current.
+  await page.reload();
+  await expect(page.getByText(/^Draft saved /)).toBeVisible();
+  await expect(page.getByText(/^Current version: 2, published/)).toBeVisible();
+  const draft = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download draft" }).click();
+  const saved = JSON.parse(readFileSync(await (await draft).path(), "utf8"));
+  expect(saved.templates[0].blocks[1].questions).toHaveLength(3);
+
+  await page.getByRole("button", { name: "Revert changes" }).click();
+  await expect(page.getByText("The draft is the current version again.")).toBeVisible();
+  const reverted = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download draft" }).click();
+  const back = JSON.parse(readFileSync(await (await reverted).path(), "utf8"));
+  expect(back.config_version).toBe(2);
+  expect(back.templates[0].blocks[1].questions).toHaveLength(2);
+  await expect(versionRow(page, 3)).toHaveCount(0);
 });
 
 test("an observer sees the versions but cannot publish", async ({ page }) => {
