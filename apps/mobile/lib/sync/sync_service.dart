@@ -17,6 +17,7 @@ import '../api/generated/export.dart';
 import '../auth/auth_errors.dart';
 import '../data/db/database.dart';
 import '../security/key_backup.dart';
+import 'app_version.dart';
 import 'backoff.dart';
 import 'process_ports.dart';
 import 'sync_status.dart';
@@ -26,6 +27,7 @@ const outletsStream = 'outlets';
 const productsStream = 'products';
 const productListsStream = 'product_lists';
 const outletAssortmentStream = 'outlet_assortment';
+const plansStream = 'plans';
 
 /// The SKU streams: applied only after the config of the same answer (ADR-0031 p. 1).
 const skuStreams = [productsStream, productListsStream, outletAssortmentStream];
@@ -58,6 +60,7 @@ class SyncService {
     this._onError,
     this._lock,
     this._keyBackup,
+    this._appVersion,
   }) : _db = database,
        _apiDio = api,
        _client = FallbackClient(api),
@@ -77,6 +80,9 @@ class SyncService {
 
   /// The copy of the database key, sent in full sessions until the server has it (ADR-0042 p. 7).
   final KeyBackup? _keyBackup;
+
+  /// Version of this app; null — unknown, never «update the app» (ADR-0044).
+  final String? _appVersion;
 
   Future<void>? _active;
   _Request? _next;
@@ -189,8 +195,9 @@ SELECT
   /// version published meanwhile asks the SKU streams again. When all three reach their last page
   /// at the current config, [SyncState.skuComplete] records that version (ADR-0033 p. 5–6); the
   /// first SKU change of a session clears it until then.
+  /// `outlets` and `plans` pages are applied as they come (ADR-0041).
   Future<bool> _pull(String project) async {
-    final pending = {outletsStream, ...skuStreams};
+    final pending = {outletsStream, plansStream, ...skuStreams};
     var skuAllowed = true;
     var skuChanged = false;
     final unserved = <String>{};
@@ -243,8 +250,7 @@ SELECT
               products: cursorOf(productsStream),
               productLists: cursorOf(productListsStream),
               outletAssortment: cursorOf(outletAssortmentStream),
-              // Stream `plans` (ADR-0041) is applied on the device by task 3.7.
-              plans: null,
+              plans: cursorOf(plansStream),
             ),
           ),
         );
@@ -268,6 +274,7 @@ SELECT
         productsStream: _Page.of(streams.products),
         productListsStream: _Page.of(streams.productLists),
         outletAssortmentStream: _Page.of(streams.outletAssortment),
+        plansStream: _Page.of(streams.plans),
       };
       if (skuStreams.any((s) => pages[s] != null) &&
           version != null &&
@@ -286,7 +293,7 @@ SELECT
           unserved.add(stream);
           continue;
         }
-        final sku = stream != outletsStream;
+        final sku = skuStreams.contains(stream);
         if (page.scopeChanged) {
           if (sku) await skuChanging();
           // Start the stream over; the records it does not deliver go after its last page.
@@ -335,6 +342,7 @@ SELECT
           _db.productLists,
           _db.productLists.fetchGeneration,
         ),
+        plansStream => (_db.visitPlans, _db.visitPlans.fetchGeneration),
         _ => (_db.outletAssortment, _db.outletAssortment.fetchGeneration),
       };
 
@@ -418,6 +426,31 @@ SELECT
                 productIds: jsonEncode([
                   for (final id in l.productIds) id.toLowerCase(),
                 ]),
+                fetchGeneration: gen,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
+      case plansStream:
+        final page = streams.plans!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final p in page.records) {
+            final id = p.id.toLowerCase();
+            if (!p.active) {
+              // Dropped from the plan (ADR-0041 p. 1).
+              b.deleteWhere(_db.visitPlans, (r) => r.id.equals(id));
+              continue;
+            }
+            b.insert(
+              _db.visitPlans,
+              VisitPlansCompanion.insert(
+                id: id,
+                outletId: p.outletId.toLowerCase(),
+                date: p.date,
+                templateKey: Value(p.templateKey),
+                position: Value(p.position),
                 fetchGeneration: gen,
               ),
               mode: InsertMode.insertOrReplace,
@@ -1017,9 +1050,16 @@ SELECT
   )..where((o) => o.kind.equalsValue(kind) & o.entityId.equals(entityId))).go();
 
   /// Accepted visits older than [visitRetention] with no photo left to send or rejected
-  /// (ADR-0021 p. 6).
+  /// (ADR-0021 p. 6), and planned visits before yesterday: the server no longer changes them
+  /// (ADR-0041 p. 1).
   Future<void> _cleanup() async {
-    final cutoff = _clock().toUtc().subtract(visitRetention);
+    final now = _clock();
+    final today = now.toLocal();
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+    await (_db.delete(
+      _db.visitPlans,
+    )..where((p) => p.date.isSmallerThanValue(_isoDay(yesterday)))).go();
+    final cutoff = now.toUtc().subtract(visitRetention);
     final files = await _db.transaction(
       () => _db.deleteVisits(
         (v) =>
@@ -1117,11 +1157,16 @@ SELECT
      WHERE p.status = 'rejected' AND v.user_id = (SELECT id FROM users)) AS rejected_photos,
   (SELECT value FROM sync_state WHERE key = 'sync.last_success_at') AS last_success_at,
   (SELECT value FROM sync_state WHERE key = 'sync.no_access') AS no_access,
-  (SELECT value FROM sync_state WHERE key = 'config.update_required') AS update_required
+  (SELECT value FROM sync_state WHERE key = 'config.update_required') AS update_required,
+  (SELECT value FROM sync_state WHERE key = 'app.min_version') AS min_app_version,
+  (SELECT count(*) FROM visits v
+     WHERE v.status = 'draft' AND v.user_id = (SELECT id FROM users)) AS draft_visits
 ''';
 
-  static SyncStatus _statusOf(QueryRow row) {
+  SyncStatus _statusOf(QueryRow row) {
     final last = row.read<String?>('last_success_at');
+    final minimum = row.read<String?>('min_app_version');
+    final outdated = isOutdated(_appVersion, minimum);
     return SyncStatus(
       pendingVisits: row.read<int>('pending_visits'),
       pendingPhotos: row.read<int>('pending_photos'),
@@ -1130,6 +1175,9 @@ SELECT
       lastSuccessAt: last == null ? null : DateTime.parse(last),
       noAccess: row.read<String?>('no_access') == 'true',
       configUpdateRequired: row.read<String?>('update_required') != null,
+      requiredAppVersion: outdated ? minimum : null,
+      installedAppVersion: outdated ? _appVersion : null,
+      visitInProgress: row.read<int>('draft_visits') > 0,
     );
   }
 
@@ -1188,6 +1236,13 @@ class _Page {
       p.hasMore,
       p.scopeChanged,
     ),
+    SyncPlansPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
     _ => null,
   };
 }
+
+/// `YYYY-MM-DD` of the local date of [day].
+String _isoDay(DateTime day) =>
+    '${day.year.toString().padLeft(4, '0')}-'
+    '${day.month.toString().padLeft(2, '0')}-'
+    '${day.day.toString().padLeft(2, '0')}';

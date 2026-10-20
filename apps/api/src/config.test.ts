@@ -36,7 +36,16 @@ describe("loadConfig", () => {
       logLevel: "info",
       sentry: undefined,
       photoStorage: undefined,
+      minAppVersion: "0.0.0",
     });
+  });
+
+  test("MIN_APP_VERSION: a version with an optional build number (ADR-0044)", () => {
+    expect(loadConfig({ ...valid, MIN_APP_VERSION: "1.4.0+12" }).minAppVersion).toBe("1.4.0+12");
+    expect(loadConfig({ ...valid, MIN_APP_VERSION: "2.0.0" }).minAppVersion).toBe("2.0.0");
+    expect(problemsOf({ ...valid, MIN_APP_VERSION: "1.4" })).toEqual([
+      "MIN_APP_VERSION must be a version like 1.4.0 or 1.4.0+12",
+    ]);
   });
 
   test("photo storage: all of bucket and keys, endpoint and path style optional", () => {

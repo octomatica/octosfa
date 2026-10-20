@@ -1,5 +1,5 @@
 {
-  "id": "f4b2571a-20c6-4dcd-8713-c6180ba6ebc9",
+  "id": "b6fa0487-1b38-4a05-9782-36da463aeb2a",
   "prevId": "4a20e8bb-bc75-4f0c-a562-186db6bcbfb6",
   "version": "7",
   "dialect": "postgresql",
@@ -720,153 +720,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.db_key_copy": {
-      "name": "db_key_copy",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "db_id": {
-          "name": "db_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "user_id": {
-          "name": "user_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "device_id": {
-          "name": "device_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "nonce": {
-          "name": "nonce",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "ciphertext": {
-          "name": "ciphertext",
-          "type": "bytea",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "seen_at": {
-          "name": "seen_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "db_key_copy_device_idx": {
-          "name": "db_key_copy_device_idx",
-          "columns": [
-            {
-              "expression": "device_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "db_key_copy_user_idx": {
-          "name": "db_key_copy_user_idx",
-          "columns": [
-            {
-              "expression": "user_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "db_key_copy_user_id_user_id_fk": {
-          "name": "db_key_copy_user_id_user_id_fk",
-          "tableFrom": "db_key_copy",
-          "tableTo": "user",
-          "columnsFrom": [
-            "user_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "db_key_copy_device_id_device_id_fk": {
-          "name": "db_key_copy_device_id_device_id_fk",
-          "tableFrom": "db_key_copy",
-          "tableTo": "device",
-          "columnsFrom": [
-            "device_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "db_key_copy_db_user_unique": {
-          "name": "db_key_copy_db_user_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "db_id",
-            "user_id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "db_key_copy_nonce_length": {
-          "name": "db_key_copy_nonce_length",
-          "value": "octet_length(\"db_key_copy\".\"nonce\") = 12"
-        },
-        "db_key_copy_ciphertext_length": {
-          "name": "db_key_copy_ciphertext_length",
-          "value": "octet_length(\"db_key_copy\".\"ciphertext\") = 48"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.device": {
       "name": "device",
       "schema": "",
@@ -907,6 +760,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": true
+        },
+        "max_schema_version": {
+          "name": "max_schema_version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false
         },
         "revoked_at": {
           "name": "revoked_at",

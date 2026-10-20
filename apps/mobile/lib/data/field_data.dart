@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:sfa_config/sfa_config.dart' show VisitConfig, parseVisitConfig;
 
+import '../sync/app_version.dart' show isOutdated;
 import 'db/database.dart';
 import 'visits.dart' show SnapshotItem;
 
@@ -49,6 +50,21 @@ class VisitContent {
   final Map<String, List<PhotoRow>> photos;
 }
 
+/// What «My day» is built from (ADR-0045): planned visits of a few days around today with their
+/// active outlets, and the worker's visits that may match them.
+class DayRows {
+  const DayRows(this.plans, this.visits, this.config);
+
+  /// Planned visits whose outlet is on the device and active.
+  final List<(PlannedVisitRow, OutletRow)> plans;
+
+  /// Drafts and the visits started since the day asked for, newest first.
+  final List<VisitSummary> visits;
+
+  /// The current config, for the templates of the plan; null before the first sync.
+  final CurrentConfig? config;
+}
+
 /// The config new visits are started on.
 class CurrentConfig {
   const CurrentConfig(this.version, this.config);
@@ -60,9 +76,20 @@ class CurrentConfig {
 /// What the screens read from the local database (RFC-1 «Данные на устройстве»). Streams follow
 /// every write, the sync's included.
 class FieldData {
-  FieldData(this._db);
+  FieldData(this._db, {this._appVersion});
 
   final AppDatabase _db;
+
+  /// Version of this app; null — unknown, never «update the app» (ADR-0044).
+  final String? _appVersion;
+
+  /// This app is older than the minimum version the API told last: no new visits (ADR-0044).
+  Future<bool> appUpdateRequired() async {
+    final row = await (_db.select(
+      _db.syncState,
+    )..where((s) => s.key.equals(SyncState.minAppVersion))).getSingleOrNull();
+    return isOutdated(_appVersion, row?.value);
+  }
 
   /// Active outlets of the worker by name.
   Stream<List<OutletRow>> watchOutlets() =>
@@ -73,34 +100,88 @@ class FieldData {
 
   /// Visits of [userId] for «My day»: drafts, then the visits started since [dayStart], newest
   /// first.
-  Stream<List<VisitSummary>> watchDay(String userId, DateTime dayStart) {
-    final query =
-        _db.select(_db.visits).join([
-            leftOuterJoin(
-              _db.outlets,
-              _db.outlets.id.equalsExp(_db.visits.outletId),
-            ),
-          ])
-          ..where(
-            _db.visits.userId.equals(userId) &
-                (_db.visits.status.equalsValue(VisitStatus.draft) |
-                    _db.visits.startedAt.isBiggerOrEqualValue(
-                      dayStart.toUtc(),
-                    )),
-          )
-          ..orderBy([OrderingTerm.desc(_db.visits.startedAt)]);
-    return query.watch().map((rows) {
-      final visits = [
-        for (final r in rows)
-          VisitSummary(r.readTable(_db.visits), r.readTableOrNull(_db.outlets)),
-      ];
-      // Drafts first (RFC-4: the visit in progress on top).
-      return [
-        ...visits.where((v) => v.visit.status == VisitStatus.draft),
-        ...visits.where((v) => v.visit.status != VisitStatus.draft),
-      ];
-    });
+  Stream<List<VisitSummary>> watchDay(String userId, DateTime dayStart) =>
+      _dayQuery(userId, dayStart).watch().map(_draftsFirst);
+
+  JoinedSelectStatement<HasResultSet, dynamic> _dayQuery(
+    String userId,
+    DateTime dayStart,
+  ) =>
+      _db.select(_db.visits).join([
+          leftOuterJoin(
+            _db.outlets,
+            _db.outlets.id.equalsExp(_db.visits.outletId),
+          ),
+        ])
+        ..where(
+          _db.visits.userId.equals(userId) &
+              (_db.visits.status.equalsValue(VisitStatus.draft) |
+                  _db.visits.startedAt.isBiggerOrEqualValue(dayStart.toUtc())),
+        )
+        ..orderBy([OrderingTerm.desc(_db.visits.startedAt)]);
+
+  List<VisitSummary> _draftsFirst(List<TypedResult> rows) {
+    final visits = [
+      for (final r in rows)
+        VisitSummary(r.readTable(_db.visits), r.readTableOrNull(_db.outlets)),
+    ];
+    // Drafts first (RFC-4: the visit in progress on top).
+    return [
+      ...visits.where((v) => v.visit.status == VisitStatus.draft),
+      ...visits.where((v) => v.visit.status != VisitStatus.draft),
+    ];
   }
+
+  /// «My day» of [userId] (ADR-0045): planned visits dated [fromDate]…[toDate] (`YYYY-MM-DD`) and
+  /// the visits as [watchDay] gives them since [since]. Follows the plan, outlets, visits and the
+  /// current config.
+  Stream<DayRows> watchDayRows(
+    String userId,
+    String projectId,
+    DateTime since, {
+    required String fromDate,
+    required String toDate,
+  }) => _db
+      // Not `SELECT 1`: drift shares streams of the same SQL, whatever tables they read from.
+      .customSelect(
+        'SELECT 1 AS day_rows',
+        readsFrom: {
+          _db.visitPlans,
+          _db.outlets,
+          _db.visits,
+          _db.syncState,
+          _db.configVersions,
+        },
+      )
+      .watch()
+      .asyncMap((_) async {
+        final plans =
+            _db.select(_db.visitPlans).join([
+              innerJoin(
+                _db.outlets,
+                _db.outlets.id.equalsExp(_db.visitPlans.outletId),
+              ),
+            ])..where(
+              _db.visitPlans.date.isBetweenValues(fromDate, toDate) &
+                  _db.outlets.active.equals(true),
+            );
+        return DayRows(
+          [
+            for (final r in await plans.get())
+              (r.readTable(_db.visitPlans), r.readTable(_db.outlets)),
+          ],
+          _draftsFirst(await _dayQuery(userId, since).get()),
+          await currentConfig(projectId),
+        );
+      });
+
+  /// The planned visit at [outletId] on [date] (`YYYY-MM-DD` in the outlet's zone): one per worker,
+  /// outlet and day (ADR-0036 p. 1).
+  Future<PlannedVisitRow?> planAt(String outletId, String date) =>
+      (_db.select(_db.visitPlans)
+            ..where((p) => p.outletId.equals(outletId) & p.date.equals(date))
+            ..limit(1))
+          .getSingleOrNull();
 
   /// Visits of [userId] not yet accepted by the server, and the rejected ones, for «Upload».
   Stream<List<VisitSummary>> watchUnsent(String userId) {
@@ -174,6 +255,9 @@ class FieldData {
     return config == null ? null : CurrentConfig(version, config);
   }
 
+  /// The last config parsed: «My day» asks for it on every write, and parsing is the costly part.
+  (String, VisitConfig)? _parsed;
+
   /// A stored config version, parsed.
   Future<VisitConfig?> config(String projectId, int version) async {
     final row =
@@ -181,7 +265,14 @@ class FieldData {
               (c) => c.projectId.equals(projectId) & c.version.equals(version),
             ))
             .getSingleOrNull();
-    return row == null ? null : parseVisitConfig(row.document);
+    if (row == null) return null;
+    if (_parsed case (final document, final config)
+        when document == row.document) {
+      return config;
+    }
+    final config = parseVisitConfig(row.document);
+    _parsed = (row.document, config);
+    return config;
   }
 
   /// Active SKU of the list [listKey] at [outletId], in snapshot order: category (none last), name,

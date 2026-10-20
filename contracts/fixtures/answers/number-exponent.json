@@ -8,11 +8,11 @@
   "answers": [
     {
       "key": "count",
-      "value": 1e+21
+      "value": 1e21
     },
     {
       "key": "ratio",
-      "value": 1e-07
+      "value": 1e-7
     }
   ],
   "expect": {

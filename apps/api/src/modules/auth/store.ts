@@ -100,7 +100,13 @@ export async function upsertDevice(tx: Transaction, userId: string, info: Device
     .values({ userId, clientDeviceId: info.deviceId, ...values })
     .onConflictDoUpdate({
       target: [device.userId, device.clientDeviceId],
-      set: { ...values, updatedAt: sql`now()` },
+      set: {
+        ...values,
+        // Another build signed in: what the previous one understood no longer holds, and a build
+        // before task 3.8 never reports it (ADR-0044 п. 5). The next pull of a later build sets it.
+        maxSchemaVersion: sql`CASE WHEN ${device.appVersion} IS DISTINCT FROM excluded.app_version THEN NULL ELSE ${device.maxSchemaVersion} END`,
+        updatedAt: sql`now()`,
+      },
     })
     .returning({ id: device.id });
   if (!row) throw new Error("device upsert returned no row");
@@ -480,4 +486,89 @@ export async function deviceOfSession(
     .innerJoin(device, eq(device.id, authSession.deviceId))
     .where(eq(authSession.id, sessionId));
   return row;
+}
+
+/**
+ * Keeps the version the app of the session reported (ADR-0044 п. 5) on its device; the row is not
+ * written when nothing changed. `updated_at` stays the last sign-in.
+ */
+export async function noteDeviceVersion(
+  tx: Transaction,
+  sessionId: string,
+  appVersion: string,
+  maxSchemaVersion: number | null,
+) {
+  await tx
+    .update(device)
+    .set({ appVersion, maxSchemaVersion })
+    .where(
+      and(
+        sql`${device.id} = (SELECT ${authSession.deviceId} FROM ${authSession} WHERE ${authSession.id} = ${sessionId})`,
+        sql`(${device.appVersion}, ${device.maxSchemaVersion}) IS DISTINCT FROM (${appVersion}, ${maxSchemaVersion}::integer)`,
+      ),
+    );
+}
+
+export interface OutdatedDeviceRow {
+  id: string;
+  userId: string;
+  userName: string;
+  model: string;
+  appVersion: string;
+  maxSchemaVersion: number | null;
+}
+
+/**
+ * Devices in use in the project whose app does not understand `schemaVersion` (ADR-0044 п. 6):
+ * a mobile member's device that is not revoked, of an active user, with a live refresh token. Not
+ * reported yet — version 1.
+ */
+export function outdatedDevicesOf(
+  tx: Transaction,
+  projectId: string,
+  schemaVersion: number,
+  mobileRoles: readonly string[],
+  at: Date,
+): Promise<OutdatedDeviceRow[]> {
+  const live = tx
+    .select({ one: sql`1` })
+    .from(authSession)
+    .innerJoin(refreshToken, eq(refreshToken.sessionId, authSession.id))
+    .where(
+      and(
+        eq(authSession.deviceId, device.id),
+        isNull(authSession.revokedAt),
+        isNull(refreshToken.usedAt),
+        isNull(refreshToken.voidedAt),
+        sql`${refreshToken.expiresAt} > ${at}`,
+      ),
+    );
+  return tx
+    .select({
+      id: device.id,
+      userId: device.userId,
+      userName: user.name,
+      model: device.model,
+      appVersion: device.appVersion,
+      maxSchemaVersion: device.maxSchemaVersion,
+    })
+    .from(device)
+    .innerJoin(user, eq(user.id, device.userId))
+    .innerJoin(
+      projectMembership,
+      and(
+        eq(projectMembership.userId, device.userId),
+        eq(projectMembership.projectId, projectId),
+        inArray(projectMembership.role, mobileRoles as ("field_worker" | "supervisor")[]),
+      ),
+    )
+    .where(
+      and(
+        isNull(device.revokedAt),
+        isNull(user.deactivatedAt),
+        sql`coalesce(${device.maxSchemaVersion}, 1) < ${schemaVersion}`,
+        sql`EXISTS (${live})`,
+      ),
+    )
+    .orderBy(user.name, device.id);
 }

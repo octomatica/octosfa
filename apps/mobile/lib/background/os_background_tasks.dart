@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../config/app_config.dart';
+import '../device/device_registration.dart';
 import '../errors/error_reporting.dart';
 import 'background_tasks.dart';
 import 'background_upload.dart';
@@ -67,8 +68,18 @@ Future<bool> runUploadTask({
   return done;
 }
 
-Future<bool> _upload(AppConfig config) => backgroundUpload(
-  config,
-  onSkipped: ErrorReporting.backgroundSkipped,
-  onError: ErrorReporting.report,
-);
+Future<bool> _upload(AppConfig config) async {
+  String? version;
+  try {
+    version = await installedAppVersion();
+  } catch (error, stack) {
+    // The outbox still goes: the server never refuses it by version (ADR-0044).
+    ErrorReporting.report(error, stack);
+  }
+  return backgroundUpload(
+    config,
+    onSkipped: ErrorReporting.backgroundSkipped,
+    onError: ErrorReporting.report,
+    appVersion: version,
+  );
+}

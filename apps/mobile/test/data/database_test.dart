@@ -99,7 +99,7 @@ void main() {
     expect(await db.select(db.outbox).get(), isEmpty);
     expect(await db.select(db.visits).get(), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 3);
+    expect(version.read<int>('user_version'), 4);
     await db.close();
   });
 
@@ -121,6 +121,7 @@ void main() {
     final old = raw.sqlite3.open(file.path);
     old.execute("PRAGMA key = \"x'$keyA'\"");
     for (final table in [
+      'visit_plans',
       'visit_products',
       'outlet_assortment',
       'product_lists',
@@ -153,10 +154,49 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 3);
+    expect(version.read<int>('user_version'), 4);
     // The snapshot goes with its visit.
     await migrated.deleteVisits((v) => v.id.equals('v1'));
     expect(await migrated.select(migrated.visitProducts).get(), isEmpty);
+    await migrated.close();
+  });
+
+  test('migrates a database of schema 3 (slice 2): visits stay, the plan table '
+      'appears (ADR-0045)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    await VisitStore(db).createDraft(
+      id: 'v1',
+      userId: user.id,
+      projectId: project.id,
+      outletId: 'o1',
+      configVersion: 1,
+      templateKey: 't',
+      startedAt: DateTime.utc(2026, 10, 20),
+    );
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    old.execute('DROP TABLE visit_plans');
+    old.execute('PRAGMA user_version = 3');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    expect((await migrated.select(migrated.visits).getSingle()).id, 'v1');
+    await migrated
+        .into(migrated.visitPlans)
+        .insert(
+          VisitPlansCompanion.insert(
+            id: 'pl1',
+            outletId: 'o1',
+            date: '2026-10-20',
+          ),
+        );
+    expect(await migrated.select(migrated.visitPlans).get(), hasLength(1));
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 4);
     await migrated.close();
   });
 
@@ -251,6 +291,15 @@ void main() {
             document: '{}',
           ),
         );
+    await db
+        .into(db.visitPlans)
+        .insert(
+          VisitPlansCompanion.insert(
+            id: 'pl1',
+            outletId: 'o1',
+            date: '2026-10-16',
+          ),
+        );
 
     // The same user again keeps everything.
     await db.saveSession(user, project);
@@ -260,6 +309,7 @@ void main() {
     await db.saveSession(other, project);
 
     expect(await db.select(db.outlets).get(), isEmpty);
+    expect(await db.select(db.visitPlans).get(), isEmpty);
     expect(await db.select(db.configVersions).get(), isEmpty);
     expect(await db.select(db.syncState).get(), isEmpty);
     final visits = await db.select(db.visits).get();

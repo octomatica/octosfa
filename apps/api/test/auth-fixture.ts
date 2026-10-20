@@ -159,6 +159,10 @@ export async function harness(
     start?: Date;
     /** `DB_KEY_SECRET` (ADR-0042); random unless a test sets it, null — not configured. */
     dbKeySecret?: Buffer | null;
+    /** `MIN_APP_VERSION` (ADR-0044); unset — no minimum. */
+    minAppVersion?: string;
+    /** Replaces the outdated devices of a publication (ADR-0044 п. 6), e.g. with a failure. */
+    outdatedDevices?: AccountAccess["outdatedDevices"];
   } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
@@ -187,7 +191,14 @@ export async function harness(
   });
   const config = createConfig({
     appDb,
-    auth,
+    auth: options.outdatedDevices
+      ? {
+          ...auth,
+          accounts: Object.assign(Object.create(auth.accounts), {
+            outdatedDevices: options.outdatedDevices,
+          }),
+        }
+      : auth,
     projects,
     catalog: configCatalog,
     plans: planTemplates,
@@ -224,6 +235,7 @@ export async function harness(
     configs: configDocuments,
     plans: syncPlans,
     settings: projectSettings,
+    minAppVersion: options.minAppVersion,
     now: () => now,
   });
   const sink = new LogSink();
@@ -240,7 +252,7 @@ export async function harness(
       plans,
       errors: options.errors,
     },
-    { adminOrigin: "https://admin.example.test" },
+    { adminOrigin: "https://admin.example.test", minAppVersion: options.minAppVersion },
   );
   const Me = z.object({ id: z.string(), is_platform_admin: z.boolean() });
   const me = (request: Parameters<typeof currentUser>[0]) => {

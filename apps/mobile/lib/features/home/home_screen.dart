@@ -6,13 +6,15 @@ import '../../app/field_work.dart';
 import '../../auth/session.dart';
 import '../../sync/sync_status.dart';
 import '../../ui/widgets/sync_badge.dart';
+import '../update/update_app_screen.dart';
 import '../upload/upload_screen.dart';
 import 'my_day_tab.dart';
 import 'outlets_tab.dart';
 
 /// The main screen of a signed-in worker (RFC-4 «Карта экранов»): «My day» and «Outlets», the
 /// project name and `SyncBadge` on top. Everything comes from the local database: it opens without
-/// network (S0-6).
+/// network (S0-6). An app older than the minimum version shows «Update the app» instead, once no
+/// visit is in progress and the outbox is sent (ADR-0044).
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -40,27 +42,43 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final sync = widget.sync;
+    if (sync == null) return _home(null, null);
+    return StreamBuilder<SyncStatus>(
+      stream: _status,
+      builder: (context, snapshot) {
+        final status = snapshot.data ?? const SyncStatus();
+        // Only between visits and after the outbox is sent (RFC-4 «Чего нет», ADR-0044).
+        if (status.appBlocked) {
+          return UpdateAppScreen(
+            projectName: widget.session.project.name,
+            status: status,
+            onCheck: sync.syncNow,
+          );
+        }
+        return _home(sync, status);
+      },
+    );
+  }
+
+  Widget _home(SyncControls? sync, SyncStatus? status) {
     return Scaffold(
       appBar: AppBar(
         title: Text(
           widget.session.project.name,
           key: const Key('project.name'),
         ),
-        bottom: sync == null
+        bottom: sync == null || status == null
             ? null
             : PreferredSize(
                 preferredSize: const Size.fromHeight(kMinInteractiveDimension),
-                child: StreamBuilder<SyncStatus>(
-                  stream: _status,
-                  builder: (context, snapshot) => SyncBadge(
-                    status: snapshot.data ?? const SyncStatus(),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => UploadScreen(
-                          session: widget.session,
-                          work: widget.work,
-                          sync: sync,
-                        ),
+                child: SyncBadge(
+                  status: status,
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => UploadScreen(
+                        session: widget.session,
+                        work: widget.work,
+                        sync: sync,
                       ),
                     ),
                   ),

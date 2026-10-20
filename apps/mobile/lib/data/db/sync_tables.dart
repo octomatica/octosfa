@@ -109,6 +109,31 @@ class OutletAssortment extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Planned visits of the worker (stream `plans`, ADR-0041; RFC-1 `visit_plans`): from yesterday on,
+/// active only — a deactivated one is deleted. Older days go in the cleanup: the server no longer
+/// changes them.
+@DataClassName('PlannedVisitRow')
+@TableIndex(name: 'visit_plans_date', columns: {#date})
+class VisitPlans extends Table {
+  TextColumn get id => text()();
+  TextColumn get outletId => text()();
+
+  /// `YYYY-MM-DD` in the outlet's time zone.
+  TextColumn get date => text()();
+
+  /// The template the plan names, if any (ADR-0039 p. 3).
+  TextColumn get templateKey => text().nullable()();
+
+  /// Order in the day; null after the ordered ones.
+  IntColumn get position => integer().nullable()();
+
+  /// The full fetch of the stream that last delivered this row (see [SyncState.fullFetch]).
+  IntColumn get fetchGeneration => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Lifecycle of a visit on the device.
 enum VisitStatus {
   /// Being filled in; never sent (RFC-1).
@@ -280,4 +305,7 @@ class SyncState extends Table {
   /// published; absent while a pull of them is unfinished (ADR-0033 p. 5–6).
   static const skuComplete = 'sku.complete';
   static const noAccess = 'sync.no_access';
+
+  /// The minimum app version the API told last (`X-Min-App-Version`, ADR-0044).
+  static const minAppVersion = 'app.min_version';
 }

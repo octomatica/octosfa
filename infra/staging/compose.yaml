@@ -114,6 +114,8 @@ services:
       <<: *photo-storage
       # Behind the server's nginx, which overwrites X-Forwarded-For with the client address.
       TRUST_PROXY: "true"
+      # Oldest app version served pull and config (ADR-0044); empty — no minimum.
+      MIN_APP_VERSION: ${MIN_APP_VERSION:-}
       HOST: 0.0.0.0
       PORT: "3000"
     ports:

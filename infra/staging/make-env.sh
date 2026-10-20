@@ -83,6 +83,10 @@ fi
 if [ -n "${B2_BUCKET_PHOTOS-}" ] && ! [[ "$B2_BUCKET_PHOTOS" =~ ^[a-z0-9][a-z0-9-]{4,61}[a-z0-9]$ ]]; then
   problems+=("B2_BUCKET_PHOTOS must be a bucket name: 6-63 lowercase letters, digits and hyphens")
 fi
+# Optional (ADR-0044): the oldest app version the API serves pull and config to; empty — no minimum.
+if [ -n "${MIN_APP_VERSION-}" ] && ! [[ "$MIN_APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$ ]]; then
+  problems+=("MIN_APP_VERSION must be a version like 1.4.0 or 1.4.0+12")
+fi
 if [ "${#problems[@]}" -gt 0 ]; then
   printf 'staging env: %s\n' "${problems[@]}" >&2
   exit 1
@@ -105,3 +109,4 @@ line S3_BUCKET_PHOTOS "$B2_BUCKET_PHOTOS"
 line S3_FORCE_PATH_STYLE "$force_path_style"
 line S3_ACCESS_KEY_ID "$B2_KEY_ID"
 line S3_SECRET_ACCESS_KEY "$B2_APPLICATION_KEY"
+line MIN_APP_VERSION "${MIN_APP_VERSION-}"
