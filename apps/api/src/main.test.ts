@@ -2,6 +2,7 @@
 import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
+import { startContainer } from "@sfa/db/testing";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { getContainerRuntimeClient } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -15,7 +16,7 @@ describe("health-check against Postgres", () => {
   let pg: StartedPostgreSqlContainer;
   beforeAll(async () => {
     // Same major version as infra/compose.yaml.
-    pg = await new PostgreSqlContainer("postgres:16.10-alpine").start();
+    pg = await startContainer(() => new PostgreSqlContainer("postgres:16.10-alpine").start());
   }, 120_000);
   afterAll(async () => {
     await pg?.stop();

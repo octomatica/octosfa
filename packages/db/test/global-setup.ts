@@ -2,6 +2,7 @@ import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testconta
 import pg from "pg";
 import type { TestProject } from "vitest/node";
 import { runMigrations, setRolePasswords } from "../src/migrate.ts";
+import { startContainer } from "../src/testing.ts";
 import {
   asOwner,
   CREATE_OWNER_SQL,
@@ -26,7 +27,7 @@ let container: StartedPostgreSqlContainer | undefined;
 // Roles are cluster-wide: create them once here (migrated template database, as the owner), so
 // test files running in parallel never race on CREATE ROLE / ALTER ROLE.
 export async function setup(project: TestProject): Promise<void> {
-  container = await new PostgreSqlContainer(IMAGE).start();
+  container = await startContainer(() => new PostgreSqlContainer(IMAGE).start());
   const pgUrl = container.getConnectionUri();
   const client = new pg.Client({ connectionString: pgUrl });
   await client.connect();
