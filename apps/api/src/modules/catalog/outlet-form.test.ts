@@ -64,6 +64,14 @@ describe("outletEdit", () => {
       { attributes: { Format: "a", " Format ": "b" } },
       "body/attributes Attribute «Format» appears twice",
     ],
+    [
+      { attributes: { City: "Sopot" } },
+      "body/attributes «City» is a field of the outlet, not an attribute",
+    ],
+    [
+      { attributes: { " geofence radius m ": "1" } },
+      "body/attributes «geofence radius m» is a field of the outlet, not an attribute",
+    ],
   ])("refused: %j", (fields, message) => {
     expect(outletEdit(stored, fields)).toEqual({ ok: false, message });
   });

@@ -259,6 +259,7 @@ describe("S3-6: change an outlet", () => {
       { geofence_radius_m: -1 },
       { timezone: "Mars/Olympus" },
       { attributes: { "": "x" } },
+      { attributes: { city: "Sopot" } },
       { id: OTHER_PROJECT_OUTLET },
     ]) {
       expect((await update(id, payload)).statusCode).toBe(400);

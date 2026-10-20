@@ -3,8 +3,9 @@
 // the same rules (time zone of ADR-0003, attributes, activity). Pure: the code being taken and the
 // time zone being in tzdata are checked in the transaction (service.ts).
 import { hasIanaShape } from "../projects/index.ts";
-import { type OutletInput, TEXT_FIELDS } from "./outlet-rows.ts";
+import { OUTLET_COLUMNS, type OutletInput, TEXT_FIELDS } from "./outlet-rows.ts";
 import type { StoredOutlet } from "./repository.ts";
+import { normaliseHeader } from "./rows.ts";
 
 /**
  * Fields of the request. Left out — kept as stored (a new outlet: empty); `null` or an empty text —
@@ -31,6 +32,8 @@ export type OutletEdit =
   | { ok: true; externalCode: string; input: OutletInput }
   /** `message` starts with the path of the field (`body/latitude …`), as Zod errors do. */
   | { ok: false; message: string };
+
+const STANDARD = new Set<string>(OUTLET_COLUMNS);
 
 const refuse = (field: string, text: string) =>
   ({ ok: false, message: `body/${field} ${text}` }) as const;
@@ -78,6 +81,10 @@ export function outletEdit(stored: StoredOutlet | undefined, fields: OutletField
       const key = raw.trim();
       if (key === "") return refuse("attributes", "An attribute needs a name");
       if (seen.has(key)) return refuse("attributes", `Attribute «${key}» appears twice`);
+      // As in a file: a known column is a field of the outlet, never an attribute.
+      if (STANDARD.has(normaliseHeader(key))) {
+        return refuse("attributes", `«${key}» is a field of the outlet, not an attribute`);
+      }
       seen.add(key);
       input.attributes[key] = value.trim() || null;
     }

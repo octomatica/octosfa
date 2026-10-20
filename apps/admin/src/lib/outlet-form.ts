@@ -89,6 +89,20 @@ export function osmUrl(latitude: number, longitude: number): string {
   return `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=18/${latitude}/${longitude}`;
 }
 
+/** Known columns of the outlet file (`ImportOutletsRequest`): fields, never attribute names. */
+export const STANDARD_FIELDS = [
+  "external_code",
+  "name",
+  ...TEXT_FIELDS,
+  "latitude",
+  "longitude",
+  "geofence_radius_m",
+  "timezone",
+  "active",
+] as const;
+const STANDARD = new Set<string>(STANDARD_FIELDS);
+const asColumn = (key: string) => key.trim().toLowerCase().replace(/\s+/g, "_");
+
 const IANA_SHAPE = /^[A-Z][A-Za-z0-9_+-]*(?:\/[A-Z][A-Za-z0-9_+-]*)*$/;
 
 /** The checks of the form; empty — the request may go. */
@@ -137,7 +151,9 @@ export function validateOutletForm(v: OutletFormValues): OutletFormErrors {
     if (!key && !row.value.trim()) continue;
     if (!key) errors.attributes = "Every attribute needs a name";
     else if (keys.has(key)) errors.attributes = `Attribute «${key}» appears twice`;
-    else if (
+    else if (STANDARD.has(asColumn(key))) {
+      errors.attributes = `«${key}» is a field of the outlet, not an attribute`;
+    } else if (
       key.length > OUTLET_TEXT_MAX_LENGTH ||
       row.value.trim().length > OUTLET_TEXT_MAX_LENGTH
     ) {

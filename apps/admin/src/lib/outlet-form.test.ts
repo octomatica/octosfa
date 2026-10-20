@@ -14,6 +14,7 @@ import {
   outletFormErrors,
   parseDecimal,
   RADIUS_MAX_M,
+  STANDARD_FIELDS,
   updateRequest,
   validateOutletForm,
 } from "./outlet-form";
@@ -121,6 +122,11 @@ describe("validateOutletForm", () => {
       "Attribute «Format» appears twice",
     ],
     [
+      { attributes: [{ id: 0, key: " Geofence radius m", value: "1" }] },
+      "attributes",
+      "«Geofence radius m» is a field of the outlet, not an attribute",
+    ],
+    [
       { attributes: [{ id: 0, key: "F", value: "x".repeat(501) }] },
       "attributes",
       "At most 500 characters",
@@ -225,4 +231,8 @@ test("limits match CreateOutletRequest of contracts/openapi/admin.yaml", async (
   expect(properties.geofence_radius_m).toMatchObject({ minimum: 1, maximum: RADIUS_MAX_M });
   expect(properties.latitude).toMatchObject({ minimum: -90, maximum: 90 });
   expect(properties.longitude).toMatchObject({ minimum: -180, maximum: 180 });
+  const columns = doc.components.schemas.ImportOutletsRequestInput.description;
+  expect(columns).toContain(
+    `Known columns (the header row; case and spaces ignored): ${STANDARD_FIELDS.join(", ")}.`,
+  );
 });
