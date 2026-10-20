@@ -34,6 +34,8 @@ export interface Account {
   name: string;
   isPlatformAdmin: boolean;
   passwordHash: string | null;
+  /** ADR-0037: set — the account is deactivated. */
+  deactivatedAt: Date | null;
 }
 
 const accountColumns = {
@@ -42,6 +44,7 @@ const accountColumns = {
   name: user.name,
   isPlatformAdmin: user.isPlatformAdmin,
   passwordHash: user.passwordHash,
+  deactivatedAt: user.deactivatedAt,
 };
 
 /** Email is unique case-insensitively (index on lower(email)). */
@@ -77,9 +80,17 @@ export interface DeviceInfo {
   appVersion: string;
 }
 
-/** One row per user and app installation: a repeated sign-in updates model and versions. */
+/**
+ * One row per user and app installation: a repeated sign-in updates model and versions and clears
+ * a revocation (ADR-0037: the password proves the device is back with its owner).
+ */
 export async function upsertDevice(tx: Transaction, userId: string, info: DeviceInfo) {
-  const values = { model: info.model, osVersion: info.osVersion, appVersion: info.appVersion };
+  const values = {
+    model: info.model,
+    osVersion: info.osVersion,
+    appVersion: info.appVersion,
+    revokedAt: null,
+  };
   const [row] = await tx
     .insert(device)
     .values({ userId, clientDeviceId: info.deviceId, ...values })
@@ -127,6 +138,8 @@ export interface LockedRefreshToken {
   app: App;
   deviceId: string | null;
   revokedAt: Date | null;
+  /** Revocation of the session's device (ADR-0037); null for admin sessions. */
+  deviceRevokedAt: Date | null;
 }
 
 /**
@@ -165,7 +178,16 @@ export async function lockRefreshToken(
     .where(eq(refreshToken.tokenHash, tokenHash))
     .for("update");
   if (!session || !token) return undefined;
-  return { ...token, ...session, sessionId: found.sessionId };
+  const deviceRevokedAt = session.deviceId ? await deviceRevocation(tx, session.deviceId) : null;
+  return { ...token, ...session, deviceRevokedAt, sessionId: found.sessionId };
+}
+
+async function deviceRevocation(tx: Transaction, deviceId: string): Promise<Date | null> {
+  const [row] = await tx
+    .select({ revokedAt: device.revokedAt })
+    .from(device)
+    .where(eq(device.id, deviceId));
+  return row?.revokedAt ?? null;
 }
 
 /**
@@ -203,7 +225,7 @@ export async function voidRefreshToken(tx: Transaction, tokenId: string, at: Dat
  */
 export async function revokeSessions(
   tx: Transaction,
-  scope: { sessionId: string } | { deviceId: string } | { userId: string },
+  scope: { sessionId: string } | { deviceId: string } | { userId: string; app?: App },
   at: Date,
 ): Promise<string[]> {
   const where =
@@ -211,7 +233,9 @@ export async function revokeSessions(
       ? eq(authSession.id, scope.sessionId)
       : "deviceId" in scope
         ? eq(authSession.deviceId, scope.deviceId)
-        : eq(authSession.userId, scope.userId);
+        : scope.app
+          ? and(eq(authSession.userId, scope.userId), eq(authSession.app, scope.app))
+          : eq(authSession.userId, scope.userId);
   const locked = await tx
     .select({ id: authSession.id })
     .from(authSession)
@@ -240,6 +264,61 @@ export async function createAccount(
   const id = rows[0]?.id;
   if (!id) throw new Error("user insert returned no row");
   return id;
+}
+
+/** ADR-0037: `at` deactivates the account, null reactivates it. */
+export async function setDeactivatedAt(tx: Transaction, userId: string, at: Date | null) {
+  await tx
+    .update(user)
+    .set({ deactivatedAt: at, updatedAt: sql`now()` })
+    .where(eq(user.id, userId));
+}
+
+export interface DeviceRow {
+  id: string;
+  model: string;
+  osVersion: string;
+  appVersion: string;
+  /** Last sign-in from the device (the row is updated on every one). */
+  updatedAt: Date;
+  revokedAt: Date | null;
+}
+
+/** Devices of a user, most recent sign-in first. */
+export function devicesOf(tx: Transaction, userId: string): Promise<DeviceRow[]> {
+  return tx
+    .select({
+      id: device.id,
+      model: device.model,
+      osVersion: device.osVersion,
+      appVersion: device.appVersion,
+      updatedAt: device.updatedAt,
+      revokedAt: device.revokedAt,
+    })
+    .from(device)
+    .where(eq(device.userId, userId))
+    .orderBy(desc(device.updatedAt), device.id);
+}
+
+/**
+ * Marks the device of `userId` revoked (ADR-0037); returns whether such a device exists. An already
+ * revoked device keeps its first revocation time.
+ */
+export async function revokeDevice(
+  tx: Transaction,
+  userId: string,
+  deviceId: string,
+  at: Date,
+): Promise<{ found: boolean; revokedAt: Date | null }> {
+  const [row] = await tx
+    .select({ revokedAt: device.revokedAt })
+    .from(device)
+    .where(and(eq(device.id, deviceId), eq(device.userId, userId)))
+    .for("update");
+  if (!row) return { found: false, revokedAt: null };
+  if (row.revokedAt) return { found: true, revokedAt: row.revokedAt };
+  await tx.update(device).set({ revokedAt: at }).where(eq(device.id, deviceId));
+  return { found: true, revokedAt: null };
 }
 
 export async function setPasswordHash(tx: Transaction, userId: string, passwordHash: string) {

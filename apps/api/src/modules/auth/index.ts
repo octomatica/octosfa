@@ -4,6 +4,7 @@
 import type { FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { ProjectDirectory } from "../projects/index.ts";
+import { AccountAccess, UPLOAD_WINDOW_SECONDS } from "./accounts.ts";
 import { LoginLimiter, type LoginLimits } from "./rate-limit.ts";
 import type { App, CurrentUser } from "./roles.ts";
 import { adminRoutes, mobileRoutes, sendError } from "./routes.ts";
@@ -11,7 +12,24 @@ import { AuthService } from "./service.ts";
 import type { AuthDatabase } from "./store.ts";
 import { AccessTokens } from "./tokens.ts";
 
-export { runAddProjectMember, runCreatePlatformAdmin, runResetPassword } from "./commands.ts";
+export {
+  AccountAccess,
+  type DeactivateResult,
+  type ReactivateResult,
+  type RevokeDeviceResult,
+  type SecurityLog,
+  UPLOAD_WINDOW_SECONDS,
+  type UserDevice,
+} from "./accounts.ts";
+export {
+  runAddProjectMember,
+  runCreatePlatformAdmin,
+  runDeactivateUser,
+  runListDevices,
+  runReactivateUser,
+  runResetPassword,
+  runRevokeDevice,
+} from "./commands.ts";
 export { hashPassword } from "./password.ts";
 export type { LoginLimits } from "./rate-limit.ts";
 export {
@@ -46,6 +64,15 @@ export interface AuthOptions {
   now?: () => Date;
 }
 
+export interface GuardOptions {
+  platformAdmin?: boolean;
+  /**
+   * Outbox route (visit and photo upload, ADR-0037): also accepts the outbox-only token of a
+   * deactivated user within the upload window. Other routes answer it 403.
+   */
+  outbox?: boolean;
+}
+
 export interface Auth {
   /** `/auth/login`, `/auth/refresh` under the mobile prefix. */
   mobileRoutes: FastifyPluginAsyncZod;
@@ -53,9 +80,12 @@ export interface Auth {
   adminRoutes: FastifyPluginAsyncZod;
   /**
    * preHandler of a protected route: 401 without a valid access token of `app`, 403 if
-   * `platformAdmin` is required and the user is not one. Then `currentUser(request)` works.
+   * `platformAdmin` is required and the user is not one, or the token is outbox-only and the route
+   * is not an `outbox` one. Then `currentUser(request)` works.
    */
-  guard(app: App, options?: { platformAdmin?: boolean }): preHandlerAsyncHookHandler;
+  guard(app: App, options?: GuardOptions): preHandlerAsyncHookHandler;
+  /** Deactivation and device revocation for the user screens (slice 4). */
+  accounts: AccountAccess;
 }
 
 const users = new WeakMap<FastifyRequest, CurrentUser>();
@@ -78,6 +108,7 @@ export function createAuth(options: AuthOptions): Auth {
     limiter: new LoginLimiter(options.loginLimits, now),
     refreshTtlSeconds: REFRESH_TTL_SECONDS,
     refreshRetryWindowSeconds: options.refreshRetryWindowSeconds,
+    uploadWindowSeconds: UPLOAD_WINDOW_SECONDS,
     now,
     projects: options.projects,
   });
@@ -85,7 +116,8 @@ export function createAuth(options: AuthOptions): Auth {
   return {
     mobileRoutes: mobileRoutes(service),
     adminRoutes: adminRoutes(service),
-    guard(app, { platformAdmin = false } = {}) {
+    accounts: new AccountAccess(options.db, UPLOAD_WINDOW_SECONDS, now),
+    guard(app, { platformAdmin = false, outbox = false } = {}) {
       return async function authGuard(request: FastifyRequest, reply: FastifyReply) {
         const token = BEARER.exec(request.headers.authorization ?? "")?.[1];
         const user = token ? await tokens.verify(token, app) : undefined;
@@ -95,6 +127,9 @@ export function createAuth(options: AuthOptions): Auth {
         }
         if (platformAdmin && !user.isPlatformAdmin) {
           return sendError(reply, 403, "Platform admin only");
+        }
+        if (user.uploadUntil && !outbox) {
+          return sendError(reply, 403, "Account deactivated: only the outbox upload is accepted");
         }
         users.set(request, user);
       };

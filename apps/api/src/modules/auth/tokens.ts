@@ -20,6 +20,8 @@ const Claims = z.object({
       r: z.enum(["project_admin", "observer", "supervisor", "field_worker"]),
     }),
   ),
+  /** ADR-0037: end of the upload window of a deactivated user (seconds); the token is outbox-only. */
+  up: z.number().int().optional(),
 });
 
 export class AccessTokens {
@@ -34,19 +36,28 @@ export class AccessTokens {
     this.now = now;
   }
 
+  /** Seconds the token for `user` lives: the TTL, or less up to the end of its upload window. */
+  lifetime(user: CurrentUser): number {
+    if (!user.uploadUntil) return this.ttlSeconds;
+    const left = Math.floor((user.uploadUntil.getTime() - this.now().getTime()) / 1000);
+    return Math.max(0, Math.min(this.ttlSeconds, left));
+  }
+
   issue(user: CurrentUser): Promise<string> {
     const iat = Math.floor(this.now().getTime() / 1000);
+    const up = user.uploadUntil ? Math.floor(user.uploadUntil.getTime() / 1000) : undefined;
     return new SignJWT({
       sid: user.sessionId,
       pa: user.isPlatformAdmin,
       m: user.memberships.map((m) => ({ t: m.tenantId, p: m.projectId, r: m.role })),
+      ...(up === undefined ? {} : { up }),
     })
       .setProtectedHeader({ alg: ALG, typ: "JWT" })
       .setIssuer(ISSUER)
       .setAudience(user.app)
       .setSubject(user.id)
       .setIssuedAt(iat)
-      .setExpirationTime(iat + this.ttlSeconds)
+      .setExpirationTime(iat + this.lifetime(user))
       .sign(this.#key);
   }
 
@@ -68,6 +79,7 @@ export class AccessTokens {
         app: claims.aud,
         isPlatformAdmin: claims.pa,
         memberships: claims.m.map((m) => ({ tenantId: m.t, projectId: m.p, role: m.r })),
+        ...(claims.up === undefined ? {} : { uploadUntil: new Date(claims.up * 1000) }),
       };
     } catch (err) {
       if (err instanceof errors.JOSEError || err instanceof z.ZodError) return undefined;

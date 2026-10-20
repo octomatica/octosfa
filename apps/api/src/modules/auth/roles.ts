@@ -17,6 +17,11 @@ export interface CurrentUser {
   app: App;
   isPlatformAdmin: boolean;
   memberships: Membership[];
+  /**
+   * Set for a deactivated user within the upload window (ADR-0037): the token is accepted only by
+   * outbox routes, and not after this time.
+   */
+  uploadUntil?: Date | undefined;
 }
 
 /** Which membership roles may sign in to which app. Platform admin is admin-only. */

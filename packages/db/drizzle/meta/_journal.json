@@ -120,6 +120,13 @@
       "when": 1792463792920,
       "tag": "0016_project_mark_rest_on_shelf",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1792490728584,
+      "tag": "0017_user_deactivation",
+      "breakpoints": true
     }
   ]
 }

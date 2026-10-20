@@ -13,6 +13,7 @@ class MobileTokens {
     required this.accessExpiresIn,
     required this.refreshToken,
     required this.refreshExpiresIn,
+    this.uploadUntil,
   });
 
   factory MobileTokens.fromJson(Map<String, Object?> json) =>
@@ -26,6 +27,10 @@ class MobileTokens {
   final String refreshToken;
   @JsonKey(name: 'refresh_expires_in')
   final int refreshExpiresIn;
+
+  /// Deactivated user (ADR-0037): until this time the access token is accepted only by visit and photo upload, other routes answer 403; then refresh answers 403 AccessRevoked
+  @JsonKey(name: 'upload_until')
+  final DateTime? uploadUntil;
 
   Map<String, Object?> toJson() => _$MobileTokensToJson(this);
 }

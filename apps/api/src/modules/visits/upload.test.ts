@@ -3,7 +3,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { type Harness, harness, IDS, USERS } from "../../../test/auth-fixture.ts";
+import { DEVICE, type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
 import { query, type TestDatabase } from "../../../test/db.ts";
 import { type Minio, startMinio } from "../../../test/minio.ts";
 import { B, mobileToken, OUTLET, PHOTO, seedVisits, VISIT } from "../../../test/visits-fixture.ts";
@@ -731,5 +731,52 @@ describe("S1-U2: photos after the visit, the whole path", () => {
       expect(repeat.statusCode).toBe(200);
       expect(repeat.json().missing_photo_ids).toEqual(missing.slice(i + 1));
     }
+  });
+});
+
+// Last in the file: deactivates the field worker and moves the API clock.
+describe("S3-7: outbox of a deactivated user (task 3.10, ADR-0037)", () => {
+  test("accepted for 7 days with the outbox-only token, then refresh answers the wipe", async () => {
+    const login = await h.app.inject({
+      method: "POST",
+      url: `${API}/auth/login`,
+      payload: { email: USERS.fieldWorker.email, password: PASSWORD, device: DEVICE },
+    });
+    expect(login.statusCode).toBe(200);
+    const deactivated = await h.accounts.deactivate(USERS.fieldWorker.id);
+    expect(deactivated).toMatchObject({ found: true, changed: true });
+
+    h.advance(2 * 24 * 60 * 60);
+    const refresh = (refresh_token: string) =>
+      h.app.inject({ method: "POST", url: `${API}/auth/refresh`, payload: { refresh_token } });
+    const limited = await refresh(login.json().refresh_token);
+    expect(limited.statusCode).toBe(200);
+    const { access_token: token, refresh_token: next, upload_until } = limited.json();
+    expect(upload_until).toEqual(expect.any(String));
+
+    const id = randomUUID();
+    const body = visitBody();
+    const res = await putVisit(id, body, { token });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(await visitRow(id)).toMatchObject({ user_id: USERS.fieldWorker.id });
+    const link = await h.app.inject({
+      method: "POST",
+      url: `${API}/projects/${IDS.project}/photos/${body.photos[0]?.id}/upload-url`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(link.statusCode, link.body).toBe(200);
+    const pull = await h.app.inject({
+      method: "POST",
+      url: `${API}/projects/${IDS.project}/sync/pull`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { streams: {} },
+    });
+    expect(pull.statusCode).toBe(403);
+
+    h.advance(5 * 24 * 60 * 60);
+    expect((await putVisit(randomUUID(), visitBody(), { token })).statusCode).toBe(401);
+    const wipe = await refresh(next);
+    expect(wipe.statusCode).toBe(403);
+    expect(wipe.json()).toMatchObject({ code: "user_deactivated" });
   });
 });
