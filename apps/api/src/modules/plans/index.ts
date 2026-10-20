@@ -13,9 +13,11 @@ import { planRepository } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
 import { expandAll, type PlanSchedulerDeps, startPlanScheduler } from "./scheduler.ts";
 import { PlanService } from "./service.ts";
+import { planOutletIds, planPage, type SyncPlanRow, windowStart } from "./sync-plans.ts";
 
 export { PLAN_RULE_COLUMNS } from "./rule-rows.ts";
 export { EXPANSION_INTERVAL_MS } from "./scheduler.ts";
+export type { SyncPlanRow };
 
 export interface PlansOptions {
   /** sfa_app pool: everything runs with the tenant and project of the request. */
@@ -100,3 +102,28 @@ export interface VisitPlans {
 }
 
 export const visitPlans: VisitPlans = { activePlanId: planRepository.activePlanId };
+
+/**
+ * Stream `plans` of the mobile pull (RFC-1, ADR-0041), inside the caller's snapshot transaction
+ * with project context. `from` is the first day of the device window (`windowStart`).
+ */
+export interface SyncPlans {
+  /** Yesterday in the project's time zone: the first day of the window «yesterday … +7». */
+  windowStart(timezone: string, now: Date): string;
+  /** The outlets of the user's active planned visits on `from` and later, sorted. */
+  outletIds(tx: Transaction, userId: string, from: string): Promise<string[]>;
+  /**
+   * Up to `limit` planned visits of the user on `from` and later with `change_seq` above
+   * `afterSeq`, in `change_seq` order, deactivated ones included; none at `excludedOutletIds`.
+   */
+  page(
+    tx: Transaction,
+    userId: string,
+    from: string,
+    excludedOutletIds: readonly string[],
+    afterSeq: number,
+    limit: number,
+  ): Promise<SyncPlanRow[]>;
+}
+
+export const syncPlans: SyncPlans = { windowStart, outletIds: planOutletIds, page: planPage };

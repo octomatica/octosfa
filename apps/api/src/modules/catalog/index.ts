@@ -21,7 +21,7 @@ import { publicationCatalog } from "./publication-catalog.ts";
 import { CatalogRepository } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
 import { CatalogService } from "./service.ts";
-import { outletPage, outletScope, type SyncOutletRow } from "./sync-outlets.ts";
+import { inactiveOutlets, outletPage, outletScope, type SyncOutletRow } from "./sync-outlets.ts";
 import {
   assortmentPage,
   listIdsByKeys,
@@ -113,20 +113,41 @@ export const visitOutlets: VisitOutlets = {
 };
 
 /**
- * Stream `outlets` of the mobile pull (ADR-0019 п. 3, 5), inside the caller's snapshot transaction
- * with project context.
+ * Stream `outlets` of the mobile pull (ADR-0019 п. 3, 5, ADR-0041 п. 3), inside the caller's
+ * snapshot transaction with project context. `planOutletIds` — outlets of the user's planned
+ * visits in the device window (`syncPlans.outletIds` of `plans`): they are in the user's scope
+ * even without an active assignment.
  */
 export interface SyncOutlets {
   /**
-   * Up to `limit` outlets with an active assignment of the user and `change_seq` above `afterSeq`,
-   * in `change_seq` order, deactivated ones included.
+   * Up to `limit` outlets of the user's scope with `change_seq` above `afterSeq`, in `change_seq`
+   * order, deactivated ones included.
    */
-  page(tx: Transaction, userId: string, afterSeq: number, limit: number): Promise<SyncOutletRow[]>;
-  /** Fingerprint of the user's scope: greatest `change_seq` of their assignments; 0 — none. */
-  scope(tx: Transaction, userId: string): Promise<number>;
+  page(
+    tx: Transaction,
+    userId: string,
+    planOutletIds: readonly string[],
+    afterSeq: number,
+    limit: number,
+  ): Promise<SyncOutletRow[]>;
+  /**
+   * What the scope fingerprint is made of: the greatest `change_seq` of the user's assignments
+   * (0 — none) and the sorted outlets among `planOutletIds` without an active assignment.
+   */
+  scope(
+    tx: Transaction,
+    userId: string,
+    planOutletIds: readonly string[],
+  ): Promise<{ assignments: number; planned: string[] }>;
+  /** The deactivated outlets of the project among `ids`, sorted. */
+  inactive(tx: Transaction, ids: readonly string[]): Promise<string[]>;
 }
 
-export const syncOutlets: SyncOutlets = { page: outletPage, scope: outletScope };
+export const syncOutlets: SyncOutlets = {
+  page: outletPage,
+  scope: outletScope,
+  inactive: inactiveOutlets,
+};
 
 /**
  * Streams `products`, `product_lists` and `outlet_assortment` of the mobile pull (ADR-0031 п. 2–4),
@@ -155,13 +176,14 @@ export interface SyncProducts {
     limit: number,
   ): Promise<SyncProductListRow[]>;
   /**
-   * Assortment rows of `matrix` lists among `listIds` for outlets with an active assignment of the user,
-   * deactivated rows included.
+   * Assortment rows of `matrix` lists among `listIds` for outlets of the user's scope (an active
+   * assignment or one of `planOutletIds`, as stream `outlets`), deactivated rows included.
    */
   assortment(
     tx: Transaction,
     projectId: string,
     userId: string,
+    planOutletIds: readonly string[],
     listIds: readonly string[],
     afterSeq: number,
     limit: number,
