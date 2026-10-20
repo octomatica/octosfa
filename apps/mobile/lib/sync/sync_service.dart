@@ -6,7 +6,12 @@ import 'package:crypto/crypto.dart' as crypto;
 import 'package:dio/dio.dart';
 import 'package:drift/drift.dart';
 import 'package:sfa_config/sfa_config.dart'
-    show maxSchemaVersion, parseVisitConfig;
+    show
+        RepeatPerProduct,
+        Template,
+        conditionAttributes,
+        maxSchemaVersion,
+        parseVisitConfig;
 
 import '../api/generated/export.dart';
 import '../auth/auth_errors.dart';
@@ -15,8 +20,14 @@ import 'backoff.dart';
 import 'process_ports.dart';
 import 'sync_status.dart';
 
-/// Stream names of `POST /sync/pull` (ADR-0019 p. 7).
+/// Stream names of `POST /sync/pull` (ADR-0019 p. 7, ADR-0031).
 const outletsStream = 'outlets';
+const productsStream = 'products';
+const productListsStream = 'product_lists';
+const outletAssortmentStream = 'outlet_assortment';
+
+/// The SKU streams: applied only after the config of the same answer (ADR-0031 p. 1).
+const skuStreams = [productsStream, productListsStream, outletAssortmentStream];
 
 /// Re-uploads after `409 not_uploaded` / `size_mismatch` before a photo is rejected (ADR-0018).
 const maxPhotoReuploads = 5;
@@ -160,33 +171,70 @@ SELECT
 
   // --- Pull ---------------------------------------------------------------------------------
 
-  /// Pulls the stream `outlets` page by page, then the current config. True if every request got a
-  /// server answer.
+  /// Pulls the streams page by page, each with its own cursor in one request (RFC-1), then makes
+  /// the current config the one of the last answer. True if every request got a server answer and
+  /// the config was stored.
+  ///
+  /// SKU pages of an answer are applied only once its config version is the current one on the
+  /// device (ADR-0031 p. 1); otherwise the SKU streams stop for this session with their cursors
+  /// where they were. A stream that reached its last page is not asked again in the session; a
+  /// version published meanwhile asks the SKU streams again. When all three reach their last page
+  /// at the current config, [SyncState.skuComplete] records that version (ADR-0033 p. 5–6); the
+  /// first SKU change of a session clears it until then.
   Future<bool> _pull(String project) async {
+    final pending = {outletsStream, ...skuStreams};
+    var skuAllowed = true;
+    var skuChanged = false;
+    final unserved = <String>{};
+    var seen = false;
     int? configVersion;
+    int? synced;
+    var syncedOk = true;
+    Future<bool> syncConfig(int version) async {
+      if (synced != version) {
+        syncedOk = await _syncConfig(project, version);
+        synced = version;
+      }
+      return syncedOk;
+    }
+
+    Future<void> skuChanging() async {
+      if (skuChanged) return;
+      skuChanged = true;
+      await _setState(SyncState.skuComplete, null);
+    }
+
     // The server answers with has_more = false at the latest after all records; the bound only
     // guards against a misbehaving server.
-    for (var page = 0; page < 10000; page++) {
-      final cursor = await _state(SyncState.cursor(outletsStream));
-      var generation = int.tryParse(
-        await _state(SyncState.fullFetch(outletsStream)) ?? '',
-      );
-      if (cursor == null && generation == null) {
-        generation = await _newGeneration();
-        await _setState(SyncState.fullFetch(outletsStream), '$generation');
+    for (var page = 0; page < 10000 && pending.isNotEmpty; page++) {
+      final cursors = <String, String?>{};
+      final generations = <String, int?>{};
+      for (final stream in pending) {
+        final cursor = await _state(SyncState.cursor(stream));
+        var generation = int.tryParse(
+          await _state(SyncState.fullFetch(stream)) ?? '',
+        );
+        if (cursor == null && generation == null) {
+          generation = await _newGeneration(stream);
+          await _setState(SyncState.fullFetch(stream), '$generation');
+        }
+        cursors[stream] = cursor;
+        generations[stream] = generation;
       }
+      SyncStreamCursorInput? cursorOf(String stream) => pending.contains(stream)
+          ? SyncStreamCursorInput(cursor: cursors[stream])
+          : null;
       final SyncPullResponse response;
       try {
         response = await _client.postApiMobileV1ProjectsProjectIdSyncPull(
           projectId: project,
           xDeviceTime: _deviceTime(),
           body: SyncPullRequestInput(
-            // SKU streams (ADR-0031) are not pulled yet: task 2.11.
             streams: SyncPullStreamsInput(
-              outlets: SyncStreamCursorInput(cursor: cursor),
-              products: null,
-              productLists: null,
-              outletAssortment: null,
+              outlets: cursorOf(outletsStream),
+              products: cursorOf(productsStream),
+              productLists: cursorOf(productListsStream),
+              outletAssortment: cursorOf(outletAssortmentStream),
             ),
           ),
         );
@@ -194,81 +242,210 @@ SELECT
         _failureOf(e);
         return false;
       }
-      configVersion = response.configVersion;
-      final stream = response.streams.outlets;
-      if (stream == null) break;
-      if (stream.scopeChanged) {
-        // Start the stream over; the records it does not deliver go after its last page.
-        await _db.transaction(() async {
-          await _setState(SyncState.cursor(outletsStream), null);
-          await _setState(
-            SyncState.fullFetch(outletsStream),
-            '${await _newGeneration()}',
-          );
-        });
-        continue;
+      await _setState(
+        SyncState.settings,
+        jsonEncode(response.settings.toJson()),
+      );
+      final version = response.configVersion;
+      if (seen && version != configVersion && skuAllowed) {
+        pending.addAll(skuStreams.where((s) => !unserved.contains(s)));
       }
-      await _applyOutlets(project, stream, generation);
-      if (!stream.hasMore) break;
+      seen = true;
+      configVersion = version;
+      final streams = response.streams;
+      final pages = <String, _Page?>{
+        outletsStream: _Page.of(streams.outlets),
+        productsStream: _Page.of(streams.products),
+        productListsStream: _Page.of(streams.productLists),
+        outletAssortmentStream: _Page.of(streams.outletAssortment),
+      };
+      if (skuStreams.any((s) => pages[s] != null) &&
+          version != null &&
+          (!await syncConfig(version) ||
+              await _state(SyncState.currentConfig) != '$version')) {
+        skuAllowed = false;
+        pending.removeAll(skuStreams);
+      }
+      for (final MapEntry(key: stream, value: page) in pages.entries) {
+        if (!cursors.containsKey(stream) || !pending.contains(stream)) {
+          continue;
+        }
+        if (page == null) {
+          // Asked for but not served: nothing more of it this session.
+          pending.remove(stream);
+          unserved.add(stream);
+          continue;
+        }
+        final sku = stream != outletsStream;
+        if (page.scopeChanged) {
+          if (sku) await skuChanging();
+          // Start the stream over; the records it does not deliver go after its last page.
+          await _db.transaction(() async {
+            await _setState(SyncState.cursor(stream), null);
+            await _setState(
+              SyncState.fullFetch(stream),
+              '${await _newGeneration(stream)}',
+            );
+          });
+          continue;
+        }
+        if (sku && page.count > 0) await skuChanging();
+        await _applyPage(project, stream, streams, generations[stream]);
+        if (!page.hasMore) pending.remove(stream);
+      }
+    }
+    if (skuAllowed &&
+        !skuStreams.any((s) => pending.contains(s) || unserved.contains(s))) {
+      if (configVersion == null) {
+        await _setState(SyncState.skuComplete, 'none');
+      } else if (await syncConfig(configVersion) &&
+          await _state(SyncState.currentConfig) == '$configVersion') {
+        await _setState(SyncState.skuComplete, '$configVersion');
+      }
     }
     if (configVersion == null) return true;
-    return _syncConfig(project, configVersion);
+    return syncConfig(configVersion);
   }
 
-  /// A generation no stored outlet has yet.
-  Future<int> _newGeneration() async {
-    final latest = _db.outlets.fetchGeneration.max();
-    final row = await (_db.selectOnly(
-      _db.outlets,
-    )..addColumns([latest])).getSingle();
+  /// A generation no stored record of [stream] has yet.
+  Future<int> _newGeneration(String stream) async {
+    final (table, column) = _generationOf(stream);
+    final latest = column.max();
+    final row = await (_db.selectOnly(table)..addColumns([latest])).getSingle();
     final next = (row.read(latest) ?? 0) + 1;
     final now = _clock().microsecondsSinceEpoch;
     return now > next ? now : next;
   }
 
-  Future<void> _applyOutlets(
+  (TableInfo, GeneratedColumn<int>) _generationOf(String stream) =>
+      switch (stream) {
+        outletsStream => (_db.outlets, _db.outlets.fetchGeneration),
+        productsStream => (_db.products, _db.products.fetchGeneration),
+        productListsStream => (
+          _db.productLists,
+          _db.productLists.fetchGeneration,
+        ),
+        _ => (_db.outletAssortment, _db.outletAssortment.fetchGeneration),
+      };
+
+  /// Applies the page of [stream] in [streams] with its cursor in one transaction. The last page of
+  /// a full fetch deletes what the fetch did not deliver (ADR-0019 p. 4); an interrupted fetch never
+  /// gets there, so it never empties a table.
+  Future<void> _applyPage(
     String project,
-    SyncOutletsPage page,
+    String stream,
+    SyncPulledStreams streams,
     int? generation,
   ) => _db.transaction(() async {
-    await _db.batch((b) {
-      for (final o in page.records) {
-        b.insert(
-          _db.outlets,
-          OutletsCompanion.insert(
-            id: o.id.toLowerCase(),
-            externalCode: o.externalCode,
-            name: o.name,
-            address: Value(o.address),
-            city: Value(o.city),
-            region: Value(o.region),
-            chain: Value(o.chain),
-            channel: Value(o.channel),
-            latitude: Value(o.latitude?.toDouble()),
-            longitude: Value(o.longitude?.toDouble()),
-            geofenceRadiusM: Value(o.geofenceRadiusM),
-            timezone: o.timezone,
-            attributes: jsonEncode(o.attributes),
-            active: o.active,
-            fetchGeneration: generation == null
-                ? const Value.absent()
-                : Value(generation),
-          ),
-          mode: InsertMode.insertOrReplace,
-        );
-      }
-    });
-    await _setState(SyncState.cursor(outletsStream), page.nextCursor);
-    if (!page.hasMore && generation != null) {
-      // The full fetch is complete: what it did not deliver is no longer the worker's (ADR-0019
-      // p. 4). An interrupted fetch never gets here, so it never empties the list.
-      await (_db.delete(_db.outlets)..where(
-            (o) =>
-                o.fetchGeneration.isNull() |
-                o.fetchGeneration.equals(generation).not(),
-          ))
-          .go();
-      await _setState(SyncState.fullFetch(outletsStream), null);
+    final gen = generation == null
+        ? const Value<int>.absent()
+        : Value(generation);
+    final String? nextCursor;
+    final bool hasMore;
+    switch (stream) {
+      case outletsStream:
+        final page = streams.outlets!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final o in page.records) {
+            b.insert(
+              _db.outlets,
+              OutletsCompanion.insert(
+                id: o.id.toLowerCase(),
+                externalCode: o.externalCode,
+                name: o.name,
+                address: Value(o.address),
+                city: Value(o.city),
+                region: Value(o.region),
+                chain: Value(o.chain),
+                channel: Value(o.channel),
+                latitude: Value(o.latitude?.toDouble()),
+                longitude: Value(o.longitude?.toDouble()),
+                geofenceRadiusM: Value(o.geofenceRadiusM),
+                timezone: o.timezone,
+                attributes: jsonEncode(o.attributes),
+                active: o.active,
+                fetchGeneration: gen,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
+      case productsStream:
+        final page = streams.products!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final p in page.records) {
+            b.insert(
+              _db.products,
+              ProductsCompanion.insert(
+                id: p.id.toLowerCase(),
+                externalCode: p.externalCode,
+                name: p.name,
+                brand: Value(p.brand),
+                category: Value(p.category),
+                attributes: jsonEncode(p.attributes),
+                active: p.active,
+                fetchGeneration: gen,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
+      case productListsStream:
+        final page = streams.productLists!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final l in page.records) {
+            b.insert(
+              _db.productLists,
+              ProductListsCompanion.insert(
+                id: l.id.toLowerCase(),
+                key: l.key,
+                name: l.name,
+                kind: l.kind.json ?? 'unknown',
+                active: l.active,
+                productIds: jsonEncode([
+                  for (final id in l.productIds) id.toLowerCase(),
+                ]),
+                fetchGeneration: gen,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
+      default:
+        final page = streams.outletAssortment!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final a in page.records) {
+            final id = a.id.toLowerCase();
+            if (!a.active) {
+              // The pair left the assortment (ADR-0031 p. 4).
+              b.deleteWhere(_db.outletAssortment, (r) => r.id.equals(id));
+              continue;
+            }
+            b.insert(
+              _db.outletAssortment,
+              OutletAssortmentCompanion.insert(
+                id: id,
+                listId: a.listId.toLowerCase(),
+                outletId: a.outletId.toLowerCase(),
+                productId: a.productId.toLowerCase(),
+                fetchGeneration: gen,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
+    }
+    await _setState(SyncState.cursor(stream), nextCursor);
+    if (!hasMore && generation != null) {
+      final (table, column) = _generationOf(stream);
+      await (_db.delete(
+        table,
+      )..where((_) => column.isNull() | column.equals(generation).not())).go();
+      await _setState(SyncState.fullFetch(stream), null);
     }
   });
 
@@ -335,27 +512,29 @@ SELECT
     return true;
   }
 
-  Future<void> _makeCurrent(
-    String project,
-    int version,
-  ) => _db.transaction(() async {
-    await _setState(SyncState.currentConfig, '$version');
-    await _setState(SyncState.configUpdateRequired, null);
-    // Kept: the current version and those of drafts (RFC-1 `config_versions`).
-    final drafts = _db.selectOnly(_db.visits)
-      ..addColumns([_db.visits.configVersion])
-      ..where(
-        _db.visits.status.equalsValue(VisitStatus.draft) &
-            _db.visits.projectId.equals(project),
-      );
-    await (_db.delete(_db.configVersions)..where(
-          (c) =>
-              c.projectId.equals(project).not() |
-              (c.version.equals(version).not() &
-                  c.version.isInQuery(drafts).not()),
-        ))
-        .go();
-  });
+  Future<void> _makeCurrent(String project, int version) =>
+      _db.transaction(() async {
+        await _setState(SyncState.currentConfig, '$version');
+        await _setState(SyncState.configUpdateRequired, null);
+        // Kept: the current version and those of drafts (RFC-1 `config_versions`) and of finished
+        // visits not yet sent: their `context` is cut to the attributes of their template (ADR-0033).
+        final drafts = _db.selectOnly(_db.visits)
+          ..addColumns([_db.visits.configVersion])
+          ..where(
+            _db.visits.status.isInValues([
+                  VisitStatus.draft,
+                  VisitStatus.completed,
+                ]) &
+                _db.visits.projectId.equals(project),
+          );
+        await (_db.delete(_db.configVersions)..where(
+              (c) =>
+                  c.projectId.equals(project).not() |
+                  (c.version.equals(version).not() &
+                      c.version.isInQuery(drafts).not()),
+            ))
+            .go();
+      });
 
   static int? _schemaVersionOf(String document) {
     try {
@@ -464,6 +643,7 @@ SELECT
             value: jsonDecode(a.value),
           ),
       ],
+      context: await _contextOf(visit),
       photos: [
         for (final p in photos)
           PhotoMetadataInput(
@@ -475,6 +655,87 @@ SELECT
           ),
       ],
     );
+  }
+
+  /// What the phone counted conditions by (ADR-0027 p. 1, ADR-0033 p. 4): the outlet attributes
+  /// and the SKU snapshot of every per_product block as at the visit start, cut to the attributes
+  /// the template's conditions refer to. Null for a visit started by a build without them. Without
+  /// the template (its config is gone) every stored attribute goes: the server keeps extra ones.
+  Future<VisitContextInput?> _contextOf(VisitRow visit) async {
+    final outletJson = visit.outletAttrs;
+    if (outletJson == null) return null;
+    final items =
+        await (_db.select(_db.visitProducts)
+              ..where((p) => p.visitId.equals(visit.id))
+              ..orderBy([
+                (p) => OrderingTerm.asc(p.blockKey),
+                (p) => OrderingTerm.asc(p.position),
+              ]))
+            .get();
+    final byBlock = <String, List<VisitProductRow>>{};
+    for (final p in items) {
+      (byBlock[p.blockKey] ??= []).add(p);
+    }
+    final template = await _templateOf(visit);
+    final used = template == null ? null : conditionAttributes(template);
+    final blocks = template == null
+        ? byBlock.keys.toList()
+        : [
+            for (final b in template.blocks)
+              if (b.repeat is RepeatPerProduct) b.key,
+          ];
+    return VisitContextInput(
+      outlet: _strings(_object(outletJson), used?.outlet),
+      snapshots: [
+        for (final block in blocks)
+          VisitSnapshotInput(
+            block: block,
+            products: [
+              for (final p in byBlock[block] ?? const <VisitProductRow>[])
+                VisitSnapshotProductInput(
+                  id: p.productId.toLowerCase(),
+                  attrs: _strings(_object(p.attrs), used?.products[block]),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Future<Template?> _templateOf(VisitRow visit) async {
+    final row =
+        await (_db.select(_db.configVersions)..where(
+              (c) =>
+                  c.projectId.equals(visit.projectId) &
+                  c.version.equals(visit.configVersion),
+            ))
+            .getSingleOrNull();
+    if (row == null) return null;
+    try {
+      return parseVisitConfig(row.document).templates
+          .where((t) => t.key == visit.templateKey)
+          .firstOrNull;
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// The string attributes of [attrs] named in [names], or all of them without [names].
+  static Map<String, String> _strings(
+    Map<String, Object?> attrs,
+    List<String>? names,
+  ) => {
+    for (final MapEntry(:key, :value) in attrs.entries)
+      if (value is String && (names == null || names.contains(key))) key: value,
+  };
+
+  static Map<String, Object?> _object(String json) {
+    try {
+      final value = jsonDecode(json);
+      return value is Map<String, Object?> ? value : const {};
+    } on FormatException {
+      return const {};
+    }
   }
 
   static LocationInput? _location(double? lat, double? lon, double? accuracy) =>
@@ -894,4 +1155,29 @@ enum _Outcome {
 
   /// No server answer: the phase ends.
   offline,
+}
+
+/// What [SyncService._pull] needs of a stream page of any type.
+class _Page {
+  const _Page(this.count, this.hasMore, this.scopeChanged);
+
+  final int count;
+  final bool hasMore;
+  final bool scopeChanged;
+
+  static _Page? of(Object? page) => switch (page) {
+    SyncOutletsPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
+    SyncProductsPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
+    SyncProductListsPage p => _Page(
+      p.records.length,
+      p.hasMore,
+      p.scopeChanged,
+    ),
+    SyncOutletAssortmentPage p => _Page(
+      p.records.length,
+      p.hasMore,
+      p.scopeChanged,
+    ),
+    _ => null,
+  };
 }

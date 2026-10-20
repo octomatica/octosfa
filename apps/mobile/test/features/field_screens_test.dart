@@ -14,6 +14,7 @@ import 'package:sfa/ui/tokens/tokens.dart';
 
 import '../helpers/fake_api.dart' show projectId, userId;
 import '../helpers/field_harness.dart';
+import '../helpers/sku_config.dart';
 
 /// Widget tests of the field screens (task 1.9 «e2e»): «My day», «Outlets», the visit with its
 /// blocks and camera, «Upload». Real encrypted database and visit store; platform parts are fakes.
@@ -398,6 +399,104 @@ void main() {
     await tapKey(tester, 'tab.outlets');
     await tapKey(tester, 'outlet.$outletA');
     expect(find.byKey(const Key('outlet.no_template')), findsOneWidget);
+  });
+
+  group('choosing the visit form (ADR-0033 p. 1, 5)', () {
+    Future<void> openCard(WidgetTester tester, String outlet) async {
+      await show(tester);
+      await tapKey(tester, 'tab.outlets');
+      await tapKey(tester, 'outlet.$outlet');
+    }
+
+    FilledButton button(WidgetTester tester, String template) =>
+        tester.widget<FilledButton>(find.byKey(Key('outlet.start.$template')));
+
+    testScreens('one form: «Start visit» starts it at once', (tester) async {
+      await seedField(db, config: slice1Config(templates: ['slice1_visit']));
+      await openCard(tester, outletA);
+      expect(find.text('Choose the visit form'), findsNothing);
+      expect(find.text('Start visit'), findsOneWidget);
+    });
+
+    testScreens('several forms are listed by name; a tap starts that one', (
+      tester,
+    ) async {
+      await seedField(db);
+      await openCard(tester, outletA);
+      expect(find.text('Choose the visit form'), findsOneWidget);
+      await tapKey(tester, 'outlet.start.photo_check');
+      expect((await onlyVisit()).templateKey, 'photo_check');
+    });
+
+    testScreens('applies_to hides the forms of other outlets', (tester) async {
+      await seedField(db, config: skuConfig(), outlets: [(outletA, 'Shop')]);
+      await (db.update(db.outlets)..where((o) => o.id.equals(outletA))).write(
+        const OutletsCompanion(chain: Value('B')),
+      );
+      await openCard(tester, outletA);
+      expect(find.byKey(const Key('outlet.start.shelf')), findsNothing);
+      expect(find.text('Start visit'), findsOneWidget, reason: 'audit only');
+    });
+
+    testScreens('a single form that cannot start shows the text, no button', (
+      tester,
+    ) async {
+      await seedField(db, config: skuConfig(onlyShelf: true));
+      await (db.update(db.outlets)..where((o) => o.id.equals(outletA))).write(
+        const OutletsCompanion(chain: Value('A')),
+      );
+      await openCard(tester, outletA);
+      expect(find.byKey(const Key('outlet.start.shelf')), findsNothing);
+      expect(find.byKey(const Key('outlet.sku_not_ready')), findsOneWidget);
+    });
+
+    testScreens('the SKU data broke after the card opened: the tap starts '
+        'nothing and says why', (tester) async {
+      await seedField(db, config: skuConfig());
+      await (db.update(db.outlets)..where((o) => o.id.equals(outletA))).write(
+        const OutletsCompanion(chain: Value('A')),
+      );
+      await seedSku(db, outletA);
+      await openCard(tester, outletA);
+      expect(find.byKey(const Key('outlet.sku_not_ready')), findsNothing);
+      await (db.delete(
+        db.syncState,
+      )..where((s) => s.key.equals(SyncState.skuComplete))).go();
+
+      await tapKey(tester, 'outlet.start.shelf');
+
+      expect(await db.select(db.visits).get(), isEmpty);
+      expect(find.byKey(const Key('outlet.sku_not_ready')), findsOneWidget);
+      expect(button(tester, 'shelf').onPressed, isNull);
+    });
+
+    testScreens('a form with SKU blocks waits for the product list; the others '
+        'start', (tester) async {
+      await seedField(db, config: skuConfig());
+      await (db.update(db.outlets)..where((o) => o.id.equals(outletA))).write(
+        const OutletsCompanion(chain: Value('A')),
+      );
+      await openCard(tester, outletA);
+      expect(button(tester, 'shelf').onPressed, isNull);
+      expect(button(tester, 'audit').onPressed, isNotNull);
+      expect(find.byKey(const Key('outlet.sku_not_ready')), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      await seedSku(db, outletA);
+      await tapKey(tester, 'outlet.$outletA');
+      expect(button(tester, 'shelf').onPressed, isNotNull);
+      expect(find.byKey(const Key('outlet.sku_not_ready')), findsNothing);
+      await tapKey(tester, 'outlet.start.shelf');
+      final visit = await onlyVisit();
+      expect(visit.templateKey, 'shelf');
+      expect(
+        await (db.select(
+          db.visitProducts,
+        )..where((p) => p.visitId.equals(visit.id))).get(),
+        hasLength(4),
+      );
+    });
   });
 
   Future<void> addVisit(

@@ -9,15 +9,22 @@ import '../../data/field_data.dart';
 import '../../ui/widgets/date_fields.dart' show isoDay;
 
 /// What conditions and the validator see besides the answers (ADR-0025 п. 1): the outlet's
-/// attributes and the visit date. [template]'s per_product blocks get an empty SKU snapshot until
-/// the visit stores its own (task 2.11); a published config has none before task 2.15.
+/// attributes and SKU snapshots as they were at the visit start (ADR-0033 p. 3), and the visit
+/// date. A visit started by a build without them reads the outlet as it is now and has empty
+/// snapshots.
 AnswerContext answerContextOf(Template template, VisitContent content) {
   final outlet = content.outlet;
   return AnswerContext(
-    outlet: outlet == null ? const {} : outletAttributes(outlet),
+    outlet:
+        content.outletAttrs ??
+        (outlet == null ? const {} : outletAttributes(outlet)),
     snapshots: {
       for (final b in template.blocks)
-        if (b.repeat is RepeatPerProduct) b.key: const <Product>[],
+        if (b.repeat is RepeatPerProduct)
+          b.key: [
+            for (final p in content.snapshots[b.key] ?? const [])
+              Product(id: p.id, attrs: p.attrs),
+          ],
     },
     // An outlet no longer on the phone leaves its draft without a zone: the phone's date then.
     date: outlet == null
