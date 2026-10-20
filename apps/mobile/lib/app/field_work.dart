@@ -6,6 +6,8 @@ import '../data/field_data.dart';
 import '../device/storage.dart';
 import '../data/visits.dart';
 import '../location/geolocation.dart';
+import '../map/map_tiles.dart';
+import '../map/maps_launcher.dart';
 import '../photos/camera.dart';
 import '../photos/gallery.dart';
 import '../photos/photo_processing.dart' as photos;
@@ -29,6 +31,8 @@ class FieldWork {
     required this.photosDirectory,
     this.gallery = const PluginGallerySource(),
     this.storage = const PluginStorageInfo(),
+    this.maps = const PluginMapsLauncher(),
+    this.tiles,
     this.processPhoto = photos.processPhoto,
     this.onError,
     this.deleteDatabaseKey,
@@ -47,6 +51,13 @@ class FieldWork {
 
   /// Free space of the phone, for the warning before a visit (RFC-4 «Нехватка места»).
   final StorageInfo storage;
+
+  /// «Navigate» on the day map (RFC-4 «Карта дня»).
+  final MapsLauncher maps;
+
+  /// The base map of the day map; null without a tile key in the build — a grey background
+  /// (ADR-0048).
+  final MapTiles? tiles;
 
   /// Where photos are kept until uploaded.
   final Directory photosDirectory;

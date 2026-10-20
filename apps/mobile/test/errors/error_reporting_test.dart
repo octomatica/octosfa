@@ -53,6 +53,18 @@ void main() {
       );
     });
 
+    test('the map tile key in a URL is cut out (ADR-0048)', () {
+      expect(
+        scrubText(
+          'HTTP 401: https://tiles.stadiamaps.com/tiles/alidade_smooth/1/2/3.png'
+          '?api_key=abc-123&x=1 and "api_key=K2"',
+        ),
+        'HTTP 401: https://tiles.stadiamaps.com/tiles/alidade_smooth/1/2/3.png'
+        '?api_key=[Filtered]&x=1 and "api_key=[Filtered]"',
+      );
+      expect(scrubText('no key here'), 'no key here');
+    });
+
     test('emails and tokens in messages, exceptions and breadcrumbs', () {
       final event = SentryEvent(
         message: SentryMessage(
