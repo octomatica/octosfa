@@ -276,9 +276,10 @@ describe("request and response shape", () => {
   test("only the requested streams; empty streams — only config_version", async () => {
     const res = await pull(tokens.worker, { streams: {} });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ config_version: null, streams: {} });
+    const empty = { config_version: null, settings: { mark_rest_on_shelf: false }, streams: {} };
+    expect(res.json()).toEqual(empty);
     const missing = await pull(tokens.worker, { streams: { outlets: null } });
-    expect(missing.json()).toEqual({ config_version: null, streams: {} });
+    expect(missing.json()).toEqual(empty);
   });
 
   test("config_version is the current published version of the project", async () => {
@@ -293,8 +294,8 @@ describe("request and response shape", () => {
 
   test("an unknown stream or a body off the contract is 400", async () => {
     for (const body of [
-      { streams: { products: { cursor: null } } },
-      { streams: { outlets: { cursor: null }, plans: {} } },
+      { streams: { plans: { cursor: null } } },
+      { streams: { outlets: { cursor: null }, tasks: {} } },
       {},
       { streams: { outlets: { cursor: 5 } } },
     ]) {

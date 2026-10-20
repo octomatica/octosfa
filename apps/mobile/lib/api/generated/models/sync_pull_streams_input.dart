@@ -10,12 +10,22 @@ part 'sync_pull_streams_input.g.dart';
 
 @JsonSerializable()
 class SyncPullStreamsInput {
-  const SyncPullStreamsInput({required this.outlets});
+  const SyncPullStreamsInput({
+    required this.outlets,
+    required this.products,
+    required this.productLists,
+    required this.outletAssortment,
+  });
 
   factory SyncPullStreamsInput.fromJson(Map<String, Object?> json) =>
       _$SyncPullStreamsInputFromJson(json);
 
   final SyncStreamCursorInput? outlets;
+  final SyncStreamCursorInput? products;
+  @JsonKey(name: 'product_lists')
+  final SyncStreamCursorInput? productLists;
+  @JsonKey(name: 'outlet_assortment')
+  final SyncStreamCursorInput? outletAssortment;
 
   Map<String, Object?> toJson() => _$SyncPullStreamsInputToJson(this);
 }

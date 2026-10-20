@@ -3,7 +3,7 @@ import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
-import type { ProjectRow, ProjectsService, Result, TenantRow } from "./service.ts";
+import type { DeviceSettings, ProjectRow, ProjectsService, Result, TenantRow } from "./service.ts";
 import { hasIanaShape } from "./timezone.ts";
 
 const TIMEZONE_HINT = "an IANA time zone, e.g. Europe/Warsaw";
@@ -68,6 +68,22 @@ const Project = z
 
 const CreateProjectRequest = z.object({ name, timezone }).meta({ id: "CreateProjectRequest" });
 
+const ProjectSettings = z
+  .object({
+    /**
+     * «Mark the rest: on shelf» (RFC-4 «Быстрые действия»): the visit screen offers to mark every
+     * SKU without an answer as on shelf. Sent to devices in every pull (ADR-0031 п. 8).
+     */
+    mark_rest_on_shelf: z.boolean(),
+  })
+  .meta({ id: "ProjectSettings" });
+
+const UpdateProjectSettingsRequest = z
+  .strictObject({ mark_rest_on_shelf: z.boolean().optional() })
+  .meta({ id: "UpdateProjectSettingsRequest" });
+
+const SETTINGS_FORBIDDEN = "Only Platform admin and the Project admin manage project settings";
+
 const TenantParams = z.object({ tenantId: z.uuid() });
 const ProjectParams = z.object({ projectId: z.uuid() });
 
@@ -77,6 +93,8 @@ const tenantBody = (t: TenantRow) => ({
   status: t.status,
   created_at: t.createdAt.toISOString(),
 });
+
+const settingsBody = (s: DeviceSettings) => ({ mark_rest_on_shelf: s.markRestOnShelf });
 
 const projectBody = (p: ProjectRow) => ({
   id: p.id,
@@ -187,6 +205,64 @@ export function adminRoutes(service: ProjectsService, auth: Auth): FastifyPlugin
         const result = await service.getProject(currentUser(request), request.params.projectId);
         if (!result.ok) return sendFailure(reply, result, "project");
         return projectBody(result.value);
+      },
+    );
+
+    const settingsResponse = {
+      200: ProjectSettings,
+      401: ErrorResponse,
+      403: ErrorResponse,
+      404: ErrorResponse,
+    };
+    const sendSettings = (reply: FastifyReply, result: Result<DeviceSettings>) => {
+      if (result.ok) return reply.send(settingsBody(result.value));
+      if (result.reason === "forbidden") {
+        return reply
+          .code(403)
+          .send({ statusCode: 403, error: "Forbidden", message: SETTINGS_FORBIDDEN });
+      }
+      return sendFailure(reply, result, "project");
+    };
+
+    app.get(
+      "/projects/:projectId/settings",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Settings of a project for devices (Platform admin, Project admin)",
+          params: ProjectParams,
+          response: settingsResponse,
+        },
+      },
+      async (request, reply) =>
+        sendSettings(
+          reply,
+          await service.deviceSettings(currentUser(request), request.params.projectId),
+        ),
+    );
+
+    app.patch(
+      "/projects/:projectId/settings",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary:
+            "Change settings of a project for devices; a field left out keeps its value (Platform admin, Project admin)",
+          params: ProjectParams,
+          body: UpdateProjectSettingsRequest,
+          response: { ...settingsResponse, 400: ErrorResponse },
+        },
+      },
+      async (request, reply) => {
+        const { mark_rest_on_shelf } = request.body;
+        return sendSettings(
+          reply,
+          await service.deviceSettings(
+            currentUser(request),
+            request.params.projectId,
+            mark_rest_on_shelf === undefined ? {} : { markRestOnShelf: mark_rest_on_shelf },
+          ),
+        );
       },
     );
   };

@@ -35,7 +35,7 @@ abstract class FallbackClient {
     @Body() required MobileRefreshRequestInput body,
   });
 
-  /// Pull reference data by streams (up to 500 records per stream and page) and the current config version.
+  /// Pull reference data by streams (up to 500 records per stream and page), the current config version and project settings.
   ///
   /// [xDeviceTime] - Device clock when the request is sent, RFC 3339 with an offset, e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong value is logged and does not fail the request (ADR-0019).
   @POST('/api/mobile/v1/projects/{projectId}/sync/pull')

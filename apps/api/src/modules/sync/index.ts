@@ -1,12 +1,14 @@
-// Module `sync`: mobile pull and config download (task 1.6, RFC-1 «Синхронизация вниз», ADR-0019);
+// Module `sync`: mobile pull and config download (task 1.6, RFC-1 «Синхронизация вниз», ADR-0019;
+// SKU streams and project settings, task 2.6, ADR-0031);
 // the device clock header of mobile requests (RFC-1 «Время»). Outbox push is the visits module.
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth } from "../auth/index.ts";
-import type { SyncOutlets } from "../catalog/index.ts";
+import type { SyncOutlets, SyncProducts } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
+import type { ProjectSettings } from "../projects/index.ts";
 import { mobileRoutes } from "./routes.ts";
 import { SyncService } from "./service.ts";
 
@@ -24,8 +26,12 @@ export interface SyncOptions {
   auth: Auth;
   /** Stream `outlets` (`syncOutlets` of the `catalog` module). */
   outlets: SyncOutlets;
+  /** Streams `products`, `product_lists`, `outlet_assortment` (`syncProducts` of `catalog`). */
+  products: SyncProducts;
   /** Published config versions (`configDocuments` of the `config` module). */
   configs: ConfigDocuments;
+  /** Project settings for devices (`projectSettings` of the `projects` module). */
+  settings: Pick<ProjectSettings, "deviceSettings">;
   /** Clock of the device-time skew; tests move it. */
   now?: () => Date;
 }
@@ -39,7 +45,9 @@ export function createSync(options: SyncOptions): Sync {
   const service = new SyncService({
     appDb: options.appDb,
     outlets: options.outlets,
+    products: options.products,
     configs: options.configs,
+    settings: options.settings,
   });
   return { mobileRoutes: mobileRoutes(service, options.auth, options.now ?? (() => new Date())) };
 }

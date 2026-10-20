@@ -4,18 +4,31 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'sync_outlet_assortment_page.dart';
 import 'sync_outlets_page.dart';
+import 'sync_product_lists_page.dart';
+import 'sync_products_page.dart';
 
 part 'sync_pulled_streams.g.dart';
 
 @JsonSerializable()
 class SyncPulledStreams {
-  const SyncPulledStreams({required this.outlets});
+  const SyncPulledStreams({
+    required this.outlets,
+    required this.products,
+    required this.productLists,
+    required this.outletAssortment,
+  });
 
   factory SyncPulledStreams.fromJson(Map<String, Object?> json) =>
       _$SyncPulledStreamsFromJson(json);
 
   final SyncOutletsPage? outlets;
+  final SyncProductsPage? products;
+  @JsonKey(name: 'product_lists')
+  final SyncProductListsPage? productLists;
+  @JsonKey(name: 'outlet_assortment')
+  final SyncOutletAssortmentPage? outletAssortment;
 
   Map<String, Object?> toJson() => _$SyncPulledStreamsToJson(this);
 }

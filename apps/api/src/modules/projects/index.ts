@@ -23,12 +23,13 @@ import {
 } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
 import { type AdminProjectScope, ProjectsService } from "./service.ts";
-import { photoRetentionMonths } from "./settings.ts";
+import { type DeviceSettings, deviceSettings, photoRetentionMonths } from "./settings.ts";
 
 export { ADMIN_PROJECT_ROLES, type ProjectAccess, type ProjectFilter } from "./access.ts";
 export type { ProjectRef, ProjectSummary } from "./platform/store.ts";
 export type { ProjectMember, ProjectRow } from "./repository.ts";
 export type { AdminProjectScope, AdminRole } from "./service.ts";
+export type { DeviceSettings } from "./settings.ts";
 export { hasIanaShape } from "./timezone.ts";
 
 /**
@@ -57,9 +58,11 @@ export const projectDirectory: ProjectDirectory = { projectName };
 export interface ProjectSettings {
   /** Photo retention in months (`expires_at` of an uploaded photo, RFC-1 «Фото»). */
   photoRetentionMonths(tx: AppTransaction, projectId: string): Promise<number | undefined>;
+  /** Settings for devices, sent in the mobile pull (ADR-0031 п. 8). */
+  deviceSettings(tx: AppTransaction, projectId: string): Promise<DeviceSettings | undefined>;
 }
 
-export const projectSettings: ProjectSettings = { photoRetentionMonths };
+export const projectSettings: ProjectSettings = { photoRetentionMonths, deviceSettings };
 
 /**
  * What the operator command «add a user to a project» (ADR-0004, task 0.13) needs from
@@ -135,7 +138,10 @@ export interface ProjectsOptions {
 }
 
 export interface Projects {
-  /** `/tenants`, `/tenants/{tenantId}/projects`, `/projects/{projectId}` under the admin prefix. */
+  /**
+   * `/tenants`, `/tenants/{tenantId}/projects`, `/projects/{projectId}`,
+   * `/projects/{projectId}/settings` under the admin prefix.
+   */
   adminRoutes: FastifyPluginAsyncZod;
   /**
    * The tenant and the user's role in a project they may see in the admin app; `undefined` —

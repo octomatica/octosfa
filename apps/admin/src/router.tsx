@@ -22,6 +22,7 @@ import { OutletPage } from "./pages/outlet-page";
 import { OutletsPage } from "./pages/outlets-page";
 import { ProductListsPage } from "./pages/product-lists-page";
 import { ProductsPage } from "./pages/products-page";
+import { ProjectSettingsPage } from "./pages/project-settings-page";
 import { TenantProjectsPage } from "./pages/tenant-projects-page";
 import { TenantsPage } from "./pages/tenants-page";
 import { VisitTemplatePage } from "./pages/visit-template-page";
@@ -126,6 +127,13 @@ const productListsRoute = createRoute({
   component: ProductListsPage,
 });
 
+/** Settings of a project for devices (task 2.6): Platform admin and the Project admin. */
+const projectSettingsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/settings",
+  component: ProjectSettingsPage,
+});
+
 /** Visit template of a project (task 1.4): anyone who sees the project; the API checks access. */
 const visitTemplateRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -171,6 +179,7 @@ const routeTree = rootRoute.addChildren([
     outletRoute,
     productsRoute,
     productListsRoute,
+    projectSettingsRoute,
     visitTemplateRoute,
     visitBuilderRoute,
     visitsRoute,

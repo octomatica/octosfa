@@ -9,6 +9,9 @@ part of 'sync_pull_response.dart';
 SyncPullResponse _$SyncPullResponseFromJson(Map<String, dynamic> json) =>
     SyncPullResponse(
       configVersion: (json['config_version'] as num?)?.toInt(),
+      settings: SyncProjectSettings.fromJson(
+        json['settings'] as Map<String, dynamic>,
+      ),
       streams: SyncPulledStreams.fromJson(
         json['streams'] as Map<String, dynamic>,
       ),
@@ -17,5 +20,6 @@ SyncPullResponse _$SyncPullResponseFromJson(Map<String, dynamic> json) =>
 Map<String, dynamic> _$SyncPullResponseToJson(SyncPullResponse instance) =>
     <String, dynamic>{
       'config_version': instance.configVersion,
+      'settings': instance.settings,
       'streams': instance.streams,
     };
