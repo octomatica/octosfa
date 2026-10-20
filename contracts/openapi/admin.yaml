@@ -1074,6 +1074,17 @@ components:
         - visits
         - next_cursor
       additionalProperties: false
+    VisitQuestionOption:
+      type: object
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+      required:
+        - key
+        - label
+      additionalProperties: false
     VisitQuestion:
       type: object
       properties:
@@ -1083,10 +1094,48 @@ components:
           type: string
         type:
           type: string
+        unit:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitQuestionOption"
       required:
         - key
         - label
         - type
+      additionalProperties: false
+    VisitProduct:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        external_code:
+          type: string
+        name:
+          type: string
+        attrs:
+          nullable: true
+          type: object
+          additionalProperties:
+            type: string
+      required:
+        - id
+        - external_code
+        - name
+        - attrs
+      additionalProperties: false
+    VisitSentContext:
+      type: object
+      properties:
+        outlet:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+        - outlet
       additionalProperties: false
     VisitBlock:
       type: object
@@ -1095,6 +1144,15 @@ components:
           type: string
         title:
           type: string
+        repeat:
+          type: string
+          enum:
+            - single
+            - per_product
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitProduct"
         questions:
           type: array
           items:
@@ -1102,6 +1160,8 @@ components:
       required:
         - key
         - title
+        - repeat
+        - products
         - questions
       additionalProperties: false
     VisitTemplate:
@@ -1125,9 +1185,15 @@ components:
       properties:
         question_key:
           type: string
+        product_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
         value: {}
       required:
         - question_key
+        - product_id
         - value
       additionalProperties: false
     VisitPhoto:
@@ -1139,6 +1205,11 @@ components:
           pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
         question_key:
           type: string
+        product_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
         taken_at:
           type: string
           format: date-time
@@ -1178,6 +1249,7 @@ components:
       required:
         - id
         - question_key
+        - product_id
         - taken_at
         - source
         - location
@@ -1233,6 +1305,13 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/VisitTemplate"
+        currency:
+          nullable: true
+          type: string
+        context:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/VisitSentContext"
         revision:
           type: integer
           minimum: -9007199254740991
@@ -1265,6 +1344,8 @@ components:
         - author
         - config_version
         - template
+        - currency
+        - context
         - revision
         - device_time
         - received_at

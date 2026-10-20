@@ -70,11 +70,15 @@ const detail = (overrides: Partial<VisitDetail> = {}): VisitDetail => ({
       {
         key: "before",
         title: "Before work",
+        repeat: "single",
+        products: [],
         questions: [{ key: "shelf_photo_before", label: "Shelf before", type: "photo" }],
       },
       {
         key: "checks",
         title: "Checks",
+        repeat: "single",
+        products: [],
         questions: [
           { key: "display_ok", label: "Display in place?", type: "boolean" },
           { key: "price_tags_ok", label: "Price tags in place?", type: "boolean" },
@@ -83,19 +87,22 @@ const detail = (overrides: Partial<VisitDetail> = {}): VisitDetail => ({
       },
     ],
   },
+  currency: "PLN",
+  context: null,
   revision: 1,
   device_time: "2026-10-17T07:26:00.000Z",
   received_at: "2026-10-17T07:27:00.000Z",
   answers: [
-    { question_key: "shelf_photo_before", value: ["p1", "p2"] },
-    { question_key: "display_ok", value: false },
-    { question_key: "legacy_question", value: "kept" },
-    { question_key: "legacy_count", value: { count: 3 } },
+    { question_key: "shelf_photo_before", product_id: null, value: ["p1", "p2"] },
+    { question_key: "display_ok", product_id: null, value: false },
+    { question_key: "legacy_question", product_id: null, value: "kept" },
+    { question_key: "legacy_count", product_id: null, value: { count: 3 } },
   ],
   photos: [
     {
       id: "0f000000-0000-4000-8000-000000000001",
       question_key: "shelf_photo_before",
+      product_id: null,
       taken_at: "2026-10-17T07:02:00.000Z",
       source: "camera",
       location: null,
@@ -108,6 +115,7 @@ const detail = (overrides: Partial<VisitDetail> = {}): VisitDetail => ({
     {
       id: "0f000000-0000-4000-8000-000000000002",
       question_key: "shelf_photo_before",
+      product_id: null,
       taken_at: "2026-10-17T07:03:00.000Z",
       source: "camera",
       location: null,
@@ -120,6 +128,7 @@ const detail = (overrides: Partial<VisitDetail> = {}): VisitDetail => ({
     {
       id: "0f000000-0000-4000-8000-000000000003",
       question_key: "orphan_photo",
+      product_id: null,
       taken_at: "2026-10-17T07:04:00.000Z",
       source: "camera",
       location: null,
@@ -383,5 +392,142 @@ describe("card", () => {
     await userEvent.click(await screen.findByRole("link", { name: "← Visits" }));
     expect(await screen.findByRole("heading", { name: "Visits: Demo Merch" })).toBeTruthy();
     expect(history.location.pathname).toBe(`/projects/${IDS.project}/visits`);
+  });
+});
+
+describe("S2-A1: card with all types and answers by SKU", () => {
+  const cardPath = `/projects/${IDS.project}/visits/${summary(1).id}`;
+  const SKU1 = "0e000000-0000-4000-8000-0000000000c1";
+  const SKU2 = "0e000000-0000-4000-8000-0000000000c2";
+  const OPTIONS = [
+    { key: "oos", label: "Out of stock" },
+    { key: "delisted", label: "Delisted" },
+  ];
+  const q = (key: string, type: string, extra: object = {}) => ({
+    key,
+    label: key,
+    type,
+    ...extra,
+  });
+  const gallery = {
+    ...(detail().photos[0] as VisitDetail["photos"][number]),
+    id: "0f000000-0000-4000-8000-000000000009",
+    question_key: "sku_photo",
+    product_id: SKU1,
+    source: "gallery" as const,
+    // 18:00 in Warsaw the day before the visit.
+    taken_at: "2026-10-16T16:00:00.000Z",
+  };
+  const allTypes = detail({
+    context: { outlet: { chain: "Lidl", format: "super" } },
+    template: {
+      key: "all",
+      title: "All types",
+      blocks: [
+        {
+          key: "general",
+          title: "General",
+          repeat: "single",
+          products: [],
+          questions: [
+            q("flag", "boolean"),
+            q("count", "number", { unit: "pcs" }),
+            q("price", "money"),
+            q("note", "text"),
+            q("reason", "select", { options: OPTIONS }),
+            q("issues", "multiselect", { options: OPTIONS }),
+            q("expiry", "date"),
+            q("period", "daterange"),
+          ],
+        },
+        {
+          key: "avail",
+          title: "Availability",
+          repeat: "per_product",
+          products: [
+            { id: SKU1, external_code: "SKU-1", name: "Cola", attrs: { brand: "X" } },
+            { id: SKU2, external_code: "SKU-2", name: "Water", attrs: null },
+          ],
+          questions: [
+            q("on_shelf", "boolean"),
+            q("sku_price", "money"),
+            q("oos_reason", "select", { options: OPTIONS }),
+            q("sku_photo", "photo"),
+          ],
+        },
+        { key: "empty", title: "Promo SKU", repeat: "per_product", products: [], questions: [] },
+      ],
+    },
+    answers: [
+      { question_key: "flag", product_id: null, value: true },
+      { question_key: "count", product_id: null, value: 12 },
+      { question_key: "price", product_id: null, value: "12.50" },
+      { question_key: "note", product_id: null, value: "All good" },
+      { question_key: "reason", product_id: null, value: "delisted" },
+      { question_key: "issues", product_id: null, value: ["oos", "delisted"] },
+      { question_key: "expiry", product_id: null, value: "2026-12-31" },
+      { question_key: "period", product_id: null, value: { from: "2026-10-01", to: "2026-10-31" } },
+      { question_key: "on_shelf", product_id: SKU1, value: true },
+      { question_key: "sku_price", product_id: SKU1, value: "4.99" },
+      { question_key: "sku_photo", product_id: SKU1, value: [gallery.id] },
+      { question_key: "on_shelf", product_id: SKU2, value: false },
+      { question_key: "oos_reason", product_id: SKU2, value: "oos" },
+    ],
+    photos: [gallery],
+  });
+
+  test("answers of all types are readable; SKU answers are a table; gallery photos are marked", async () => {
+    await open(
+      server().on(card(summary(1).id), () => json(200, allTypes)),
+      cardPath,
+    );
+    const general = await screen.findByRole("list", { name: "General" });
+    expect(
+      within(general)
+        .getAllByRole("listitem")
+        .map((i) => i.textContent),
+    ).toEqual([
+      "flagYes",
+      "count12 pcs",
+      "price12.50 PLN",
+      "noteAll good",
+      "reasonDelisted",
+      "issuesOut of stock, Delisted",
+      "expiry31 Dec 2026",
+      "periodFrom 1 Oct 2026 to 31 Oct 2026",
+    ]);
+
+    const table = screen.getByRole("table", { name: "Availability" });
+    expect(
+      within(table)
+        .getAllByRole("columnheader")
+        .map((h) => h.textContent),
+    ).toEqual(["SKU", "on_shelf", "sku_price", "oos_reason", "sku_photo"]);
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((r) => within(r).getByRole("rowheader").textContent)).toEqual([
+      "SKU-1 · Colabrand: X",
+      "SKU-2 · Water",
+    ]);
+    expect((await screen.findByLabelText("Visit details")).textContent).toContain(
+      "Outlet attributes at startchain: Lidl, format: super",
+    );
+    const cells = (r: HTMLElement) =>
+      within(r)
+        .getAllByRole("cell")
+        .map((c) => c.textContent);
+    const [cola, water] = rows as [HTMLElement, HTMLElement];
+    expect(cells(water)).toEqual(["No", "—", "Out of stock", "No photos"]);
+    expect(cells(cola).slice(0, 3)).toEqual(["Yes", "4.99 PLN", "—"]);
+    const shot = within(cola).getByRole("figure", { name: "Photo sku_photo SKU-1 1" });
+    expect(within(shot).getByText("From gallery, taken 16 Oct 2026, 18:00")).toBeTruthy();
+
+    expect(screen.getByText("No SKU")).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Other answers" })).toBeNull();
+  });
+
+  test("a camera photo has no gallery mark", async () => {
+    await open(server(), cardPath);
+    const before = await screen.findByRole("list", { name: "Before work" });
+    expect(within(before).queryByText(/From gallery/)).toBeNull();
   });
 });

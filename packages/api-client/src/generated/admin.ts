@@ -2529,14 +2529,37 @@ export interface components {
             visits: components["schemas"]["VisitSummary"][];
             next_cursor: string | null;
         };
+        VisitQuestionOption: {
+            key: string;
+            label: string;
+        };
         VisitQuestion: {
             key: string;
             label: string;
             type: string;
+            unit?: string;
+            options?: components["schemas"]["VisitQuestionOption"][];
+        };
+        VisitProduct: {
+            /** Format: uuid */
+            id: string;
+            external_code: string;
+            name: string;
+            attrs: {
+                [key: string]: string;
+            } | null;
+        };
+        VisitSentContext: {
+            outlet: {
+                [key: string]: string;
+            };
         };
         VisitBlock: {
             key: string;
             title: string;
+            /** @enum {string} */
+            repeat: "single" | "per_product";
+            products: components["schemas"]["VisitProduct"][];
             questions: components["schemas"]["VisitQuestion"][];
         };
         VisitTemplate: {
@@ -2546,12 +2569,16 @@ export interface components {
         };
         VisitAnswer: {
             question_key: string;
+            /** Format: uuid */
+            product_id: string | null;
             value: unknown;
         };
         VisitPhoto: {
             /** Format: uuid */
             id: string;
             question_key: string;
+            /** Format: uuid */
+            product_id: string | null;
             /** Format: date-time */
             taken_at: string;
             /** @enum {string} */
@@ -2583,6 +2610,8 @@ export interface components {
             author: components["schemas"]["VisitAuthor"];
             config_version: number;
             template: components["schemas"]["VisitTemplate"] | null;
+            currency: string | null;
+            context: components["schemas"]["VisitSentContext"] | null;
             revision: number;
             /** Format: date-time */
             device_time: string;
