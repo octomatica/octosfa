@@ -46,6 +46,88 @@ export function location(loc: VisitLocation | null): string {
 
 export const NO_ANSWER = "—";
 
+// ---------------------------------------------------------------------------------------------
+// Slice 3 (task 3.6, S3-3…S3-5): duration, geofence, cancellation, correction, clock skew.
+
+export type VisitSummary = Schemas["VisitSummary"];
+
+export const STATUS_LABELS: Record<VisitSummary["status"], string> = {
+  in_progress: "In progress",
+  completed: "Completed",
+  cancelled: "Cancelled",
+};
+
+/** `Completed`, `Completed, corrected` or `Cancelled`. */
+export function statusText(v: Pick<VisitSummary, "status" | "corrected_at">): string {
+  const status = STATUS_LABELS[v.status];
+  return v.corrected_at ? `${status}, corrected` : status;
+}
+
+/** `45 s`, `2 min`, `1 h 5 min`; `null` — `—` (app builds before slice 3 did not send it). */
+export function durationText(seconds: number | null): string {
+  if (seconds === null) return NO_ANSWER;
+  if (seconds < 60) return `${seconds} s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes} min`;
+  const rest = minutes % 60;
+  return rest === 0 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 60)} h ${rest} min`;
+}
+
+/**
+ * The duration flag of the template (ADR-0040 п. 4): `shorter than 5 min`, `longer than 120 min`;
+ * without the bounds (the list) — `too short`, `too long`. `undefined` — no flag.
+ */
+export function durationFlagText(
+  flag: VisitSummary["duration_flag"],
+  bounds?: { min_minutes: number | null; max_minutes: number | null } | null,
+): string | undefined {
+  if (flag === "short") {
+    return bounds?.min_minutes != null ? `shorter than ${bounds.min_minutes} min` : "too short";
+  }
+  if (flag === "long") {
+    return bounds?.max_minutes != null ? `longer than ${bounds.max_minutes} min` : "too long";
+  }
+  return undefined;
+}
+
+/** Duration with its flag: `2 min, too short`. */
+export function durationWithFlag(
+  v: Pick<VisitSummary, "duration_seconds" | "duration_flag">,
+  bounds?: { min_minutes: number | null; max_minutes: number | null } | null,
+): string {
+  const flag = durationFlagText(v.duration_flag, bounds);
+  return flag ? `${durationText(v.duration_seconds)}, ${flag}` : durationText(v.duration_seconds);
+}
+
+/** The geofence of the list: `Outside`, `Inside`, `—` (no coordinates). */
+export function geofenceText(outside: boolean | null): string {
+  if (outside === null) return NO_ANSWER;
+  return outside ? "Outside" : "Inside";
+}
+
+/** `300 m`, `1.2 km`. */
+export function distanceText(metres: number): string {
+  return metres < 1000 ? `${metres} m` : `${(metres / 1000).toFixed(1)} km`;
+}
+
+/** The card: `300 m from the outlet, outside the geofence`; no coordinates — «No coordinates». */
+export function geofenceDetail(v: Pick<VisitDetail, "distance_m" | "outside_geofence">): string {
+  if (v.distance_m === null) return NO_COORDINATES;
+  const zone = v.outside_geofence ? "outside the geofence" : "inside the geofence";
+  return `${distanceText(v.distance_m)} from the outlet, ${zone}`;
+}
+
+/**
+ * RFC-1 «Время»: how far the device clock was from the server's when the visit was sent —
+ * `15 min ahead`, `3 min behind`, `in sync` (under a minute).
+ */
+export function clockSkewText(seconds: number): string {
+  const minutes = Math.round(Math.abs(seconds) / 60);
+  if (minutes === 0) return "in sync";
+  const amount = minutes < 60 ? `${minutes} min` : durationText(minutes * 60);
+  return `${amount} ${seconds > 0 ? "ahead" : "behind"}`;
+}
+
 /** `17 Oct 2026` of a `YYYY-MM-DD` date, as it is (no time zone); `undefined` — not a date. */
 export function dateText(value: unknown): string | undefined {
   if (typeof value !== "string" || !isExistingDate(value)) return undefined;

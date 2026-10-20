@@ -71,6 +71,19 @@ export interface VisitRow {
   deviceTime: Date;
   receivedAt: Date;
   revision: number;
+  /** The planned visit of the same user, outlet and date; `null` — unplanned (ADR-0036 п. 1). */
+  visitPlanId: string | null;
+  /** By the device's monotonic clock (Г4); `null` — builds without it. */
+  durationSeconds: number | null;
+  /** From the start to the outlet, set at reception (Г3); `null` — no coordinates. */
+  distanceM: number | null;
+  outsideGeofence: boolean | null;
+  /** Reception of the latest correction; `null` — never corrected. */
+  correctedAt: Date | null;
+  /** Set exactly when the status is `cancelled` (comment optional). */
+  cancelReasonKey: string | null;
+  cancelComment: string | null;
+  cancelledAt: Date | null;
 }
 
 export interface AnswerRow {
@@ -99,6 +112,9 @@ export interface VisitFilter {
   from?: string | undefined;
   to?: string | undefined;
   userId?: string | undefined;
+  status?: VisitRow["status"] | undefined;
+  /** `true` — only visits linked to the plan, `false` — only unplanned ones. */
+  planned?: boolean | undefined;
   /** Rows after this position. */
   after?: VisitCursor | undefined;
   limit: number;
@@ -142,6 +158,14 @@ const visitColumns = {
   deviceTime: visit.deviceTime,
   receivedAt: visit.receivedAt,
   revision: visit.revision,
+  visitPlanId: visit.visitPlanId,
+  durationSeconds: visit.durationSeconds,
+  distanceM: visit.distanceM,
+  outsideGeofence: visit.outsideGeofence,
+  correctedAt: visit.correctedAt,
+  cancelReasonKey: visit.cancelReasonKey,
+  cancelComment: visit.cancelComment,
+  cancelledAt: visit.cancelledAt,
 };
 
 export class VisitRepository {
@@ -229,6 +253,12 @@ export class VisitRepository {
       filter.from === undefined ? undefined : gte(visit.localDate, filter.from),
       filter.to === undefined ? undefined : lte(visit.localDate, filter.to),
       filter.userId === undefined ? undefined : eq(visit.userId, filter.userId),
+      filter.status === undefined ? undefined : eq(visit.status, filter.status),
+      filter.planned === undefined
+        ? undefined
+        : filter.planned
+          ? sql`${visit.visitPlanId} IS NOT NULL`
+          : isNull(visit.visitPlanId),
       filter.after === undefined
         ? undefined
         : sql`(${visit.localDate}, ${visit.startedAt}, ${visit.id}) < (${filter.after.localDate}::date, ${filter.after.startedAt.toISOString()}::timestamptz, ${filter.after.id}::uuid)`,

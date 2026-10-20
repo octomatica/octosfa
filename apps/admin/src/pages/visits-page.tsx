@@ -13,19 +13,20 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useProjects, useVisitAuthors, useVisits, type VisitQuery } from "@/features/queries";
-import { localTime, location, NO_COORDINATES } from "@/lib/visit-format";
+import {
+  durationWithFlag,
+  geofenceText,
+  localTime,
+  location,
+  NO_COORDINATES,
+  statusText,
+} from "@/lib/visit-format";
 import { LoadState, PageTitle } from "./app-layout";
 
 type VisitSummary = components["schemas"]["VisitSummary"];
 
 // Only what this grid uses: rows held in the browser, page by page from the API (Community).
 ModuleRegistry.registerModules([ClientSideRowModelModule]);
-
-const STATUS_LABELS: Record<VisitSummary["status"], string> = {
-  in_progress: "In progress",
-  completed: "Completed",
-  cancelled: "Cancelled",
-};
 
 function OutletCell({
   data,
@@ -77,6 +78,26 @@ export function visitColumns(projectId: string): ColDef<VisitSummary>[] {
       valueGetter: ({ data }) => data?.author.name,
     },
     {
+      headerName: "Plan",
+      colId: "plan",
+      width: 100,
+      valueGetter: ({ data }) => (data ? (data.planned ? "Planned" : "Unplanned") : ""),
+    },
+    {
+      headerName: "Duration",
+      colId: "duration",
+      width: 150,
+      valueGetter: ({ data }) => (data ? durationWithFlag(data) : ""),
+      cellClass: ({ data }) => (data?.duration_flag ? WARNING : undefined),
+    },
+    {
+      headerName: "Geofence",
+      colId: "geofence",
+      width: 100,
+      valueGetter: ({ data }) => (data ? geofenceText(data.outside_geofence) : ""),
+      cellClass: ({ data }) => (data?.outside_geofence ? WARNING : undefined),
+    },
+    {
       headerName: "Coordinates",
       colId: "coordinates",
       width: 150,
@@ -85,17 +106,22 @@ export function visitColumns(projectId: string): ColDef<VisitSummary>[] {
     {
       headerName: "Status",
       colId: "status",
-      width: 120,
-      valueGetter: ({ data }) => (data ? STATUS_LABELS[data.status] : ""),
+      width: 170,
+      valueGetter: ({ data }) => (data ? statusText(data) : ""),
     },
   ];
 }
 
-const EMPTY: VisitQuery = { from: "", to: "", userId: "" };
+/** A value the admin should look at: a duration flag, a start outside the geofence. */
+const WARNING = "text-amber-700 dark:text-amber-400";
+
+const EMPTY: VisitQuery = { from: "", to: "", userId: "", status: "", plan: "" };
+
+const SELECT = "h-9 rounded-md border bg-transparent px-2 text-sm";
 
 /**
  * Platform admin, Project admin: visits of a project, filtered by the outlet's local date
- * (ADR-0003) and the employee, page by page (task 1.11, S1-A1).
+ * (ADR-0003), the employee, status and plan, page by page (tasks 1.11, 3.6, S1-A1, S3-3…S3-5).
  */
 export function VisitsPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId/visits" });
@@ -105,7 +131,7 @@ export function VisitsPage() {
   const authors = useVisitAuthors(projectId);
   const rows = useMemo(() => visits.data?.pages.flatMap((p) => p.visits) ?? [], [visits.data]);
   const columns = useMemo(() => visitColumns(projectId), [projectId]);
-  const filtered = filter.from !== "" || filter.to !== "" || filter.userId !== "";
+  const filtered = Object.values(filter).some((v) => v !== "");
 
   return (
     <>
@@ -141,7 +167,7 @@ export function VisitsPage() {
           <Label htmlFor="visits-author">Employee</Label>
           <select
             id="visits-author"
-            className="h-9 rounded-md border bg-transparent px-2 text-sm"
+            className={SELECT}
             value={filter.userId}
             onChange={(e) => setFilter({ ...filter, userId: e.target.value })}
           >
@@ -151,6 +177,34 @@ export function VisitsPage() {
                 {a.name}
               </option>
             ))}
+          </select>
+        </div>
+        <div className="grid gap-1">
+          <Label htmlFor="visits-status">Status</Label>
+          <select
+            id="visits-status"
+            className={SELECT}
+            value={filter.status}
+            onChange={(e) =>
+              setFilter({ ...filter, status: e.target.value as VisitQuery["status"] })
+            }
+          >
+            <option value="">All statuses</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+        <div className="grid gap-1">
+          <Label htmlFor="visits-plan">Plan</Label>
+          <select
+            id="visits-plan"
+            className={SELECT}
+            value={filter.plan}
+            onChange={(e) => setFilter({ ...filter, plan: e.target.value as VisitQuery["plan"] })}
+          >
+            <option value="">Planned and unplanned</option>
+            <option value="planned">Planned</option>
+            <option value="unplanned">Unplanned</option>
           </select>
         </div>
         {filtered && (

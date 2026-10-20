@@ -55,6 +55,11 @@ const summary = (n: number, overrides: Partial<VisitSummary> = {}): VisitSummary
     timezone: "Europe/Warsaw",
   },
   author: ANNA,
+  planned: false,
+  duration_seconds: null,
+  duration_flag: null,
+  outside_geofence: null,
+  corrected_at: null,
   ...overrides,
 });
 
@@ -66,6 +71,8 @@ const detail = (overrides: Partial<VisitDetail> = {}): VisitDetail => ({
   template: {
     key: "slice1_visit",
     title: "Slice 1 visit",
+    min_minutes: null,
+    max_minutes: null,
     blocks: [
       {
         key: "before",
@@ -92,6 +99,12 @@ const detail = (overrides: Partial<VisitDetail> = {}): VisitDetail => ({
   revision: 1,
   device_time: "2026-10-17T07:26:00.000Z",
   received_at: "2026-10-17T07:27:00.000Z",
+  clock_skew_seconds: -60,
+  clock_skew_flagged: false,
+  distance_m: null,
+  cancel_reason: null,
+  cancel_comment: null,
+  cancelled_at: null,
   answers: [
     { question_key: "shelf_photo_before", product_id: null, value: ["p1", "p2"] },
     { question_key: "display_ok", product_id: null, value: false },
@@ -368,7 +381,8 @@ describe("card", () => {
     );
     await open(fake, cardPath);
     const facts = await screen.findByLabelText("Visit details");
-    expect(within(facts).getAllByText("No coordinates")).toHaveLength(2);
+    // Start, finish and the distance to the outlet (task 3.6).
+    expect(within(facts).getAllByText("No coordinates")).toHaveLength(3);
     expect(facts.textContent).toContain("Unknown template, config version 3");
     expect(facts.textContent).toContain("Address—");
     const other = screen.getByRole("list", { name: "Other answers" });
@@ -423,6 +437,8 @@ describe("S2-A1: card with all types and answers by SKU", () => {
     template: {
       key: "all",
       title: "All types",
+      min_minutes: null,
+      max_minutes: null,
       blocks: [
         {
           key: "general",
@@ -529,5 +545,124 @@ describe("S2-A1: card with all types and answers by SKU", () => {
     await open(server(), cardPath);
     const before = await screen.findByRole("list", { name: "Before work" });
     expect(within(before).queryByText(/From gallery/)).toBeNull();
+  });
+});
+
+describe("slice 3: plan, duration, geofence, cancellation, correction (task 3.6)", () => {
+  const corrected = summary(5, {
+    planned: true,
+    duration_seconds: 120,
+    duration_flag: "short",
+    outside_geofence: true,
+    corrected_at: "2026-10-17T09:30:00.000Z",
+  });
+  const cancelled = summary(6, {
+    status: "cancelled",
+    finished_at: null,
+    finish: null,
+    duration_seconds: 3725,
+    outside_geofence: false,
+  });
+
+  test("the list shows the plan, duration with its flag, geofence and «corrected»", async () => {
+    await open(server([corrected, cancelled, summary(1)]));
+    const grid = await screen.findByRole("region", { name: "Visits" });
+    const row = (n: number) =>
+      within(grid)
+        .getByRole("link", { name: `Open visit at SHOP-${n} on 2026-10-17` })
+        .closest("[role=row]") as HTMLElement;
+    await within(grid).findByText("Completed, corrected");
+    expect(within(row(5)).getByText("Planned")).toBeTruthy();
+    expect(within(row(5)).getByText("2 min, too short")).toBeTruthy();
+    expect(within(row(5)).getByText("Outside")).toBeTruthy();
+    expect(within(row(5)).getByText("Completed, corrected")).toBeTruthy();
+    expect(within(row(6)).getByText("Unplanned")).toBeTruthy();
+    expect(within(row(6)).getByText("1 h 2 min")).toBeTruthy();
+    expect(within(row(6)).getByText("Inside")).toBeTruthy();
+    expect(within(row(6)).getByText("Cancelled")).toBeTruthy();
+    // A visit of an older app build: no duration, no coordinates for the geofence.
+    expect(within(row(1)).getAllByText("—")).toHaveLength(2);
+  });
+
+  test("status and plan filters go to the API", async () => {
+    const fake = server();
+    await open(fake);
+    await screen.findByRole("region", { name: "Visits" });
+    await userEvent.selectOptions(screen.getByLabelText("Status"), "cancelled");
+    await userEvent.selectOptions(screen.getByLabelText("Plan"), "planned");
+    await waitFor(() => {
+      const last = listRequests(fake).at(-1);
+      expect(last?.get("status")).toBe("cancelled");
+      expect(last?.get("planned")).toBe("true");
+    });
+    await userEvent.selectOptions(screen.getByLabelText("Plan"), "unplanned");
+    await waitFor(() => expect(listRequests(fake).at(-1)?.get("planned")).toBe("false"));
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await waitFor(() => {
+      const last = listRequests(fake).at(-1);
+      expect([...(last?.keys() ?? [])]).toEqual(["limit"]);
+    });
+  });
+
+  test("the card of a corrected visit: revision, duration bound, distance, device clock", async () => {
+    const visit = detail({
+      ...corrected,
+      id: summary(1).id,
+      revision: 2,
+      distance_m: 1250,
+      clock_skew_seconds: 900,
+      clock_skew_flagged: true,
+      template: { ...(detail().template as VisitDetail["template"] & object), min_minutes: 5 },
+    });
+    await open(
+      server().on(card(summary(1).id), () => json(200, visit)),
+      `/projects/${IDS.project}/visits/${summary(1).id}`,
+    );
+    const facts = await screen.findByLabelText("Visit details");
+    const value = (term: string) => within(facts).getByText(term).nextElementSibling as HTMLElement;
+    expect(value("Plan").textContent).toBe("Planned visit");
+    expect(value("Status").textContent).toBe("Completed, corrected");
+    expect(value("Revision").textContent).toBe("2, corrected 17 Oct 2026, 11:30 (Europe/Warsaw)");
+    expect(value("Duration").textContent).toBe("2 min, shorter than 5 min");
+    expect(value("Duration").className).toContain("text-amber");
+    expect(value("Distance").textContent).toBe("1.3 km from the outlet, outside the geofence");
+    expect(value("Distance").className).toContain("text-amber");
+    expect(value("Device clock").textContent).toBe("15 min ahead, check the times");
+    expect(value("Device clock").className).toContain("text-amber");
+    expect(within(facts).queryByText("Cancellation reason")).toBeNull();
+    // Answers are shown as usual.
+    expect(await screen.findByRole("list", { name: "Checks" })).toBeTruthy();
+  });
+
+  test("the card of a cancelled visit: reason, comment, time, no answers", async () => {
+    const visit = detail({
+      ...cancelled,
+      id: summary(1).id,
+      cancel_reason: { key: "outlet_closed", name: "Outlet closed" },
+      cancel_comment: "Closed for inventory",
+      cancelled_at: "2026-10-17T07:05:00.000Z",
+      clock_skew_seconds: -40,
+      answers: [],
+      photos: [],
+    });
+    await open(
+      server().on(card(summary(1).id), () => json(200, visit)),
+      `/projects/${IDS.project}/visits/${summary(1).id}`,
+    );
+    const facts = await screen.findByLabelText("Visit details");
+    const value = (term: string) => within(facts).getByText(term).nextElementSibling as HTMLElement;
+    expect(value("Status").textContent).toBe("Cancelled");
+    expect(value("Cancellation reason").textContent).toBe("Outlet closed");
+    expect(value("Comment").textContent).toBe("Closed for inventory");
+    expect(value("Cancelled at").textContent).toBe("17 Oct 2026, 09:05 (Europe/Warsaw)");
+    expect(value("Distance").textContent).toBe("No coordinates");
+    expect(value("Device clock").textContent).toBe("1 min behind");
+    expect(within(facts).queryByText("Finished")).toBeNull();
+    expect(
+      screen.getByText(
+        "The visit was cancelled before it was finished: it has no answers or photos.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Checks" })).toBeNull();
   });
 });

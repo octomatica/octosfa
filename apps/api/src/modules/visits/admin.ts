@@ -17,7 +17,9 @@ import type {
   AdminRole,
   ProjectLookup,
   ProjectMember,
+  ProjectSettings,
 } from "../projects/index.ts";
+import { clockSkewFlagged, durationFlag } from "./accept.ts";
 import type {
   PhotoRow,
   ProjectContext,
@@ -58,6 +60,9 @@ export interface VisitListQuery {
   from?: string | undefined;
   to?: string | undefined;
   userId?: string | undefined;
+  status?: VisitRow["status"] | undefined;
+  /** `true` — only planned visits, `false` — only unplanned (ADR-0036 п. 1). */
+  planned?: boolean | undefined;
   /** Opaque, from `nextCursor` of the previous page. */
   cursor?: string | undefined;
   limit: number;
@@ -66,6 +71,11 @@ export interface VisitListQuery {
 export interface VisitListItem extends VisitRow {
   author: ProjectMember;
   outlet: OutletSummary;
+  /**
+   * Duration against `min_minutes`/`max_minutes` of the template of the visit's version (ADR-0040
+   * п. 4); `null` — within them, no limits, no duration or the template is not found.
+   */
+  durationFlag: "short" | "long" | null;
 }
 
 export interface VisitListPage {
@@ -111,8 +121,15 @@ export interface CardPhoto extends PhotoRow {
 export interface VisitCard extends Omit<VisitDetail, "photos"> {
   author: ProjectMember;
   outlet: OutletSummary;
+  durationFlag: "short" | "long" | null;
   /** Template of the visit in its config version; `undefined` if it cannot be found. */
-  template: { key: string; title: string; blocks: CardBlock[] } | undefined;
+  template: CardTemplate | undefined;
+  /** The reason of a cancelled visit with its current name; `undefined` — not cancelled. */
+  cancelReason: { key: string; name: string } | undefined;
+  /** RFC-1 «Время»: `device_time − received_at` of the first reception, seconds. */
+  clockSkewSeconds: number;
+  /** The skew exceeds `CLOCK_SKEW_LIMIT_SECONDS` (ADR-0040 п. 7). */
+  clockSkewFlagged: boolean;
   /** ISO 4217 code of the money answers of its config version; `undefined` — not found. */
   currency: string | undefined;
   /**
@@ -121,6 +138,14 @@ export interface VisitCard extends Omit<VisitDetail, "photos"> {
    */
   sentContext: { outlet: Record<string, string> } | undefined;
   photos: CardPhoto[];
+}
+
+export interface CardTemplate {
+  key: string;
+  title: string;
+  /** RFC-2 `duration` of the template: the bounds of the duration flag. */
+  duration: { minMinutes: number | undefined; maxMinutes: number | undefined };
+  blocks: CardBlock[];
 }
 
 /** What the admin service reads through: the read side of `visits` and public services. */
@@ -132,6 +157,8 @@ export interface VisitsAdminDeps {
   };
   adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
   people: Pick<ProjectLookup, "mobileMembers">;
+  /** Names of the cancellation reasons (`projectSettings` of `projects`). */
+  settings: Pick<ProjectSettings, "cancelReasons">;
   outlets: Pick<VisitOutlets, "describe">;
   products: Pick<VisitProducts, "describe">;
   configs: ConfigDocuments;
@@ -257,9 +284,10 @@ export const cardTemplate = (
   rows: Map<string, string[]>,
   products: Map<string, ProductSummary>,
   snapshots: Snapshots = new Map(),
-) => ({
+): CardTemplate => ({
   key: t.key,
   title: t.title,
+  duration: { minMinutes: t.duration?.min_minutes, maxMinutes: t.duration?.max_minutes },
   blocks: t.blocks.map(
     (b): CardBlock => ({
       key: b.key,
@@ -301,6 +329,23 @@ export class VisitsAdmin {
     return new Map(rows.map((o) => [o.id, o]));
   }
 
+  /** Templates of the config versions, for the duration flags of a page. */
+  private async templates(
+    ctx: ProjectContext,
+    versions: number[],
+  ): Promise<Map<number, Template[]>> {
+    const distinct = [...new Set(versions)];
+    if (distinct.length === 0) return new Map();
+    return this.deps.appDb.withContext(ctx, async (tx) => {
+      const found = new Map<number, Template[]>();
+      for (const version of distinct) {
+        const parsed = parseVisitConfig(await this.deps.configs.find(tx, ctx.projectId, version));
+        found.set(version, parsed.ok ? parsed.config.templates : []);
+      }
+      return found;
+    });
+  }
+
   /** Field workers and supervisors of the project: the «author» filter of the list. */
   async listAuthors(user: CurrentUser, projectId: string): Promise<AdminResult<ProjectMember[]>> {
     const ctx = await this.context(user, projectId);
@@ -324,26 +369,36 @@ export class VisitsAdmin {
       from: query.from,
       to: query.to,
       userId: query.userId,
+      status: query.status,
+      planned: query.planned,
       after,
       limit: query.limit + 1,
     });
     const page = rows.slice(0, query.limit);
     const last = page.at(-1);
-    const [authors, outlets] = await Promise.all([
+    const [authors, outlets, templates] = await Promise.all([
       this.authors(ctx),
       this.outlets(
         ctx,
         page.map((v) => v.outletId),
       ),
+      this.templates(
+        ctx,
+        page.filter((v) => v.durationSeconds !== null).map((v) => v.configVersion),
+      ),
     ]);
     return {
       ok: true,
       value: {
-        visits: page.map((v) => ({
-          ...v,
-          author: authorOf(authors, v.userId),
-          outlet: outletOf(outlets, v),
-        })),
+        visits: page.map((v) => {
+          const template = templates.get(v.configVersion)?.find((t) => t.key === v.templateKey);
+          return {
+            ...v,
+            author: authorOf(authors, v.userId),
+            outlet: outletOf(outlets, v),
+            durationFlag: template ? durationFlag(template, v.durationSeconds) : null,
+          };
+        }),
         nextCursor: rows.length > query.limit && last ? encodeCursor(last) : null,
       },
     };
@@ -360,13 +415,18 @@ export class VisitsAdmin {
     const visit = await this.deps.visits.get(ctx, visitId);
     if (!visit) return fail("not_found");
 
-    const [authors, { outlets, document }] = await Promise.all([
+    const [authors, { outlets, document, reasons }] = await Promise.all([
       this.authors(ctx),
       this.deps.appDb.withContext(ctx, async (tx) => ({
         outlets: await this.deps.outlets.describe(tx, [visit.outletId]),
         document: await this.deps.configs.find(tx, projectId, visit.configVersion),
+        reasons:
+          visit.cancelReasonKey === null
+            ? []
+            : await this.deps.settings.cancelReasons(tx, projectId),
       })),
     ]);
+    const reasonKey = visit.cancelReasonKey;
     const { template, currency } = visitTemplate(document, visit.templateKey);
     const sent = storedContext(visit.context);
     const rows = template
@@ -400,6 +460,19 @@ export class VisitsAdmin {
           template &&
           cardTemplate(template, rows, new Map(products.map((p) => [p.id, p])), sent?.snapshots),
         currency,
+        durationFlag: template ? durationFlag(template, visit.durationSeconds) : null,
+        cancelReason:
+          reasonKey === null
+            ? undefined
+            : {
+                key: reasonKey,
+                // A visit refers to a reason of its project (foreign key); reasons are never deleted.
+                name: reasons.find((r) => r.key === reasonKey)?.name ?? reasonKey,
+              },
+        clockSkewSeconds: Math.round(
+          (visit.deviceTime.getTime() - visit.receivedAt.getTime()) / 1000,
+        ),
+        clockSkewFlagged: clockSkewFlagged(visit.deviceTime, visit.receivedAt),
         sentContext: sent && { outlet: sent.outlet },
         photos,
       },
