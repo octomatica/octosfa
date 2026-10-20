@@ -41,6 +41,12 @@ components:
       required:
         - name
         - timezone
+    UpdateProjectSettingsRequestInput:
+      type: object
+      properties:
+        mark_rest_on_shelf:
+          type: boolean
+      additionalProperties: false
     ImportOutletsRequestInput:
       type: object
       properties:
@@ -91,15 +97,88 @@ components:
             pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
       required:
         - outlet_ids
-    PublishConfigRequestInput:
+    ImportProductsRequestInput:
       type: object
       properties:
+        format:
+          type: string
+          enum:
+            - csv
+            - xlsx
+        content_base64:
+          type: string
+          minLength: 1
+          maxLength: 13981016
+      required:
+        - format
+        - content_base64
+      description: "Known columns (the header row; case and spaces ignored):
+        external_code, name, brand, category, active. Any other column is a SKU
+        attribute named by its header."
+    ProductListKindInput:
+      type: string
+      enum:
+        - static
+        - matrix
+    CreateProductListRequestInput:
+      type: object
+      properties:
+        key:
+          type: string
+          maxLength: 64
+          pattern: ^[a-z][a-z0-9_]*$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        kind:
+          $ref: "#/components/schemas/ProductListKindInput"
+      required:
+        - key
+        - name
+        - kind
+    ImportProductListRequestInput:
+      type: object
+      properties:
+        format:
+          type: string
+          enum:
+            - csv
+            - xlsx
+        content_base64:
+          type: string
+          minLength: 1
+          maxLength: 13981016
+      required:
+        - format
+        - content_base64
+      description: "A static list: the column product_code. A matrix: outlet_code,
+        product_code and outlet attributes — city, region, chain, channel and
+        the extra outlet columns; an empty cell matches any value. A new file
+        replaces the list (ADR-0030)."
+    SaveConfigDraftRequestInput:
+      type: object
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
         document:
           type: object
           additionalProperties: {}
           description: Visit config document (contracts/visit-config.schema.json, RFC-2)
       required:
+        - revision
         - document
+    ConfigDraftRevisionInput:
+      type: object
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+      required:
+        - revision
     ErrorResponse:
       type: object
       properties:
@@ -240,6 +319,14 @@ components:
         - photo_retention_months
         - created_at
       additionalProperties: false
+    ProjectSettings:
+      type: object
+      properties:
+        mark_rest_on_shelf:
+          type: boolean
+      required:
+        - mark_rest_on_shelf
+      additionalProperties: false
     FieldWorker:
       type: object
       properties:
@@ -354,6 +441,10 @@ components:
             - invalid_timezone
             - invalid_active
             - too_long
+            - unknown_product
+            - unknown_outlet
+            - unknown_attribute
+            - outlet_with_attributes
         message:
           type: string
       required:
@@ -361,6 +452,9 @@ components:
         - code
         - message
       additionalProperties: false
+      description: "One enum for every import of the catalog: unknown_product,
+        unknown_outlet, unknown_attribute and outlet_with_attributes come only
+        from SKU list files."
     ImportOutletsResult:
       type: object
       properties:
@@ -395,6 +489,230 @@ components:
           maximum: 9007199254740991
       required:
         - changed
+      additionalProperties: false
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        external_code:
+          type: string
+        name:
+          type: string
+        brand:
+          nullable: true
+          type: string
+        category:
+          nullable: true
+          type: string
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+        active:
+          type: boolean
+      required:
+        - id
+        - external_code
+        - name
+        - brand
+        - category
+        - attributes
+        - active
+      additionalProperties: false
+    ProductPage:
+      type: object
+      properties:
+        total:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/Product"
+        brands:
+          type: array
+          items:
+            type: string
+        categories:
+          type: array
+          items:
+            type: string
+      required:
+        - total
+        - products
+        - brands
+        - categories
+      additionalProperties: false
+    ImportProductsResult:
+      type: object
+      properties:
+        created:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        updated:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        unchanged:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportRowError"
+      required:
+        - created
+        - updated
+        - unchanged
+        - errors
+      additionalProperties: false
+    ProductListKind:
+      type: string
+      enum:
+        - static
+        - matrix
+    ProductList:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        key:
+          type: string
+        name:
+          type: string
+        kind:
+          $ref: "#/components/schemas/ProductListKind"
+        active:
+          type: boolean
+        size:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - id
+        - key
+        - name
+        - kind
+        - active
+        - size
+      additionalProperties: false
+    OutletRef:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        external_code:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - external_code
+        - name
+      additionalProperties: false
+    ProductListEntry:
+      type: object
+      properties:
+        product:
+          $ref: "#/components/schemas/Product"
+        outlet:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/OutletRef"
+        outlet_match:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+        - product
+        - outlet
+        - outlet_match
+      additionalProperties: false
+    ProductListEntries:
+      type: object
+      properties:
+        list:
+          $ref: "#/components/schemas/ProductList"
+        total:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/ProductListEntry"
+      required:
+        - list
+        - total
+        - entries
+      additionalProperties: false
+    ImportProductListResult:
+      type: object
+      properties:
+        accepted:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        added:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        removed:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImportRowError"
+      required:
+        - accepted
+        - added
+        - removed
+        - errors
+      additionalProperties: false
+    OutletAssortment:
+      type: object
+      properties:
+        list:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+              pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+            key:
+              type: string
+            name:
+              type: string
+            kind:
+              $ref: "#/components/schemas/ProductListKind"
+            active:
+              type: boolean
+          required:
+            - id
+            - key
+            - name
+            - kind
+            - active
+          additionalProperties: false
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/Product"
+      required:
+        - list
+        - products
       additionalProperties: false
     ConfigVersion:
       type: object
@@ -456,6 +774,135 @@ components:
         - published_at
         - published_by
         - document
+      additionalProperties: false
+    ConfigDraft:
+      type: object
+      properties:
+        document:
+          nullable: true
+          description: Not checked against the schema until publication. Nobody saved the
+            draft yet — the current version; nothing published either — `null`.
+          type: object
+          additionalProperties: {}
+        revision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Sent back with the next save, revert or publication; 0 — nobody
+            saved it yet.
+        saved_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        saved_by:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - document
+        - revision
+        - saved_at
+        - saved_by
+      additionalProperties: false
+    ConfigDraftConflict:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - draft_conflict
+            - nothing_published
+        draft:
+          $ref: "#/components/schemas/ConfigDraft"
+      required:
+        - statusCode
+        - error
+        - message
+        - code
+        - draft
+      additionalProperties: false
+    ConfigChange:
+      type: object
+      properties:
+        kind:
+          type: string
+          enum:
+            - template
+            - block
+            - question
+        action:
+          type: string
+          enum:
+            - added
+            - removed
+            - changed
+        template:
+          type: string
+        key:
+          type: string
+        title:
+          type: string
+        fields:
+          type: array
+          items:
+            type: string
+        conditions:
+          type: array
+          items:
+            type: string
+      required:
+        - kind
+        - action
+        - template
+        - key
+        - title
+      additionalProperties: false
+    PublishedConfigDraft:
+      type: object
+      properties:
+        version:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        published_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        published_by:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        previous_version:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        changes:
+          nullable: true
+          type: array
+          items:
+            $ref: "#/components/schemas/ConfigChange"
+        draft_revision:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - version
+        - published_at
+        - published_by
+        - previous_version
+        - changes
+        - draft_revision
       additionalProperties: false
     PublishIssue:
       type: object
@@ -1073,6 +1520,90 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/settings:
+    get:
+      summary: Settings of a project for devices (Platform admin, Project admin)
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectSettings"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      summary: Change settings of a project for devices; a field left out keeps its
+        value (Platform admin, Project admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProjectSettingsRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectSettings"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/admin/v1/projects/{projectId}/outlets:
     get:
       summary: Outlets of a project, by code (Platform admin, Project admin)
@@ -1170,6 +1701,49 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/outlets/{outletId}:
+    get:
+      summary: One outlet of a project (Platform admin, Project admin)
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: outletId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Outlet"
         "401":
           description: Default Response
           content:
@@ -1322,6 +1896,371 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/products:
+    get:
+      summary: SKU of a project, by code (Platform admin, Project admin)
+      parameters:
+        - schema:
+            type: string
+            maxLength: 200
+          in: query
+          name: search
+          required: false
+        - schema:
+            type: string
+            maxLength: 500
+          in: query
+          name: brand
+          required: false
+        - schema:
+            type: string
+            maxLength: 500
+          in: query
+          name: category
+          required: false
+        - schema:
+            default: 0
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+          in: query
+          name: offset
+          required: false
+        - schema:
+            default: 50
+            type: integer
+            minimum: 1
+            maximum: 200
+          in: query
+          name: limit
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductPage"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/products/import:
+    post:
+      summary: "Import SKU from CSV or XLSX: upsert by external_code, extra columns
+        become attributes"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportProductsRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportProductsResult"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/product-lists:
+    get:
+      summary: SKU lists of a project, by key
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProductList"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Create an empty SKU list; its SKU or matrix rules come by file
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProductListRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductList"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/product-lists/{listId}/entries:
+    get:
+      summary: SKU of a static list or rules of a matrix, page by page
+      parameters:
+        - schema:
+            default: 0
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+          in: query
+          name: offset
+          required: false
+        - schema:
+            default: 50
+            type: integer
+            minimum: 1
+            maximum: 200
+          in: query
+          name: limit
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: listId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductListEntries"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/product-lists/{listId}/import:
+    post:
+      summary: Replace the SKU of a static list or the rules of a matrix from CSV or
+        XLSX; the assortment is recomputed
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportProductListRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: listId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportProductListResult"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/outlets/{outletId}/assortment:
+    get:
+      summary: SKU of an outlet in every active list (static lists and computed
+        matrices)
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: outletId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OutletAssortment"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/admin/v1/projects/{projectId}/config-versions:
     get:
       summary: Published visit-config versions of a project and the current one
@@ -1352,63 +2291,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-    post:
-      summary: Publish a visit-config document as the next version (Platform admin,
-        Project admin)
-      description: The server sets `config_version` and `published_at`. Checks of
-        RFC-2 in the scope of slice 1; on failure — 422 with the issues, the
-        current version is unchanged.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PublishConfigRequestInput"
-      parameters:
-        - schema:
-            type: string
-            format: uuid
-            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-          in: path
-          name: projectId
-          required: true
-      responses:
-        "201":
-          description: Default Response
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ConfigVersion"
-        "400":
-          description: Default Response
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: Default Response
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "403":
-          description: Default Response
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "404":
-          description: Default Response
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "422":
-          description: Default Response
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PublishRejected"
   /api/admin/v1/projects/{projectId}/config-versions/{version}:
     get:
       summary: A published version with its document (export)
@@ -1447,6 +2329,222 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/config-draft:
+    get:
+      summary: The visit-config draft of a project (Platform admin, Project admin)
+      description: Also the export of the draft. Nobody saved it yet — the current
+        version with revision 0 (ADR-0028).
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigDraft"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      summary: Save the draft (Platform admin, Project admin)
+      description: "Any JSON object is saved: the checks of RFC-2 run at publication.
+        `revision` is the one the draft was read with; the draft was saved by
+        someone else since — 409 `draft_conflict` with the draft as it is,
+        nothing changed (ADR-0028)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveConfigDraftRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigDraft"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigDraftConflict"
+  /api/admin/v1/projects/{projectId}/config-draft/revert:
+    post:
+      summary: Revert the draft to the current version (Platform admin, Project admin)
+      description: Nothing published — 409 `nothing_published`; another revision — 409
+        `draft_conflict` (ADR-0028).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfigDraftRevisionInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigDraft"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigDraftConflict"
+  /api/admin/v1/projects/{projectId}/config-draft/publish:
+    post:
+      summary: Publish the draft as the next version (Platform admin, Project admin)
+      description: Publishes the saved draft at `revision` with the checks of RFC-2
+        and the project catalog. The server sets `config_version` and
+        `published_at`; on failure — 422 with the issues, nothing changes. On
+        success the draft becomes the published document; `changes` — against
+        the previous version (ADR-0028).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConfigDraftRevisionInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishedConfigDraft"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ConfigDraftConflict"
+        "422":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishRejected"
   /api/admin/v1/projects/{projectId}/visits:
     get:
       summary: Visits of a project, page by page (Platform admin, Project admin)

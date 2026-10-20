@@ -1,0 +1,37 @@
+{
+  "name": "conditions on questions read no attributes",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "x",
+            "type": "boolean",
+            "label": "X"
+          },
+          {
+            "key": "y",
+            "type": "boolean",
+            "label": "Y",
+            "visible_if": {
+              "q": "x",
+              "op": "eq",
+              "value": true
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "outlet": [],
+    "products": {}
+  }
+}

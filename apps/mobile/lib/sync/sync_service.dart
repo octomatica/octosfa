@@ -181,8 +181,12 @@ SELECT
           projectId: project,
           xDeviceTime: _deviceTime(),
           body: SyncPullRequestInput(
+            // SKU streams (ADR-0031) are not pulled yet: task 2.11.
             streams: SyncPullStreamsInput(
               outlets: SyncStreamCursorInput(cursor: cursor),
+              products: null,
+              productLists: null,
+              outletAssortment: null,
             ),
           ),
         );

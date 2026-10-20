@@ -1,0 +1,77 @@
+{
+  "name": "SKU attributes are collected per per_product block from its questions",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "avail",
+        "title": "Avail",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core"
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "ON_SHELF",
+            "visible_if": {
+              "product_attr": "brand",
+              "op": "eq",
+              "value": "X"
+            }
+          },
+          {
+            "key": "facings",
+            "type": "number",
+            "label": "FACINGS",
+            "visible_if": {
+              "all": [
+                {
+                  "product_attr": "segment",
+                  "op": "eq",
+                  "value": "premium"
+                },
+                {
+                  "product_attr": "brand",
+                  "op": "neq",
+                  "value": "Y"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      {
+        "key": "price",
+        "title": "Price",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "promo"
+        },
+        "questions": [
+          {
+            "key": "price",
+            "type": "money",
+            "label": "PRICE",
+            "visible_if": {
+              "not": {
+                "product_attr": "category",
+                "op": "eq",
+                "value": "water"
+              }
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "outlet": [],
+    "products": {
+      "avail": ["brand", "segment"],
+      "price": ["category"]
+    }
+  }
+}

@@ -4,7 +4,7 @@
 import type { AppDatabase } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth, CurrentUser } from "../auth/index.ts";
-import type { VisitOutlets } from "../catalog/index.ts";
+import type { VisitOutlets, VisitProducts } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
 import type { AdminProjectScope, ProjectLookup, ProjectSettings } from "../projects/index.ts";
 import { VisitsAdmin } from "./admin.ts";
@@ -36,6 +36,8 @@ export interface VisitsOptions {
   projects: ProjectSettings;
   /** Outlets and assignments (`visitOutlets` of the `catalog` module). */
   outlets: VisitOutlets;
+  /** SKU of visit snapshots (`visitProducts` of the `catalog` module, ADR-0027). */
+  products: VisitProducts;
   /**
    * The tenant and the user's role in a project of the admin app (`adminScope` of `projects`):
    * who may see the visits (task 1.11).
@@ -84,6 +86,7 @@ export function createVisits(options: VisitsOptions): Visits {
   const uploads = new VisitUploads({
     appDb: options.appDb,
     outlets: options.outlets,
+    products: options.products,
     configs: options.configs,
     now,
   });

@@ -59,8 +59,10 @@ test("slice 1 tables reference rows of their own project", () => {
     "tenant_id,project_id,outlet_id -> outlet.tenant_id,project_id,id",
     "user_id -> user.id",
   ]);
+  // product_id of answers and photos: the SKU of a per_product block (slice 2, ADR-0027).
   for (const table of [answer, photo]) {
     expect(references(table)).toEqual([
+      "tenant_id,project_id,product_id -> product.tenant_id,project_id,id",
       "tenant_id,project_id,visit_id,local_date -> visit.tenant_id,project_id,id,local_date",
     ]);
   }

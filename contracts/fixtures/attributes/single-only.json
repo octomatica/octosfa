@@ -1,0 +1,32 @@
+{
+  "name": "a template without per_product blocks has no SKU entries",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "main",
+        "title": "Main",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "x",
+            "type": "boolean",
+            "label": "X",
+            "visible_if": {
+              "attr": "chain",
+              "op": "eq",
+              "value": "Lidl"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "outlet": ["chain"],
+    "products": {}
+  }
+}

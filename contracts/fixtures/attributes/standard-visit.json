@@ -1,0 +1,11 @@
+{
+  "name": "the RFC-2 example reads the outlet format only",
+  "config": "configs/standard_visit.json",
+  "template": "standard_visit",
+  "expect": {
+    "outlet": ["format"],
+    "products": {
+      "availability": []
+    }
+  }
+}

@@ -235,8 +235,41 @@ describe("keys keep rows inside their project", () => {
       `INSERT INTO outlet_assortment (tenant_id, project_id, list_id, outlet_id, product_id) VALUES ($1, $2, $3, $4, $5)`,
       [A.tenant, A.project, ROWS.matrixList, A_ROWS.outlet, A2_PRODUCT],
     ],
+    [
+      "answer → SKU of another project (ADR-0027)",
+      `INSERT INTO answer (tenant_id, project_id, visit_id, local_date, question_key, product_id, value)
+       VALUES ($1, $2, $3, '2026-10-16', 'facings', $4, '1')`,
+      [A.tenant, A.project, A_ROWS.visit, A2_PRODUCT],
+    ],
+    [
+      "photo → SKU of another project (ADR-0027)",
+      `INSERT INTO photo (id, tenant_id, project_id, visit_id, local_date, question_key, product_id,
+                          storage_key, taken_at, source)
+       VALUES (gen_random_uuid(), $1, $2, $3, '2026-10-16', 'shelf_photo', $4, 'k', now(), 'camera')`,
+      [A.tenant, A.project, A_ROWS.visit, A2_PRODUCT],
+    ],
   ])("%s is rejected", async (_name, text, params) => {
     expect(await rejectionCode(q(text, params))).toBe("23503");
+  });
+
+  test("one answer per question and SKU of a visit; without SKU once per question (ADR-0027)", async () => {
+    const insert = (key: string, product: string | null) =>
+      q(
+        `INSERT INTO answer (tenant_id, project_id, visit_id, local_date, question_key, product_id, value)
+         VALUES ($1, $2, $3, '2026-10-16', $4, $5, 'true')`,
+        [A.tenant, A.project, A_ROWS.visit, key, product],
+      );
+    // gate/seed.sql: on_shelf for ROWS.product, planogram_ok without SKU.
+    expect(await rejectionCode(insert("on_shelf", ROWS.product))).toBe("23505");
+    expect(await rejectionCode(insert("planogram_ok", null))).toBe("23505");
+    const other = await newProduct();
+    await insert("on_shelf", other.id);
+    await insert("facings", null);
+    const rows = await q<{ n: string }>(
+      `SELECT count(*) AS n FROM answer WHERE visit_id = $1 AND question_key = 'on_shelf'`,
+      [A_ROWS.visit],
+    );
+    expect(Number(rows[0]?.n)).toBe(2);
   });
 
   test("a draft cannot point to a project of another tenant", async () => {

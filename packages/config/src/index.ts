@@ -5,9 +5,13 @@ export {
   validateAnswers,
   withoutHidden,
 } from "./answers.ts";
+export { type ConfigChange, configChanges } from "./changes.ts";
 export {
   type Attributes,
+  type ConditionAttributes,
   computeVisibility,
+  conditionAttributes,
+  isNoAnswer,
   type Product,
   productSnapshot,
   templateApplies,

@@ -15,9 +15,12 @@ import {
 } from "../src/modules/auth/index.ts";
 import {
   type CatalogAccess,
+  configCatalog,
   createCatalog,
   syncOutlets,
+  syncProducts,
   visitOutlets,
+  visitProducts,
 } from "../src/modules/catalog/index.ts";
 import { configDocuments, createConfig } from "../src/modules/config/index.ts";
 import {
@@ -154,12 +157,13 @@ export async function harness(
     auth,
     access: options.catalogAccess,
   });
-  const config = createConfig({ appDb, auth, projects, now: () => now });
+  const config = createConfig({ appDb, auth, projects, catalog: configCatalog, now: () => now });
   const visits = createVisits({
     appDb,
     auth,
     projects: projectSettings,
     outlets: visitOutlets,
+    products: visitProducts,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     people: lookup,
     configs: configDocuments,
@@ -170,7 +174,9 @@ export async function harness(
     appDb,
     auth,
     outlets: syncOutlets,
+    products: syncProducts,
     configs: configDocuments,
+    settings: projectSettings,
     now: () => now,
   });
   const sink = new LogSink();

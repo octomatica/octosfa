@@ -83,6 +83,11 @@ export const project = pgTable(
      */
     currentConfigVersionId: uuid("current_config_version_id"),
     photoRetentionMonths: integer("photo_retention_months").notNull().default(12),
+    /**
+     * «Отметить остальные: есть на полке» (RFC-4 «Быстрые действия», ADR-0031 п. 8): a project flag
+     * for devices, sent in every pull; off by default.
+     */
+    markRestOnShelf: boolean("mark_rest_on_shelf").notNull().default(false),
     ...timestamps,
   },
   (t) => [
@@ -417,6 +422,11 @@ export const visit = pgTable(
     revision: integer("revision").notNull().default(1),
     /** Hash of the sent content: same hash is a repeat, another hash is a conflict (RFC-1). */
     contentHash: text("content_hash").notNull(),
+    /**
+     * What the device evaluated conditions by (ADR-0027): `{ outlet?, snapshots? }` as sent — the
+     * outlet attributes and the SKU snapshot of each per_product block. `null` for a visit without it.
+     */
+    context: jsonb("context"),
     ...timestamps,
   },
   (t) => [
@@ -446,8 +456,8 @@ export const visit = pgTable(
 
 /**
  * One row per answer (RFC-0: narrow table). Partitioned by month of `local_date` (RFC-0 «Масштаб»);
- * the partitioning is in the migration, drizzle does not model it. Product and task answers
- * (`product_id`, `task_id`) arrive in slices 2 and 4.
+ * the partitioning is in the migration, drizzle does not model it. `product_id` — the SKU of an
+ * answer in a per_product block (ADR-0027); task answers (`task_id`) arrive in slice 4.
  */
 export const answer = pgTable(
   "answer",
@@ -458,6 +468,8 @@ export const answer = pgTable(
     visitId: uuid("visit_id").notNull(),
     localDate: date("local_date").notNull(),
     questionKey: text("question_key").notNull(),
+    /** SKU of an answer in a per_product block (ADR-0027); `null` in a single block. */
+    productId: uuid("product_id"),
     /** JSON value of the answer in the format of its question type (RFC-2). */
     value: jsonb("value").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -469,7 +481,15 @@ export const answer = pgTable(
       columns: [t.tenantId, t.projectId, t.visitId, t.localDate],
       foreignColumns: [visit.tenantId, visit.projectId, visit.id, visit.localDate],
     }),
-    unique("answer_visit_question_unique").on(t.visitId, t.questionKey, t.localDate),
+    foreignKey({
+      name: "answer_product_fk",
+      columns: [t.tenantId, t.projectId, t.productId],
+      foreignColumns: [product.tenantId, product.projectId, product.id],
+    }),
+    // One answer per question and SKU; answers of a single block (no SKU) clash too (ADR-0027).
+    unique("answer_visit_question_product_unique")
+      .on(t.visitId, t.questionKey, t.productId, t.localDate)
+      .nullsNotDistinct(),
   ],
 );
 
@@ -492,6 +512,8 @@ export const photo = pgTable(
     visitId: uuid("visit_id").notNull(),
     localDate: date("local_date").notNull(),
     questionKey: text("question_key").notNull(),
+    /** SKU of the answer the photo is in (ADR-0027 п. 5); `null` in a single block. */
+    productId: uuid("product_id"),
     /** `{project}/{yyyy}/{mm}/{visit}/{photo}.jpg` (RFC-1). */
     storageKey: text("storage_key").notNull(),
     takenAt: timestamp("taken_at", { withTimezone: true }).notNull(),
@@ -514,6 +536,11 @@ export const photo = pgTable(
       name: "photo_visit_fk",
       columns: [t.tenantId, t.projectId, t.visitId, t.localDate],
       foreignColumns: [visit.tenantId, visit.projectId, visit.id, visit.localDate],
+    }),
+    foreignKey({
+      name: "photo_product_fk",
+      columns: [t.tenantId, t.projectId, t.productId],
+      foreignColumns: [product.tenantId, product.projectId, product.id],
     }),
     index("photo_visit_idx").on(t.visitId),
     index("photo_id_idx").on(t.id),

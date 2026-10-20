@@ -106,6 +106,20 @@
       "when": 1792432527532,
       "tag": "0014_slice2_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1792439803775,
+      "tag": "0015_visit_context_product",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1792463792920,
+      "tag": "0016_project_mark_rest_on_shelf",
+      "breakpoints": true
     }
   ]
 }

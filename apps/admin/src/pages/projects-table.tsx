@@ -14,8 +14,8 @@ export type Project = components["schemas"]["Project"];
 
 /**
  * Projects with their status, time zone and links to their sections; with `roles` — the user's
- * roles in each. A project the user configures (`manage`) also links to its outlets, one whose visits
- * the user sees (`visits`) — to its visits.
+ * roles in each. A project the user configures (`manage`) also links to its outlets, SKU, SKU
+ * lists and settings, one whose visits the user sees (`visits`) — to its visits.
  */
 export function ProjectsTable({
   rows,
@@ -58,6 +58,36 @@ export function ProjectsTable({
                   className="underline"
                 >
                   Outlets
+                </Link>
+              )}
+              {manage && (
+                <Link
+                  to="/projects/$projectId/products"
+                  params={{ projectId: project.id }}
+                  aria-label={`Products of ${project.name}`}
+                  className="underline"
+                >
+                  Products
+                </Link>
+              )}
+              {manage && (
+                <Link
+                  to="/projects/$projectId/product-lists"
+                  params={{ projectId: project.id }}
+                  aria-label={`Product lists of ${project.name}`}
+                  className="underline"
+                >
+                  Product lists
+                </Link>
+              )}
+              {manage && (
+                <Link
+                  to="/projects/$projectId/settings"
+                  params={{ projectId: project.id }}
+                  aria-label={`Settings of ${project.name}`}
+                  className="underline"
+                >
+                  Settings
                 </Link>
               )}
               {visits && (

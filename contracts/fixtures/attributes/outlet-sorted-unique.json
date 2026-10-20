@@ -1,0 +1,88 @@
+{
+  "name": "outlet attributes of blocks and questions, nested in all, any and not, unique and sorted",
+  "template": {
+    "key": "t",
+    "title": "T",
+    "blocks": [
+      {
+        "key": "promo",
+        "title": "Promo",
+        "repeat": {
+          "mode": "single"
+        },
+        "questions": [
+          {
+            "key": "a",
+            "type": "boolean",
+            "label": "A",
+            "visible_if": {
+              "all": [
+                {
+                  "attr": "region",
+                  "op": "eq",
+                  "value": "North"
+                },
+                {
+                  "not": {
+                    "attr": "chain",
+                    "op": "eq",
+                    "value": "Lidl"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "key": "b",
+            "type": "boolean",
+            "label": "B",
+            "visible_if": {
+              "any": [
+                {
+                  "attr": "chain",
+                  "op": "in",
+                  "value": ["Lidl"]
+                },
+                {
+                  "q": "a",
+                  "op": "eq",
+                  "value": true
+                }
+              ]
+            }
+          }
+        ],
+        "visible_if": {
+          "attr": "format",
+          "op": "eq",
+          "value": "hyper"
+        }
+      },
+      {
+        "key": "avail",
+        "title": "Avail",
+        "repeat": {
+          "mode": "per_product",
+          "product_list": "core"
+        },
+        "questions": [
+          {
+            "key": "on_shelf",
+            "type": "boolean",
+            "label": "ON_SHELF",
+            "visible_if": {
+              "attr": "city",
+              "op": "answered"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "outlet": ["chain", "city", "format", "region"],
+    "products": {
+      "avail": []
+    }
+  }
+}

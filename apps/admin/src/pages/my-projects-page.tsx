@@ -6,7 +6,7 @@ import { ProjectsTable } from "./projects-table";
 
 /**
  * Project admin, observer, supervisor: the projects they are members of, with the sections of their
- * role (outlets and visits — Project admin). Observer sections come in slice 5, supervisor ones in
+ * role (outlets, SKU, SKU lists and visits — Project admin). Observer sections come in slice 5, supervisor ones in
  * slice 4.
  */
 export function MyProjectsPage() {

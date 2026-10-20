@@ -4,7 +4,9 @@ import { describe, expect, test } from "vitest";
 import {
   type Answer,
   type Attributes,
+  type ConditionAttributes,
   computeVisibility,
+  conditionAttributes,
   type Product,
   parseVisitConfig,
   productSnapshot,
@@ -124,4 +126,27 @@ test("visibilityKey", () => {
   expect(visibilityKey("q")).toBe("q");
   expect(visibilityKey("q", null)).toBe("q");
   expect(visibilityKey("q", "sku_1")).toBe("q@sku_1");
+});
+
+type AttributesFixture = {
+  name: string;
+  config?: string;
+  template: string | Template;
+  expect: ConditionAttributes;
+};
+
+const attributeFixtures = readdirSync(join(fixturesDir, "attributes"))
+  .filter((f) => f.endsWith(".json"))
+  .sort()
+  .map((f) => readJson(join("attributes", f)) as AttributesFixture);
+
+describe("attribute fixtures (ADR-0027 п. 1)", () => {
+  test("are found", () => {
+    expect(attributeFixtures.length).toBeGreaterThanOrEqual(8);
+  });
+
+  test.each(attributeFixtures.map((f) => [f.name, f] as const))("%s", (_, fixture) => {
+    const template = templateOf({ ...fixture, answers: [], expect: {} });
+    expect(conditionAttributes(template)).toEqual(fixture.expect);
+  });
 });

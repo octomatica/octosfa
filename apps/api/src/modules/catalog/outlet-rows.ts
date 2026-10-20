@@ -2,8 +2,17 @@
 // Known columns are fields of the outlet; any other column is an extra attribute
 // (`outlet_attribute`) named by its header. Pure: no database, the time zone of the coordinates and
 // the check against tzdata come later (service.ts).
+import {
+  MAX_TEXT,
+  normaliseHeader,
+  parseBoolean,
+  type RowError,
+  type RowErrorCode,
+} from "./rows.ts";
 import type { Table } from "./table.ts";
 import { FileError } from "./table.ts";
+
+export { MAX_TEXT, type RowError, type RowErrorCode } from "./rows.ts";
 
 /** Known columns in the order of the file template. Headers match ignoring case and spaces. */
 export const OUTLET_COLUMNS = [
@@ -27,25 +36,6 @@ const REQUIRED: readonly OutletColumn[] = ["external_code", "name"];
 
 export const TEXT_FIELDS = ["address", "city", "region", "chain", "channel"] as const;
 type TextField = (typeof TEXT_FIELDS)[number];
-
-/** Codes of row errors; the admin shows them with the row number. */
-export type RowErrorCode =
-  | "required"
-  | "duplicate_code"
-  | "invalid_number"
-  | "invalid_coordinates"
-  | "invalid_radius"
-  | "invalid_timezone"
-  | "invalid_active"
-  | "too_long";
-
-export interface RowError {
-  row: number;
-  /** Header of the column as written in the file; absent for an error of the whole row. */
-  column?: string;
-  code: RowErrorCode;
-  message: string;
-}
 
 /** An outlet as the file describes it. `undefined` — the column is not in the file: keep as is. */
 export interface OutletInput {
@@ -74,15 +64,7 @@ export interface OutletRows {
   errors: RowError[];
 }
 
-/** Longest text value of a cell: a code, a name or an address, not a document. */
-export const MAX_TEXT = 500;
-
-const normalise = (header: string) => header.trim().toLowerCase().replace(/\s+/g, "_");
-
 const KNOWN = new Map<string, OutletColumn>(OUTLET_COLUMNS.map((c) => [c, c]));
-
-const TRUE = new Set(["true", "1", "yes", "y", "да"]);
-const FALSE = new Set(["false", "0", "no", "n", "нет"]);
 
 /** A decimal number; a comma is accepted as the decimal separator (Excel with a comma locale). */
 function parseNumber(value: string): number | undefined {
@@ -103,7 +85,7 @@ function mapColumns(header: string[]): ColumnMap {
   header.forEach((raw, index) => {
     const name = raw.trim();
     if (name === "") return; // a column without a header carries nothing we could name
-    const column = KNOWN.get(normalise(name));
+    const column = KNOWN.get(normaliseHeader(name));
     const id = column ?? name;
     if (seen.has(id)) throw new FileError(`Column «${name}» appears twice in the first row`);
     seen.add(id);
@@ -201,11 +183,11 @@ export function outletRows(table: Table): OutletRows {
     const timezone = cell("timezone");
     if (timezone !== undefined) outlet.timezone = timezone === "" ? null : timezone;
 
-    const active = cell("active")?.toLowerCase();
+    const active = cell("active");
     if (active) {
-      if (TRUE.has(active)) outlet.active = true;
-      else if (FALSE.has(active)) outlet.active = false;
-      else fail("active", "invalid_active", "Use true or false");
+      const value = parseBoolean(active);
+      if (value === undefined) fail("active", "invalid_active", "Use true or false");
+      else outlet.active = value;
     }
 
     for (const { index, key } of columns.extra) {

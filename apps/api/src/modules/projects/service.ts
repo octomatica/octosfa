@@ -11,8 +11,12 @@ import {
   tenantIdOfProject,
 } from "./platform/store.ts";
 import { ProjectRepository, type ProjectRow } from "./repository.ts";
+import { type DeviceSettings, deviceSettings, updateDeviceSettings } from "./settings.ts";
 
-export type { ProjectRow, TenantRow };
+export type { DeviceSettings, ProjectRow, TenantRow };
+
+/** Who reads and changes the settings of a project (ADR-0031 п. 8): everyone else — 403. */
+const SETTINGS_EDITORS: readonly AdminRole[] = ["platform_admin", "project_admin"];
 
 /** Role of a user in a project for the admin app; Platform admin is not a project role. */
 export type AdminRole = MembershipRole | "platform_admin";
@@ -119,6 +123,27 @@ export class ProjectsService {
     if (!tenantId) return notFound;
     const row = await this.projects.get({ tenantId, projectId, userId: user.id }, projectId);
     return row ? { ok: true, value: row } : notFound;
+  }
+
+  /**
+   * Settings of the project for devices (ADR-0031 п. 8); with `change`, changes them first.
+   * Platform admin and the Project admin of the project; other roles of the admin app — 403, a
+   * project the user does not see — 404.
+   */
+  async deviceSettings(
+    user: CurrentUser,
+    projectId: string,
+    change?: Partial<DeviceSettings>,
+  ): Promise<Result<DeviceSettings>> {
+    const scope = await this.adminScope(user, projectId);
+    if (!scope) return notFound;
+    if (!SETTINGS_EDITORS.includes(scope.role)) return forbidden;
+    const ctx = { tenantId: scope.tenantId, projectId, userId: user.id };
+    const value = await this.deps.appDb.withContext(ctx, (tx) =>
+      change ? updateDeviceSettings(tx, projectId, change) : deviceSettings(tx, projectId),
+    );
+    // Under the wrong tenant (a bug in the checks) RLS hides the project.
+    return value ? { ok: true, value } : notFound;
   }
 }
 

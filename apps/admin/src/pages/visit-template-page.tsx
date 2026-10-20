@@ -1,4 +1,3 @@
-import type { components } from "@sfa/api-client";
 import { Link, useParams } from "@tanstack/react-router";
 import { type FormEvent, useRef, useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -15,169 +14,171 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  type ConfigDraft,
+  download,
+  failure,
+  formatTime,
+  type Outcome,
+  OutcomeView,
+  readJsonObject,
+} from "@/features/draft-outcome";
+import {
+  useConfigDraft,
   useConfigVersions,
+  useDraftActions,
   useFetchConfigVersion,
   useProjects,
-  usePublishConfig,
 } from "@/features/queries";
 import { canPublishConfig } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import { ApiError, CANNOT_REACH } from "@/lib/errors";
 import { LoadState, PageTitle } from "./app-layout";
 
-type PublishIssue = components["schemas"]["PublishIssue"];
-
-/** Outcome of the last upload: the issues of a refused file, or the version it became. */
-type Outcome =
-  | { kind: "published"; version: number }
-  | { kind: "issues"; issues: PublishIssue[]; document: unknown }
-  | { kind: "error"; message: string };
-
-const formatTime = (iso: string) =>
-  new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+function draftStatus(draft: ConfigDraft, hasCurrent: boolean): string {
+  if (draft.saved_at) return `Draft saved ${formatTime(draft.saved_at)}.`;
+  return hasCurrent ? "The draft is the current version." : "The draft is empty.";
+}
 
 /**
- * Where `path` (`templates.0.blocks.1.questions.0.type`) points in `document`, by the keys of the
- * templates, blocks, questions and options on the way: `slice1_visit › checks › price › type`.
+ * The draft (task 2.8, ADR-0028): a JSON file goes into the draft, «Publish» makes the draft the
+ * next version, «Revert changes» makes it the current version again.
  */
-export function describePath(document: unknown, path: string): string {
-  if (path === "") return "the document";
-  const names: string[] = [];
-  let node: unknown = document;
-  const segments = path.split(".");
-  segments.forEach((segment, i) => {
-    const next =
-      node !== null && typeof node === "object"
-        ? (node as Record<string, unknown>)[segment]
-        : undefined;
-    const key =
-      next !== null && typeof next === "object" && !Array.isArray(next)
-        ? (next as { key?: unknown }).key
-        : undefined;
-    const parentIsList = Array.isArray(node);
-    if (parentIsList && typeof key === "string") names.push(key);
-    else if (parentIsList) names.push(`#${Number(segment) + 1}`);
-    else if (i === segments.length - 1 || !Array.isArray(next)) names.push(segment);
-    node = next;
-  });
-  return names.join(" › ");
-}
-
-/** Saves `document` as a pretty-printed JSON file in the browser. */
-function download(fileName: string, document: unknown) {
-  const blob = new Blob([`${JSON.stringify(document, null, 2)}\n`], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = window.document.createElement("a");
-  a.href = url;
-  a.download = fileName;
-  a.click();
-  // Some browsers start the download after `click` returns: free the URL a little later.
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
-}
-
-function UploadForm({
-  onPublish,
-}: {
-  onPublish: (document: Record<string, unknown>) => Promise<Outcome>;
-}) {
+function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: boolean }) {
+  const draft = useConfigDraft(projectId, true);
+  const { save, revert, publish } = useDraftActions(projectId);
   const fileInput = useRef<HTMLInputElement>(null);
   const [outcome, setOutcome] = useState<Outcome>();
-  const [busy, setBusy] = useState(false);
+  // After a conflict nothing is sent until the admin loads the current draft: otherwise Publish
+  // would publish someone else's draft the admin has not seen (ADR-0028 п. 1).
+  const busy =
+    save.isPending || revert.isPending || publish.isPending || outcome?.kind === "conflict";
+  const current = draft.data;
 
-  async function submit(event: FormEvent) {
+  async function upload(event: FormEvent) {
     event.preventDefault();
+    if (!current) return;
     const file = fileInput.current?.files?.[0];
     if (!file) {
       setOutcome({ kind: "error", message: "Choose a JSON file" });
       return;
     }
-    let document: unknown;
-    try {
-      document = JSON.parse(await file.text());
-    } catch (err) {
-      setOutcome({ kind: "error", message: `Not a JSON file: ${(err as Error).message}` });
+    const read = await readJsonObject(file);
+    if ("error" in read) {
+      setOutcome({ kind: "error", message: read.error });
       return;
     }
-    if (document === null || typeof document !== "object" || Array.isArray(document)) {
-      setOutcome({ kind: "error", message: "The file must hold one JSON object" });
-      return;
-    }
-    setBusy(true);
-    setOutcome(await onPublish(document as Record<string, unknown>));
-    setBusy(false);
+    const mine = read.document;
+    setOutcome(
+      await save.mutateAsync({ revision: current.revision, document: mine }).then(
+        (): Outcome => ({ kind: "uploaded" }),
+        (err: unknown) => failure(err, mine),
+      ),
+    );
   }
 
+  async function onPublish() {
+    if (!current) return;
+    const { document } = current;
+    setOutcome(
+      await publish.mutateAsync(current.revision).then(
+        (v): Outcome => ({ kind: "published", version: v.version, changes: v.changes }),
+        (err: unknown) => failure(err, undefined, document),
+      ),
+    );
+  }
+
+  async function onRevert() {
+    if (!current) return;
+    setOutcome(
+      await revert.mutateAsync(current.revision).then(
+        (): Outcome => ({ kind: "reverted" }),
+        (err: unknown) => failure(err),
+      ),
+    );
+  }
+
+  const reload = () => {
+    setOutcome(undefined);
+    void draft.refetch();
+  };
+
   return (
-    <form className="grid gap-4" onSubmit={(e) => void submit(e)} noValidate>
-      <div className="grid gap-2">
-        <Label htmlFor="template-file">Template file (JSON)</Label>
-        <Input
-          id="template-file"
-          ref={fileInput}
-          type="file"
-          accept="application/json,.json"
-          onChange={() => setOutcome(undefined)}
-        />
-      </div>
-      <div>
-        <Button type="submit" disabled={busy}>
-          Publish
-        </Button>
-      </div>
-      {outcome?.kind === "published" && (
-        <Alert>Published version {outcome.version}. It is now the current version.</Alert>
-      )}
-      {outcome?.kind === "error" && <Alert variant="destructive">{outcome.message}</Alert>}
-      {outcome?.kind === "issues" && (
-        <Alert variant="destructive" className="grid gap-2">
-          <p>The file was not published; the current version is unchanged.</p>
-          <Table aria-label="Errors">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Where</TableHead>
-                <TableHead>Error</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {outcome.issues.map((issue) => (
-                <TableRow key={`${issue.path}:${issue.code}:${issue.message}`}>
-                  <TableCell>
-                    <div>{describePath(outcome.document, issue.path)}</div>
-                    <code className="text-xs text-muted-foreground">{issue.path}</code>
-                  </TableCell>
-                  <TableCell>{issue.message}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Alert>
-      )}
-    </form>
+    <Card>
+      <CardHeader>
+        <CardTitle>Draft</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <LoadState isPending={draft.isPending} error={draft.error} />
+        {current && (
+          <>
+            <p className="text-sm">{draftStatus(current, hasCurrent)}</p>
+            <form className="grid gap-4" onSubmit={(e) => void upload(e)} noValidate>
+              <div className="grid gap-2">
+                <Label htmlFor="template-file">Template file (JSON)</Label>
+                <Input
+                  id="template-file"
+                  ref={fileInput}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={() => setOutcome(undefined)}
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button asChild variant="outline">
+                  <Link to="/projects/$projectId/builder" params={{ projectId }}>
+                    Open builder
+                  </Link>
+                </Button>
+                <Button type="submit" variant="outline" disabled={busy}>
+                  Upload to draft
+                </Button>
+                <Button
+                  type="button"
+                  disabled={busy || current.document === null}
+                  onClick={() => void onPublish()}
+                >
+                  Publish
+                </Button>
+                {hasCurrent && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => void onRevert()}
+                  >
+                    Revert changes
+                  </Button>
+                )}
+                {current.document && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() =>
+                      current.document && download("visit-template-draft.json", current.document)
+                    }
+                  >
+                    Download draft
+                  </Button>
+                )}
+              </div>
+            </form>
+          </>
+        )}
+        {outcome && <OutcomeView outcome={outcome} onReload={reload} />}
+      </CardContent>
+    </Card>
   );
 }
 
-/** Project admin and Platform admin: the visit template of a project (task 1.4, RFC-4). */
+/** Project admin and Platform admin: the visit template of a project (tasks 1.4, 2.8, RFC-4). */
 export function VisitTemplatePage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId/template" });
   const user = useApi().session.get()?.user;
   const [project] = useProjects([projectId]);
   const versions = useConfigVersions(projectId);
-  const publish = usePublishConfig(projectId);
   const fetchVersion = useFetchConfigVersion(projectId);
   const [downloadError, setDownloadError] = useState<string>();
   const current = versions.data?.versions.find((v) => v.version === versions.data?.current_version);
-
-  const onPublish = (document: Record<string, unknown>): Promise<Outcome> =>
-    publish.mutateAsync(document).then(
-      (v): Outcome => ({ kind: "published", version: v.version }),
-      (err: unknown): Outcome => {
-        if (err instanceof ApiError && err.status === 422) {
-          const { issues } = err.body as components["schemas"]["PublishRejected"];
-          return { kind: "issues", issues, document };
-        }
-        return { kind: "error", message: err instanceof ApiError ? err.message : CANNOT_REACH };
-      },
-    );
 
   const onDownload = (version: number) =>
     fetchVersion(version).then(
@@ -206,15 +207,8 @@ export function VisitTemplatePage() {
             : "Nothing is published yet."}
         </p>
       )}
-      {user && canPublishConfig(user, projectId) && (
-        <Card>
-          <CardHeader>
-            <CardTitle>Publish a new version</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <UploadForm onPublish={onPublish} />
-          </CardContent>
-        </Card>
+      {user && canPublishConfig(user, projectId) && versions.data && (
+        <DraftCard projectId={projectId} hasCurrent={versions.data.current_version !== null} />
       )}
       {versions.data && versions.data.versions.length > 0 && (
         <>

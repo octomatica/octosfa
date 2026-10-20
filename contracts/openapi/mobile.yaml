@@ -68,6 +68,18 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/SyncStreamCursorInput"
+        products:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
+        product_lists:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
+        outlet_assortment:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
       additionalProperties: false
     SyncPullRequestInput:
       type: object
@@ -144,6 +156,51 @@ components:
         - question_key
         - taken_at
         - source
+    VisitSnapshotProductInput:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        attrs:
+          nullable: true
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 2000
+      required:
+        - id
+    VisitSnapshotInput:
+      type: object
+      properties:
+        block:
+          type: string
+          minLength: 1
+          maxLength: 200
+        products:
+          maxItems: 5000
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitSnapshotProductInput"
+      required:
+        - block
+        - products
+    VisitContextInput:
+      type: object
+      properties:
+        outlet:
+          nullable: true
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 2000
+        snapshots:
+          nullable: true
+          maxItems: 200
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitSnapshotInput"
     VisitUploadInput:
       type: object
       properties:
@@ -189,6 +246,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/PhotoMetadataInput"
+        context:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/VisitContextInput"
       required:
         - outlet_id
         - config_version
@@ -375,11 +436,190 @@ components:
           type: boolean
         scope_changed:
           type: boolean
+          description: "true — the cursor no longer fits (assignments changed, or the
+            stream format): `records` is empty; drop the cursor, pull the stream
+            from the beginning and, after its last page, delete the local
+            outlets that did not come (ADR-0019 п. 4)."
       required:
         - records
         - next_cursor
         - has_more
         - scope_changed
+      additionalProperties: false
+    SyncProduct:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        external_code:
+          type: string
+        name:
+          type: string
+        brand:
+          nullable: true
+          type: string
+        category:
+          nullable: true
+          type: string
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+        active:
+          type: boolean
+      required:
+        - id
+        - external_code
+        - name
+        - brand
+        - category
+        - attributes
+        - active
+      additionalProperties: false
+    SyncProductsPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncProduct"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the cursor no longer fits (the stream format changed):
+            `records` is empty; drop the cursor, pull the stream from the
+            beginning and, after its last page, delete the local SKU that did
+            not come (ADR-0019 п. 4)."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncProductList:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        key:
+          type: string
+        name:
+          type: string
+        kind:
+          type: string
+          enum:
+            - static
+            - matrix
+        active:
+          type: boolean
+        product_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - id
+        - key
+        - name
+        - kind
+        - active
+        - product_ids
+      additionalProperties: false
+    SyncProductListsPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncProductList"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the cursor no longer fits (the current config version
+            refers to other lists, or the stream format): `records` is empty;
+            drop the cursor, pull the stream from the beginning and, after its
+            last page, delete the local lists that did not come (ADR-0031).
+            Apply pages of the SKU streams only together with the config version
+            of the same response (ADR-0031 п. 1)."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncOutletAssortment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        list_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        outlet_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        product_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        active:
+          type: boolean
+      required:
+        - id
+        - list_id
+        - outlet_id
+        - product_id
+        - active
+      additionalProperties: false
+    SyncOutletAssortmentPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncOutletAssortment"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the cursor no longer fits (assignments changed, the current
+            config version refers to other lists, or the stream format):
+            `records` is empty; drop the cursor, pull the stream from the
+            beginning and, after its last page, delete the local rows that did
+            not come (ADR-0031)."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncProjectSettings:
+      type: object
+      properties:
+        mark_rest_on_shelf:
+          type: boolean
+      required:
+        - mark_rest_on_shelf
       additionalProperties: false
     SyncPulledStreams:
       type: object
@@ -388,6 +628,18 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/SyncOutletsPage"
+        products:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncProductsPage"
+        product_lists:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncProductListsPage"
+        outlet_assortment:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncOutletAssortmentPage"
       additionalProperties: false
     SyncPullResponse:
       type: object
@@ -397,10 +649,13 @@ components:
           type: integer
           minimum: -9007199254740991
           maximum: 9007199254740991
+        settings:
+          $ref: "#/components/schemas/SyncProjectSettings"
         streams:
           $ref: "#/components/schemas/SyncPulledStreams"
       required:
         - config_version
+        - settings
         - streams
       additionalProperties: false
     PhotoRejected:
@@ -624,8 +879,8 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/mobile/v1/projects/{projectId}/sync/pull:
     post:
-      summary: Pull reference data by streams (up to 500 records per stream and page)
-        and the current config version
+      summary: Pull reference data by streams (up to 500 records per stream and page),
+        the current config version and project settings
       requestBody:
         required: true
         content:

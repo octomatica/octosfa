@@ -33,7 +33,7 @@
 | Excel | ExcelJS | импорт справочников и выгрузки |
 | Админка | React, Vite, TanStack Router + Query, shadcn/ui | стандартный стек, хорошо знаком агентам |
 | Гриды и графики | AG Grid Community (MIT), ECharts (Apache 2.0) | таблицы, сводные таблицы, графики конструктора отчётов |
-| Конструктор визита | dnd-kit, react-hook-form | перетаскивание блоков, формы свойств |
+| Конструктор визита | dnd-kit ([ADR-0032](../adr/0032-builder-without-react-hook-form.md)) | перетаскивание блоков и вариантов ответа |
 | Мобилка | Flutter, BLoC, drift + SQLCipher, dio | офлайн-БД с шифрованием, состояние через BLoC |
 | Мобилка: платформа | camera, geolocator, workmanager, flutter\_secure\_storage | фото, GPS, фоновая синхронизация, хранение токенов |
 | Контракты | JSON Schema → Zod (TS) и Dart-модели; OpenAPI → TS- и Dart-клиенты | генерация вместо ручных моделей |

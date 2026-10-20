@@ -1,10 +1,12 @@
-// Visit template screen (task 1.4): current version, history, upload with errors, export.
+// Visit template screen (tasks 1.4, 2.8): current version, history, the draft — upload, publish
+// with errors and the change summary, revert, conflicts — and export.
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { App } from "@/app";
+import { describePath } from "@/features/draft-outcome";
 import type { Api } from "@/lib/api";
 import type { SessionUser } from "@/lib/session";
 import {
@@ -17,7 +19,6 @@ import {
   sessionBody,
   user,
 } from "@/testing/fake-api";
-import { describePath } from "./visit-template-page";
 
 const PROJECT = {
   id: IDS.project,
@@ -51,11 +52,28 @@ const DOCUMENT = {
   ],
 };
 
-function server(versions = { current_version: 2, versions: [V2, V1] }) {
+const DRAFT = {
+  document: DOCUMENT,
+  revision: 3,
+  saved_at: "2026-10-16T10:00:00.000Z",
+  saved_by: IDS.user,
+};
+
+function server(versions = { current_version: 2, versions: [V2, V1] }, draft: object = DRAFT) {
   return new FakeServer()
     .on(`GET ${BASE}`, () => json(200, PROJECT))
-    .on(`GET ${BASE}/config-versions`, () => json(200, versions));
+    .on(`GET ${BASE}/config-versions`, () => json(200, versions))
+    .on(`GET ${BASE}/config-draft`, () => json(200, draft));
 }
+
+const conflict = (draft: object) =>
+  json(409, {
+    statusCode: 409,
+    error: "Conflict",
+    message: "The draft was saved by someone else: load the current draft",
+    code: "draft_conflict",
+    draft,
+  });
 
 async function open(fake: FakeServer, who: SessionUser = projectAdmin()): Promise<Api> {
   const body = sessionBody(who);
@@ -72,8 +90,12 @@ const file = (text: string) => new File([text], "template.json", { type: "applic
 
 async function upload(text: string) {
   await userEvent.upload(await screen.findByLabelText("Template file (JSON)"), file(text));
-  await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+  await userEvent.click(screen.getByRole("button", { name: "Upload to draft" }));
 }
+
+const click = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
+
+const callsOf = (fake: FakeServer, call: string) => fake.calls().filter((c) => c === call);
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -95,24 +117,97 @@ describe("Visit template page", () => {
     expect(screen.queryByRole("table", { name: "Versions" })).toBeNull();
   });
 
-  test("a valid file is published and the list is reloaded", async () => {
-    const fake = server().on(`POST ${BASE}/config-versions`, () =>
-      json(201, { ...V2, version: 3 }),
+  test("the draft: when it was saved; empty while nothing is published, no revert", async () => {
+    await open(server());
+    expect(await screen.findByText(/^Draft saved /)).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Revert changes" })).toBeTruthy();
+    cleanup();
+
+    await open(
+      server({ current_version: null, versions: [] } as never, {
+        document: null,
+        revision: 0,
+        saved_at: null,
+        saved_by: null,
+      }),
+    );
+    expect(await screen.findByText("The draft is empty.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect(screen.queryByRole("button", { name: "Revert changes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Download draft" })).toBeNull();
+  });
+
+  test("not saved yet: the draft is the current version", async () => {
+    await open(server(undefined, { ...DRAFT, revision: 0, saved_at: null, saved_by: null }));
+    expect(await screen.findByText("The draft is the current version.")).toBeTruthy();
+  });
+
+  test("a file goes into the draft with the revision it was read with", async () => {
+    const fake = server().on(`PUT ${BASE}/config-draft`, () =>
+      json(200, { ...DRAFT, revision: 4 }),
     );
     await open(fake);
     await upload(JSON.stringify(DOCUMENT));
     expect(
-      await screen.findByText("Published version 3. It is now the current version."),
+      await screen.findByText(
+        "The file is in the draft. Publish it to make it the current version.",
+      ),
     ).toBeTruthy();
-    const post = fake.requests.find((r) => r.method === "POST" && r.url.endsWith("versions"));
-    expect(await post?.json()).toEqual({ document: DOCUMENT });
-    await waitFor(() =>
-      expect(fake.calls().filter((c) => c === `GET ${BASE}/config-versions`)).toHaveLength(2),
-    );
+    const put = fake.requests.find((r) => r.method === "PUT");
+    expect(await put?.json()).toEqual({ revision: 3, document: DOCUMENT });
+    await waitFor(() => expect(callsOf(fake, `GET ${BASE}/config-draft`)).toHaveLength(2));
+    expect(fake.calls()).not.toContain(`POST ${BASE}/config-draft/publish`);
   });
 
-  test("a refused file lists its errors with the place in the document", async () => {
-    const fake = server().on(`POST ${BASE}/config-versions`, () =>
+  test("Publish: the new version and the summary of changes; the list is reloaded", async () => {
+    const fake = server().on(`POST ${BASE}/config-draft/publish`, () =>
+      json(201, {
+        ...V2,
+        version: 3,
+        previous_version: 2,
+        draft_revision: 4,
+        changes: [
+          { kind: "question", action: "added", template: "visit", key: "f", title: "Fridge ok?" },
+          {
+            kind: "question",
+            action: "changed",
+            template: "visit",
+            key: "price",
+            title: "Price",
+            conditions: ["visible_if"],
+          },
+        ],
+      }),
+    );
+    await open(fake);
+    await click("Publish");
+    expect(
+      await screen.findByText("Published version 3. It is now the current version."),
+    ).toBeTruthy();
+    expect(screen.getByText("1 question added, condition changed at “Price”.")).toBeTruthy();
+    const changes = within(screen.getByRole("list", { name: "Changes" })).getAllByRole("listitem");
+    expect(changes.map((li) => li.textContent)).toEqual([
+      "Question “Fridge ok?” added",
+      "Question “Price” changed: condition visible_if",
+    ]);
+    const post = fake.requests.find((r) => r.url.endsWith("/publish"));
+    expect(await post?.json()).toEqual({ revision: 3 });
+    await waitFor(() => expect(callsOf(fake, `GET ${BASE}/config-versions`)).toHaveLength(2));
+  });
+
+  test("the first version has no summary", async () => {
+    const fake = server().on(`POST ${BASE}/config-draft/publish`, () =>
+      json(201, { ...V1, previous_version: null, changes: null, draft_revision: 4 }),
+    );
+    await open(fake);
+    await click("Publish");
+    expect(await screen.findByText("The first version.")).toBeTruthy();
+  });
+
+  test("a refused draft lists its errors with the place in the document", async () => {
+    const fake = server().on(`POST ${BASE}/config-draft/publish`, () =>
       json(422, {
         statusCode: 422,
         error: "Unprocessable Entity",
@@ -127,7 +222,7 @@ describe("Visit template page", () => {
       }),
     );
     await open(fake);
-    await upload(JSON.stringify(DOCUMENT));
+    await click("Publish");
     const errors = await screen.findByRole("table", { name: "Errors" });
     expect(within(errors).getByText("visit › checks › price › type")).toBeTruthy();
     expect(within(errors).getByText("templates.0.blocks.0.questions.0.type")).toBeTruthy();
@@ -135,7 +230,79 @@ describe("Visit template page", () => {
       within(errors).getByText("Only boolean and photo questions can be published for now"),
     ).toBeTruthy();
     expect(
-      screen.getByText("The file was not published; the current version is unchanged."),
+      screen.getByText("The draft was not published; the current version is unchanged."),
+    ).toBeTruthy();
+  });
+
+  test("a conflict on upload: who saved when, keep my file, load the current draft", async () => {
+    const createObjectURL = vi.fn(() => "blob:mine");
+    Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const theirs = { ...DRAFT, revision: 4, saved_at: "2026-10-16T11:00:00.000Z" };
+    const fake = server().on(`PUT ${BASE}/config-draft`, () => conflict(theirs));
+    await open(fake);
+    const mine = { ...DOCUMENT, currency: "PLN" };
+    await upload(JSON.stringify(mine));
+    expect(await screen.findByText(/^Another admin saved the draft at /)).toBeTruthy();
+
+    await click("Download my file");
+    const blob = (createObjectURL.mock.calls[0] as unknown as [Blob])[0];
+    expect(JSON.parse(await blob.text())).toEqual(mine);
+    expect((anchorClick.mock.contexts[0] as HTMLAnchorElement).download).toBe(
+      "visit-template-mine.json",
+    );
+
+    // Nothing goes out until the current draft is loaded: Publish would publish theirs unseen.
+    for (const name of ["Upload to draft", "Publish", "Revert changes"]) {
+      expect((screen.getByRole("button", { name }) as HTMLButtonElement).disabled).toBe(true);
+    }
+
+    const before = callsOf(fake, `GET ${BASE}/config-draft`).length;
+    await click("Load current draft");
+    await waitFor(() =>
+      expect(callsOf(fake, `GET ${BASE}/config-draft`).length).toBeGreaterThan(before),
+    );
+    expect(screen.queryByText(/^Another admin saved the draft/)).toBeNull();
+    expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
+      false,
+    );
+  });
+
+  test("a conflict on publish has no file to keep", async () => {
+    const fake = server().on(`POST ${BASE}/config-draft/publish`, () =>
+      conflict({ ...DRAFT, revision: 4, saved_at: null }),
+    );
+    await open(fake);
+    await click("Publish");
+    expect(await screen.findByText(/^Another admin saved the draft\. Load/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Download my file" })).toBeNull();
+  });
+
+  test("Revert changes: the draft is the current version again", async () => {
+    const fake = server().on(`POST ${BASE}/config-draft/revert`, () =>
+      json(200, { ...DRAFT, revision: 4 }),
+    );
+    await open(fake);
+    await click("Revert changes");
+    expect(await screen.findByText("The draft is the current version again.")).toBeTruthy();
+    const post = fake.requests.find((r) => r.url.endsWith("/revert"));
+    expect(await post?.json()).toEqual({ revision: 3 });
+  });
+
+  test("a refused revert shows its message", async () => {
+    const fake = server().on(`POST ${BASE}/config-draft/revert`, () =>
+      json(409, {
+        statusCode: 409,
+        error: "Conflict",
+        message: "Nothing is published yet: there is no version to revert to",
+        code: "nothing_published",
+        draft: DRAFT,
+      }),
+    );
+    await open(fake);
+    await click("Revert changes");
+    expect(
+      await screen.findByText("Nothing is published yet: there is no version to revert to"),
     ).toBeTruthy();
   });
 
@@ -146,22 +313,35 @@ describe("Visit template page", () => {
     expect(await screen.findByText(/^Not a JSON file:/)).toBeTruthy();
     await upload("[1, 2]");
     expect(await screen.findByText("The file must hold one JSON object")).toBeTruthy();
-    expect(fake.calls()).not.toContain(`POST ${BASE}/config-versions`);
+    expect(fake.calls()).not.toContain(`PUT ${BASE}/config-draft`);
   });
 
-  test("Publish without a file asks for one", async () => {
+  test("Upload without a file asks for one", async () => {
     await open(server());
-    await userEvent.click(await screen.findByRole("button", { name: "Publish" }));
+    await click("Upload to draft");
     expect(await screen.findByText("Choose a JSON file")).toBeTruthy();
   });
 
   test("another refusal shows its message", async () => {
-    const fake = server().on(`POST ${BASE}/config-versions`, () =>
+    const fake = server().on(`PUT ${BASE}/config-draft`, () =>
       json(403, { statusCode: 403, error: "Forbidden", message: "Only admins publish" }),
     );
     await open(fake);
     await upload(JSON.stringify(DOCUMENT));
     expect(await screen.findByText("Only admins publish")).toBeTruthy();
+  });
+
+  test("the draft is downloaded as a JSON file", async () => {
+    const createObjectURL = vi.fn(() => "blob:draft");
+    Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    await open(server());
+    await click("Download draft");
+    expect((anchorClick.mock.contexts[0] as HTMLAnchorElement).download).toBe(
+      "visit-template-draft.json",
+    );
+    const blob = (createObjectURL.mock.calls[0] as unknown as [Blob])[0];
+    expect(JSON.parse(await blob.text())).toEqual(DOCUMENT);
   });
 
   test("a version is downloaded as a JSON file", async () => {
@@ -193,13 +373,15 @@ describe("Visit template page", () => {
     expect(await screen.findByText("Not found")).toBeTruthy();
   });
 
-  test("an observer sees the versions but cannot publish", async () => {
+  test("an observer sees the versions but not the draft", async () => {
     const observer = user({
       memberships: [{ tenant_id: IDS.tenant, project_id: IDS.project, role: "observer" }],
     });
-    await open(server(), observer);
+    const fake = server();
+    await open(fake, observer);
     expect(await screen.findByText(/^Current version: 2/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+    expect(fake.calls()).not.toContain(`GET ${BASE}/config-draft`);
   });
 
   test("Platform admin publishes and goes back to the client's projects", async () => {
