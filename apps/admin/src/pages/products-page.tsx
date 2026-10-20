@@ -39,7 +39,8 @@ export function ProductsPage() {
       >
         CSV (UTF-8) or XLSX, first row — column names. SKU are matched by <code>external_code</code>
         : a known code is updated, a new one is added. Columns not in the template become SKU
-        attributes; an empty cell clears the value. Set <code>active</code> to <code>false</code> to
+        attributes; an empty cell clears the value. The app shows the volume of a SKU from the
+        column <code>volume</code>, in lowercase. Set <code>active</code> to <code>false</code> to
         deactivate a SKU.
       </FileImport>
       <ProductList projectId={projectId} />

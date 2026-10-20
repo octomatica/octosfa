@@ -51,7 +51,7 @@ test("S2-2, S2-I1, S2-3: SKU by template, a matrix by file with bad rows, the as
   );
   await expect(page.getByRole("status")).toHaveText("Created: 2, updated: 0, unchanged: 0");
   const products = page.getByRole("table", { name: "Products" });
-  await expect(products.getByRole("row", { name: /SKU-001/ })).toContainText("Volume: 0.5 l");
+  await expect(products.getByRole("row", { name: /SKU-001/ })).toContainText("volume: 0.5 l");
   await page.getByLabel("Brand").selectOption("Crunch");
   await expect(products.getByRole("row", { name: /SKU-001/ })).toHaveCount(0);
   await expect(products.getByRole("row", { name: /SKU-002/ })).toContainText("Snacks");
