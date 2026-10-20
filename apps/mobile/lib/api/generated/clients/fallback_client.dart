@@ -28,7 +28,7 @@ abstract class FallbackClient {
 
   /// Save the copy of the local database key (repeatable).
   ///
-  /// ADR-0042: the copy belongs to the user and the database and is bound to the device of the session; a repeated save overwrites it. 503 — the server keeps no copies (not configured): try again later.
+  /// ADR-0042: the copy belongs to the user and the database and is bound to the device of the session; a repeated save overwrites it. 403 — the device is revoked, nothing saved. 503 — the server keeps no copies (not configured): try again later.
   ///
   /// [dbId] - Open id of the local database file (ADR-0042 п. 6).
   @PUT('/api/mobile/v1/db-keys/{db_id}')
@@ -39,7 +39,7 @@ abstract class FallbackClient {
 
   /// The copy of the local database key, after a new sign-in on a phone that lost it.
   ///
-  /// ADR-0042: only the user's own copy, whose device is not revoked and signed in or refreshed within 30 days. 404 — there is no key to give: delete the database. 503 — not configured: keep the database and try again later.
+  /// ADR-0042: only the user's own copy, whose device is not revoked and signed in or refreshed within 30 days. 404 `db_key_not_found` — there is no key to give: delete the database. 409 `other_user` — another user of this database has a live copy: keep the database. 503 — not configured: keep the database and try again later.
   ///
   /// [dbId] - Open id of the local database file (ADR-0042 п. 6).
   @GET('/api/mobile/v1/db-keys/{db_id}')

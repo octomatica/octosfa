@@ -25,6 +25,7 @@ enum LoginError {
   notAllowed,
   tooManyAttempts,
   offline,
+  otherUserData,
   unexpected,
 }
 
@@ -91,6 +92,7 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
     LoginFailure.notAllowed => LoginError.notAllowed,
     LoginFailure.tooManyAttempts => LoginError.tooManyAttempts,
     LoginFailure.offline => LoginError.offline,
+    LoginFailure.otherUserData => LoginError.otherUserData,
     LoginFailure.unexpected => LoginError.unexpected,
   };
 }

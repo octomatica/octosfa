@@ -11,8 +11,8 @@ import {
   deleteExpiredKeyCopies,
   deviceOfSession,
   findKeyCopy,
+  otherUserHasKeyCopy,
   saveKeyCopy,
-  type Transaction,
 } from "./store.ts";
 
 /** ADR-0042 п. 5: a copy without a sign-in or refresh from its device lives this long. */
@@ -59,11 +59,15 @@ export class KeyCipher {
 
 const aad = (dbId: string, userId: string) => Buffer.from(`octosfa.db_key:${dbId}:${userId}`);
 
-export type SaveKeyResult = { ok: true } | { ok: false; reason: "unavailable" };
+export type SaveKeyResult = { ok: true } | { ok: false; reason: "unavailable" | "device_revoked" };
 
+/**
+ * `not_found` — there is no key to give, the phone may delete the database; `other_user` — the
+ * database holds data of another user whose copy is alive: the phone keeps it (ADR-0042 п. 8).
+ */
 export type IssueKeyResult =
   | { ok: true; key: string }
-  | { ok: false; reason: "unavailable" | "not_found" };
+  | { ok: false; reason: "unavailable" | "not_found" | "other_user" };
 
 export class DbKeys {
   private readonly db: AuthDatabase;
@@ -90,7 +94,8 @@ export class DbKeys {
 
   /**
    * Saves the key (64 lowercase hex chars) of database `dbId` of the signed-in mobile user, bound to
-   * the device of the session. Repeatable.
+   * the device of the session. Repeatable. A revoked device (its access token lives on for minutes)
+   * saves nothing.
    */
   async save(
     user: CurrentUser,
@@ -102,9 +107,20 @@ export class DbKeys {
     if (!cipher) return { ok: false, reason: "unavailable" };
     const encrypted = cipher.encrypt(Buffer.from(keyHex, "hex"), dbId, user.id);
     const replaced = await this.db.transaction(async (tx) => {
-      const deviceId = await sessionDevice(tx, user.sessionId);
+      const sessionDevice = await deviceOfSession(tx, user.sessionId);
+      // Mobile sessions always have a device (CHECK auth_session_device_iff_mobile).
+      if (!sessionDevice) throw new Error("mobile session without a device");
+      if (sessionDevice.revokedAt) return undefined;
+      const deviceId = sessionDevice.id;
       return saveKeyCopy(tx, { dbId, userId: user.id, deviceId, ...encrypted }, this.now());
     });
+    if (replaced === undefined) {
+      log.warn(
+        { event: "auth.db_key_refused", user_id: user.id, db_id: dbId, reason: "device_revoked" },
+        "security: database key copy not saved from a revoked device",
+      );
+      return { ok: false, reason: "device_revoked" };
+    }
     log.info(
       { event: "auth.db_key_saved", user_id: user.id, db_id: dbId, replaced_copies: replaced },
       "database key copy saved",
@@ -114,25 +130,37 @@ export class DbKeys {
 
   /**
    * The key of database `dbId` for the signed-in user: only their own copy, whose device is not
-   * revoked and was seen within 30 days (ADR-0042 п. 4). One answer for every refusal.
+   * revoked and was seen within 30 days, of a user not deactivated (ADR-0042 п. 4). One answer for
+   * every refusal, except a live copy of another user of the same database (п. 8).
    */
   async issue(user: CurrentUser, dbId: string, log: FastifyBaseLogger): Promise<IssueKeyResult> {
     const cipher = this.cipher;
     if (!cipher) return { ok: false, reason: "unavailable" };
-    const copy = await this.db.transaction((tx) => findKeyCopy(tx, dbId, user.id));
-    const staleBefore = this.now().getTime() - KEY_COPY_TTL_SECONDS * 1000;
+    const staleBefore = new Date(this.now().getTime() - KEY_COPY_TTL_SECONDS * 1000);
+    const { copy, otherUser } = await this.db.transaction(async (tx) => ({
+      copy: await findKeyCopy(tx, dbId, user.id),
+      otherUser: await otherUserHasKeyCopy(tx, dbId, user.id, staleBefore),
+    }));
     let refused: string | undefined;
     if (!copy) refused = "no_copy";
     else if (copy.deviceRevokedAt) refused = "device_revoked";
-    else if (copy.seenAt.getTime() <= staleBefore) refused = "expired";
+    else if (copy.userDeactivatedAt) refused = "user_deactivated";
+    else if (copy.seenAt <= staleBefore) refused = "expired";
     const key = copy && !refused ? cipher.decrypt(copy, dbId, user.id) : undefined;
     if (copy && !refused && !key) refused = "undecryptable";
     if (!key) {
+      const reason = otherUser ? "other_user" : "not_found";
       log.warn(
-        { event: "auth.db_key_refused", user_id: user.id, db_id: dbId, reason: refused },
+        {
+          event: "auth.db_key_refused",
+          user_id: user.id,
+          db_id: dbId,
+          reason: refused,
+          answer: reason,
+        },
         "security: database key copy not issued",
       );
-      return { ok: false, reason: "not_found" };
+      return { ok: false, reason };
     }
     log.warn(
       { event: "auth.db_key_issued", user_id: user.id, db_id: dbId },
@@ -155,11 +183,4 @@ export class DbKeys {
       ),
     );
   }
-}
-
-async function sessionDevice(tx: Transaction, sessionId: string): Promise<string> {
-  const deviceId = await deviceOfSession(tx, sessionId);
-  // Mobile sessions always have a device (CHECK auth_session_device_iff_mobile).
-  if (!deviceId) throw new Error("mobile session without a device");
-  return deviceId;
 }

@@ -16,6 +16,7 @@ const STATUS_TEXT = {
   401: "Unauthorized",
   403: "Forbidden",
   404: "Not Found",
+  409: "Conflict",
   429: "Too Many Requests",
   503: "Service Unavailable",
 } as const;
@@ -51,6 +52,8 @@ const MESSAGES = {
   adminNotAllowed: "This account cannot sign in to the admin app",
   keysUnavailable: "Database key copies are not available, try again later",
   keyNotFound: "No database key copy for this database",
+  keyOfOtherUser: "This database holds data of another user: they must sign in on this phone",
+  keyDeviceRevoked: "This device is revoked",
 };
 
 const email = z.string().trim().min(1).max(320);
@@ -169,6 +172,33 @@ const dbKey = z
 
 const DbKey = z.object({ key: dbKey }).meta({ id: "DbKey" });
 
+/**
+ * ADR-0042 п. 8: why the copy is not given. Only `db_key_not_found` lets the phone delete the
+ * database; any other 404 (a missing route, a proxy) keeps it.
+ */
+const DbKeyRefused = z
+  .object({
+    statusCode: z.number().int(),
+    error: z.string(),
+    message: z.string(),
+    code: z.enum(["db_key_not_found", "other_user"]),
+  })
+  .meta({
+    id: "DbKeyRefused",
+    description:
+      "db_key_not_found (404) — there is no key to give: delete the database. other_user (409) — the database holds data of another user whose copy is alive: keep it, that user must sign in",
+  });
+
+function sendKeyRefused(reply: FastifyReply, code: "db_key_not_found" | "other_user") {
+  const status = code === "other_user" ? 409 : 404;
+  return reply.code(status).send({
+    statusCode: status,
+    error: STATUS_TEXT[status],
+    message: code === "other_user" ? MESSAGES.keyOfOtherUser : MESSAGES.keyNotFound,
+    code,
+  });
+}
+
 export function mobileRoutes(
   service: AuthService,
   keys: DbKeys,
@@ -182,7 +212,7 @@ export function mobileRoutes(
         schema: {
           summary: "Save the copy of the local database key (repeatable)",
           description:
-            "ADR-0042: the copy belongs to the user and the database and is bound to the device of the session; a repeated save overwrites it. 503 — the server keeps no copies (not configured): try again later.",
+            "ADR-0042: the copy belongs to the user and the database and is bound to the device of the session; a repeated save overwrites it. 403 — the device is revoked, nothing saved. 503 — the server keeps no copies (not configured): try again later.",
           params: DbKeyParams,
           body: DbKey,
           response: {
@@ -201,8 +231,11 @@ export function mobileRoutes(
           request.body.key,
           request.log,
         );
-        if (!result.ok) return sendError(reply, 503, MESSAGES.keysUnavailable);
-        return reply.code(204).send(null);
+        if (result.ok) return reply.code(204).send(null);
+        if (result.reason === "device_revoked") {
+          return sendError(reply, 403, MESSAGES.keyDeviceRevoked);
+        }
+        return sendError(reply, 503, MESSAGES.keysUnavailable);
       },
     );
 
@@ -214,14 +247,15 @@ export function mobileRoutes(
           summary:
             "The copy of the local database key, after a new sign-in on a phone that lost it",
           description:
-            "ADR-0042: only the user's own copy, whose device is not revoked and signed in or refreshed within 30 days. 404 — there is no key to give: delete the database. 503 — not configured: keep the database and try again later.",
+            "ADR-0042: only the user's own copy, whose device is not revoked and signed in or refreshed within 30 days. 404 `db_key_not_found` — there is no key to give: delete the database. 409 `other_user` — another user of this database has a live copy: keep the database. 503 — not configured: keep the database and try again later.",
           params: DbKeyParams,
           response: {
             200: DbKey,
             400: ErrorResponse,
             401: ErrorResponse,
             403: ErrorResponse,
-            404: ErrorResponse,
+            404: DbKeyRefused,
+            409: DbKeyRefused,
             503: ErrorResponse,
           },
         },
@@ -232,7 +266,10 @@ export function mobileRoutes(
         if (result.reason === "unavailable") {
           return sendError(reply, 503, MESSAGES.keysUnavailable);
         }
-        return sendError(reply, 404, MESSAGES.keyNotFound);
+        return sendKeyRefused(
+          reply,
+          result.reason === "other_user" ? "other_user" : "db_key_not_found",
+        );
       },
     );
 

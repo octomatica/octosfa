@@ -15,11 +15,14 @@ import 'secure_store.dart';
 /// the user signs in, the app asks the server for the copy of the key by the database id.
 ///
 /// - The copy opens the database: the key goes back to the secure storage, the database stays.
-/// - No copy (404) or it does not open the database: the database is deleted ([resetDatabase],
-///   reported as `key_not_recovered` / `key_copy_mismatch`) and a clean one is created.
+/// - No copy (404 `db_key_not_found`) or it does not open the database: the database is deleted
+///   ([resetDatabase], reported as `key_not_recovered` / `key_copy_mismatch`), a clean one created.
+/// - Another user of the database has a live copy (409 `other_user`): [LoginException]
+///   `otherUserData`, nothing deleted, the user is not signed in.
 /// - Either way the user is signed in: the refresh token is stored, the user and project are saved
 ///   in the database, and the app opens it again.
-/// - Sign-in refused, no network, another answer of the server: [LoginException], nothing deleted.
+/// - Sign-in refused, no network, another answer of the server (a 404 without the code too: a
+///   missing route must not delete data): [LoginException], nothing deleted.
 class KeyRecovery {
   KeyRecovery({
     required this._http,
@@ -73,7 +76,7 @@ class KeyRecovery {
     return session;
   }
 
-  /// The key from the server; null — there is none to give (404).
+  /// The key from the server; null — there is none to give (404 `db_key_not_found`).
   Future<String?> _fetchKey(String accessToken) async {
     // A client of its own for one request with the fresh access token; the adapter is shared, so it
     // is not closed.
@@ -90,10 +93,25 @@ class KeyRecovery {
               .getApiMobileV1DbKeysDbId(dbId: _dbId))
           .key;
     } on DioException catch (e) {
-      if (e.response?.statusCode == 404) return null;
-      throw LoginException(
-        isNetworkError(e) ? LoginFailure.offline : LoginFailure.unexpected,
-      );
+      if (isNetworkError(e)) throw const LoginException(LoginFailure.offline);
+      final status = e.response?.statusCode;
+      final code = status == 404 || status == 409
+          ? _refusal(e.response?.data)
+          : null;
+      if (status == 404 && code == DbKeyRefusedCode.dbKeyNotFound) return null;
+      if (status == 409 && code == DbKeyRefusedCode.otherUser) {
+        throw const LoginException(LoginFailure.otherUserData);
+      }
+      throw const LoginException(LoginFailure.unexpected);
+    }
+  }
+
+  static DbKeyRefusedCode? _refusal(Object? body) {
+    if (body is! Map<String, Object?>) return null;
+    try {
+      return DbKeyRefused.fromJson(body).code;
+    } on Object {
+      return null;
     }
   }
 

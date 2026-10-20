@@ -164,5 +164,6 @@ String loginErrorText(LoginError error) => switch (error) {
   LoginError.tooManyAttempts =>
     'Too many sign-in attempts. Try again in a few minutes.',
   LoginError.offline => 'No connection. Signing in needs the internet once, then the app works offline.',
+  LoginError.otherUserData => 'This phone has visits of another person that are not sent yet. They need to sign in here first. If they cannot, ask your supervisor.',
   LoginError.unexpected => 'Could not sign in right now. Try again later.',
 };

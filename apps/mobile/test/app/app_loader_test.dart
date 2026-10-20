@@ -60,11 +60,22 @@ void main() {
       expect(find.byKey(const Key('login.error')), findsOneWidget);
       expect(attempts, 1);
 
+      // The phone holds unsent visits of another person (ADR-0042 p. 8): they must sign in first.
+      recovery.failure = LoginFailure.otherUserData;
+      await tester.tap(find.byKey(const Key('login.submit')));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.textContaining('visits of another person that are not sent yet'),
+        findsOneWidget,
+      );
+      expect(attempts, 1);
+
       recovery.failure = null;
       await tester.tap(find.byKey(const Key('login.submit')));
       await tester.pump();
       await tester.pump();
-      expect(recovery.signIns, [('f@x.test', 'pw'), ('f@x.test', 'pw')]);
+      expect(recovery.signIns, List.filled(3, ('f@x.test', 'pw')));
       // Signed in: the app opens its data again (with the key back, or a clean database).
       expect(attempts, 2);
     },

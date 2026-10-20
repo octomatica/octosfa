@@ -14,6 +14,12 @@ import '../helpers/fake_api.dart';
 
 /// S3-9 on the phone (ADR-0042 p. 8): the database is there, its key is not; the user signs in and
 /// the key comes back from the server, or the database is replaced by a clean one.
+/// Refusal of `GET /db-keys/{db_id}` (ADR-0042 p. 8).
+Map<String, Object?> refused(int status, String code) => {
+  ...error(status, 'refused'),
+  'code': code,
+};
+
 void main() {
   late Directory dir;
   late File file;
@@ -86,7 +92,7 @@ void main() {
     'no copy on the server (404): a clean database, reported, signed in',
     () async {
       api.routes[dbKeyPath(dbId)] = (_, _) =>
-          FakeReply(404, error(404, 'No database key copy'));
+          FakeReply(404, refused(404, 'db_key_not_found'));
 
       await recovery().signIn('field@example.test', 'secret');
 
@@ -124,6 +130,16 @@ void main() {
   for (final (name, reply, failure) in [
     ('no network', const FakeReply.offline(), LoginFailure.offline),
     (
+      'another user of this database has a live copy (409)',
+      FakeReply(409, refused(409, 'other_user')),
+      LoginFailure.otherUserData,
+    ),
+    (
+      'a 404 without the code (a missing route, a proxy)',
+      FakeReply(404, error(404, 'Route GET:/db-keys not found')),
+      LoginFailure.unexpected,
+    ),
+    (
       'copies not configured (503)',
       FakeReply(503, error(503, 'off')),
       LoginFailure.unexpected,
@@ -149,6 +165,17 @@ void main() {
       expect(await store.readDatabaseKey(), isNull);
     });
   }
+
+  test('another user of this database: not signed in either', () async {
+    api.routes[dbKeyPath(dbId)] = (_, _) =>
+        FakeReply(409, refused(409, 'other_user'));
+
+    await expectLater(
+      recovery().signIn('field@example.test', 'secret'),
+      throwsA(isA<LoginException>()),
+    );
+    expect(await store.readRefreshToken(), isNull);
+  });
 
   test('a refused sign-in asks for nothing and deletes nothing', () async {
     api.routes[loginPath] = (_, _) =>

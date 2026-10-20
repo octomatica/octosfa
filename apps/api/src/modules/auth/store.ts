@@ -8,6 +8,7 @@ import {
   desc,
   device,
   eq,
+  gt,
   inArray,
   isNull,
   lte,
@@ -344,6 +345,8 @@ export interface StoredKeyCopy {
   seenAt: Date;
   /** Revocation of the device the copy was saved from (ADR-0038). */
   deviceRevokedAt: Date | null;
+  /** Deactivation of the user (ADR-0038). */
+  userDeactivatedAt: Date | null;
 }
 
 /**
@@ -391,11 +394,41 @@ export async function findKeyCopy(
       ciphertext: dbKeyCopy.ciphertext,
       seenAt: dbKeyCopy.seenAt,
       deviceRevokedAt: device.revokedAt,
+      userDeactivatedAt: user.deactivatedAt,
     })
     .from(dbKeyCopy)
     .innerJoin(device, eq(device.id, dbKeyCopy.deviceId))
+    .innerJoin(user, eq(user.id, dbKeyCopy.userId))
     .where(and(eq(dbKeyCopy.dbId, dbId), eq(dbKeyCopy.userId, userId)));
   return row;
+}
+
+/**
+ * Is there a copy of database `dbId` another user could still get (ADR-0042 п. 8): device not
+ * revoked, seen after `staleBefore`, user not deactivated? Such a database is not deleted.
+ */
+export async function otherUserHasKeyCopy(
+  tx: Transaction,
+  dbId: string,
+  userId: string,
+  staleBefore: Date,
+): Promise<boolean> {
+  const [row] = await tx
+    .select({ id: dbKeyCopy.id })
+    .from(dbKeyCopy)
+    .innerJoin(device, eq(device.id, dbKeyCopy.deviceId))
+    .innerJoin(user, eq(user.id, dbKeyCopy.userId))
+    .where(
+      and(
+        eq(dbKeyCopy.dbId, dbId),
+        sql`${dbKeyCopy.userId} <> ${userId}`,
+        gt(dbKeyCopy.seenAt, staleBefore),
+        isNull(device.revokedAt),
+        isNull(user.deactivatedAt),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
 }
 
 /** A sign-in or refresh from the device (ADR-0042 п. 5): its copies of the user stay alive. */
@@ -436,11 +469,15 @@ export async function deleteExpiredKeyCopies(
   return { stale, deactivated: rows.length - stale };
 }
 
-/** Device of a session; null for an admin session. */
-export async function deviceOfSession(tx: Transaction, sessionId: string): Promise<string | null> {
+/** Device of a session and its revocation; undefined for an admin session. */
+export async function deviceOfSession(
+  tx: Transaction,
+  sessionId: string,
+): Promise<{ id: string; revokedAt: Date | null } | undefined> {
   const [row] = await tx
-    .select({ deviceId: authSession.deviceId })
+    .select({ id: device.id, revokedAt: device.revokedAt })
     .from(authSession)
+    .innerJoin(device, eq(device.id, authSession.deviceId))
     .where(eq(authSession.id, sessionId));
-  return row?.deviceId ?? null;
+  return row;
 }
