@@ -1,6 +1,7 @@
 // One Postgres container per test run, migrated once into a template database as the schema owner
 // (ADR-0007), like packages/db/test. Test files clone the template (`migratedDatabase`).
 import { runMigrations, setRolePasswords } from "@sfa/db/migrate";
+import { startContainer } from "@sfa/db/testing";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import pg from "pg";
 import type { TestProject } from "vitest/node";
@@ -24,7 +25,7 @@ let container: StartedPostgreSqlContainer | undefined;
 
 export async function setup(project: TestProject): Promise<void> {
   // Same version as infra/compose.yaml.
-  container = await new PostgreSqlContainer("postgres:16.10-alpine").start();
+  container = await startContainer(() => new PostgreSqlContainer("postgres:16.10-alpine").start());
   const pgUrl = container.getConnectionUri();
   const client = new pg.Client({ connectionString: pgUrl });
   await client.connect();

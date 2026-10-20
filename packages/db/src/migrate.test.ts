@@ -6,6 +6,7 @@ import { asOwner, CREATE_OWNER_SQL, OWNER_ROLE, withDatabase } from "../test/con
 import { asRole, createDatabase, ownerQuery, pgCode, publicTables } from "../test/db.ts";
 import { IMAGE } from "../test/global-setup.ts";
 import { runMigrations, scramSha256Verifier, setRolePasswords } from "./migrate.ts";
+import { startContainer } from "./testing.ts";
 
 describe("migrations on an empty database (S0-D1)", () => {
   test("create the tables, both roles and RLS with FORCE on every table", async () => {
@@ -98,7 +99,7 @@ describe("schema owner (ADR-0007)", () => {
 
   test("migrations refuse an existing sfa_app that bypasses RLS", async () => {
     // Own cluster: altering the shared roles would break the other test files.
-    const container = await new PostgreSqlContainer(IMAGE).start();
+    const container = await startContainer(() => new PostgreSqlContainer(IMAGE).start());
     try {
       const client = new pg.Client({ connectionString: container.getConnectionUri() });
       await client.connect();
