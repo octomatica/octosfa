@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'app_test.dart' as app;
 import 'background_test.dart' as background;
+import 'product_block_test.dart' as product_block;
 import 'sync_test.dart' as sync;
 import 'visit_test.dart' as visit;
 
@@ -16,5 +17,6 @@ void main() {
   group('app', app.main);
   group('visit', visit.main);
   group('background', background.main);
+  group('product block', product_block.main);
   group('sync', sync.main);
 }

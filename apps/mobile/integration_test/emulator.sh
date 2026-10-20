@@ -31,9 +31,10 @@ running() {
 start() {
   stop
   # -wipe-data: every run starts on a clean device, as on GitHub's runner; -no-snapshot: no quick
-  # boot state is read or written. Same options as the CI job on GitHub's runner otherwise.
+  # boot state is read or written; -cores 2 -memory 3072: a weak device whatever the AVD says
+  # (RFC-4 principle 8, S2-UI1). Same options as the CI job on GitHub's runner otherwise.
   "$emulator" -avd "$avd" -port "$port" -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim \
-    -no-snapshot -wipe-data >"$log" 2>&1 &
+    -no-snapshot -wipe-data -cores 2 -memory 3072 >"$log" 2>&1 &
   local pid=$!
   for _ in $(seq 1 "$boot_seconds"); do
     if ! kill -0 "$pid" 2>/dev/null; then

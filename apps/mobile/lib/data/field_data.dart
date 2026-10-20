@@ -25,6 +25,7 @@ class VisitContent {
     this.photos, {
     this.outletAttrs,
     this.snapshots = const {},
+    this.productAnswers = const {},
   });
 
   final VisitRow visit;
@@ -37,10 +38,14 @@ class VisitContent {
   /// The SKU snapshot by per_product block key, in block order; a block with no SKU is absent.
   final Map<String, List<SnapshotItem>> snapshots;
 
-  /// JSON values of the answers by question key.
+  /// JSON values of the answers to questions of single blocks by question key.
   final Map<String, Object?> answers;
 
-  /// Photos by question key, in the order they were taken.
+  /// JSON values of the answers to questions of per_product blocks by SKU, then by question key.
+  final Map<String, Map<String, Object?>> productAnswers;
+
+  /// Photos by question key, in the order they were taken; a per_product question has those of
+  /// every SKU, each in the answer of its SKU.
   final Map<String, List<PhotoRow>> photos;
 }
 
@@ -291,13 +296,21 @@ class FieldData {
         ),
       );
     }
+    final single = <String, Object?>{};
+    final byProduct = <String, Map<String, Object?>>{};
+    for (final a in answers) {
+      final product = a.product;
+      (product == null ? single : byProduct[product] ??= {})[a.questionKey] =
+          jsonDecode(a.value);
+    }
     return VisitContent(
       row,
       await outlet(row.outletId),
-      {for (final a in answers) a.questionKey: jsonDecode(a.value)},
+      single,
       byQuestion,
       outletAttrs: row.outletAttrs == null ? null : _object(row.outletAttrs!),
       snapshots: snapshots,
+      productAnswers: byProduct,
     );
   }
 }
