@@ -62,8 +62,7 @@ const isObject = (v: unknown): v is Json =>
 /** Title (or label) and key of any node; the key follows the text of a new node. */
 function Naming({ id, data, textLabel }: { id: string; data: Json; textLabel: string }) {
   const { doc, edit, published } = useBuilder();
-  const field = "title" in data || !("label" in data) ? "title" : "label";
-  const text = textLabel === "Text" ? data.label : data[field];
+  const text = textLabel === "Text" ? data.label : data.title;
   return (
     <>
       <TextField
@@ -444,9 +443,18 @@ export function NodeEditor() {
       </p>
     );
   }
+  // A new node gets fresh inputs: half-typed numbers do not carry over to it.
+  return (
+    <div key={selected} className="grid content-start gap-6">
+      {editorOf(at, doc.root)}
+    </div>
+  );
+}
+
+function editorOf(at: Located, root: Json) {
   switch (at.kind) {
     case "template":
-      return <TemplateEditor template={at.template} root={doc.root} />;
+      return <TemplateEditor template={at.template} root={root} />;
     case "block":
       return at.block ? <BlockEditor block={at.block} at={at} /> : null;
     default:
