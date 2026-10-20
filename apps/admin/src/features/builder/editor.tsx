@@ -1,5 +1,5 @@
 // Column «Editor» of the visit builder (task 2.9, RFC-4 «Конструктор визита»): fields of the
-// selected template, block or question. Conditions get a slot of their own (task 2.10).
+// selected template, block or question; conditions in the condition editor (task 2.10).
 import {
   closestCenter,
   DndContext,
@@ -16,6 +16,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import type { Template } from "@sfa/config";
 import { Button } from "@/components/ui/button";
 import {
   addOption,
@@ -46,19 +47,19 @@ import {
   QUESTION_PARAMS,
   QUESTION_TYPES,
 } from "@/lib/builder/question-types";
+import { ConditionEditor } from "./condition-editor";
 import { useBuilder } from "./context";
-import {
-  CheckField,
-  ConditionSlot,
-  KeyField,
-  NumberField,
-  Section,
-  SelectField,
-  TextField,
-} from "./fields";
+import { CheckField, KeyField, NumberField, Section, SelectField, TextField } from "./fields";
 
 const isObject = (v: unknown): v is Json =>
   v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** The template of `node` as the condition editor reads it (`looseConfig`). */
+function useLooseTemplate(template: TemplateNode) {
+  const { doc, config } = useBuilder();
+  const index = doc.templates.indexOf(template);
+  return config.templates[index] ?? ({ key: "", title: "", blocks: [] } as unknown as Template);
+}
 
 /** Title (or label) and key of any node; the key follows the text of a new node. */
 function Naming({ id, data, textLabel }: { id: string; data: Json; textLabel: string }) {
@@ -92,7 +93,7 @@ function DeleteButton({
   what: string;
   parent?: string | undefined;
 }) {
-  const { edit, select } = useBuilder();
+  const { restructure, select } = useBuilder();
   return (
     <div>
       <Button
@@ -101,7 +102,7 @@ function DeleteButton({
         size="sm"
         className="text-destructive"
         onClick={() => {
-          edit((d) => removeNode(d, id));
+          restructure((d) => removeNode(d, id));
           select(parent);
         }}
       >
@@ -113,6 +114,7 @@ function DeleteButton({
 
 function TemplateEditor({ template, root }: { template: TemplateNode; root: Json }) {
   const { edit } = useBuilder();
+  const loose = useLooseTemplate(template);
   const { id, data } = template;
   const update = (patch: Json) => edit((d) => updateNode(d, id, patch));
   const gps = isObject(data.gps) ? data.gps : undefined;
@@ -175,10 +177,13 @@ function TemplateEditor({ template, root }: { template: TemplateNode; root: Json
           A visit outside these limits is flagged, not blocked.
         </p>
       </Section>
-      <ConditionSlot
+      <ConditionEditor
         title="Applies to"
+        kind="applies_to"
+        place={{ kind: "applies_to" }}
+        template={loose}
         condition={data.applies_to}
-        empty="Every outlet of the project."
+        onChange={(applies_to) => update({ applies_to })}
       />
       <Section title="Visit config: all templates">
         <TextField
@@ -201,6 +206,7 @@ function TemplateEditor({ template, root }: { template: TemplateNode; root: Json
 
 function BlockEditor({ block, at }: { block: BlockNode; at: Located }) {
   const { edit, lists } = useBuilder();
+  const loose = useLooseTemplate(at.template);
   const { id, data } = block;
   const repeat = isObject(data.repeat) ? data.repeat : {};
   const perProduct = repeat.mode === "per_product";
@@ -247,13 +253,27 @@ function BlockEditor({ block, at }: { block: BlockNode; at: Located }) {
         )}
       </Section>
       {perProduct && (
-        <ConditionSlot
+        <ConditionEditor
           title="Product filter"
+          kind="product_filter"
+          place={{ kind: "product_filter" }}
+          template={loose}
           condition={repeat.product_filter}
-          empty="Every SKU of the list."
+          onChange={(product_filter) => {
+            const next: Json = { ...repeat, product_filter };
+            if (product_filter === undefined) delete next.product_filter;
+            edit((d) => updateNode(d, id, { repeat: next }));
+          }}
         />
       )}
-      <ConditionSlot title="Show if…" condition={data.visible_if} empty="Always shown." />
+      <ConditionEditor
+        title="Show if…"
+        kind="visible_if"
+        place={{ kind: "block", block: at.index }}
+        template={loose}
+        condition={data.visible_if}
+        onChange={(visible_if) => edit((d) => updateNode(d, id, { visible_if }))}
+      />
       <DeleteButton id={id} what="block" parent={at.template.id} />
     </>
   );
@@ -387,6 +407,7 @@ function OptionsEditor({ question }: { question: QuestionNode }) {
 
 function QuestionEditor({ question, at }: { question: QuestionNode; at: Located }) {
   const { doc, edit, published } = useBuilder();
+  const loose = useLooseTemplate(at.template);
   const { id, data } = question;
   const type = data.type;
   const known = isQuestionType(type);
@@ -432,7 +453,18 @@ function QuestionEditor({ question, at }: { question: QuestionNode; at: Located 
         </Section>
       )}
       {hasOptions(type) && <OptionsEditor question={question} />}
-      <ConditionSlot title="Show if…" condition={data.visible_if} empty="Always shown." />
+      <ConditionEditor
+        title="Show if…"
+        kind="visible_if"
+        place={{
+          kind: "question",
+          block: at.block ? at.template.blocks.indexOf(at.block) : -1,
+          question: at.index,
+        }}
+        template={loose}
+        condition={data.visible_if}
+        onChange={(visible_if) => edit((d) => updateNode(d, id, { visible_if }))}
+      />
       <DeleteButton id={id} what="question" parent={at.block?.id} />
     </>
   );

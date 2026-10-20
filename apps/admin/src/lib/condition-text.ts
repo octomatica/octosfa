@@ -31,7 +31,8 @@ export type TextPart = { text: string; kind: "plain" | "source" | "value" };
 /** Where a condition stands, for the leading words of {@link describePlace}. */
 export type PlaceKind = "visible_if" | "applies_to" | "product_filter";
 
-const OP_TEXT: Record<Op, string> = {
+/** How each operator reads, in the text and in the operator field of the editor. */
+export const OP_TEXT: Record<Op, string> = {
   eq: "=",
   neq: "≠",
   gt: ">",

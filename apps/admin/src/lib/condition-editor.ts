@@ -16,6 +16,8 @@ import {
   CONDITION_OPERATORS,
   type Condition,
   conditionIssues,
+  decimal,
+  isExistingDate,
   type Literal,
   type Op,
   type PublishIssue,
@@ -182,11 +184,26 @@ const withGroup = (
   change: (group: ConditionGroup) => ConditionGroup,
 ): EditorRoot => ({ ...mapGroup(root, path, change), bare: root.bare });
 
-/** Appends `item` to the group at `path`; a group deeper than {@link MAX_GROUP_DEPTH} throws. */
+/** Levels of groups `item` brings: 0 for a row or a read-only item, 1 + its deepest child group. */
+export function groupLevels(item: EditorItem): number {
+  if (item.kind !== "group") return 0;
+  return 1 + Math.max(0, ...item.items.map(groupLevels));
+}
+
+/** Whether `item` (with the groups inside it) fits into the group at `path`. */
+export const fitsAt = (path: readonly number[], item: EditorItem): boolean =>
+  groupDepth(path) + groupLevels(item) <= MAX_GROUP_DEPTH;
+
+function checkDepth(path: readonly number[], item: EditorItem) {
+  if (!fitsAt(path, item)) throw new Error(`Groups nest at most ${MAX_GROUP_DEPTH} levels`);
+}
+
+/**
+ * Appends `item` to the group at `path`; groups deeper than {@link MAX_GROUP_DEPTH}, counting the
+ * groups inside `item`, throw.
+ */
 export function addItem(root: EditorRoot, path: readonly number[], item: EditorItem): EditorRoot {
-  if (item.kind === "group" && !canAddGroup(path)) {
-    throw new Error(`Groups nest at most ${MAX_GROUP_DEPTH} levels`);
-  }
+  checkDepth(path, item);
   return withGroup(root, path, (g) => ({ ...g, items: [...g.items, item] }));
 }
 
@@ -199,9 +216,7 @@ export function replaceItem(
   const parent = path.slice(0, -1);
   const index = path.at(-1);
   if (index === undefined) throw new Error("The root is not an item");
-  if (item.kind === "group" && !canAddGroup(parent)) {
-    throw new Error(`Groups nest at most ${MAX_GROUP_DEPTH} levels`);
-  }
+  checkDepth(parent, item);
   return withGroup(root, parent, (g) => ({
     ...g,
     items: g.items.map((it, i) => (i === index ? item : it)),
@@ -250,14 +265,25 @@ const attributes = (standard: readonly string[], extra: readonly string[] | unde
   ...new Set([...standard, ...(extra ?? [])]),
 ];
 
-/** Questions a condition at `place` may read: above it, and not from another per_product block. */
-function questionsAbove(template: Template, place: ConditionPlace): Question[] {
+/**
+ * Questions above a condition at `place`, in document order, and whether it may read each: not one
+ * of another per_product block (nor of its own block from the condition of the block).
+ */
+function questionsAbove(
+  template: Template,
+  place: ConditionPlace,
+): { question: Question; readable: boolean }[] {
   if (place.kind === "applies_to" || place.kind === "product_filter") return [];
-  const out: Question[] = [];
+  const out: { question: Question; readable: boolean }[] = [];
   template.blocks.forEach((block, b) => {
-    if (b < place.block && block.repeat.mode === "single") out.push(...block.questions);
+    const single = block.repeat.mode === "single";
+    if (b < place.block) {
+      for (const question of block.questions) out.push({ question, readable: single });
+    }
     if (place.kind === "question" && b === place.block) {
-      out.push(...block.questions.slice(0, place.question));
+      for (const question of block.questions.slice(0, place.question)) {
+        out.push({ question, readable: true });
+      }
     }
   });
   return out;
@@ -279,9 +305,12 @@ export function availableSources(
 ): SourceOption[] {
   const seen = new Set<string>();
   const out: SourceOption[] = [];
-  for (const q of questionsAbove(template, place)) {
+  // A repeated key means the first question, as in the publication checks: even when it is one
+  // the condition may not read.
+  for (const { question: q, readable } of questionsAbove(template, place)) {
     if (seen.has(q.key)) continue;
     seen.add(q.key);
+    if (!readable) continue;
     out.push({
       source: { kind: "q", key: q.key },
       label: q.label,
@@ -349,25 +378,15 @@ export function valueField(source: SourceOption, op: Op): ValueField {
   return { kind: SCALAR[source.type], list: op === "in" || op === "nin", options: source.options };
 }
 
-const DECIMAL = /^-?(0|[1-9][0-9]*)(\.[0-9]+)?$/;
-
-function isExistingDate(value: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
 function scalarFits(field: Exclude<ValueField, { kind: "none" }>, value: unknown): boolean {
   switch (field.kind) {
     case "boolean":
       return typeof value === "boolean";
     case "number":
-      return (
-        (typeof value === "string" && DECIMAL.test(value)) ||
-        (typeof value === "number" && Number.isFinite(value))
-      );
+      // The same rules as the publication checks (`@sfa/config`).
+      return decimal(value) !== undefined;
     case "date":
-      return typeof value === "string" && isExistingDate(value);
+      return isExistingDate(value);
     case "option":
       return typeof value === "string" && field.options.some((o) => o.key === value);
     default:
@@ -489,7 +508,9 @@ export function brokenReferences(config: VisitConfig): BrokenReference[] {
 
 /** {@link brokenReferences} of `after` that `before` did not have: what a change broke. */
 export function newBrokenReferences(before: VisitConfig, after: VisitConfig): BrokenReference[] {
-  const id = (r: BrokenReference) => `${r.owner}\u0000${r.question}\u0000${r.code}`;
+  // The template is part of the identity: keys repeat between templates.
+  const id = (r: BrokenReference) =>
+    [r.path.split(".")[1], r.owner, r.question, r.code].join("\u0000");
   const old = new Set(brokenReferences(before).map(id));
   return brokenReferences(after).filter((r) => !old.has(id(r)));
 }

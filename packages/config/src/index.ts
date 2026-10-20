@@ -1,5 +1,6 @@
 export {
   type AnswerContext,
+  isExistingDate,
   slice1Unsupported,
   type UnsupportedFeature,
   validateAnswers,
@@ -19,6 +20,7 @@ export {
   type VisibilityInput,
   visibilityKey,
 } from "./conditions.ts";
+export { type Decimal, decimal } from "./decimal.ts";
 export * from "./generated/visit-answers.ts";
 export * from "./generated/visit-config.ts";
 export {

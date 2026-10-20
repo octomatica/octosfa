@@ -18,7 +18,9 @@ import {
   canAddGroup,
   type EditorRoot,
   findSource,
+  fitsAt,
   fromCondition,
+  groupLevels,
   MAX_GROUP_DEPTH,
   newBrokenReferences,
   newRow,
@@ -172,6 +174,25 @@ describe("changes of the tree", () => {
     expect(toCondition(root)).toEqual({ all: [{ all: [{ all: [attr("chain", "A")] }] }] });
   });
 
+  test("a group with groups inside is checked by its own depth", () => {
+    const inner: EditorRoot["items"][number] = {
+      kind: "group",
+      mode: "any",
+      items: [{ kind: "group", mode: "all", items: [row("chain", "A")] }],
+    };
+    expect(groupLevels(inner)).toBe(2);
+    expect(groupLevels(row("chain", "A"))).toBe(0);
+    expect(fitsAt([], inner)).toBe(true);
+    let root = addItem(fromCondition(undefined), [], inner);
+    expect(fitsAt([0], inner)).toBe(false);
+    expect(() => addItem(root, [0], inner)).toThrow(/at most 3/);
+    root = addItem(root, [], row("city", "X"));
+    expect(() => replaceItem(root, [0, 0], inner)).toThrow(/at most 3/);
+    expect(toCondition(replaceItem(root, [1], inner))).toEqual({
+      all: [{ any: [{ all: [attr("chain", "A")] }] }, { any: [{ all: [attr("chain", "A")] }] }],
+    });
+  });
+
   test("replace and remove; an emptied nested group is dropped", () => {
     let root = fromCondition({ all: [attr("chain", "A"), { any: [attr("city", "X")] }] }, names);
     root = replaceItem(root, [1, 0], row("city", "Y"));
@@ -295,6 +316,20 @@ describe("availableSources", () => {
     });
     const options = availableSources(t, { kind: "question", block: 2, question: 6 });
     expect(options.filter((o) => o.source.key === "promo_present")).toHaveLength(1);
+  });
+
+  test("a repeated key means the first question, even one of a per_product block", () => {
+    const t = conditionTemplate();
+    t.blocks[2]?.questions.push(
+      { key: "on_shelf", type: "text", label: "Dup", required: false },
+      { key: "last", type: "text", label: "Last", required: false },
+    );
+    const place: ConditionPlace = { kind: "question", block: 2, question: 6 };
+    expect(findSource(availableSources(t, place), { kind: "q", key: "on_shelf" })).toBeUndefined();
+    const last = t.blocks[2]?.questions[6];
+    if (last !== undefined) last.visible_if = cmp("on_shelf", "answered");
+    const issues = conditionIssues(conditionConfig(t), undefined).map((i) => i.code);
+    expect(issues).toEqual(["per_product_reference"]);
   });
 
   test("offers exactly what publication accepts at every place", () => {
@@ -592,6 +627,18 @@ describe("brokenReferences («only backwards»)", () => {
     expect(brokenReferences(conditionConfig(after))).toHaveLength(2);
     expect(newBrokenReferences(conditionConfig(before), conditionConfig(after))).toMatchObject([
       { code: "forward_reference", owner: "promo", question: "promo_present" },
+    ]);
+  });
+
+  test("newBrokenReferences: the same keys in another template are another reference", () => {
+    const broken = promoIf();
+    const start = broken.blocks[2]?.questions[1];
+    if (start !== undefined) start.visible_if = cmp("gone", "answered");
+    const fine = promoIf();
+    const before: VisitConfig = { ...conditionConfig(broken), templates: [broken, fine] };
+    const after: VisitConfig = { ...before, templates: [broken, broken] };
+    expect(newBrokenReferences(before, after)).toMatchObject([
+      { path: "templates.1.blocks.2.questions.1.visible_if.q", owner: "promo_start" },
     ]);
   });
 });
