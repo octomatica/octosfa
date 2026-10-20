@@ -6,6 +6,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth, CurrentUser } from "../auth/index.ts";
 import type { VisitOutlets, VisitProducts } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
+import type { VisitPlans } from "../plans/index.ts";
 import type { AdminProjectScope, ProjectLookup, ProjectSettings } from "../projects/index.ts";
 import { VisitsAdmin } from "./admin.ts";
 import { adminRoutes } from "./admin-routes.ts";
@@ -16,6 +17,12 @@ import { type VisitDetail, type VisitFilter, type VisitRow, VisitsService } from
 import type { PhotoStorage } from "./storage.ts";
 import { VisitUploads } from "./upload.ts";
 
+export {
+  CLOCK_SKEW_LIMIT_SECONDS,
+  clockSkewFlagged,
+  DEFAULT_GEOFENCE_RADIUS_M,
+  durationFlag,
+} from "./accept.ts";
 export { FORMER_MEMBER, VISIT_VIEWER_ROLES } from "./admin.ts";
 export type { PlanDay } from "./plan-links.ts";
 export type { AnswerRow, PhotoRow, ProjectContext, VisitCursor } from "./repository.ts";
@@ -34,10 +41,15 @@ export interface VisitsOptions {
   /** sfa_app pool; every query runs with the tenant and project of the request. */
   appDb: AppDatabase;
   auth: Auth;
-  /** Photo retention of a project (`projectSettings` of the `projects` module). */
+  /**
+   * Photo retention, edit window and cancellation reasons of a project (`projectSettings` of the
+   * `projects` module).
+   */
   projects: ProjectSettings;
   /** Outlets and assignments (`visitOutlets` of the `catalog` module). */
   outlets: VisitOutlets;
+  /** The plan a received visit belongs to (`visitPlans` of the `plans` module, ADR-0040 п. 6). */
+  plans: VisitPlans;
   /** SKU of visit snapshots (`visitProducts` of the `catalog` module, ADR-0027). */
   products: VisitProducts;
   /**
@@ -90,6 +102,8 @@ export function createVisits(options: VisitsOptions): Visits {
     outlets: options.outlets,
     products: options.products,
     configs: options.configs,
+    plans: options.plans,
+    projects: options.projects,
     now,
   });
   const reader: VisitReader = {

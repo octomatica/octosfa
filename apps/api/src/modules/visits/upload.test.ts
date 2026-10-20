@@ -404,7 +404,7 @@ describe("S1-U1: repeated sending is idempotent", () => {
     );
   });
 
-  test("same revision, other content: 409; a greater revision: 422 correction_not_supported", async () => {
+  test("same revision, other content: 409; a greater revision after the edit window: 422", async () => {
     const id = randomUUID();
     const body = visitBody();
     expect((await putVisit(id, body)).statusCode).toBe(201);
@@ -413,10 +413,12 @@ describe("S1-U1: repeated sending is idempotent", () => {
       answers: body.answers.map((a) => (a.key === "display_ok" ? { ...a, value: false } : a)),
     };
     expectRejected(await putVisit(id, changed), 409, "conflict");
+    // ADR-0040 п. 3: the device clock says 2026-10-17, the server clock is days later — the
+    // correction is judged by the server clock, after the window of the visit day.
     expectRejected(
-      await putVisit(id, { ...changed, revision: 2 }),
+      await putVisit(id, { ...changed, revision: 2, corrected_at: DEVICE_TIME }),
       422,
-      "correction_not_supported",
+      "edit_window_closed",
     );
     // Nothing changed.
     const [answer] = await query(
@@ -453,11 +455,11 @@ function lowerToUpper<
 }
 
 describe("rejections of a new visit (ADR-0017 п. 5)", () => {
-  test("a new visit with revision > 1: 422 correction_not_supported", async () => {
+  test("a new visit with revision > 1 after the edit window: 422 edit_window_closed", async () => {
     expectRejected(
-      await putVisit(randomUUID(), { ...visitBody(), revision: 2 }),
+      await putVisit(randomUUID(), { ...visitBody(), revision: 2, corrected_at: DEVICE_TIME }),
       422,
-      "correction_not_supported",
+      "edit_window_closed",
     );
   });
 

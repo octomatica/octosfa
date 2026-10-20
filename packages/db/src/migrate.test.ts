@@ -39,6 +39,7 @@ describe("migrations on an empty database (S0-D1)", () => {
       "visit",
       "visit_plan",
       "visit_plan_rule",
+      "visit_rejection",
     ]);
     for (const t of tables) {
       expect({ table: t.name, rls: t.rls, force: t.force }).toEqual({

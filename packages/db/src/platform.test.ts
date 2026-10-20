@@ -21,7 +21,6 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     assignment: ["SELECT", "INSERT", "UPDATE"],
     config_version: ["SELECT", "INSERT"],
     visit: ["SELECT", "INSERT"],
-    answer: ["SELECT", "INSERT"],
     photo: ["SELECT", "INSERT"],
     // Slice 2 (task 2.4): SKU, lists and the assortment are deactivated, never deleted; matrix
     // rules are replaced by a repeated import (ADR-0023, В4); the draft is overwritten.
@@ -37,6 +36,10 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     cancel_reason: ["SELECT", "INSERT", "UPDATE"],
     visit_plan_rule: ["SELECT", "INSERT", "UPDATE"],
     visit_plan: ["SELECT", "INSERT", "UPDATE"],
+    // Task 3.4 (ADR-0040): a correction replaces the answers of a visit; the journal of refused
+    // uploads is written and read.
+    answer: ["SELECT", "INSERT", "DELETE"],
+    visit_rejection: ["SELECT", "INSERT"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
   // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.
@@ -61,10 +64,37 @@ const EXPECTED_COLUMNS: Record<
   Record<string, Record<string, string[]>>
 > = {
   sfa_app: {
-    // RFC-1 «Фото»: `complete` marks the upload; nothing else of a photo changes.
-    photo: { UPDATE: ["expires_at", "sha256", "size_bytes", "upload_status", "uploaded_at"] },
-    // ADR-0036 п. 1: the server re-links received visits when the plan changes.
-    visit: { UPDATE: ["visit_plan_id"] },
+    // RFC-1 «Фото»: `complete` marks the upload; a correction (ADR-0040 п. 3) moves a photo to
+    // another answer or marks it removed.
+    photo: {
+      UPDATE: [
+        "expires_at",
+        "product_id",
+        "question_key",
+        "removed_at",
+        "sha256",
+        "size_bytes",
+        "upload_status",
+        "uploaded_at",
+      ],
+    },
+    // ADR-0036 п. 1: the server re-links received visits when the plan changes; a correction
+    // replaces the content (ADR-0040 п. 3), never the start, the outlet or the author.
+    visit: {
+      UPDATE: [
+        "content_hash",
+        "context",
+        "corrected_at",
+        "duration_seconds",
+        "finished_accuracy_m",
+        "finished_at",
+        "finished_latitude",
+        "finished_longitude",
+        "revision",
+        "updated_at",
+        "visit_plan_id",
+      ],
+    },
   },
   sfa_platform: {
     user: {

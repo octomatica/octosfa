@@ -101,7 +101,7 @@ test("compat: breaking change of admin.yaml is reported but does not fail", { sk
   assert.match(run.stdout, /visits/);
 });
 
-test("ignored changes are only added AnswerErrorCode values of a visit rejection", () => {
+test("ignored changes are only added codes of a visit rejection", () => {
   const lines = readFileSync(join(here, "oasdiff-ignore.txt"), "utf8")
     .split("\n")
     .filter((line) => line !== "" && !line.startsWith("#"));
@@ -109,7 +109,8 @@ test("ignored changes are only added AnswerErrorCode values of a visit rejection
   for (const line of lines) {
     assert.match(
       line,
-      /^PUT \/api\/mobile\/v1\/projects\/\{projectId\}\/visits\/\{visitId\} added the new `[a-z_]+` enum value to the `errors\/items\/code` response property for the response status `(409|422)`$/,
+      // AnswerErrorCode values (ADR-0025 п. 9); VisitRejected codes only those of ADR-0040 п. 8.
+      /^PUT \/api\/mobile\/v1\/projects\/\{projectId\}\/visits\/\{visitId\} added the new (`[a-z_]+` enum value to the `errors\/items\/code`|`(edit_window_closed|invalid_cancellation|unknown_cancel_reason)` enum value to the `code`) response property for the response status `(409|422)`$/,
     );
   }
 });

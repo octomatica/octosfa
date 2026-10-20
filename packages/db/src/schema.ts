@@ -738,6 +738,11 @@ export const photo = pgTable(
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
     /** Upload time + the project's photo retention (RFC-1). */
     expiresAt: timestamp("expires_at", { withTimezone: true }),
+    /**
+     * Not in the latest revision of its visit (ADR-0040 п. 3): hidden and never uploaded; the file of
+     * an uploaded one stays until `expires_at`. Empty — the photo is in the visit.
+     */
+    removedAt: timestamp("removed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -1014,5 +1019,43 @@ export const configDraft = pgTable(
     unique("config_draft_project_unique").on(t.projectId),
     check("config_draft_document_object", sql`jsonb_typeof(${t.document}) = 'object'`),
     check("config_draft_revision_positive", sql`${t.revision} > 0`),
+  ],
+);
+
+/**
+ * Journal of refused visit uploads (ADR-0040 п. 9, Г8): every 400, 409 and 422 of `PUT /visits/{uuid}`
+ * with the reason; the visit itself is not stored. Read by the worker's sync status (task 3.13) and
+ * the supervisor (slice 4).
+ */
+export const visitRejection = pgTable(
+  "visit_rejection",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id),
+    visitId: uuid("visit_id").notNull(),
+    /** As sent; no foreign key: an unknown outlet is a reason of refusal too. */
+    outletId: uuid("outlet_id"),
+    revision: integer("revision"),
+    /** 400, 409 or 422. */
+    statusCode: integer("status_code").notNull(),
+    /** `code` of `VisitRejected`, or `bad_request` for a body not by the schema. */
+    code: text("code").notNull(),
+    /** `errors` of `invalid_answers`, or `{ message }` of a 400. */
+    details: jsonb("details"),
+    deviceTime: timestamp("device_time", { withTimezone: true }),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "visit_rejection_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    index("visit_rejection_project_user_idx").on(t.projectId, t.userId, t.receivedAt),
+    check("visit_rejection_status_code", sql`${t.statusCode} IN (400, 409, 422)`),
   ],
 );

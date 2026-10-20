@@ -44,6 +44,7 @@ export 'models/photo_uploaded.dart';
 export 'models/user.dart';
 export 'models/project.dart';
 export 'models/photo_metadata_input_source.dart';
+export 'models/visit_upload_input_status.dart';
 export 'models/access_revoked_code.dart';
 export 'models/sync_product_list_kind.dart';
 export 'models/photo_rejected_code.dart';

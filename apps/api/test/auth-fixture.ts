@@ -25,7 +25,7 @@ import {
   visitProducts,
 } from "../src/modules/catalog/index.ts";
 import { configDocuments, createConfig } from "../src/modules/config/index.ts";
-import { createPlans, type Plans, planTemplates } from "../src/modules/plans/index.ts";
+import { createPlans, type Plans, planTemplates, visitPlans } from "../src/modules/plans/index.ts";
 import {
   createProjects,
   type ProjectAccess,
@@ -194,6 +194,7 @@ export async function harness(
     auth,
     projects: projectSettings,
     outlets: visitOutlets,
+    plans: visitPlans,
     products: visitProducts,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     people: lookup,

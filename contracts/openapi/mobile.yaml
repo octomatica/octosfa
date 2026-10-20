@@ -220,11 +220,18 @@ components:
           type: integer
           minimum: 1
           maximum: 9007199254740991
+        status:
+          nullable: true
+          type: string
+          enum:
+            - completed
+            - cancelled
         started_at:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
         finished_at:
+          nullable: true
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
@@ -250,13 +257,36 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/VisitContextInput"
+        cancel_reason:
+          nullable: true
+          type: string
+          maxLength: 200
+          pattern: ^[a-z][a-z0-9_]*$
+        cancel_comment:
+          nullable: true
+          type: string
+          maxLength: 1000
+        cancelled_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+        corrected_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+        duration_seconds:
+          nullable: true
+          type: integer
+          minimum: 0
+          maximum: 604800
       required:
         - outlet_id
         - config_version
         - template_key
         - revision
         - started_at
-        - finished_at
         - answers
         - photos
     PhotoUploadCompleteInput:
@@ -800,6 +830,9 @@ components:
             - outlet_not_assigned
             - correction_not_supported
             - invalid_photos
+            - edit_window_closed
+            - invalid_cancellation
+            - unknown_cancel_reason
         errors:
           type: array
           items:
@@ -1043,8 +1076,8 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/mobile/v1/projects/{projectId}/visits/{visitId}:
     put:
-      summary: Send a completed visit; repeating it is safe. 201 — accepted, 200 —
-        already accepted
+      summary: Send a completed, cancelled or corrected visit; repeating it is safe.
+        201 — accepted, 200 — already accepted or corrected
       requestBody:
         required: true
         content:

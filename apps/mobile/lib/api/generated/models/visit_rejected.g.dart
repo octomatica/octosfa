@@ -35,5 +35,8 @@ const _$VisitRejectedCodeEnumMap = {
   VisitRejectedCode.outletNotAssigned: 'outlet_not_assigned',
   VisitRejectedCode.correctionNotSupported: 'correction_not_supported',
   VisitRejectedCode.invalidPhotos: 'invalid_photos',
+  VisitRejectedCode.editWindowClosed: 'edit_window_closed',
+  VisitRejectedCode.invalidCancellation: 'invalid_cancellation',
+  VisitRejectedCode.unknownCancelReason: 'unknown_cancel_reason',
   VisitRejectedCode.$unknown: r'$unknown',
 };
