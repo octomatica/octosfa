@@ -1,7 +1,7 @@
 # Approved exceptions of the mobile API compatibility check (openapi-breaking.sh). Each line is an
 # oasdiff change as it reports it: method, path, text. Only additions of codes of a visit rejection
 # belong here — AnswerErrorCode values (errors/items/code, ADR-0025 п. 9) and VisitRejected codes old
-# builds cannot provoke (ADR-0039 п. 8): the app reads an unknown code as `$unknown`. Once in main, a
+# builds cannot provoke (ADR-0040 п. 8): the app reads an unknown code as `$unknown`. Once in main, a
 # line matches nothing.
 PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `too_small` enum value to the `errors/items/code` response property for the response status `409`
 PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `too_small` enum value to the `errors/items/code` response property for the response status `422`

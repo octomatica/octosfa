@@ -226,6 +226,8 @@ describe("S1-2: a template is published by uploading JSON", () => {
       previous_version: null,
       changes: null,
       draft_revision: 6,
+      // No plan rules in the project (ADR-0039 п. 3).
+      plan_rules_without_template: [],
     });
     expect(
       h.sink.lines.find((l) => l.event === "config.published" && l.version === 1),

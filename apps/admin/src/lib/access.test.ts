@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { IDS, platformAdmin, projectAdmin, user } from "@/testing/fake-api";
-import { canViewVisits, homePath, ownProjects, redirectFor } from "./access";
+import { canManagePlan, canViewVisits, homePath, ownProjects, redirectFor } from "./access";
 
 describe("redirectFor: route guard by role", () => {
   const admin = platformAdmin();
@@ -56,5 +56,19 @@ describe("canViewVisits (task 1.11)", () => {
     expect(canViewVisits(as("supervisor"), IDS.project)).toBe(false);
     expect(canViewVisits(as("field_worker"), IDS.project)).toBe(false);
     expect(canViewVisits(as("project_admin"), IDS.otherProject)).toBe(false);
+  });
+});
+
+describe("canManagePlan (task 3.2)", () => {
+  const as = (role: "project_admin" | "observer" | "supervisor" | "field_worker") =>
+    user({ memberships: [{ tenant_id: IDS.tenant, project_id: IDS.project, role }] });
+
+  test("Platform admin and Project admin of the project only", () => {
+    expect(canManagePlan(platformAdmin(), IDS.otherProject)).toBe(true);
+    expect(canManagePlan(as("project_admin"), IDS.project)).toBe(true);
+    expect(canManagePlan(as("observer"), IDS.project)).toBe(false);
+    expect(canManagePlan(as("supervisor"), IDS.project)).toBe(false);
+    expect(canManagePlan(as("field_worker"), IDS.project)).toBe(false);
+    expect(canManagePlan(as("project_admin"), IDS.otherProject)).toBe(false);
   });
 });

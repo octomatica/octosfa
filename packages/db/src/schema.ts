@@ -739,7 +739,7 @@ export const photo = pgTable(
     /** Upload time + the project's photo retention (RFC-1). */
     expiresAt: timestamp("expires_at", { withTimezone: true }),
     /**
-     * Not in the latest revision of its visit (ADR-0039 п. 3): hidden and never uploaded; the file of
+     * Not in the latest revision of its visit (ADR-0040 п. 3): hidden and never uploaded; the file of
      * an uploaded one stays until `expires_at`. Empty — the photo is in the visit.
      */
     removedAt: timestamp("removed_at", { withTimezone: true }),
@@ -1023,7 +1023,7 @@ export const configDraft = pgTable(
 );
 
 /**
- * Journal of refused visit uploads (ADR-0039 п. 9, Г8): every 400, 409 and 422 of `PUT /visits/{uuid}`
+ * Journal of refused visit uploads (ADR-0040 п. 9, Г8): every 400, 409 and 422 of `PUT /visits/{uuid}`
  * with the reason; the visit itself is not stored. Read by the worker's sync status (task 3.13) and
  * the supervisor (slice 4).
  */

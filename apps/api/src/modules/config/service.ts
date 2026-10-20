@@ -43,6 +43,11 @@ export interface PublishedDraft {
   changes: ConfigChange[] | null;
   /** The draft after publication: the published document. */
   draft: DraftView;
+  /**
+   * Templates the active plan rules name but the new version does not have, with the number of
+   * such rules (ADR-0039 п. 3): a warning, the publication is not refused.
+   */
+  planRulesWithoutTemplate: { templateKey: string; rules: number }[];
 }
 
 export type Result<T> =
@@ -78,6 +83,11 @@ export interface ConfigServiceDeps {
   adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
   /** Names of the project catalog for the publication checks (`catalog`). */
   catalog(tx: Transaction, projectId: string): Promise<Catalog>;
+  /** Active plan rules whose template is not among `keys` (`plans`, ADR-0039 п. 3). */
+  planRulesWithoutTemplate(
+    tx: Transaction,
+    keys: readonly string[],
+  ): Promise<{ templateKey: string; rules: number }[]>;
   now?: () => Date;
 }
 
@@ -250,6 +260,10 @@ export class ConfigService {
           previousVersion: current?.version ?? null,
           changes: current ? configChanges(current.document as VisitConfig, check.config) : null,
           draft: draftView(saved, undefined),
+          planRulesWithoutTemplate: await this.deps.planRulesWithoutTemplate(
+            tx,
+            check.config.templates.map((t) => t.key),
+          ),
         },
       };
     });

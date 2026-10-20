@@ -168,10 +168,10 @@ const VisitUpload = z
     config_version: z.number().int().min(1),
     /** Template of `config_version` the visit was filled by (ADR-0017). */
     template_key: z.string().min(1).max(200),
-    /** Starts at 1 and grows with every correction on the device (ADR-0039 п. 3). */
+    /** Starts at 1 and grows with every correction on the device (ADR-0040 п. 3). */
     revision: z.number().int().min(1),
     /**
-     * ADR-0039 п. 1: absent or null — completed. A cancelled visit carries the header only: no
+     * ADR-0040 п. 1: absent or null — completed. A cancelled visit carries the header only: no
      * answers, photos, context, finish or corrected_at, revision 1 (otherwise 422
      * `invalid_cancellation`), with `cancel_reason` and `cancelled_at`.
      */
@@ -197,14 +197,14 @@ const VisitUpload = z
     cancelled_at: z.iso.datetime({ offset: true }).nullish(),
     /**
      * Device time of finishing the correction; required with revision above 1. Judged against the
-     * edit window after moving it by the device clock skew of this request (ADR-0039 п. 3).
+     * edit window after moving it by the device clock skew of this request (ADR-0040 п. 3).
      */
     corrected_at: z.iso.datetime({ offset: true }).nullish(),
     /** Visit duration by the device's monotonic clock, seconds (until the cancellation if cancelled). */
     duration_seconds: z.number().int().min(0).max(604_800).nullish(),
   })
   .superRefine((v, ctx) => {
-    // ADR-0039 п. 1: which fields a status requires; more of the shape — 422 in the handler.
+    // ADR-0040 п. 1: which fields a status requires; more of the shape — 422 in the handler.
     const issue = (path: string, message: string) =>
       ctx.addIssue({ code: "custom", path: [path], message });
     if (v.status === "cancelled") {
@@ -263,7 +263,7 @@ const REJECTION_MESSAGES: Record<RejectionCode, string> = {
   unknown_template: "No such template in the config version",
   outlet_not_assigned:
     "The outlet is not assigned to you and the template allows no unplanned visits",
-  // No longer given (ADR-0039 п. 8): kept for the contract.
+  // No longer given (ADR-0040 п. 8): kept for the contract.
   correction_not_supported: "Correcting a visit is not supported yet",
   invalid_photos: "The photo metadata do not match the photo answers",
   edit_window_closed: "The visit can no longer be corrected: its edit window has closed",
@@ -325,7 +325,7 @@ export function mobileRoutes(
       "/projects/:projectId/visits/:visitId",
       {
         preHandler: signedIn,
-        // ADR-0039 п. 9: a request not by the schema goes to the journal before its 400, once the
+        // ADR-0040 п. 9: a request not by the schema goes to the journal before its 400, once the
         // guard (it runs after validation) has found the user.
         attachValidation: true,
         schema: {

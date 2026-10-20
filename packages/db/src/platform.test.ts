@@ -36,7 +36,7 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     cancel_reason: ["SELECT", "INSERT", "UPDATE"],
     visit_plan_rule: ["SELECT", "INSERT", "UPDATE"],
     visit_plan: ["SELECT", "INSERT", "UPDATE"],
-    // Task 3.4 (ADR-0039): a correction replaces the answers of a visit; the journal of refused
+    // Task 3.4 (ADR-0040): a correction replaces the answers of a visit; the journal of refused
     // uploads is written and read.
     answer: ["SELECT", "INSERT", "DELETE"],
     visit_rejection: ["SELECT", "INSERT"],
@@ -64,7 +64,7 @@ const EXPECTED_COLUMNS: Record<
   Record<string, Record<string, string[]>>
 > = {
   sfa_app: {
-    // RFC-1 «Фото»: `complete` marks the upload; a correction (ADR-0039 п. 3) moves a photo to
+    // RFC-1 «Фото»: `complete` marks the upload; a correction (ADR-0040 п. 3) moves a photo to
     // another answer or marks it removed.
     photo: {
       UPDATE: [
@@ -79,7 +79,7 @@ const EXPECTED_COLUMNS: Record<
       ],
     },
     // ADR-0036 п. 1: the server re-links received visits when the plan changes; a correction
-    // replaces the content (ADR-0039 п. 3), never the start, the outlet or the author.
+    // replaces the content (ADR-0040 п. 3), never the start, the outlet or the author.
     visit: {
       UPDATE: [
         "content_hash",

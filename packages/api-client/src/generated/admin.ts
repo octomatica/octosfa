@@ -2330,6 +2330,373 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/plan-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rules of the visit plan, active first, newest first (Platform admin, Project admin) */
+        get: {
+            parameters: {
+                query?: {
+                    user_id?: string;
+                    outlet_id?: string;
+                    active?: "true" | "false";
+                    offset?: number;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanRulePage"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a rule of the visit plan: assigns the outlet and expands the plan */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePlanRuleRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanRule"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/plan-rules/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change, deactivate or return a rule of the visit plan; the future plan follows */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    ruleId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdatePlanRuleRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanRule"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/plan-rules/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import rules of the visit plan from CSV or XLSX (ADR-0039) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportPlanRulesRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportPlanRulesResult"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Planned visits of a day by field worker and order; after today + 7 — a preview from the rules */
+        get: {
+            parameters: {
+                query: {
+                    date: string;
+                    user_id?: string;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanDay"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2427,6 +2794,39 @@ export interface components {
         };
         ConfigDraftRevisionInput: {
             revision: number;
+        };
+        /** @description weekdays null — a one-off visit on valid_from (required then). valid_from left out — today of the project. The rule assigns the outlet to the field worker. */
+        CreatePlanRuleRequestInput: {
+            /** Format: uuid */
+            user_id: string;
+            /** Format: uuid */
+            outlet_id: string;
+            weekdays: number[] | null;
+            cycle_weeks?: number;
+            /** Format: date */
+            valid_from?: string | null;
+            /** Format: date */
+            valid_to?: string | null;
+            template_key?: string | null;
+            position?: number | null;
+        };
+        /** @description A field left out keeps its value. active: false deactivates the rule; true returns it. */
+        UpdatePlanRuleRequestInput: {
+            weekdays?: number[] | null;
+            cycle_weeks?: number;
+            /** Format: date */
+            valid_from?: string | null;
+            /** Format: date */
+            valid_to?: string | null;
+            template_key?: string | null;
+            position?: number | null;
+            active?: boolean;
+        };
+        /** @description Known columns (the header row; case and spaces ignored): user_email, outlet_code, weekdays, cycle_weeks, valid_from, valid_to, date, template_key, position, active. user_email and outlet_code are required, and one of weekdays or date per row. Rows of one field worker and outlet replace the active rules of that pair; a pair with a row in error keeps its rules, and its good rows are added. Other columns are ignored. */
+        ImportPlanRulesRequestInput: {
+            /** @enum {string} */
+            format: "csv" | "xlsx";
+            content_base64: string;
         };
         ErrorResponse: {
             statusCode: number;
@@ -2656,6 +3056,10 @@ export interface components {
             previous_version: number | null;
             changes: components["schemas"]["ConfigChange"][] | null;
             draft_revision: number;
+            plan_rules_without_template: {
+                template_key: string;
+                rules: number;
+            }[];
         };
         PublishIssue: {
             path: string;
@@ -2668,6 +3072,74 @@ export interface components {
             error: string;
             message: string;
             issues: components["schemas"]["PublishIssue"][];
+        };
+        PlanPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        PlanRule: {
+            /** Format: uuid */
+            id: string;
+            user: components["schemas"]["PlanPerson"];
+            outlet: {
+                /** Format: uuid */
+                id: string;
+                external_code: string;
+                name: string;
+            };
+            weekdays: number[] | null;
+            cycle_weeks: number;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to: string | null;
+            template_key: string | null;
+            template_missing: boolean;
+            position: number | null;
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        PlanRulePage: {
+            total: number;
+            rules: components["schemas"]["PlanRule"][];
+        };
+        PlanImportRowError: {
+            row: number;
+            column?: string;
+            /** @enum {string} */
+            code: "required" | "unknown_outlet" | "inactive_outlet" | "not_field_worker" | "invalid_weekdays" | "invalid_date" | "invalid_number" | "unknown_template" | "invalid_active" | "too_long" | "weekdays_and_date";
+            message: string;
+        };
+        ImportPlanRulesResult: {
+            created: number;
+            deactivated: number;
+            unchanged: number;
+            errors: components["schemas"]["PlanImportRowError"][];
+        };
+        PlanDay: {
+            /** Format: date */
+            date: string;
+            preview: boolean;
+            visits: {
+                /** Format: uuid */
+                id: string | null;
+                /** Format: uuid */
+                rule_id: string;
+                user: components["schemas"]["PlanPerson"];
+                outlet: {
+                    /** Format: uuid */
+                    id: string;
+                    external_code: string;
+                    name: string;
+                    address: string | null;
+                    city: string | null;
+                };
+                template_key: string | null;
+                template_missing: boolean;
+                position: number | null;
+            }[];
         };
         VisitAuthor: {
             /** Format: uuid */

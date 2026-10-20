@@ -26,6 +26,7 @@ import { ProductsPage } from "./pages/products-page";
 import { ProjectSettingsPage } from "./pages/project-settings-page";
 import { TenantProjectsPage } from "./pages/tenant-projects-page";
 import { TenantsPage } from "./pages/tenants-page";
+import { VisitPlanPage } from "./pages/visit-plan-page";
 import { VisitTemplatePage } from "./pages/visit-template-page";
 
 export interface RouterContext {
@@ -142,6 +143,13 @@ const projectSettingsRoute = createRoute({
   component: ProjectSettingsPage,
 });
 
+/** Visit plan of a project (task 3.2): Platform admin and the Project admin, as outlets. */
+const visitPlanRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/plan",
+  component: VisitPlanPage,
+});
+
 /** Visit template of a project (task 1.4): anyone who sees the project; the API checks access. */
 const visitTemplateRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -189,6 +197,7 @@ const routeTree = rootRoute.addChildren([
     productsRoute,
     productListsRoute,
     projectSettingsRoute,
+    visitPlanRoute,
     visitTemplateRoute,
     visitBuilderRoute,
     visitsRoute,

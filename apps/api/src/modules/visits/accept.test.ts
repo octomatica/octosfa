@@ -1,4 +1,4 @@
-// Pure parts of visit acceptance (ADR-0017, ADR-0027, ADR-0039): normalisation, hash, local date,
+// Pure parts of visit acceptance (ADR-0017, ADR-0027, ADR-0040): normalisation, hash, local date,
 // photo key, the visit context, the photo ↔ answer check, geofence, duration, clock skew and the
 // shape of a cancellation.
 import { parseVisitConfig, type Template } from "@sfa/config";
@@ -322,7 +322,7 @@ describe("photoProducts", () => {
   });
 });
 
-describe("ADR-0039 п. 1: null of a field added in slice 3 is its absence", () => {
+describe("ADR-0040 п. 1: null of a field added in slice 3 is its absence", () => {
   const body = { outlet_id: U1, answers: [], photos: [] };
   test("the hash does not change", () => {
     const withNulls = {
@@ -373,7 +373,7 @@ describe("ADR-0039 п. 1: null of a field added in slice 3 is its absence", () =
   });
 });
 
-describe("geofence (ADR-0039 п. 5)", () => {
+describe("geofence (ADR-0040 п. 5)", () => {
   const at = { latitude: 52.23, longitude: 21.01 };
   const north = (m: number) => ({ latitude: 52.23 + m / 111_195.08, longitude: 21.01 });
   const outlet = (r: number | null) => ({ ...at, geofenceRadiusM: r });
@@ -448,7 +448,7 @@ test("correctionTime: the device time of the correction moved by the skew of the
   expect(behindByADay).toEqual(new Date("2026-10-18T07:59:00Z"));
 });
 
-describe("isHeaderOnly (ADR-0039 п. 2)", () => {
+describe("isHeaderOnly (ADR-0040 п. 2)", () => {
   const header = { revision: 1, answers: [], photos: [] };
   test("revision 1 without answers, photos, context, finish or correction", () => {
     expect(isHeaderOnly(header)).toBe(true);

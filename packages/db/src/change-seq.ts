@@ -19,7 +19,7 @@ export async function lockChangeSeq(tx: Transaction, projectId: string): Promise
 }
 
 /**
- * Takes the same key shared until the transaction ends (ADR-0039 п. 6): readers that must not
+ * Takes the same key shared until the transaction ends (ADR-0040 п. 6): readers that must not
  * interleave with a writer of the project's synchronisable tables (visit acceptance reading the plan)
  * wait for it, and it waits for them, but they never wait for each other.
  */

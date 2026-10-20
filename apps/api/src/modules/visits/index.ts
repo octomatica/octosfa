@@ -1,14 +1,16 @@
 // Module `visits`: visits, answers and photos (slice 1, RFC-0 «Исполнение», RFC-1).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
-import type { AppDatabase } from "@sfa/db";
+import type { AppDatabase, Transaction } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth, CurrentUser } from "../auth/index.ts";
-import type { VisitOutlets, VisitPlans, VisitProducts } from "../catalog/index.ts";
+import type { VisitOutlets, VisitProducts } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
+import type { VisitPlans } from "../plans/index.ts";
 import type { AdminProjectScope, ProjectLookup, ProjectSettings } from "../projects/index.ts";
 import { VisitsAdmin } from "./admin.ts";
 import { adminRoutes } from "./admin-routes.ts";
+import { type PlanDay, relinkPlanDays } from "./plan-links.ts";
 import type { ProjectContext } from "./repository.ts";
 import { mobileRoutes } from "./routes.ts";
 import { type VisitDetail, type VisitFilter, type VisitRow, VisitsService } from "./service.ts";
@@ -22,6 +24,7 @@ export {
   durationFlag,
 } from "./accept.ts";
 export { FORMER_MEMBER, VISIT_VIEWER_ROLES } from "./admin.ts";
+export type { PlanDay } from "./plan-links.ts";
 export type { AnswerRow, PhotoRow, ProjectContext, VisitCursor } from "./repository.ts";
 export type { VisitDetail, VisitFilter, VisitRow } from "./service.ts";
 export { PHOTO_MAX_BYTES } from "./service.ts";
@@ -45,7 +48,7 @@ export interface VisitsOptions {
   projects: ProjectSettings;
   /** Outlets and assignments (`visitOutlets` of the `catalog` module). */
   outlets: VisitOutlets;
-  /** The plan a received visit belongs to (`visitPlans` of the `catalog` module, ADR-0039 п. 6). */
+  /** The plan a received visit belongs to (`visitPlans` of the `plans` module, ADR-0040 п. 6). */
   plans: VisitPlans;
   /** SKU of visit snapshots (`visitProducts` of the `catalog` module, ADR-0027). */
   products: VisitProducts;
@@ -124,3 +127,14 @@ export function createVisits(options: VisitsOptions): Visits {
     reader,
   };
 }
+
+/**
+ * Links of visits to the plan for `plans` (task 3.2, ADR-0036 п. 1), inside the transaction of the
+ * plan change with the project context.
+ */
+export interface PlanLinks {
+  /** Visits of the days get the planned visit given for their day (`null` — none). */
+  relink(tx: Transaction, days: readonly PlanDay[]): Promise<void>;
+}
+
+export const planLinks: PlanLinks = { relink: relinkPlanDays };

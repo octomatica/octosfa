@@ -98,7 +98,7 @@ test("slice 3 tables reference rows of their own project", () => {
     "tenant_id,project_id,rule_id -> visit_plan_rule.tenant_id,project_id,id",
     "user_id -> user.id",
   ]);
-  // The outlet as sent, without a key: an unknown outlet is a reason of refusal too (ADR-0039 п. 9).
+  // The outlet as sent, without a key: an unknown outlet is a reason of refusal too (ADR-0040 п. 9).
   expect(references(visitRejection)).toEqual([
     "tenant_id,project_id -> project.tenant_id,id",
     "user_id -> user.id",

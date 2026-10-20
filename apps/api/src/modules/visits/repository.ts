@@ -280,7 +280,7 @@ export class VisitRepository {
   }
 }
 
-/** A visit as stored, for the repeat check and a correction (RFC-1 шаги 3–4, ADR-0039 п. 3). */
+/** A visit as stored, for the repeat check and a correction (RFC-1 шаги 3–4, ADR-0040 п. 3). */
 export interface StoredVisit {
   /** The author: only they repeat or correct the visit. */
   userId: string;
@@ -296,7 +296,7 @@ export interface StoredVisit {
   startedLongitude: number | null;
 }
 
-/** What a correction replaces in a received visit (ADR-0039 п. 3). */
+/** What a correction replaces in a received visit (ADR-0040 п. 3). */
 export interface VisitContent {
   revision: number;
   contentHash: string;
@@ -324,7 +324,7 @@ export interface NewVisit extends VisitContent {
   localDate: string;
   deviceTime: Date;
   receivedAt: Date;
-  /** ADR-0039 п. 2: set exactly for a cancelled visit. */
+  /** ADR-0040 п. 2: set exactly for a cancelled visit. */
   cancel: { reasonKey: string; comment: string | null; cancelledAt: Date } | null;
   distanceM: number | null;
   outsideGeofence: boolean | null;
@@ -351,7 +351,7 @@ export interface NewPhoto {
 
 /**
  * The visit `visitId` of the project of the transaction, locked `FOR UPDATE` (corrections of one
- * visit go one after another, ADR-0039 п. 3); `undefined` if there is none.
+ * visit go one after another, ADR-0040 п. 3); `undefined` if there is none.
  */
 export async function findVisit(
   tx: Transaction,
@@ -424,7 +424,7 @@ export async function insertVisit(tx: Transaction, v: NewVisit): Promise<boolean
 const jsonOrNull = (value: unknown) =>
   value === null ? null : sql`${JSON.stringify(value)}::jsonb`;
 
-/** ADR-0039 п. 3: the new content of a corrected visit; start, outlet and author stay. */
+/** ADR-0040 п. 3: the new content of a corrected visit; start, outlet and author stay. */
 export async function updateContent(
   tx: Transaction,
   target: { id: string; localDate: string },
@@ -447,7 +447,7 @@ export async function updateContent(
     .where(and(eq(visit.id, target.id), eq(visit.localDate, target.localDate)));
 }
 
-/** ADR-0039 п. 3: a correction replaces all answers of the visit. */
+/** ADR-0040 п. 3: a correction replaces all answers of the visit. */
 export async function deleteAnswers(
   tx: Transaction,
   target: { id: string; localDate: string },
@@ -483,7 +483,7 @@ export async function keepPhoto(
     );
 }
 
-/** ADR-0039 п. 3: photos of the visit not in its latest revision are marked removed. */
+/** ADR-0040 п. 3: photos of the visit not in its latest revision are marked removed. */
 export async function removePhotosExcept(
   tx: Transaction,
   target: { id: string; localDate: string },
@@ -504,7 +504,7 @@ export async function removePhotosExcept(
 }
 
 /**
- * ADR-0039 п. 3: the end of the edit window of a visit — the local midnight after `localDate` in
+ * ADR-0040 п. 3: the end of the edit window of a visit — the local midnight after `localDate` in
  * `timezone` plus `hours`.
  */
 export async function editWindowEnd(
@@ -521,7 +521,7 @@ export async function editWindowEnd(
   return new Date(end);
 }
 
-/** A row of the journal of refused uploads (ADR-0039 п. 9). */
+/** A row of the journal of refused uploads (ADR-0040 п. 9). */
 export interface Rejection {
   tenantId: string;
   projectId: string;

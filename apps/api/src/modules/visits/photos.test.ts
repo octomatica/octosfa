@@ -216,7 +216,7 @@ describe("S1-U2: refusals", () => {
     ).toBe(404);
   });
 
-  test("a photo removed by a correction of its visit (ADR-0039 п. 3): 404", async () => {
+  test("a photo removed by a correction of its visit (ADR-0040 п. 3): 404", async () => {
     const removed = "0f000000-0000-4000-8000-0000000000fe";
     await query(
       h.db.ownerUrl,

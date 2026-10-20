@@ -51,7 +51,7 @@ export function lowerIds<
   const lowerPhotoId = (v: unknown) =>
     typeof v === "string" && photoIds.has(v.toLowerCase()) ? v.toLowerCase() : v;
   const { context, ...all } = body;
-  // ADR-0039 п. 1: a null of the fields added in slice 3 is the same as their absence.
+  // ADR-0040 п. 1: a null of the fields added in slice 3 is the same as their absence.
   const rest = Object.fromEntries(
     Object.entries(all).filter(([k, v]) => v !== null || !NULL_AS_ABSENT.has(k)),
   );
@@ -73,7 +73,7 @@ export function lowerIds<
   } as unknown as T;
 }
 
-/** Fields of the body whose `null` is dropped before hashing (ADR-0039 п. 1). */
+/** Fields of the body whose `null` is dropped before hashing (ADR-0040 п. 1). */
 const NULL_AS_ABSENT = new Set([
   "status",
   "finished_at",
@@ -236,7 +236,7 @@ export function photoProducts(
   return products.size === listed.size ? products : undefined;
 }
 
-/** Geofence radius when neither the outlet nor the template has one (ADR-0039 п. 5, Г3). */
+/** Geofence radius when neither the outlet nor the template has one (ADR-0040 п. 5, Г3). */
 export const DEFAULT_GEOFENCE_RADIUS_M = 150;
 
 /** Mean Earth radius (IUGG), metres. */
@@ -259,7 +259,7 @@ export function distanceMeters(a: Point, b: Point): number {
 }
 
 /**
- * ADR-0039 п. 5: the distance of the visit start from the outlet in whole metres and whether it is
+ * ADR-0040 п. 5: the distance of the visit start from the outlet in whole metres and whether it is
  * outside the geofence — radius of the outlet, else of the template, else 150 m. Both `null` without
  * the coordinates of the start or of the outlet.
  */
@@ -279,7 +279,7 @@ export function geofence(
 }
 
 /**
- * ADR-0039 п. 4, RFC-2 `duration`: «short» below `min_minutes`, «long» above `max_minutes` of the
+ * ADR-0040 п. 4, RFC-2 `duration`: «short» below `min_minutes`, «long» above `max_minutes` of the
  * template of the visit's version; `null` within them or without a duration.
  */
 export function durationFlag(
@@ -296,19 +296,19 @@ export function durationFlag(
 /** RFC-1 «Время»: a visit whose device clock was off by more than this is flagged. */
 export const CLOCK_SKEW_LIMIT_SECONDS = 600;
 
-/** ADR-0039 п. 7: the skew `device_time − received_at` of the visit exceeds the limit. */
+/** ADR-0040 п. 7: the skew `device_time − received_at` of the visit exceeds the limit. */
 export const clockSkewFlagged = (deviceTime: Date, receivedAt: Date): boolean =>
   Math.abs(deviceTime.getTime() - receivedAt.getTime()) > CLOCK_SKEW_LIMIT_SECONDS * 1000;
 
 /**
- * ADR-0039 п. 3: when the correction was made by the server clock — the device time of the correction
+ * ADR-0040 п. 3: when the correction was made by the server clock — the device time of the correction
  * moved by the skew of the device clock at sending.
  */
 export const correctionTime = (correctedAt: Date, deviceTime: Date, receivedAt: Date): Date =>
   new Date(correctedAt.getTime() + (receivedAt.getTime() - deviceTime.getTime()));
 
 /**
- * ADR-0039 п. 2: a cancelled visit carries the header only — revision 1, no answers, photos,
+ * ADR-0040 п. 2: a cancelled visit carries the header only — revision 1, no answers, photos,
  * context, finish or correction time.
  */
 export function isHeaderOnly(body: {

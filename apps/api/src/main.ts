@@ -8,13 +8,14 @@ import { createAuth, openAuthDatabase } from "./modules/auth/index.ts";
 import {
   configCatalog,
   createCatalog,
+  planOutlets,
   syncOutlets,
   syncProducts,
   visitOutlets,
-  visitPlans,
   visitProducts,
 } from "./modules/catalog/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
+import { createPlans, planTemplates, visitPlans } from "./modules/plans/index.ts";
 import {
   createProjects,
   projectDirectory,
@@ -22,7 +23,7 @@ import {
   projectSettings,
 } from "./modules/projects/index.ts";
 import { createSync } from "./modules/sync/index.ts";
-import { createS3PhotoStorage, createVisits } from "./modules/visits/index.ts";
+import { createS3PhotoStorage, createVisits, planLinks } from "./modules/visits/index.ts";
 
 export interface Running {
   app: App;
@@ -73,7 +74,22 @@ export async function start(
   const projects = createProjects({ appDb: db, platformDb: authDb, auth });
   const lookup = projectLookup(db, authDb);
   const catalog = createCatalog({ appDb: db, projects: lookup, auth });
-  const visitConfig = createConfig({ appDb: db, auth, projects, catalog: configCatalog });
+  const visitConfig = createConfig({
+    appDb: db,
+    auth,
+    projects,
+    catalog: configCatalog,
+    plans: planTemplates,
+  });
+  const plans = createPlans({
+    appDb: db,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    people: lookup,
+    outlets: planOutlets,
+    configs: configDocuments,
+    links: planLinks,
+  });
   const visits = createVisits({
     appDb: db,
     auth,
@@ -96,10 +112,12 @@ export async function start(
   });
   if (!config.photoStorage) logger.warn("photo storage is not configured: photo routes answer 503");
   const app = await buildApp(
-    { db, logger, auth, projects, catalog, config: visitConfig, visits, sync, errors },
+    { db, logger, auth, projects, catalog, config: visitConfig, visits, sync, plans, errors },
     { adminOrigin: config.adminOrigin, trustProxy: config.trustProxy },
   );
+  let stopScheduler: (() => Promise<void>) | undefined;
   const stop = async () => {
+    await stopScheduler?.();
     await app.close();
     await Promise.all([db.close(), authDb.close(), errors?.close()]);
   };
@@ -110,5 +128,15 @@ export async function start(
     await stop();
     return undefined;
   }
+  // ADR-0039 п. 6: the daily expansion of the visit plan runs in the API process.
+  stopScheduler = plans.startScheduler({
+    logger,
+    onError: (err, project) =>
+      errors?.captureJobError(err, {
+        job: "plan.expand",
+        tenant: project.tenantId,
+        project: project.id,
+      }),
+  });
   return { app, stop };
 }

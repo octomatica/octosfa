@@ -413,7 +413,7 @@ describe("S1-U1: repeated sending is idempotent", () => {
       answers: body.answers.map((a) => (a.key === "display_ok" ? { ...a, value: false } : a)),
     };
     expectRejected(await putVisit(id, changed), 409, "conflict");
-    // ADR-0039 п. 3: the device clock says 2026-10-17, the server clock is days later — the
+    // ADR-0040 п. 3: the device clock says 2026-10-17, the server clock is days later — the
     // correction is judged by the server clock, after the window of the visit day.
     expectRejected(
       await putVisit(id, { ...changed, revision: 2, corrected_at: DEVICE_TIME }),

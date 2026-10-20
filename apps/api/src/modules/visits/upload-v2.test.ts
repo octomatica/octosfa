@@ -1,4 +1,4 @@
-// S3-U1, S3-3, S3-4, S3-5: visit acceptance v2 (task 3.4, ADR-0039) — cancellation, corrections and
+// S3-U1, S3-3, S3-4, S3-5: visit acceptance v2 (task 3.4, ADR-0040) — cancellation, corrections and
 // the edit window, photos of a revision, duration, geofence, the plan link and the journal of
 // refused uploads, against Postgres in a container with a fixed API clock.
 import { randomUUID } from "node:crypto";
@@ -173,7 +173,7 @@ function visitBody(o: { outlet?: string; template?: string; photos?: string[] } 
   };
 }
 
-/** A cancelled visit: the header, the reason and the time of cancellation (ADR-0039 п. 2). */
+/** A cancelled visit: the header, the reason and the time of cancellation (ADR-0040 п. 2). */
 function cancelledBody(o: { reason?: string; outlet?: string } = {}) {
   return {
     outlet_id: o.outlet ?? GEO,
@@ -275,7 +275,7 @@ describe("S3-U1, S3-4: a cancelled visit", () => {
       cancel_comment: "Closed for inventory",
       cancelled_at: new Date("2026-10-17T11:03:00Z"),
       duration_seconds: 180,
-      // ADR-0039 п. 5–6: a cancelled visit is a visit to the outlet too.
+      // ADR-0040 п. 5–6: a cancelled visit is a visit to the outlet too.
       distance_m: 0,
       outside_geofence: false,
       visit_plan_id: PLAN_GEO,
@@ -516,7 +516,7 @@ describe("S3-U1, S3-5: corrections", () => {
   });
 });
 
-describe("S3-5: the edit window (ADR-0039 п. 3)", () => {
+describe("S3-5: the edit window (ADR-0040 п. 3)", () => {
   // These tests move the clock forward: they run last in this file.
   test("by the server clock: closed after the local midnight of the outlet, open with the project hours", async () => {
     const id = randomUUID();
@@ -592,7 +592,7 @@ describe("S3-5: the edit window (ADR-0039 п. 3)", () => {
   });
 });
 
-describe("S3-3: duration and geofence (ADR-0039 п. 4–5)", () => {
+describe("S3-3: duration and geofence (ADR-0040 п. 4–5)", () => {
   test("the outlet radius comes first: 300 m from an outlet of 100 m is outside", async () => {
     await moveClock(START);
     const id = randomUUID();
@@ -652,7 +652,7 @@ describe("S3-3: duration and geofence (ADR-0039 п. 4–5)", () => {
   });
 });
 
-describe("the plan link (ADR-0036 п. 1, ADR-0039 п. 6)", () => {
+describe("the plan link (ADR-0036 п. 1, ADR-0040 п. 6)", () => {
   test("an active planned visit of the user, outlet and date is linked; an inactive one is not", async () => {
     const planned = randomUUID();
     expect((await putVisit(planned, visitBody())).statusCode).toBe(201);
@@ -690,7 +690,7 @@ describe("the plan link (ADR-0036 п. 1, ADR-0039 п. 6)", () => {
   });
 });
 
-describe("Г8: the journal of refused uploads (ADR-0039 п. 9)", () => {
+describe("Г8: the journal of refused uploads (ADR-0040 п. 9)", () => {
   test("422 with the answer errors and 409 are journaled with the reason, not the visit", async () => {
     const id = randomUUID();
     const body = visitBody();

@@ -1,5 +1,5 @@
 // Visit acceptance `PUT /visits/{uuid}` (RFC-1 «Синхронизация вверх», ADR-0017, ADR-0027,
-// ADR-0039). The repeat check comes first, then a correction of a received visit or the checks of a
+// ADR-0040). The repeat check comes first, then a correction of a received visit or the checks of a
 // new one; everything runs in one transaction with the project context. Refusals go to the journal.
 import {
   type Answer,
@@ -12,8 +12,9 @@ import {
 import { type AppDatabase, lockChangeSeqShared, type Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
 import { type CurrentUser, mobileContext } from "../auth/index.ts";
-import type { VisitOutlet, VisitOutlets, VisitPlans, VisitProducts } from "../catalog/index.ts";
+import type { VisitOutlet, VisitOutlets, VisitProducts } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
+import type { VisitPlans } from "../plans/index.ts";
 import type { ProjectSettings } from "../projects/index.ts";
 import {
   checkContext,
@@ -55,7 +56,7 @@ export interface LocationInput {
   accuracy_m?: number | null | undefined;
 }
 
-/** The body of `PUT /visits/{uuid}` after the request schema (ADR-0017, ADR-0039 п. 1). */
+/** The body of `PUT /visits/{uuid}` after the request schema (ADR-0017, ADR-0040 п. 1). */
 export interface VisitUpload {
   outlet_id: string;
   config_version: number;
@@ -78,7 +79,7 @@ export interface VisitUpload {
   }[];
   /** ADR-0027: absent or null — a visit of a build before slice 2. */
   context?: VisitContextInput | null | undefined;
-  /** ADR-0039 п. 2: with `status: cancelled` only (the schema checks it). */
+  /** ADR-0040 п. 2: with `status: cancelled` only (the schema checks it). */
   cancel_reason?: string | null | undefined;
   cancel_comment?: string | null | undefined;
   cancelled_at?: string | null | undefined;
@@ -88,7 +89,7 @@ export interface VisitUpload {
   duration_seconds?: number | null | undefined;
 }
 
-/** ADR-0017 п. 5, ADR-0039 п. 8: why a visit is rejected for good (409, 422). */
+/** ADR-0017 п. 5, ADR-0040 п. 8: why a visit is rejected for good (409, 422). */
 export type RejectionCode =
   | "conflict"
   | "invalid_answers"
@@ -139,7 +140,7 @@ function isTakenId(err: unknown): boolean {
 const isCancelled = (body: VisitUpload) => body.status === "cancelled";
 
 /**
- * ADR-0039 п. 3: a correction changes the content only — the outlet, the version, the template and
+ * ADR-0040 п. 3: a correction changes the content only — the outlet, the version, the template and
  * the start (time and coordinates) stay as received.
  */
 const sameHeader = (stored: StoredVisit, body: VisitUpload) =>
@@ -207,7 +208,7 @@ export class VisitUploads {
     let result: UploadResult;
     try {
       result = await this.visits.transaction(ctx, async (tx) => {
-        // ADR-0039 п. 6: the plan of the project does not change until this visit is committed.
+        // ADR-0040 п. 6: the plan of the project does not change until this visit is committed.
         await lockChangeSeqShared(tx, ctx.projectId);
         const stored = await findVisit(tx, id);
         if (stored) return this.repeatOrCorrect(tx, attempt, stored);
@@ -245,7 +246,7 @@ export class VisitUploads {
   }
 
   /**
-   * ADR-0039 п. 9: a body not by the schema (400) goes to the journal too, when the user is a
+   * ADR-0040 п. 9: a body not by the schema (400) goes to the journal too, when the user is a
    * member of the project. `body` is whatever was sent: only `outlet_id` and `revision` of the
    * right type are kept.
    */
@@ -315,7 +316,7 @@ export class VisitUploads {
   }
 
   /**
-   * The checks of a visit, new or corrected (ADR-0017 п. 5, ADR-0039 п. 2–3), in this order: shape of
+   * The checks of a visit, new or corrected (ADR-0017 п. 5, ADR-0040 п. 2–3), in this order: shape of
    * a cancellation, outlet, version, template, assignment, edit window, reason or context, answers,
    * photos. `date` — the local date of a received visit (a correction keeps its partition).
    */
@@ -370,7 +371,7 @@ export class VisitUploads {
   }
 
   /**
-   * ADR-0039 п. 3: the correction, by the server clock (its device time moved by the skew of this
+   * ADR-0040 п. 3: the correction, by the server clock (its device time moved by the skew of this
    * request), is not after the local midnight following the visit day plus the project's hours.
    */
   private async inEditWindow(
@@ -447,8 +448,13 @@ export class VisitUploads {
         : null,
       durationSeconds: body.duration_seconds ?? null,
       ...geofence(body.start, checked.outlet, checked.template),
-      visitPlanId: (await this.deps.plans.find(tx, a.userId, body.outlet_id, date)) ?? null,
-      // ADR-0039 п. 3: corrected on the device before its first upload.
+      visitPlanId:
+        (await this.deps.plans.activePlanId(tx, {
+          userId: a.userId,
+          outletId: body.outlet_id,
+          date,
+        })) ?? null,
+      // ADR-0040 п. 3: corrected on the device before its first upload.
       correctedAt: body.revision > 1 ? a.receivedAt : null,
     };
     if (!(await insertVisit(tx, row))) {
@@ -488,7 +494,7 @@ export class VisitUploads {
       };
     }
     // Another content: a correction if the revision grew; a cancelled visit is never corrected,
-    // and a correction never changes the start (ADR-0039 п. 2–3).
+    // and a correction never changes the start (ADR-0040 п. 2–3).
     if (
       a.body.revision <= stored.revision ||
       stored.status !== "completed" ||

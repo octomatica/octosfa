@@ -19,6 +19,7 @@ import {
   formatTime,
   type Outcome,
   OutcomeView,
+  publishedOutcome,
   readJsonObject,
 } from "@/features/draft-outcome";
 import {
@@ -249,10 +250,9 @@ function Builder(props: BuilderProps) {
     const document = docRef.current ? toDocument(docRef.current) : draft.document;
     return act(
       (revision) =>
-        publish.mutateAsync(revision).then(
-          (v): Outcome => ({ kind: "published", version: v.version, changes: v.changes }),
-          (err: unknown) => failure(err, undefined, document),
-        ),
+        publish
+          .mutateAsync(revision)
+          .then(publishedOutcome, (err: unknown) => failure(err, undefined, document)),
       true,
     );
   };
@@ -361,6 +361,7 @@ function Builder(props: BuilderProps) {
       {shown && (
         <OutcomeView
           outcome={shown}
+          projectId={projectId}
           onReload={() => {
             setOutcome(undefined);
             void reload();

@@ -6,7 +6,7 @@ import { and, assignment, eq, inArray, outlet, type Transaction } from "@sfa/db"
 export interface VisitOutlet {
   /** Gives the local date (ADR-0003). */
   timezone: string;
-  /** Position and geofence radius: the distance of the visit start (ADR-0039 п. 5). */
+  /** Position and geofence radius: the distance of the visit start (ADR-0040 п. 5). */
   latitude: number | null;
   longitude: number | null;
   geofenceRadiusM: number | null;

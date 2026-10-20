@@ -164,7 +164,7 @@ INSERT INTO "visit" (id, tenant_id, project_id, user_id, outlet_id, config_versi
   ('0a000000-0000-4000-8000-000000000073', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000012', '0a000000-0000-4000-8000-000000000013', '0a000000-0000-4000-8000-000000000031', 1, 'gate_visit', 'cancelled', '2026-10-16 11:00+00', '2026-10-16', '2026-10-16 11:01+00', 'gate-hash-cancelled-a2', 'started_by_mistake', NULL, '2026-10-16 11:00+00', 10),
   ('0b000000-0000-4000-8000-000000000063', '0b000000-0000-4000-8000-000000000001', '0b000000-0000-4000-8000-000000000002', '0b000000-0000-4000-8000-000000000003', '0b000000-0000-4000-8000-000000000021', 1, 'gate_visit', 'cancelled', '2026-10-16 12:00+00', '2026-10-16', '2026-10-16 12:05+00', 'gate-hash-cancelled-b', 'no_access', NULL, '2026-10-16 12:04+00', 240);
 
--- Task 3.4 (ADR-0039): refused uploads in project A, project A2 (same tenant) and project B, and a
+-- Task 3.4 (ADR-0040): refused uploads in project A, project A2 (same tenant) and project B, and a
 -- photo of project B removed by a correction.
 INSERT INTO "visit_rejection" (id, tenant_id, project_id, user_id, visit_id, outlet_id, revision, status_code, code, details, device_time) VALUES
   ('0a000000-0000-4000-8000-000000000064', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000002', '0a000000-0000-4000-8000-000000000003', '0a000000-0000-4000-8000-000000000065', '0a000000-0000-4000-8000-000000000021', 1, 422, 'invalid_answers', '[{"key":"shelf_photo","code":"required"}]', '2026-10-16 13:00+00'),
