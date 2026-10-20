@@ -251,6 +251,122 @@ void main() {
     });
   });
 
+  group('the start checks the SKU data again (ADR-0033 p. 5)', () {
+    Future<int> visits() async => (await db.select(db.visits).get()).length;
+
+    test(
+      'a sync since the card opened left the SKU data incomplete: no visit',
+      () async {
+        await seedSku(db, outletA);
+        // The card saw complete data; then a pull started changing it.
+        await db.delete(db.syncState).go();
+        await db
+            .into(db.syncState)
+            .insert(
+              SyncStateCompanion.insert(
+                key: SyncState.currentConfig,
+                value: const Value('1'),
+              ),
+            );
+
+        await expectLater(start(outletA), throwsA(isA<SkuNotReady>()));
+        expect(await visits(), 0);
+        expect(await db.select(db.visitProducts).get(), isEmpty);
+      },
+    );
+
+    test('another config became current: no visit on the old one', () async {
+      await seedSku(db, outletA);
+      final stale = await config();
+      await setSkuComplete(db, '2');
+      await db
+          .into(db.syncState)
+          .insertOnConflictUpdate(
+            SyncStateCompanion.insert(
+              key: SyncState.currentConfig,
+              value: const Value('2'),
+            ),
+          );
+      final session = Session(
+        user: await db.select(db.users).getSingle(),
+        project: await db.select(db.projects).getSingle(),
+      );
+
+      await expectLater(
+        startVisit(
+          work,
+          session: session,
+          outlet: await outlet(outletA),
+          config: stale,
+          template: stale.config.templates.first,
+        ),
+        throwsA(isA<SkuNotReady>()),
+      );
+      expect(await visits(), 0);
+    });
+
+    test(
+      'a list gone from the phone: no visit, not an empty snapshot',
+      () async {
+        await seedSku(db, outletA);
+        await (db.delete(
+          db.productLists,
+        )..where((l) => l.key.equals('core'))).go();
+
+        await expectLater(start(outletA), throwsA(isA<SkuNotReady>()));
+        expect(await visits(), 0);
+      },
+    );
+
+    test('a form without SKU blocks starts whatever the SKU data', () async {
+      expect(await snapshot(await start(outletA, template: 'audit')), isEmpty);
+    });
+
+    test(
+      'the outlet attributes are those at the tap, not at the card',
+      () async {
+        await seedSku(db, outletA);
+        final card = await outlet(outletA);
+        await setOutlet(db, outletA, chain: 'A', channel: 'hyper');
+        final c = await config();
+        final id = await startVisit(
+          work,
+          session: Session(
+            user: await db.select(db.users).getSingle(),
+            project: await db.select(db.projects).getSingle(),
+          ),
+          outlet: card,
+          config: c,
+          template: c.config.templates.first,
+        );
+        final content = (await work.data.watchVisit(id).first)!;
+        expect(content.outletAttrs!['channel'], 'hyper');
+      },
+    );
+
+    test(
+      'a list made again under the same key: the active one is used',
+      () async {
+        await seedSku(db, outletA);
+        await (db.update(db.productLists)..where((l) => l.key.equals('promo')))
+            .write(const ProductListsCompanion(active: Value(false)));
+        await db
+            .into(db.productLists)
+            .insert(
+              ProductListsCompanion.insert(
+                id: 'new-promo',
+                key: 'promo',
+                name: 'Promo again',
+                kind: 'static',
+                active: true,
+                productIds: '["${skuJuice.toLowerCase()}"]',
+              ),
+            );
+        expect((await snapshot(await start(outletA)))['promo'], ['Juice']);
+      },
+    );
+  });
+
   test('the project flag of the last pull is read back', () async {
     expect(await work.data.markRestOnShelf(), isFalse);
     await db

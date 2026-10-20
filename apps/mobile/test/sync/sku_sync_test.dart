@@ -4,7 +4,7 @@ import 'dart:io';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/data/db/database.dart';
-import 'package:sfa/data/visits.dart' show SnapshotItem;
+import 'package:sfa/data/visits.dart' show FrozenContext, SnapshotItem;
 import 'package:sfa/sync/sync_service.dart';
 
 import '../helpers/fake_api.dart';
@@ -252,6 +252,45 @@ void main() {
       expect(await h.state(SyncState.skuComplete), '1');
     });
 
+    test('scope_changed of the assortment: rows of an outlet no longer '
+        'assigned go after the refetch', () async {
+      await h.sync.sync();
+      expect(await h.db.select(h.db.outletAssortment).get(), hasLength(4));
+
+      server.scopeChanged.add(outletAssortmentStream);
+      server.pages[outletAssortmentStream] = [
+        [assortmentJson(outletId, skuCola)],
+      ];
+      await h.sync.sync();
+
+      expect(
+        [
+          for (final r in await h.db.select(h.db.outletAssortment).get())
+            r.productId,
+        ],
+        [skuCola.toLowerCase()],
+      );
+      expect(await h.state(SyncState.skuComplete), '1');
+    });
+
+    test('a SKU stream the server does not serve: not asked again, the data '
+        'is not complete', () async {
+      h.api.routes[pullPath] = (_, body) {
+        final reply = server(body);
+        (reply.body['streams']! as Map).remove(outletAssortmentStream);
+        return reply;
+      };
+
+      await h.sync.sync();
+
+      expect(
+        server.asked.skip(1).any((s) => s.contains(outletAssortmentStream)),
+        isFalse,
+      );
+      expect(await h.db.select(h.db.products).get(), hasLength(5));
+      expect(await h.state(SyncState.skuComplete), isNull);
+    });
+
     test(
       'a version published during the session asks the SKU streams again',
       () async {
@@ -306,25 +345,29 @@ void main() {
         configVersion: 1,
         templateKey: 'shelf',
         startedAt: h.clock.now.subtract(const Duration(minutes: 20)),
-        outletAttrs: withContext
-            ? {
-                'city': 'Warsaw',
-                'chain': 'A',
-                'channel': 'super',
-                'format': 'big',
-              }
-            : null,
-        snapshots: withContext
-            ? () async => {
-                'core': [
-                  const SnapshotItem(
-                    id: 'aaaaaaaa-0000-4000-8000-0000000000c1',
-                    externalCode: 'SKU-C1',
-                    name: 'Cola',
-                    attrs: {'brand': 'X', 'category': 'drinks', 'size': '0.5'},
-                  ),
-                ],
-              }
+        freeze: withContext
+            ? () async => const FrozenContext(
+                {
+                  'city': 'Warsaw',
+                  'chain': 'A',
+                  'channel': 'super',
+                  'format': 'big',
+                },
+                {
+                  'core': [
+                    SnapshotItem(
+                      id: 'aaaaaaaa-0000-4000-8000-0000000000c1',
+                      externalCode: 'SKU-C1',
+                      name: 'Cola',
+                      attrs: {
+                        'brand': 'X',
+                        'category': 'drinks',
+                        'size': '0.5',
+                      },
+                    ),
+                  ],
+                },
+              )
             : null,
       );
       await h.visits.complete(id, finishedAt: h.clock.now);

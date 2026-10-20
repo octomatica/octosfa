@@ -31,6 +31,15 @@ class SnapshotItem {
   final Map<String, Object?> attrs;
 }
 
+/// What a visit keeps from the start (ADR-0033 p. 3): the outlet attributes and the SKU snapshot
+/// by per_product block key.
+class FrozenContext {
+  const FrozenContext(this.outletAttrs, [this.snapshots = const {}]);
+
+  final Map<String, Object?> outletAttrs;
+  final Map<String, List<SnapshotItem>> snapshots;
+}
+
 /// Writes visits on the device (RFC-1 «Синхронизация вверх»). The visit screen (1.9) builds on it:
 /// a draft is saved after every answer, a finished visit goes to the outbox in the same
 /// transaction.
@@ -41,10 +50,11 @@ class VisitStore {
   final AppDatabase _db;
   final DateTime Function() _clock;
 
-  /// Starts a draft visit with a UUID made on the device. The visit keeps [outletAttrs] and the SKU
-  /// snapshot by per_product block key that [snapshots] builds inside the same transaction, so a
-  /// pull cannot change the assortment in between (ADR-0033 p. 2–3). Without [outletAttrs] the
-  /// visit reads the outlet as it is (a build before 2.11).
+  /// Starts a draft visit with a UUID made on the device. [freeze] runs inside the same
+  /// transaction and gives the outlet attributes and the SKU snapshot by per_product block key the
+  /// visit keeps, so a pull cannot change them in between (ADR-0033 p. 2–3); an exception from it
+  /// rolls the start back. Without [freeze] the visit reads the outlet as it is (a build before
+  /// 2.11).
   Future<void> createDraft({
     required String id,
     required String userId,
@@ -54,12 +64,11 @@ class VisitStore {
     required String templateKey,
     required DateTime startedAt,
     GeoPoint? start,
-    Map<String, Object?>? outletAttrs,
-    Future<Map<String, List<SnapshotItem>>> Function()? snapshots,
+    Future<FrozenContext> Function()? freeze,
   }) => _db.transaction(() async {
-    final blocks = snapshots == null
-        ? const <String, List<SnapshotItem>>{}
-        : await snapshots();
+    final frozen = await freeze?.call();
+    final outletAttrs = frozen?.outletAttrs;
+    final blocks = frozen?.snapshots ?? const <String, List<SnapshotItem>>{};
     await _db
         .into(_db.visits)
         .insert(

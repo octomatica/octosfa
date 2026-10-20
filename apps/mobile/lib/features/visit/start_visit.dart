@@ -1,11 +1,5 @@
 import 'package:sfa_config/sfa_config.dart'
-    show
-        Attributes,
-        Product,
-        RepeatPerProduct,
-        Template,
-        productSnapshot,
-        templateApplies;
+    show Product, RepeatPerProduct, Template, productSnapshot, templateApplies;
 
 import '../../app/field_work.dart';
 import '../../auth/session.dart';
@@ -47,11 +41,24 @@ Future<bool> skuReady(
   return true;
 }
 
+/// The SKU data a template needs was not fully on the phone at the start (ADR-0033 p. 5): no visit
+/// was created.
+class SkuNotReady implements Exception {
+  const SkuNotReady();
+
+  @override
+  String toString() => 'SkuNotReady';
+}
+
 /// Starts a draft visit at [outlet] (RFC-4 «Начало визита»): the time of the tap and the position
 /// through the location wrapper. Without a fix in 10 s, or without access, the visit starts
-/// without coordinates instead of waiting (S1-6). With the visit, in one transaction, go the
-/// outlet attributes and the SKU snapshot of every per_product block: the outlet assortment of its
-/// list filtered by `product_filter` (RFC-2, ADR-0033 p. 2–3). Returns the new visit's id.
+/// without coordinates instead of waiting (S1-6).
+///
+/// In the transaction that creates the visit go the outlet attributes as they are now and the SKU
+/// snapshot of every per_product block: the outlet assortment of its list filtered by
+/// `product_filter` (RFC-2, ADR-0033 p. 2–3). A sync may have run since the outlet card opened, so
+/// the transaction checks again that [template]'s SKU data is complete for the current config;
+/// otherwise it throws [SkuNotReady] and creates nothing (p. 5). Returns the new visit's id.
 Future<String> startVisit(
   FieldWork work, {
   required Session session,
@@ -61,7 +68,6 @@ Future<String> startVisit(
 }) async {
   final startedAt = work.clock();
   final location = await work.location.current();
-  final attrs = outletAttributes(outlet);
   final id = work.newId();
   await work.visits.createDraft(
     id: id,
@@ -72,32 +78,39 @@ Future<String> startVisit(
     templateKey: template.key,
     startedAt: startedAt,
     start: location is LocationFix ? location.point : null,
-    outletAttrs: attrs,
-    snapshots: () => _snapshots(work.data, template, outlet, attrs),
+    freeze: () => _freeze(work.data, config, template, outlet),
   );
   return id;
 }
 
-Future<Map<String, List<SnapshotItem>>> _snapshots(
+Future<FrozenContext> _freeze(
   FieldData data,
+  CurrentConfig config,
   Template template,
-  OutletRow outlet,
-  Attributes attrs,
+  OutletRow card,
 ) async {
-  final snapshots = <String, List<SnapshotItem>>{};
-  for (final block in template.blocks) {
-    if (block.repeat case final RepeatPerProduct repeat) {
-      final items =
-          await data.assortment(repeat.productList, outlet.id) ??
-          const <SnapshotItem>[];
-      final byId = {for (final i in items) i.id: i};
-      snapshots[block.key] = [
-        for (final p in productSnapshot(repeat, attrs, [
-          for (final i in items) Product(id: i.id, attrs: i.attrs),
-        ]))
-          byId[p.id]!,
-      ];
-    }
+  final outlet = await data.outlet(card.id) ?? card;
+  final attrs = outletAttributes(outlet);
+  final blocks = [
+    for (final b in template.blocks)
+      if (b.repeat case final RepeatPerProduct r) (b.key, r),
+  ];
+  if (blocks.isEmpty) return FrozenContext(attrs);
+  if (await data.currentVersion() != config.version ||
+      !await data.skuComplete(config.version)) {
+    throw const SkuNotReady();
   }
-  return snapshots;
+  final snapshots = <String, List<SnapshotItem>>{};
+  for (final (key, repeat) in blocks) {
+    final items = await data.assortment(repeat.productList, outlet.id);
+    if (items == null) throw const SkuNotReady();
+    final byId = {for (final i in items) i.id: i};
+    snapshots[key] = [
+      for (final p in productSnapshot(repeat, attrs, [
+        for (final i in items) Product(id: i.id, attrs: i.attrs),
+      ]))
+        byId[p.id]!,
+    ];
+  }
+  return FrozenContext(attrs, snapshots);
 }

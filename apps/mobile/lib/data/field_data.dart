@@ -186,9 +186,14 @@ class FieldData {
     String listKey,
     String outletId,
   ) async {
-    final list = await (_db.select(
-      _db.productLists,
-    )..where((l) => l.key.equals(listKey))).getSingleOrNull();
+    // The key is unique on the server; a list made again under the same key can stand next to
+    // the old one until a refetch of the stream ends: the active one wins.
+    final list =
+        await (_db.select(_db.productLists)
+              ..where((l) => l.key.equals(listKey))
+              ..orderBy([(l) => OrderingTerm.desc(l.active)])
+              ..limit(1))
+            .getSingleOrNull();
     if (list == null) return null;
     if (!list.active) return const [];
     final query = _db.select(_db.products)..where((p) => p.active.equals(true));
@@ -222,6 +227,10 @@ class FieldData {
         ),
     ];
   }
+
+  /// The version of the current config, if any.
+  Future<int?> currentVersion() async =>
+      int.tryParse(await _state(SyncState.currentConfig) ?? '');
 
   /// Whether the SKU streams were pulled to the end for config [version] (ADR-0033 p. 5).
   Future<bool> skuComplete(int version) async =>

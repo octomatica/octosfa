@@ -17,12 +17,16 @@ import 'package:sfa/api/http.dart';
 import 'package:sfa/auth/auth_interceptor.dart';
 import 'package:sfa/auth/auth_repository.dart';
 import 'package:sfa/data/db/database.dart';
+import 'package:sfa/auth/session.dart';
 import 'package:sfa/data/field_data.dart';
+import 'package:sfa/features/visit/start_visit.dart';
 import 'package:sfa/data/visits.dart';
 import 'package:sfa/device/device_registration.dart';
 import 'package:sfa/security/secure_store.dart';
 import 'package:sfa/sync/sync_service.dart';
 import 'package:uuid/uuid.dart';
+
+import '../test/helpers/field_harness.dart';
 
 const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
 const fieldWorker = String.fromEnvironment('E2E_FIELD_EMAIL');
@@ -244,20 +248,29 @@ void main() {
       ['Integration Cola', 'Integration Juice'],
     );
 
-    final session = (await stack.db.loadSession())!;
-    final visitId = const Uuid().v4();
-    final now = DateTime.now();
-    await stack.visits.createDraft(
-      id: visitId,
-      userId: session.$1.id,
-      projectId: session.$2.id,
-      outletId: outletId,
-      configVersion: 1,
-      templateKey: 'sku_visit',
-      startedAt: now.subtract(const Duration(minutes: 5)),
-      outletAttrs: const {'city': 'Warsaw'},
-      snapshots: () async => {'sku_shelf': items},
+    // The start as the outlet card makes it: the snapshot in the visit-creation transaction.
+    final stored = (await stack.db.loadSession())!;
+    final work = fieldWork(
+      stack.db,
+      stack.dir,
+      location: FakeLocation(),
+      camera: FakeCamera(stack.dir),
     );
+    final config = (await data.currentConfig(stored.$2.id))!;
+    final visitId = await startVisit(
+      work,
+      session: Session(user: stored.$1, project: stored.$2),
+      outlet: (await data.outlet(outletId))!,
+      config: config,
+      template: config.config.templates.firstWhere((t) => t.key == 'sku_visit'),
+    );
+    expect(
+      await (stack.db.select(
+        stack.db.visitProducts,
+      )..where((p) => p.visitId.equals(visitId))).get(),
+      hasLength(2),
+    );
+    final now = DateTime.now();
     await stack.visits.complete(visitId, finishedAt: now);
     stack.api.log.clear();
 

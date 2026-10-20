@@ -19,7 +19,13 @@ const promoList = 'BBBBBBBB-0000-4000-8000-0000000000A2';
 ///   category drinks; `promo` over the static list `promo`, visible only at `channel = super`;
 /// - `audit` — everywhere, single block only;
 /// - `planned` — not outside the plan.
-String skuConfig({int version = 1, String coreListKey = 'core'}) => jsonEncode({
+///
+/// [onlyShelf] leaves `shelf` alone.
+String skuConfig({
+  int version = 1,
+  String coreListKey = 'core',
+  bool onlyShelf = false,
+}) => jsonEncode({
   'schema_version': 1,
   'config_version': version,
   'published_at': '2026-10-20T00:00:00Z',
@@ -76,36 +82,38 @@ String skuConfig({int version = 1, String coreListKey = 'core'}) => jsonEncode({
         },
       ],
     },
-    {
-      'key': 'audit',
-      'title': 'Audit',
-      'allow_unplanned': true,
-      'blocks': [
-        {
-          'key': 'audit_main',
-          'title': 'Main',
-          'repeat': {'mode': 'single'},
-          'questions': [
-            {'key': 'ok', 'type': 'boolean', 'label': 'OK?'},
-          ],
-        },
-      ],
-    },
-    {
-      'key': 'planned',
-      'title': 'Planned',
-      'allow_unplanned': false,
-      'blocks': [
-        {
-          'key': 'planned_main',
-          'title': 'Main',
-          'repeat': {'mode': 'single'},
-          'questions': [
-            {'key': 'ok2', 'type': 'boolean', 'label': 'OK?'},
-          ],
-        },
-      ],
-    },
+    if (!onlyShelf) ...[
+      {
+        'key': 'audit',
+        'title': 'Audit',
+        'allow_unplanned': true,
+        'blocks': [
+          {
+            'key': 'audit_main',
+            'title': 'Main',
+            'repeat': {'mode': 'single'},
+            'questions': [
+              {'key': 'ok', 'type': 'boolean', 'label': 'OK?'},
+            ],
+          },
+        ],
+      },
+      {
+        'key': 'planned',
+        'title': 'Planned',
+        'allow_unplanned': false,
+        'blocks': [
+          {
+            'key': 'planned_main',
+            'title': 'Main',
+            'repeat': {'mode': 'single'},
+            'questions': [
+              {'key': 'ok2', 'type': 'boolean', 'label': 'OK?'},
+            ],
+          },
+        ],
+      },
+    ],
   ],
 });
 

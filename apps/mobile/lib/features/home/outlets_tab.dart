@@ -166,16 +166,29 @@ class OutletSheet extends StatefulWidget {
 
 class _OutletSheetState extends State<OutletSheet> {
   bool _starting = false;
+  late final Set<String> _notReady = {...widget.notReady};
 
   Future<void> _start(Template template) async {
     setState(() => _starting = true);
-    final id = await startVisit(
-      widget.work,
-      session: widget.session,
-      outlet: widget.outlet,
-      config: widget.config!,
-      template: template,
-    );
+    final String id;
+    try {
+      id = await startVisit(
+        widget.work,
+        session: widget.session,
+        outlet: widget.outlet,
+        config: widget.config!,
+        template: template,
+      );
+    } on SkuNotReady {
+      // A sync changed the SKU data since the card opened (ADR-0033 p. 5).
+      if (mounted) {
+        setState(() {
+          _starting = false;
+          _notReady.add(template.key);
+        });
+      }
+      return;
+    }
     if (mounted) Navigator.of(context).pop(id);
   }
 
@@ -230,17 +243,17 @@ class _OutletSheetState extends State<OutletSheet> {
             child: Text('Choose the visit form', style: text.titleMedium),
           ),
         for (final t in templates)
-          Padding(
-            padding: const EdgeInsets.only(bottom: SfaSpacing.s),
-            child: FilledButton(
-              key: Key('outlet.start.${t.key}'),
-              onPressed: widget.notReady.contains(t.key)
-                  ? null
-                  : () => _start(t),
-              child: Text(single ? 'Start visit' : t.title),
+          // A single form that cannot start shows only the text below, not a button.
+          if (!single || !_notReady.contains(t.key))
+            Padding(
+              padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+              child: FilledButton(
+                key: Key('outlet.start.${t.key}'),
+                onPressed: _notReady.contains(t.key) ? null : () => _start(t),
+                child: Text(single ? 'Start visit' : t.title),
+              ),
             ),
-          ),
-        if (widget.notReady.isNotEmpty)
+        if (_notReady.isNotEmpty)
           const Text(
             'The product list has not fully reached the phone yet. '
             'Connect to the network and sync.',

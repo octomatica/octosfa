@@ -438,6 +438,38 @@ void main() {
       expect(find.text('Start visit'), findsOneWidget, reason: 'audit only');
     });
 
+    testScreens('a single form that cannot start shows the text, no button', (
+      tester,
+    ) async {
+      await seedField(db, config: skuConfig(onlyShelf: true));
+      await (db.update(db.outlets)..where((o) => o.id.equals(outletA))).write(
+        const OutletsCompanion(chain: Value('A')),
+      );
+      await openCard(tester, outletA);
+      expect(find.byKey(const Key('outlet.start.shelf')), findsNothing);
+      expect(find.byKey(const Key('outlet.sku_not_ready')), findsOneWidget);
+    });
+
+    testScreens('the SKU data broke after the card opened: the tap starts '
+        'nothing and says why', (tester) async {
+      await seedField(db, config: skuConfig());
+      await (db.update(db.outlets)..where((o) => o.id.equals(outletA))).write(
+        const OutletsCompanion(chain: Value('A')),
+      );
+      await seedSku(db, outletA);
+      await openCard(tester, outletA);
+      expect(find.byKey(const Key('outlet.sku_not_ready')), findsNothing);
+      await (db.delete(
+        db.syncState,
+      )..where((s) => s.key.equals(SyncState.skuComplete))).go();
+
+      await tapKey(tester, 'outlet.start.shelf');
+
+      expect(await db.select(db.visits).get(), isEmpty);
+      expect(find.byKey(const Key('outlet.sku_not_ready')), findsOneWidget);
+      expect(button(tester, 'shelf').onPressed, isNull);
+    });
+
     testScreens('a form with SKU blocks waits for the product list; the others '
         'start', (tester) async {
       await seedField(db, config: skuConfig());
