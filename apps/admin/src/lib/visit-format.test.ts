@@ -6,9 +6,17 @@ import {
   type CardProductBlock,
   type CardSingleBlock,
   cardContent,
+  clockSkewText,
   dateText,
+  distanceText,
+  durationFlagText,
+  durationText,
+  durationWithFlag,
+  geofenceDetail,
+  geofenceText,
   NO_ANSWER,
   productText,
+  statusText,
   type VisitDetail,
   type VisitPhoto,
 } from "./visit-format";
@@ -109,12 +117,25 @@ function visit(): VisitDetail {
       timezone: "Europe/Warsaw",
     },
     author: { id: "0c000000-0000-4000-8000-000000000005", name: "Anna" },
+    planned: false,
+    duration_seconds: null,
+    duration_flag: null,
+    outside_geofence: null,
+    corrected_at: null,
+    distance_m: null,
+    clock_skew_seconds: 0,
+    clock_skew_flagged: false,
+    cancel_reason: null,
+    cancel_comment: null,
+    cancelled_at: null,
     config_version: 2,
     currency: "PLN",
     context: null,
     template: {
       key: "sku",
       title: "SKU check",
+      min_minutes: null,
+      max_minutes: null,
       blocks: [
         {
           key: "intro",
@@ -174,5 +195,57 @@ describe("cardContent", () => {
       ["on_shelf", null, true, 0],
       ["gone", null, undefined, 1],
     ]);
+  });
+});
+
+describe("slice 3 facts (task 3.6)", () => {
+  test("duration: seconds, minutes, hours", () => {
+    expect(durationText(null)).toBe("—");
+    expect(durationText(45)).toBe("45 s");
+    expect(durationText(119)).toBe("1 min");
+    expect(durationText(3600)).toBe("1 h");
+    expect(durationText(3725)).toBe("1 h 2 min");
+  });
+
+  test("duration flag with and without the bounds of the template", () => {
+    const bounds = { min_minutes: 5, max_minutes: 120 };
+    expect(durationFlagText(null, bounds)).toBeUndefined();
+    expect(durationFlagText("short", bounds)).toBe("shorter than 5 min");
+    expect(durationFlagText("long", bounds)).toBe("longer than 120 min");
+    expect(durationFlagText("short")).toBe("too short");
+    expect(durationFlagText("long", { min_minutes: 5, max_minutes: null })).toBe("too long");
+    expect(durationWithFlag({ duration_seconds: 7300, duration_flag: "long" }, bounds)).toBe(
+      "2 h 1 min, longer than 120 min",
+    );
+    expect(durationWithFlag({ duration_seconds: 600, duration_flag: null })).toBe("10 min");
+  });
+
+  test("geofence and distance", () => {
+    expect(geofenceText(null)).toBe("—");
+    expect(geofenceText(true)).toBe("Outside");
+    expect(geofenceText(false)).toBe("Inside");
+    expect(distanceText(300)).toBe("300 m");
+    expect(distanceText(1250)).toBe("1.3 km");
+    const start = { latitude: 53.9, longitude: 27.56, accuracy_m: 10 };
+    expect(geofenceDetail({ start, distance_m: 40, outside_geofence: false })).toBe(
+      "40 m from the outlet, inside the geofence",
+    );
+    expect(geofenceDetail({ start: null, distance_m: null, outside_geofence: null })).toBe(
+      "No coordinates",
+    );
+    expect(geofenceDetail({ start, distance_m: null, outside_geofence: null })).toBe(
+      "Not computed",
+    );
+  });
+
+  test("status and the device clock", () => {
+    expect(statusText({ status: "completed", corrected_at: null })).toBe("Completed");
+    expect(statusText({ status: "completed", corrected_at: "2026-10-17T09:30:00Z" })).toBe(
+      "Completed, corrected",
+    );
+    expect(clockSkewText(20)).toBe("in sync");
+    expect(clockSkewText(-180)).toBe("3 min behind");
+    expect(clockSkewText(900)).toBe("15 min ahead");
+    expect(clockSkewText(7200)).toBe("2 h ahead");
   });
 });

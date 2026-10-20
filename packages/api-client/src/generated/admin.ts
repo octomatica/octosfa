@@ -585,6 +585,239 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/cancel-reasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cancellation reasons of a project, deactivated too (Platform admin, Project admin)
+         * @description Active first, then by name. Phones get the whole list in the settings of a pull (ADR-0036 п. 5).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CancelReason"][];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a cancellation reason (Platform admin, Project admin)
+         * @description The key is unique in the project, deactivated reasons included: taken — 409.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateCancelReasonRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CancelReason"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/cancel-reasons/{reasonId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename, deactivate or return a cancellation reason (Platform admin, Project admin)
+         * @description A field left out keeps its value; the key never changes. Deactivating the last active reason — 409.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    reasonId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateCancelReasonRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CancelReason"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/admin/v1/projects/{projectId}/outlets": {
         parameters: {
             query?: never;
@@ -2106,7 +2339,7 @@ export interface paths {
         };
         /**
          * Visits of a project, page by page (Platform admin, Project admin)
-         * @description Filters by the local date of the outlet (ADR-0003) and by author. Newest first; `next_cursor` continues the list with the same filters.
+         * @description Filters by the local date of the outlet (ADR-0003), author, status and plan. Newest first; `next_cursor` continues the list with the same filters.
          */
         get: {
             parameters: {
@@ -2115,6 +2348,9 @@ export interface paths {
                     /** @description Local date of the outlet, inclusive; not before `from`, otherwise 400 */
                     to?: string;
                     user_id?: string;
+                    status?: "in_progress" | "completed" | "cancelled";
+                    /** @description `true` — only visits of the plan, `false` — only unplanned ones */
+                    planned?: "true" | "false";
                     cursor?: string;
                     limit?: number;
                 };
@@ -2715,6 +2951,16 @@ export interface components {
         };
         UpdateProjectSettingsRequestInput: {
             mark_rest_on_shelf?: boolean;
+            edit_window_hours?: number;
+            sync_reminder_time?: string;
+        };
+        CreateCancelReasonRequestInput: {
+            key: string;
+            name: string;
+        };
+        UpdateCancelReasonRequestInput: {
+            name?: string;
+            active?: boolean;
         };
         /** @description A new outlet: external_code and name are required; a field left out is empty. timezone left out — by the coordinates, else the project's. */
         CreateOutletRequestInput: {
@@ -2877,6 +3123,15 @@ export interface components {
         };
         ProjectSettings: {
             mark_rest_on_shelf: boolean;
+            edit_window_hours: number;
+            sync_reminder_time: string;
+        };
+        CancelReason: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            name: string;
+            active: boolean;
         };
         FieldWorker: {
             /** Format: uuid */
@@ -3186,6 +3441,13 @@ export interface components {
             finish: components["schemas"]["VisitLocation"] | null;
             outlet: components["schemas"]["VisitOutlet"];
             author: components["schemas"]["VisitAuthor"];
+            planned: boolean;
+            duration_seconds: number | null;
+            /** @enum {string|null} */
+            duration_flag: "short" | "long" | null;
+            outside_geofence: boolean | null;
+            /** Format: date-time */
+            corrected_at: string | null;
         };
         VisitPage: {
             visits: components["schemas"]["VisitSummary"][];
@@ -3227,7 +3489,13 @@ export interface components {
         VisitTemplate: {
             key: string;
             title: string;
+            min_minutes: number | null;
+            max_minutes: number | null;
             blocks: components["schemas"]["VisitBlock"][];
+        };
+        VisitCancelReason: {
+            key: string;
+            name: string;
         };
         VisitAnswer: {
             question_key: string;
@@ -3270,6 +3538,13 @@ export interface components {
             finish: components["schemas"]["VisitLocation"] | null;
             outlet: components["schemas"]["VisitOutlet"];
             author: components["schemas"]["VisitAuthor"];
+            planned: boolean;
+            duration_seconds: number | null;
+            /** @enum {string|null} */
+            duration_flag: "short" | "long" | null;
+            outside_geofence: boolean | null;
+            /** Format: date-time */
+            corrected_at: string | null;
             config_version: number;
             template: components["schemas"]["VisitTemplate"] | null;
             currency: string | null;
@@ -3279,6 +3554,13 @@ export interface components {
             device_time: string;
             /** Format: date-time */
             received_at: string;
+            clock_skew_seconds: number;
+            clock_skew_flagged: boolean;
+            distance_m: number | null;
+            cancel_reason: components["schemas"]["VisitCancelReason"] | null;
+            cancel_comment: string | null;
+            /** Format: date-time */
+            cancelled_at: string | null;
             answers: components["schemas"]["VisitAnswer"][];
             photos: components["schemas"]["VisitPhoto"][];
         };
