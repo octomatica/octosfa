@@ -209,7 +209,7 @@ describe("demo visit template", () => {
     const current = await call("GET", `/projects/${IDS.project}/config-versions/2`);
     const { templates } = current.json().document;
     type Block = { repeat: { mode: string }; questions: { type: string }[] };
-    // The app starts a visit only from a template allowed outside a plan (no plans until slice 3).
+    // Both templates stay allowed outside a plan: the demo outlets are planned, but a visit may still start off-plan.
     expect(
       templates.map((t: { key: string; allow_unplanned: boolean }) => [t.key, t.allow_unplanned]),
     ).toEqual([
