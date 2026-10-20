@@ -33,8 +33,10 @@ void main() {
     tester,
   ) async {
     final root = await getTemporaryDirectory();
-    final dir = Directory('${root.path}/sfa_product_block')
-      ..createSync(recursive: true);
+    // A run cut short leaves its database behind; a fresh one each time.
+    final dir = Directory('${root.path}/sfa_product_block');
+    if (dir.existsSync()) dir.deleteSync(recursive: true);
+    dir.createSync(recursive: true);
     final db = await AppDatabase.open(File('${dir.path}/sfa.db'), 'ca' * 32);
     addTearDown(() async {
       await db.close();
@@ -76,7 +78,9 @@ void main() {
         }
         await tester.pump();
       }
-      await tester.binding.endOfFrame;
+      // The frame that shows the rows; `binding.endOfFrame` never completes under the live
+      // binding when no frame is scheduled.
+      await tester.pump();
       watch.stop();
       addTearDown(bloc.close);
       return watch.elapsed;
