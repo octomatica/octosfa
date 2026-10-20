@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The API of the mobile integration tests (tasks 0.8, 1.8, 1.9): Postgres, MinIO and the API image in
 # containers, migrated and seeded with a project «Demo Merch», its field worker and its observer, an
-# outlet assigned to the worker and a published visit config.
+# outlet assigned to the worker and a published visit config; a second field worker has an outlet
+# by a plan rule for every day (task 3.7).
 #
 #   integration_test/stack.sh up [api-image]   # no image: built from the working tree
 #   integration_test/stack.sh down
@@ -24,6 +25,7 @@ s3_user=it-minio
 s3_password=it-minio-password
 bucket=sfa-photos
 outlet=0e000000-0000-4000-8000-000000000013
+plan_outlet=0e000000-0000-4000-8000-000000000014
 owner_password=it-owner-password
 role_password=it-role-password
 user_password=it-only-password
@@ -31,6 +33,7 @@ tenant=0e000000-0000-4000-8000-000000000011
 project=0e000000-0000-4000-8000-000000000012
 field_email=field@it.test
 observer_email=observer@it.test
+plan_email=plan@it.test
 
 down() {
   docker rm -f "$name-api" "$name-s3" "$name-db" >/dev/null 2>&1 || true
@@ -78,13 +81,16 @@ SQL
 INSERT INTO tenant (id, name) VALUES ('$tenant', 'Demo Client');
 INSERT INTO project (id, tenant_id, name, timezone)
   VALUES ('$project', '$tenant', 'Demo Merch', 'Europe/Warsaw');
-INSERT INTO "user" (email, name) VALUES ('$field_email', 'Field Worker'), ('$observer_email', 'Observer');
+INSERT INTO "user" (email, name)
+  VALUES ('$field_email', 'Field Worker'), ('$observer_email', 'Observer'), ('$plan_email', 'Plan Worker');
 INSERT INTO project_membership (tenant_id, project_id, user_id, role)
   SELECT '$tenant', '$project', id, 'field_worker' FROM "user" WHERE email = '$field_email';
 INSERT INTO project_membership (tenant_id, project_id, user_id, role)
   SELECT '$tenant', '$project', id, 'observer' FROM "user" WHERE email = '$observer_email';
+INSERT INTO project_membership (tenant_id, project_id, user_id, role)
+  SELECT '$tenant', '$project', id, 'field_worker' FROM "user" WHERE email = '$plan_email';
 SQL
-  for email in "$field_email" "$observer_email"; do
+  for email in "$field_email" "$observer_email" "$plan_email"; do
     docker run --rm --network "$name" \
       -e "DATABASE_URL_PLATFORM=postgres://sfa_platform:$role_password$in_network" \
       -e "NEW_PASSWORD=$user_password" \
@@ -93,18 +99,27 @@ SQL
 
   # Slice 1 (tasks 1.8, 1.9): an outlet assigned to the field worker and the published config of the
   # shared fixture (contracts/fixtures/configs/slice1_visit.json) as version 1, its templates
-  # allowed outside the plan: the app starts a visit from the outlet list (no plans until slice 4).
+  # allowed outside the plan: the app starts a visit from the outlet list.
   # Task 2.11: version 1 also has the template `sku_visit` with a per_product block over the static
-  # list `it_core` of two SKU.
+  # list `it_core` of two SKU. Task 3.7: and `plan_visit`, only for visits by the plan, named by the
+  # plan rule of the second worker (every day since a week ago; the API expands it at start).
   local sku_template='{"key":"sku_visit","title":"SKU visit","allow_unplanned":true,"blocks":[{"key":"sku_shelf","title":"Shelf","repeat":{"mode":"per_product","product_list":"it_core"},"questions":[{"key":"sku_on_shelf","type":"boolean","label":"On shelf?"}]}]}'
+  local plan_template='{"key":"plan_visit","title":"Plan visit","allow_unplanned":false,"blocks":[{"key":"plan_main","title":"Main","repeat":{"mode":"single"},"questions":[{"key":"plan_ok","type":"boolean","label":"All good?","required":true}]}]}'
   docker exec -i "$name-db" psql -q -U sfa_owner -d sfa -v ON_ERROR_STOP=1 \
-    -v config="$(jq -c --argjson sku "$sku_template" \
-      '.templates |= map(. + {allow_unplanned: true}) + [$sku]' \
+    -v config="$(jq -c --argjson sku "$sku_template" --argjson plan "$plan_template" \
+      '.templates |= map(. + {allow_unplanned: true}) + [$sku, $plan]' \
       "$root/contracts/fixtures/configs/slice1_visit.json")" <<SQL
 INSERT INTO outlet (id, tenant_id, project_id, external_code, name, city, latitude, longitude, timezone)
   VALUES ('$outlet', '$tenant', '$project', 'IT-1', 'Integration Shop', 'Warsaw', 52.23, 21.01, 'Europe/Warsaw');
 INSERT INTO assignment (tenant_id, project_id, user_id, outlet_id)
   SELECT '$tenant', '$project', id, '$outlet' FROM "user" WHERE email = '$field_email';
+INSERT INTO outlet (id, tenant_id, project_id, external_code, name, city, latitude, longitude, timezone)
+  VALUES ('$plan_outlet', '$tenant', '$project', 'IT-2', 'Plan Shop', 'Warsaw', 52.23, 21.01, 'Europe/Warsaw');
+INSERT INTO assignment (tenant_id, project_id, user_id, outlet_id)
+  SELECT '$tenant', '$project', id, '$plan_outlet' FROM "user" WHERE email = '$plan_email';
+INSERT INTO visit_plan_rule (tenant_id, project_id, user_id, outlet_id, weekdays, valid_from, template_key, position)
+  SELECT '$tenant', '$project', id, '$plan_outlet', '{1,2,3,4,5,6,7}', CURRENT_DATE - 7, 'plan_visit', 1
+  FROM "user" WHERE email = '$plan_email';
 WITH v AS (
   INSERT INTO config_version (tenant_id, project_id, version, document, published_by)
     SELECT '$tenant', '$project', 1, :'config'::jsonb, id FROM "user" WHERE email = '$field_email'
@@ -154,6 +169,8 @@ SQL
   "E2E_PASSWORD": "$user_password",
   "E2E_PROJECT_NAME": "Demo Merch",
   "E2E_OUTLET_ID": "$outlet",
+  "E2E_PLAN_EMAIL": "$plan_email",
+  "E2E_PLAN_OUTLET_ID": "$plan_outlet",
   "E2E_S3_PORT": "$s3_port"
 }
 JSON

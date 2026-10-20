@@ -75,7 +75,9 @@ class Geolocation {
   /// How long GPS may take (RFC-4: 10 s); the permission dialog does not count.
   final Duration timeout;
 
-  Future<LocationResult> current() async {
+  /// The position, waiting for GPS up to [timeout] (by default this wrapper's own, 10 s).
+  Future<LocationResult> current({Duration? timeout}) async {
+    final limit = timeout ?? this.timeout;
     try {
       if (!await _platform.serviceEnabled()) {
         return const LocationUnavailable(LocationFailure.disabled);
@@ -89,8 +91,8 @@ class Geolocation {
       }
       // The plugin's own limit, and ours in case the platform never answers.
       return await _platform
-          .currentPosition(timeout)
-          .timeout(timeout + const Duration(seconds: 1));
+          .currentPosition(limit)
+          .timeout(limit + const Duration(seconds: 1));
     } on TimeoutException {
       return const LocationUnavailable(LocationFailure.timeout);
     } on PermissionDeniedException {

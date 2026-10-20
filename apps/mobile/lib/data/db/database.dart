@@ -55,6 +55,7 @@ class DatabaseKeyException implements Exception {
     Products,
     ProductLists,
     OutletAssortment,
+    VisitPlans,
     Visits,
     VisitProducts,
     Answers,
@@ -110,9 +111,9 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// 1: user and project (0.8). 2: sync and outbox tables (1.8). 3: SKU, lists, assortment and
-  /// the visit snapshot (2.11, ADR-0033 p. 7); only additions.
+  /// the visit snapshot (2.11, ADR-0033 p. 7). 4: the visit plan (3.7, ADR-0045). Only additions.
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -144,6 +145,10 @@ class AppDatabase extends _$AppDatabase {
         // A table created at schema 2 above already has the column.
         if (from == 2) await m.addColumn(visits, visits.outletAttrs);
       }
+      if (from < 4) {
+        await m.createTable(visitPlans);
+        await m.createIndex(visitPlansDate);
+      }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
@@ -162,6 +167,7 @@ class AppDatabase extends _$AppDatabase {
         await delete(products).go();
         await delete(productLists).go();
         await delete(outletAssortment).go();
+        await delete(visitPlans).go();
         await delete(configVersions).go();
         await delete(syncState).go();
         // Drafts and sent visits go; unsent and rejected ones stay with their files, as do sent

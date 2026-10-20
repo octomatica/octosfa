@@ -87,7 +87,13 @@ class _OutletsTabState extends State<OutletsTab> {
                     ].whereType<String>().join(', ').ifEmpty(o.externalCode),
                   ),
                   trailing: const Icon(Icons.chevron_right),
-                  onTap: () => _openOutlet(context, o),
+                  onTap: () => openOutlet(
+                    context,
+                    session: widget.session,
+                    work: widget.work,
+                    outlet: o,
+                    onCompleted: widget.onCompleted,
+                  ),
                 ),
               ),
           ],
@@ -95,38 +101,47 @@ class _OutletsTabState extends State<OutletsTab> {
       );
     },
   );
+}
 
-  Future<void> _openOutlet(BuildContext context, OutletRow outlet) async {
-    final work = widget.work;
-    final draft = await work.data.draftOf(widget.session.user.id);
-    final config = await work.data.currentConfig(widget.session.project.id);
-    final templates = config == null
-        ? const <Template>[]
-        : availableTemplates(config, outlet);
-    final notReady = <String>{
-      for (final t in templates)
-        if (!await skuReady(work.data, config!, t, outlet)) t.key,
-    };
-    final updateRequired = await work.data.appUpdateRequired();
-    if (!context.mounted) return;
-    final visitId = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (_) => OutletSheet(
-        session: widget.session,
-        work: work,
-        outlet: outlet,
-        draft: draft,
-        config: config,
-        templates: templates,
-        notReady: notReady,
-        updateRequired: updateRequired,
-      ),
-    );
-    if (visitId != null && context.mounted) {
-      await openVisit(context, work, visitId, onCompleted: widget.onCompleted);
-    }
+/// Opens the card of [outlet] and then the visit it starts or continues (RFC-4 «Начало визита»):
+/// from «Outlets» and from a planned visit of «My day».
+Future<void> openOutlet(
+  BuildContext context, {
+  required Session session,
+  required FieldWork work,
+  required OutletRow outlet,
+  Future<void> Function()? onCompleted,
+}) async {
+  final draft = await work.data.draftOf(session.user.id);
+  final config = await work.data.currentConfig(session.project.id);
+  final plan = await todaysPlan(work.data, outlet, work.clock());
+  final templates = config == null
+      ? const <Template>[]
+      : availableTemplates(config, outlet, plan: plan);
+  final notReady = <String>{
+    for (final t in templates)
+      if (!await skuReady(work.data, config!, t, outlet)) t.key,
+  };
+  final updateRequired = await work.data.appUpdateRequired();
+  if (!context.mounted) return;
+  final visitId = await showModalBottomSheet<String>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (_) => OutletSheet(
+      session: session,
+      work: work,
+      outlet: outlet,
+      draft: draft,
+      config: config,
+      templates: templates,
+      notReady: notReady,
+      planned: plan != null,
+      updateRequired: updateRequired,
+    ),
+  );
+  if (visitId != null && context.mounted) {
+    await openVisit(context, work, visitId, onCompleted: onCompleted);
   }
 }
 
@@ -146,6 +161,7 @@ class OutletSheet extends StatefulWidget {
     required this.config,
     this.templates = const [],
     this.notReady = const {},
+    this.planned = false,
     this.updateRequired = false,
   });
 
@@ -163,6 +179,9 @@ class OutletSheet extends StatefulWidget {
   /// Keys of [templates] whose SKU data is not fully on the phone yet ([skuReady]).
   final Set<String> notReady;
 
+  /// The outlet is in today's plan: the card says so (ADR-0045).
+  final bool planned;
+
   /// This app is older than the minimum version: the visit in progress goes on, no new one starts
   /// (RFC-4 «Чего нет», ADR-0044).
   final bool updateRequired;
@@ -175,8 +194,28 @@ class _OutletSheetState extends State<OutletSheet> {
   bool _starting = false;
   late final Set<String> _notReady = {...widget.notReady};
 
+  /// The start outside the geofence waiting for «Start anyway» (RFC-4, Г3).
+  (Template, VisitStart)? _outside;
+
   Future<void> _start(Template template) async {
     setState(() => _starting = true);
+    final start = await locateStart(widget.work, widget.outlet, template);
+    if (!mounted) return;
+    if (start.warn) {
+      setState(() {
+        _starting = false;
+        _outside = (template, start);
+      });
+      return;
+    }
+    await _create(template, start);
+  }
+
+  Future<void> _create(Template template, VisitStart start) async {
+    setState(() {
+      _starting = true;
+      _outside = null;
+    });
     final String id;
     try {
       id = await startVisit(
@@ -185,6 +224,7 @@ class _OutletSheetState extends State<OutletSheet> {
         outlet: widget.outlet,
         config: widget.config!,
         template: template,
+        start: start,
       );
     } on SkuNotReady {
       // A sync changed the SKU data since the card opened (ADR-0033 p. 5).
@@ -239,6 +279,46 @@ class _OutletSheetState extends State<OutletSheet> {
       actions = const [
         Text('No visit form for this outlet.', key: Key('outlet.no_template')),
       ];
+    } else if (_outside case (final template, final start)?) {
+      final zone = start.geofence!;
+      actions = [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(SfaStatus.warning.icon, color: SfaColors.of(context).warning),
+            const SizedBox(width: SfaSpacing.s),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'You are ${formatDistance(zone.distanceM)} from the outlet',
+                    key: const Key('outlet.outside'),
+                    style: text.titleMedium,
+                  ),
+                  Text(
+                    'The visit form expects you within '
+                    '${formatDistance(zone.radiusM)}. Check that this is the '
+                    'right outlet.',
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: SfaSpacing.l),
+        FilledButton(
+          key: const Key('outlet.start_anyway'),
+          onPressed: () => _create(template, start),
+          child: const Text('Start anyway'),
+        ),
+        const SizedBox(height: SfaSpacing.s),
+        OutlinedButton(
+          key: const Key('outlet.outside_cancel'),
+          onPressed: () => setState(() => _outside = null),
+          child: const Text('Not now'),
+        ),
+      ];
     } else if (_starting) {
       actions = const [
         FilledButton(
@@ -288,6 +368,12 @@ class _OutletSheetState extends State<OutletSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (widget.planned)
+              Text(
+                'In today\'s plan',
+                key: const Key('outlet.planned'),
+                style: text.bodyMedium,
+              ),
             Text(outlet.name, style: text.titleLarge),
             if (outlet.address != null) Text(outlet.address!),
             if (outlet.city != null) Text(outlet.city!, style: text.bodyMedium),
@@ -300,3 +386,7 @@ class _OutletSheetState extends State<OutletSheet> {
     );
   }
 }
+
+/// A distance for people: metres up to a kilometre, then kilometres with one decimal.
+String formatDistance(int metres) =>
+    metres < 1000 ? '$metres m' : '${(metres / 1000).toStringAsFixed(1)} km';
