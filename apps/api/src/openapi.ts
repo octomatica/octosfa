@@ -6,12 +6,14 @@ import { type AuthDatabase, createAuth } from "./modules/auth/index.ts";
 import {
   configCatalog,
   createCatalog,
+  planOutlets,
   syncOutlets,
   syncProducts,
   visitOutlets,
   visitProducts,
 } from "./modules/catalog/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
+import { createPlans, planTemplates } from "./modules/plans/index.ts";
 import {
   createProjects,
   projectDirectory,
@@ -19,7 +21,7 @@ import {
   projectSettings,
 } from "./modules/projects/index.ts";
 import { createSync } from "./modules/sync/index.ts";
-import { createVisits } from "./modules/visits/index.ts";
+import { createVisits, planLinks } from "./modules/visits/index.ts";
 
 export { SURFACES, type Surface };
 
@@ -60,7 +62,16 @@ export function offlineModules() {
     auth,
     projects,
     catalog: createCatalog({ appDb, projects: lookup, auth }),
-    config: createConfig({ appDb, auth, projects, catalog: configCatalog }),
+    config: createConfig({ appDb, auth, projects, catalog: configCatalog, plans: planTemplates }),
+    plans: createPlans({
+      appDb,
+      auth,
+      adminScope: (user, projectId) => projects.adminScope(user, projectId),
+      people: lookup,
+      outlets: planOutlets,
+      configs: configDocuments,
+      links: planLinks,
+    }),
     sync: createSync({
       appDb,
       auth,

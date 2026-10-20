@@ -9,7 +9,7 @@ import type { CatalogService, OutletPage, Result } from "./service.ts";
 
 /** Largest import file; base64 makes the request body a third bigger. */
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
-const MAX_BASE64 = Math.ceil(MAX_FILE_BYTES / 3) * 4;
+export const MAX_BASE64 = Math.ceil(MAX_FILE_BYTES / 3) * 4;
 
 /** Outlets one assignment request may touch: a page of the list, with room to spare. */
 const MAX_OUTLETS_PER_REQUEST = 1000;

@@ -8,6 +8,12 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth } from "../auth/index.ts";
 import type { ProjectLookup } from "../projects/index.ts";
 import { type CatalogAccess, catalogAccess } from "./access.ts";
+import {
+  assignPlanOutlets,
+  type PlanOutlet,
+  planOutletsByCode,
+  planOutletsById,
+} from "./plan-outlets.ts";
 import { ProductRepository } from "./product-repository.ts";
 import { productRoutes } from "./product-routes.ts";
 import { ProductService } from "./product-service.ts";
@@ -31,9 +37,13 @@ import { describeProducts, existingProducts, type ProductSummary } from "./visit
 export type { CatalogAccess, CatalogAccessDecision } from "./access.ts";
 export { MATRIX_COLUMNS, STATIC_LIST_COLUMNS } from "./list-rows.ts";
 export { OUTLET_COLUMNS } from "./outlet-rows.ts";
+export type { PlanOutlet } from "./plan-outlets.ts";
 export { PRODUCT_COLUMNS } from "./product-rows.ts";
+export { decodeFile, importFile, MAX_BASE64, MAX_FILE_BYTES } from "./routes.ts";
+export { MAX_TEXT, normaliseHeader, parseBoolean } from "./rows.ts";
 export type { SyncOutletRow } from "./sync-outlets.ts";
 export type { SyncAssortmentRow, SyncProductListRow, SyncProductRow } from "./sync-products.ts";
+export { FileError, type FileFormat, readTable, type Table } from "./table.ts";
 export type { OutletSummary } from "./visit-outlets.ts";
 export type { ProductSummary } from "./visit-products.ts";
 
@@ -182,4 +192,30 @@ export interface VisitProducts {
 export const visitProducts: VisitProducts = {
   existing: existingProducts,
   describe: describeProducts,
+};
+
+/**
+ * Outlets and assignments for the visit plan (`plans`, task 3.2, ADR-0039), inside the caller's
+ * transaction with project context.
+ */
+export interface PlanOutlets {
+  /** Outlets of the project by code, deactivated ones included. */
+  byCode(tx: Transaction, codes: readonly string[]): Promise<Map<string, PlanOutlet>>;
+  /** Outlets of the project by id, deactivated ones included. */
+  byId(tx: Transaction, ids: readonly string[]): Promise<Map<string, PlanOutlet>>;
+  /**
+   * A plan rule assigns its outlet to its user (ADR-0034 п. 2). The caller holds the `change_seq`
+   * lock and has checked the users and that the outlets are active.
+   */
+  assign(
+    tx: Transaction,
+    ctx: { tenantId: string; projectId: string },
+    pairs: readonly { userId: string; outletId: string }[],
+  ): Promise<void>;
+}
+
+export const planOutlets: PlanOutlets = {
+  byCode: planOutletsByCode,
+  byId: planOutletsById,
+  assign: assignPlanOutlets,
 };

@@ -9,6 +9,11 @@ import { currentUser } from "./modules/auth/index.ts";
 export interface ErrorReporter {
   /** A 5xx of a request: reported with the request's tags, without its headers or body. */
   captureRequestError(err: unknown, request: FastifyRequest): void;
+  /**
+   * A failure of background work (the daily expansion of the visit plan, ADR-0039 п. 6): `job`
+   * names the work, `tenant`/`project` — what it ran for.
+   */
+  captureJobError(err: unknown, tags: { job: string; tenant?: string; project?: string }): void;
   /** Waits for queued events (shutdown). */
   close(timeoutMs?: number): Promise<void>;
 }
@@ -63,6 +68,14 @@ export function createErrorReporter(options: ErrorReporterOptions): ErrorReporte
         scope.setTag("method", request.method);
         // The route pattern (`/projects/:projectId`), not the URL: no query string, no values.
         scope.setTag("route", request.routeOptions.url ?? "unknown");
+        Sentry.captureException(err);
+      });
+    },
+    captureJobError(err, tags) {
+      Sentry.withScope((scope) => {
+        scope.setTag("job", tags.job);
+        if (tags.tenant) scope.setTag("tenant", tags.tenant);
+        if (tags.project) scope.setTag("project", tags.project);
         Sentry.captureException(err);
       });
     },
