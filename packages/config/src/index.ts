@@ -31,6 +31,8 @@ export {
 } from "./publish.ts";
 export {
   type Catalog,
+  conditionIssues,
+  OPERATORS as CONDITION_OPERATORS,
   STANDARD_OUTLET_ATTRIBUTES,
   STANDARD_PRODUCT_ATTRIBUTES,
 } from "./publish-conditions.ts";

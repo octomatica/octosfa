@@ -195,6 +195,9 @@ importers:
       '@sfa/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
+      '@sfa/config':
+        specifier: workspace:*
+        version: link:../../packages/config
       '@tanstack/react-query':
         specifier: 5.104.2
         version: 5.104.2(react@19.3.0)

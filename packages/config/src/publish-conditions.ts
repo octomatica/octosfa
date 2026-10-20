@@ -39,8 +39,11 @@ type QuestionType = Question["type"];
 const EQUALITY: readonly Op[] = ["eq", "neq", "in", "nin"];
 const ORDERED: readonly Op[] = [...EQUALITY, "gt", "gte", "lt", "lte"];
 
-/** Operators by the type of the value besides `answered`/`not_answered` (ADR-0024 п. 2–3). */
-const OPERATORS: Record<QuestionType | "attribute", readonly Op[]> = {
+/**
+ * Operators by the type of the value besides `answered`/`not_answered` (ADR-0024 п. 2–3); the
+ * condition editor of the admin offers the same ones.
+ */
+export const OPERATORS: Readonly<Record<QuestionType | "attribute", readonly Op[]>> = {
   boolean: EQUALITY,
   number: ORDERED,
   money: ORDERED,
