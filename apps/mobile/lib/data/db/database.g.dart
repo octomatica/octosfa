@@ -3635,6 +3635,17 @@ class $VisitsTable extends Visits with TableInfo<$VisitsTable, VisitRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _rejectedAtMeta = const VerificationMeta(
+    'rejectedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> rejectedAt = GeneratedColumn<DateTime>(
+    'rejected_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _outletAttrsMeta = const VerificationMeta(
     'outletAttrs',
   );
@@ -3731,6 +3742,7 @@ class $VisitsTable extends Visits with TableInfo<$VisitsTable, VisitRow> {
     finishLongitude,
     finishAccuracyM,
     rejection,
+    rejectedAt,
     outletAttrs,
     cancelledAt,
     cancelReason,
@@ -3882,6 +3894,12 @@ class $VisitsTable extends Visits with TableInfo<$VisitsTable, VisitRow> {
         rejection.isAcceptableOrUnknown(data['rejection']!, _rejectionMeta),
       );
     }
+    if (data.containsKey('rejected_at')) {
+      context.handle(
+        _rejectedAtMeta,
+        rejectedAt.isAcceptableOrUnknown(data['rejected_at']!, _rejectedAtMeta),
+      );
+    }
     if (data.containsKey('outlet_attrs')) {
       context.handle(
         _outletAttrsMeta,
@@ -4021,6 +4039,10 @@ class $VisitsTable extends Visits with TableInfo<$VisitsTable, VisitRow> {
         DriftSqlType.string,
         data['${effectivePrefix}rejection'],
       ),
+      rejectedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}rejected_at'],
+      ),
       outletAttrs: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}outlet_attrs'],
@@ -4082,6 +4104,9 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
   /// `code` of the rejection (`VisitRejected`), or the HTTP status when the body has none.
   final String? rejection;
 
+  /// When the server rejected it: a rejected visit stays [rejectedRetention] from then (ADR-0046).
+  final DateTime? rejectedAt;
+
   /// Attributes of the outlet at the visit start, JSON «name → string» (ADR-0033 p. 3): conditions
   /// of the visit read them, not the outlet as it is now. Null for a visit started by a build
   /// without them.
@@ -4123,6 +4148,7 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
     this.finishLongitude,
     this.finishAccuracyM,
     this.rejection,
+    this.rejectedAt,
     this.outletAttrs,
     this.cancelledAt,
     this.cancelReason,
@@ -4170,6 +4196,9 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
     }
     if (!nullToAbsent || rejection != null) {
       map['rejection'] = Variable<String>(rejection);
+    }
+    if (!nullToAbsent || rejectedAt != null) {
+      map['rejected_at'] = Variable<DateTime>(rejectedAt);
     }
     if (!nullToAbsent || outletAttrs != null) {
       map['outlet_attrs'] = Variable<String>(outletAttrs);
@@ -4230,6 +4259,9 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
       rejection: rejection == null && nullToAbsent
           ? const Value.absent()
           : Value(rejection),
+      rejectedAt: rejectedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejectedAt),
       outletAttrs: outletAttrs == null && nullToAbsent
           ? const Value.absent()
           : Value(outletAttrs),
@@ -4279,6 +4311,7 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
       finishLongitude: serializer.fromJson<double?>(json['finishLongitude']),
       finishAccuracyM: serializer.fromJson<double?>(json['finishAccuracyM']),
       rejection: serializer.fromJson<String?>(json['rejection']),
+      rejectedAt: serializer.fromJson<DateTime?>(json['rejectedAt']),
       outletAttrs: serializer.fromJson<String?>(json['outletAttrs']),
       cancelledAt: serializer.fromJson<DateTime?>(json['cancelledAt']),
       cancelReason: serializer.fromJson<String?>(json['cancelReason']),
@@ -4311,6 +4344,7 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
       'finishLongitude': serializer.toJson<double?>(finishLongitude),
       'finishAccuracyM': serializer.toJson<double?>(finishAccuracyM),
       'rejection': serializer.toJson<String?>(rejection),
+      'rejectedAt': serializer.toJson<DateTime?>(rejectedAt),
       'outletAttrs': serializer.toJson<String?>(outletAttrs),
       'cancelledAt': serializer.toJson<DateTime?>(cancelledAt),
       'cancelReason': serializer.toJson<String?>(cancelReason),
@@ -4339,6 +4373,7 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
     Value<double?> finishLongitude = const Value.absent(),
     Value<double?> finishAccuracyM = const Value.absent(),
     Value<String?> rejection = const Value.absent(),
+    Value<DateTime?> rejectedAt = const Value.absent(),
     Value<String?> outletAttrs = const Value.absent(),
     Value<DateTime?> cancelledAt = const Value.absent(),
     Value<String?> cancelReason = const Value.absent(),
@@ -4376,6 +4411,7 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
         ? finishAccuracyM.value
         : this.finishAccuracyM,
     rejection: rejection.present ? rejection.value : this.rejection,
+    rejectedAt: rejectedAt.present ? rejectedAt.value : this.rejectedAt,
     outletAttrs: outletAttrs.present ? outletAttrs.value : this.outletAttrs,
     cancelledAt: cancelledAt.present ? cancelledAt.value : this.cancelledAt,
     cancelReason: cancelReason.present ? cancelReason.value : this.cancelReason,
@@ -4425,6 +4461,9 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
           ? data.finishAccuracyM.value
           : this.finishAccuracyM,
       rejection: data.rejection.present ? data.rejection.value : this.rejection,
+      rejectedAt: data.rejectedAt.present
+          ? data.rejectedAt.value
+          : this.rejectedAt,
       outletAttrs: data.outletAttrs.present
           ? data.outletAttrs.value
           : this.outletAttrs,
@@ -4469,6 +4508,7 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
           ..write('finishLongitude: $finishLongitude, ')
           ..write('finishAccuracyM: $finishAccuracyM, ')
           ..write('rejection: $rejection, ')
+          ..write('rejectedAt: $rejectedAt, ')
           ..write('outletAttrs: $outletAttrs, ')
           ..write('cancelledAt: $cancelledAt, ')
           ..write('cancelReason: $cancelReason, ')
@@ -4499,6 +4539,7 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
     finishLongitude,
     finishAccuracyM,
     rejection,
+    rejectedAt,
     outletAttrs,
     cancelledAt,
     cancelReason,
@@ -4528,6 +4569,7 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
           other.finishLongitude == this.finishLongitude &&
           other.finishAccuracyM == this.finishAccuracyM &&
           other.rejection == this.rejection &&
+          other.rejectedAt == this.rejectedAt &&
           other.outletAttrs == this.outletAttrs &&
           other.cancelledAt == this.cancelledAt &&
           other.cancelReason == this.cancelReason &&
@@ -4555,6 +4597,7 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
   final Value<double?> finishLongitude;
   final Value<double?> finishAccuracyM;
   final Value<String?> rejection;
+  final Value<DateTime?> rejectedAt;
   final Value<String?> outletAttrs;
   final Value<DateTime?> cancelledAt;
   final Value<String?> cancelReason;
@@ -4581,6 +4624,7 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
     this.finishLongitude = const Value.absent(),
     this.finishAccuracyM = const Value.absent(),
     this.rejection = const Value.absent(),
+    this.rejectedAt = const Value.absent(),
     this.outletAttrs = const Value.absent(),
     this.cancelledAt = const Value.absent(),
     this.cancelReason = const Value.absent(),
@@ -4608,6 +4652,7 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
     this.finishLongitude = const Value.absent(),
     this.finishAccuracyM = const Value.absent(),
     this.rejection = const Value.absent(),
+    this.rejectedAt = const Value.absent(),
     this.outletAttrs = const Value.absent(),
     this.cancelledAt = const Value.absent(),
     this.cancelReason = const Value.absent(),
@@ -4642,6 +4687,7 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
     Expression<double>? finishLongitude,
     Expression<double>? finishAccuracyM,
     Expression<String>? rejection,
+    Expression<DateTime>? rejectedAt,
     Expression<String>? outletAttrs,
     Expression<DateTime>? cancelledAt,
     Expression<String>? cancelReason,
@@ -4669,6 +4715,7 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
       if (finishLongitude != null) 'finish_longitude': finishLongitude,
       if (finishAccuracyM != null) 'finish_accuracy_m': finishAccuracyM,
       if (rejection != null) 'rejection': rejection,
+      if (rejectedAt != null) 'rejected_at': rejectedAt,
       if (outletAttrs != null) 'outlet_attrs': outletAttrs,
       if (cancelledAt != null) 'cancelled_at': cancelledAt,
       if (cancelReason != null) 'cancel_reason': cancelReason,
@@ -4698,6 +4745,7 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
     Value<double?>? finishLongitude,
     Value<double?>? finishAccuracyM,
     Value<String?>? rejection,
+    Value<DateTime?>? rejectedAt,
     Value<String?>? outletAttrs,
     Value<DateTime?>? cancelledAt,
     Value<String?>? cancelReason,
@@ -4725,6 +4773,7 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
       finishLongitude: finishLongitude ?? this.finishLongitude,
       finishAccuracyM: finishAccuracyM ?? this.finishAccuracyM,
       rejection: rejection ?? this.rejection,
+      rejectedAt: rejectedAt ?? this.rejectedAt,
       outletAttrs: outletAttrs ?? this.outletAttrs,
       cancelledAt: cancelledAt ?? this.cancelledAt,
       cancelReason: cancelReason ?? this.cancelReason,
@@ -4792,6 +4841,9 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
     if (rejection.present) {
       map['rejection'] = Variable<String>(rejection.value);
     }
+    if (rejectedAt.present) {
+      map['rejected_at'] = Variable<DateTime>(rejectedAt.value);
+    }
     if (outletAttrs.present) {
       map['outlet_attrs'] = Variable<String>(outletAttrs.value);
     }
@@ -4839,6 +4891,7 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
           ..write('finishLongitude: $finishLongitude, ')
           ..write('finishAccuracyM: $finishAccuracyM, ')
           ..write('rejection: $rejection, ')
+          ..write('rejectedAt: $rejectedAt, ')
           ..write('outletAttrs: $outletAttrs, ')
           ..write('cancelledAt: $cancelledAt, ')
           ..write('cancelReason: $cancelReason, ')
@@ -5845,6 +5898,17 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _rejectedAtMeta = const VerificationMeta(
+    'rejectedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> rejectedAt = GeneratedColumn<DateTime>(
+    'rejected_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _awaitedMeta = const VerificationMeta(
     'awaited',
   );
@@ -5876,6 +5940,7 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
     status,
     reuploads,
     rejection,
+    rejectedAt,
     awaited,
   ];
   @override
@@ -5980,6 +6045,12 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
         rejection.isAcceptableOrUnknown(data['rejection']!, _rejectionMeta),
       );
     }
+    if (data.containsKey('rejected_at')) {
+      context.handle(
+        _rejectedAtMeta,
+        rejectedAt.isAcceptableOrUnknown(data['rejected_at']!, _rejectedAtMeta),
+      );
+    }
     if (data.containsKey('awaited')) {
       context.handle(
         _awaitedMeta,
@@ -6053,6 +6124,10 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
         DriftSqlType.string,
         data['${effectivePrefix}rejection'],
       ),
+      rejectedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}rejected_at'],
+      ),
       awaited: attachedDatabase.typeMapping.read(
         DriftSqlType.bool,
         data['${effectivePrefix}awaited'],
@@ -6093,6 +6168,9 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
   final int reuploads;
   final String? rejection;
 
+  /// When the photo was rejected: its file stays [rejectedRetention] from then (ADR-0046).
+  final DateTime? rejectedAt;
+
   /// The server awaits the file: the photo was in `missing_photo_ids` of an accepted revision. It
   /// uploads while a correction of the visit is open or rejected (ADR-0047 p. 4).
   final bool awaited;
@@ -6111,6 +6189,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     required this.status,
     required this.reuploads,
     this.rejection,
+    this.rejectedAt,
     required this.awaited,
   });
   @override
@@ -6146,6 +6225,9 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     if (!nullToAbsent || rejection != null) {
       map['rejection'] = Variable<String>(rejection);
     }
+    if (!nullToAbsent || rejectedAt != null) {
+      map['rejected_at'] = Variable<DateTime>(rejectedAt);
+    }
     map['awaited'] = Variable<bool>(awaited);
     return map;
   }
@@ -6178,6 +6260,9 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
       rejection: rejection == null && nullToAbsent
           ? const Value.absent()
           : Value(rejection),
+      rejectedAt: rejectedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejectedAt),
       awaited: Value(awaited),
     );
   }
@@ -6204,6 +6289,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
       ),
       reuploads: serializer.fromJson<int>(json['reuploads']),
       rejection: serializer.fromJson<String?>(json['rejection']),
+      rejectedAt: serializer.fromJson<DateTime?>(json['rejectedAt']),
       awaited: serializer.fromJson<bool>(json['awaited']),
     );
   }
@@ -6227,6 +6313,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
       ),
       'reuploads': serializer.toJson<int>(reuploads),
       'rejection': serializer.toJson<String?>(rejection),
+      'rejectedAt': serializer.toJson<DateTime?>(rejectedAt),
       'awaited': serializer.toJson<bool>(awaited),
     };
   }
@@ -6246,6 +6333,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     PhotoStatus? status,
     int? reuploads,
     Value<String?> rejection = const Value.absent(),
+    Value<DateTime?> rejectedAt = const Value.absent(),
     bool? awaited,
   }) => PhotoRow(
     id: id ?? this.id,
@@ -6262,6 +6350,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     status: status ?? this.status,
     reuploads: reuploads ?? this.reuploads,
     rejection: rejection.present ? rejection.value : this.rejection,
+    rejectedAt: rejectedAt.present ? rejectedAt.value : this.rejectedAt,
     awaited: awaited ?? this.awaited,
   );
   PhotoRow copyWithCompanion(PhotosCompanion data) {
@@ -6282,6 +6371,9 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
       status: data.status.present ? data.status.value : this.status,
       reuploads: data.reuploads.present ? data.reuploads.value : this.reuploads,
       rejection: data.rejection.present ? data.rejection.value : this.rejection,
+      rejectedAt: data.rejectedAt.present
+          ? data.rejectedAt.value
+          : this.rejectedAt,
       awaited: data.awaited.present ? data.awaited.value : this.awaited,
     );
   }
@@ -6303,6 +6395,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
           ..write('status: $status, ')
           ..write('reuploads: $reuploads, ')
           ..write('rejection: $rejection, ')
+          ..write('rejectedAt: $rejectedAt, ')
           ..write('awaited: $awaited')
           ..write(')'))
         .toString();
@@ -6324,6 +6417,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     status,
     reuploads,
     rejection,
+    rejectedAt,
     awaited,
   );
   @override
@@ -6344,6 +6438,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
           other.status == this.status &&
           other.reuploads == this.reuploads &&
           other.rejection == this.rejection &&
+          other.rejectedAt == this.rejectedAt &&
           other.awaited == this.awaited);
 }
 
@@ -6362,6 +6457,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
   final Value<PhotoStatus> status;
   final Value<int> reuploads;
   final Value<String?> rejection;
+  final Value<DateTime?> rejectedAt;
   final Value<bool> awaited;
   final Value<int> rowid;
   const PhotosCompanion({
@@ -6379,6 +6475,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     this.status = const Value.absent(),
     this.reuploads = const Value.absent(),
     this.rejection = const Value.absent(),
+    this.rejectedAt = const Value.absent(),
     this.awaited = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -6397,6 +6494,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     required PhotoStatus status,
     this.reuploads = const Value.absent(),
     this.rejection = const Value.absent(),
+    this.rejectedAt = const Value.absent(),
     this.awaited = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -6421,6 +6519,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     Expression<String>? status,
     Expression<int>? reuploads,
     Expression<String>? rejection,
+    Expression<DateTime>? rejectedAt,
     Expression<bool>? awaited,
     Expression<int>? rowid,
   }) {
@@ -6439,6 +6538,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
       if (status != null) 'status': status,
       if (reuploads != null) 'reuploads': reuploads,
       if (rejection != null) 'rejection': rejection,
+      if (rejectedAt != null) 'rejected_at': rejectedAt,
       if (awaited != null) 'awaited': awaited,
       if (rowid != null) 'rowid': rowid,
     });
@@ -6459,6 +6559,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     Value<PhotoStatus>? status,
     Value<int>? reuploads,
     Value<String?>? rejection,
+    Value<DateTime?>? rejectedAt,
     Value<bool>? awaited,
     Value<int>? rowid,
   }) {
@@ -6477,6 +6578,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
       status: status ?? this.status,
       reuploads: reuploads ?? this.reuploads,
       rejection: rejection ?? this.rejection,
+      rejectedAt: rejectedAt ?? this.rejectedAt,
       awaited: awaited ?? this.awaited,
       rowid: rowid ?? this.rowid,
     );
@@ -6529,6 +6631,9 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     if (rejection.present) {
       map['rejection'] = Variable<String>(rejection.value);
     }
+    if (rejectedAt.present) {
+      map['rejected_at'] = Variable<DateTime>(rejectedAt.value);
+    }
     if (awaited.present) {
       map['awaited'] = Variable<bool>(awaited.value);
     }
@@ -6555,6 +6660,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
           ..write('status: $status, ')
           ..write('reuploads: $reuploads, ')
           ..write('rejection: $rejection, ')
+          ..write('rejectedAt: $rejectedAt, ')
           ..write('awaited: $awaited, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -9199,6 +9305,7 @@ typedef $$VisitsTableCreateCompanionBuilder = VisitsCompanion Function({
   Value<double?> finishLongitude,
   Value<double?> finishAccuracyM,
   Value<String?> rejection,
+  Value<DateTime?> rejectedAt,
   Value<String?> outletAttrs,
   Value<DateTime?> cancelledAt,
   Value<String?> cancelReason,
@@ -9226,6 +9333,7 @@ typedef $$VisitsTableUpdateCompanionBuilder = VisitsCompanion Function({
   Value<double?> finishLongitude,
   Value<double?> finishAccuracyM,
   Value<String?> rejection,
+  Value<DateTime?> rejectedAt,
   Value<String?> outletAttrs,
   Value<DateTime?> cancelledAt,
   Value<String?> cancelReason,
@@ -9389,6 +9497,11 @@ class $$VisitsTableFilterComposer
 
   ColumnFilters<String> get rejection => $composableBuilder(
     column: $table.rejection,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9597,6 +9710,11 @@ class $$VisitsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get outletAttrs => $composableBuilder(
     column: $table.outletAttrs,
     builder: (column) => ColumnOrderings(column),
@@ -9710,6 +9828,11 @@ class $$VisitsTableAnnotationComposer
 
   GeneratedColumn<String> get rejection =>
       $composableBuilder(column: $table.rejection, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get outletAttrs => $composableBuilder(
     column: $table.outletAttrs,
@@ -9871,6 +9994,7 @@ class $$VisitsTableTableManager
                 Value<double?> finishLongitude = const Value.absent(),
                 Value<double?> finishAccuracyM = const Value.absent(),
                 Value<String?> rejection = const Value.absent(),
+                Value<DateTime?> rejectedAt = const Value.absent(),
                 Value<String?> outletAttrs = const Value.absent(),
                 Value<DateTime?> cancelledAt = const Value.absent(),
                 Value<String?> cancelReason = const Value.absent(),
@@ -9897,6 +10021,7 @@ class $$VisitsTableTableManager
                 finishLongitude: finishLongitude,
                 finishAccuracyM: finishAccuracyM,
                 rejection: rejection,
+                rejectedAt: rejectedAt,
                 outletAttrs: outletAttrs,
                 cancelledAt: cancelledAt,
                 cancelReason: cancelReason,
@@ -9925,6 +10050,7 @@ class $$VisitsTableTableManager
                 Value<double?> finishLongitude = const Value.absent(),
                 Value<double?> finishAccuracyM = const Value.absent(),
                 Value<String?> rejection = const Value.absent(),
+                Value<DateTime?> rejectedAt = const Value.absent(),
                 Value<String?> outletAttrs = const Value.absent(),
                 Value<DateTime?> cancelledAt = const Value.absent(),
                 Value<String?> cancelReason = const Value.absent(),
@@ -9951,6 +10077,7 @@ class $$VisitsTableTableManager
                 finishLongitude: finishLongitude,
                 finishAccuracyM: finishAccuracyM,
                 rejection: rejection,
+                rejectedAt: rejectedAt,
                 outletAttrs: outletAttrs,
                 cancelledAt: cancelledAt,
                 cancelReason: cancelReason,
@@ -10754,6 +10881,7 @@ typedef $$PhotosTableCreateCompanionBuilder = PhotosCompanion Function({
   required PhotoStatus status,
   Value<int> reuploads,
   Value<String?> rejection,
+  Value<DateTime?> rejectedAt,
   Value<bool> awaited,
   Value<int> rowid,
 });
@@ -10772,6 +10900,7 @@ typedef $$PhotosTableUpdateCompanionBuilder = PhotosCompanion Function({
   Value<PhotoStatus> status,
   Value<int> reuploads,
   Value<String?> rejection,
+  Value<DateTime?> rejectedAt,
   Value<bool> awaited,
   Value<int> rowid,
 });
@@ -10870,6 +10999,11 @@ class $$PhotosTableFilterComposer
 
   ColumnFilters<String> get rejection => $composableBuilder(
     column: $table.rejection,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10976,6 +11110,11 @@ class $$PhotosTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<bool> get awaited => $composableBuilder(
     column: $table.awaited,
     builder: (column) => ColumnOrderings(column),
@@ -11055,6 +11194,11 @@ class $$PhotosTableAnnotationComposer
   GeneratedColumn<String> get rejection =>
       $composableBuilder(column: $table.rejection, builder: (column) => column);
 
+  GeneratedColumn<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<bool> get awaited =>
       $composableBuilder(column: $table.awaited, builder: (column) => column);
 
@@ -11124,6 +11268,7 @@ class $$PhotosTableTableManager
                 Value<PhotoStatus> status = const Value.absent(),
                 Value<int> reuploads = const Value.absent(),
                 Value<String?> rejection = const Value.absent(),
+                Value<DateTime?> rejectedAt = const Value.absent(),
                 Value<bool> awaited = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PhotosCompanion(
@@ -11141,6 +11286,7 @@ class $$PhotosTableTableManager
                 status: status,
                 reuploads: reuploads,
                 rejection: rejection,
+                rejectedAt: rejectedAt,
                 awaited: awaited,
                 rowid: rowid,
               ),
@@ -11160,6 +11306,7 @@ class $$PhotosTableTableManager
                 required PhotoStatus status,
                 Value<int> reuploads = const Value.absent(),
                 Value<String?> rejection = const Value.absent(),
+                Value<DateTime?> rejectedAt = const Value.absent(),
                 Value<bool> awaited = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PhotosCompanion.insert(
@@ -11177,6 +11324,7 @@ class $$PhotosTableTableManager
                 status: status,
                 reuploads: reuploads,
                 rejection: rejection,
+                rejectedAt: rejectedAt,
                 awaited: awaited,
                 rowid: rowid,
               ),

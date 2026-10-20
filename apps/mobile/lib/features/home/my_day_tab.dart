@@ -24,6 +24,7 @@ class MyDayTab extends StatefulWidget {
     required this.onRefresh,
     required this.onFindOutlet,
     this.onCompleted,
+    this.onVisitClosed,
   });
 
   final Session session;
@@ -31,6 +32,9 @@ class MyDayTab extends StatefulWidget {
   final Future<void> Function() onRefresh;
   final VoidCallback onFindOutlet;
   final Future<void> Function()? onCompleted;
+
+  /// The visit screen closed (after [onCompleted], if it finished).
+  final Future<void> Function()? onVisitClosed;
 
   @override
   State<MyDayTab> createState() => _MyDayTabState();
@@ -97,8 +101,10 @@ class _MyDayTabState extends State<MyDayTab> {
     super.dispose();
   }
 
-  Future<void> _openVisit(String id) =>
-      openVisit(context, widget.work, id, onCompleted: widget.onCompleted);
+  Future<void> _openVisit(String id) async {
+    await openVisit(context, widget.work, id, onCompleted: widget.onCompleted);
+    await widget.onVisitClosed?.call();
+  }
 
   @override
   Widget build(BuildContext context) => StreamBuilder<MyDay>(
@@ -178,6 +184,7 @@ class _MyDayTabState extends State<MyDayTab> {
                             work: widget.work,
                             outlet: p.outlet,
                             onCompleted: widget.onCompleted,
+                            onVisitClosed: widget.onVisitClosed,
                           ),
                   ),
                 ),

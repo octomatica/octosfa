@@ -1,15 +1,23 @@
-// HTTP of `visits` under the mobile prefix (`/api/mobile/v1`): photo upload (RFC-1 «Фото»).
+// HTTP of `visits` under the mobile prefix (`/api/mobile/v1`): visit and photo upload (RFC-1
+// «Синхронизация вверх», «Фото») and the sync status of the user (task 3.13).
 
 import { answerErrorSchema, answerSchema } from "@sfa/config";
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
-import { DEVICE_TIME_HEADER, requiredDeviceTime } from "../sync/index.ts";
+import {
+  DEVICE_TIME_HEADER,
+  noteDeviceTime,
+  optionalDeviceTime,
+  requiredDeviceTime,
+} from "../sync/index.ts";
 import {
   type Failure,
   PHOTO_MAX_BYTES,
   type PhotoRejectionCode,
+  SYNC_STATUS_REJECTIONS_LIMIT,
+  SYNC_STATUS_WINDOW_DAYS,
   type VisitsService,
 } from "./service.ts";
 import type { RejectionCode, VisitUploads } from "./upload.ts";
@@ -312,6 +320,61 @@ const PhotoUploaded = z
   })
   .meta({ id: "PhotoUploaded" });
 
+const ProjectParams = z.object({ projectId: z.uuid() });
+const SyncStatusHeaders = z.object({ [DEVICE_TIME_HEADER]: optionalDeviceTime() });
+
+/** A refused upload of the journal (ADR-0040 п. 9), without its details and outlet. */
+const SyncStatusRejection = z
+  .object({
+    visit_id: z.uuid(),
+    /** As sent; null — the body was not by the schema (400). */
+    revision: z.number().int().nullable(),
+    /** 400, 409 or 422. */
+    http_status: z.number().int(),
+    /** `code` of `VisitRejected`, or `bad_request` for a body not by the schema. */
+    code: z.string(),
+    received_at: z.iso.datetime(),
+  })
+  .meta({ id: "SyncStatusRejection" });
+
+const SyncStatusVisits = z
+  .object({
+    /** Visits received in the window; a correction does not count again. */
+    received: z.number().int(),
+    last_received_at: z.iso.datetime().nullable(),
+    /** Of them cancelled. */
+    cancelled: z.number().int(),
+    /** Of them corrected at least once. */
+    corrected: z.number().int(),
+  })
+  .meta({ id: "SyncStatusVisits" });
+
+const SyncStatusPhotos = z
+  .object({
+    /** The file is uploaded and confirmed by `complete`. */
+    uploaded: z.number().int(),
+    /** The file is not uploaded yet. */
+    missing: z.number().int(),
+  })
+  .meta({ id: "SyncStatusPhotos" });
+
+/**
+ * RFC-1 `GET /me/sync-status` (task 3.13): what the server received from the user in the project
+ * within the last `window_days` days by `received_at`, for debugging and support.
+ */
+const SyncStatusResponse = z
+  .object({
+    server_time: z.iso.datetime(),
+    /** Length of the window, days (now 30). */
+    window_days: z.number().int(),
+    visits: SyncStatusVisits,
+    /** Photos of those visits, without ones removed by a correction. */
+    photos: SyncStatusPhotos,
+    /** Refused uploads in the window, newest first, at most 100. */
+    rejections: z.array(SyncStatusRejection).max(SYNC_STATUS_REJECTIONS_LIMIT),
+  })
+  .meta({ id: "SyncStatusResponse" });
+
 export function mobileRoutes(
   service: VisitsService,
   uploads: VisitUploads,
@@ -386,6 +449,50 @@ export function mobileRoutes(
         return reply
           .code(result.created ? 201 : 200)
           .send({ missing_photo_ids: result.missingPhotoIds });
+      },
+    );
+
+    app.get(
+      "/projects/:projectId/me/sync-status",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary:
+            "What the server received from you in the project over the last 30 days: visits, photos and refused uploads",
+          params: ProjectParams,
+          headers: SyncStatusHeaders,
+          response: {
+            200: SyncStatusResponse,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+          },
+        },
+      },
+      async (request, reply) => {
+        const user = currentUser(request);
+        const result = await service.syncStatus(user, request.params.projectId);
+        if (!result.ok) return sendFailure(reply, result.reason);
+        const { serverTime, visits, photos, rejections } = result.value;
+        noteDeviceTime(request.log, request.headers[DEVICE_TIME_HEADER], serverTime, user.id);
+        return {
+          server_time: serverTime.toISOString(),
+          window_days: SYNC_STATUS_WINDOW_DAYS,
+          visits: {
+            received: visits.received,
+            last_received_at: visits.lastReceivedAt?.toISOString() ?? null,
+            cancelled: visits.cancelled,
+            corrected: visits.corrected,
+          },
+          photos,
+          rejections: rejections.map((r) => ({
+            visit_id: r.visitId,
+            revision: r.revision,
+            http_status: r.statusCode,
+            code: r.code,
+            received_at: r.receivedAt.toISOString(),
+          })),
+        };
       },
     );
 

@@ -1,0 +1,119 @@
+import 'dart:convert';
+
+import 'package:drift/drift.dart' show Value;
+
+import '../data/db/database.dart';
+import 'reminder_schedule.dart';
+
+/// Local notifications of the OS, as the reminder needs them.
+abstract interface class Notifications {
+  /// Shows [title] and [body] at [at] (any zone: it is a moment), replacing notification [id].
+  Future<void> schedule(int id, DateTime at, String title, String body);
+
+  Future<void> cancel(int id);
+
+  /// Asks the OS for permission to notify; true if granted.
+  Future<bool> requestPermission();
+}
+
+/// The reminder at the end of the day (RFC-4 «Конец дня», ADR-0046, Г9): when visits of the
+/// signed-in user wait in the outbox, a local notification at the project's reminder time
+/// (19:00 by default) by the phone's clock says how many. Scheduled ahead, so it comes without
+/// network and with the app closed; [update] after every change of the outbox keeps the count right
+/// and cancels it once everything is sent.
+class EndOfDayReminder {
+  EndOfDayReminder(
+    this._db,
+    this._notifications, {
+    DateTime Function()? clock,
+    this._wallClock,
+    this.onError,
+  }) : _clock = clock ?? DateTime.now;
+
+  /// The one notification of the reminder.
+  static const notificationId = 1900;
+
+  /// Without a time in the settings (none pulled yet): RFC-4.
+  static const defaultTime = (hour: 19, minute: 0);
+
+  final AppDatabase _db;
+  final Notifications _notifications;
+  final DateTime Function() _clock;
+  final WallClock? _wallClock;
+
+  /// A failing plugin does not break the sync or the screens: reported, the reminder skipped.
+  final void Function(Object error, StackTrace stack)? onError;
+
+  static String text(int visits) =>
+      'Not uploaded: $visits visit${visits == 1 ? '' : 's'}. '
+      'Connect to the network.';
+
+  /// Schedules the reminder for the visits waiting now, or cancels it when none wait.
+  Future<void> update() async {
+    try {
+      final row = await _db.customSelect('''
+SELECT
+  (SELECT count(*) FROM outbox o JOIN visits v ON v.id = o.entity_id
+     WHERE o.kind = 'visit' AND v.user_id = (SELECT id FROM users)) AS pending,
+  (SELECT value FROM sync_state WHERE key = 'sync.settings') AS settings
+''').getSingle();
+      final pending = row.read<int>('pending');
+      if (pending == 0) {
+        await _notifications.cancel(notificationId);
+        return;
+      }
+      final time = _timeOf(row.read<String?>('settings')) ?? defaultTime;
+      final wallClock = _wallClock;
+      final at = wallClock == null
+          ? nextReminderAt(_clock(), time)
+          : nextReminderAt(_clock(), time, at: wallClock);
+      await _notifications.schedule(
+        notificationId,
+        at,
+        'Visits not uploaded',
+        text(pending),
+      );
+    } catch (error, stack) {
+      onError?.call(error, stack);
+    }
+  }
+
+  /// Not asked yet: the first finished visit asks once (Г9).
+  Future<bool> shouldAsk() async =>
+      await (_db.select(_db.syncState)
+            ..where((s) => s.key.equals(SyncState.reminderAsked)))
+          .getSingleOrNull() ==
+      null;
+
+  /// Records that the worker was asked and, if they agreed to the explanation ([request]), asks
+  /// the OS. A refusal only means no reminder; the rest works.
+  Future<void> ask({required bool request}) async {
+    await _db
+        .into(_db.syncState)
+        .insertOnConflictUpdate(
+          SyncStateCompanion.insert(
+            key: SyncState.reminderAsked,
+            value: Value(_clock().toUtc().toIso8601String()),
+          ),
+        );
+    if (!request) return;
+    try {
+      await _notifications.requestPermission();
+    } catch (error, stack) {
+      onError?.call(error, stack);
+    }
+    await update();
+  }
+
+  static ({int hour, int minute})? _timeOf(String? settings) {
+    if (settings == null) return null;
+    try {
+      final json = jsonDecode(settings);
+      return json is Map
+          ? parseReminderTime(json['sync_reminder_time'] as String?)
+          : null;
+    } on Object {
+      return null;
+    }
+  }
+}

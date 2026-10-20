@@ -38,6 +38,24 @@ void main() {
     );
   });
 
+  test('S3-7: a deactivated account sees the upload deadline, then that it is over', () {
+    final until = DateTime(2026, 10, 25, 18, 0);
+    final s = SyncStatus(pendingVisits: 2, uploadUntil: until);
+    expect(syncBadgeState(s), SyncBadgeState.attention);
+    expect(
+      syncBadgeText(s, l10n, now: DateTime(2026, 10, 20, 9, 0)),
+      startsWith('Upload possible until '),
+    );
+    expect(
+      syncBadgeText(s, l10n, now: DateTime(2026, 10, 20, 9, 0)),
+      endsWith('18:00'),
+    );
+    expect(
+      syncBadgeText(s, l10n, now: DateTime(2026, 10, 26, 9, 0)),
+      'Upload time is over',
+    );
+  });
+
   test('says it in plain words', () {
     expect(
       syncBadgeText(

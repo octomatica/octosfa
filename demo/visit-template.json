@@ -8,6 +8,14 @@
       "key": "merch_visit",
       "title": "Merchandising visit",
       "allow_unplanned": true,
+      "gps": {
+        "required": true,
+        "radius_m": 100
+      },
+      "duration": {
+        "min_minutes": 5,
+        "max_minutes": 120
+      },
       "blocks": [
         {
           "key": "before",
@@ -304,6 +312,14 @@
       "key": "focus_check",
       "title": "Focus SKU check",
       "allow_unplanned": true,
+      "gps": {
+        "required": true,
+        "radius_m": 100
+      },
+      "duration": {
+        "min_minutes": 2,
+        "max_minutes": 30
+      },
       "applies_to": {
         "attr": "Format",
         "op": "in",

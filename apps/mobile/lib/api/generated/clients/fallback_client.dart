@@ -17,6 +17,7 @@ import '../models/photo_uploaded.dart';
 import '../models/put_api_mobile_v1_db_keys_db_id_response_enum0.dart';
 import '../models/sync_pull_request_input.dart';
 import '../models/sync_pull_response.dart';
+import '../models/sync_status_response.dart';
 import '../models/visit_accepted.dart';
 import '../models/visit_upload_input.dart';
 
@@ -105,6 +106,15 @@ abstract class FallbackClient {
     @Path('visitId') required String visitId,
     @Header('x-device-time') required String xDeviceTime,
     @Body() required VisitUploadInput body,
+  });
+
+  /// What the server received from you in the project over the last 30 days: visits, photos and refused uploads.
+  ///
+  /// [xDeviceTime] - Device clock when the request is sent, RFC 3339 with an offset, e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong value is logged and does not fail the request (ADR-0019).
+  @GET('/api/mobile/v1/projects/{projectId}/me/sync-status')
+  Future<SyncStatusResponse> getApiMobileV1ProjectsProjectIdMeSyncStatus({
+    @Path('projectId') required String projectId,
+    @Header('x-device-time') String? xDeviceTime,
   });
 
   /// Presigned upload link (15 minutes) for a photo of an accepted visit; uploaded: true — already uploaded

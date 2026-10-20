@@ -259,6 +259,31 @@ void main() {
     expect(await h.outbox(), isEmpty);
   });
 
+  test('…a rejected correction stays past 30 days while such a photo is not '
+      'sent (ADR-0046 cleanup)', () async {
+    final photos = await acceptedAwaiting(1);
+    await store.reopen(v1);
+    await store.complete(v1, finishedAt: h.clock.now);
+    h.api.routes[visitPath(v1)] = (_, _) => FakeReply(409, {
+      'statusCode': 409,
+      'error': 'Conflict',
+      'message': 'conflict',
+      'code': 'conflict',
+    });
+    await h.sync.sync(manual: true);
+    expect((await h.visit(v1)).status, VisitStatus.rejected);
+
+    h.clock.now = h.clock.now.add(const Duration(days: 31));
+    await h.sync.sync(manual: true);
+    expect((await h.photo(photos.single)).status, PhotoStatus.pending);
+    expect(await h.db.select(h.db.visits).get(), hasLength(1));
+
+    acceptPhotos(photos);
+    await h.sync.sync(manual: true);
+    await h.sync.sync(manual: true);
+    expect(await h.db.select(h.db.visits).get(), isEmpty);
+  });
+
   test('…a photo removed in the correction leaves the outbox', () async {
     final photos = await acceptedAwaiting(2);
     await store.reopen(v1);

@@ -243,6 +243,22 @@ class FieldData {
     );
   }
 
+  /// Photos of finished visits of [userId] not on the server yet.
+  Future<int> unsentPhotoCount(String userId) async {
+    final count = _db.photos.id.count();
+    final query =
+        _db.selectOnly(_db.photos).join([
+            innerJoin(_db.visits, _db.visits.id.equalsExp(_db.photos.visitId)),
+          ])
+          ..addColumns([count])
+          ..where(
+            _db.visits.userId.equals(userId) &
+                _db.visits.status.equalsValue(VisitStatus.draft).not() &
+                _db.photos.status.equalsValue(PhotoStatus.pending),
+          );
+    return (await query.getSingle()).read(count) ?? 0;
+  }
+
   /// The visit [userId] has in progress, if any: one at a time.
   Future<VisitRow?> draftOf(String userId) =>
       (_db.select(_db.visits)

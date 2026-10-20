@@ -6,6 +6,7 @@ import 'app/dependencies.dart';
 import 'config/app_config.dart';
 import 'device/device_registration.dart';
 import 'errors/error_reporting.dart';
+import 'reminders/local_notifications.dart';
 import 'sync/process_ports.dart';
 
 Future<void> main() async {
@@ -23,6 +24,7 @@ Future<void> main() async {
           // One sync session in the process, the background task's included (ADR-0022 p. 3).
           lock: SessionLock(const IsolatePortRegistry()),
           background: const OsBackgroundTasks(),
+          notifications: const LocalNotifications(),
           appVersion: await installedAppVersion(),
         ),
       ),

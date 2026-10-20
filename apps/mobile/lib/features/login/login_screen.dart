@@ -13,12 +13,17 @@ class LoginScreen extends StatefulWidget {
   const LoginScreen({
     super.key,
     this.sessionExpired = false,
+    this.accessRevoked = false,
     this.unlock = false,
     this.onSignedIn,
   });
 
   /// Came here because the refresh token was rejected.
   final bool sessionExpired;
+
+  /// The server revoked the device or ended the deactivated account's upload window: the local data
+  /// is deleted (ADR-0038 p. 4).
+  final bool accessRevoked;
 
   /// The phone lost the key of its data: signing in brings it back (ADR-0042 p. 8).
   final bool unlock;
@@ -121,6 +126,15 @@ class _LoginScreenState extends State<LoginScreen> {
                               key: const Key('login.error'),
                               status: loginErrorStatus(error),
                               text: loginErrorText(error),
+                            ),
+                          ] else if (widget.accessRevoked) ...[
+                            const SizedBox(height: SfaSpacing.l),
+                            const StatusMessage(
+                              key: Key('login.revoked'),
+                              status: SfaStatus.warning,
+                              text:
+                                  'Access from this phone has ended, and its '
+                                  'data was deleted. Contact your supervisor.',
                             ),
                           ] else if (widget.sessionExpired) ...[
                             const SizedBox(height: SfaSpacing.l),
