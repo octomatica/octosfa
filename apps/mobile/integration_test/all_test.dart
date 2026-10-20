@@ -10,12 +10,13 @@ import 'background_test.dart' as background;
 import 'closing_test.dart' as closing;
 import 'plan_test.dart' as plan;
 import 'product_block_test.dart' as product_block;
+import 'resilience_test.dart' as resilience;
 import 'sync_test.dart' as sync;
 import 'visit_test.dart' as visit;
 
 void main() {
-  // app_test, visit_test and background_test first: sync_test swaps the secure storage for an
-  // in-memory one, and the background engine reads the real one.
+  // app_test, visit_test and background_test first: sync_test and resilience_test swap the secure
+  // storage for an in-memory one, and the background engine reads the real one.
   group('app', app.main);
   group('visit', visit.main);
   group('background', background.main);
@@ -23,4 +24,5 @@ void main() {
   group('plan', plan.main);
   group('closing', closing.main);
   group('sync', sync.main);
+  group('resilience', resilience.main);
 }
