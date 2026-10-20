@@ -1,5 +1,7 @@
 // Acceptance scenarios of task 1.5 (docs/scenarios/slice-1.md): S1-3 (import of outlets) and the
-// admin part of S1-4 / S1-I2 (assigning a field worker and removing the assignment on the screen).
+// admin part of S1-4 / S1-I2 (assigning a field worker and removing the assignment on the screen);
+// task 3.5 (docs/scenarios/slice-3.md): the admin part of S3-6 (an outlet created, changed and
+// deactivated in the form).
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { PASSWORD, USERS } from "./env";
@@ -30,7 +32,7 @@ test("S1-3: the template downloads and imports; a repeated import updates withou
   page,
 }) => {
   await openOutlets(page);
-  await expect(page.getByText("No outlets yet: import a file.")).toBeVisible();
+  await expect(page.getByText("No outlets yet: import a file or add an outlet.")).toBeVisible();
 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download template" }).click();
@@ -96,6 +98,57 @@ test("S1-I2: assign a field worker of the project to selected outlets and remove
   await page.reload();
   await expect(table.getByRole("row", { name: /SHOP-002/ })).toContainText(USERS.fieldWorker);
   await expect(table.getByRole("row", { name: /SHOP-001/ })).toContainText("—");
+});
+
+test("S3-6: an outlet created in the form, changed and deactivated; it stays in the list", async ({
+  page,
+}) => {
+  await openOutlets(page);
+  await page.getByRole("link", { name: "New outlet" }).click();
+  await expect(page.getByRole("heading", { name: "New outlet: Acme Retail" })).toBeVisible();
+  await page.getByLabel("Code", { exact: true }).fill("MAN-1");
+  await page.getByLabel("Name", { exact: true }).fill("Manual shop");
+  await page.getByLabel("Address").fill("Długa 1");
+  await page.getByLabel("City").fill("Gdańsk");
+  await page.getByLabel("Latitude").fill("54,3487");
+  await page.getByLabel("Longitude").fill("18.6539");
+  await page.getByLabel("Geofence radius, m").fill("200");
+  await page.getByRole("button", { name: "+ attribute" }).click();
+  await page.getByLabel("Attribute 1 name").fill("Format");
+  await page.getByLabel("Attribute 1 value").fill("Super");
+  await page.getByRole("button", { name: "Create outlet" }).click();
+
+  await expect(page.getByRole("heading", { name: "Outlet: MAN-1 · Manual shop" })).toBeVisible();
+  const details = page.getByLabel("Outlet details");
+  await expect(details).toContainText("54.3487, 18.6539");
+  await expect(details).toContainText("Europe/Warsaw");
+  await expect(details).toContainText("200");
+  await expect(details).toContainText("Super");
+  await expect(page.getByRole("link", { name: "Open on OpenStreetMap" })).toHaveAttribute(
+    "href",
+    /mlat=54\.3487&mlon=18\.6539/,
+  );
+
+  // The code is unique in the project.
+  await page.getByRole("button", { name: "Edit" }).click();
+  await page.getByLabel("Code", { exact: true }).fill("SHOP-001");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Another outlet of the project has this code")).toBeVisible();
+  await page.getByLabel("Code", { exact: true }).fill("MAN-1");
+  await page.getByLabel("Address").fill("Długa 5");
+  await page.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("status")).toHaveText("Saved.");
+  await expect(details).toContainText("Długa 5");
+
+  await page.getByRole("button", { name: "Deactivate" }).click();
+  await expect(page.getByRole("status")).toContainText("Deactivated");
+  await expect(details).toContainText("Inactive");
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Activate" })).toBeVisible();
+
+  await page.getByRole("link", { name: "← Outlets" }).click();
+  const table = page.getByRole("table", { name: "Outlets" });
+  await expect(table.getByRole("row", { name: /MAN-1/ })).toContainText("Inactive");
 });
 
 test("an observer sees the project but not its outlets screen", async ({ page }) => {

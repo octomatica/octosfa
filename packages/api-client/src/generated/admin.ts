@@ -648,7 +648,78 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Create an outlet (Platform admin, Project admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateOutletRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Outlet"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -796,7 +867,79 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change, deactivate or return an outlet; a field left out keeps its value (Platform admin, Project admin) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    outletId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateOutletRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Outlet"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/api/admin/v1/projects/{projectId}/field-workers": {
@@ -2205,6 +2348,42 @@ export interface components {
         };
         UpdateProjectSettingsRequestInput: {
             mark_rest_on_shelf?: boolean;
+        };
+        /** @description A new outlet: external_code and name are required; a field left out is empty. timezone left out — by the coordinates, else the project's. */
+        CreateOutletRequestInput: {
+            external_code: string;
+            name: string;
+            address?: string | null;
+            city?: string | null;
+            region?: string | null;
+            chain?: string | null;
+            channel?: string | null;
+            latitude?: number | null;
+            longitude?: number | null;
+            geofence_radius_m?: number | null;
+            timezone?: string | null;
+            attributes?: {
+                [key: string]: string;
+            };
+            active?: boolean;
+        };
+        /** @description A field left out keeps its value, null or an empty text clears it. latitude and longitude go together. timezone left out — kept unless the coordinates change; null — by the coordinates, else the project's. attributes is the whole set: a key left out is removed. active: false deactivates, true returns the outlet. */
+        UpdateOutletRequestInput: {
+            external_code?: string;
+            name?: string;
+            address?: string | null;
+            city?: string | null;
+            region?: string | null;
+            chain?: string | null;
+            channel?: string | null;
+            latitude?: number | null;
+            longitude?: number | null;
+            geofence_radius_m?: number | null;
+            timezone?: string | null;
+            attributes?: {
+                [key: string]: string;
+            };
+            active?: boolean;
         };
         /** @description Known columns (the header row; case and spaces ignored): external_code, name, address, city, region, chain, channel, latitude, longitude, geofence_radius_m, timezone, active. Any other column is an outlet attribute named by its header. */
         ImportOutletsRequestInput: {

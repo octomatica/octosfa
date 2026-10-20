@@ -1,5 +1,7 @@
 // Server state of the admin screens (TanStack Query). Every call goes through @sfa/api-client.
+import type { components } from "@sfa/api-client";
 import {
+  type QueryClient,
   useInfiniteQuery,
   useMutation,
   useQueries,
@@ -273,6 +275,52 @@ export function useImportOutlets(projectId: string) {
       ),
   });
 }
+
+type CreateOutletRequest = components["schemas"]["CreateOutletRequestInput"];
+type UpdateOutletRequest = components["schemas"]["UpdateOutletRequestInput"];
+
+/** A new outlet of the form (task 3.5): the list and the cards are read again. */
+export function useCreateOutlet(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: CreateOutletRequest) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/outlets", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: () => outletChanged(queryClient, projectId),
+  });
+}
+
+/** Change, deactivate or return an outlet (task 3.5). */
+export function useUpdateOutlet(projectId: string, outletId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: UpdateOutletRequest) =>
+      unwrap(
+        await client.PATCH("/api/admin/v1/projects/{projectId}/outlets/{outletId}", {
+          params: { path: { projectId, outletId } },
+          body,
+        }),
+      ),
+    onSuccess: (outlet) => {
+      queryClient.setQueryData(productKeys.outlet(projectId, outletId), outlet);
+      return outletChanged(queryClient, projectId);
+    },
+  });
+}
+
+/** Fields, attributes and activity of an outlet change the list and the assortment of matrices. */
+const outletChanged = (queryClient: QueryClient, projectId: string) =>
+  Promise.all(
+    [outletKeys.all, productKeys.outlets].map((key) =>
+      queryClient.invalidateQueries({ queryKey: key(projectId) }),
+    ),
+  );
 
 /** Assign a field worker to outlets (`userId`), or remove every assignment of them (`null`). */
 export function useAssignment(projectId: string) {
