@@ -6,6 +6,7 @@ import { type App, buildApp, SURFACES } from "../src/app.ts";
 import type { ErrorReporter } from "../src/errors.ts";
 import { createLogger } from "../src/logger.ts";
 import {
+  type AccountAccess,
   type AuthDatabase,
   createAuth,
   currentUser,
@@ -105,6 +106,8 @@ export interface Harness {
   visits: Visits;
   db: TestDatabase;
   sink: LogSink;
+  /** Deactivation and device revocation of `auth` (ADR-0038) on the API clock. */
+  accounts: AccountAccess;
   /** Moves the clock of the API (token expiry, rate-limit windows). */
   advance(seconds: number): void;
   close(): Promise<void>;
@@ -115,6 +118,8 @@ export const PROBE = `${SURFACES.admin.prefix}/probe/me`;
 /** Route that only a Platform admin reaches (stands in for "create tenant", task 0.10). */
 export const PLATFORM_PROBE = `${SURFACES.admin.prefix}/probe/platform`;
 export const MOBILE_PROBE = `${SURFACES.mobile.prefix}/probe/me`;
+/** Mobile route guarded like the outbox routes: takes the outbox-only token too (ADR-0038). */
+export const MOBILE_OUTBOX_PROBE = `${SURFACES.mobile.prefix}/probe/outbox`;
 /** Routes failing with a server error whose message names the user's email (task 0.11). */
 export const MOBILE_FAIL = `${SURFACES.mobile.prefix}/probe/fail`;
 export const ADMIN_PROJECT_FAIL = `${SURFACES.admin.prefix}/probe/projects/:projectId/fail`;
@@ -210,6 +215,11 @@ export async function harness(
     { preHandler: auth.guard("mobile"), schema: { response: { 200: Me } } },
     me,
   );
+  app.get(
+    MOBILE_OUTBOX_PROBE,
+    { preHandler: auth.guard("mobile", { outbox: true }), schema: { response: { 200: Me } } },
+    me,
+  );
   const fail = (request: Parameters<typeof currentUser>[0]) => {
     throw new Error(`lookup failed for ${currentUser(request).id}: ${USERS.fieldWorker.email}`);
   };
@@ -221,6 +231,7 @@ export async function harness(
     visits,
     db,
     sink,
+    accounts: auth.accounts,
     advance(seconds) {
       now = new Date(now.getTime() + seconds * 1000);
     },

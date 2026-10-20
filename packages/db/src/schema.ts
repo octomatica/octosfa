@@ -122,6 +122,11 @@ export const user = pgTable(
     isPlatformAdmin: boolean("is_platform_admin").notNull().default(false),
     /** argon2id hash in PHC format (ADR-0002). Empty: the account cannot sign in. */
     passwordHash: text("password_hash"),
+    /**
+     * Deactivation time (RFC-1 «Аутентификация», ADR-0038): no sign-in and no normal refresh; the
+     * mobile outbox is accepted for 7 days after it. Empty: the account is active.
+     */
+    deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [uniqueIndex("user_email_unique").on(sql`lower(${t.email})`)],
@@ -174,6 +179,11 @@ export const device = pgTable(
     model: text("model").notNull(),
     osVersion: text("os_version").notNull(),
     appVersion: text("app_version").notNull(),
+    /**
+     * Revoked by an admin (RFC-1 «Привязка к устройству», ADR-0038): its refresh tells the app to
+     * wipe local data. A new sign-in on the device clears it.
+     */
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [unique("device_user_client_device_unique").on(t.userId, t.clientDeviceId)],

@@ -16,6 +16,23 @@ const STATUS_TEXT = {
   429: "Too Many Requests",
 } as const;
 
+/**
+ * ADR-0038: the mobile app must delete its local data (the device is revoked, or the upload window
+ * of a deactivated user is over) and show the sign-in screen.
+ */
+export const AccessRevoked = z
+  .object({
+    statusCode: z.number().int(),
+    error: z.string(),
+    message: z.string(),
+    code: z.enum(["user_deactivated", "device_revoked"]),
+  })
+  .meta({
+    id: "AccessRevoked",
+    description:
+      "The device is revoked or the upload window of a deactivated user is over (ADR-0038): delete local data, unsent outbox included, and show the sign-in screen",
+  });
+
 export function sendError(reply: FastifyReply, status: keyof typeof STATUS_TEXT, message: string) {
   return reply.code(status).send({ statusCode: status, error: STATUS_TEXT[status], message });
 }
@@ -25,6 +42,8 @@ const MESSAGES = {
   rateLimited: "Too many sign-in attempts, try again later",
   invalidToken: "Invalid or expired refresh token",
   mobileNotAllowed: "This account cannot sign in to the mobile app",
+  deactivated: "This account is deactivated",
+  wipe: "Access revoked: delete local data and sign in again",
   adminNotAllowed: "This account cannot sign in to the admin app",
 };
 
@@ -66,7 +85,19 @@ const MobileRefreshRequest = z
   .object({ refresh_token: z.string().min(1).max(200) })
   .meta({ id: "MobileRefreshRequest" });
 
-const MobileTokens = z.object(tokenPair).meta({ id: "MobileTokens" });
+const MobileTokens = z
+  .object({
+    ...tokenPair,
+    /**
+     * Set for a deactivated user (ADR-0038): until this time the access token is accepted only by
+     * the visit and photo upload; pull answers 403. Then refresh answers 403 `AccessRevoked`.
+     */
+    upload_until: z.iso.datetime().optional().meta({
+      description:
+        "Deactivated user (ADR-0038): until this time the access token is accepted only by visit and photo upload, other routes answer 403; then refresh answers 403 AccessRevoked",
+    }),
+  })
+  .meta({ id: "MobileTokens" });
 
 const AdminLoginRequest = z.object({ email, password }).meta({ id: "AdminLoginRequest" });
 
@@ -100,6 +131,8 @@ function loginFailure(
     case "rate_limited":
       reply.header("retry-after", String(result.retryAfter));
       return sendError(reply, 429, MESSAGES.rateLimited);
+    case "deactivated":
+      return sendError(reply, 403, MESSAGES.deactivated);
     case "app_not_allowed":
       return sendError(
         reply,
@@ -168,13 +201,22 @@ export function mobileRoutes(service: AuthService): FastifyPluginAsyncZod {
         schema: {
           summary: "Exchange a refresh token for a new token pair (rotation)",
           body: MobileRefreshRequest,
-          response: { 200: MobileTokens, 401: ErrorResponse },
+          response: { 200: MobileTokens, 401: ErrorResponse, 403: AccessRevoked },
         },
       },
       async (request, reply) => {
         const result = await service.refresh("mobile", request.body.refresh_token, request.log);
+        if (!result.ok && result.reason === "wipe") {
+          return reply.code(403).send({
+            statusCode: 403,
+            error: "Forbidden",
+            message: MESSAGES.wipe,
+            code: result.wipe,
+          });
+        }
         if (!result.ok) return sendError(reply, 401, MESSAGES.invalidToken);
-        return tokens(result.value);
+        const until = result.value.user.uploadUntil;
+        return { ...tokens(result.value), ...(until ? { upload_until: until.toISOString() } : {}) };
       },
     );
   };
