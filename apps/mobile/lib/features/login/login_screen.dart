@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../auth/session.dart';
 import '../../session/session_bloc.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/status_message.dart';
@@ -9,10 +10,21 @@ import 'login_bloc.dart';
 /// Sign-in with email and password. The action stays at the bottom, within reach of one hand
 /// (RFC-4 principle 3).
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.sessionExpired = false});
+  const LoginScreen({
+    super.key,
+    this.sessionExpired = false,
+    this.unlock = false,
+    this.onSignedIn,
+  });
 
   /// Came here because the refresh token was rejected.
   final bool sessionExpired;
+
+  /// The phone lost the key of its data: signing in brings it back (ADR-0042 p. 8).
+  final bool unlock;
+
+  /// Called on success instead of telling the [SessionBloc] (there is none before the data opens).
+  final void Function(Session session)? onSignedIn;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -40,8 +52,14 @@ class _LoginScreenState extends State<LoginScreen> {
     final text = Theme.of(context).textTheme;
     return BlocConsumer<LoginBloc, LoginState>(
       listenWhen: (previous, current) => current.status == LoginStatus.success,
-      listener: (context, state) =>
-          context.read<SessionBloc>().add(SessionLoggedIn(state.session!)),
+      listener: (context, state) {
+        final signedIn = widget.onSignedIn;
+        if (signedIn != null) {
+          signedIn(state.session!);
+        } else {
+          context.read<SessionBloc>().add(SessionLoggedIn(state.session!));
+        }
+      },
       builder: (context, state) {
         final submitting =
             state.status == LoginStatus.submitting ||
@@ -62,7 +80,11 @@ class _LoginScreenState extends State<LoginScreen> {
                           Text('OctoSFA', style: text.headlineSmall),
                           const SizedBox(height: SfaSpacing.s),
                           Text(
-                            'Sign in to start your day',
+                            widget.unlock
+                                ? 'Sign in to unlock the visits saved on '
+                                      'this phone'
+                                : 'Sign in to start your day',
+                            key: const Key('login.subtitle'),
                             style: text.bodyMedium,
                           ),
                           const SizedBox(height: SfaSpacing.xl),

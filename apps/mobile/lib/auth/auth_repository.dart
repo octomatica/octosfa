@@ -25,6 +25,7 @@ class AuthRepository {
     required AppDatabase database,
     required this._device,
     this._lock,
+    this._onSignedIn,
     DateTime Function()? clock,
   }) : _db = database,
        _clock = clock ?? DateTime.now;
@@ -37,6 +38,9 @@ class AuthRepository {
   final AppDatabase _db;
   final DeviceRegistrationSource _device;
   final SessionLock? _lock;
+
+  /// After every sign-in: the copy of the database key is sent again (ADR-0042 p. 7).
+  final void Function()? _onSignedIn;
   final DateTime Function() _clock;
 
   final _expired = StreamController<void>.broadcast();
@@ -89,6 +93,7 @@ class AuthRepository {
       project: ProjectRow(id: response.project.id, name: response.project.name),
     );
     await _db.saveSession(session.user, session.project);
+    _onSignedIn?.call();
     return session;
   }
 

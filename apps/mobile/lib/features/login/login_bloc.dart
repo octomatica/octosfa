@@ -46,11 +46,14 @@ class LoginState extends Equatable {
 }
 
 class LoginBloc extends Bloc<LoginEvent, LoginState> {
-  LoginBloc(this._auth) : super(const LoginState()) {
+  LoginBloc(AuthRepository auth) : this.using(auth.login);
+
+  /// Signs in with [signIn]: the key recovery uses its own (ADR-0042 p. 8).
+  LoginBloc.using(this._signIn) : super(const LoginState()) {
     on<LoginSubmitted>(_onSubmitted);
   }
 
-  final AuthRepository _auth;
+  final Future<Session> Function(String email, String password) _signIn;
 
   Future<void> _onSubmitted(
     LoginSubmitted event,
@@ -68,7 +71,7 @@ class LoginBloc extends Bloc<LoginEvent, LoginState> {
     }
     emit(const LoginState(status: LoginStatus.submitting));
     try {
-      final session = await _auth.login(event.email, event.password);
+      final session = await _signIn(event.email, event.password);
       emit(LoginState(status: LoginStatus.success, session: session));
     } on LoginException catch (e) {
       emit(LoginState(status: LoginStatus.failure, error: _errorOf(e.failure)));

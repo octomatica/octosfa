@@ -55,6 +55,15 @@ components:
           maxLength: 200
       required:
         - refresh_token
+    DbKeyInput:
+      type: object
+      properties:
+        key:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: 256-bit key of the local database, 64 lowercase hex characters
+      required:
+        - key
     SyncStreamCursorInput:
       type: object
       properties:
@@ -422,6 +431,16 @@ components:
         - access_expires_in
         - refresh_token
         - refresh_expires_in
+      additionalProperties: false
+    DbKey:
+      type: object
+      properties:
+        key:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: 256-bit key of the local database, 64 lowercase hex characters
+      required:
+        - key
       additionalProperties: false
     SyncOutlet:
       type: object
@@ -886,6 +905,114 @@ components:
         - expires_at
       additionalProperties: false
 paths:
+  /api/mobile/v1/db-keys/{db_id}:
+    put:
+      summary: Save the copy of the local database key (repeatable)
+      description: "ADR-0042: the copy belongs to the user and the database and is
+        bound to the device of the session; a repeated save overwrites it. 503 —
+        the server keeps no copies (not configured): try again later."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DbKeyInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: db_id
+          required: true
+          description: Open id of the local database file (ADR-0042 п. 6)
+      responses:
+        "204":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: string
+                nullable: true
+                enum:
+                  - null
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      summary: The copy of the local database key, after a new sign-in on a phone that
+        lost it
+      description: "ADR-0042: only the user's own copy, whose device is not revoked
+        and signed in or refreshed within 30 days. 404 — there is no key to
+        give: delete the database. 503 — not configured: keep the database and
+        try again later."
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: db_id
+          required: true
+          description: Open id of the local database file (ADR-0042 п. 6)
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DbKey"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/mobile/v1/auth/login:
     post:
       summary: Sign in from the mobile app and register the device

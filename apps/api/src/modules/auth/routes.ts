@@ -1,9 +1,11 @@
 // HTTP of `auth`: mobile (`/api/mobile/v1/auth/*`) and admin (`/api/admin/v1/auth/*`) sign-in.
 // Admin refresh token lives only in an httpOnly cookie (ADR-0002); mobile gets it in the body and
 // keeps it in Keychain / Keystore (RFC-1).
-import type { FastifyReply } from "fastify";
+import type { FastifyReply, preHandlerAsyncHookHandler } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import type { DbKeys } from "./db-keys.ts";
+import { currentUserOf } from "./request-user.ts";
 import type { AuthService, LoginResult, SignedIn } from "./service.ts";
 
 export const ErrorResponse = z
@@ -13,7 +15,9 @@ export const ErrorResponse = z
 const STATUS_TEXT = {
   401: "Unauthorized",
   403: "Forbidden",
+  404: "Not Found",
   429: "Too Many Requests",
+  503: "Service Unavailable",
 } as const;
 
 /**
@@ -45,6 +49,8 @@ const MESSAGES = {
   deactivated: "This account is deactivated",
   wipe: "Access revoked: delete local data and sign in again",
   adminNotAllowed: "This account cannot sign in to the admin app",
+  keysUnavailable: "Database key copies are not available, try again later",
+  keyNotFound: "No database key copy for this database",
 };
 
 const email = z.string().trim().min(1).max(320);
@@ -151,8 +157,85 @@ const tokens = (s: SignedIn) => ({
   refresh_expires_in: s.refreshExpiresIn,
 });
 
-export function mobileRoutes(service: AuthService): FastifyPluginAsyncZod {
+const DbKeyParams = z.object({
+  db_id: z.uuid().meta({ description: "Open id of the local database file (ADR-0042 п. 6)" }),
+});
+
+/** 256-bit key of the local database, 64 lowercase hex chars (SQLCipher raw key). */
+const dbKey = z
+  .string()
+  .regex(/^[0-9a-f]{64}$/, "must be 64 lowercase hex characters")
+  .meta({ description: "256-bit key of the local database, 64 lowercase hex characters" });
+
+const DbKey = z.object({ key: dbKey }).meta({ id: "DbKey" });
+
+export function mobileRoutes(
+  service: AuthService,
+  keys: DbKeys,
+  signedIn: preHandlerAsyncHookHandler,
+): FastifyPluginAsyncZod {
   return async (app) => {
+    app.put(
+      "/db-keys/:db_id",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Save the copy of the local database key (repeatable)",
+          description:
+            "ADR-0042: the copy belongs to the user and the database and is bound to the device of the session; a repeated save overwrites it. 503 — the server keeps no copies (not configured): try again later.",
+          params: DbKeyParams,
+          body: DbKey,
+          response: {
+            204: z.null(),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            503: ErrorResponse,
+          },
+        },
+      },
+      async (request, reply) => {
+        const result = await keys.save(
+          currentUserOf(request),
+          request.params.db_id,
+          request.body.key,
+          request.log,
+        );
+        if (!result.ok) return sendError(reply, 503, MESSAGES.keysUnavailable);
+        return reply.code(204).send(null);
+      },
+    );
+
+    app.get(
+      "/db-keys/:db_id",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary:
+            "The copy of the local database key, after a new sign-in on a phone that lost it",
+          description:
+            "ADR-0042: only the user's own copy, whose device is not revoked and signed in or refreshed within 30 days. 404 — there is no key to give: delete the database. 503 — not configured: keep the database and try again later.",
+          params: DbKeyParams,
+          response: {
+            200: DbKey,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+            503: ErrorResponse,
+          },
+        },
+      },
+      async (request, reply) => {
+        const result = await keys.issue(currentUserOf(request), request.params.db_id, request.log);
+        if (result.ok) return { key: result.key };
+        if (result.reason === "unavailable") {
+          return sendError(reply, 503, MESSAGES.keysUnavailable);
+        }
+        return sendError(reply, 404, MESSAGES.keyNotFound);
+      },
+    );
+
     app.post(
       "/auth/login",
       {

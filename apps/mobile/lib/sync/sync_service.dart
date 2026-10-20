@@ -16,6 +16,7 @@ import 'package:sfa_config/sfa_config.dart'
 import '../api/generated/export.dart';
 import '../auth/auth_errors.dart';
 import '../data/db/database.dart';
+import '../security/key_backup.dart';
 import 'backoff.dart';
 import 'process_ports.dart';
 import 'sync_status.dart';
@@ -56,6 +57,7 @@ class SyncService {
     Backoff? backoff,
     this._onError,
     this._lock,
+    this._keyBackup,
   }) : _db = database,
        _apiDio = api,
        _client = FallbackClient(api),
@@ -72,6 +74,9 @@ class SyncService {
   final Backoff _backoff;
   final void Function(Object error, StackTrace stack)? _onError;
   final SessionLock? _lock;
+
+  /// The copy of the database key, sent in full sessions until the server has it (ADR-0042 p. 7).
+  final KeyBackup? _keyBackup;
 
   Future<void>? _active;
   _Request? _next;
@@ -130,7 +135,10 @@ class SyncService {
       if (stored == null) return;
       final user = stored.$1.id;
       final project = stored.$2.id;
-      if (!request.upOnly) ok = await _pull(project);
+      if (!request.upOnly) {
+        await _keyBackup?.ensure();
+        ok = await _pull(project);
+      }
       ok = await _sendVisits(user, project, request.manual) && ok;
       ok = await _sendPhotos(user, project, request.manual) && ok;
       await _setState(SyncState.noAccess, null);

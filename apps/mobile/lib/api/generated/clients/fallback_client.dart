@@ -5,6 +5,8 @@
 import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 
+import '../models/db_key.dart';
+import '../models/db_key_input.dart';
 import '../models/mobile_login_request_input.dart';
 import '../models/mobile_login_response.dart';
 import '../models/mobile_refresh_request_input.dart';
@@ -12,6 +14,7 @@ import '../models/mobile_tokens.dart';
 import '../models/photo_upload_complete_input.dart';
 import '../models/photo_upload_url.dart';
 import '../models/photo_uploaded.dart';
+import '../models/put_api_mobile_v1_db_keys_db_id_response_enum0.dart';
 import '../models/sync_pull_request_input.dart';
 import '../models/sync_pull_response.dart';
 import '../models/visit_accepted.dart';
@@ -22,6 +25,25 @@ part 'fallback_client.g.dart';
 @RestApi()
 abstract class FallbackClient {
   factory FallbackClient(Dio dio, {String? baseUrl}) = _FallbackClient;
+
+  /// Save the copy of the local database key (repeatable).
+  ///
+  /// ADR-0042: the copy belongs to the user and the database and is bound to the device of the session; a repeated save overwrites it. 503 — the server keeps no copies (not configured): try again later.
+  ///
+  /// [dbId] - Open id of the local database file (ADR-0042 п. 6).
+  @PUT('/api/mobile/v1/db-keys/{db_id}')
+  Future<PutApiMobileV1DbKeysDbIdResponseEnum0?> putApiMobileV1DbKeysDbId({
+    @Path('db_id') required String dbId,
+    @Body() required DbKeyInput body,
+  });
+
+  /// The copy of the local database key, after a new sign-in on a phone that lost it.
+  ///
+  /// ADR-0042: only the user's own copy, whose device is not revoked and signed in or refreshed within 30 days. 404 — there is no key to give: delete the database. 503 — not configured: keep the database and try again later.
+  ///
+  /// [dbId] - Open id of the local database file (ADR-0042 п. 6).
+  @GET('/api/mobile/v1/db-keys/{db_id}')
+  Future<DbKey> getApiMobileV1DbKeysDbId({@Path('db_id') required String dbId});
 
   /// Sign in from the mobile app and register the device
   @POST('/api/mobile/v1/auth/login')

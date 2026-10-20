@@ -7,6 +7,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   date,
   doublePrecision,
   type ExtraConfigColumn,
@@ -245,6 +246,42 @@ export const refreshToken = pgTable(
       columns: [t.parentId],
       foreignColumns: [t.id],
     }),
+  ],
+);
+
+/** Binary column (`bytea`); node-postgres reads it as a Buffer. */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+/**
+ * Copy of the key of a phone's local database (ADR-0012 п. 2, ADR-0042): `db_id` is the open id of
+ * the database file, the key is encrypted with AES-256-GCM under `DB_KEY_SECRET` (AAD — `db_id` and
+ * `user_id`). One copy per database and user: after a change of user the database keeps the outbox
+ * of the previous one. `device_id` — the device the copy was last saved from; `seen_at` — its last
+ * sign-in or refresh (the copy goes after 30 days without one).
+ */
+export const dbKeyCopy = pgTable(
+  "db_key_copy",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    dbId: uuid("db_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => device.id),
+    nonce: bytea("nonce").notNull(),
+    ciphertext: bytea("ciphertext").notNull(),
+    seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+    ...timestamps,
+  },
+  (t) => [
+    unique("db_key_copy_db_user_unique").on(t.dbId, t.userId),
+    index("db_key_copy_device_idx").on(t.deviceId),
+    index("db_key_copy_user_idx").on(t.userId),
+    check("db_key_copy_nonce_length", sql`octet_length(${t.nonce}) = 12`),
+    // 32 bytes of key and the 16-byte GCM tag.
+    check("db_key_copy_ciphertext_length", sql`octet_length(${t.ciphertext}) = 48`),
   ],
 );
 

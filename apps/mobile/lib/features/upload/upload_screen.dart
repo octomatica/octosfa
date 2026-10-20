@@ -172,7 +172,37 @@ class _UploadScreenState extends State<UploadScreen> {
             ),
           Text(rejectionAdvice, style: text.bodyLarge),
         ],
+        if (widget.work.deleteDatabaseKey case final deleteKey?) ...[
+          const SizedBox(height: SfaSpacing.xxl),
+          OutlinedButton(
+            key: const Key('upload.test.delete_key'),
+            onPressed: () => _deleteKey(context, deleteKey),
+            child: const Text('Delete database key (test)'),
+          ),
+        ],
       ],
+    );
+  }
+
+  /// Staging build only (ADR-0042 p. 9): the phone loses its database key, as after a failed
+  /// Keystore; the app recovers it from the server on the next start (S3-9).
+  Future<void> _deleteKey(
+    BuildContext context,
+    Future<void> Function() deleteKey,
+  ) async {
+    await deleteKey();
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const AlertDialog(
+        key: Key('upload.test.key_deleted'),
+        title: Text('Database key deleted'),
+        content: Text(
+          'Close the app completely and open it again. It will ask you to '
+          'sign in to unlock the saved visits.',
+        ),
+      ),
     );
   }
 }
