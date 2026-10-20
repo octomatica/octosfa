@@ -4,18 +4,23 @@ import { useVisit } from "@/features/queries";
 import { ApiError } from "@/lib/errors";
 import {
   answerText,
+  type CardBlock,
+  type CardProductBlock,
   type CardQuestion,
   cardContent,
   localDateTime,
   location,
+  productText,
   type VisitDetail,
   type VisitPhoto,
 } from "@/lib/visit-format";
 import { LoadState, PageTitle } from "./app-layout";
 
 /**
- * The card of a visit (task 1.11, S1-A1, S1-6): outlet, employee, start and end with coordinates,
- * answers by the blocks of the visit's template, photos uploaded or waiting for upload.
+ * The card of a visit (tasks 1.11 and 2.14, S1-A1, S1-6, S2-A1): outlet, employee, start and end
+ * with coordinates, answers of all types by the blocks of the visit's template, per_product blocks
+ * as a table «SKU × question», photos uploaded or waiting for upload, gallery ones marked with
+ * their date of shooting.
  */
 export function VisitPage() {
   const { projectId, visitId } = useParams({ from: "/app/projects/$projectId/visits/$visitId" });
@@ -88,11 +93,7 @@ function VisitCard({ visit }: { visit: VisitDetail }) {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ul aria-label={b.title} className="grid gap-4">
-              {b.questions.map((q) => (
-                <Question key={q.key} question={q} />
-              ))}
-            </ul>
+            <Block block={b} visit={visit} />
           </CardContent>
         </Card>
       ))}
@@ -107,10 +108,11 @@ function VisitCard({ visit }: { visit: VisitDetail }) {
             <ul aria-label="Other answers" className="grid gap-4">
               {other.map((a) => (
                 <Question
-                  key={a.key}
+                  key={`${a.key} ${a.productId ?? ""}`}
+                  visit={visit}
                   question={{
                     key: a.key,
-                    label: a.key,
+                    label: a.productId ? `${a.key} · ${a.productId}` : a.key,
                     type: a.photos.length > 0 ? "photo" : "",
                     value: a.value,
                     photos: a.photos,
@@ -125,26 +127,98 @@ function VisitCard({ visit }: { visit: VisitDetail }) {
   );
 }
 
-function Question({ question: q }: { question: CardQuestion }) {
+function Block({ block: b, visit }: { block: CardBlock; visit: VisitDetail }) {
+  if (b.repeat === "per_product") return <ProductTable block={b} visit={visit} />;
+  return (
+    <ul aria-label={b.title} className="grid gap-4">
+      {b.questions.map((q) => (
+        <Question key={q.key} question={q} visit={visit} />
+      ))}
+    </ul>
+  );
+}
+
+/** Answers of a per_product block by SKU (S2-A1): a row per SKU of the snapshot, a column per question. */
+function ProductTable({ block: b, visit }: { block: CardProductBlock; visit: VisitDetail }) {
+  if (b.rows.length === 0) return <p className="text-sm text-muted-foreground">No SKU</p>;
+  return (
+    <div className="overflow-x-auto">
+      <table aria-label={b.title} className="w-full text-sm">
+        <thead>
+          <tr className="border-b text-left">
+            <th scope="col" className="py-2 pr-4 font-medium">
+              SKU
+            </th>
+            {b.questions.map((q) => (
+              <th key={q.key} scope="col" className="py-2 pr-4 font-medium">
+                {q.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {b.rows.map(({ product, answers }) => (
+            <tr key={product.id} className="border-b align-top last:border-0">
+              <th scope="row" className="py-2 pr-4 text-left font-normal">
+                {productText(product)}
+              </th>
+              {b.questions.map((q, i) => {
+                const a = answers[i] ?? { value: undefined, photos: [] };
+                return (
+                  <td key={q.key} className="py-2 pr-4">
+                    {q.type === "photo" ? (
+                      <Photos
+                        photos={a.photos}
+                        name={`${q.label} ${product.external_code || product.name}`}
+                        visit={visit}
+                      />
+                    ) : (
+                      answerText(a.value, q, visit.currency)
+                    )}
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function Photos({
+  photos,
+  name,
+  visit,
+}: {
+  photos: VisitPhoto[];
+  name: string;
+  visit: VisitDetail;
+}) {
+  if (photos.length === 0) return <span>No photos</span>;
+  return (
+    <div className="flex flex-wrap gap-3">
+      {photos.map((p, i) => (
+        <Photo key={p.id} photo={p} name={`${name} ${i + 1}`} timeZone={visit.outlet.timezone} />
+      ))}
+    </div>
+  );
+}
+
+function Question({ question: q, visit }: { question: CardQuestion; visit: VisitDetail }) {
   return (
     <li className="grid gap-2 text-sm">
       <div className="flex flex-wrap gap-x-4">
         <span className="font-medium">{q.label}</span>
-        {q.type !== "photo" && <span>{answerText(q.value)}</span>}
+        {q.type !== "photo" && <span>{answerText(q.value, q, visit.currency)}</span>}
         {q.type === "photo" && q.photos.length === 0 && <span>No photos</span>}
       </div>
-      {q.photos.length > 0 && (
-        <div className="flex flex-wrap gap-3">
-          {q.photos.map((p, i) => (
-            <Photo key={p.id} photo={p} name={`${q.label} ${i + 1}`} />
-          ))}
-        </div>
-      )}
+      {q.photos.length > 0 && <Photos photos={q.photos} name={q.label} visit={visit} />}
     </li>
   );
 }
 
-function Photo({ photo, name }: { photo: VisitPhoto; name: string }) {
+function Photo({ photo, name, timeZone }: { photo: VisitPhoto; name: string; timeZone: string }) {
   const uploaded = photo.status === "uploaded";
   return (
     <figure className="grid w-40 gap-1" aria-label={`Photo ${name}`}>
@@ -162,7 +236,15 @@ function Photo({ photo, name }: { photo: VisitPhoto; name: string }) {
           {uploaded ? "No preview" : "Not uploaded yet"}
         </div>
       )}
-      <figcaption className="text-xs">{uploaded ? "Uploaded" : "Waiting for upload"}</figcaption>
+      <figcaption className="grid text-xs">
+        <span>{uploaded ? "Uploaded" : "Waiting for upload"}</span>
+        {/* RFC-4 «Фото»: a gallery photo is marked, with the date it was taken (from EXIF). */}
+        {photo.source === "gallery" && (
+          <span className="text-amber-700 dark:text-amber-400">
+            From gallery, taken {localDateTime(photo.taken_at, timeZone)}
+          </span>
+        )}
+      </figcaption>
     </figure>
   );
 }

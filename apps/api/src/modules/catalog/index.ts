@@ -26,7 +26,7 @@ import {
   type SyncProductRow,
 } from "./sync-products.ts";
 import { describeOutlets, findOutlet, type OutletSummary, wasAssigned } from "./visit-outlets.ts";
-import { existingProducts } from "./visit-products.ts";
+import { describeProducts, existingProducts, type ProductSummary } from "./visit-products.ts";
 
 export type { CatalogAccess, CatalogAccessDecision } from "./access.ts";
 export { MATRIX_COLUMNS, STATIC_LIST_COLUMNS } from "./list-rows.ts";
@@ -35,6 +35,7 @@ export { PRODUCT_COLUMNS } from "./product-rows.ts";
 export type { SyncOutletRow } from "./sync-outlets.ts";
 export type { SyncAssortmentRow, SyncProductListRow, SyncProductRow } from "./sync-products.ts";
 export type { OutletSummary } from "./visit-outlets.ts";
+export type { ProductSummary } from "./visit-products.ts";
 
 export interface CatalogOptions {
   /** sfa_app pool: everything runs with the tenant and project of the request. */
@@ -167,10 +168,18 @@ export interface ConfigCatalog {
 
 export const configCatalog: ConfigCatalog = { get: publicationCatalog };
 
-/** SKU for visit acceptance (ADR-0027 п. 2), inside the caller's transaction with project context. */
+/**
+ * SKU for visit acceptance (ADR-0027 п. 2) and the card of a visit (task 2.14), inside the
+ * caller's transaction with project context.
+ */
 export interface VisitProducts {
   /** SKU of the project among `ids` (lower-case UUIDs), deactivated ones included. */
   existing(tx: Transaction, ids: readonly string[]): Promise<Set<string>>;
+  /** Code and name of the SKU of the project among `ids`, deactivated ones included. */
+  describe(tx: Transaction, ids: readonly string[]): Promise<ProductSummary[]>;
 }
 
-export const visitProducts: VisitProducts = { existing: existingProducts };
+export const visitProducts: VisitProducts = {
+  existing: existingProducts,
+  describe: describeProducts,
+};

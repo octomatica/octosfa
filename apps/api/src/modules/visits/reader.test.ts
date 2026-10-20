@@ -73,11 +73,12 @@ describe("get", () => {
     const visit = await h.visits.reader.get(A, VISIT.worker);
     expect(visit?.answers).toEqual(
       expect.arrayContaining([
-        { questionKey: "planogram_ok", value: true },
-        { questionKey: "shelf_photo_before", value: [PHOTO.first] },
+        { questionKey: "planogram_ok", productId: null, value: true },
+        { questionKey: "shelf_photo_before", productId: null, value: [PHOTO.first] },
       ]),
     );
     expect(visit?.answers).toHaveLength(2);
+    expect(visit?.context).toBeNull();
     expect(visit?.photos.map((p) => [p.id, p.questionKey, p.uploadStatus])).toEqual([
       [PHOTO.first, "shelf_photo_before", "pending"],
       [PHOTO.shared, "shelf_photo_after", "pending"],

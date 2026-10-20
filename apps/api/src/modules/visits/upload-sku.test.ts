@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { type Harness, harness, IDS, USERS } from "../../../test/auth-fixture.ts";
+import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
 import { query, type TestDatabase } from "../../../test/db.ts";
 import { B, mobileToken, OUTLET, seedVisits } from "../../../test/visits-fixture.ts";
 import { SURFACES } from "../../app.ts";
@@ -50,7 +50,10 @@ const SKU_TEMPLATE = {
       key: "facings",
       title: "Facings",
       repeat: { mode: "per_product", product_list: "core" },
-      questions: [{ key: "facings_count", type: "number", label: "Facings", integer: true }],
+      questions: [
+        { key: "facings_count", type: "number", label: "Facings", integer: true },
+        { key: "shelf_price", type: "money", label: "Price" },
+      ],
     },
     {
       key: "promo",
@@ -467,5 +470,136 @@ describe("a visit of slice 1 without context (ADR-0027 п. 1, 3)", () => {
     expect(visit).toEqual({ context: null, content_hash: HASH_BEFORE });
     expect((await answersOf(id)).every((a) => a.product_id === null)).toBe(true);
     expect((await putVisit(id, { ...body, context: null })).statusCode).toBe(200);
+  });
+});
+
+describe("money answers keep their decimal string (RFC-2: no float)", () => {
+  test('12.50 is stored and read back as "12.50", not 12.5', async () => {
+    const id = randomUUID();
+    const body = skuBody();
+    body.answers.push({ key: "shelf_price", product: SKU.x, value: "12.50" });
+    body.context.snapshots[1] = { block: "facings", products: [{ id: SKU.x }] };
+    const res = await putVisit(id, body);
+    expect(res.statusCode, res.body).toBe(201);
+    const [stored] = await query(
+      h.db.ownerUrl,
+      `SELECT value, jsonb_typeof(value) AS type FROM answer
+       WHERE visit_id = $1 AND question_key = 'shelf_price'`,
+      [id],
+    );
+    expect(stored).toEqual({ value: "12.50", type: "string" });
+    // The read side returns it as stored: a JSON string that looks like a number stays a string.
+    const read = await h.visits.reader.get({ tenantId: IDS.tenant, projectId: IDS.project }, id);
+    expect(read?.answers.find((a) => a.questionKey === "shelf_price")?.value).toBe("12.50");
+  });
+});
+
+describe("2.14: the card of the admin app reads answers and photos by SKU", () => {
+  const ADMIN = SURFACES.admin.prefix;
+  let admin: string;
+
+  beforeAll(async () => {
+    const res = await h.app.inject({
+      method: "POST",
+      url: `${ADMIN}/auth/login`,
+      payload: { email: USERS.projectAdmin.email, password: PASSWORD },
+    });
+    admin = res.json().access_token;
+  });
+
+  const card = (id: string) =>
+    h.app.inject({
+      method: "GET",
+      url: `${ADMIN}/projects/${IDS.project}/visits/${id}`,
+      headers: { authorization: `Bearer ${admin}` },
+    });
+
+  test("rows of a per_product block are its snapshot; answers and photos carry their SKU", async () => {
+    const id = randomUUID();
+    const body = skuBody();
+    expect((await putVisit(id, body)).statusCode).toBe(201);
+    // The read side of `visits`: answers and photos with their SKU, the context as sent.
+    const read = await h.visits.reader.get({ tenantId: IDS.tenant, projectId: IDS.project }, id);
+    expect(read?.context).toEqual(body.context);
+    expect(read?.answers.map((a) => [a.questionKey, a.productId])).toEqual(
+      expect.arrayContaining([
+        ["on_shelf", SKU.x],
+        ["on_shelf", SKU.y],
+        ["promo_ok", null],
+      ]),
+    );
+    expect(read?.photos.map((p) => p.productId)).toEqual([SKU.x]);
+    const res = await card(id);
+    expect(res.statusCode, res.body).toBe(200);
+    const visit = res.json();
+    expect(visit.currency).toBe("EUR");
+    const blocks = new Map(
+      visit.template.blocks.map((b: { key: string }) => [b.key, b] as [string, unknown]),
+    );
+    expect(blocks.get("avail")).toMatchObject({
+      repeat: "per_product",
+      products: [
+        { id: SKU.x, external_code: "SKU-X", name: "SKU" },
+        { id: SKU.y, external_code: "SKU-Y", name: "SKU" },
+      ],
+    });
+    expect(blocks.get("facings")).toMatchObject({ repeat: "per_product", products: [] });
+    expect(blocks.get("promo")).toMatchObject({ repeat: "single", products: [] });
+    const photo = body.photos[0]?.id;
+    expect(visit.answers).toEqual(
+      expect.arrayContaining([
+        { question_key: "on_shelf", product_id: SKU.x, value: true },
+        { question_key: "on_shelf", product_id: SKU.y, value: false },
+        { question_key: "shelf_photo", product_id: SKU.x, value: [photo] },
+        { question_key: "promo_ok", product_id: null, value: true },
+      ]),
+    );
+    expect(visit.photos).toEqual([
+      expect.objectContaining({
+        id: photo,
+        product_id: SKU.x,
+        source: "gallery",
+        taken_at: "2026-10-16T18:00:00.000Z",
+        location: null,
+      }),
+    ]);
+  });
+
+  test("a deactivated SKU of the snapshot is still a row with its code", async () => {
+    const id = randomUUID();
+    expect((await putVisit(id, skuBody({ skuY: SKU.off }))).statusCode).toBe(201);
+    const blocks = (await card(id)).json().template.blocks;
+    expect(blocks[0].products.map((p: { external_code: string }) => p.external_code)).toEqual([
+      "SKU-X",
+      "SKU-OFF",
+    ]);
+  });
+
+  test("a visit without context: single blocks have no rows, answers no SKU", async () => {
+    const id = randomUUID();
+    await query(
+      h.db.ownerUrl,
+      `INSERT INTO visit (id, tenant_id, project_id, user_id, outlet_id, config_version,
+                          template_key, status, started_at, finished_at, local_date,
+                          device_time, received_at, content_hash)
+       VALUES ($1, $2, $3, $4, $5, $6, 'slice1_visit', 'completed', '2026-10-17T08:00:00Z',
+               '2026-10-17T08:25:00Z', '2026-10-17', '2026-10-17T08:26:00Z',
+               '2026-10-17T08:27:00Z', 'h-2.14')`,
+      [id, IDS.tenant, IDS.project, USERS.fieldWorker.id, OUTLET.a, CONFIG],
+    );
+    await query(
+      h.db.ownerUrl,
+      `INSERT INTO answer (tenant_id, project_id, visit_id, local_date, question_key, value)
+       VALUES ($1, $2, $3, '2026-10-17', 'display_ok', 'true')`,
+      [IDS.tenant, IDS.project, id],
+    );
+    const visit = (await card(id)).json();
+    expect(
+      visit.template.blocks.every(
+        (b: { repeat: string; products: unknown[] }) =>
+          b.repeat === "single" && b.products.length === 0,
+      ),
+    ).toBe(true);
+    expect(visit.answers).toEqual([{ question_key: "display_ok", product_id: null, value: true }]);
   });
 });

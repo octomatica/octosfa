@@ -27,6 +27,8 @@ export interface PhotoRow {
   /** Partition key, `YYYY-MM-DD`. */
   localDate: string;
   questionKey: string;
+  /** SKU of the answer the photo is in (ADR-0027 п. 5); `null` — a single block. */
+  productId: string | null;
   storageKey: string;
   takenAt: Date;
   latitude: number | null;
@@ -70,12 +72,16 @@ export interface VisitRow {
 
 export interface AnswerRow {
   questionKey: string;
+  /** SKU of a per_product block (ADR-0027 п. 4); `null` — a single block. */
+  productId: string | null;
   value: unknown;
 }
 
 export interface VisitDetail extends VisitRow {
   answers: AnswerRow[];
   photos: PhotoRow[];
+  /** ADR-0027: the context as sent; `null` — none (builds of slice 1). */
+  context: unknown;
 }
 
 /** Position in the list ordered by local date, start and id, all descending. */
@@ -100,6 +106,7 @@ const photoColumns = {
   visitId: photo.visitId,
   localDate: photo.localDate,
   questionKey: photo.questionKey,
+  productId: photo.productId,
   storageKey: photo.storageKey,
   takenAt: photo.takenAt,
   latitude: photo.latitude,
@@ -236,11 +243,21 @@ export class VisitRepository {
   /** One visit with its answers and photos; `undefined` if the project has no such visit. */
   getVisit(ctx: ProjectContext, visitId: string): Promise<VisitDetail | undefined> {
     return this.db.withContext(ctx, async (tx) => {
-      const [row] = await tx.select(visitColumns).from(visit).where(eq(visit.id, visitId));
-      if (!row) return undefined;
+      const [found] = await tx
+        .select({ ...visitColumns, context: visit.context })
+        .from(visit)
+        .where(eq(visit.id, visitId));
+      if (!found) return undefined;
+      const { context, ...row } = found;
       // The partition key narrows both reads to one partition.
       const answers = await tx
-        .select({ questionKey: answer.questionKey, value: answer.value })
+        .select({
+          questionKey: answer.questionKey,
+          productId: answer.productId,
+          // Not the `jsonb` column mapper: it parses a JSON string once more, and money "12.50"
+          // (or a choice "123") would come back as a number. The driver has parsed it already.
+          value: sql<unknown>`${answer.value}`,
+        })
         .from(answer)
         .where(and(eq(answer.localDate, row.localDate), eq(answer.visitId, row.id)))
         .orderBy(asc(answer.createdAt), asc(answer.questionKey));
@@ -249,7 +266,7 @@ export class VisitRepository {
         .from(photo)
         .where(and(eq(photo.localDate, row.localDate), eq(photo.visitId, row.id)))
         .orderBy(asc(photo.takenAt), asc(photo.id));
-      return { ...row, answers, photos };
+      return { ...row, answers, photos, context };
     });
   }
 }

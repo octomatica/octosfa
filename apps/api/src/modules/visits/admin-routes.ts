@@ -92,12 +92,38 @@ const VisitPage = z
   })
   .meta({ id: "VisitPage" });
 
+const VisitQuestionOption = z
+  .object({ key: z.string(), label: z.string() })
+  .meta({ id: "VisitQuestionOption" });
+
 const VisitQuestion = z
-  .object({ key: z.string(), label: z.string(), type: z.string() })
+  .object({
+    key: z.string(),
+    label: z.string(),
+    type: z.string(),
+    /** Unit of a `number` question. */
+    unit: z.string().optional(),
+    /** Options of a `select` or `multiselect` question: answers are option keys. */
+    options: z.array(VisitQuestionOption).optional(),
+  })
   .meta({ id: "VisitQuestion" });
 
+const VisitProduct = z
+  .object({ id: z.uuid(), external_code: z.string(), name: z.string() })
+  .meta({ id: "VisitProduct" });
+
 const VisitBlock = z
-  .object({ key: z.string(), title: z.string(), questions: z.array(VisitQuestion) })
+  .object({
+    key: z.string(),
+    title: z.string(),
+    repeat: z.enum(["single", "per_product"]),
+    /**
+     * Rows of a `per_product` block: the SKU of the visit's snapshot in display order, then SKU
+     * answered outside it; `[]` for a `single` block (task 2.14).
+     */
+    products: z.array(VisitProduct),
+    questions: z.array(VisitQuestion),
+  })
   .meta({ id: "VisitBlock" });
 
 const VisitTemplate = z
@@ -107,6 +133,8 @@ const VisitTemplate = z
 const VisitAnswer = z
   .object({
     question_key: z.string(),
+    /** SKU of a `per_product` block; `null` — a `single` block. */
+    product_id: z.uuid().nullable(),
     /** In the format of the question type (RFC-2): `boolean` — true/false, `photo` — photo ids. */
     value: z.unknown(),
   })
@@ -116,6 +144,9 @@ const VisitPhoto = z
   .object({
     id: z.uuid(),
     question_key: z.string(),
+    /** SKU of the answer the photo is in; `null` — a `single` block. */
+    product_id: z.uuid().nullable(),
+    /** When the photo was taken; for a gallery photo — its date of shooting (RFC-4 «Фото»). */
     taken_at: z.iso.datetime(),
     source: z.enum(["camera", "gallery"]),
     location: VisitLocation.nullable(),
@@ -133,6 +164,8 @@ const VisitDetailBody = VisitSummary.extend({
   config_version: z.number().int(),
   /** Template of the config version the visit was filled by; `null` if it cannot be found. */
   template: VisitTemplate.nullable(),
+  /** ISO 4217 code of the money answers (RFC-2); `null` if the config version cannot be read. */
+  currency: z.string().nullable(),
   revision: z.number().int(),
   /** Device clock when the visit was sent, and when the server received it (RFC-1 «Время»). */
   device_time: z.iso.datetime(),
@@ -166,6 +199,7 @@ const summaryBody = (v: VisitListItem) => ({
 const photoBody = (p: CardPhoto) => ({
   id: p.id,
   question_key: p.questionKey,
+  product_id: p.productId,
   taken_at: p.takenAt.toISOString(),
   source: p.source,
   location: location(p.latitude, p.longitude, p.accuracyM),
@@ -179,11 +213,28 @@ const photoBody = (p: CardPhoto) => ({
 const detailBody = (v: VisitCard) => ({
   ...summaryBody(v),
   config_version: v.configVersion,
-  template: v.template ?? null,
+  template: v.template
+    ? {
+        ...v.template,
+        blocks: v.template.blocks.map((b) => ({
+          ...b,
+          products: b.products.map((p) => ({
+            id: p.id,
+            external_code: p.externalCode,
+            name: p.name,
+          })),
+        })),
+      }
+    : null,
+  currency: v.currency ?? null,
   revision: v.revision,
   device_time: v.deviceTime.toISOString(),
   received_at: v.receivedAt.toISOString(),
-  answers: v.answers.map((a) => ({ question_key: a.questionKey, value: a.value })),
+  answers: v.answers.map((a) => ({
+    question_key: a.questionKey,
+    product_id: a.productId,
+    value: a.value,
+  })),
   photos: v.photos.map(photoBody),
 });
 

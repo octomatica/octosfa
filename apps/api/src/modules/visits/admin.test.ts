@@ -19,12 +19,13 @@ import {
 } from "../../../test/visits-fixture.ts";
 import { SURFACES } from "../../app.ts";
 import type { ProjectAccess } from "../projects/index.ts";
-import { decodeCursor, encodeCursor, visitTemplate } from "./admin.ts";
+import { blockProductIds, decodeCursor, encodeCursor, visitTemplate } from "./admin.ts";
 import { createS3PhotoStorage, DOWNLOAD_URL_TTL_SECONDS, FORMER_MEMBER } from "./index.ts";
 
 const API = SURFACES.admin.prefix;
 const fixtures = resolve(import.meta.dirname, "../../../../../contracts/fixtures");
 const SLICE1 = readFileSync(resolve(fixtures, "configs/slice1_visit.json"), "utf8");
+const ANSWER_TYPES = readFileSync(resolve(fixtures, "configs/answer_types.json"), "utf8");
 const JPEG = Buffer.from("bytes of a shelf photo");
 
 /** Project admin of tenant B. */
@@ -338,9 +339,9 @@ describe("S1-A1: card", () => {
     });
     expect(body.answers).toEqual(
       expect.arrayContaining([
-        { question_key: "planogram_ok", value: true },
-        { question_key: "pos_present", value: false },
-        { question_key: "shelf_photo_before", value: [CARD.uploaded] },
+        { question_key: "planogram_ok", product_id: null, value: true },
+        { question_key: "pos_present", product_id: null, value: false },
+        { question_key: "shelf_photo_before", product_id: null, value: [CARD.uploaded] },
       ]),
     );
     expect(body.answers).toHaveLength(4);
@@ -527,8 +528,43 @@ describe("cursor and template (pure)", () => {
 
   test("the template of the visit by its key, none for an unknown key or document", () => {
     const doc = JSON.parse(SLICE1);
-    expect(visitTemplate(doc, "photo_check")?.title).toBe("Photo check");
-    expect(visitTemplate({}, "photo_check")).toBeUndefined();
-    expect(visitTemplate(doc, "missing")).toBeUndefined();
+    expect(visitTemplate(doc, "photo_check").template?.title).toBe("Photo check");
+    expect(visitTemplate(doc, "photo_check").currency).toBe(doc.currency);
+    expect(visitTemplate({}, "photo_check")).toEqual({ template: undefined, currency: undefined });
+    expect(visitTemplate(doc, "missing").template).toBeUndefined();
+  });
+
+  test("2.14: rows of per_product blocks — the snapshot, then SKU answered outside it", () => {
+    const { template } = visitTemplate(JSON.parse(ANSWER_TYPES), "per_sku");
+    if (!template) throw new Error("all_types template");
+    const sku = (n: number) => `0e000000-0000-4000-8000-0000000000c${n}`;
+    const answered = [
+      { questionKey: "shelf_price", productId: sku(3) },
+      { questionKey: "on_shelf", productId: sku(1) },
+      { questionKey: "store_open", productId: null },
+      { questionKey: "unknown", productId: sku(4) },
+    ];
+    const context = {
+      snapshots: [
+        { block: "avail", products: [{ id: sku(1) }, { id: sku(2) }] },
+        { block: "promo", products: [] },
+      ],
+    };
+    expect(blockProductIds(template, context, answered)).toEqual(
+      new Map([
+        ["avail", [sku(1), sku(2), sku(3)]],
+        ["promo", []],
+        ["hyper_sku", []],
+      ]),
+    );
+    // A visit without context: the rows are the SKU of the answers, in their order.
+    for (const none of [null, undefined, { snapshots: "broken" }])
+      expect(blockProductIds(template, none, answered)).toEqual(
+        new Map([
+          ["avail", [sku(3), sku(1)]],
+          ["promo", []],
+          ["hyper_sku", []],
+        ]),
+      );
   });
 });
