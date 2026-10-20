@@ -333,6 +333,19 @@ void main() {
     expect(started.outletId, outletB);
   });
 
+  testScreens('a finished planned visit opens to read, as from the list '
+      '(ADR-0048 p. 6)', (tester) async {
+    await seed(positions: {outletA: 1, outletB: 2, outletC: 3});
+    await visit('v-done', outletB);
+    await show(tester);
+    await openMap(tester);
+
+    await tap(tester, find.byKey(Key('day.map.marker.plan-$outletB')));
+    expect(find.byKey(const Key('visit.closed')), findsOneWidget);
+    expect(find.byKey(const Key('outlet.navigate')), findsNothing);
+    expect(find.byKey(const Key('outlet.planned')), findsNothing);
+  });
+
   testScreens('the list card has no «Navigate»', (tester) async {
     await seed(positions: {outletA: 1, outletB: 2, outletC: 3});
     await show(tester);

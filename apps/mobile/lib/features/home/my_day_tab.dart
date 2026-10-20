@@ -171,7 +171,15 @@ class _MyDayTabState extends State<MyDayTab> {
                   DayMap(
                     plan: day?.plan ?? const [],
                     work: widget.work,
-                    onOpen: (p) => _openPlanned(p, navigate: true),
+                    // As in the list: a finished planned visit opens to read or correct, the
+                    // others open the outlet card, here with «Navigate» (ADR-0048 p. 6).
+                    onOpen: (p) {
+                      if (p.status == PlanStatus.completed && p.visit != null) {
+                        _openVisit(p.visit!.id);
+                      } else {
+                        _openPlanned(p, navigate: true);
+                      }
+                    },
                   )
                 else
                   const SizedBox.shrink(),

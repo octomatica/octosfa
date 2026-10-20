@@ -15,7 +15,8 @@ import 'route_order.dart';
 /// with their status, a straight line through them in order and the worker's own position as a
 /// blue dot. The base map is Stadia tiles from the disk cache or the network; without them (no key,
 /// no network and no cache) the background is grey and the markers and the line are still there —
-/// their coordinates are in the local database. Tapping a marker calls [onOpen].
+/// their coordinates are in the local database. Tapping a marker calls [onOpen]: a finished
+/// planned visit opens to read, as in the list; the others open the outlet card (ADR-0048 p. 6).
 class DayMap extends StatefulWidget {
   const DayMap({
     super.key,
