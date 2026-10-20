@@ -1,4 +1,4 @@
-// Cancellation reasons of a project (task 3.6, ADR-0041): checks of a new reason before it is sent.
+// Cancellation reasons of a project (task 3.6, ADR-0043): checks of a new reason before it is sent.
 import { keyError } from "@/lib/builder/keys";
 
 /** Limits of `CreateCancelReasonRequestInput` in admin.yaml (the test compares them). */

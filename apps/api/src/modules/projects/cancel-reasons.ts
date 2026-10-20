@@ -1,4 +1,4 @@
-// Cancellation reasons of a project (ADR-0034 п. 4, ADR-0036 п. 5, ADR-0041): the directory the
+// Cancellation reasons of a project (ADR-0034 п. 4, ADR-0036 п. 5, ADR-0043): the directory the
 // admin app edits and devices receive whole in the `settings` of a pull. Never deleted: visits refer
 // to a reason by key, deactivated ones included. Runs in a transaction of the sfa_app pool with the
 // project context.

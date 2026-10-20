@@ -633,7 +633,7 @@ export function useUpdateProjectSettings(projectId: string) {
   });
 }
 
-/** Cancellation reasons of a project, deactivated ones too (task 3.6, ADR-0041). */
+/** Cancellation reasons of a project, deactivated ones too (task 3.6, ADR-0043). */
 export function useCancelReasons(projectId: string) {
   const { client } = useApi();
   return useQuery({

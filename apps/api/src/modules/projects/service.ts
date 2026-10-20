@@ -163,7 +163,7 @@ export class ProjectsService {
     return value ? { ok: true, value } : notFound;
   }
 
-  /** Cancellation reasons of the project (ADR-0041), deactivated ones included; same rights. */
+  /** Cancellation reasons of the project (ADR-0043), deactivated ones included; same rights. */
   async cancelReasons(user: CurrentUser, projectId: string): Promise<Result<CancelReason[]>> {
     const scope = await this.settingsScope(user, projectId);
     if (!scope.ok) return scope;

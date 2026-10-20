@@ -1,4 +1,4 @@
-// Cancellation reasons of a project (task 3.6, ADR-0034 п. 4, ADR-0041): add, rename, deactivate
+// Cancellation reasons of a project (task 3.6, ADR-0034 п. 4, ADR-0043): add, rename, deactivate
 // and return. Keys never change and reasons are never deleted: visits refer to them by key.
 import type { components } from "@sfa/api-client";
 import { type FormEvent, useState } from "react";

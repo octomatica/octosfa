@@ -31,6 +31,8 @@ import {
   deviceSettings,
   editWindowHours,
   hasCancelReason,
+  type MobileSettings,
+  mobileSettings,
   photoRetentionMonths,
 } from "./settings.ts";
 
@@ -39,7 +41,7 @@ export type { CancelReason } from "./cancel-reasons.ts";
 export type { ProjectRef, ProjectSummary } from "./platform/store.ts";
 export type { ProjectAccount, ProjectMember, ProjectRow } from "./repository.ts";
 export type { AdminProjectScope, AdminRole } from "./service.ts";
-export type { DeviceSettings } from "./settings.ts";
+export type { CancelReasonEntry, DeviceSettings, MobileSettings } from "./settings.ts";
 export { hasIanaShape } from "./timezone.ts";
 
 /**
@@ -70,6 +72,8 @@ export interface ProjectSettings {
   photoRetentionMonths(tx: AppTransaction, projectId: string): Promise<number | undefined>;
   /** Settings for devices, sent in the mobile pull (ADR-0031 п. 8). */
   deviceSettings(tx: AppTransaction, projectId: string): Promise<DeviceSettings | undefined>;
+  /** Device settings, cancellation reasons and time zone for the mobile pull (ADR-0041 п. 4). */
+  mobileSettings(tx: AppTransaction, projectId: string): Promise<MobileSettings | undefined>;
   /** Hours after the midnight following the day of a visit while it can be corrected (RFC-4). */
   editWindowHours(tx: AppTransaction, projectId: string): Promise<number | undefined>;
   /** Whether the project has this cancellation reason, deactivated ones included (ADR-0036 п. 5). */
@@ -81,6 +85,7 @@ export interface ProjectSettings {
 export const projectSettings: ProjectSettings = {
   photoRetentionMonths,
   deviceSettings,
+  mobileSettings,
   editWindowHours,
   hasCancelReason,
   cancelReasons: listCancelReasons,

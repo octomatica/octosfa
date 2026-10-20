@@ -94,6 +94,16 @@ Map<String, Object?> outletJson(String id, {String name = 'Shop'}) => {
   'active': true,
 };
 
+/// `settings` of a pull response (ADR-0031 п. 8, ADR-0041 п. 4).
+Map<String, Object?> pullSettings({bool markRest = false}) => {
+  'mark_rest_on_shelf': markRest,
+  'edit_window_hours': 0,
+  'sync_reminder_time': '19:00',
+  'cancel_reasons': [
+    {'key': 'outlet_closed', 'name': 'Outlet closed', 'active': true},
+  ],
+};
+
 Map<String, Object?> pullBody({
   int? configVersion,
   List<Map<String, Object?>> records = const [],
@@ -102,7 +112,7 @@ Map<String, Object?> pullBody({
   bool scopeChanged = false,
 }) => {
   'config_version': configVersion,
-  'settings': {'mark_rest_on_shelf': false},
+  'settings': pullSettings(),
   'streams': {
     'outlets': {
       'records': records,

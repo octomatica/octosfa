@@ -139,14 +139,15 @@ export async function productListPage(
 }
 
 /**
- * Up to `limit` assortment rows of lists among `listIds` for outlets with an active assignment of
- * the user, with `change_seq` above `afterSeq`, in `change_seq` order; deactivated rows included.
+ * Up to `limit` assortment rows of lists among `listIds` for outlets of the user's scope (an
+ * active assignment or one of `planOutletIds`, ADR-0041 п. 3), with `change_seq` above `afterSeq`, in `change_seq` order; deactivated rows included.
  * Only lists of kind `matrix` have an assortment (ADR-0030 п. 5); the kind is checked anyway.
  */
 export async function assortmentPage(
   tx: Transaction,
   projectId: string,
   userId: string,
+  planOutletIds: readonly string[],
   listIds: readonly string[],
   afterSeq: number,
   limit: number,
@@ -169,9 +170,13 @@ export async function assortmentPage(
         gt(outletAssortment.changeSeq, afterSeq),
         sql`EXISTS (SELECT 1 FROM ${productList} WHERE ${productList.id} = ${outletAssortment.listId}
           AND ${productList.projectId} = ${projectId} AND ${productList.kind} = 'matrix')`,
-        sql`EXISTS (SELECT 1 FROM ${assignment} WHERE ${assignment.outletId} = ${outletAssortment.outletId}
+        sql`(EXISTS (SELECT 1 FROM ${assignment} WHERE ${assignment.outletId} = ${outletAssortment.outletId}
           AND ${assignment.projectId} = ${projectId} AND ${assignment.userId} = ${userId}
-          AND ${assignment.active})`,
+          AND ${assignment.active}) OR ${
+            planOutletIds.length === 0
+              ? sql`false`
+              : inArray(outletAssortment.outletId, [...planOutletIds])
+          })`,
       ),
     )
     .orderBy(asc(outletAssortment.changeSeq))
