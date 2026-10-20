@@ -62,7 +62,7 @@ test("slice 1 tables reference rows of their own project", () => {
     "tenant_id,project_id,cancel_reason_key -> cancel_reason.tenant_id,project_id,key",
     "tenant_id,project_id,config_version -> config_version.tenant_id,project_id,version",
     "tenant_id,project_id,outlet_id -> outlet.tenant_id,project_id,id",
-    "tenant_id,project_id,visit_plan_id -> visit_plan.tenant_id,project_id,id",
+    "tenant_id,project_id,visit_plan_id,user_id,outlet_id,local_date -> visit_plan.tenant_id,project_id,id,user_id,outlet_id,plan_date",
     "user_id -> user.id",
   ]);
   // product_id of answers and photos: the SKU of a per_product block (slice 2, ADR-0027).

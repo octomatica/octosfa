@@ -348,9 +348,14 @@ describe("visit fields (ADR-0036 п. 6)", () => {
     }
   });
 
-  test("the plan link must be a planned visit of the same project", async () => {
-    expect(await rejectionCode(visit({ visit_plan_id: ROWS.a2Plan }))).toBe("23503");
-    await visit({ visit_plan_id: ROWS.plan });
+  test("the plan link must be a planned visit of the same project, user, outlet and date", async () => {
+    const sameDay = { local_date: "2026-10-16", started_at: "2026-10-16 08:00+00" };
+    expect(await rejectionCode(visit({ ...sameDay, visit_plan_id: ROWS.a2Plan }))).toBe("23503");
+    expect(await rejectionCode(visit({ visit_plan_id: ROWS.plan }))).toBe("23503");
+    expect(
+      await rejectionCode(visit({ ...sameDay, user_id: A2.user, visit_plan_id: ROWS.plan })),
+    ).toBe("23503");
+    await visit({ ...sameDay, visit_plan_id: ROWS.plan });
   });
 
   test("duration and distance are not negative", async () => {

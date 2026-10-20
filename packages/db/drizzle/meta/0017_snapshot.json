@@ -1,5 +1,5 @@
 {
-  "id": "585ae0ef-6489-4130-bf17-2fa9964411b8",
+  "id": "7b26aed4-b482-48bb-a8df-5d111ebd3047",
   "prevId": "c3edac79-1f17-4e71-908a-378a0ac36764",
   "version": "7",
   "dialect": "postgresql",
@@ -476,14 +476,6 @@
       },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {
-        "cancel_reason_project_key_unique": {
-          "name": "cancel_reason_project_key_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "project_id",
-            "key"
-          ]
-        },
         "cancel_reason_tenant_project_key_unique": {
           "name": "cancel_reason_tenant_project_key_unique",
           "nullsNotDistinct": false,
@@ -2989,12 +2981,18 @@
           "columnsFrom": [
             "tenant_id",
             "project_id",
-            "visit_plan_id"
+            "visit_plan_id",
+            "user_id",
+            "outlet_id",
+            "local_date"
           ],
           "columnsTo": [
             "tenant_id",
             "project_id",
-            "id"
+            "id",
+            "user_id",
+            "outlet_id",
+            "plan_date"
           ],
           "onDelete": "no action",
           "onUpdate": "no action"
@@ -3318,13 +3316,16 @@
             "plan_date"
           ]
         },
-        "visit_plan_tenant_project_id_unique": {
-          "name": "visit_plan_tenant_project_id_unique",
+        "visit_plan_link_target_unique": {
+          "name": "visit_plan_link_target_unique",
           "nullsNotDistinct": false,
           "columns": [
             "tenant_id",
             "project_id",
-            "id"
+            "id",
+            "user_id",
+            "outlet_id",
+            "plan_date"
           ]
         }
       },

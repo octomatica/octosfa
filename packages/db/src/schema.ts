@@ -415,8 +415,8 @@ export const cancelReason = pgTable(
       columns: [t.tenantId, t.projectId],
       foreignColumns: [project.tenantId, project.id],
     }),
-    unique("cancel_reason_project_key_unique").on(t.projectId, t.key),
-    // Target of the visit's reason: a visit refers to a reason of its own project.
+    // Unique within the project; also the target of the visit's reason, so that a visit refers to
+    // a reason of its own project.
     unique("cancel_reason_tenant_project_key_unique").on(t.tenantId, t.projectId, t.key),
     check("cancel_reason_key_format", sql`${t.key} ~ '^[a-z][a-z0-9_]*$'`),
     check("cancel_reason_name_not_blank", sql`btrim(${t.name}) <> ''`),
@@ -526,8 +526,16 @@ export const visitPlan = pgTable(
       foreignColumns: [visitPlanRule.tenantId, visitPlanRule.projectId, visitPlanRule.id],
     }),
     unique("visit_plan_user_outlet_date_unique").on(t.userId, t.outletId, t.planDate),
-    // Target of the visit's link: a visit refers to a planned visit of its own project.
-    unique("visit_plan_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    // Target of the visit's link: a visit refers to a planned visit of its own project, user,
+    // outlet and date (ADR-0036 п. 1).
+    unique("visit_plan_link_target_unique").on(
+      t.tenantId,
+      t.projectId,
+      t.id,
+      t.userId,
+      t.outletId,
+      t.planDate,
+    ),
     index("visit_plan_project_user_date_idx").on(t.projectId, t.userId, t.planDate),
     index("visit_plan_project_change_seq_idx").on(t.projectId, t.changeSeq),
     index("visit_plan_rule_id_idx").on(t.ruleId),
@@ -579,7 +587,7 @@ export const visit = pgTable(
      * outlet attributes and the SKU snapshot of each per_product block. `null` for a visit without it.
      */
     context: jsonb("context"),
-    /** Planned visit of the same user, outlet and date; set by the server (ADR-0036 п. 1). */
+    /** Planned visit of the same user, outlet and date (the key enforces it); set by the server (ADR-0036 п. 1). */
     visitPlanId: uuid("visit_plan_id"),
     /** Cancellation (ADR-0034 п. 4): reason and time are set exactly when the status is cancelled. */
     cancelReasonKey: text("cancel_reason_key"),
@@ -597,8 +605,15 @@ export const visit = pgTable(
   (t) => [
     foreignKey({
       name: "visit_visit_plan_fk",
-      columns: [t.tenantId, t.projectId, t.visitPlanId],
-      foreignColumns: [visitPlan.tenantId, visitPlan.projectId, visitPlan.id],
+      columns: [t.tenantId, t.projectId, t.visitPlanId, t.userId, t.outletId, t.localDate],
+      foreignColumns: [
+        visitPlan.tenantId,
+        visitPlan.projectId,
+        visitPlan.id,
+        visitPlan.userId,
+        visitPlan.outletId,
+        visitPlan.planDate,
+      ],
     }),
     foreignKey({
       name: "visit_cancel_reason_fk",

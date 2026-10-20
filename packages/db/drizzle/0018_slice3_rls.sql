@@ -68,4 +68,4 @@ SELECT p.tenant_id, p.id, r.key, r.name
     ('no_access', 'No access'),
     ('started_by_mistake', 'Started by mistake')
   ) AS r (key, name)
-ON CONFLICT (project_id, key) DO NOTHING;
+ON CONFLICT (tenant_id, project_id, key) DO NOTHING;

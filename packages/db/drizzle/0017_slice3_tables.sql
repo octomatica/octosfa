@@ -12,7 +12,6 @@ CREATE TABLE "cancel_reason" (
 	"active" boolean DEFAULT true NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
-	CONSTRAINT "cancel_reason_project_key_unique" UNIQUE("project_id","key"),
 	CONSTRAINT "cancel_reason_tenant_project_key_unique" UNIQUE("tenant_id","project_id","key"),
 	CONSTRAINT "cancel_reason_key_format" CHECK ("cancel_reason"."key" ~ '^[a-z][a-z0-9_]*$'),
 	CONSTRAINT "cancel_reason_name_not_blank" CHECK (btrim("cancel_reason"."name") <> '')
@@ -33,7 +32,7 @@ CREATE TABLE "visit_plan" (
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "visit_plan_user_outlet_date_unique" UNIQUE("user_id","outlet_id","plan_date"),
-	CONSTRAINT "visit_plan_tenant_project_id_unique" UNIQUE("tenant_id","project_id","id"),
+	CONSTRAINT "visit_plan_link_target_unique" UNIQUE("tenant_id","project_id","id","user_id","outlet_id","plan_date"),
 	CONSTRAINT "visit_plan_position_not_negative" CHECK ("visit_plan"."position" >= 0)
 );
 --> statement-breakpoint
@@ -84,7 +83,7 @@ CREATE INDEX "visit_plan_project_change_seq_idx" ON "visit_plan" USING btree ("p
 CREATE INDEX "visit_plan_rule_id_idx" ON "visit_plan" USING btree ("rule_id");--> statement-breakpoint
 CREATE INDEX "visit_plan_rule_project_user_idx" ON "visit_plan_rule" USING btree ("project_id","user_id");--> statement-breakpoint
 CREATE INDEX "visit_plan_rule_outlet_idx" ON "visit_plan_rule" USING btree ("outlet_id");--> statement-breakpoint
-ALTER TABLE "visit" ADD CONSTRAINT "visit_visit_plan_fk" FOREIGN KEY ("tenant_id","project_id","visit_plan_id") REFERENCES "public"."visit_plan"("tenant_id","project_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "visit" ADD CONSTRAINT "visit_visit_plan_fk" FOREIGN KEY ("tenant_id","project_id","visit_plan_id","user_id","outlet_id","local_date") REFERENCES "public"."visit_plan"("tenant_id","project_id","id","user_id","outlet_id","plan_date") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "visit" ADD CONSTRAINT "visit_cancel_reason_fk" FOREIGN KEY ("tenant_id","project_id","cancel_reason_key") REFERENCES "public"."cancel_reason"("tenant_id","project_id","key") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "visit_visit_plan_idx" ON "visit" USING btree ("visit_plan_id");--> statement-breakpoint
 ALTER TABLE "project" ADD CONSTRAINT "project_edit_window_hours_range" CHECK ("project"."edit_window_hours" BETWEEN 0 AND 23);--> statement-breakpoint
