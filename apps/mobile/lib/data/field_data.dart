@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:sfa_config/sfa_config.dart' show VisitConfig, parseVisitConfig;
 
 import 'db/database.dart';
+import 'visits.dart' show SnapshotItem;
 
 /// A visit with the name of its outlet, for lists.
 class VisitSummary {
@@ -17,10 +18,24 @@ class VisitSummary {
 
 /// Everything a visit screen shows, as stored.
 class VisitContent {
-  const VisitContent(this.visit, this.outlet, this.answers, this.photos);
+  const VisitContent(
+    this.visit,
+    this.outlet,
+    this.answers,
+    this.photos, {
+    this.outletAttrs,
+    this.snapshots = const {},
+  });
 
   final VisitRow visit;
   final OutletRow? outlet;
+
+  /// Attributes of the outlet at the visit start (ADR-0033 p. 3); null for a visit started by a
+  /// build without them.
+  final Map<String, Object?>? outletAttrs;
+
+  /// The SKU snapshot by per_product block key, in block order; a block with no SKU is absent.
+  final Map<String, List<SnapshotItem>> snapshots;
 
   /// JSON values of the answers by question key.
   final Map<String, Object?> answers;
@@ -164,11 +179,72 @@ class FieldData {
     return row == null ? null : parseVisitConfig(row.document);
   }
 
-  /// A visit with its outlet, answers and photos; follows every change, the sync's included.
+  /// Active SKU of the list [listKey] at [outletId], in snapshot order: category (none last), name,
+  /// `external_code` (ADR-0033 p. 2). A static list gives its SKU, a matrix the outlet's rows, an
+  /// inactive list none. Null when the list is not on the device.
+  Future<List<SnapshotItem>?> assortment(
+    String listKey,
+    String outletId,
+  ) async {
+    final list = await (_db.select(
+      _db.productLists,
+    )..where((l) => l.key.equals(listKey))).getSingleOrNull();
+    if (list == null) return null;
+    if (!list.active) return const [];
+    final query = _db.select(_db.products)..where((p) => p.active.equals(true));
+    if (list.kind == 'matrix') {
+      final rows = _db.selectOnly(_db.outletAssortment)
+        ..addColumns([_db.outletAssortment.productId])
+        ..where(
+          _db.outletAssortment.listId.equals(list.id) &
+              _db.outletAssortment.outletId.equals(outletId),
+        );
+      query.where((p) => p.id.isInQuery(rows));
+    } else {
+      final ids = (jsonDecode(list.productIds) as List)
+          .whereType<String>()
+          .map((id) => id.toLowerCase())
+          .toList();
+      query.where((p) => p.id.isIn(ids));
+    }
+    query.orderBy([
+      (p) => OrderingTerm(expression: p.category, nulls: NullsOrder.last),
+      (p) => OrderingTerm.asc(p.name),
+      (p) => OrderingTerm.asc(p.externalCode),
+    ]);
+    return [
+      for (final p in await query.get())
+        SnapshotItem(
+          id: p.id,
+          externalCode: p.externalCode,
+          name: p.name,
+          attrs: productAttributes(p),
+        ),
+    ];
+  }
+
+  /// Whether the SKU streams were pulled to the end for config [version] (ADR-0033 p. 5).
+  Future<bool> skuComplete(int version) async =>
+      await _state(SyncState.skuComplete) == '$version';
+
+  /// The project flag «Mark the rest: on the shelf» from the last pull (ADR-0031 p. 8).
+  Future<bool> markRestOnShelf() async {
+    final json = await _state(SyncState.settings);
+    if (json == null) return false;
+    final settings = jsonDecode(json);
+    return settings is Map && settings['mark_rest_on_shelf'] == true;
+  }
+
+  Future<String?> _state(String key) async => (await (_db.select(
+    _db.syncState,
+  )..where((s) => s.key.equals(key))).getSingleOrNull())?.value;
+
+  /// A visit with its outlet, answers, photos and SKU snapshot; follows every change, the sync's
+  /// included.
   Stream<VisitContent?> watchVisit(String visitId) => _db
       .customSelect(
         'SELECT 1',
-        readsFrom: {_db.visits, _db.answers, _db.photos},
+        readsFrom: {_db.visits, _db.answers, _db.photos, _db.visitProducts},
       )
       .watch()
       .asyncMap((_) => _loadVisit(visitId));
@@ -190,8 +266,49 @@ class FieldData {
     for (final p in photos) {
       (byQuestion[p.questionKey] ??= []).add(p);
     }
-    return VisitContent(row, await outlet(row.outletId), {
-      for (final a in answers) a.questionKey: jsonDecode(a.value),
-    }, byQuestion);
+    final items =
+        await (_db.select(_db.visitProducts)
+              ..where((p) => p.visitId.equals(visitId))
+              ..orderBy([(p) => OrderingTerm.asc(p.position)]))
+            .get();
+    final snapshots = <String, List<SnapshotItem>>{};
+    for (final p in items) {
+      (snapshots[p.blockKey] ??= []).add(
+        SnapshotItem(
+          id: p.productId,
+          externalCode: p.externalCode,
+          name: p.name,
+          attrs: _object(p.attrs),
+        ),
+      );
+    }
+    return VisitContent(
+      row,
+      await outlet(row.outletId),
+      {for (final a in answers) a.questionKey: jsonDecode(a.value)},
+      byQuestion,
+      outletAttrs: row.outletAttrs == null ? null : _object(row.outletAttrs!),
+      snapshots: snapshots,
+    );
+  }
+}
+
+/// The condition attributes of a SKU (ADR-0026 p. 2): `brand` and `category` with a value and the
+/// extra attributes of the import.
+Map<String, Object?> productAttributes(ProductRow product) => {
+  for (final (name, value) in [
+    ('brand', product.brand),
+    ('category', product.category),
+  ])
+    if (value != null && value.isNotEmpty) name: value,
+  ..._object(product.attributes),
+};
+
+Map<String, Object?> _object(String json) {
+  try {
+    final value = jsonDecode(json);
+    return value is Map<String, Object?> ? value : const {};
+  } on FormatException {
+    return const {};
   }
 }

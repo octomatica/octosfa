@@ -100,6 +100,13 @@ class _OutletsTabState extends State<OutletsTab> {
     final work = widget.work;
     final draft = await work.data.draftOf(widget.session.user.id);
     final config = await work.data.currentConfig(widget.session.project.id);
+    final templates = config == null
+        ? const <Template>[]
+        : availableTemplates(config, outlet);
+    final notReady = <String>{
+      for (final t in templates)
+        if (!await skuReady(work.data, config!, t, outlet)) t.key,
+    };
     if (!context.mounted) return;
     final visitId = await showModalBottomSheet<String>(
       context: context,
@@ -111,6 +118,8 @@ class _OutletsTabState extends State<OutletsTab> {
         outlet: outlet,
         draft: draft,
         config: config,
+        templates: templates,
+        notReady: notReady,
       ),
     );
     if (visitId != null && context.mounted) {
@@ -133,6 +142,8 @@ class OutletSheet extends StatefulWidget {
     required this.outlet,
     required this.draft,
     required this.config,
+    this.templates = const [],
+    this.notReady = const {},
   });
 
   final Session session;
@@ -142,6 +153,12 @@ class OutletSheet extends StatefulWidget {
   /// The visit in progress, if any; one at a time.
   final VisitRow? draft;
   final CurrentConfig? config;
+
+  /// Templates available at the outlet ([availableTemplates]), in config order.
+  final List<Template> templates;
+
+  /// Keys of [templates] whose SKU data is not fully on the phone yet ([skuReady]).
+  final Set<String> notReady;
 
   @override
   State<OutletSheet> createState() => _OutletSheetState();
@@ -168,9 +185,7 @@ class _OutletSheetState extends State<OutletSheet> {
     final outlet = widget.outlet;
     final draft = widget.draft;
     final config = widget.config;
-    final templates = config == null
-        ? const <Template>[]
-        : unplannedTemplates(config);
+    final templates = widget.templates;
     final List<Widget> actions;
     if (draft != null) {
       final here = draft.outletId == outlet.id;
@@ -194,10 +209,7 @@ class _OutletSheetState extends State<OutletSheet> {
       ];
     } else if (templates.isEmpty) {
       actions = const [
-        Text(
-          'This project has no visits outside the plan.',
-          key: Key('outlet.no_template'),
-        ),
+        Text('No visit form for this outlet.', key: Key('outlet.no_template')),
       ];
     } else if (_starting) {
       actions = const [
@@ -208,17 +220,31 @@ class _OutletSheetState extends State<OutletSheet> {
         ),
       ];
     } else {
+      // One form starts at once; several are listed by name (ADR-0033 p. 1). A form with an SKU
+      // block waits for the product list to reach the phone in full (p. 5).
+      final single = templates.length == 1;
       actions = [
+        if (!single)
+          Padding(
+            padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+            child: Text('Choose the visit form', style: text.titleMedium),
+          ),
         for (final t in templates)
           Padding(
             padding: const EdgeInsets.only(bottom: SfaSpacing.s),
             child: FilledButton(
               key: Key('outlet.start.${t.key}'),
-              onPressed: () => _start(t),
-              child: Text(
-                templates.length == 1 ? 'Start visit' : 'Start: ${t.title}',
-              ),
+              onPressed: widget.notReady.contains(t.key)
+                  ? null
+                  : () => _start(t),
+              child: Text(single ? 'Start visit' : t.title),
             ),
+          ),
+        if (widget.notReady.isNotEmpty)
+          const Text(
+            'The product list has not fully reached the phone yet. '
+            'Connect to the network and sync.',
+            key: Key('outlet.sku_not_ready'),
           ),
       ];
     }

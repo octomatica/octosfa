@@ -17,6 +17,7 @@ import 'package:sfa/api/http.dart';
 import 'package:sfa/auth/auth_interceptor.dart';
 import 'package:sfa/auth/auth_repository.dart';
 import 'package:sfa/data/db/database.dart';
+import 'package:sfa/data/field_data.dart';
 import 'package:sfa/data/visits.dart';
 import 'package:sfa/device/device_registration.dart';
 import 'package:sfa/security/secure_store.dart';
@@ -229,6 +230,41 @@ void main() {
       expect(await stack.outboxSize(), 0);
     },
   );
+
+  test('2.11, S2-M1: SKU arrive by pull; a visit with a per_product block reaches the server with '
+      'its snapshot and context', () async {
+    await stack.sync.sync();
+
+    expect(await stack.db.select(stack.db.products).get(), hasLength(2));
+    final data = FieldData(stack.db);
+    expect(await data.skuComplete(1), isTrue);
+    final items = (await data.assortment('it_core', outletId))!;
+    expect(
+      [for (final i in items) i.name],
+      ['Integration Cola', 'Integration Juice'],
+    );
+
+    final session = (await stack.db.loadSession())!;
+    final visitId = const Uuid().v4();
+    final now = DateTime.now();
+    await stack.visits.createDraft(
+      id: visitId,
+      userId: session.$1.id,
+      projectId: session.$2.id,
+      outletId: outletId,
+      configVersion: 1,
+      templateKey: 'sku_visit',
+      startedAt: now.subtract(const Duration(minutes: 5)),
+      outletAttrs: const {'city': 'Warsaw'},
+      snapshots: () async => {'sku_shelf': items},
+    );
+    await stack.visits.complete(visitId, finishedAt: now);
+    stack.api.log.clear();
+
+    await stack.sync.sync(upOnly: true);
+
+    expect((await stack.visit(visitId)).status, VisitStatus.accepted);
+  });
 
   test('S1-5: a day without network keeps everything; the first session with network sends it', () async {
     stack.api.rule = (_) => Break.request;

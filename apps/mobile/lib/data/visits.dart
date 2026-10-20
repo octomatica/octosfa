@@ -14,6 +14,23 @@ class GeoPoint {
   final double? accuracyM;
 }
 
+/// A SKU of a visit snapshot: its attributes for conditions and what its row shows.
+class SnapshotItem {
+  const SnapshotItem({
+    required this.id,
+    required this.externalCode,
+    required this.name,
+    this.attrs = const {},
+  });
+
+  final String id;
+  final String externalCode;
+  final String name;
+
+  /// `brand`, `category` and the attributes of the import (ADR-0026 p. 2).
+  final Map<String, Object?> attrs;
+}
+
 /// Writes visits on the device (RFC-1 «Синхронизация вверх»). The visit screen (1.9) builds on it:
 /// a draft is saved after every answer, a finished visit goes to the outbox in the same
 /// transaction.
@@ -24,7 +41,10 @@ class VisitStore {
   final AppDatabase _db;
   final DateTime Function() _clock;
 
-  /// Starts a draft visit with a UUID made on the device.
+  /// Starts a draft visit with a UUID made on the device. The visit keeps [outletAttrs] and the SKU
+  /// snapshot by per_product block key that [snapshots] builds inside the same transaction, so a
+  /// pull cannot change the assortment in between (ADR-0033 p. 2–3). Without [outletAttrs] the
+  /// visit reads the outlet as it is (a build before 2.11).
   Future<void> createDraft({
     required String id,
     required String userId,
@@ -34,23 +54,51 @@ class VisitStore {
     required String templateKey,
     required DateTime startedAt,
     GeoPoint? start,
-  }) => _db
-      .into(_db.visits)
-      .insert(
-        VisitsCompanion.insert(
-          id: id,
-          userId: userId,
-          projectId: projectId,
-          outletId: outletId,
-          configVersion: configVersion,
-          templateKey: templateKey,
-          status: VisitStatus.draft,
-          startedAt: startedAt.toUtc(),
-          startLatitude: Value(start?.latitude),
-          startLongitude: Value(start?.longitude),
-          startAccuracyM: Value(start?.accuracyM),
-        ),
-      );
+    Map<String, Object?>? outletAttrs,
+    Future<Map<String, List<SnapshotItem>>> Function()? snapshots,
+  }) => _db.transaction(() async {
+    final blocks = snapshots == null
+        ? const <String, List<SnapshotItem>>{}
+        : await snapshots();
+    await _db
+        .into(_db.visits)
+        .insert(
+          VisitsCompanion.insert(
+            id: id,
+            userId: userId,
+            projectId: projectId,
+            outletId: outletId,
+            configVersion: configVersion,
+            templateKey: templateKey,
+            status: VisitStatus.draft,
+            startedAt: startedAt.toUtc(),
+            startLatitude: Value(start?.latitude),
+            startLongitude: Value(start?.longitude),
+            startAccuracyM: Value(start?.accuracyM),
+            outletAttrs: Value(
+              outletAttrs == null ? null : jsonEncode(outletAttrs),
+            ),
+          ),
+        );
+    await _db.batch((b) {
+      for (final MapEntry(key: block, value: items) in blocks.entries) {
+        for (final (position, item) in items.indexed) {
+          b.insert(
+            _db.visitProducts,
+            VisitProductsCompanion.insert(
+              visitId: id,
+              blockKey: block,
+              position: position,
+              productId: item.id,
+              externalCode: item.externalCode,
+              name: item.name,
+              attrs: jsonEncode(item.attrs),
+            ),
+          );
+        }
+      }
+    });
+  });
 
   /// Replaces the answer to [questionKey] of a draft; [value] is the JSON value of the answer, null
   /// removes it (a cleared field).
