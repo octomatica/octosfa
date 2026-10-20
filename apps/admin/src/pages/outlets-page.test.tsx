@@ -5,6 +5,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test, vi } from "vitest";
 import { App } from "@/app";
+import { PAGE_SIZE } from "@/features/list-controls";
 import type { Api } from "@/lib/api";
 import {
   FakeServer,
@@ -16,7 +17,6 @@ import {
   refused,
   sessionBody,
 } from "@/testing/fake-api";
-import { PAGE_SIZE } from "./outlets-page";
 
 const API = "/api/admin/v1";
 const PROJECT = {

@@ -1,5 +1,6 @@
 // The outlet import file on the admin side (task 1.5): the template to download and the encoding
-// of a chosen file for `POST /projects/{projectId}/outlets/import`.
+// of a chosen file for `POST /projects/{projectId}/outlets/import`. The CSV, download and encoding
+// helpers serve the SKU and SKU list files too (product-file.ts).
 
 /**
  * Known columns of the import, in the order of the API (`OUTLET_COLUMNS` of the `catalog` module);
@@ -57,13 +58,36 @@ const EXAMPLE_ROWS = [
 const csvCell = (value: string) =>
   /[",\n\r]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value;
 
-/** CSV of the template: UTF-8 with BOM (Excel then reads it as UTF-8), comma-separated. */
-export function templateCsv(): string {
-  const lines = [TEMPLATE_COLUMNS, ...EXAMPLE_ROWS].map((row) => row.map(csvCell).join(","));
+/** CSV of the rows: UTF-8 with BOM (Excel then reads it as UTF-8), comma-separated. */
+export function csvText(rows: readonly (readonly string[])[]): string {
+  const lines = rows.map((row) => row.map(csvCell).join(","));
   return `﻿${lines.join("\r\n")}\r\n`;
 }
 
+/** CSV of the template. */
+export function templateCsv(): string {
+  return csvText([TEMPLATE_COLUMNS, ...EXAMPLE_ROWS]);
+}
+
+/** Saves `csv` as a file named `fileName` (a template). */
+export function downloadCsv(fileName: string, csv: string) {
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export const TEMPLATE_FILE_NAME = "outlets-template.csv";
+
+/** A template of an import file: its name and its CSV. */
+export interface Template {
+  fileName: string;
+  csv: () => string;
+}
+
+export const OUTLET_TEMPLATE: Template = { fileName: TEMPLATE_FILE_NAME, csv: templateCsv };
 
 /** Format of an import file by its name; `undefined` — not CSV or XLSX. */
 export function fileFormat(name: string): "csv" | "xlsx" | undefined {
