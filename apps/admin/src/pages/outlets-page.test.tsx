@@ -128,7 +128,7 @@ describe("list", () => {
 
   test("no outlets yet: asked to import", async () => {
     await open(server([]));
-    expect(await screen.findByText("No outlets yet: import a file.")).toBeTruthy();
+    expect(await screen.findByText("No outlets yet: import a file or add an outlet.")).toBeTruthy();
   });
 
   test("paging over more than one page", async () => {
