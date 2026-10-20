@@ -9,6 +9,7 @@ import {
   configCatalog,
   createCatalog,
   syncOutlets,
+  syncProducts,
   visitOutlets,
   visitProducts,
 } from "./modules/catalog/index.ts";
@@ -83,7 +84,14 @@ export async function start(
     configs: configDocuments,
     storage: config.photoStorage ? createS3PhotoStorage(config.photoStorage) : undefined,
   });
-  const sync = createSync({ appDb: db, auth, outlets: syncOutlets, configs: configDocuments });
+  const sync = createSync({
+    appDb: db,
+    auth,
+    outlets: syncOutlets,
+    products: syncProducts,
+    configs: configDocuments,
+    settings: projectSettings,
+  });
   if (!config.photoStorage) logger.warn("photo storage is not configured: photo routes answer 503");
   const app = await buildApp(
     { db, logger, auth, projects, catalog, config: visitConfig, visits, sync, errors },

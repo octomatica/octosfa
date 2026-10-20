@@ -18,6 +18,7 @@ import {
   configCatalog,
   createCatalog,
   syncOutlets,
+  syncProducts,
   visitOutlets,
   visitProducts,
 } from "../src/modules/catalog/index.ts";
@@ -173,7 +174,9 @@ export async function harness(
     appDb,
     auth,
     outlets: syncOutlets,
+    products: syncProducts,
     configs: configDocuments,
+    settings: projectSettings,
     now: () => now,
   });
   const sink = new LogSink();

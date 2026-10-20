@@ -3,7 +3,12 @@ import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
-import type { SyncOutletRow } from "../catalog/index.ts";
+import type {
+  SyncAssortmentRow,
+  SyncOutletRow,
+  SyncProductListRow,
+  SyncProductRow,
+} from "../catalog/index.ts";
 import { DEVICE_TIME_HEADER, noteDeviceTime, optionalDeviceTime } from "./device-time.ts";
 import type { StreamPage, SyncService } from "./service.ts";
 
@@ -28,7 +33,14 @@ const SyncPullRequest = z
      */
     // Nullish, not optional: the Dart generator takes an optional `$ref` for a required field.
     // `null` is the same as missing — the stream is not requested.
-    streams: z.strictObject({ outlets: StreamCursor.nullish() }).meta({ id: "SyncPullStreams" }),
+    streams: z
+      .strictObject({
+        outlets: StreamCursor.nullish(),
+        products: StreamCursor.nullish(),
+        product_lists: StreamCursor.nullish(),
+        outlet_assortment: StreamCursor.nullish(),
+      })
+      .meta({ id: "SyncPullStreams" }),
   })
   .meta({ id: "SyncPullRequest" });
 
@@ -55,29 +67,107 @@ const SyncOutlet = z
   })
   .meta({ id: "SyncOutlet" });
 
-const SyncOutletsPage = z
+/** A page of a stream; `scope_changed` explains what changed the scope of this stream. */
+const streamPageSchema = <T extends z.ZodType>(records: T, id: string, scope: string) =>
+  z
+    .object({
+      records: z.array(records),
+      /** Cursor of the next request; `null` only with `scope_changed`. */
+      next_cursor: z.string().nullable(),
+      /** true — request again with `next_cursor`. */
+      has_more: z.boolean(),
+      scope_changed: z.boolean().meta({ description: scope }),
+    })
+    .meta({ id });
+
+const SyncOutletsPage = streamPageSchema(
+  SyncOutlet,
+  "SyncOutletsPage",
+  "true — the cursor no longer fits (assignments changed, or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local outlets that did not come (ADR-0019 п. 4).",
+);
+
+const SyncProduct = z
   .object({
-    records: z.array(SyncOutlet),
-    /** Cursor of the next request; `null` only with `scope_changed`. */
-    next_cursor: z.string().nullable(),
-    /** true — request again with `next_cursor`. */
-    has_more: z.boolean(),
-    /**
-     * true — the cursor no longer fits (assignments changed, or the stream format): `records` is
-     * empty; drop the cursor, pull the stream from the beginning and, after its last page, delete
-     * the local outlets that did not come (ADR-0019 п. 4).
-     */
-    scope_changed: z.boolean(),
+    id: z.uuid(),
+    external_code: z.string(),
+    name: z.string(),
+    brand: z.string().nullable(),
+    category: z.string().nullable(),
+    /** Values of the extra fields by attribute key (ADR-0026 п. 2). */
+    attributes: z.record(z.string(), z.string()),
+    /** false — deactivated: drop it from lists and assortment on the device (ADR-0030 п. 3). */
+    active: z.boolean(),
   })
-  .meta({ id: "SyncOutletsPage" });
+  .meta({ id: "SyncProduct" });
+
+const SyncProductsPage = streamPageSchema(
+  SyncProduct,
+  "SyncProductsPage",
+  "true — the cursor no longer fits (the stream format changed): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local SKU that did not come (ADR-0019 п. 4).",
+);
+
+const SyncProductList = z
+  .object({
+    id: z.uuid(),
+    /** What `repeat.product_list` of the visit config refers to. */
+    key: z.string(),
+    name: z.string(),
+    kind: z.enum(["static", "matrix"]),
+    active: z.boolean(),
+    /**
+     * `static`: SKU of the list, the whole set — replace the stored one; inactive SKU (stream
+     * `products`) are dropped on the device. `matrix`: empty, the SKU are in `outlet_assortment`.
+     */
+    product_ids: z.array(z.uuid()),
+  })
+  .meta({ id: "SyncProductList" });
+
+const SyncProductListsPage = streamPageSchema(
+  SyncProductList,
+  "SyncProductListsPage",
+  "true — the cursor no longer fits (the current config version refers to other lists, or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local lists that did not come (ADR-0031). Apply pages of the SKU streams only together with the config version of the same response (ADR-0031 п. 1).",
+);
+
+const SyncOutletAssortment = z
+  .object({
+    id: z.uuid(),
+    list_id: z.uuid(),
+    outlet_id: z.uuid(),
+    product_id: z.uuid(),
+    /** false — the SKU left the assortment of the outlet: delete the row on the device. */
+    active: z.boolean(),
+  })
+  .meta({ id: "SyncOutletAssortment" });
+
+const SyncOutletAssortmentPage = streamPageSchema(
+  SyncOutletAssortment,
+  "SyncOutletAssortmentPage",
+  "true — the cursor no longer fits (assignments changed, the current config version refers to other lists, or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local rows that did not come (ADR-0031).",
+);
+
+const SyncProjectSettings = z
+  .object({
+    /** «Mark the rest: on shelf» on the visit screen (RFC-4 «Быстрые действия»); off by default. */
+    mark_rest_on_shelf: z.boolean(),
+  })
+  .meta({ id: "SyncProjectSettings" });
 
 const SyncPullResponse = z
   .object({
     /** Number of the current published config version; `null` — nothing is published. */
     config_version: z.number().int().nullable(),
+    /** Project settings for the device, from the same snapshot as the streams (ADR-0031 п. 8). */
+    settings: SyncProjectSettings,
     /** Only the requested streams. */
     // Missing — not requested (the server never sends `null`); nullable for the Dart generator.
-    streams: z.object({ outlets: SyncOutletsPage.nullish() }).meta({ id: "SyncPulledStreams" }),
+    streams: z
+      .object({
+        outlets: SyncOutletsPage.nullish(),
+        products: SyncProductsPage.nullish(),
+        product_lists: SyncProductListsPage.nullish(),
+        outlet_assortment: SyncOutletAssortmentPage.nullish(),
+      })
+      .meta({ id: "SyncPulledStreams" }),
   })
   .meta({ id: "SyncPullResponse" });
 
@@ -135,12 +225,41 @@ const outletRecord = (r: SyncOutletRow) => ({
   active: r.active,
 });
 
-const page = (p: StreamPage<SyncOutletRow>) => ({
-  records: p.records.map(outletRecord),
-  next_cursor: p.nextCursor,
-  has_more: p.hasMore,
-  scope_changed: p.scopeChanged,
+const productRecord = (r: SyncProductRow) => ({
+  id: r.id,
+  external_code: r.externalCode,
+  name: r.name,
+  brand: r.brand,
+  category: r.category,
+  attributes: r.attributes,
+  active: r.active,
 });
+
+const listRecord = (r: SyncProductListRow) => ({
+  id: r.id,
+  key: r.key,
+  name: r.name,
+  kind: r.kind,
+  active: r.active,
+  product_ids: r.productIds,
+});
+
+const assortmentRecord = (r: SyncAssortmentRow) => ({
+  id: r.id,
+  list_id: r.listId,
+  outlet_id: r.outletId,
+  product_id: r.productId,
+  active: r.active,
+});
+
+function page<R, J>(p: StreamPage<R>, record: (r: R) => J) {
+  return {
+    records: p.records.map(record),
+    next_cursor: p.nextCursor,
+    has_more: p.hasMore,
+    scope_changed: p.scopeChanged,
+  };
+}
 
 export function mobileRoutes(
   service: SyncService,
@@ -156,7 +275,7 @@ export function mobileRoutes(
         preHandler: signedIn,
         schema: {
           summary:
-            "Pull reference data by streams (up to 500 records per stream and page) and the current config version",
+            "Pull reference data by streams (up to 500 records per stream and page), the current config version and project settings",
           params: ProjectParams,
           headers: PullHeaders,
           body: SyncPullRequest,
@@ -178,10 +297,20 @@ export function mobileRoutes(
           request.log,
         );
         if (!result.ok) return forbidden(reply);
-        const { outlets } = result.value.streams;
+        const { configVersion, settings, streams } = result.value;
         return {
-          config_version: result.value.configVersion,
-          streams: outlets ? { outlets: page(outlets) } : {},
+          config_version: configVersion,
+          settings: { mark_rest_on_shelf: settings.markRestOnShelf },
+          streams: {
+            ...(streams.outlets && { outlets: page(streams.outlets, outletRecord) }),
+            ...(streams.products && { products: page(streams.products, productRecord) }),
+            ...(streams.product_lists && {
+              product_lists: page(streams.product_lists, listRecord),
+            }),
+            ...(streams.outlet_assortment && {
+              outlet_assortment: page(streams.outlet_assortment, assortmentRecord),
+            }),
+          },
         };
       },
     );

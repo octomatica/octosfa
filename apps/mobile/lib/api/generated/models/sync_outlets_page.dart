@@ -25,6 +25,8 @@ class SyncOutletsPage {
   final String? nextCursor;
   @JsonKey(name: 'has_more')
   final bool hasMore;
+
+  /// true — the cursor no longer fits (assignments changed, or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local outlets that did not come (ADR-0019 п. 4).
   @JsonKey(name: 'scope_changed')
   final bool scopeChanged;
 
