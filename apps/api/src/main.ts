@@ -15,7 +15,7 @@ import {
   visitProducts,
 } from "./modules/catalog/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
-import { createPlans, planTemplates, visitPlans } from "./modules/plans/index.ts";
+import { createPlans, planTemplates, syncPlans, visitPlans } from "./modules/plans/index.ts";
 import {
   createProjects,
   projectDirectory,
@@ -108,6 +108,7 @@ export async function start(
     outlets: syncOutlets,
     products: syncProducts,
     configs: configDocuments,
+    plans: syncPlans,
     settings: projectSettings,
   });
   if (!config.photoStorage) logger.warn("photo storage is not configured: photo routes answer 503");

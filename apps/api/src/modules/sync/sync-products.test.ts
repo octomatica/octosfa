@@ -714,13 +714,13 @@ describe("ADR-0031 п. 6: list and outlet imports never make a pull skip rows", 
 describe("settings in pull (ADR-0031 п. 8)", () => {
   test("always in the response, also with no streams; follows the project flag", async () => {
     const first = await pull(tokens.worker, {});
-    expect(first.json().settings).toEqual({ mark_rest_on_shelf: false });
+    expect(first.json().settings).toMatchObject({ mark_rest_on_shelf: false });
     const res = await admin("PATCH", `/projects/${P}/settings`, { mark_rest_on_shelf: true });
     expect(res.statusCode).toBe(200);
     const after = await pull(tokens.worker, { products: { cursor: null } });
-    expect(after.json().settings).toEqual({ mark_rest_on_shelf: true });
+    expect(after.json().settings).toMatchObject({ mark_rest_on_shelf: true });
     // Another project keeps its own flag.
-    expect((await pull(tokens.workerB, {}, B.project)).json().settings).toEqual({
+    expect((await pull(tokens.workerB, {}, B.project)).json().settings).toMatchObject({
       mark_rest_on_shelf: false,
     });
   });
@@ -774,9 +774,9 @@ describe("access and isolation (S2-11)", () => {
         expect(await syncProducts.products(tx, B.project, 0, 10)).toEqual([]);
         expect(await syncProducts.listIds(tx, B.project, ["core"])).toEqual([]);
         expect(await syncProducts.lists(tx, B.project, bLists, 0, 10)).toEqual([]);
-        expect(await syncProducts.assortment(tx, B.project, B.worker.id, bLists, 0, 10)).toEqual(
-          [],
-        );
+        expect(
+          await syncProducts.assortment(tx, B.project, B.worker.id, [OUTLET.b], bLists, 0, 10),
+        ).toEqual([]);
         // B's ids under A's own project id: the explicit filter alone hides them too.
         expect(await syncProducts.lists(tx, P, bLists, 0, 10)).toEqual([]);
       });

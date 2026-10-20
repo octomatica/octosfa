@@ -80,6 +80,10 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/SyncStreamCursorInput"
+        plans:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
       additionalProperties: false
     SyncPullRequestInput:
       type: object
@@ -675,13 +679,98 @@ components:
         - has_more
         - scope_changed
       additionalProperties: false
+    SyncPlannedVisit:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        outlet_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        date:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
+        template_key:
+          nullable: true
+          type: string
+        position:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        active:
+          type: boolean
+      required:
+        - id
+        - outlet_id
+        - date
+        - template_key
+        - position
+        - active
+      additionalProperties: false
+    SyncPlansPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncPlannedVisit"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the cursor no longer fits (an outlet of the plan was
+            deactivated or returned, or the stream format changed): `records` is
+            empty; drop the cursor, pull the stream from the beginning and,
+            after its last page, delete the local planned visits that did not
+            come (ADR-0041 п. 2)."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncCancelReason:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        active:
+          type: boolean
+      required:
+        - key
+        - name
+        - active
+      additionalProperties: false
     SyncProjectSettings:
       type: object
       properties:
         mark_rest_on_shelf:
           type: boolean
+        edit_window_hours:
+          type: integer
+          minimum: 0
+          maximum: 23
+        sync_reminder_time:
+          type: string
+          pattern: ^\d{2}:\d{2}$
+        cancel_reasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncCancelReason"
       required:
         - mark_rest_on_shelf
+        - edit_window_hours
+        - sync_reminder_time
+        - cancel_reasons
       additionalProperties: false
     SyncPulledStreams:
       type: object
@@ -702,6 +791,10 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/SyncOutletAssortmentPage"
+        plans:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncPlansPage"
       additionalProperties: false
     SyncPullResponse:
       type: object
@@ -950,8 +1043,8 @@ paths:
                 $ref: "#/components/schemas/AccessRevoked"
   /api/mobile/v1/projects/{projectId}/sync/pull:
     post:
-      summary: Pull reference data by streams (up to 500 records per stream and page),
-        the current config version and project settings
+      summary: Pull reference data and the plan by streams (up to 500 records per
+        stream and page), the current config version and project settings
       requestBody:
         required: true
         content:

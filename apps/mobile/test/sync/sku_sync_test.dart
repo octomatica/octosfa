@@ -57,7 +57,7 @@ class PullServer {
     asked.add(requested);
     return FakeReply(200, {
       'config_version': configVersion,
-      'settings': {'mark_rest_on_shelf': markRest},
+      'settings': pullSettings(markRest: markRest),
       'streams': out,
     });
   }
@@ -149,9 +149,7 @@ void main() {
       expect(rows.first.listId, coreList.toLowerCase());
       expect(await h.state(SyncState.skuComplete), '1');
       expect(await h.state(SyncState.currentConfig), '1');
-      expect(jsonDecode((await h.state(SyncState.settings))!), {
-        'mark_rest_on_shelf': false,
-      });
+      expect(jsonDecode((await h.state(SyncState.settings))!), pullSettings());
     });
 
     test('the config does not download: SKU pages are not applied, cursors '
