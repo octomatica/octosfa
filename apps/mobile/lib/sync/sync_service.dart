@@ -130,7 +130,10 @@ class SyncService {
       if (stored == null) return;
       final user = stored.$1.id;
       final project = stored.$2.id;
-      if (!request.upOnly) ok = await _pull(project);
+      // A deactivated account only sends (ADR-0038 p. 3): its pull would answer 403.
+      if (!request.upOnly && !await _uploadOnly()) {
+        ok = await _pullOrSend(project);
+      }
       ok = await _sendVisits(user, project, request.manual) && ok;
       ok = await _sendPhotos(user, project, request.manual) && ok;
       await _setState(SyncState.noAccess, null);
@@ -151,6 +154,20 @@ class SyncService {
       _onError?.call(error, stack);
     }
   }
+
+  /// The pull, or false when it found the account deactivated: the refresh it made returned an
+  /// upload-only token, and its 403 must not stop the sending (ADR-0046).
+  Future<bool> _pullOrSend(String project) async {
+    try {
+      return await _pull(project);
+    } on _Stop catch (stop) {
+      if (stop.noAccess && await _uploadOnly()) return false;
+      rethrow;
+    }
+  }
+
+  Future<bool> _uploadOnly() async =>
+      await _state(SyncState.uploadUntil) != null;
 
   /// Nothing is left for a background task to send (ADR-0022 p. 2): the outbox of the signed-in
   /// user is empty, nobody is signed in, or access to the project is denied.
@@ -778,6 +795,7 @@ SELECT
         VisitsCompanion(
           status: const Value(VisitStatus.rejected),
           rejection: Value(code),
+          rejectedAt: Value(_clock().toUtc()),
         ),
       );
       await _deleteEntry(OutboxKind.visit, visitId);
@@ -970,6 +988,7 @@ SELECT
       PhotosCompanion(
         status: const Value(PhotoStatus.rejected),
         rejection: Value(code),
+        rejectedAt: Value(_clock().toUtc()),
       ),
     );
     await _deleteEntry(OutboxKind.photo, photoId);
@@ -1008,17 +1027,31 @@ SELECT
     _db.outbox,
   )..where((o) => o.kind.equalsValue(kind) & o.entityId.equals(entityId))).go();
 
-  /// Accepted visits older than [visitRetention] with no photo left to send or rejected
-  /// (ADR-0021 p. 6).
+  /// Accepted visits older than [visitRetention] with no photo left to send or rejected less than
+  /// [rejectedRetention] ago (ADR-0021 p. 6); visits rejected more than [rejectedRetention] ago
+  /// (ADR-0046, Г8). Their files go with them.
   Future<void> _cleanup() async {
-    final cutoff = _clock().toUtc().subtract(visitRetention);
+    final now = _clock().toUtc();
+    final cutoff = now.subtract(visitRetention);
+    final rejectedCutoff = now.subtract(rejectedRetention);
     final files = await _db.transaction(
-      () => _db.deleteVisits(
-        (v) =>
-            v.status.equalsValue(VisitStatus.accepted) &
-            v.finishedAt.isSmallerThanValue(cutoff) &
-            v.id.isInQuery(_db.visitsWithPhotosToKeep()).not(),
-      ),
+      () async => [
+        ...await _db.deleteVisits(
+          (v) =>
+              v.status.equalsValue(VisitStatus.accepted) &
+              v.finishedAt.isSmallerThanValue(cutoff) &
+              v.id
+                  .isInQuery(
+                    _db.visitsWithPhotosToKeep(rejectedBefore: rejectedCutoff),
+                  )
+                  .not(),
+        ),
+        ...await _db.deleteVisits(
+          (v) =>
+              v.status.equalsValue(VisitStatus.rejected) &
+              v.rejectedAt.isSmallerThanValue(rejectedCutoff),
+        ),
+      ],
     );
     deleteFiles(files);
   }
@@ -1109,11 +1142,13 @@ SELECT
      WHERE p.status = 'rejected' AND v.user_id = (SELECT id FROM users)) AS rejected_photos,
   (SELECT value FROM sync_state WHERE key = 'sync.last_success_at') AS last_success_at,
   (SELECT value FROM sync_state WHERE key = 'sync.no_access') AS no_access,
-  (SELECT value FROM sync_state WHERE key = 'config.update_required') AS update_required
+  (SELECT value FROM sync_state WHERE key = 'config.update_required') AS update_required,
+  (SELECT value FROM sync_state WHERE key = 'auth.upload_until') AS upload_until
 ''';
 
   static SyncStatus _statusOf(QueryRow row) {
     final last = row.read<String?>('last_success_at');
+    final until = row.read<String?>('upload_until');
     return SyncStatus(
       pendingVisits: row.read<int>('pending_visits'),
       pendingPhotos: row.read<int>('pending_photos'),
@@ -1122,6 +1157,7 @@ SELECT
       lastSuccessAt: last == null ? null : DateTime.parse(last),
       noAccess: row.read<String?>('no_access') == 'true',
       configUpdateRequired: row.read<String?>('update_required') != null,
+      uploadUntil: until == null ? null : DateTime.tryParse(until),
     );
   }
 

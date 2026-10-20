@@ -101,6 +101,26 @@ void main() {
   );
 
   blocTest<SessionBloc, SessionState>(
+    'S3-7: access revoked -> signed out with the data deleted',
+    setUp: signIn,
+    build: () => SessionBloc(h.auth),
+    act: (bloc) async {
+      h.api.routes[refreshPath] = (_, _) => FakeReply(403, {
+        ...error(403, 'revoked'),
+        'code': 'user_deactivated',
+      });
+      h.clock.now = h.clock.now.add(const Duration(hours: 1));
+      bloc.add(const SessionStarted());
+    },
+    wait: const Duration(milliseconds: 50),
+    expect: () => [
+      SessionSignedIn(signedIn),
+      const SessionSignedOut(expired: true, revoked: true),
+    ],
+    verify: (_) async => expect(await h.database.loadSession(), isNull),
+  );
+
+  blocTest<SessionBloc, SessionState>(
     'local storage unreadable at start -> signed out, not a blank screen',
     setUp: () async {
       await signIn();

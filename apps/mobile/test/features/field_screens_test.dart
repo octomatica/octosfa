@@ -27,6 +27,7 @@ void main() {
   late StreamController<SyncStatus> status;
   late int syncs;
   late int completed;
+  late List<bool> reminderAnswers;
   late DateTime now;
   const session = Session(
     user: UserRow(id: userId, name: 'Field Worker', email: 'f@example.test'),
@@ -49,6 +50,7 @@ void main() {
     status = StreamController<SyncStatus>.broadcast();
     syncs = 0;
     completed = 0;
+    reminderAnswers = [];
   });
 
   tearDown(() async {
@@ -69,6 +71,11 @@ void main() {
                   watchStatus: () => status.stream,
                   syncNow: () async => syncs++,
                   visitCompleted: () async => completed++,
+                  reminderPermission: ReminderPermission(
+                    shouldAsk: () async => reminderAnswers.isEmpty,
+                    ask: ({required request}) async =>
+                        reminderAnswers.add(request),
+                  ),
                 )
               : null,
         ),
@@ -205,6 +212,11 @@ void main() {
     expect(find.text('Finish the visit?'), findsOneWidget);
     await tapKey(tester, 'confirm.finish');
 
+    // The first finished visit explains the evening reminder once (ADR-0046, Г9).
+    expect(find.byKey(const Key('reminder.explain')), findsOneWidget);
+    await tapKey(tester, 'reminder.allow');
+    expect(reminderAnswers, [true]);
+
     // Back on the outlets; «My day» has the visit waiting in the outbox, the sync was told.
     expect(find.text('Big Market'), findsOneWidget);
     await tapKey(tester, 'tab.day');
@@ -215,6 +227,30 @@ void main() {
     expect(await db.select(db.outbox).get(), hasLength(3));
     expect(completed, 1);
   });
+
+  testScreens(
+    'S3-11: little free space warns before the visit and lets it start',
+    (tester) async {
+      work = fieldWork(
+        db,
+        dir,
+        location: location,
+        camera: camera,
+        clock: () => now,
+        storage: FakeStorageInfo(100 * 1024 * 1024),
+      );
+      await seedField(db);
+      await show(tester);
+      await startAtCornerShop(tester);
+
+      expect(find.byKey(const Key('visit.low_storage')), findsOneWidget);
+      expect(find.textContaining('Less than 500 MB is free'), findsOneWidget);
+      await tapKey(tester, 'visit.low_storage.ok');
+
+      expect(find.byKey(const Key('visit.low_storage')), findsNothing);
+      expect((await onlyVisit()).status, VisitStatus.draft);
+    },
+  );
 
   testScreens(
     'S1-7: «Finish visit» with gaps lists «block → question» and jumps there',
@@ -618,11 +654,38 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('The photo file is too large.'), findsOneWidget);
-      expect(find.text('Contact your supervisor.'), findsOneWidget);
+      expect(
+        find.text(
+          'Contact your supervisor. They stay on this phone for 30 days.',
+        ),
+        findsOneWidget,
+      );
       expect(find.textContaining('Last sync:'), findsOneWidget);
 
       await tapKey(tester, 'upload.sync');
       expect(syncs, 1);
+    },
+  );
+
+  testScreens(
+    'S3-7: a deactivated account sees «Needs attention» with the upload deadline',
+    (tester) async {
+      await seedField(db);
+      await addVisit('v-wait', VisitStatus.completed);
+      await show(tester);
+      final until = DateTime.utc(2026, 10, 25, 10);
+      status.add(SyncStatus(pendingVisits: 1, uploadUntil: until));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Upload possible until'), findsOneWidget);
+
+      await tapKey(tester, 'sync.badge');
+      status.add(SyncStatus(pendingVisits: 1, uploadUntil: until));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('upload.deactivated')), findsOneWidget);
+      expect(
+        find.textContaining('Your account is deactivated'),
+        findsOneWidget,
+      );
     },
   );
 

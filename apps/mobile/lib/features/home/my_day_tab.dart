@@ -19,6 +19,7 @@ class MyDayTab extends StatefulWidget {
     required this.onRefresh,
     required this.onFindOutlet,
     this.onCompleted,
+    this.onVisitClosed,
   });
 
   final Session session;
@@ -26,6 +27,9 @@ class MyDayTab extends StatefulWidget {
   final Future<void> Function() onRefresh;
   final VoidCallback onFindOutlet;
   final Future<void> Function()? onCompleted;
+
+  /// The visit screen closed (after [onCompleted], if it finished).
+  final Future<void> Function()? onVisitClosed;
 
   @override
   State<MyDayTab> createState() => _MyDayTabState();
@@ -91,12 +95,15 @@ class _MyDayTabState extends State<MyDayTab> {
                 child: v.visit.status == VisitStatus.draft
                     ? _InProgress(
                         visit: v,
-                        onOpen: () => openVisit(
-                          context,
-                          widget.work,
-                          v.visit.id,
-                          onCompleted: widget.onCompleted,
-                        ),
+                        onOpen: () async {
+                          await openVisit(
+                            context,
+                            widget.work,
+                            v.visit.id,
+                            onCompleted: widget.onCompleted,
+                          );
+                          await widget.onVisitClosed?.call();
+                        },
                       )
                     : _Finished(visit: v),
               ),

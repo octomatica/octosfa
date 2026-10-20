@@ -23,7 +23,9 @@ final class SessionLoggedIn extends SessionEvent {
 }
 
 final class _SessionExpired extends SessionEvent {
-  const _SessionExpired();
+  const _SessionExpired({this.revoked = false});
+
+  final bool revoked;
 }
 
 sealed class SessionState extends Equatable {
@@ -39,13 +41,16 @@ final class SessionUnknown extends SessionState {
 }
 
 final class SessionSignedOut extends SessionState {
-  const SessionSignedOut({this.expired = false});
+  const SessionSignedOut({this.expired = false, this.revoked = false});
 
   /// The refresh token was rejected: the login screen says the session has ended.
   final bool expired;
 
+  /// The server had the local data deleted (ADR-0038 p. 4): the login screen says so.
+  final bool revoked;
+
   @override
-  List<Object?> get props => [expired];
+  List<Object?> get props => [expired, revoked];
 }
 
 final class SessionSignedIn extends SessionState {
@@ -65,13 +70,18 @@ class SessionBloc extends Bloc<SessionEvent, SessionState> {
     on<SessionStarted>(_onStarted);
     on<SessionLoggedIn>((event, emit) => emit(SessionSignedIn(event.session)));
     on<_SessionExpired>(
-      (_, emit) => emit(const SessionSignedOut(expired: true)),
+      (event, emit) =>
+          emit(SessionSignedOut(expired: true, revoked: event.revoked)),
     );
     _expired = _auth.sessionExpired.listen((_) => add(const _SessionExpired()));
+    _revoked = _auth.accessRevoked.listen(
+      (_) => add(const _SessionExpired(revoked: true)),
+    );
   }
 
   final AuthRepository _auth;
   late final StreamSubscription<void> _expired;
+  late final StreamSubscription<String> _revoked;
 
   Future<void> _onStarted(
     SessionStarted event,
@@ -105,6 +115,7 @@ class SessionBloc extends Bloc<SessionEvent, SessionState> {
   @override
   Future<void> close() async {
     await _expired.cancel();
+    await _revoked.cancel();
     return super.close();
   }
 }

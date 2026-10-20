@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../auth/auth_repository.dart';
 import '../background/background_tasks.dart';
 import '../errors/error_reporting.dart';
+import '../reminders/end_of_day_reminder.dart';
 import '../features/login/login_bloc.dart';
 import '../features/login/login_screen.dart';
 import '../features/home/home_screen.dart';
@@ -21,6 +24,7 @@ class SfaApp extends StatefulWidget {
     required this.work,
     this.sync,
     this.background,
+    this.reminder,
   });
 
   final AuthRepository auth;
@@ -33,6 +37,9 @@ class SfaApp extends StatefulWidget {
 
   /// Background tasks of the OS: the upload after going to the background (ADR-0022).
   final BackgroundTasks? background;
+
+  /// The reminder at the end of the day: follows the outbox while a user is signed in (ADR-0046).
+  final EndOfDayReminder? reminder;
 
   @override
   State<SfaApp> createState() => _SfaAppState();
@@ -58,10 +65,19 @@ class _SfaAppState extends State<SfaApp> {
           watchStatus: widget.sync!.watchStatus,
           syncNow: _scheduler!.manual,
           visitCompleted: _scheduler.visitCompleted,
+          reminderPermission: widget.reminder == null
+              ? null
+              : ReminderPermission(
+                  shouldAsk: widget.reminder!.shouldAsk,
+                  ask: widget.reminder!.ask,
+                ),
         );
+
+  StreamSubscription<int>? _pending;
 
   @override
   void dispose() {
+    unawaited(_pending?.cancel());
     _scheduler?.stop();
     super.dispose();
   }
@@ -71,9 +87,28 @@ class _SfaAppState extends State<SfaApp> {
     ErrorReporting.setSession(state is SessionSignedIn ? state.session : null);
     if (state is SessionSignedIn) {
       _scheduler?.start();
+      _followOutbox();
+    } else if (state is SessionSignedOut) {
+      _scheduler?.signedOut();
+      unawaited(_pending?.cancel());
+      _pending = null;
+      // After a wipe nothing waits: the reminder goes.
+      unawaited(widget.reminder?.update());
     } else {
       _scheduler?.stop();
     }
+  }
+
+  /// Every change of the number of waiting visits reschedules the reminder (ADR-0046).
+  void _followOutbox() {
+    final sync = widget.sync;
+    final reminder = widget.reminder;
+    if (sync == null || reminder == null || _pending != null) return;
+    _pending = sync
+        .watchStatus()
+        .map((s) => s.pendingVisits)
+        .distinct()
+        .listen((_) => unawaited(reminder.update()));
   }
 
   @override
@@ -110,9 +145,9 @@ class _SessionGate extends StatelessWidget {
       builder: (context, state) => switch (state) {
         // Reading the local database takes a moment; no spinner (RFC-4 principle 1).
         SessionUnknown() => const Scaffold(),
-        SessionSignedOut(:final expired) => BlocProvider(
+        SessionSignedOut(:final expired, :final revoked) => BlocProvider(
           create: (context) => LoginBloc(context.read<AuthRepository>()),
-          child: LoginScreen(sessionExpired: expired),
+          child: LoginScreen(sessionExpired: expired, accessRevoked: revoked),
         ),
         SessionSignedIn(:final session) => HomeScreen(
           session: session,

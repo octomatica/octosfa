@@ -18,6 +18,7 @@ import '../location/geolocation.dart';
 import '../features/visit/visit_context.dart' show loadTimeZones;
 import '../photos/camera.dart';
 import '../photos/gallery.dart';
+import '../reminders/end_of_day_reminder.dart';
 import '../sync/process_ports.dart';
 import '../sync/sync_service.dart';
 import 'field_work.dart';
@@ -32,6 +33,7 @@ class AppDependencies {
     this.work,
     this._dios,
     this.background,
+    this.reminder,
   );
 
   /// Opens the encrypted database and wires the API clients for [config].
@@ -53,6 +55,7 @@ class AppDependencies {
     GallerySource? gallery,
     SessionLock? lock,
     BackgroundTasks? background,
+    Notifications? notifications,
   }) async {
     loadTimeZones();
     final secrets = store ?? SecureStore();
@@ -87,6 +90,9 @@ class AppDependencies {
       work,
       core.dios,
       background,
+      notifications == null
+          ? null
+          : EndOfDayReminder(database, notifications, onError: onSyncError),
     );
   }
 
@@ -103,6 +109,9 @@ class AppDependencies {
 
   /// Background tasks of the OS (ADR-0022); null in tests without them.
   final BackgroundTasks? background;
+
+  /// The reminder at the end of the day (ADR-0046); null in tests without notifications.
+  final EndOfDayReminder? reminder;
 
   final List<Dio> _dios;
 

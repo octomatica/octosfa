@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dio/dio.dart';
+import 'package:drift/drift.dart' show Value;
 
 import '../api/generated/export.dart';
 import '../data/db/database.dart';
@@ -40,12 +41,16 @@ class AuthRepository {
   final DateTime Function() _clock;
 
   final _expired = StreamController<void>.broadcast();
+  final _revoked = StreamController<String>.broadcast();
   String? _accessToken;
   DateTime? _accessValidUntil;
   Future<String>? _refreshing;
 
   /// Fires when the refresh token is rejected and the user has to sign in again.
   Stream<void> get sessionExpired => _expired.stream;
+
+  /// Fires with the `AccessRevoked` code once the local data is deleted (ADR-0038 p. 4).
+  Stream<String> get accessRevoked => _revoked.stream;
 
   /// The access token in memory if it is still valid.
   String? get currentAccessToken {
@@ -89,6 +94,8 @@ class AuthRepository {
       project: ProjectRow(id: response.project.id, name: response.project.name),
     );
     await _db.saveSession(session.user, session.project);
+    // A new sign-in is never upload-only: sign-in of a deactivated account is refused.
+    await _setUploadUntil(null);
     return session;
   }
 
@@ -125,11 +132,48 @@ class AuthRepository {
         await _endSession();
         throw const SessionExpiredException();
       }
+      final revoked = _revokedCodeOf(e);
+      if (revoked != null) {
+        await _wipe(revoked);
+        throw AccessRevokedException(revoked);
+      }
       rethrow;
     }
     await _store.writeRefreshToken(tokens.refreshToken);
     _keepAccess(tokens.accessToken, tokens.accessExpiresIn);
+    // Deactivated: only the outbox is accepted until then (ADR-0038 p. 3).
+    await _setUploadUntil(tokens.uploadUntil);
     return tokens.accessToken;
+  }
+
+  /// The code of a 403 `AccessRevoked` answer to the refresh; null for any other answer (an old
+  /// 403 without a code only means «no access», ADR-0021 p. 2).
+  static String? _revokedCodeOf(DioException e) {
+    if (e.response?.statusCode != 403) return null;
+    final data = e.response?.data;
+    final code = data is Map ? data['code'] : null;
+    return code == 'user_deactivated' || code == 'device_revoked'
+        ? code as String
+        : null;
+  }
+
+  Future<void> _setUploadUntil(DateTime? until) => _db
+      .into(_db.syncState)
+      .insertOnConflictUpdate(
+        SyncStateCompanion.insert(
+          key: SyncState.uploadUntil,
+          value: Value(until?.toUtc().toIso8601String()),
+        ),
+      );
+
+  /// The server ordered it (ADR-0038 p. 4): every local record and photo file goes, unsent ones
+  /// too, then the tokens; the app shows the sign-in screen.
+  Future<void> _wipe(String code) async {
+    deleteFiles(await _db.wipe());
+    _accessToken = null;
+    _accessValidUntil = null;
+    await _store.deleteRefreshToken();
+    _revoked.add(code);
   }
 
   void _keepAccess(String token, int expiresInSeconds) {
@@ -147,5 +191,8 @@ class AuthRepository {
     _expired.add(null);
   }
 
-  Future<void> dispose() => _expired.close();
+  Future<void> dispose() async {
+    await _expired.close();
+    await _revoked.close();
+  }
 }

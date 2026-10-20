@@ -37,6 +37,18 @@ class SessionExpiredException implements Exception {
   String toString() => 'SessionExpiredException';
 }
 
+/// The server revoked this device or the upload window of the deactivated account is over
+/// (403 `AccessRevoked`, ADR-0038 p. 4): the local data is deleted and the user must sign in again.
+class AccessRevokedException extends SessionExpiredException {
+  const AccessRevokedException(this.code);
+
+  /// `user_deactivated` or `device_revoked`.
+  final String code;
+
+  @override
+  String toString() => 'AccessRevokedException($code)';
+}
+
 /// Is this a network problem rather than an answer of the API?
 bool isNetworkError(DioException e) => switch (e.type) {
   DioExceptionType.connectionTimeout ||

@@ -9,9 +9,12 @@
     <!-- Photos of the visit with the app's own camera; the camera plugin adds the permission. It
          also asks for the microphone, which photos do not need. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
-    <!-- workmanager asks for notifications and foreground services for long and expedited work;
-         the upload task is neither (ADR-0022): no notification, no foreground service. -->
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" tools:node="remove"/>
+    <!-- The local reminder about unsent visits at the end of the day, asked once after the first
+         finished visit (ADR-0046); after a reboot the plugin schedules it again. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- workmanager asks for foreground services for long and expedited work; the background
+         tasks are neither (ADR-0022): no foreground service. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" tools:node="remove"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SHORT_SERVICE" tools:node="remove"/>
     <!-- No cloud backup: the encrypted database is useless without its key, which stays in the
@@ -48,6 +51,17 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- The reminder at the end of the day (ADR-0046): shows the scheduled notification and
+             schedules it again after a reboot or an update of the app. -->
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+                <action android:name="android.intent.action.QUICKBOOT_POWERON" />
+                <action android:name="com.htc.intent.action.QUICKBOOT_POWERON"/>
+            </intent-filter>
+        </receiver>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

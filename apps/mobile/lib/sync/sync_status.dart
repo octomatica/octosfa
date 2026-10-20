@@ -11,6 +11,7 @@ class SyncStatus extends Equatable {
     this.lastSuccessAt,
     this.noAccess = false,
     this.configUpdateRequired = false,
+    this.uploadUntil,
     this.running = false,
   });
 
@@ -31,6 +32,10 @@ class SyncStatus extends Equatable {
   /// The published config is newer than this app understands: «update the app» (ADR-0021 p. 9).
   final bool configUpdateRequired;
 
+  /// The account is deactivated: the outbox is accepted until then, nothing new comes down; after
+  /// it the server has the device delete its data (ADR-0038 p. 3–4, ADR-0046).
+  final DateTime? uploadUntil;
+
   /// A session is in progress.
   final bool running;
 
@@ -42,6 +47,7 @@ class SyncStatus extends Equatable {
     lastSuccessAt: lastSuccessAt,
     noAccess: noAccess,
     configUpdateRequired: configUpdateRequired,
+    uploadUntil: uploadUntil,
     running: running ?? this.running,
   );
 
@@ -54,6 +60,7 @@ class SyncStatus extends Equatable {
     lastSuccessAt,
     noAccess,
     configUpdateRequired,
+    uploadUntil,
     running,
   ];
 }

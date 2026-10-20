@@ -11,7 +11,8 @@ SyncBadgeState syncBadgeState(SyncStatus s) {
   if (s.rejectedVisits > 0 ||
       s.rejectedPhotos > 0 ||
       s.noAccess ||
-      s.configUpdateRequired) {
+      s.configUpdateRequired ||
+      s.uploadUntil != null) {
     return SyncBadgeState.attention;
   }
   if (s.pendingVisits > 0 || s.pendingPhotos > 0) {
@@ -28,6 +29,13 @@ String syncBadgeText(SyncStatus s, MaterialLocalizations l10n) {
     case SyncBadgeState.uploading:
       return 'Uploading…';
     case SyncBadgeState.attention:
+      final until = s.uploadUntil;
+      if (until != null) {
+        // Deactivated (ADR-0038): the deadline matters more than anything else.
+        final local = until.toLocal();
+        return 'Upload possible until ${l10n.formatShortDate(local)} '
+            '${l10n.formatTimeOfDay(TimeOfDay.fromDateTime(local), alwaysUse24HourFormat: true)}';
+      }
       final parts = [
         if (s.rejectedVisits > 0) _count(s.rejectedVisits, 'visit'),
         if (s.rejectedPhotos > 0) _count(s.rejectedPhotos, 'photo'),

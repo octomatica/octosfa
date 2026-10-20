@@ -9,10 +9,18 @@ import 'login_bloc.dart';
 /// Sign-in with email and password. The action stays at the bottom, within reach of one hand
 /// (RFC-4 principle 3).
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.sessionExpired = false});
+  const LoginScreen({
+    super.key,
+    this.sessionExpired = false,
+    this.accessRevoked = false,
+  });
 
   /// Came here because the refresh token was rejected.
   final bool sessionExpired;
+
+  /// The server revoked the device or ended the deactivated account's upload window: the local data
+  /// is deleted (ADR-0038 p. 4).
+  final bool accessRevoked;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -99,6 +107,15 @@ class _LoginScreenState extends State<LoginScreen> {
                               key: const Key('login.error'),
                               status: loginErrorStatus(error),
                               text: loginErrorText(error),
+                            ),
+                          ] else if (widget.accessRevoked) ...[
+                            const SizedBox(height: SfaSpacing.l),
+                            const StatusMessage(
+                              key: Key('login.revoked'),
+                              status: SfaStatus.warning,
+                              text:
+                                  'Access from this phone has ended, and its '
+                                  'data was deleted. Contact your supervisor.',
                             ),
                           ] else if (widget.sessionExpired) ...[
                             const SizedBox(height: SfaSpacing.l),

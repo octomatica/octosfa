@@ -99,7 +99,7 @@ void main() {
     expect(await db.select(db.outbox).get(), isEmpty);
     expect(await db.select(db.visits).get(), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 3);
+    expect(version.read<int>('user_version'), 4);
     await db.close();
   });
 
@@ -129,6 +129,9 @@ void main() {
       old.execute('DROP TABLE $table');
     }
     old.execute('ALTER TABLE visits DROP COLUMN outlet_attrs');
+    // And without what schema 4 adds.
+    old.execute('ALTER TABLE visits DROP COLUMN rejected_at');
+    old.execute('ALTER TABLE photos DROP COLUMN rejected_at');
     old.execute('PRAGMA user_version = 2');
     old.close();
 
@@ -153,10 +156,61 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 3);
+    expect(version.read<int>('user_version'), 4);
     // The snapshot goes with its visit.
     await migrated.deleteVisits((v) => v.id.equals('v1'));
     expect(await migrated.select(migrated.visitProducts).get(), isEmpty);
+    await migrated.close();
+  });
+
+  test('migrates a database of schema 3 (slice 2): a rejected visit and photo get their '
+      'rejection time from the upgrade (ADR-0046)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    final store = VisitStore(db);
+    for (final id in ['v1', 'v2']) {
+      await store.createDraft(
+        id: id,
+        userId: user.id,
+        projectId: project.id,
+        outletId: 'o1',
+        configVersion: 1,
+        templateKey: 't',
+        startedAt: DateTime.utc(2026, 10, 1),
+      );
+    }
+    await store.addPhoto(
+      id: 'p1',
+      visitId: 'v2',
+      questionKey: 'q',
+      filePath: '${dir.path}/p1.jpg',
+      takenAt: DateTime.utc(2026, 10, 1),
+      source: 'camera',
+    );
+    await (db.update(db.visits)..where((v) => v.id.equals('v1'))).write(
+      const VisitsCompanion(status: Value(VisitStatus.rejected)),
+    );
+    await (db.update(db.photos)..where((p) => p.id.equals('p1'))).write(
+      const PhotosCompanion(status: Value(PhotoStatus.rejected)),
+    );
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    old.execute('ALTER TABLE visits DROP COLUMN rejected_at');
+    old.execute('ALTER TABLE photos DROP COLUMN rejected_at');
+    old.execute('PRAGMA user_version = 3');
+    old.close();
+
+    final before = DateTime.now().subtract(const Duration(seconds: 2));
+    final migrated = await AppDatabase.open(file, keyA);
+    final visits = {
+      for (final v in await migrated.select(migrated.visits).get())
+        v.id: v.rejectedAt,
+    };
+    expect(visits['v1']!.isAfter(before), isTrue);
+    expect(visits['v2'], isNull, reason: 'a draft was never rejected');
+    final photo = await migrated.select(migrated.photos).getSingle();
+    expect(photo.rejectedAt!.isAfter(before), isTrue);
     await migrated.close();
   });
 

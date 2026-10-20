@@ -109,6 +109,10 @@ class OutletAssortment extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Rejected visits and photos stay on the device this long after the rejection, then go with
+/// their files (ADR-0046, Г8): the server keeps every rejection in its journal.
+const rejectedRetention = Duration(days: 30);
+
 /// Lifecycle of a visit on the device.
 enum VisitStatus {
   /// Being filled in; never sent (RFC-1).
@@ -147,6 +151,9 @@ class Visits extends Table {
 
   /// `code` of the rejection (`VisitRejected`), or the HTTP status when the body has none.
   TextColumn get rejection => text().nullable()();
+
+  /// When the server rejected it: a rejected visit stays [rejectedRetention] from then (ADR-0046).
+  DateTimeColumn get rejectedAt => dateTime().nullable()();
 
   /// Attributes of the outlet at the visit start, JSON «name → string» (ADR-0033 p. 3): conditions
   /// of the visit read them, not the outlet as it is now. Null for a visit started by a build
@@ -222,6 +229,9 @@ class Photos extends Table {
   IntColumn get reuploads => integer().withDefault(const Constant(0))();
   TextColumn get rejection => text().nullable()();
 
+  /// When the photo was rejected: its file stays [rejectedRetention] from then (ADR-0046).
+  DateTimeColumn get rejectedAt => dateTime().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -280,4 +290,11 @@ class SyncState extends Table {
   /// published; absent while a pull of them is unfinished (ADR-0033 p. 5–6).
   static const skuComplete = 'sku.complete';
   static const noAccess = 'sync.no_access';
+
+  /// End of the upload window of a deactivated account, from the last refresh (ADR-0038 p. 3); the
+  /// API then accepts only the outbox, so the pull is skipped (ADR-0046).
+  static const uploadUntil = 'auth.upload_until';
+
+  /// The worker was asked for notifications once, after the first finished visit (ADR-0046, Г9).
+  static const reminderAsked = 'reminder.permission_asked';
 }

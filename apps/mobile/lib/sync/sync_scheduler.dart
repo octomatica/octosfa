@@ -11,9 +11,9 @@ typedef SyncRunner = Future<void> Function({bool upOnly, bool manual});
 /// Foreground triggers of the sync (RFC-1 «Когда запускается синхронизация»): start and return to
 /// the app, every 15 minutes while it is open, a finished visit (only up), pull to refresh.
 ///
-/// With [BackgroundHooks] (ADR-0022): going to the background with something to send schedules the
-/// upload task of the OS, and while the scheduler runs, a background task finds the app's isolate
-/// on [appSyncPort] and has it send the outbox.
+/// With [BackgroundHooks] (ADR-0022, ADR-0046): a signed-in user gets the periodic sync task of
+/// the OS, going to the background with something to send schedules the upload task, and while the
+/// scheduler runs, a background task finds the app's isolate on [appSyncPort] and has it sync.
 ///
 /// The periodic timer runs only while the app is in the foreground. There is no network check: a
 /// session without network ends after one failed request (ADR-0021 p. 3).
@@ -39,11 +39,19 @@ class SyncScheduler with WidgetsBindingObserver {
     final hooks = background;
     if (hooks != null) {
       _port = PortService.start(hooks.ports, appSyncPort, (_) async {
-        await _sync(upOnly: true);
+        await _sync();
         return hooks.settled();
       });
+      unawaited(_guard(hooks, hooks.tasks.schedulePeriodicSync));
     }
     _resume();
+  }
+
+  /// The user signed out: the triggers stop and so does the periodic task of the OS.
+  void signedOut() {
+    stop();
+    final hooks = background;
+    if (hooks != null) unawaited(_guard(hooks, hooks.tasks.cancelPeriodicSync));
   }
 
   void stop() {
@@ -82,8 +90,18 @@ class SyncScheduler with WidgetsBindingObserver {
   Future<void> _scheduleUpload() async {
     final hooks = background;
     if (hooks == null) return;
-    try {
+    await _guard(hooks, () async {
       if (!await hooks.settled()) await hooks.tasks.scheduleUpload();
+    });
+  }
+
+  /// A plugin failure is reported: without the tasks the app still syncs when open.
+  static Future<void> _guard(
+    BackgroundHooks hooks,
+    Future<void> Function() call,
+  ) async {
+    try {
+      await call();
     } catch (error, stack) {
       hooks.onError?.call(error, stack);
     }

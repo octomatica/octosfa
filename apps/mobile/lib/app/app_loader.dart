@@ -41,6 +41,7 @@ class _AppLoaderState extends State<AppLoader> {
           work: deps.work,
           sync: deps.sync,
           background: deps.background,
+          reminder: deps.reminder,
         );
       }
       final error = snapshot.error;

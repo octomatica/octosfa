@@ -37,6 +37,25 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _refresh() async => widget.sync?.syncNow();
 
+  /// A visit was finished: send it now.
+  bool _finishedOne = false;
+
+  Future<void> _completed() async {
+    _finishedOne = true;
+    await widget.sync?.visitCompleted();
+  }
+
+  /// Back from a visit that was finished: the first time, explain the reminder at the end of the
+  /// day and ask for notifications (ADR-0046, Г9).
+  Future<void> _visitClosed() async {
+    final permission = widget.sync?.reminderPermission;
+    if (!_finishedOne || permission == null) return;
+    _finishedOne = false;
+    if (!await permission.shouldAsk() || !mounted) return;
+    final allow = await showReminderExplanation(context);
+    await permission.ask(request: allow);
+  }
+
   @override
   Widget build(BuildContext context) {
     final sync = widget.sync;
@@ -75,14 +94,16 @@ class _HomeScreenState extends State<HomeScreen> {
               session: widget.session,
               work: widget.work,
               onRefresh: _refresh,
-              onCompleted: sync?.visitCompleted,
+              onCompleted: sync == null ? null : _completed,
+              onVisitClosed: _visitClosed,
               onFindOutlet: () => setState(() => _tab = 1),
             ),
             OutletsTab(
               session: widget.session,
               work: widget.work,
               onRefresh: _refresh,
-              onCompleted: sync?.visitCompleted,
+              onCompleted: sync == null ? null : _completed,
+              onVisitClosed: _visitClosed,
             ),
           ],
         ),
@@ -108,3 +129,32 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 }
+
+/// Why the app asks for notifications, before the system asks (Г9). True: go on to the system
+/// question.
+Future<bool> showReminderExplanation(BuildContext context) async =>
+    await showAdaptiveDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog.adaptive(
+        key: const Key('reminder.explain'),
+        title: const Text('Reminder about unsent visits'),
+        content: const Text(
+          'If visits are still on the phone in the evening, the app reminds '
+          'you to connect to the network. It needs permission to show '
+          'notifications.',
+        ),
+        actions: [
+          TextButton(
+            key: const Key('reminder.later'),
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('No, thanks'),
+          ),
+          TextButton(
+            key: const Key('reminder.allow'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    ) ??
+    false;

@@ -103,7 +103,18 @@ class _UploadScreenState extends State<UploadScreen> {
           key: const Key('upload.last'),
           style: text.bodyLarge,
         ),
-        if (status.noAccess) ...[
+        if (status.uploadUntil case final until?) ...[
+          const SizedBox(height: SfaSpacing.m),
+          StatusMessage(
+            key: const Key('upload.deactivated'),
+            status: SfaStatus.warning,
+            text:
+                'Your account is deactivated. Connect to the network to send '
+                'your visits by ${_when(l10n, until)}: after that they are '
+                'deleted from this phone. $rejectionAdvice',
+          ),
+        ],
+        if (status.noAccess && status.uploadUntil == null) ...[
           const SizedBox(height: SfaSpacing.m),
           const StatusMessage(
             status: SfaStatus.warning,
@@ -170,7 +181,11 @@ class _UploadScreenState extends State<UploadScreen> {
               title: 'Photo, ${_when(l10n, p.takenAt)}',
               reason: photoRejectionText(p.rejection),
             ),
-          Text(rejectionAdvice, style: text.bodyLarge),
+          Text(
+            '$rejectionAdvice They stay on this phone for '
+            '${rejectedRetention.inDays} days.',
+            style: text.bodyLarge,
+          ),
         ],
       ],
     );
