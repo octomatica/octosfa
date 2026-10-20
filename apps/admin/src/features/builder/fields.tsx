@@ -164,6 +164,7 @@ export function SelectField({
   onChange,
   hint,
   error,
+  disabled,
 }: {
   label: string;
   value: string;
@@ -171,6 +172,7 @@ export function SelectField({
   onChange: (value: string) => void;
   hint?: string;
   error?: string | undefined;
+  disabled?: boolean;
 }) {
   const id = useId();
   return (
@@ -180,6 +182,7 @@ export function SelectField({
         id={id}
         className="h-9 rounded-md border bg-transparent px-2 text-sm"
         value={value}
+        disabled={disabled}
         aria-invalid={error ? true : undefined}
         aria-describedby={error || hint ? `${id}-hint` : undefined}
         onChange={(e) => onChange(e.target.value)}

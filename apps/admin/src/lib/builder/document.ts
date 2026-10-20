@@ -14,6 +14,11 @@ interface NodeBase {
   data: Json;
   /** Created in this session: its key is editable whatever the published versions have. */
   fresh: boolean;
+  /**
+   * The key the node had when it was loaded from the draft (none for a new node). Whether it is
+   * published is decided by this key, not by what the admin types now.
+   */
+  loadedKey?: string;
   /** The key follows the text (a new element whose key nobody typed). */
   autoKey: boolean;
 }
@@ -59,6 +64,7 @@ const node = (data: Json, fresh = false): NodeBase => ({
   data,
   fresh,
   autoKey: fresh,
+  ...(!fresh && typeof data.key === "string" ? { loadedKey: data.key } : {}),
 });
 
 /** Schema version a new document starts with (`MAX_SCHEMA_VERSION` of slice 1 and 2). */
@@ -208,13 +214,16 @@ export function takenKeys(doc: BuilderDoc, id: string): Set<string> {
   }
 }
 
-/** Whether a node loaded from the draft has a key that some published version has. */
+/**
+ * Whether a node loaded from the draft was loaded with a key that some published version has. The
+ * key at load time decides: typing a published key into an unpublished element does not lock it.
+ */
 function isPublishedNode(at: Located, published: PublishedKeys): boolean {
   const target = at.option ?? at.question ?? at.block ?? at.template;
-  const key = keyOf(target);
-  if (target.fresh || key === undefined) return false;
+  const key = target.loadedKey;
+  if (key === undefined) return false;
   if (at.kind !== "option") return published.keys.has(key);
-  const questionKey = at.question && keyOf(at.question);
+  const questionKey = at.question?.loadedKey;
   return questionKey !== undefined && published.options.get(questionKey)?.has(key) === true;
 }
 
@@ -226,6 +235,15 @@ export function isKeyEditable(doc: BuilderDoc, id: string, published: PublishedK
   const at = locate(doc, id);
   if (!at) return false;
   return !isPublishedNode(at, published);
+}
+
+/**
+ * Whether the type of a question may change (RFC-2, RFC-4: key and type never change): the same
+ * rule as its key.
+ */
+export function isTypeEditable(doc: BuilderDoc, id: string, published: PublishedKeys): boolean {
+  const at = locate(doc, id);
+  return at?.kind === "question" && !isPublishedNode(at, published);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -520,6 +538,7 @@ export function setQuestionType(
 ): BuilderDoc {
   const at = locate(doc, questionId);
   if (at?.kind !== "question" || !at.question) return doc;
+  if (isPublishedNode(at, published)) return doc;
   const old = at.question;
   const oldType = old.data.type;
   if (oldType === type) return doc;

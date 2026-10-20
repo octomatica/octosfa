@@ -12,6 +12,7 @@ import {
   canDrop,
   fromDocument,
   isKeyEditable,
+  isTypeEditable,
   locate,
   moveBlock,
   moveOption,
@@ -495,5 +496,45 @@ describe("drag and drop", () => {
     const select = setQuestionType(d, idOf(d, "on_shelf"), "select", NO_PUBLISHED_KEYS);
     const otherOption = locate(select, idOf(d, "on_shelf"))?.question?.options?.[0]?.id ?? "";
     expect(canDrop(select, idOf(d, "promo/none"), otherOption)).toBe(false);
+  });
+});
+
+describe("published: by the key an element was loaded with", () => {
+  test("typing a published key into an unpublished element of the draft does not lock it", () => {
+    const d = doc();
+    // `promo` is in the draft but not published; `before` is published.
+    const published = publishedKeys([
+      { templates: [{ key: "visit", blocks: [{ key: "before" }] }] },
+    ]);
+    const promo = idOf(d, "promo");
+    const typed = setKey(d, promo, "before");
+    expect(isKeyEditable(typed, promo, published)).toBe(true);
+    const back = setKey(typed, promo, "promo_2");
+    expect(isKeyEditable(back, promo, published)).toBe(true);
+    // A published element stays locked whatever its key holds now.
+    const before = idOf(d, "before");
+    expect(isKeyEditable(setKey(d, before, "renamed"), before, published)).toBe(false);
+  });
+
+  test("an option is locked by the loaded keys of its question and itself", () => {
+    const d = doc();
+    const published = publishedKeys([DOCUMENT]);
+    const none = idOf(d, "promo/none");
+    expect(isKeyEditable(setKey(d, idOf(d, "promo"), "other"), none, published)).toBe(false);
+    const added = addOption(d, idOf(d, "promo"), published);
+    expect(isKeyEditable(setKey(added.doc, added.id, "none"), added.id, published)).toBe(true);
+  });
+
+  test("the type of a published question cannot change", () => {
+    const d = doc();
+    const published = publishedKeys([DOCUMENT]);
+    const promo = idOf(d, "promo");
+    expect(isTypeEditable(d, promo, published)).toBe(false);
+    expect(setQuestionType(d, promo, "text", published)).toBe(d);
+    expect(isTypeEditable(d, promo, NO_PUBLISHED_KEYS)).toBe(true);
+    const q = addQuestion(d, idOf(d, "before"), published);
+    expect(isTypeEditable(setKey(q.doc, q.id, "promo"), q.id, published)).toBe(true);
+    expect(isTypeEditable(d, idOf(d, "before"), NO_PUBLISHED_KEYS)).toBe(false);
+    expect(isTypeEditable(d, "nope", NO_PUBLISHED_KEYS)).toBe(false);
   });
 });

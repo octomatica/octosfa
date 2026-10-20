@@ -267,6 +267,13 @@ describe("Visit builder", () => {
       visible_if: VISIBLE_IF,
     });
 
+    // A published question keeps its type (RFC-2): the unpublished one changes it.
+    expect((field("Type") as unknown as HTMLSelectElement).disabled).toBe(true);
+    expect(within(editor()).getByText(/Published: the type cannot change/)).toBeTruthy();
+    await pick("Question Fridge ok?");
+    await userEvent.type(field("Hint"), "Why is it missing?");
+    await userEvent.selectOptions(field("Type"), "Single choice");
+    expect(within(editor()).getAllByLabelText("Option text")).toHaveLength(1);
     await userEvent.selectOptions(field("Type"), "Photo");
     expect(within(editor()).queryByText("Options")).toBeNull();
     await userEvent.type(field("Photos at most"), "3");
@@ -274,12 +281,11 @@ describe("Visit builder", () => {
     await userEvent.type(field("Photos at least"), "x");
     expect(within(editor()).getByText("Enter a number")).toBeTruthy();
     saved = await lastSaved(fake);
-    expect(saved.document.templates[0]?.blocks[0]?.questions[1]).toEqual({
-      key: "reason",
+    expect(saved.document.templates[0]?.blocks[0]?.questions[2]).toEqual({
+      key: "fridge_ok",
       type: "photo",
-      label: "Reason",
+      label: "Fridge ok?",
       hint: "Why is it missing?",
-      visible_if: VISIBLE_IF,
       max_count: 3,
       allow_gallery: true,
     });
@@ -291,12 +297,12 @@ describe("Visit builder", () => {
     await userEvent.type(field("Maximum"), "1.5");
     await userEvent.click(field("Whole numbers only"));
     saved = await lastSaved(fake);
-    expect(saved.document.templates[0]?.blocks[0]?.questions[1]).toMatchObject({
+    expect(saved.document.templates[0]?.blocks[0]?.questions[2]).toMatchObject({
       type: "number",
       max: 1.5,
       integer: true,
     });
-    expect(saved.document.templates[0]?.blocks[0]?.questions[1]).not.toHaveProperty("min");
+    expect(saved.document.templates[0]?.blocks[0]?.questions[2]).not.toHaveProperty("min");
   });
 
   test("template settings: unplanned visits, GPS, duration, currency", async () => {
@@ -407,7 +413,8 @@ describe("Visit builder", () => {
     const fake = server(state);
     await open(fake);
     state.revision = 7; // another admin saved meanwhile
-    await userEvent.type(field("Title"), " 2");
+    // One keystroke: after the conflict the fields are disabled, so a second one may not land.
+    await userEvent.type(field("Title"), "2");
     expect(await screen.findByText(/Another admin saved the draft/)).toBeTruthy();
     expect(screen.getByRole("status", { name: "Save status" }).textContent).toBe("Not saved.");
     expect((screen.getByRole("button", { name: "Publish" }) as HTMLButtonElement).disabled).toBe(
@@ -418,7 +425,7 @@ describe("Visit builder", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     await userEvent.click(screen.getByRole("button", { name: "Download my file" }));
     const blob = (createObjectURL.mock.calls[0] as unknown as [Blob])[0];
-    expect(JSON.parse(await blob.text()).templates[0].title).toBe("Visit 2");
+    expect(JSON.parse(await blob.text()).templates[0].title).toBe("Visit2");
 
     await userEvent.click(screen.getByRole("button", { name: "Load current draft" }));
     await waitFor(() => expect(screen.queryByText(/Another admin saved the draft/)).toBeNull());

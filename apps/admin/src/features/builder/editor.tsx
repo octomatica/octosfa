@@ -22,6 +22,7 @@ import {
   applyDrop,
   type BlockNode,
   isKeyEditable,
+  isTypeEditable,
   type Json,
   type Located,
   locate,
@@ -179,12 +180,12 @@ function TemplateEditor({ template, root }: { template: TemplateNode; root: Json
         condition={data.applies_to}
         empty="Every outlet of the project."
       />
-      <Section title="Visit settings">
+      <Section title="Visit config: all templates">
         <TextField
           label="Currency"
           value={root.currency}
           keepEmpty
-          hint="ISO 4217 code of money questions, one per project (e.g. EUR)."
+          hint="Shared by all templates of the visit config: ISO 4217 code of money questions, one per project (e.g. EUR)."
           error={
             typeof root.currency === "string" && /^[A-Z]{3}$/.test(root.currency)
               ? undefined
@@ -385,10 +386,11 @@ function OptionsEditor({ question }: { question: QuestionNode }) {
 }
 
 function QuestionEditor({ question, at }: { question: QuestionNode; at: Located }) {
-  const { edit, published } = useBuilder();
+  const { doc, edit, published } = useBuilder();
   const { id, data } = question;
   const type = data.type;
   const known = isQuestionType(type);
+  const typeEditable = isTypeEditable(doc, id, published);
   const typeOptions = [
     ...QUESTION_TYPES.map((t) => ({ value: t.type, label: t.label })),
     ...(known ? [] : [{ value: String(type ?? ""), label: `${String(type ?? "")} (unknown)` }]),
@@ -401,10 +403,14 @@ function QuestionEditor({ question, at }: { question: QuestionNode; at: Located 
           label="Type"
           value={String(type ?? "")}
           options={typeOptions}
+          disabled={!typeEditable}
           onChange={(t) => {
             if (isQuestionType(t)) edit((d) => setQuestionType(d, id, t, published));
           }}
           {...(known ? {} : { error: "Choose a type" })}
+          {...(typeEditable
+            ? {}
+            : { hint: "Published: the type cannot change. A new meaning needs a new question." })}
         />
         <CheckField
           label="Required"
