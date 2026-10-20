@@ -3657,6 +3657,72 @@ class $VisitsTable extends Visits with TableInfo<$VisitsTable, VisitRow> {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _cancelledAtMeta = const VerificationMeta(
+    'cancelledAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> cancelledAt = GeneratedColumn<DateTime>(
+    'cancelled_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cancelReasonMeta = const VerificationMeta(
+    'cancelReason',
+  );
+  @override
+  late final GeneratedColumn<String> cancelReason = GeneratedColumn<String>(
+    'cancel_reason',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cancelCommentMeta = const VerificationMeta(
+    'cancelComment',
+  );
+  @override
+  late final GeneratedColumn<String> cancelComment = GeneratedColumn<String>(
+    'cancel_comment',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _correctedAtMeta = const VerificationMeta(
+    'correctedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> correctedAt = GeneratedColumn<DateTime>(
+    'corrected_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _durationMsMeta = const VerificationMeta(
+    'durationMs',
+  );
+  @override
+  late final GeneratedColumn<int> durationMs = GeneratedColumn<int>(
+    'duration_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _clockAnchorMsMeta = const VerificationMeta(
+    'clockAnchorMs',
+  );
+  @override
+  late final GeneratedColumn<int> clockAnchorMs = GeneratedColumn<int>(
+    'clock_anchor_ms',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3678,6 +3744,12 @@ class $VisitsTable extends Visits with TableInfo<$VisitsTable, VisitRow> {
     rejection,
     rejectedAt,
     outletAttrs,
+    cancelledAt,
+    cancelReason,
+    cancelComment,
+    correctedAt,
+    durationMs,
+    clockAnchorMs,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3837,6 +3909,57 @@ class $VisitsTable extends Visits with TableInfo<$VisitsTable, VisitRow> {
         ),
       );
     }
+    if (data.containsKey('cancelled_at')) {
+      context.handle(
+        _cancelledAtMeta,
+        cancelledAt.isAcceptableOrUnknown(
+          data['cancelled_at']!,
+          _cancelledAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cancel_reason')) {
+      context.handle(
+        _cancelReasonMeta,
+        cancelReason.isAcceptableOrUnknown(
+          data['cancel_reason']!,
+          _cancelReasonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('cancel_comment')) {
+      context.handle(
+        _cancelCommentMeta,
+        cancelComment.isAcceptableOrUnknown(
+          data['cancel_comment']!,
+          _cancelCommentMeta,
+        ),
+      );
+    }
+    if (data.containsKey('corrected_at')) {
+      context.handle(
+        _correctedAtMeta,
+        correctedAt.isAcceptableOrUnknown(
+          data['corrected_at']!,
+          _correctedAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('duration_ms')) {
+      context.handle(
+        _durationMsMeta,
+        durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
+      );
+    }
+    if (data.containsKey('clock_anchor_ms')) {
+      context.handle(
+        _clockAnchorMsMeta,
+        clockAnchorMs.isAcceptableOrUnknown(
+          data['clock_anchor_ms']!,
+          _clockAnchorMsMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3924,6 +4047,30 @@ class $VisitsTable extends Visits with TableInfo<$VisitsTable, VisitRow> {
         DriftSqlType.string,
         data['${effectivePrefix}outlet_attrs'],
       ),
+      cancelledAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}cancelled_at'],
+      ),
+      cancelReason: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cancel_reason'],
+      ),
+      cancelComment: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cancel_comment'],
+      ),
+      correctedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}corrected_at'],
+      ),
+      durationMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}duration_ms'],
+      ),
+      clockAnchorMs: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}clock_anchor_ms'],
+      ),
     );
   }
 
@@ -3964,6 +4111,25 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
   /// of the visit read them, not the outlet as it is now. Null for a visit started by a build
   /// without them.
   final String? outletAttrs;
+
+  /// Set: the worker cancelled the visit (В4, ADR-0047 p. 1). It is sent as a header with the
+  /// reason; [finishedAt] is the cancellation time on the device and does not go to the server.
+  final DateTime? cancelledAt;
+
+  /// Key of the cancel reason of the project (`settings.cancel_reasons` of the pull).
+  final String? cancelReason;
+  final String? cancelComment;
+
+  /// When the last correction was finished (revision above 1, ADR-0040 p. 3, ADR-0047 p. 2).
+  final DateTime? correctedAt;
+
+  /// Time in the visit by the monotonic clock up to [clockAnchorMs], milliseconds (Г4, ADR-0047
+  /// p. 3); null for a visit started by a build without it.
+  final int? durationMs;
+
+  /// The monotonic clock (time since boot) when [durationMs] was last brought up to date; null
+  /// once the visit is finished or cancelled: [durationMs] is then its duration.
+  final int? clockAnchorMs;
   const VisitRow({
     required this.id,
     required this.userId,
@@ -3984,6 +4150,12 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
     this.rejection,
     this.rejectedAt,
     this.outletAttrs,
+    this.cancelledAt,
+    this.cancelReason,
+    this.cancelComment,
+    this.correctedAt,
+    this.durationMs,
+    this.clockAnchorMs,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -4031,6 +4203,24 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
     if (!nullToAbsent || outletAttrs != null) {
       map['outlet_attrs'] = Variable<String>(outletAttrs);
     }
+    if (!nullToAbsent || cancelledAt != null) {
+      map['cancelled_at'] = Variable<DateTime>(cancelledAt);
+    }
+    if (!nullToAbsent || cancelReason != null) {
+      map['cancel_reason'] = Variable<String>(cancelReason);
+    }
+    if (!nullToAbsent || cancelComment != null) {
+      map['cancel_comment'] = Variable<String>(cancelComment);
+    }
+    if (!nullToAbsent || correctedAt != null) {
+      map['corrected_at'] = Variable<DateTime>(correctedAt);
+    }
+    if (!nullToAbsent || durationMs != null) {
+      map['duration_ms'] = Variable<int>(durationMs);
+    }
+    if (!nullToAbsent || clockAnchorMs != null) {
+      map['clock_anchor_ms'] = Variable<int>(clockAnchorMs);
+    }
     return map;
   }
 
@@ -4075,6 +4265,24 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
       outletAttrs: outletAttrs == null && nullToAbsent
           ? const Value.absent()
           : Value(outletAttrs),
+      cancelledAt: cancelledAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cancelledAt),
+      cancelReason: cancelReason == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cancelReason),
+      cancelComment: cancelComment == null && nullToAbsent
+          ? const Value.absent()
+          : Value(cancelComment),
+      correctedAt: correctedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(correctedAt),
+      durationMs: durationMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(durationMs),
+      clockAnchorMs: clockAnchorMs == null && nullToAbsent
+          ? const Value.absent()
+          : Value(clockAnchorMs),
     );
   }
 
@@ -4105,6 +4313,12 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
       rejection: serializer.fromJson<String?>(json['rejection']),
       rejectedAt: serializer.fromJson<DateTime?>(json['rejectedAt']),
       outletAttrs: serializer.fromJson<String?>(json['outletAttrs']),
+      cancelledAt: serializer.fromJson<DateTime?>(json['cancelledAt']),
+      cancelReason: serializer.fromJson<String?>(json['cancelReason']),
+      cancelComment: serializer.fromJson<String?>(json['cancelComment']),
+      correctedAt: serializer.fromJson<DateTime?>(json['correctedAt']),
+      durationMs: serializer.fromJson<int?>(json['durationMs']),
+      clockAnchorMs: serializer.fromJson<int?>(json['clockAnchorMs']),
     );
   }
   @override
@@ -4132,6 +4346,12 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
       'rejection': serializer.toJson<String?>(rejection),
       'rejectedAt': serializer.toJson<DateTime?>(rejectedAt),
       'outletAttrs': serializer.toJson<String?>(outletAttrs),
+      'cancelledAt': serializer.toJson<DateTime?>(cancelledAt),
+      'cancelReason': serializer.toJson<String?>(cancelReason),
+      'cancelComment': serializer.toJson<String?>(cancelComment),
+      'correctedAt': serializer.toJson<DateTime?>(correctedAt),
+      'durationMs': serializer.toJson<int?>(durationMs),
+      'clockAnchorMs': serializer.toJson<int?>(clockAnchorMs),
     };
   }
 
@@ -4155,6 +4375,12 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
     Value<String?> rejection = const Value.absent(),
     Value<DateTime?> rejectedAt = const Value.absent(),
     Value<String?> outletAttrs = const Value.absent(),
+    Value<DateTime?> cancelledAt = const Value.absent(),
+    Value<String?> cancelReason = const Value.absent(),
+    Value<String?> cancelComment = const Value.absent(),
+    Value<DateTime?> correctedAt = const Value.absent(),
+    Value<int?> durationMs = const Value.absent(),
+    Value<int?> clockAnchorMs = const Value.absent(),
   }) => VisitRow(
     id: id ?? this.id,
     userId: userId ?? this.userId,
@@ -4187,6 +4413,16 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
     rejection: rejection.present ? rejection.value : this.rejection,
     rejectedAt: rejectedAt.present ? rejectedAt.value : this.rejectedAt,
     outletAttrs: outletAttrs.present ? outletAttrs.value : this.outletAttrs,
+    cancelledAt: cancelledAt.present ? cancelledAt.value : this.cancelledAt,
+    cancelReason: cancelReason.present ? cancelReason.value : this.cancelReason,
+    cancelComment: cancelComment.present
+        ? cancelComment.value
+        : this.cancelComment,
+    correctedAt: correctedAt.present ? correctedAt.value : this.correctedAt,
+    durationMs: durationMs.present ? durationMs.value : this.durationMs,
+    clockAnchorMs: clockAnchorMs.present
+        ? clockAnchorMs.value
+        : this.clockAnchorMs,
   );
   VisitRow copyWithCompanion(VisitsCompanion data) {
     return VisitRow(
@@ -4231,6 +4467,24 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
       outletAttrs: data.outletAttrs.present
           ? data.outletAttrs.value
           : this.outletAttrs,
+      cancelledAt: data.cancelledAt.present
+          ? data.cancelledAt.value
+          : this.cancelledAt,
+      cancelReason: data.cancelReason.present
+          ? data.cancelReason.value
+          : this.cancelReason,
+      cancelComment: data.cancelComment.present
+          ? data.cancelComment.value
+          : this.cancelComment,
+      correctedAt: data.correctedAt.present
+          ? data.correctedAt.value
+          : this.correctedAt,
+      durationMs: data.durationMs.present
+          ? data.durationMs.value
+          : this.durationMs,
+      clockAnchorMs: data.clockAnchorMs.present
+          ? data.clockAnchorMs.value
+          : this.clockAnchorMs,
     );
   }
 
@@ -4255,13 +4509,19 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
           ..write('finishAccuracyM: $finishAccuracyM, ')
           ..write('rejection: $rejection, ')
           ..write('rejectedAt: $rejectedAt, ')
-          ..write('outletAttrs: $outletAttrs')
+          ..write('outletAttrs: $outletAttrs, ')
+          ..write('cancelledAt: $cancelledAt, ')
+          ..write('cancelReason: $cancelReason, ')
+          ..write('cancelComment: $cancelComment, ')
+          ..write('correctedAt: $correctedAt, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('clockAnchorMs: $clockAnchorMs')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     userId,
     projectId,
@@ -4281,7 +4541,13 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
     rejection,
     rejectedAt,
     outletAttrs,
-  );
+    cancelledAt,
+    cancelReason,
+    cancelComment,
+    correctedAt,
+    durationMs,
+    clockAnchorMs,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -4304,7 +4570,13 @@ class VisitRow extends DataClass implements Insertable<VisitRow> {
           other.finishAccuracyM == this.finishAccuracyM &&
           other.rejection == this.rejection &&
           other.rejectedAt == this.rejectedAt &&
-          other.outletAttrs == this.outletAttrs);
+          other.outletAttrs == this.outletAttrs &&
+          other.cancelledAt == this.cancelledAt &&
+          other.cancelReason == this.cancelReason &&
+          other.cancelComment == this.cancelComment &&
+          other.correctedAt == this.correctedAt &&
+          other.durationMs == this.durationMs &&
+          other.clockAnchorMs == this.clockAnchorMs);
 }
 
 class VisitsCompanion extends UpdateCompanion<VisitRow> {
@@ -4327,6 +4599,12 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
   final Value<String?> rejection;
   final Value<DateTime?> rejectedAt;
   final Value<String?> outletAttrs;
+  final Value<DateTime?> cancelledAt;
+  final Value<String?> cancelReason;
+  final Value<String?> cancelComment;
+  final Value<DateTime?> correctedAt;
+  final Value<int?> durationMs;
+  final Value<int?> clockAnchorMs;
   final Value<int> rowid;
   const VisitsCompanion({
     this.id = const Value.absent(),
@@ -4348,6 +4626,12 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
     this.rejection = const Value.absent(),
     this.rejectedAt = const Value.absent(),
     this.outletAttrs = const Value.absent(),
+    this.cancelledAt = const Value.absent(),
+    this.cancelReason = const Value.absent(),
+    this.cancelComment = const Value.absent(),
+    this.correctedAt = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.clockAnchorMs = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   VisitsCompanion.insert({
@@ -4370,6 +4654,12 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
     this.rejection = const Value.absent(),
     this.rejectedAt = const Value.absent(),
     this.outletAttrs = const Value.absent(),
+    this.cancelledAt = const Value.absent(),
+    this.cancelReason = const Value.absent(),
+    this.cancelComment = const Value.absent(),
+    this.correctedAt = const Value.absent(),
+    this.durationMs = const Value.absent(),
+    this.clockAnchorMs = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        userId = Value(userId),
@@ -4399,6 +4689,12 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
     Expression<String>? rejection,
     Expression<DateTime>? rejectedAt,
     Expression<String>? outletAttrs,
+    Expression<DateTime>? cancelledAt,
+    Expression<String>? cancelReason,
+    Expression<String>? cancelComment,
+    Expression<DateTime>? correctedAt,
+    Expression<int>? durationMs,
+    Expression<int>? clockAnchorMs,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -4421,6 +4717,12 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
       if (rejection != null) 'rejection': rejection,
       if (rejectedAt != null) 'rejected_at': rejectedAt,
       if (outletAttrs != null) 'outlet_attrs': outletAttrs,
+      if (cancelledAt != null) 'cancelled_at': cancelledAt,
+      if (cancelReason != null) 'cancel_reason': cancelReason,
+      if (cancelComment != null) 'cancel_comment': cancelComment,
+      if (correctedAt != null) 'corrected_at': correctedAt,
+      if (durationMs != null) 'duration_ms': durationMs,
+      if (clockAnchorMs != null) 'clock_anchor_ms': clockAnchorMs,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -4445,6 +4747,12 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
     Value<String?>? rejection,
     Value<DateTime?>? rejectedAt,
     Value<String?>? outletAttrs,
+    Value<DateTime?>? cancelledAt,
+    Value<String?>? cancelReason,
+    Value<String?>? cancelComment,
+    Value<DateTime?>? correctedAt,
+    Value<int?>? durationMs,
+    Value<int?>? clockAnchorMs,
     Value<int>? rowid,
   }) {
     return VisitsCompanion(
@@ -4467,6 +4775,12 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
       rejection: rejection ?? this.rejection,
       rejectedAt: rejectedAt ?? this.rejectedAt,
       outletAttrs: outletAttrs ?? this.outletAttrs,
+      cancelledAt: cancelledAt ?? this.cancelledAt,
+      cancelReason: cancelReason ?? this.cancelReason,
+      cancelComment: cancelComment ?? this.cancelComment,
+      correctedAt: correctedAt ?? this.correctedAt,
+      durationMs: durationMs ?? this.durationMs,
+      clockAnchorMs: clockAnchorMs ?? this.clockAnchorMs,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -4533,6 +4847,24 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
     if (outletAttrs.present) {
       map['outlet_attrs'] = Variable<String>(outletAttrs.value);
     }
+    if (cancelledAt.present) {
+      map['cancelled_at'] = Variable<DateTime>(cancelledAt.value);
+    }
+    if (cancelReason.present) {
+      map['cancel_reason'] = Variable<String>(cancelReason.value);
+    }
+    if (cancelComment.present) {
+      map['cancel_comment'] = Variable<String>(cancelComment.value);
+    }
+    if (correctedAt.present) {
+      map['corrected_at'] = Variable<DateTime>(correctedAt.value);
+    }
+    if (durationMs.present) {
+      map['duration_ms'] = Variable<int>(durationMs.value);
+    }
+    if (clockAnchorMs.present) {
+      map['clock_anchor_ms'] = Variable<int>(clockAnchorMs.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -4561,6 +4893,12 @@ class VisitsCompanion extends UpdateCompanion<VisitRow> {
           ..write('rejection: $rejection, ')
           ..write('rejectedAt: $rejectedAt, ')
           ..write('outletAttrs: $outletAttrs, ')
+          ..write('cancelledAt: $cancelledAt, ')
+          ..write('cancelReason: $cancelReason, ')
+          ..write('cancelComment: $cancelComment, ')
+          ..write('correctedAt: $correctedAt, ')
+          ..write('durationMs: $durationMs, ')
+          ..write('clockAnchorMs: $clockAnchorMs, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -5571,6 +5909,21 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _awaitedMeta = const VerificationMeta(
+    'awaited',
+  );
+  @override
+  late final GeneratedColumn<bool> awaited = GeneratedColumn<bool>(
+    'awaited',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("awaited" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -5588,6 +5941,7 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
     reuploads,
     rejection,
     rejectedAt,
+    awaited,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -5697,6 +6051,12 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
         rejectedAt.isAcceptableOrUnknown(data['rejected_at']!, _rejectedAtMeta),
       );
     }
+    if (data.containsKey('awaited')) {
+      context.handle(
+        _awaitedMeta,
+        awaited.isAcceptableOrUnknown(data['awaited']!, _awaitedMeta),
+      );
+    }
     return context;
   }
 
@@ -5768,6 +6128,10 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
         DriftSqlType.dateTime,
         data['${effectivePrefix}rejected_at'],
       ),
+      awaited: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}awaited'],
+      )!,
     );
   }
 
@@ -5806,6 +6170,10 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
 
   /// When the photo was rejected: its file stays [rejectedRetention] from then (ADR-0046).
   final DateTime? rejectedAt;
+
+  /// The server awaits the file: the photo was in `missing_photo_ids` of an accepted revision. It
+  /// uploads while a correction of the visit is open or rejected (ADR-0047 p. 4).
+  final bool awaited;
   const PhotoRow({
     required this.id,
     required this.visitId,
@@ -5822,6 +6190,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     required this.reuploads,
     this.rejection,
     this.rejectedAt,
+    required this.awaited,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -5859,6 +6228,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     if (!nullToAbsent || rejectedAt != null) {
       map['rejected_at'] = Variable<DateTime>(rejectedAt);
     }
+    map['awaited'] = Variable<bool>(awaited);
     return map;
   }
 
@@ -5893,6 +6263,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
       rejectedAt: rejectedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(rejectedAt),
+      awaited: Value(awaited),
     );
   }
 
@@ -5919,6 +6290,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
       reuploads: serializer.fromJson<int>(json['reuploads']),
       rejection: serializer.fromJson<String?>(json['rejection']),
       rejectedAt: serializer.fromJson<DateTime?>(json['rejectedAt']),
+      awaited: serializer.fromJson<bool>(json['awaited']),
     );
   }
   @override
@@ -5942,6 +6314,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
       'reuploads': serializer.toJson<int>(reuploads),
       'rejection': serializer.toJson<String?>(rejection),
       'rejectedAt': serializer.toJson<DateTime?>(rejectedAt),
+      'awaited': serializer.toJson<bool>(awaited),
     };
   }
 
@@ -5961,6 +6334,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     int? reuploads,
     Value<String?> rejection = const Value.absent(),
     Value<DateTime?> rejectedAt = const Value.absent(),
+    bool? awaited,
   }) => PhotoRow(
     id: id ?? this.id,
     visitId: visitId ?? this.visitId,
@@ -5977,6 +6351,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     reuploads: reuploads ?? this.reuploads,
     rejection: rejection.present ? rejection.value : this.rejection,
     rejectedAt: rejectedAt.present ? rejectedAt.value : this.rejectedAt,
+    awaited: awaited ?? this.awaited,
   );
   PhotoRow copyWithCompanion(PhotosCompanion data) {
     return PhotoRow(
@@ -5999,6 +6374,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
       rejectedAt: data.rejectedAt.present
           ? data.rejectedAt.value
           : this.rejectedAt,
+      awaited: data.awaited.present ? data.awaited.value : this.awaited,
     );
   }
 
@@ -6019,7 +6395,8 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
           ..write('status: $status, ')
           ..write('reuploads: $reuploads, ')
           ..write('rejection: $rejection, ')
-          ..write('rejectedAt: $rejectedAt')
+          ..write('rejectedAt: $rejectedAt, ')
+          ..write('awaited: $awaited')
           ..write(')'))
         .toString();
   }
@@ -6041,6 +6418,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     reuploads,
     rejection,
     rejectedAt,
+    awaited,
   );
   @override
   bool operator ==(Object other) =>
@@ -6060,7 +6438,8 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
           other.status == this.status &&
           other.reuploads == this.reuploads &&
           other.rejection == this.rejection &&
-          other.rejectedAt == this.rejectedAt);
+          other.rejectedAt == this.rejectedAt &&
+          other.awaited == this.awaited);
 }
 
 class PhotosCompanion extends UpdateCompanion<PhotoRow> {
@@ -6079,6 +6458,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
   final Value<int> reuploads;
   final Value<String?> rejection;
   final Value<DateTime?> rejectedAt;
+  final Value<bool> awaited;
   final Value<int> rowid;
   const PhotosCompanion({
     this.id = const Value.absent(),
@@ -6096,6 +6476,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     this.reuploads = const Value.absent(),
     this.rejection = const Value.absent(),
     this.rejectedAt = const Value.absent(),
+    this.awaited = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   PhotosCompanion.insert({
@@ -6114,6 +6495,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     this.reuploads = const Value.absent(),
     this.rejection = const Value.absent(),
     this.rejectedAt = const Value.absent(),
+    this.awaited = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        visitId = Value(visitId),
@@ -6138,6 +6520,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     Expression<int>? reuploads,
     Expression<String>? rejection,
     Expression<DateTime>? rejectedAt,
+    Expression<bool>? awaited,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -6156,6 +6539,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
       if (reuploads != null) 'reuploads': reuploads,
       if (rejection != null) 'rejection': rejection,
       if (rejectedAt != null) 'rejected_at': rejectedAt,
+      if (awaited != null) 'awaited': awaited,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -6176,6 +6560,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     Value<int>? reuploads,
     Value<String?>? rejection,
     Value<DateTime?>? rejectedAt,
+    Value<bool>? awaited,
     Value<int>? rowid,
   }) {
     return PhotosCompanion(
@@ -6194,6 +6579,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
       reuploads: reuploads ?? this.reuploads,
       rejection: rejection ?? this.rejection,
       rejectedAt: rejectedAt ?? this.rejectedAt,
+      awaited: awaited ?? this.awaited,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -6248,6 +6634,9 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     if (rejectedAt.present) {
       map['rejected_at'] = Variable<DateTime>(rejectedAt.value);
     }
+    if (awaited.present) {
+      map['awaited'] = Variable<bool>(awaited.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -6272,6 +6661,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
           ..write('reuploads: $reuploads, ')
           ..write('rejection: $rejection, ')
           ..write('rejectedAt: $rejectedAt, ')
+          ..write('awaited: $awaited, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -8917,6 +9307,12 @@ typedef $$VisitsTableCreateCompanionBuilder = VisitsCompanion Function({
   Value<String?> rejection,
   Value<DateTime?> rejectedAt,
   Value<String?> outletAttrs,
+  Value<DateTime?> cancelledAt,
+  Value<String?> cancelReason,
+  Value<String?> cancelComment,
+  Value<DateTime?> correctedAt,
+  Value<int?> durationMs,
+  Value<int?> clockAnchorMs,
   Value<int> rowid,
 });
 typedef $$VisitsTableUpdateCompanionBuilder = VisitsCompanion Function({
@@ -8939,6 +9335,12 @@ typedef $$VisitsTableUpdateCompanionBuilder = VisitsCompanion Function({
   Value<String?> rejection,
   Value<DateTime?> rejectedAt,
   Value<String?> outletAttrs,
+  Value<DateTime?> cancelledAt,
+  Value<String?> cancelReason,
+  Value<String?> cancelComment,
+  Value<DateTime?> correctedAt,
+  Value<int?> durationMs,
+  Value<int?> clockAnchorMs,
   Value<int> rowid,
 });
 
@@ -9105,6 +9507,36 @@ class $$VisitsTableFilterComposer
 
   ColumnFilters<String> get outletAttrs => $composableBuilder(
     column: $table.outletAttrs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cancelReason => $composableBuilder(
+    column: $table.cancelReason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cancelComment => $composableBuilder(
+    column: $table.cancelComment,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get correctedAt => $composableBuilder(
+    column: $table.correctedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get clockAnchorMs => $composableBuilder(
+    column: $table.clockAnchorMs,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9287,6 +9719,36 @@ class $$VisitsTableOrderingComposer
     column: $table.outletAttrs,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<DateTime> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cancelReason => $composableBuilder(
+    column: $table.cancelReason,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cancelComment => $composableBuilder(
+    column: $table.cancelComment,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get correctedAt => $composableBuilder(
+    column: $table.correctedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get clockAnchorMs => $composableBuilder(
+    column: $table.clockAnchorMs,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$VisitsTableAnnotationComposer
@@ -9374,6 +9836,36 @@ class $$VisitsTableAnnotationComposer
 
   GeneratedColumn<String> get outletAttrs => $composableBuilder(
     column: $table.outletAttrs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get cancelledAt => $composableBuilder(
+    column: $table.cancelledAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cancelReason => $composableBuilder(
+    column: $table.cancelReason,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get cancelComment => $composableBuilder(
+    column: $table.cancelComment,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get correctedAt => $composableBuilder(
+    column: $table.correctedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get durationMs => $composableBuilder(
+    column: $table.durationMs,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get clockAnchorMs => $composableBuilder(
+    column: $table.clockAnchorMs,
     builder: (column) => column,
   );
 
@@ -9504,6 +9996,12 @@ class $$VisitsTableTableManager
                 Value<String?> rejection = const Value.absent(),
                 Value<DateTime?> rejectedAt = const Value.absent(),
                 Value<String?> outletAttrs = const Value.absent(),
+                Value<DateTime?> cancelledAt = const Value.absent(),
+                Value<String?> cancelReason = const Value.absent(),
+                Value<String?> cancelComment = const Value.absent(),
+                Value<DateTime?> correctedAt = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<int?> clockAnchorMs = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => VisitsCompanion(
                 id: id,
@@ -9525,6 +10023,12 @@ class $$VisitsTableTableManager
                 rejection: rejection,
                 rejectedAt: rejectedAt,
                 outletAttrs: outletAttrs,
+                cancelledAt: cancelledAt,
+                cancelReason: cancelReason,
+                cancelComment: cancelComment,
+                correctedAt: correctedAt,
+                durationMs: durationMs,
+                clockAnchorMs: clockAnchorMs,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -9548,6 +10052,12 @@ class $$VisitsTableTableManager
                 Value<String?> rejection = const Value.absent(),
                 Value<DateTime?> rejectedAt = const Value.absent(),
                 Value<String?> outletAttrs = const Value.absent(),
+                Value<DateTime?> cancelledAt = const Value.absent(),
+                Value<String?> cancelReason = const Value.absent(),
+                Value<String?> cancelComment = const Value.absent(),
+                Value<DateTime?> correctedAt = const Value.absent(),
+                Value<int?> durationMs = const Value.absent(),
+                Value<int?> clockAnchorMs = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => VisitsCompanion.insert(
                 id: id,
@@ -9569,6 +10079,12 @@ class $$VisitsTableTableManager
                 rejection: rejection,
                 rejectedAt: rejectedAt,
                 outletAttrs: outletAttrs,
+                cancelledAt: cancelledAt,
+                cancelReason: cancelReason,
+                cancelComment: cancelComment,
+                correctedAt: correctedAt,
+                durationMs: durationMs,
+                clockAnchorMs: clockAnchorMs,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -10366,6 +10882,7 @@ typedef $$PhotosTableCreateCompanionBuilder = PhotosCompanion Function({
   Value<int> reuploads,
   Value<String?> rejection,
   Value<DateTime?> rejectedAt,
+  Value<bool> awaited,
   Value<int> rowid,
 });
 typedef $$PhotosTableUpdateCompanionBuilder = PhotosCompanion Function({
@@ -10384,6 +10901,7 @@ typedef $$PhotosTableUpdateCompanionBuilder = PhotosCompanion Function({
   Value<int> reuploads,
   Value<String?> rejection,
   Value<DateTime?> rejectedAt,
+  Value<bool> awaited,
   Value<int> rowid,
 });
 
@@ -10486,6 +11004,11 @@ class $$PhotosTableFilterComposer
 
   ColumnFilters<DateTime> get rejectedAt => $composableBuilder(
     column: $table.rejectedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get awaited => $composableBuilder(
+    column: $table.awaited,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10592,6 +11115,11 @@ class $$PhotosTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get awaited => $composableBuilder(
+    column: $table.awaited,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$VisitsTableOrderingComposer get visitId {
     final $$VisitsTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -10671,6 +11199,9 @@ class $$PhotosTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<bool> get awaited =>
+      $composableBuilder(column: $table.awaited, builder: (column) => column);
+
   $$VisitsTableAnnotationComposer get visitId {
     final $$VisitsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -10738,6 +11269,7 @@ class $$PhotosTableTableManager
                 Value<int> reuploads = const Value.absent(),
                 Value<String?> rejection = const Value.absent(),
                 Value<DateTime?> rejectedAt = const Value.absent(),
+                Value<bool> awaited = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PhotosCompanion(
                 id: id,
@@ -10755,6 +11287,7 @@ class $$PhotosTableTableManager
                 reuploads: reuploads,
                 rejection: rejection,
                 rejectedAt: rejectedAt,
+                awaited: awaited,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -10774,6 +11307,7 @@ class $$PhotosTableTableManager
                 Value<int> reuploads = const Value.absent(),
                 Value<String?> rejection = const Value.absent(),
                 Value<DateTime?> rejectedAt = const Value.absent(),
+                Value<bool> awaited = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => PhotosCompanion.insert(
                 id: id,
@@ -10791,6 +11325,7 @@ class $$PhotosTableTableManager
                 reuploads: reuploads,
                 rejection: rejection,
                 rejectedAt: rejectedAt,
+                awaited: awaited,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

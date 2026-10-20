@@ -10,6 +10,16 @@ import 'package:sqlite3/sqlite3.dart' as raw;
 final keyA = 'a1' * 32;
 final keyB = 'b2' * 32;
 
+/// The columns of `visits` added by schema 6 (ADR-0047 p. 4).
+const closingColumns = [
+  'cancelled_at',
+  'cancel_reason',
+  'cancel_comment',
+  'corrected_at',
+  'duration_ms',
+  'clock_anchor_ms',
+];
+
 void main() {
   late Directory dir;
   late File file;
@@ -99,7 +109,7 @@ void main() {
     expect(await db.select(db.outbox).get(), isEmpty);
     expect(await db.select(db.visits).get(), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 5);
+    expect(version.read<int>('user_version'), 6);
     await db.close();
   });
 
@@ -157,7 +167,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 5);
+    expect(version.read<int>('user_version'), 6);
     // The snapshot goes with its visit.
     await migrated.deleteVisits((v) => v.id.equals('v1'));
     expect(await migrated.select(migrated.visitProducts).get(), isEmpty);
@@ -202,7 +212,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 5);
+    expect(version.read<int>('user_version'), 6);
     await migrated.close();
   });
 
@@ -257,8 +267,142 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 5);
+    expect(version.read<int>('user_version'), 6);
     await migrated.close();
+  });
+
+  test('migrates a database of schema 4 (3.7): visits stay, the columns of a '
+      'cancelled, corrected and timed visit appear (ADR-0047 p. 4)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    await VisitStore(db).createDraft(
+      id: 'v1',
+      userId: user.id,
+      projectId: project.id,
+      outletId: 'o1',
+      configVersion: 1,
+      templateKey: 't',
+      startedAt: DateTime.utc(2026, 10, 20),
+    );
+    // A sent visit whose photo is still queued, and a draft's photo.
+    for (final id in ['v1', 'v2']) {
+      if (id == 'v2') {
+        await VisitStore(db).createDraft(
+          id: id,
+          userId: user.id,
+          projectId: project.id,
+          outletId: 'o1',
+          configVersion: 1,
+          templateKey: 't',
+          startedAt: DateTime.utc(2026, 10, 20),
+        );
+      }
+      await VisitStore(db).attachPhoto(
+        id: 'p-$id',
+        visitId: id,
+        questionKey: 'q',
+        filePath: '${file.parent.path}/$id.jpg',
+        takenAt: DateTime.utc(2026, 10, 20),
+      );
+    }
+    await (db.update(db.visits)..where((v) => v.id.equals('v2'))).write(
+      const VisitsCompanion(status: Value(VisitStatus.accepted)),
+    );
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    old.execute('ALTER TABLE photos DROP COLUMN awaited');
+    old.execute('ALTER TABLE visits DROP COLUMN rejected_at');
+    old.execute('ALTER TABLE photos DROP COLUMN rejected_at');
+    for (final column in closingColumns) {
+      old.execute('ALTER TABLE visits DROP COLUMN $column');
+    }
+    old.execute('PRAGMA user_version = 4');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    final visit = await (migrated.select(
+      migrated.visits,
+    )..where((v) => v.id.equals('v1'))).getSingle();
+    expect((visit.id, visit.durationMs, visit.cancelledAt), ('v1', null, null));
+    // The server awaits the queued photo of the accepted visit (ADR-0047 p. 4).
+    expect(
+      {
+        for (final p in await migrated.select(migrated.photos).get())
+          p.id: p.awaited,
+      },
+      {'p-v1': false, 'p-v2': true},
+    );
+    final store = VisitStore(migrated);
+    await store.cancel(
+      'v1',
+      reason: 'outlet_closed',
+      cancelledAt: DateTime.utc(2026, 10, 20, 1),
+    );
+    expect(
+      (await (migrated.select(
+        migrated.visits,
+      )..where((v) => v.id.equals('v1'))).getSingle()).cancelReason,
+      'outlet_closed',
+    );
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 6);
+    await migrated.close();
+  });
+
+  test('migrates a database of schema 5 (3.13): the columns of schema 6 '
+      'appear once each (ADR-0047 p. 4)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    // Schema 5 (3.13, ADR-0046): `rejected_at`, none of the columns of schema 6.
+    for (final column in closingColumns) {
+      old.execute('ALTER TABLE visits DROP COLUMN $column');
+    }
+    old.execute('ALTER TABLE photos DROP COLUMN awaited');
+    old.execute('PRAGMA user_version = 5');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    Future<List<String>> columns(String table) async => [
+      for (final row
+          in await migrated
+              .customSelect("SELECT name FROM pragma_table_info('$table')")
+              .get())
+        row.read<String>('name'),
+    ];
+    final visits = await columns('visits');
+    for (final column in [...closingColumns, 'rejected_at']) {
+      expect(visits.where((c) => c == column), hasLength(1), reason: column);
+    }
+    final photos = await columns('photos');
+    expect(photos.where((c) => c == 'awaited'), hasLength(1));
+    expect(photos.where((c) => c == 'rejected_at'), hasLength(1));
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 6);
+    await migrated.close();
+  });
+
+  test('a new database has every column of schemas 5 and 6', () async {
+    final db = await AppDatabase.open(file, keyA);
+    Future<List<String>> columns(String table) async => [
+      for (final row
+          in await db
+              .customSelect("SELECT name FROM pragma_table_info('$table')")
+              .get())
+        row.read<String>('name'),
+    ];
+    expect(
+      await columns('visits'),
+      containsAll([...closingColumns, 'rejected_at']),
+    );
+    expect(await columns('photos'), containsAll(['awaited', 'rejected_at']));
+    await db.close();
   });
 
   test('another user signing in: downloaded data and sent visits of the previous one go; unsent, rejected and photos to send stay', () async {

@@ -196,6 +196,7 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
         a.template != b.template ||
         a.currency != b.currency ||
         a.markRest != b.markRest ||
+        a.isEditable != b.isEditable ||
         a.context.date != b.context.date ||
         _blockShown(a) != _blockShown(b) ||
         _next(a) != _next(b) ||
@@ -242,7 +243,7 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
         bottomNavigationBar: BottomActionBar(
           child: Row(
             children: [
-              if (shown && markQuestion != null) ...[
+              if (shown && markQuestion != null && state.isEditable) ...[
                 Expanded(
                   child: OutlinedButton(
                     key: const Key('block.mark_rest'),
@@ -681,9 +682,7 @@ class _RowData extends Equatable {
         for (final q in block.questions.whereType<PhotoQuestion>())
           q.key: state.processing[visibilityKey(q.key, product)] ?? 0,
       },
-      editable:
-          state.stage == VisitStage.open ||
-          state.stage == VisitStage.confirming,
+      editable: state.isEditable,
     );
   }
 
@@ -850,19 +849,24 @@ class _RowView extends StatelessWidget {
             photos: data.photos[q.key] ?? const [],
             processing: data.processing[q.key] ?? 0,
             product: product,
+            readOnly: !data.editable,
           )
-        : answerField(
-            question: q,
-            value: data.values[q.key],
-            currency: row.currency,
-            visitDate: row.visitDate,
-            onChanged: (v) {
-              if (!data.editable) return;
-              row.onAnswered(product, q);
-              context.read<VisitBloc>().add(
-                AnswerChanged(q.key, v, product: product),
-              );
-            },
+        // A finished visit is read, not changed (RFC-4 «Завершение»).
+        : IgnorePointer(
+            ignoring: !data.editable,
+            child: answerField(
+              question: q,
+              value: data.values[q.key],
+              currency: row.currency,
+              visitDate: row.visitDate,
+              onChanged: (v) {
+                if (!data.editable) return;
+                row.onAnswered(product, q);
+                context.read<VisitBloc>().add(
+                  AnswerChanged(q.key, v, product: product),
+                );
+              },
+            ),
           );
     final field = typed
         ? Focus(

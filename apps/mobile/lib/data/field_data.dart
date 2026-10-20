@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import 'package:sfa_config/sfa_config.dart' show VisitConfig, parseVisitConfig;
 
+import '../api/generated/models/sync_cancel_reason.dart';
 import '../sync/app_version.dart' show isOutdated;
 import 'db/database.dart';
 import 'visits.dart' show SnapshotItem;
@@ -53,7 +54,13 @@ class VisitContent {
 /// What «My day» is built from (ADR-0045): planned visits of a few days around today with their
 /// active outlets, and the worker's visits that may match them.
 class DayRows {
-  const DayRows(this.plans, this.visits, this.config);
+  const DayRows(
+    this.plans,
+    this.visits,
+    this.config, {
+    this.reasons = const {},
+    this.editWindowHours = 0,
+  });
 
   /// Planned visits whose outlet is on the device and active.
   final List<(PlannedVisitRow, OutletRow)> plans;
@@ -63,6 +70,12 @@ class DayRows {
 
   /// The current config, for the templates of the plan; null before the first sync.
   final CurrentConfig? config;
+
+  /// Names of the project's cancel reasons by key, for cancelled visits (ADR-0041 p. 4).
+  final Map<String, String> reasons;
+
+  /// `settings.edit_window_hours` of the project from the last pull (Г5).
+  final int editWindowHours;
 }
 
 /// The config new visits are started on.
@@ -172,6 +185,8 @@ class FieldData {
           ],
           _draftsFirst(await _dayQuery(userId, since).get()),
           await currentConfig(projectId),
+          reasons: {for (final r in await cancelReasons()) r.key: r.name},
+          editWindowHours: await editWindowHours(),
         );
       });
 
@@ -349,11 +364,31 @@ class FieldData {
       await _state(SyncState.skuComplete) == '$version';
 
   /// The project flag «Mark the rest: on the shelf» from the last pull (ADR-0031 p. 8).
-  Future<bool> markRestOnShelf() async {
+  Future<bool> markRestOnShelf() async =>
+      (await _settings())['mark_rest_on_shelf'] == true;
+
+  /// Hours after the midnight following the visit day while a visit can be corrected, from the
+  /// last pull (ADR-0041 p. 4); 0 before the first one.
+  Future<int> editWindowHours() async =>
+      switch ((await _settings())['edit_window_hours']) {
+        final int hours when hours >= 0 => hours,
+        _ => 0,
+      };
+
+  /// The cancel reasons of the project from the last pull, deactivated ones too (ADR-0041 p. 4):
+  /// a visit offers the active ones and names any.
+  Future<List<SyncCancelReason>> cancelReasons() async =>
+      cancelReasonsOf(await _settings());
+
+  Future<Map<String, Object?>> _settings() async {
     final json = await _state(SyncState.settings);
-    if (json == null) return false;
-    final settings = jsonDecode(json);
-    return settings is Map && settings['mark_rest_on_shelf'] == true;
+    if (json == null) return const {};
+    try {
+      final settings = jsonDecode(json);
+      return settings is Map<String, Object?> ? settings : const {};
+    } on FormatException {
+      return const {};
+    }
   }
 
   Future<String?> _state(String key) async => (await (_db.select(
@@ -432,6 +467,25 @@ Map<String, Object?> productAttributes(ProductRow product) => {
     if (value != null && value.isNotEmpty) name: value,
   ..._object(product.attributes),
 };
+
+/// The cancel reasons of stored project [settings], read by the generated model; a malformed entry
+/// is skipped.
+List<SyncCancelReason> cancelReasonsOf(Map<String, Object?> settings) => [
+  for (final r
+      in settings['cancel_reasons'] is List
+          ? settings['cancel_reasons']! as List
+          : const [])
+    ?_cancelReason(r),
+];
+
+SyncCancelReason? _cancelReason(Object? json) {
+  if (json is! Map<String, Object?>) return null;
+  try {
+    return SyncCancelReason.fromJson(json);
+  } on TypeError {
+    return null;
+  }
+}
 
 Map<String, Object?> _object(String json) {
   try {

@@ -4,6 +4,7 @@ import 'package:equatable/equatable.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:sfa_config/sfa_config.dart' hide Duration;
 
+import '../../api/generated/models/sync_cancel_reason.dart';
 import '../../app/field_work.dart';
 import '../../data/db/database.dart';
 import '../../data/field_data.dart';
@@ -92,6 +93,26 @@ final class FinishCancelled extends VisitEvent {
   const FinishCancelled();
 }
 
+/// «Cancel visit» confirmed with a reason of the project (В4, RFC-4 «Прерывание»).
+final class CancelConfirmed extends VisitEvent {
+  const CancelConfirmed(this.reason, {this.comment});
+
+  /// Key of the reason.
+  final String reason;
+  final String? comment;
+}
+
+/// «Edit» of a finished visit within its edit window (RFC-4 «Завершение», Г5).
+final class EditRequested extends VisitEvent {
+  const EditRequested();
+}
+
+/// The app went to the background or came back: the time in the visit is brought up to date, so
+/// that a reboot loses as little of it as possible (ADR-0047 p. 3).
+final class VisitClockCheckpoint extends VisitEvent {
+  const VisitClockCheckpoint();
+}
+
 /// A question or block the finish check found unanswered or wrong.
 class Gap extends Equatable {
   const Gap({
@@ -135,6 +156,9 @@ enum VisitStage {
 
   /// The visit or its config is not on the device.
   missing,
+
+  /// A finished or cancelled visit opened for reading; «Edit» while its window is open.
+  viewing,
   open,
 
   /// The check passed: the screen asks to confirm.
@@ -142,6 +166,9 @@ enum VisitStage {
 
   /// Taking the finish coordinates and closing the visit.
   finishing,
+
+  /// Cancelling the visit.
+  cancelling,
 
   /// In the outbox; the screen closes.
   finished,
@@ -164,6 +191,9 @@ class VisitState extends Equatable {
     this.finishFailed = 0,
     this.markRest = false,
     this.restMark,
+    this.editUntil,
+    this.cancelReasons = const [],
+    this.cancelFailed = 0,
   });
 
   final VisitStage stage;
@@ -210,7 +240,40 @@ class VisitState extends Equatable {
   /// The last «Mark the rest» that can still be undone; null when none.
   final RestMark? restMark;
 
+  /// The end of the edit window of the visit (Г5); null until it is loaded.
+  final DateTime? editUntil;
+
+  /// The cancel reasons of the project, deactivated ones too (ADR-0041 p. 4).
+  final List<SyncCancelReason> cancelReasons;
+
+  /// Grows each time the visit could not be cancelled; it stays open.
+  final int cancelFailed;
+
   bool get isProcessing => processing.values.any((n) => n > 0);
+
+  /// Answers and photos can change: the visit is a draft open in the editor.
+  bool get isEditable =>
+      stage == VisitStage.open || stage == VisitStage.confirming;
+
+  /// The visit open in the editor is a correction of a finished one (revision above 1): it is
+  /// finished again, not cancelled.
+  bool get isCorrection {
+    final visit = content?.visit;
+    return visit != null && visit.revision > 1 && visit.finishedAt != null;
+  }
+
+  /// «Edit» is offered at [now]: a finished visit, not cancelled or rejected, within its window.
+  bool canEdit(DateTime now) {
+    final visit = content?.visit;
+    final until = editUntil;
+    return stage == VisitStage.viewing &&
+        visit != null &&
+        visit.cancelledAt == null &&
+        (visit.status == VisitStatus.completed ||
+            visit.status == VisitStatus.accepted) &&
+        until != null &&
+        !now.isAfter(until);
+  }
 
   VisitState copyWith({
     VisitStage? stage,
@@ -228,6 +291,9 @@ class VisitState extends Equatable {
     int? finishFailed,
     bool? markRest,
     RestMark? Function()? restMark,
+    DateTime? editUntil,
+    List<SyncCancelReason>? cancelReasons,
+    int? cancelFailed,
   }) => VisitState(
     stage: stage ?? this.stage,
     content: content ?? this.content,
@@ -244,6 +310,9 @@ class VisitState extends Equatable {
     finishFailed: finishFailed ?? this.finishFailed,
     markRest: markRest ?? this.markRest,
     restMark: restMark == null ? this.restMark : restMark(),
+    editUntil: editUntil ?? this.editUntil,
+    cancelReasons: cancelReasons ?? this.cancelReasons,
+    cancelFailed: cancelFailed ?? this.cancelFailed,
   );
 
   @override
@@ -262,6 +331,9 @@ class VisitState extends Equatable {
     finishFailed,
     markRest,
     restMark,
+    editUntil,
+    cancelReasons,
+    cancelFailed,
   ];
 }
 
@@ -283,6 +355,9 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     on<FinishCancelled>(
       (_, emit) => emit(state.copyWith(stage: VisitStage.open)),
     );
+    on<CancelConfirmed>(_onCancelConfirmed);
+    on<EditRequested>(_onEditRequested);
+    on<VisitClockCheckpoint>((_, _) => _work.visits.checkpoint(visitId));
   }
 
   final FieldWork _work;
@@ -293,6 +368,9 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
 
   StreamSubscription<VisitContent?>? _content;
 
+  /// `settings.edit_window_hours` of the project, read with the template.
+  int _editHours = 0;
+
   /// How long a processed photo waits for its own position.
   static const photoFixWait = Duration(seconds: 2);
 
@@ -300,6 +378,7 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
   static const undoWindow = Duration(seconds: 10);
 
   Future<void> _onOpened(VisitOpened event, Emitter<VisitState> emit) async {
+    await _work.visits.checkpoint(visitId);
     await _content?.cancel();
     _content = _work.data
         .watchVisit(visitId)
@@ -318,8 +397,11 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     var template = state.template;
     var currency = state.currency;
     var markRest = state.markRest;
+    var reasons = state.cancelReasons;
     if (template == null) {
       markRest = await _work.data.markRestOnShelf();
+      _editHours = await _work.data.editWindowHours();
+      reasons = await _work.data.cancelReasons();
       final config = await _work.data.config(
         content.visit.projectId,
         content.visit.configVersion,
@@ -333,12 +415,14 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
         return;
       }
     }
+    final opening = switch (state.stage) {
+      VisitStage.loading || VisitStage.missing || VisitStage.viewing => true,
+      _ => false,
+    };
+    // A visit finished or cancelled here closes the screen; one opened finished is read.
     final stage = switch (content.visit.status) {
-      VisitStatus.draft =>
-        state.stage == VisitStage.loading || state.stage == VisitStage.missing
-            ? VisitStage.open
-            : state.stage,
-      _ => VisitStage.finished,
+      VisitStatus.draft => opening ? VisitStage.open : state.stage,
+      _ => opening ? VisitStage.viewing : VisitStage.finished,
     };
     final context = answerContextOf(template, content);
     final answers = answersOf(content);
@@ -350,6 +434,12 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
         template: template,
         currency: currency,
         markRest: markRest,
+        cancelReasons: reasons,
+        editUntil: editWindowEnd(
+          content.visit.startedAt,
+          content.outlet?.timezone,
+          _editHours,
+        ),
         context: context,
         visibility: computeVisibility(
           template,
@@ -364,8 +454,7 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     );
   }
 
-  bool get _editable =>
-      state.stage == VisitStage.open || state.stage == VisitStage.confirming;
+  bool get _editable => state.isEditable;
 
   Future<void> _onAnswer(AnswerChanged event, Emitter<VisitState> emit) async {
     if (!_editable) return;
@@ -506,7 +595,8 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     };
     emit(state.copyWith(stage: VisitStage.finishing));
     final finishedAt = _work.clock();
-    final location = await _work.location.current();
+    // A correction keeps the finish of the visit at the outlet (ADR-0047 p. 2).
+    final location = state.isCorrection ? null : await _work.location.current();
     try {
       final dropped = await _work.visits.complete(
         visitId,
@@ -527,6 +617,43 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     }
     emit(state.copyWith(stage: VisitStage.finished));
     await onCompleted?.call();
+  }
+
+  Future<void> _onCancelConfirmed(
+    CancelConfirmed event,
+    Emitter<VisitState> emit,
+  ) async {
+    if (state.stage != VisitStage.open || state.isCorrection) return;
+    emit(state.copyWith(stage: VisitStage.cancelling));
+    try {
+      final files = await _work.visits.cancel(
+        visitId,
+        reason: event.reason,
+        comment: event.comment,
+        cancelledAt: _work.clock(),
+      );
+      deleteFiles(files);
+    } on Object catch (error, stack) {
+      _work.onError?.call(error, stack);
+      emit(
+        state.copyWith(
+          stage: VisitStage.open,
+          cancelFailed: state.cancelFailed + 1,
+        ),
+      );
+      return;
+    }
+    emit(state.copyWith(stage: VisitStage.finished));
+    await onCompleted?.call();
+  }
+
+  Future<void> _onEditRequested(
+    EditRequested event,
+    Emitter<VisitState> emit,
+  ) async {
+    if (!state.canEdit(_work.clock())) return;
+    emit(state.copyWith(gaps: () => null));
+    await _work.visits.reopen(visitId);
   }
 
   @override

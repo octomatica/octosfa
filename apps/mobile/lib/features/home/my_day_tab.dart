@@ -44,6 +44,9 @@ class _MyDayTabState extends State<MyDayTab> {
   late Stream<MyDay> _day;
   Timer? _midnight;
 
+  /// Rebuilds «My day» when the earliest edit window of [MyDay.correctable] closes.
+  Timer? _windowClose;
+
   @override
   void initState() {
     super.initState();
@@ -57,17 +60,24 @@ class _MyDayTabState extends State<MyDayTab> {
     final local = now.toLocal();
     final today = DateTime(local.year, local.month, local.day);
     // The plan is dated in each outlet's zone: a day either side of the phone's date covers them.
+    // Visits are read a day further back: yesterday's in the outlet's zone may still be correctable
+    // (Г5, ADR-0047 p. 2), and that zone can be a day behind the phone's.
     final since = DateTime(today.year, today.month, today.day - 1);
     final until = DateTime(today.year, today.month, today.day + 1);
+    final visitsSince = DateTime(today.year, today.month, today.day - 2);
     _day = work.data
         .watchDayRows(
           widget.session.user.id,
           widget.session.project.id,
-          since,
+          visitsSince,
           fromDate: isoDay(since),
           toDate: isoDay(until),
         )
-        .map((rows) => myDay(rows, work.clock(), today));
+        .map((rows) {
+          final day = myDay(rows, work.clock(), today);
+          _closeWindowAt(day.correctableUntil);
+          return day;
+        });
     _midnight?.cancel();
     _midnight = Timer(
       DateTime(today.year, today.month, today.day + 1).difference(local),
@@ -75,9 +85,19 @@ class _MyDayTabState extends State<MyDayTab> {
     );
   }
 
+  void _closeWindowAt(DateTime? end) {
+    _windowClose?.cancel();
+    _windowClose = end == null
+        ? null
+        : Timer(end.difference(widget.work.clock()), () {
+            if (mounted) setState(_watchToday);
+          });
+  }
+
   @override
   void dispose() {
     _midnight?.cancel();
+    _windowClose?.cancel();
     super.dispose();
   }
 
@@ -118,6 +138,26 @@ class _MyDayTabState extends State<MyDayTab> {
                   onOpen: () => _openVisit(v.visit.id),
                 ),
               ),
+            if (day != null && day.correctable.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: SfaSpacing.s),
+                child: Text(
+                  'Can still be corrected',
+                  key: const Key('day.correctable'),
+                  style: text.titleMedium,
+                ),
+              ),
+              for (final v in day.correctable)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+                  child: _Finished(
+                    visit: v,
+                    reasons: day.reasons,
+                    onOpen: () => _openVisit(v.visit.id),
+                    withDate: true,
+                  ),
+                ),
+            ],
             if (day != null && day.plan.isNotEmpty) ...[
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: SfaSpacing.s),
@@ -133,14 +173,19 @@ class _MyDayTabState extends State<MyDayTab> {
                   child: _Planned(
                     number: i + 1,
                     planned: p,
-                    onTap: () => openOutlet(
-                      context,
-                      session: widget.session,
-                      work: widget.work,
-                      outlet: p.outlet,
-                      onCompleted: widget.onCompleted,
-                      onVisitClosed: widget.onVisitClosed,
-                    ),
+                    reasons: day.reasons,
+                    // A finished planned visit opens to read or correct; otherwise the outlet's
+                    // card starts or continues one (ADR-0047 p. 6).
+                    onTap: p.status == PlanStatus.completed && p.visit != null
+                        ? () => _openVisit(p.visit!.id)
+                        : () => openOutlet(
+                            context,
+                            session: widget.session,
+                            work: widget.work,
+                            outlet: p.outlet,
+                            onCompleted: widget.onCompleted,
+                            onVisitClosed: widget.onVisitClosed,
+                          ),
                   ),
                 ),
             ],
@@ -157,7 +202,13 @@ class _MyDayTabState extends State<MyDayTab> {
               for (final v in day.other)
                 Padding(
                   padding: const EdgeInsets.only(bottom: SfaSpacing.s),
-                  child: _Finished(visit: v),
+                  child: _Finished(
+                    visit: v,
+                    reasons: day.reasons,
+                    onOpen: v.visit.cancelledAt == null
+                        ? () => _openVisit(v.visit.id)
+                        : null,
+                  ),
                 ),
             ],
           ],
@@ -174,11 +225,15 @@ class _Planned extends StatelessWidget {
     required this.number,
     required this.planned,
     required this.onTap,
+    this.reasons = const {},
   });
 
   final int number;
   final PlannedVisit planned;
   final VoidCallback onTap;
+
+  /// Names of the cancel reasons by key.
+  final Map<String, String> reasons;
 
   @override
   Widget build(BuildContext context) {
@@ -205,7 +260,7 @@ class _Planned extends StatelessWidget {
       [outlet.address, outlet.city].whereType<String>().join(', '),
       if (visit != null && finished != null)
         '${_time(context, visit.startedAt)}–${_time(context, finished)}'
-            ' · ${_upload(visit.status)}',
+            ' · ${visit.cancelledAt == null ? _upload(visit.status) : _reason(reasons, visit)}',
       if (planned.noForm && planned.status == PlanStatus.notStarted)
         'No visit form for this outlet',
     ].where((l) => l.isNotEmpty);
@@ -238,6 +293,10 @@ class _Planned extends StatelessWidget {
     );
   }
 }
+
+/// The name of the cancel reason of [visit]; its key when the phone does not know it.
+String _reason(Map<String, String> reasons, VisitRow visit) =>
+    reasons[visit.cancelReason] ?? visit.cancelReason ?? '';
 
 String _upload(VisitStatus status) => switch (status) {
   VisitStatus.accepted => 'Sent',
@@ -284,15 +343,29 @@ class _InProgress extends StatelessWidget {
   }
 }
 
+/// A visit of today outside the plan: finished with its upload state, or cancelled with its reason
+/// (S3-4). A finished one opens to read or correct.
 class _Finished extends StatelessWidget {
-  const _Finished({required this.visit});
+  const _Finished({
+    required this.visit,
+    this.reasons = const {},
+    this.onOpen,
+    this.withDate = false,
+  });
 
   final VisitSummary visit;
+
+  /// The visit is of an earlier day: its date goes before the times.
+  final bool withDate;
+  final Map<String, String> reasons;
+  final VoidCallback? onOpen;
 
   @override
   Widget build(BuildContext context) {
     final c = SfaColors.of(context);
+    final cancelled = visit.visit.cancelledAt != null;
     final (icon, label, color) = switch (visit.visit.status) {
+      _ when cancelled => (Icons.cancel_outlined, 'Cancelled', c.textSecondary),
       VisitStatus.accepted => (SfaStatus.success.icon, 'Sent', c.success),
       VisitStatus.rejected => (
         SfaStatus.warning.icon,
@@ -306,12 +379,19 @@ class _Finished extends StatelessWidget {
       key: Key('day.visit.${visit.visit.id}'),
       child: ListTile(
         minTileHeight: SfaSize.listRow,
+        onTap: onOpen,
         title: Text(visit.outlet?.name ?? 'Outlet'),
         subtitle: Text(
           [
-            _time(context, visit.visit.startedAt),
-            if (finished != null) _time(context, finished),
-          ].join('–'),
+            if (withDate)
+              MaterialLocalizations.of(context)
+                  .formatShortMonthDay(visit.visit.startedAt.toLocal()),
+            [
+              _time(context, visit.visit.startedAt),
+              if (finished != null) _time(context, finished),
+            ].join('–'),
+            if (cancelled) _reason(reasons, visit.visit),
+          ].join(' · '),
         ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,

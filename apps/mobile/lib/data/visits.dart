@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../device/monotonic_clock.dart';
 import '../photos/gallery.dart' show PhotoSource;
 import 'db/database.dart';
 
@@ -46,13 +47,27 @@ class FrozenContext {
 
 /// Writes visits on the device (RFC-1 «Синхронизация вверх»). The visit screen (1.9) builds on it:
 /// a draft is saved after every answer, a finished visit goes to the outbox in the same
-/// transaction.
+/// transaction. A cancelled visit and a correction go the same way (ADR-0047).
+///
+/// The duration of a visit is counted by [MonotonicClock] (Г4, ADR-0047 p. 3): every write to a
+/// draft and [checkpoint] bring [VisitRow.durationMs] up to date, so a reboot loses only the time
+/// since the last of them.
 class VisitStore {
-  VisitStore(this._db, {DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now;
+  VisitStore(this._db, {DateTime Function()? clock, MonotonicClock? monotonic})
+    : _clock = clock ?? DateTime.now,
+      _monotonic = monotonic ?? SystemMonotonicClock.instance;
 
   final AppDatabase _db;
   final DateTime Function() _clock;
+  final MonotonicClock _monotonic;
+
+  int? _sinceBootMs() => _monotonic.sinceBoot()?.inMilliseconds;
+
+  /// Time in [visit] now by the monotonic clock; null for a visit started without it.
+  Duration? elapsed(VisitRow visit) {
+    final ms = elapsedMs(visit, _sinceBootMs());
+    return ms == null ? null : Duration(milliseconds: ms);
+  }
 
   /// Starts a draft visit with a UUID made on the device. [freeze] runs inside the same
   /// transaction and gives the outlet attributes and the SKU snapshot by per_product block key the
@@ -71,6 +86,7 @@ class VisitStore {
     Future<FrozenContext> Function()? freeze,
   }) => _db.transaction(() async {
     final frozen = await freeze?.call();
+    final anchor = _sinceBootMs();
     final outletAttrs = frozen?.outletAttrs;
     final blocks = frozen?.snapshots ?? const <String, List<SnapshotItem>>{};
     await _db
@@ -91,6 +107,8 @@ class VisitStore {
             outletAttrs: Value(
               outletAttrs == null ? null : jsonEncode(outletAttrs),
             ),
+            durationMs: Value(anchor == null ? null : 0),
+            clockAnchorMs: Value(anchor),
           ),
         );
     await _db.batch((b) {
@@ -265,6 +283,8 @@ class VisitStore {
             .getSingleOrNull();
     if (photo == null) return null;
     await (_db.delete(_db.photos)..where((p) => p.id.equals(photoId))).go();
+    // A photo of an accepted revision removed in a correction is not uploaded (ADR-0047 p. 4).
+    await _deletePhotoEntries([photoId]);
     // The answer that holds the photo: per_product questions have one per SKU.
     final answers =
         await (_db.select(_db.answers)..where(
@@ -329,13 +349,17 @@ class VisitStore {
   /// hidden with its key alone and loses every photo of its key; one of a per_product block is
   /// hidden for one SKU and loses the photos of that answer. Returns the files of those photos to
   /// delete.
+  ///
+  /// A correction (revision above 1, [reopen]) keeps the finish time and place of the visit and its
+  /// duration: the visit at the outlet ended then (ADR-0047 p. 2); [finishedAt] becomes the time of
+  /// the correction.
   Future<List<String>> complete(
     String visitId, {
     required DateTime finishedAt,
     GeoPoint? finish,
     Set<HiddenAnswer> hidden = const {},
   }) => _db.transaction(() async {
-    await _requireDraft(visitId);
+    final visit = await _requireDraft(visitId);
     final dropped = <String>[];
     for (final (:key, :product) in hidden) {
       final photos = _db.select(_db.photos)
@@ -350,25 +374,37 @@ class VisitStore {
       }
       final rows = await photos.get();
       dropped.addAll([for (final p in rows) p.filePath]);
-      await (_db.delete(
-        _db.photos,
-      )..where((p) => p.id.isIn([for (final p in rows) p.id]))).go();
+      final ids = [for (final p in rows) p.id];
+      await (_db.delete(_db.photos)..where((p) => p.id.isIn(ids))).go();
+      await _deletePhotoEntries(ids);
       await _deleteAnswer(visitId, key, product);
     }
+    final correction = visit.revision > 1 && visit.finishedAt != null;
     await (_db.update(_db.visits)..where((v) => v.id.equals(visitId))).write(
-      VisitsCompanion(
-        status: const Value(VisitStatus.completed),
-        finishedAt: Value(finishedAt.toUtc()),
-        finishLatitude: Value(finish?.latitude),
-        finishLongitude: Value(finish?.longitude),
-        finishAccuracyM: Value(finish?.accuracyM),
-      ),
+      correction
+          ? VisitsCompanion(
+              status: const Value(VisitStatus.completed),
+              correctedAt: Value(finishedAt.toUtc()),
+            )
+          : VisitsCompanion(
+              status: const Value(VisitStatus.completed),
+              finishedAt: Value(finishedAt.toUtc()),
+              finishLatitude: Value(finish?.latitude),
+              finishLongitude: Value(finish?.longitude),
+              finishAccuracyM: Value(finish?.accuracyM),
+              durationMs: Value(elapsedMs(visit, _sinceBootMs())),
+              clockAnchorMs: const Value(null),
+            ),
     );
     final now = _clock().toUtc();
+    // Uploaded photos of a correction are on the server already (ADR-0040 p. 3).
     final photoIds =
         await (_db.selectOnly(_db.photos)
               ..addColumns([_db.photos.id])
-              ..where(_db.photos.visitId.equals(visitId)))
+              ..where(
+                _db.photos.visitId.equals(visitId) &
+                    _db.photos.status.equalsValue(PhotoStatus.pending),
+              ))
             .map((r) => r.read(_db.photos.id)!)
             .get();
     await _db.batch((b) {
@@ -381,6 +417,7 @@ class VisitStore {
         ),
       );
       for (final id in photoIds) {
+        // A photo the server awaits from an accepted revision keeps its entry (ADR-0047 p. 4).
         b.insert(
           _db.outbox,
           OutboxCompanion.insert(
@@ -388,18 +425,160 @@ class VisitStore {
             entityId: id,
             createdAt: now,
           ),
+          mode: InsertMode.insertOrIgnore,
         );
       }
     });
     return dropped;
   });
 
-  Future<void> _requireDraft(String visitId) async {
+  /// Cancels a draft (В4, RFC-4 «Прерывание»): in one transaction its answers, photos and SKU
+  /// snapshot go, the visit keeps the reason and the time in it, and the outbox gets an entry for
+  /// it. A correction is not cancelled (ADR-0040 p. 2). Returns the photo files to delete: the
+  /// photos of a cancelled visit are not sent (ADR-0047 p. 1).
+  Future<List<String>> cancel(
+    String visitId, {
+    required String reason,
+    String? comment,
+    required DateTime cancelledAt,
+  }) => _db.transaction(() async {
+    final visit = await _requireDraft(visitId);
+    if (visit.revision > 1) {
+      throw StateError(
+        'visit $visitId is a correction: it cannot be cancelled',
+      );
+    }
+    final files =
+        await (_db.selectOnly(_db.photos)
+              ..addColumns([_db.photos.filePath])
+              ..where(_db.photos.visitId.equals(visitId)))
+            .map((r) => r.read(_db.photos.filePath)!)
+            .get();
+    await (_db.delete(
+      _db.photos,
+    )..where((p) => p.visitId.equals(visitId))).go();
+    await (_db.delete(
+      _db.answers,
+    )..where((a) => a.visitId.equals(visitId))).go();
+    await (_db.delete(
+      _db.visitProducts,
+    )..where((p) => p.visitId.equals(visitId))).go();
+    final at = cancelledAt.toUtc();
+    final text = comment?.trim();
+    await (_db.update(_db.visits)..where((v) => v.id.equals(visitId))).write(
+      VisitsCompanion(
+        status: const Value(VisitStatus.completed),
+        finishedAt: Value(at),
+        cancelledAt: Value(at),
+        cancelReason: Value(reason),
+        cancelComment: Value(text == null || text.isEmpty ? null : text),
+        durationMs: Value(elapsedMs(visit, _sinceBootMs())),
+        clockAnchorMs: const Value(null),
+      ),
+    );
+    await _db
+        .into(_db.outbox)
+        .insert(
+          OutboxCompanion.insert(
+            kind: OutboxKind.visit,
+            entityId: visitId,
+            createdAt: _clock().toUtc(),
+          ),
+        );
+    return files;
+  });
+
+  /// «Edit» of a finished visit (RFC-4 «Завершение», Г5): it becomes a draft again with
+  /// `revision` + 1, and its outbox entries go until it is finished again (ADR-0047 p. 2). Whether
+  /// the edit window is still open is for the caller to check ([editWindowEnd]); the server
+  /// checks it too.
+  Future<void> reopen(String visitId) => _db.transaction(() async {
+    final visit = await (_db.select(
+      _db.visits,
+    )..where((v) => v.id.equals(visitId))).getSingleOrNull();
+    final finished =
+        visit != null &&
+        visit.cancelledAt == null &&
+        (visit.status == VisitStatus.completed ||
+            visit.status == VisitStatus.accepted);
+    if (!finished) {
+      throw StateError('visit $visitId is not a finished visit');
+    }
+    // Photos the server awaits from the accepted revision keep uploading (ADR-0047 p. 4); the
+    // others are queued again when the correction is finished.
+    final photoIds = _db.selectOnly(_db.photos)
+      ..addColumns([_db.photos.id])
+      ..where(
+        _db.photos.visitId.equals(visitId) & _db.photos.awaited.equals(false),
+      );
+    await (_db.delete(_db.outbox)..where(
+          (o) =>
+              (o.kind.equalsValue(OutboxKind.visit) &
+                  o.entityId.equals(visitId)) |
+              (o.kind.equalsValue(OutboxKind.photo) &
+                  o.entityId.isInQuery(photoIds)),
+        ))
+        .go();
+    await (_db.update(_db.visits)..where((v) => v.id.equals(visitId))).write(
+      VisitsCompanion(
+        status: const Value(VisitStatus.draft),
+        revision: Value(visit.revision + 1),
+      ),
+    );
+  });
+
+  Future<void> _deletePhotoEntries(List<String> photoIds) async {
+    if (photoIds.isEmpty) return;
+    await (_db.delete(_db.outbox)..where(
+          (o) =>
+              o.kind.equalsValue(OutboxKind.photo) & o.entityId.isIn(photoIds),
+        ))
+        .go();
+  }
+
+  /// Brings the time in a draft up to date by the monotonic clock (ADR-0047 p. 3): the visit
+  /// screen calls it when it opens and when the app goes to the background.
+  Future<void> checkpoint(String visitId) => _db.transaction(() async {
+    final visit = await (_db.select(
+      _db.visits,
+    )..where((v) => v.id.equals(visitId))).getSingleOrNull();
+    if (visit != null && visit.status == VisitStatus.draft) {
+      await _checkpoint(visit);
+    }
+  });
+
+  Future<void> _checkpoint(VisitRow visit) async {
+    final now = _sinceBootMs();
+    if (visit.clockAnchorMs == null || now == null) return;
+    await (_db.update(_db.visits)..where((v) => v.id.equals(visit.id))).write(
+      VisitsCompanion(
+        durationMs: Value(elapsedMs(visit, now)),
+        clockAnchorMs: Value(now),
+      ),
+    );
+  }
+
+  /// The draft [visitId], its time brought up to date: every write to a draft is a checkpoint.
+  Future<VisitRow> _requireDraft(String visitId) async {
     final visit = await (_db.select(
       _db.visits,
     )..where((v) => v.id.equals(visitId))).getSingleOrNull();
     if (visit == null || visit.status != VisitStatus.draft) {
       throw StateError('visit $visitId is not a draft');
     }
+    await _checkpoint(visit);
+    return visit;
   }
+}
+
+/// Time in [visit], milliseconds, at [sinceBootMs] of the monotonic clock (Г4, ADR-0047 p. 3):
+/// what was counted up to the anchor plus what passed since. A clock behind the anchor means the
+/// phone rebooted: the time since boot counts, the time between the last checkpoint and the
+/// shutdown is lost. Null for a visit started without the clock; a stopped clock (finished or
+/// cancelled visit) or an unknown [sinceBootMs] gives what was counted.
+int? elapsedMs(VisitRow visit, int? sinceBootMs) {
+  final counted = visit.durationMs;
+  final anchor = visit.clockAnchorMs;
+  if (counted == null || anchor == null || sinceBootMs == null) return counted;
+  return counted + (sinceBootMs >= anchor ? sinceBootMs - anchor : sinceBootMs);
 }
