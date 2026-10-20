@@ -46,6 +46,38 @@ components:
       properties:
         mark_rest_on_shelf:
           type: boolean
+        edit_window_hours:
+          type: integer
+          minimum: 0
+          maximum: 23
+        sync_reminder_time:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+      additionalProperties: false
+    CreateCancelReasonRequestInput:
+      type: object
+      properties:
+        key:
+          type: string
+          maxLength: 50
+          pattern: ^[a-z][a-z0-9_]*$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required:
+        - key
+        - name
+      additionalProperties: false
+    UpdateCancelReasonRequestInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        active:
+          type: boolean
       additionalProperties: false
     CreateOutletRequestInput:
       type: object
@@ -558,8 +590,35 @@ components:
       properties:
         mark_rest_on_shelf:
           type: boolean
+        edit_window_hours:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        sync_reminder_time:
+          type: string
       required:
         - mark_rest_on_shelf
+        - edit_window_hours
+        - sync_reminder_time
+      additionalProperties: false
+    CancelReason:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        key:
+          type: string
+        name:
+          type: string
+        active:
+          type: boolean
+      required:
+        - id
+        - key
+        - name
+        - active
       additionalProperties: false
     FieldWorker:
       type: object
@@ -1530,6 +1589,27 @@ components:
           $ref: "#/components/schemas/VisitOutlet"
         author:
           $ref: "#/components/schemas/VisitAuthor"
+        planned:
+          type: boolean
+        duration_seconds:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        duration_flag:
+          nullable: true
+          type: string
+          enum:
+            - short
+            - long
+        outside_geofence:
+          nullable: true
+          type: boolean
+        corrected_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
       required:
         - id
         - local_date
@@ -1540,6 +1620,11 @@ components:
         - finish
         - outlet
         - author
+        - planned
+        - duration_seconds
+        - duration_flag
+        - outside_geofence
+        - corrected_at
       additionalProperties: false
     VisitPage:
       type: object
@@ -1652,6 +1737,12 @@ components:
           type: string
         title:
           type: string
+        min_minutes:
+          nullable: true
+          type: number
+        max_minutes:
+          nullable: true
+          type: number
         blocks:
           type: array
           items:
@@ -1659,7 +1750,20 @@ components:
       required:
         - key
         - title
+        - min_minutes
+        - max_minutes
         - blocks
+      additionalProperties: false
+    VisitCancelReason:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+      required:
+        - key
+        - name
       additionalProperties: false
     VisitAnswer:
       type: object
@@ -1778,6 +1882,27 @@ components:
           $ref: "#/components/schemas/VisitOutlet"
         author:
           $ref: "#/components/schemas/VisitAuthor"
+        planned:
+          type: boolean
+        duration_seconds:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        duration_flag:
+          nullable: true
+          type: string
+          enum:
+            - short
+            - long
+        outside_geofence:
+          nullable: true
+          type: boolean
+        corrected_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
         config_version:
           type: integer
           minimum: -9007199254740991
@@ -1805,6 +1930,29 @@ components:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        clock_skew_seconds:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        clock_skew_flagged:
+          type: boolean
+        distance_m:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        cancel_reason:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/VisitCancelReason"
+        cancel_comment:
+          nullable: true
+          type: string
+        cancelled_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
         answers:
           type: array
           items:
@@ -1823,6 +1971,11 @@ components:
         - finish
         - outlet
         - author
+        - planned
+        - duration_seconds
+        - duration_flag
+        - outside_geofence
+        - corrected_at
         - config_version
         - template
         - currency
@@ -1830,6 +1983,12 @@ components:
         - revision
         - device_time
         - received_at
+        - clock_skew_seconds
+        - clock_skew_flagged
+        - distance_m
+        - cancel_reason
+        - cancel_comment
+        - cancelled_at
         - answers
         - photos
       additionalProperties: false
@@ -2161,6 +2320,166 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/cancel-reasons:
+    get:
+      summary: Cancellation reasons of a project, deactivated too (Platform admin,
+        Project admin)
+      description: Active first, then by name. Phones get the whole list in the
+        settings of a pull (ADR-0036 п. 5).
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CancelReason"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Add a cancellation reason (Platform admin, Project admin)
+      description: "The key is unique in the project, deactivated reasons included:
+        taken — 409."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCancelReasonRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CancelReason"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/cancel-reasons/{reasonId}:
+    patch:
+      summary: Rename, deactivate or return a cancellation reason (Platform admin,
+        Project admin)
+      description: A field left out keeps its value; the key never changes.
+        Deactivating the last active reason — 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCancelReasonRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: reasonId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CancelReason"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: Default Response
           content:
             application/json:
@@ -3224,8 +3543,9 @@ paths:
   /api/admin/v1/projects/{projectId}/visits:
     get:
       summary: Visits of a project, page by page (Platform admin, Project admin)
-      description: Filters by the local date of the outlet (ADR-0003) and by author.
-        Newest first; `next_cursor` continues the list with the same filters.
+      description: Filters by the local date of the outlet (ADR-0003), author, status
+        and plan. Newest first; `next_cursor` continues the list with the same
+        filters.
       parameters:
         - schema:
             type: string
@@ -3249,6 +3569,24 @@ paths:
           in: query
           name: user_id
           required: false
+        - schema:
+            type: string
+            enum:
+              - in_progress
+              - completed
+              - cancelled
+          in: query
+          name: status
+          required: false
+        - schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+          in: query
+          name: planned
+          required: false
+          description: "`true` — only visits of the plan, `false` — only unplanned ones"
         - schema:
             type: string
             minLength: 1

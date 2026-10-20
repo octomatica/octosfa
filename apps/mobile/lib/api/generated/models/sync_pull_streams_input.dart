@@ -15,6 +15,7 @@ class SyncPullStreamsInput {
     required this.products,
     required this.productLists,
     required this.outletAssortment,
+    required this.plans,
   });
 
   factory SyncPullStreamsInput.fromJson(Map<String, Object?> json) =>
@@ -26,6 +27,7 @@ class SyncPullStreamsInput {
   final SyncStreamCursorInput? productLists;
   @JsonKey(name: 'outlet_assortment')
   final SyncStreamCursorInput? outletAssortment;
+  final SyncStreamCursorInput? plans;
 
   Map<String, Object?> toJson() => _$SyncPullStreamsInputToJson(this);
 }

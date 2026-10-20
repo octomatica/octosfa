@@ -27,7 +27,13 @@ import {
   visitProducts,
 } from "../src/modules/catalog/index.ts";
 import { configDocuments, createConfig } from "../src/modules/config/index.ts";
-import { createPlans, type Plans, planTemplates, visitPlans } from "../src/modules/plans/index.ts";
+import {
+  createPlans,
+  type Plans,
+  planTemplates,
+  syncPlans,
+  visitPlans,
+} from "../src/modules/plans/index.ts";
 import {
   createProjects,
   type ProjectAccess,
@@ -216,6 +222,7 @@ export async function harness(
     outlets: syncOutlets,
     products: syncProducts,
     configs: configDocuments,
+    plans: syncPlans,
     settings: projectSettings,
     now: () => now,
   });

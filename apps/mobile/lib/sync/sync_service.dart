@@ -243,6 +243,8 @@ SELECT
               products: cursorOf(productsStream),
               productLists: cursorOf(productListsStream),
               outletAssortment: cursorOf(outletAssortmentStream),
+              // Stream `plans` (ADR-0041) is applied on the device by task 3.7.
+              plans: null,
             ),
           ),
         );
