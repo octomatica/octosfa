@@ -17,6 +17,7 @@ describe("migrations on an empty database (S0-D1)", () => {
       "answer",
       "assignment",
       "auth_session",
+      "cancel_reason",
       "config_draft",
       "config_version",
       "device",
@@ -35,6 +36,8 @@ describe("migrations on an empty database (S0-D1)", () => {
       "tenant",
       "user",
       "visit",
+      "visit_plan",
+      "visit_plan_rule",
     ]);
     for (const t of tables) {
       expect({ table: t.name, rls: t.rls, force: t.force }).toEqual({
