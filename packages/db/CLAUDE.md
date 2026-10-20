@@ -12,6 +12,7 @@ Drizzle-схема, SQL-миграции (drizzle-kit), роли и RLS-поли
 | `src/platform.ts` | `createPlatformDatabase` — пул `sfa_platform`, экспорт только `@sfa/db/platform` |
 | `src/migrate.ts`, `scripts/migrate.ts` | Применение миграций и паролей ролей; `ensureMonthPartitions` — партиции `answer`/`photo` на 12 месяцев вперёд при каждом `db:migrate` |
 | `src/gate.ts`, `scripts/migration-gate.ts`, `gate/seed.sql` | Гейт 6: миграции PR поверх схемы `main` с данными ([ADR-0005](../../docs/adr/0005-unowned-rfc-3-items.md)) |
+| `src/testing.ts` | `startContainer` — запуск контейнера Testcontainers с повтором, если порт хоста занят (rootless Docker на машине владельца, ADR-0037); экспорт `@sfa/db/testing`, только для тестов `@sfa/db` и `@sfa/api` |
 | `test/` | Testcontainers: один Postgres на прогон, своя база на тестовый файл; всё под `sfa_owner`, суперпользователь только создаёт базы |
 
 ## Правила
