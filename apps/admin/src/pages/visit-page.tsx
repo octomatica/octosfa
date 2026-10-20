@@ -9,19 +9,24 @@ import {
   type CardProductBlock,
   type CardQuestion,
   cardContent,
+  clockSkewText,
+  durationWithFlag,
+  geofenceDetail,
   localDateTime,
   location,
   productText,
+  statusText,
   type VisitDetail,
   type VisitPhoto,
 } from "@/lib/visit-format";
 import { LoadState, PageTitle } from "./app-layout";
 
 /**
- * The card of a visit (tasks 1.11 and 2.14, S1-A1, S1-6, S2-A1): outlet, employee, start and end
- * with coordinates, answers of all types by the blocks of the visit's template, per_product blocks
- * as a table «SKU × question», photos uploaded or waiting for upload, gallery ones marked with
- * their date of shooting.
+ * The card of a visit (tasks 1.11, 2.14 and 3.6, S1-A1, S1-6, S2-A1, S3-3…S3-5): outlet, employee,
+ * plan, status with the cancellation reason, start and end with coordinates, duration and distance
+ * with their flags, revision and correction, the device clock; answers of all types by the blocks
+ * of the visit's template, per_product blocks as a table «SKU × question», photos uploaded or
+ * waiting for upload, gallery ones marked with their date of shooting.
  */
 export function VisitPage() {
   const { projectId, visitId } = useParams({ from: "/app/projects/$projectId/visits/$visitId" });
@@ -48,31 +53,70 @@ export function VisitPage() {
   );
 }
 
-function VisitCard({ visit }: { visit: VisitDetail }) {
+/** A row of the card's facts; `warn` — a value the admin should look at (S3-3). */
+type Fact = [term: string, value: string, warn?: boolean];
+
+/** Facts of the card: who, where, when, and what slice 3 adds (task 3.6). */
+export function visitFacts(visit: VisitDetail): Fact[] {
   const zone = visit.outlet.timezone;
-  const { blocks, other } = cardContent(visit);
-  const facts: [string, string][] = [
+  const at = (iso: string) => `${localDateTime(iso, zone)} (${zone})`;
+  const cancelled = visit.status === "cancelled";
+  return [
     ["Outlet", [visit.outlet.external_code, visit.outlet.name].join(" · ")],
     ["Address", [visit.outlet.address, visit.outlet.city].filter(Boolean).join(", ") || "—"],
     ["Employee", visit.author.name],
     ["Local date", visit.local_date],
-    ["Started", `${localDateTime(visit.started_at, zone)} (${zone})`],
+    ["Plan", visit.planned ? "Planned visit" : "Unplanned"],
+    ["Status", statusText(visit)],
+    // RFC-4 «Прерывание», S3-4: a cancelled visit comes with its reason, without answers.
+    ...(cancelled
+      ? ([
+          ["Cancelled at", visit.cancelled_at ? at(visit.cancelled_at) : "—"],
+          ["Cancellation reason", visit.cancel_reason?.name ?? "—"],
+          ...(visit.cancel_comment ? [["Comment", visit.cancel_comment] as Fact] : []),
+        ] as Fact[])
+      : []),
+    ["Started", at(visit.started_at)],
     ["Start location", location(visit.start)],
-    ["Finished", visit.finished_at ? `${localDateTime(visit.finished_at, zone)} (${zone})` : "—"],
-    ["Finish location", location(visit.finish)],
+    // S3-3: distance from the outlet and the geofence, as the server computed them at reception.
+    ["Distance", geofenceDetail(visit), visit.outside_geofence === true],
+    ...(cancelled
+      ? []
+      : ([
+          ["Finished", visit.finished_at ? at(visit.finished_at) : "—"],
+          ["Finish location", location(visit.finish)],
+        ] as Fact[])),
+    ["Duration", durationWithFlag(visit, visit.template), visit.duration_flag !== null],
     [
       "Template",
       `${visit.template?.title ?? "Unknown template"}, config version ${visit.config_version}`,
     ],
-    ["Received", `${localDateTime(visit.received_at, zone)} (${zone})`],
+    // S3-5: the latest revision is shown; «corrected» with the time the server accepted it.
+    [
+      "Revision",
+      visit.corrected_at
+        ? `${visit.revision}, corrected ${at(visit.corrected_at)}`
+        : String(visit.revision),
+    ],
+    ["Received", at(visit.received_at)],
+    // RFC-1 «Время»: the device clock when the visit was first sent; over 10 minutes is flagged.
+    [
+      "Device clock",
+      visit.clock_skew_flagged
+        ? `${clockSkewText(visit.clock_skew_seconds)}, check the times`
+        : clockSkewText(visit.clock_skew_seconds),
+      visit.clock_skew_flagged,
+    ],
     // ADR-0027: what the app evaluated conditions by (only the attributes they read).
     ...(visit.context
-      ? ([["Outlet attributes at start", attributesText(visit.context.outlet)]] as [
-          string,
-          string,
-        ][])
+      ? ([["Outlet attributes at start", attributesText(visit.context.outlet)]] as Fact[])
       : []),
   ];
+}
+
+function VisitCard({ visit }: { visit: VisitDetail }) {
+  const { blocks, other } = cardContent(visit);
+  const facts = visitFacts(visit);
   return (
     <>
       <PageTitle>
@@ -84,27 +128,34 @@ function VisitCard({ visit }: { visit: VisitDetail }) {
             aria-label="Visit details"
             className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm"
           >
-            {facts.map(([term, value]) => (
+            {facts.map(([term, value, warn]) => (
               <div key={term} className="contents">
                 <dt className="text-muted-foreground">{term}</dt>
-                <dd>{value}</dd>
+                <dd className={warn ? "text-amber-700 dark:text-amber-400" : undefined}>{value}</dd>
               </div>
             ))}
           </dl>
         </CardContent>
       </Card>
-      {blocks.map((b) => (
-        <Card key={b.key}>
-          <CardHeader>
-            <CardTitle>
-              <h2>{b.title}</h2>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Block block={b} visit={visit} />
-          </CardContent>
-        </Card>
-      ))}
+      {/* ADR-0040 п. 2: a cancelled visit comes as its header only, without answers and photos. */}
+      {visit.status === "cancelled" && (
+        <p className="text-sm text-muted-foreground">
+          The visit was cancelled before it was finished: it has no answers or photos.
+        </p>
+      )}
+      {visit.status !== "cancelled" &&
+        blocks.map((b) => (
+          <Card key={b.key}>
+            <CardHeader>
+              <CardTitle>
+                <h2>{b.title}</h2>
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              <Block block={b} visit={visit} />
+            </CardContent>
+          </Card>
+        ))}
       {other.length > 0 && (
         <Card>
           <CardHeader>

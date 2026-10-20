@@ -33,6 +33,11 @@ const VisitListQuery = z
     }),
     /** Author of the visit (a field worker or supervisor of the project). */
     user_id: z.uuid().optional(),
+    status: z.enum(["in_progress", "completed", "cancelled"]).optional(),
+    planned: z
+      .enum(["true", "false"])
+      .optional()
+      .meta({ description: "`true` — only visits of the plan, `false` — only unplanned ones" }),
     /** `next_cursor` of the previous page; the filters must stay the same. */
     cursor: z.string().min(1).max(500).optional(),
     limit: z.coerce.number().int().min(1).max(200).default(50),
@@ -80,6 +85,19 @@ const VisitSummary = z
     finish: VisitLocation.nullable(),
     outlet: VisitOutlet,
     author: VisitAuthor,
+    /** Linked to a planned visit of the same employee, outlet and date (ADR-0036 п. 1). */
+    planned: z.boolean(),
+    /** By the device's monotonic clock; `null` — app builds before slice 3. */
+    duration_seconds: z.number().int().nullable(),
+    /**
+     * Against `min_minutes`/`max_minutes` of the visit's template (ADR-0040 п. 4); `null` — within
+     * them, no limits or no duration.
+     */
+    duration_flag: z.enum(["short", "long"]).nullable(),
+    /** Start farther from the outlet than its radius (ADR-0040 п. 5); `null` — no coordinates. */
+    outside_geofence: z.boolean().nullable(),
+    /** When the server accepted the latest correction; `null` — never corrected. */
+    corrected_at: z.iso.datetime().nullable(),
   })
   .meta({ id: "VisitSummary" });
 
@@ -143,8 +161,19 @@ const VisitBlock = z
   .meta({ id: "VisitBlock" });
 
 const VisitTemplate = z
-  .object({ key: z.string(), title: z.string(), blocks: z.array(VisitBlock) })
+  .object({
+    key: z.string(),
+    title: z.string(),
+    /** RFC-2 `duration` of the template: bounds of `duration_flag`; `null` — no bound. */
+    min_minutes: z.number().nullable(),
+    max_minutes: z.number().nullable(),
+    blocks: z.array(VisitBlock),
+  })
   .meta({ id: "VisitTemplate" });
+
+const VisitCancelReason = z
+  .object({ key: z.string(), name: z.string() })
+  .meta({ id: "VisitCancelReason" });
 
 const VisitAnswer = z
   .object({
@@ -188,6 +217,17 @@ const VisitDetailBody = VisitSummary.extend({
   /** Device clock when the visit was sent, and when the server received it (RFC-1 «Время»). */
   device_time: z.iso.datetime(),
   received_at: z.iso.datetime(),
+  /** `device_time − received_at` of the first reception, seconds. */
+  clock_skew_seconds: z.number().int(),
+  /** The skew is over 10 minutes (RFC-1 «Время», ADR-0040 п. 7). */
+  clock_skew_flagged: z.boolean(),
+  /** From the start to the outlet, metres (ADR-0040 п. 5); `null` — no coordinates. */
+  distance_m: z.number().int().nullable(),
+  /** Reason of a cancelled visit with its current name; `null` — not cancelled. */
+  cancel_reason: VisitCancelReason.nullable(),
+  cancel_comment: z.string().nullable(),
+  /** When the visit was cancelled, by the device clock; `null` — not cancelled. */
+  cancelled_at: z.iso.datetime().nullable(),
   answers: z.array(VisitAnswer),
   photos: z.array(VisitPhoto),
 }).meta({ id: "VisitDetail" });
@@ -212,6 +252,11 @@ const summaryBody = (v: VisitListItem) => ({
     timezone: v.outlet.timezone,
   },
   author: v.author,
+  planned: v.visitPlanId !== null,
+  duration_seconds: v.durationSeconds,
+  duration_flag: v.durationFlag,
+  outside_geofence: v.outsideGeofence,
+  corrected_at: v.correctedAt?.toISOString() ?? null,
 });
 
 const photoBody = (p: CardPhoto) => ({
@@ -233,7 +278,10 @@ const detailBody = (v: VisitCard) => ({
   config_version: v.configVersion,
   template: v.template
     ? {
-        ...v.template,
+        key: v.template.key,
+        title: v.template.title,
+        min_minutes: v.template.duration.minMinutes ?? null,
+        max_minutes: v.template.duration.maxMinutes ?? null,
         blocks: v.template.blocks.map((b) => ({
           ...b,
           products: b.products.map((p) => ({
@@ -250,6 +298,12 @@ const detailBody = (v: VisitCard) => ({
   revision: v.revision,
   device_time: v.deviceTime.toISOString(),
   received_at: v.receivedAt.toISOString(),
+  clock_skew_seconds: v.clockSkewSeconds,
+  clock_skew_flagged: v.clockSkewFlagged,
+  distance_m: v.distanceM,
+  cancel_reason: v.cancelReason ?? null,
+  cancel_comment: v.cancelComment,
+  cancelled_at: v.cancelledAt?.toISOString() ?? null,
   answers: v.answers.map((a) => ({
     question_key: a.questionKey,
     product_id: a.productId,
@@ -276,7 +330,7 @@ export function adminRoutes(admin: VisitsAdmin, auth: Auth): FastifyPluginAsyncZ
         schema: {
           summary: "Visits of a project, page by page (Platform admin, Project admin)",
           description:
-            "Filters by the local date of the outlet (ADR-0003) and by author. Newest first; `next_cursor` continues the list with the same filters.",
+            "Filters by the local date of the outlet (ADR-0003), author, status and plan. Newest first; `next_cursor` continues the list with the same filters.",
           params: ProjectParams,
           querystring: VisitListQuery,
           response: { 200: VisitPage, ...refusals },
@@ -288,6 +342,8 @@ export function adminRoutes(admin: VisitsAdmin, auth: Auth): FastifyPluginAsyncZ
           from: q.from,
           to: q.to,
           userId: q.user_id,
+          status: q.status,
+          planned: q.planned === undefined ? undefined : q.planned === "true",
           cursor: q.cursor,
           limit: q.limit,
         });

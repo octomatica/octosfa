@@ -5,6 +5,7 @@ import type { AppDatabase, Transaction as AppTransaction } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { APP_ROLES, type Auth, type CurrentUser, type MembershipRole } from "../auth/index.ts";
 import { type ProjectAccess, projectAccess } from "./access.ts";
+import { type CancelReason, listCancelReasons } from "./cancel-reasons.ts";
 import {
   findProject,
   liveProjects,
@@ -36,6 +37,7 @@ import {
 } from "./settings.ts";
 
 export { ADMIN_PROJECT_ROLES, type ProjectAccess, type ProjectFilter } from "./access.ts";
+export type { CancelReason } from "./cancel-reasons.ts";
 export type { ProjectRef, ProjectSummary } from "./platform/store.ts";
 export type { ProjectAccount, ProjectMember, ProjectRow } from "./repository.ts";
 export type { AdminProjectScope, AdminRole } from "./service.ts";
@@ -76,6 +78,8 @@ export interface ProjectSettings {
   editWindowHours(tx: AppTransaction, projectId: string): Promise<number | undefined>;
   /** Whether the project has this cancellation reason, deactivated ones included (ADR-0036 п. 5). */
   hasCancelReason(tx: AppTransaction, projectId: string, key: string): Promise<boolean>;
+  /** All cancellation reasons of the project with their names, deactivated ones included. */
+  cancelReasons(tx: AppTransaction, projectId: string): Promise<CancelReason[]>;
 }
 
 export const projectSettings: ProjectSettings = {
@@ -84,6 +88,7 @@ export const projectSettings: ProjectSettings = {
   mobileSettings,
   editWindowHours,
   hasCancelReason,
+  cancelReasons: listCancelReasons,
 };
 
 /**
