@@ -17,7 +17,7 @@ const STATUS_TEXT = {
 } as const;
 
 /**
- * ADR-0037: the mobile app must delete its local data (the device is revoked, or the upload window
+ * ADR-0038: the mobile app must delete its local data (the device is revoked, or the upload window
  * of a deactivated user is over) and show the sign-in screen.
  */
 export const AccessRevoked = z
@@ -30,7 +30,7 @@ export const AccessRevoked = z
   .meta({
     id: "AccessRevoked",
     description:
-      "The device is revoked or the upload window of a deactivated user is over (ADR-0037): delete local data, unsent outbox included, and show the sign-in screen",
+      "The device is revoked or the upload window of a deactivated user is over (ADR-0038): delete local data, unsent outbox included, and show the sign-in screen",
   });
 
 export function sendError(reply: FastifyReply, status: keyof typeof STATUS_TEXT, message: string) {
@@ -89,12 +89,12 @@ const MobileTokens = z
   .object({
     ...tokenPair,
     /**
-     * Set for a deactivated user (ADR-0037): until this time the access token is accepted only by
+     * Set for a deactivated user (ADR-0038): until this time the access token is accepted only by
      * the visit and photo upload; pull answers 403. Then refresh answers 403 `AccessRevoked`.
      */
     upload_until: z.iso.datetime().optional().meta({
       description:
-        "Deactivated user (ADR-0037): until this time the access token is accepted only by visit and photo upload, other routes answer 403; then refresh answers 403 AccessRevoked",
+        "Deactivated user (ADR-0038): until this time the access token is accepted only by visit and photo upload, other routes answer 403; then refresh answers 403 AccessRevoked",
     }),
   })
   .meta({ id: "MobileTokens" });

@@ -1,5 +1,5 @@
 // Deactivation of users and revocation of devices (task 3.10, RFC-1 «Аутентификация и безопасность
-// офлайн», ADR-0037): the mechanics behind the operator commands now and the user screens of
+// офлайн», ADR-0038): the mechanics behind the operator commands now and the user screens of
 // slice 4. Who may call them is the caller's check; this file only changes the state.
 import type { FastifyBaseLogger } from "fastify";
 import {
@@ -52,7 +52,7 @@ export class AccountAccess {
 
   /**
    * Deactivates the account: no sign-in, admin sessions end now, mobile refresh gives outbox-only
-   * tokens until `uploadUntil`, then the wipe answer (ADR-0037).
+   * tokens until `uploadUntil`, then the wipe answer (ADR-0038).
    */
   async deactivate(userId: string, log?: SecurityLog): Promise<DeactivateResult> {
     const now = this.now();
@@ -102,7 +102,7 @@ export class AccountAccess {
 
   /**
    * Revokes one device of the user: its sessions end now, its refresh gets the wipe answer; other
-   * devices of the user are not touched (ADR-0037).
+   * devices of the user are not touched (ADR-0038).
    */
   async revokeDevice(
     userId: string,

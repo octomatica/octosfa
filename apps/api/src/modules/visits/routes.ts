@@ -265,7 +265,7 @@ export function mobileRoutes(
   auth: Auth,
 ): FastifyPluginAsyncZod {
   return async (app) => {
-    // Outbox routes: a deactivated user's outbox-only token is accepted here (ADR-0037).
+    // Outbox routes: a deactivated user's outbox-only token is accepted here (ADR-0038).
     const signedIn = auth.guard("mobile", { outbox: true });
 
     app.put(

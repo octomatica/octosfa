@@ -28,7 +28,7 @@ class MobileTokens {
   @JsonKey(name: 'refresh_expires_in')
   final int refreshExpiresIn;
 
-  /// Deactivated user (ADR-0037): until this time the access token is accepted only by visit and photo upload, other routes answer 403; then refresh answers 403 AccessRevoked
+  /// Deactivated user (ADR-0038): until this time the access token is accepted only by visit and photo upload, other routes answer 403; then refresh answers 403 AccessRevoked
   @JsonKey(name: 'upload_until')
   final DateTime? uploadUntil;
 

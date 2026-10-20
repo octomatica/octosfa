@@ -106,7 +106,7 @@ export interface Harness {
   visits: Visits;
   db: TestDatabase;
   sink: LogSink;
-  /** Deactivation and device revocation of `auth` (ADR-0037) on the API clock. */
+  /** Deactivation and device revocation of `auth` (ADR-0038) on the API clock. */
   accounts: AccountAccess;
   /** Moves the clock of the API (token expiry, rate-limit windows). */
   advance(seconds: number): void;
@@ -118,7 +118,7 @@ export const PROBE = `${SURFACES.admin.prefix}/probe/me`;
 /** Route that only a Platform admin reaches (stands in for "create tenant", task 0.10). */
 export const PLATFORM_PROBE = `${SURFACES.admin.prefix}/probe/platform`;
 export const MOBILE_PROBE = `${SURFACES.mobile.prefix}/probe/me`;
-/** Mobile route guarded like the outbox routes: takes the outbox-only token too (ADR-0037). */
+/** Mobile route guarded like the outbox routes: takes the outbox-only token too (ADR-0038). */
 export const MOBILE_OUTBOX_PROBE = `${SURFACES.mobile.prefix}/probe/outbox`;
 /** Routes failing with a server error whose message names the user's email (task 0.11). */
 export const MOBILE_FAIL = `${SURFACES.mobile.prefix}/probe/fail`;

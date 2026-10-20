@@ -735,7 +735,7 @@ describe("S1-U2: photos after the visit, the whole path", () => {
 });
 
 // Last in the file: deactivates the field worker and moves the API clock.
-describe("S3-7: outbox of a deactivated user (task 3.10, ADR-0037)", () => {
+describe("S3-7: outbox of a deactivated user (task 3.10, ADR-0038)", () => {
   test("accepted for 7 days with the outbox-only token, then refresh answers the wipe", async () => {
     const login = await h.app.inject({
       method: "POST",

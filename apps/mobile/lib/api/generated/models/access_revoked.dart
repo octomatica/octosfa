@@ -8,7 +8,7 @@ import 'access_revoked_code.dart';
 
 part 'access_revoked.g.dart';
 
-/// The device is revoked or the upload window of a deactivated user is over (ADR-0037): delete local data, unsent outbox included, and show the sign-in screen
+/// The device is revoked or the upload window of a deactivated user is over (ADR-0038): delete local data, unsent outbox included, and show the sign-in screen
 @JsonSerializable()
 class AccessRevoked {
   const AccessRevoked({

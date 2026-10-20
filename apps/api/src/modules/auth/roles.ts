@@ -18,7 +18,7 @@ export interface CurrentUser {
   isPlatformAdmin: boolean;
   memberships: Membership[];
   /**
-   * Set for a deactivated user within the upload window (ADR-0037): the token is accepted only by
+   * Set for a deactivated user within the upload window (ADR-0038): the token is accepted only by
    * outbox routes, and not after this time.
    */
   uploadUntil?: Date | undefined;

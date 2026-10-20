@@ -134,6 +134,13 @@
       "when": 1792491404199,
       "tag": "0018_slice3_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1792494940636,
+      "tag": "0019_user_deactivation",
+      "breakpoints": true
     }
   ]
 }

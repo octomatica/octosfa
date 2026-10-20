@@ -20,7 +20,7 @@ const Claims = z.object({
       r: z.enum(["project_admin", "observer", "supervisor", "field_worker"]),
     }),
   ),
-  /** ADR-0037: end of the upload window of a deactivated user (seconds); the token is outbox-only. */
+  /** ADR-0038: end of the upload window of a deactivated user (seconds); the token is outbox-only. */
   up: z.number().int().optional(),
 });
 

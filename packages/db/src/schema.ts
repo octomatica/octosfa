@@ -1,4 +1,4 @@
-// Tables of slices 0–2 (ADR-0001, ADR-0003, RFC-0). Roles, grants and RLS policies are not
+// Tables of slices 0–3 (ADR-0001, ADR-0003, RFC-0). Roles, grants and RLS policies are not
 // expressed here: they live in hand-written SQL migrations (drizzle/*_rls.sql) so they can be
 // reviewed as SQL.
 // Rule: a new table with client data gets RLS + FORCE and a row in gate/seed.sql in the same PR.
@@ -19,7 +19,9 @@ import {
   pgTable,
   primaryKey,
   real,
+  smallint,
   text,
+  time,
   timestamp,
   unique,
   uniqueIndex,
@@ -88,6 +90,13 @@ export const project = pgTable(
      * for devices, sent in every pull; off by default.
      */
     markRestOnShelf: boolean("mark_rest_on_shelf").notNull().default(false),
+    /**
+     * Correction window (ADR-0036 п. 7, Г5): a visit can be corrected until this many hours after
+     * the local midnight that ends the visit day.
+     */
+    editWindowHours: integer("edit_window_hours").notNull().default(0),
+    /** Local time of the evening «not sent» reminder on devices (ADR-0036 п. 7, Г9). */
+    syncReminderTime: time("sync_reminder_time").notNull().default("19:00"),
     ...timestamps,
   },
   (t) => [
@@ -96,6 +105,7 @@ export const project = pgTable(
     // Target of composite foreign keys: a child row cannot point to a project of another tenant.
     unique("project_tenant_id_id_unique").on(t.tenantId, t.id),
     check("project_photo_retention_positive", sql`${t.photoRetentionMonths} > 0`),
+    check("project_edit_window_hours_range", sql`${t.editWindowHours} BETWEEN 0 AND 23`),
   ],
 );
 
@@ -113,7 +123,7 @@ export const user = pgTable(
     /** argon2id hash in PHC format (ADR-0002). Empty: the account cannot sign in. */
     passwordHash: text("password_hash"),
     /**
-     * Deactivation time (RFC-1 «Аутентификация», ADR-0037): no sign-in and no normal refresh; the
+     * Deactivation time (RFC-1 «Аутентификация», ADR-0038): no sign-in and no normal refresh; the
      * mobile outbox is accepted for 7 days after it. Empty: the account is active.
      */
     deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
@@ -170,7 +180,7 @@ export const device = pgTable(
     osVersion: text("os_version").notNull(),
     appVersion: text("app_version").notNull(),
     /**
-     * Revoked by an admin (RFC-1 «Привязка к устройству», ADR-0037): its refresh tells the app to
+     * Revoked by an admin (RFC-1 «Привязка к устройству», ADR-0038): its refresh tells the app to
      * wipe local data. A new sign-in on the device clears it.
      */
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
@@ -393,6 +403,156 @@ export const configVersion = pgTable(
   ],
 );
 
+/**
+ * Cancellation reasons of a project (ADR-0034 п. 4, ADR-0036 п. 5). Deactivated, never deleted:
+ * visits refer to a reason by key. A trigger gives every new project the standard reasons; devices
+ * receive the active ones in `settings` of every pull.
+ */
+export const cancelReason = pgTable(
+  "cancel_reason",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    key: text("key").notNull(),
+    name: text("name").notNull(),
+    active: boolean("active").notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "cancel_reason_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    // Unique within the project; also the target of the visit's reason, so that a visit refers to
+    // a reason of its own project.
+    unique("cancel_reason_tenant_project_key_unique").on(t.tenantId, t.projectId, t.key),
+    check("cancel_reason_key_format", sql`${t.key} ~ '^[a-z][a-z0-9_]*$'`),
+    check("cancel_reason_name_not_blank", sql`btrim(${t.name}) <> ''`),
+  ],
+);
+
+/** `a[1] < a[2] < …` up to `max` elements: distinct values in one canonical order, no subquery. */
+const strictlyAscending = (a: ExtraConfigColumn, max: number) =>
+  sql.join(
+    Array.from(
+      { length: max - 1 },
+      (_, i) =>
+        sql`coalesce(${a}[${sql.raw(String(i + 1))}] < ${a}[${sql.raw(String(i + 2))}], true)`,
+    ),
+    sql` AND `,
+  );
+
+/**
+ * Rule of the visit plan (ADR-0034 п. 1, ADR-0036 п. 3): «user, outlet — these weekdays every N
+ * weeks from … to …», or a one-off visit on `valid_from` when `weekdays` is empty. An input of the
+ * expansion into `visit_plan` (task 3.2); devices never receive it. Deactivated, never deleted.
+ */
+export const visitPlanRule = pgTable(
+  "visit_plan_rule",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id),
+    outletId: uuid("outlet_id").notNull(),
+    /** ISO days of week in ascending order, 1 = Monday … 7 = Sunday. Empty: a one-off visit on `valid_from`. */
+    weekdays: smallint("weekdays").array(),
+    /** 1 — every week, 2 — every other week…; weeks are counted from the week of `valid_from`. */
+    cycleWeeks: integer("cycle_weeks").notNull().default(1),
+    validFrom: date("valid_from").notNull(),
+    /** Empty: open-ended. */
+    validTo: date("valid_to"),
+    /** Template of the planned visit; empty — chosen by `applies_to` (ADR-0033, Г2). */
+    templateKey: text("template_key"),
+    /** Order in the day; empty — after the ordered ones. */
+    position: integer("position"),
+    active: boolean("active").notNull().default(true),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "visit_plan_rule_outlet_fk",
+      columns: [t.tenantId, t.projectId, t.outletId],
+      foreignColumns: [outlet.tenantId, outlet.projectId, outlet.id],
+    }),
+    unique("visit_plan_rule_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    index("visit_plan_rule_project_user_idx").on(t.projectId, t.userId),
+    index("visit_plan_rule_outlet_idx").on(t.outletId),
+    check(
+      "visit_plan_rule_weekdays_valid",
+      sql`${t.weekdays} IS NULL OR (coalesce(array_ndims(${t.weekdays}), 0) = 1
+        AND cardinality(${t.weekdays}) <= 7
+        AND ${t.weekdays} <@ '{1,2,3,4,5,6,7}'::smallint[]
+        AND ${strictlyAscending(t.weekdays, 7)})`,
+    ),
+    check(
+      "visit_plan_rule_one_off_single_day",
+      sql`${t.weekdays} IS NOT NULL OR ${t.validTo} IS NOT DISTINCT FROM ${t.validFrom}`,
+    ),
+    check("visit_plan_rule_cycle_range", sql`${t.cycleWeeks} BETWEEN 1 AND 52`),
+    check("visit_plan_rule_dates_order", sql`${t.validTo} >= ${t.validFrom}`),
+    check("visit_plan_rule_position_not_negative", sql`${t.position} >= 0`),
+  ],
+);
+
+/**
+ * Planned visit (RFC-0 `VisitPlan`): one row per «user × outlet × date», expanded from rules for
+ * the window «yesterday … +7 days» (task 3.2) and sent to devices by the `plans` stream (RFC-1).
+ * The date is a calendar day in the outlet's time zone, like `visit.local_date`; the server links
+ * visits to it (ADR-0036 п. 1). Removed from the plan — deactivated, so devices learn it by change_seq.
+ */
+export const visitPlan = pgTable(
+  "visit_plan",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id),
+    outletId: uuid("outlet_id").notNull(),
+    planDate: date("plan_date").notNull(),
+    /** The rule the row was expanded from; its template and position as of the expansion. */
+    ruleId: uuid("rule_id").notNull(),
+    templateKey: text("template_key"),
+    position: integer("position"),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "visit_plan_outlet_fk",
+      columns: [t.tenantId, t.projectId, t.outletId],
+      foreignColumns: [outlet.tenantId, outlet.projectId, outlet.id],
+    }),
+    foreignKey({
+      name: "visit_plan_rule_fk",
+      columns: [t.tenantId, t.projectId, t.ruleId],
+      foreignColumns: [visitPlanRule.tenantId, visitPlanRule.projectId, visitPlanRule.id],
+    }),
+    unique("visit_plan_user_outlet_date_unique").on(t.userId, t.outletId, t.planDate),
+    // Target of the visit's link: a visit refers to a planned visit of its own project, user,
+    // outlet and date (ADR-0036 п. 1).
+    unique("visit_plan_link_target_unique").on(
+      t.tenantId,
+      t.projectId,
+      t.id,
+      t.userId,
+      t.outletId,
+      t.planDate,
+    ),
+    index("visit_plan_project_user_date_idx").on(t.projectId, t.userId, t.planDate),
+    index("visit_plan_project_change_seq_idx").on(t.projectId, t.changeSeq),
+    index("visit_plan_rule_id_idx").on(t.ruleId),
+    check("visit_plan_position_not_negative", sql`${t.position} >= 0`),
+  ],
+);
+
 /** RFC-0 «Исполнение». The server stores only visits sent by devices, i.e. completed ones. */
 export const visitStatus = pgEnum("visit_status", ["in_progress", "completed", "cancelled"]);
 
@@ -437,9 +597,39 @@ export const visit = pgTable(
      * outlet attributes and the SKU snapshot of each per_product block. `null` for a visit without it.
      */
     context: jsonb("context"),
+    /** Planned visit of the same user, outlet and date (the key enforces it); set by the server (ADR-0036 п. 1). */
+    visitPlanId: uuid("visit_plan_id"),
+    /** Cancellation (ADR-0034 п. 4): reason and time are set exactly when the status is cancelled. */
+    cancelReasonKey: text("cancel_reason_key"),
+    cancelComment: text("cancel_comment"),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    /** By the device's monotonic clock (Г4). */
+    durationSeconds: integer("duration_seconds"),
+    /** Computed by the server at reception from the start and the outlet (Г3); empty — unknown. */
+    distanceM: integer("distance_m"),
+    outsideGeofence: boolean("outside_geofence"),
+    /** Reception of the latest correction (RFC-1 п. 4); empty — never corrected. */
+    correctedAt: timestamp("corrected_at", { withTimezone: true }),
     ...timestamps,
   },
   (t) => [
+    foreignKey({
+      name: "visit_visit_plan_fk",
+      columns: [t.tenantId, t.projectId, t.visitPlanId, t.userId, t.outletId, t.localDate],
+      foreignColumns: [
+        visitPlan.tenantId,
+        visitPlan.projectId,
+        visitPlan.id,
+        visitPlan.userId,
+        visitPlan.outletId,
+        visitPlan.planDate,
+      ],
+    }),
+    foreignKey({
+      name: "visit_cancel_reason_fk",
+      columns: [t.tenantId, t.projectId, t.cancelReasonKey],
+      foreignColumns: [cancelReason.tenantId, cancelReason.projectId, cancelReason.key],
+    }),
     foreignKey({
       name: "visit_outlet_fk",
       columns: [t.tenantId, t.projectId, t.outletId],
@@ -455,6 +645,16 @@ export const visit = pgTable(
     index("visit_project_date_idx").on(t.projectId, t.localDate),
     index("visit_project_user_date_idx").on(t.projectId, t.userId, t.localDate),
     check("visit_revision_positive", sql`${t.revision} > 0`),
+    index("visit_visit_plan_idx").on(t.visitPlanId),
+    check(
+      "visit_cancelled_has_reason",
+      sql`CASE WHEN ${t.status} = 'cancelled'
+        THEN ${t.cancelReasonKey} IS NOT NULL AND ${t.cancelledAt} IS NOT NULL
+        ELSE ${t.cancelReasonKey} IS NULL AND ${t.cancelledAt} IS NULL AND ${t.cancelComment} IS NULL
+        END`,
+    ),
+    check("visit_duration_not_negative", sql`${t.durationSeconds} >= 0`),
+    check("visit_distance_not_negative", sql`${t.distanceM} >= 0`),
     check(
       "visit_finished_if_completed",
       sql`${t.status} <> 'completed' OR ${t.finishedAt} IS NOT NULL`,

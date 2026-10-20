@@ -34,7 +34,7 @@ export interface Account {
   name: string;
   isPlatformAdmin: boolean;
   passwordHash: string | null;
-  /** ADR-0037: set — the account is deactivated. */
+  /** ADR-0038: set — the account is deactivated. */
   deactivatedAt: Date | null;
 }
 
@@ -82,7 +82,7 @@ export interface DeviceInfo {
 
 /**
  * One row per user and app installation: a repeated sign-in updates model and versions and clears
- * a revocation (ADR-0037: the password proves the device is back with its owner).
+ * a revocation (ADR-0038: the password proves the device is back with its owner).
  */
 export async function upsertDevice(tx: Transaction, userId: string, info: DeviceInfo) {
   const values = {
@@ -138,7 +138,7 @@ export interface LockedRefreshToken {
   app: App;
   deviceId: string | null;
   revokedAt: Date | null;
-  /** Revocation of the session's device (ADR-0037); null for admin sessions. */
+  /** Revocation of the session's device (ADR-0038); null for admin sessions. */
   deviceRevokedAt: Date | null;
 }
 
@@ -267,7 +267,7 @@ export async function createAccount(
 }
 
 /**
- * ADR-0037: `at` deactivates an active account, null reactivates a deactivated one. Returns whether
+ * ADR-0038: `at` deactivates an active account, null reactivates a deactivated one. Returns whether
  * the row changed: of two concurrent deactivations only the first sets the date.
  */
 export async function setDeactivatedAt(tx: Transaction, userId: string, at: Date | null) {
@@ -311,7 +311,7 @@ export function devicesOf(tx: Transaction, userId: string): Promise<DeviceRow[]>
 }
 
 /**
- * Marks the device of `userId` revoked (ADR-0037); returns whether such a device exists. An already
+ * Marks the device of `userId` revoked (ADR-0038); returns whether such a device exists. An already
  * revoked device keeps its first revocation time.
  */
 export async function revokeDevice(

@@ -67,7 +67,7 @@ export interface AuthOptions {
 export interface GuardOptions {
   platformAdmin?: boolean;
   /**
-   * Outbox route (visit and photo upload, ADR-0037): also accepts the outbox-only token of a
+   * Outbox route (visit and photo upload, ADR-0038): also accepts the outbox-only token of a
    * deactivated user within the upload window. Other routes answer it 403.
    */
   outbox?: boolean;

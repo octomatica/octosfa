@@ -34,7 +34,7 @@ export interface Tokens {
 
 export interface SignedIn extends Tokens {
   account: Pick<Account, "id" | "email" | "name" | "isPlatformAdmin">;
-  /** `user.uploadUntil` is set for a deactivated user within the upload window (ADR-0037). */
+  /** `user.uploadUntil` is set for a deactivated user within the upload window (ADR-0038). */
   user: CurrentUser;
   /** Mobile only: the one project of the user (ADR-0002). */
   project?: { id: string; name: string } | undefined;
@@ -47,10 +47,10 @@ export type LoginResult =
   | { ok: false; reason: "rate_limited"; retryAfter: number }
   /** Right password, but the roles do not allow this app (or no single mobile project). */
   | { ok: false; reason: "app_not_allowed" }
-  /** Right password, but the account is deactivated (ADR-0037). */
+  /** Right password, but the account is deactivated (ADR-0038). */
   | { ok: false; reason: "deactivated" };
 
-/** Why a mobile app must wipe its local data (ADR-0037). */
+/** Why a mobile app must wipe its local data (ADR-0038). */
 export type WipeReason = "user_deactivated" | "device_revoked";
 
 export type RefreshResult =
@@ -74,7 +74,7 @@ export interface AuthServiceDeps {
   refreshTtlSeconds: number;
   /** ADR-0014: a used refresh token retried within this many seconds may be forgiven; 0 — never. */
   refreshRetryWindowSeconds: number;
-  /** ADR-0037: how long after deactivation the mobile outbox is still accepted. */
+  /** ADR-0038: how long after deactivation the mobile outbox is still accepted. */
   uploadWindowSeconds: number;
   now: () => Date;
   /** Project name for the mobile sign-in response, from the `projects` module. */
@@ -270,7 +270,7 @@ export class AuthService {
   }
 
   /**
-   * ADR-0037: a mobile token of a revoked device, or of a deactivated user after the upload window,
+   * ADR-0038: a mobile token of a revoked device, or of a deactivated user after the upload window,
    * gets the wipe answer whatever its own state (used, expired, revoked): it tells the app only to
    * drop its data. The device's sessions are revoked then, so nothing refreshes there any more.
    */
@@ -290,7 +290,7 @@ export class AuthService {
     return { reason, revoked };
   }
 
-  /** End of the upload window of a deactivated account (ADR-0037); undefined if it is active. */
+  /** End of the upload window of a deactivated account (ADR-0038); undefined if it is active. */
   #uploadUntil(account: Account): Date | undefined {
     if (!account.deactivatedAt) return undefined;
     return new Date(account.deactivatedAt.getTime() + this.deps.uploadWindowSeconds * 1000);
@@ -320,7 +320,7 @@ export class AuthService {
   /**
    * Re-reads the account and roles of the session and issues a pair for `row`'s session with
    * `row` as parent. Undefined when the roles no longer allow the app (ADR-0009 p. 2), or the
-   * account is deactivated and the app is not mobile or its upload window is over (ADR-0037); then
+   * account is deactivated and the app is not mobile or its upload window is over (ADR-0038); then
    * nothing is written. A deactivated mobile user within the window gets an outbox-only access
    * token. `beforeIssue` runs once the roles allow it, before the new token.
    */

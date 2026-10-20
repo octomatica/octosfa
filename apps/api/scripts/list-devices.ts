@@ -1,4 +1,4 @@
-// Operator command (task 3.10, ADR-0037): pnpm --filter @sfa/api auth:list-devices <email>
+// Operator command (task 3.10, ADR-0038): pnpm --filter @sfa/api auth:list-devices <email>
 // Env: DATABASE_URL_PLATFORM.
 import { runListDevices } from "../src/modules/auth/index.ts";
 

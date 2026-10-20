@@ -1,4 +1,4 @@
-// Operator commands of `auth` (ADR-0002, ADR-0004, ADR-0037): the first Platform admin, a password
+// Operator commands of `auth` (ADR-0002, ADR-0004, ADR-0038): the first Platform admin, a password
 // reset, adding a user to a project, deactivating a user and revoking a device. They run on the
 // server through the application roles (ADR-0001): sfa_platform for accounts, sfa_app with the
 // tenant context for memberships — never as the schema owner.
@@ -27,7 +27,7 @@ export interface CommandIO {
   readStdin?(): Promise<string>;
   /** Clock; tests move it. */
   now?: () => Date;
-  /** Security events of the account commands (ADR-0037 п. 8); the scripts log JSON to stderr. */
+  /** Security events of the account commands (ADR-0038 п. 8); the scripts log JSON to stderr. */
   log?: SecurityLog;
 }
 
@@ -339,7 +339,7 @@ async function withAccount(
 }
 
 /**
- * Deactivates `<email>` (ADR-0037): no sign-in, admin sessions end, the mobile outbox is accepted
+ * Deactivates `<email>` (ADR-0038): no sign-in, admin sessions end, the mobile outbox is accepted
  * for 7 days, then the app wipes its data. Idempotent: an already deactivated user keeps the date.
  */
 export function runDeactivateUser(args: string[], io: CommandIO): Promise<number> {
@@ -382,7 +382,7 @@ export function runListDevices(args: string[], io: CommandIO): Promise<number> {
 }
 
 /**
- * Revokes one device of `<email>` (ADR-0037): its sessions end, its next refresh tells the app to
+ * Revokes one device of `<email>` (ADR-0038): its sessions end, its next refresh tells the app to
  * wipe local data; other devices are not touched. Idempotent.
  */
 export function runRevokeDevice(args: string[], io: CommandIO): Promise<number> {

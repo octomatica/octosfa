@@ -1,4 +1,4 @@
-// S3-7 (task 3.10, ADR-0037): user deactivation and device revocation over HTTP against a migrated
+// S3-7 (task 3.10, ADR-0038): user deactivation and device revocation over HTTP against a migrated
 // Postgres, through the sfa_platform role. Outbox acceptance by the real visit route is checked in
 // `visits/upload.test.ts`; here the outbox guard is the probe route.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";

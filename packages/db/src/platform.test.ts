@@ -32,6 +32,11 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     product_list_rule: ["SELECT", "INSERT", "DELETE"],
     outlet_assortment: ["SELECT", "INSERT", "UPDATE"],
     config_draft: ["SELECT", "INSERT", "UPDATE"],
+    // Slice 3 (task 3.1, ADR-0036): reasons, plan rules and planned visits are deactivated, never
+    // deleted. The visit's plan link is a column grant.
+    cancel_reason: ["SELECT", "INSERT", "UPDATE"],
+    visit_plan_rule: ["SELECT", "INSERT", "UPDATE"],
+    visit_plan: ["SELECT", "INSERT", "UPDATE"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
   // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.
@@ -49,7 +54,7 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
 /**
  * Column-level grants on top of EXPECTED (privilege → columns). ADR-0002 operator commands create
  * accounts and set passwords; sessions are revoked and tokens marked used or voided (ADR-0014);
- * accounts are deactivated and devices revoked (ADR-0037), nothing else changes.
+ * accounts are deactivated and devices revoked (ADR-0038), nothing else changes.
  */
 const EXPECTED_COLUMNS: Record<
   "sfa_app" | "sfa_platform",
@@ -58,6 +63,8 @@ const EXPECTED_COLUMNS: Record<
   sfa_app: {
     // RFC-1 «Фото»: `complete` marks the upload; nothing else of a photo changes.
     photo: { UPDATE: ["expires_at", "sha256", "size_bytes", "upload_status", "uploaded_at"] },
+    // ADR-0036 п. 1: the server re-links received visits when the plan changes.
+    visit: { UPDATE: ["visit_plan_id"] },
   },
   sfa_platform: {
     user: {

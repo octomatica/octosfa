@@ -1,4 +1,4 @@
-// Operator command (task 3.10, ADR-0037): pnpm --filter @sfa/api auth:deactivate-user <email>
+// Operator command (task 3.10, ADR-0038): pnpm --filter @sfa/api auth:deactivate-user <email>
 // Env: DATABASE_URL_PLATFORM. Security events go to stderr as JSON (no tokens, no email).
 import { createLogger } from "../src/logger.ts";
 import { runDeactivateUser } from "../src/modules/auth/index.ts";
