@@ -18,6 +18,7 @@ export const queryKeys = {
   configVersions: (projectId: string) => ["projects", projectId, "config-versions"] as const,
   configDraft: (projectId: string) => ["projects", projectId, "config-draft"] as const,
   settings: (projectId: string) => ["projects", projectId, "settings"] as const,
+  cancelReasons: (projectId: string) => ["projects", projectId, "cancel-reasons"] as const,
 };
 
 export function useTenants() {
@@ -360,6 +361,10 @@ export interface VisitQuery {
   to: string;
   /** Author; empty — everyone. */
   userId: string;
+  /** Empty — any status. */
+  status: "" | components["schemas"]["VisitSummary"]["status"];
+  /** `planned` — only visits of the plan, `unplanned` — only the others, empty — all. */
+  plan: "" | "planned" | "unplanned";
 }
 
 export const VISITS_PAGE_SIZE = 50;
@@ -391,6 +396,8 @@ export function useVisits(projectId: string, q: VisitQuery) {
               ...(q.from ? { from: q.from } : {}),
               ...(q.to ? { to: q.to } : {}),
               ...(q.userId ? { user_id: q.userId } : {}),
+              ...(q.status ? { status: q.status } : {}),
+              ...(q.plan ? { planned: q.plan === "planned" ? "true" : "false" } : {}),
               ...(pageParam ? { cursor: pageParam } : {}),
               limit: VISITS_PAGE_SIZE,
             },
@@ -615,7 +622,7 @@ export function useUpdateProjectSettings(projectId: string) {
   const { client } = useApi();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (body: { mark_rest_on_shelf?: boolean }) =>
+    mutationFn: async (body: components["schemas"]["UpdateProjectSettingsRequestInput"]) =>
       unwrap(
         await client.PATCH("/api/admin/v1/projects/{projectId}/settings", {
           params: { path: { projectId } },
@@ -623,6 +630,56 @@ export function useUpdateProjectSettings(projectId: string) {
         }),
       ),
     onSuccess: (settings) => queryClient.setQueryData(queryKeys.settings(projectId), settings),
+  });
+}
+
+/** Cancellation reasons of a project, deactivated ones too (task 3.6, ADR-0043). */
+export function useCancelReasons(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: queryKeys.cancelReasons(projectId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/cancel-reasons", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+export function useCreateCancelReason(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: components["schemas"]["CreateCancelReasonRequestInput"]) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/cancel-reasons", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.cancelReasons(projectId) }),
+  });
+}
+
+/** Renames, deactivates or returns a reason. */
+export function useUpdateCancelReason(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      reasonId,
+      ...body
+    }: components["schemas"]["UpdateCancelReasonRequestInput"] & { reasonId: string }) =>
+      unwrap(
+        await client.PATCH("/api/admin/v1/projects/{projectId}/cancel-reasons/{reasonId}", {
+          params: { path: { projectId, reasonId } },
+          body,
+        }),
+      ),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.cancelReasons(projectId) }),
   });
 }
 
