@@ -5,7 +5,6 @@
 #   APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_API_ISSUER_ID - App Store Connect API key
 #   APP_STORE_CONNECT_API_KEY_PATH - path to its AuthKey_<id>.p8, outside the repository
 #   SENTRY_DSN - DSN of the mobile Sentry project; a build for testers without it is refused
-#   BUILD_NUMBER - optional; by default the latest TestFlight build number + 1
 #   FLUTTER - optional Flutter command for tool/staging.sh (default `fvm flutter`)
 
 default_platform(:ios)
@@ -13,12 +12,38 @@ skip_docs
 opt_out_usage
 
 MOBILE_DIR = File.expand_path("..", __dir__)
+EXPORT_DIR = File.join(MOBILE_DIR, "build", "fastlane")
 STAGING_APP = "io.octomatica.sfa.staging"
+
+# Version and build number come only from `version: X.Y.Z+N` in pubspec.yaml; the lane never
+# overrides them, so a new upload starts with a bump there.
+def pubspec_version
+  version = File.read(File.join(MOBILE_DIR, "pubspec.yaml"))[/^version:\s*(\S+)/, 1].to_s
+  match = version.match(/\A(\d+\.\d+\.\d+)\+(\d+)\z/)
+  UI.user_error!("pubspec.yaml: version must be X.Y.Z+N, got '#{version}'") unless match
+  [match[1], match[2].to_i]
+end
 
 def required_env(name)
   value = ENV[name].to_s
   UI.user_error!("#{name} is not set (apps/mobile/CLAUDE.md, «Тестовая сборка staging»)") if value.empty?
   value
+end
+
+# SHA-1 of the profile's certificate whose private key is in this Mac's keychain. The team has
+# several valid certificates named "iPhone Distribution: Octomatica", and sigh puts one of them
+# into the App Store profile; selected by name, the export may take another one and fail with
+# "Provisioning profile … doesn't include signing certificate".
+def profile_signing_certificate(profile_path)
+  installed = `security find-identity -v -p codesigning`.lines
+    .reject { |line| line.include?("CSSMERR_") }
+    .filter_map { |line| line[/\b\h{40}\b/]&.upcase }
+  certificates = FastlaneCore::ProvisioningProfile.parse(profile_path)["DeveloperCertificates"]
+  sha1 = certificates
+    .map { |der| Digest::SHA1.hexdigest(der.respond_to?(:string) ? der.string : der).upcase }
+    .find { |digest| installed.include?(digest) }
+  UI.user_error!("no certificate of #{File.basename(profile_path)} with its private key in this Mac's keychain") unless sha1
+  sha1
 end
 
 platform :ios do
@@ -31,16 +56,20 @@ platform :ios do
       key_filepath: required_env("APP_STORE_CONNECT_API_KEY_PATH"),
     )
 
-    build_number = ENV["BUILD_NUMBER"].to_s
-    if build_number.empty?
-      build_number = (latest_testflight_build_number(api_key: api_key, app_identifier: STAGING_APP, initial_build_number: 0) + 1).to_s
+    # Checked before the build: TestFlight rejects a build number it already has for this version.
+    version, build_number = pubspec_version
+    latest = latest_testflight_build_number(api_key: api_key, app_identifier: STAGING_APP, version: version, initial_build_number: 0)
+    if build_number <= latest
+      UI.user_error!("pubspec.yaml has #{version}+#{build_number}, TestFlight already has #{version}+#{latest}: bump the build number in pubspec.yaml")
     end
 
     # The archive is signed as set in Xcode (Release-staging: "iPhone Distribution", profile
     # "OctoSFA Staging"); the export re-signs it with an App Store profile, which sigh downloads
-    # or creates. The distribution certificate must be in this Mac's keychain.
-    profile = get_provisioning_profile(api_key: api_key, app_identifier: STAGING_APP)
-    ipa = build_staging_ipa(build_number: build_number, profile: profile)
+    # or creates. The export signs with the profile's certificate, which must be in this Mac's keychain.
+    FileUtils.mkdir_p(EXPORT_DIR)
+    profile = get_provisioning_profile(api_key: api_key, app_identifier: STAGING_APP, output_path: EXPORT_DIR)
+    certificate = profile_signing_certificate(lane_context[SharedValues::SIGH_PROFILE_PATH])
+    ipa = build_staging_ipa(profile: profile, certificate: certificate)
 
     upload_to_testflight(
       api_key: api_key,
@@ -48,19 +77,18 @@ platform :ios do
       skip_waiting_for_build_processing: true,
       distribute_external: false,
     )
-    UI.success("Build #{build_number} uploaded: it reaches internal testers after Apple's processing")
+    UI.success("Build #{version}+#{build_number} uploaded: it reaches internal testers after Apple's processing")
   end
 
   private_lane :build_staging_ipa do |options|
-    build_number = options.fetch(:build_number)
     profile = options.fetch(:profile)
-    export_dir = File.join(MOBILE_DIR, "build", "fastlane")
-    FileUtils.mkdir_p(export_dir)
-    export_options = File.join(export_dir, "ExportOptions-staging.plist")
+    certificate = options.fetch(:certificate)
+    export_options = File.join(EXPORT_DIR, "ExportOptions-staging.plist")
     File.write(export_options, Plist::Emit.dump({
       "method" => "app-store-connect",
       "teamID" => CredentialsManager::AppfileConfig.try_fetch_value(:team_id),
       "signingStyle" => "manual",
+      "signingCertificate" => certificate,
       "provisioningProfiles" => { STAGING_APP => profile },
       "uploadSymbols" => true,
     }))
@@ -69,7 +97,7 @@ platform :ios do
     FileUtils.rm_rf(ipa_dir)
     sh(
       File.join(MOBILE_DIR, "tool", "staging.sh"), "build", "ipa",
-      "--build-number=#{build_number}", "--export-options-plist=#{export_options}",
+      "--export-options-plist=#{export_options}",
     )
     ipas = Dir[File.join(ipa_dir, "*.ipa")]
     UI.user_error!("expected one .ipa in #{ipa_dir}, found #{ipas.length}") unless ipas.length == 1

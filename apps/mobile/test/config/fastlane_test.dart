@@ -23,6 +23,31 @@ void main() {
     expect(fastfile, contains('required_env("SENTRY_DSN")'));
   });
 
+  test('the export signs with the certificate of the App Store profile', () {
+    // Several valid certificates share the name "iPhone Distribution: <team>"; by name the export
+    // may pick one the profile does not include.
+    expect(
+      fastfile,
+      contains(
+        'profile_signing_certificate(lane_context[SharedValues::SIGH_PROFILE_PATH])',
+      ),
+    );
+    expect(fastfile, contains('"signingCertificate" => certificate'));
+  });
+
+  test('tool/testflight.sh runs the staging lane through bundler', () {
+    final script = File('tool/testflight.sh').readAsStringSync();
+    expect(script, contains('exec bundle exec fastlane ios staging "\$@"'));
+    expect(script, contains('read -rsp'));
+  });
+
+  test('version and build number come only from pubspec.yaml', () {
+    expect(fastfile, isNot(contains('--build-number')));
+    expect(fastfile, isNot(contains('--build-name')));
+    expect(fastfile, isNot(contains('BUILD_NUMBER')));
+    expect(fastfile, contains('pubspec_version'));
+  });
+
   test('builds go to internal testers only', () {
     expect(fastfile, contains('distribute_external: false'));
   });
