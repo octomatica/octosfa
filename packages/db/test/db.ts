@@ -43,6 +43,8 @@ export const A_ROWS = {
 };
 /** Outlet of project A2. */
 export const A2_OUTLET = "0a000000-0000-4000-8000-000000000031";
+/** Supervisor of member A in project A (slice 4, ADR-0050). */
+export const SUPERVISOR_A = "0a000000-0000-4000-8000-000000000083";
 /** Platform admin without memberships. */
 export const ADMIN_USER = "0c000000-0000-4000-8000-000000000003";
 

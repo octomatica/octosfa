@@ -162,6 +162,20 @@
       "when": 1792514825360,
       "tag": "0022_db_key_copy",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1792574411642,
+      "tag": "0023_slice4_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1792574425833,
+      "tag": "0024_slice4_rls",
+      "breakpoints": true
     }
   ]
 }

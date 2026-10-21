@@ -21,8 +21,8 @@ import type {
 } from "../projects/index.ts";
 import { clockSkewFlagged, durationFlag } from "./accept.ts";
 import type {
-  PhotoRow,
   ProjectContext,
+  QuestionPhoto,
   VisitCursor,
   VisitDetail,
   VisitFilter,
@@ -113,7 +113,7 @@ export interface CardProduct extends ProductSummary {
   attrs: Record<string, string> | undefined;
 }
 
-export interface CardPhoto extends PhotoRow {
+export interface CardPhoto extends QuestionPhoto {
   /** Presigned GET of an uploaded photo; `undefined` while it waits for upload or without storage. */
   link: DownloadUrl | undefined;
 }
