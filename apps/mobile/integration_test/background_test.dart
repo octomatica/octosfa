@@ -204,23 +204,32 @@ void main() {
     scheduler.start();
     // The start sync of the app: nothing to send yet.
     await app.sync.sync();
-    final visitId = await finishVisit(app.database);
-    // The outlet is new to the phone again: only a pull after the pause brings it back. Under the
-    // session lock: the periodic task the scheduler set up runs at once and has the app run a
-    // session; one whose pull left with the old cursor would write that cursor back after the
-    // delete, and no later pull would bring the outlet.
+    // The visit, the outlet new to the phone again and the pause happen in one hold of the session
+    // lock. The periodic task the scheduler set up runs at once and has the app run a session; on a
+    // busy runner it ran between these steps: a session before the delete sent the visit, so the
+    // pause left nothing to send, no task came and nothing pulled the outlet back; one whose pull
+    // left with the old cursor wrote that cursor back after the delete. Now every session after
+    // the lock finds the visit in the outbox and the outlet gone, and the pause schedules the
+    // upload task. The upload scheduling the pause starts takes no lock.
+    late final String visitId;
     await lock.run(() async {
+      visitId = await finishVisit(app.database);
       await app.database.delete(app.database.outlets).go();
       await (app.database.delete(
         app.database.syncState,
       )..where((s) => s.key.equals(SyncState.cursor('outlets')))).go();
+      paused = true;
+      scheduler.didChangeAppLifecycleState(AppLifecycleState.paused);
     });
-
-    paused = true;
-    scheduler.didChangeAppLifecycleState(AppLifecycleState.paused);
 
     await delivered(visitId, <T>(query) => query(app.database));
     await pulled(<T>(query) => query(app.database));
+    // A session the periodic task asked for while the lock was held may have delivered and pulled
+    // first; the upload task still has the app sync.
+    final deadline = DateTime.now().add(const Duration(minutes: 3));
+    while (background.isEmpty && DateTime.now().isBefore(deadline)) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
     expect(background, isNotEmpty, reason: 'the app synced, not the task');
     expect(
       background,
@@ -228,5 +237,5 @@ void main() {
       reason: 'a full session, pull too',
     );
     scheduler.stop();
-  }, timeout: const Timeout(Duration(minutes: 5)));
+  }, timeout: const Timeout(Duration(minutes: 10)));
 }
