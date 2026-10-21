@@ -13,6 +13,7 @@ import type {
   ProjectLookup,
   ProjectSettings,
 } from "../projects/index.ts";
+import type { VisitTasks } from "../tasks/index.ts";
 import { VisitsAdmin } from "./admin.ts";
 import { adminRoutes } from "./admin-routes.ts";
 import { type PlanDay, relinkPlanDays } from "./plan-links.ts";
@@ -67,6 +68,8 @@ export interface VisitsOptions {
   plans: VisitPlans;
   /** SKU of visit snapshots (`visitProducts` of the `catalog` module, ADR-0027). */
   products: VisitProducts;
+  /** Tasks the results of a visit close (`visitTasks` of the `tasks` module, ADR-0055). */
+  tasks: VisitTasks;
   /**
    * The tenant and the user's role in a project of the admin app (`adminScope` of `projects`):
    * who may see the visits (task 1.11).
@@ -121,6 +124,7 @@ export function createVisits(options: VisitsOptions): Visits {
     configs: options.configs,
     plans: options.plans,
     projects: options.projects,
+    tasks: options.tasks,
     now,
   });
   const reader: VisitReader = {

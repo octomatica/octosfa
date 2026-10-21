@@ -282,3 +282,100 @@ export function syncTaskPage(
     .orderBy(asc(visitTask.changeSeq))
     .limit(limit);
 }
+
+/** A task as the visit acceptance checks a result against it (ADR-0055 п. 2). */
+export interface VisitTaskRow {
+  id: string;
+  assigneeId: string;
+  outletId: string;
+  photoRequired: boolean;
+}
+
+/** Tasks of the project among `ids`; a task of another project is hidden by RLS. */
+export function findForVisit(tx: Transaction, ids: readonly string[]): Promise<VisitTaskRow[]> {
+  if (ids.length === 0) return Promise.resolve([]);
+  return tx
+    .select({
+      id: visitTask.id,
+      assigneeId: visitTask.assigneeId,
+      outletId: visitTask.outletId,
+      photoRequired: visitTask.photoRequired,
+    })
+    .from(visitTask)
+    .where(inArray(visitTask.id, [...ids]));
+}
+
+/** The visit that closes a task, and when it started by the server clock (ADR-0055 п. 4). */
+export interface ClosingVisit {
+  id: string;
+  localDate: string;
+  startedAt: Date;
+  /** When the server received it: `done_at` of the task. */
+  receivedAt: Date;
+}
+
+/**
+ * ADR-0055 п. 4: closes the task by `visit` if it is open and the visit started before the end of
+ * its due date in `timezone`; `false` — the task stays as it was. The status is in the condition,
+ * so a concurrent close of the same task waits for the row and then changes nothing.
+ */
+export async function closeByVisit(
+  tx: Transaction,
+  id: string,
+  visit: ClosingVisit,
+  timezone: string,
+): Promise<boolean> {
+  const rows = await tx
+    .update(visitTask)
+    .set({
+      status: "done",
+      doneAt: visit.receivedAt,
+      doneVisitId: visit.id,
+      doneVisitLocalDate: visit.localDate,
+      updatedAt: sql`now()`,
+    })
+    .where(
+      and(
+        eq(visitTask.id, id),
+        eq(visitTask.status, "open"),
+        sql`${expiresAtSql(timezone)} > ${visit.startedAt.toISOString()}::timestamptz`,
+      ),
+    )
+    .returning({ id: visitTask.id });
+  return rows.length > 0;
+}
+
+/**
+ * ADR-0055 п. 5: the task closed by visit `visitId` is no longer done by it. It moves to the
+ * earliest received of `others` (visits with a done result) that started before the end of its due
+ * date, or opens again. A task closed by another visit, or not closed, stays as it was.
+ */
+export async function releaseByVisit(
+  tx: Transaction,
+  id: string,
+  visitId: string,
+  others: readonly ClosingVisit[],
+  timezone: string,
+): Promise<"moved" | "reopened" | "unchanged"> {
+  const [task] = await tx
+    .select({ expiresAt: expiresAt(timezone) })
+    .from(visitTask)
+    .where(
+      and(eq(visitTask.id, id), eq(visitTask.status, "done"), eq(visitTask.doneVisitId, visitId)),
+    )
+    .for("update");
+  if (!task) return "unchanged";
+  const next = others
+    .filter((v) => v.id !== visitId && v.startedAt.getTime() < task.expiresAt.getTime())
+    .sort((a, b) => a.receivedAt.getTime() - b.receivedAt.getTime() || (a.id < b.id ? -1 : 1))[0];
+  await tx
+    .update(visitTask)
+    .set({
+      ...(next
+        ? { doneAt: next.receivedAt, doneVisitId: next.id, doneVisitLocalDate: next.localDate }
+        : { status: "open" as const, doneAt: null, doneVisitId: null, doneVisitLocalDate: null }),
+      updatedAt: sql`now()`,
+    })
+    .where(eq(visitTask.id, id));
+  return next ? "moved" : "reopened";
+}

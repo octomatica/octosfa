@@ -1,12 +1,13 @@
 // Pure parts of visit acceptance (ADR-0017, ADR-0027, ADR-0040): normalisation, hash, local date,
 // photo key, the visit context, the photo ↔ answer check, geofence, duration, clock skew and the
-// shape of a cancellation.
+// shape of a cancellation, the task results (ADR-0055).
 import { parseVisitConfig, type Template } from "@sfa/config";
 import { describe, expect, test } from "vitest";
 import {
   CLOCK_SKEW_LIMIT_SECONDS,
   canonicalJson,
   checkContext,
+  checkTaskResults,
   clockSkewFlagged,
   contentHash,
   correctionTime,
@@ -19,6 +20,7 @@ import {
   lowerIds,
   photoKey,
   photoProducts,
+  serverStart,
   snapshotProductIds,
   storedAnswers,
 } from "./accept.ts";
@@ -464,5 +466,89 @@ describe("isHeaderOnly (ADR-0040 п. 2)", () => {
     { corrected_at: "2026-10-17T11:00:00Z" },
   ])("not with %o", (change) => {
     expect(isHeaderOnly({ ...header, ...change })).toBe(false);
+  });
+});
+
+describe("task results (ADR-0055)", () => {
+  const TASK = "1B000000-0000-4000-8000-0000000000AA";
+  const base = {
+    outlet_id: U2,
+    answers: [],
+    photos: [{ id: U1, task_id: TASK, question_key: null }],
+  };
+
+  test("lowerIds: task ids of results and photos in lower case, null fields of a photo dropped", () => {
+    const body = lowerIds({ ...base, task_results: [{ task_id: TASK, done: true }] });
+    expect(body.task_results).toEqual([{ task_id: TASK.toLowerCase(), done: true }]);
+    expect(body.photos).toEqual([{ id: U1.toLowerCase(), task_id: TASK.toLowerCase() }]);
+  });
+
+  test("no results (null, []) hash as the absent field", () => {
+    const hash = contentHash(lowerIds({ ...base }));
+    expect(contentHash(lowerIds({ ...base, task_results: null }))).toBe(hash);
+    expect(contentHash(lowerIds({ ...base, task_results: [] }))).toBe(hash);
+    expect(
+      contentHash(lowerIds({ ...base, task_results: [{ task_id: TASK, done: false }] })),
+    ).not.toBe(hash);
+  });
+
+  test("a cancelled visit with results is not header-only", () => {
+    const header = { revision: 1, answers: [], photos: [] };
+    expect(isHeaderOnly({ ...header, task_results: [] })).toBe(true);
+    expect(isHeaderOnly({ ...header, task_results: [{}] })).toBe(false);
+  });
+
+  const t = (id: string, o: { assignee?: string; outlet?: string; photo?: boolean } = {}) => ({
+    id,
+    assigneeId: o.assignee ?? "me",
+    outletId: o.outlet ?? "here",
+    photoRequired: o.photo ?? false,
+  });
+
+  test("checkTaskResults: unknown, foreign or elsewhere — unknown_task", () => {
+    const check = (tasks: ReturnType<typeof t>[]) =>
+      checkTaskResults([{ task_id: "a", done: true }], [], tasks, "me", "here");
+    expect(check([])).toBe("unknown_task");
+    expect(check([t("a", { assignee: "other" })])).toBe("unknown_task");
+    expect(check([t("a", { outlet: "there" })])).toBe("unknown_task");
+    expect(check([t("a")])).toBeUndefined();
+  });
+
+  test("checkTaskResults: repeats, photo count and required photo — invalid_task_results", () => {
+    const tasks = [t("a", { photo: true }), t("b")];
+    const photos = (n: number, id = "a") =>
+      Array.from({ length: n }, () => ({ task_id: id, source: "camera" as const }));
+    const check = (
+      results: { task_id: string; done: boolean }[],
+      p: { task_id: string; source: "camera" | "gallery" }[],
+    ) => checkTaskResults(results, p, tasks, "me", "here");
+    expect(check([{ task_id: "a", done: true }], photos(1))).toBeUndefined();
+    expect(check([{ task_id: "a", done: true }], photos(3))).toBeUndefined();
+    expect(check([{ task_id: "a", done: true }], photos(4))).toBe("invalid_task_results");
+    expect(check([{ task_id: "a", done: true }], [])).toBe("invalid_task_results");
+    expect(check([{ task_id: "a", done: false }], [])).toBeUndefined();
+    expect(
+      check(
+        [
+          { task_id: "b", done: true },
+          { task_id: "b", done: false },
+        ],
+        [],
+      ),
+    ).toBe("invalid_task_results");
+    expect(check([{ task_id: "b", done: true }], photos(1, "a"))).toBe("invalid_task_results");
+    expect(check([{ task_id: "a", done: true }], [{ task_id: "a", source: "gallery" }])).toBe(
+      "invalid_task_results",
+    );
+  });
+
+  test("serverStart: the device start moved by the skew of the request", () => {
+    expect(
+      serverStart(
+        new Date("2026-10-15T11:00:00Z"),
+        new Date("2026-10-15T12:00:00Z"),
+        new Date("2026-10-17T12:00:00Z"),
+      ),
+    ).toEqual(new Date("2026-10-17T11:00:00Z"));
   });
 });

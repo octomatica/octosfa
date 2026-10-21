@@ -109,8 +109,8 @@ test("ignored changes are only added codes of a visit rejection", () => {
   for (const line of lines) {
     assert.match(
       line,
-      // AnswerErrorCode values (ADR-0025 п. 9); VisitRejected codes only those of ADR-0040 п. 8.
-      /^PUT \/api\/mobile\/v1\/projects\/\{projectId\}\/visits\/\{visitId\} added the new (`[a-z_]+` enum value to the `errors\/items\/code`|`(edit_window_closed|invalid_cancellation|unknown_cancel_reason)` enum value to the `code`) response property for the response status `(409|422)`$/,
+      // AnswerErrorCode values (ADR-0025 п. 9); VisitRejected codes only those of ADR-0040 п. 8 and ADR-0055 п. 8.
+      /^PUT \/api\/mobile\/v1\/projects\/\{projectId\}\/visits\/\{visitId\} added the new (`[a-z_]+` enum value to the `errors\/items\/code`|`(edit_window_closed|invalid_cancellation|unknown_cancel_reason|unknown_task|invalid_task_results)` enum value to the `code`) response property for the response status `(409|422)`$/,
     );
   }
 });

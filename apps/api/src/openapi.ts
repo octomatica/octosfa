@@ -23,7 +23,7 @@ import {
   projectSettings,
 } from "./modules/projects/index.ts";
 import { createSync } from "./modules/sync/index.ts";
-import { createTasks, syncTasks } from "./modules/tasks/index.ts";
+import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
 import { createVisits, planLinks, teamVisits } from "./modules/visits/index.ts";
 
 export { SURFACES, type Surface };
@@ -95,6 +95,7 @@ export function offlineModules() {
       outlets: visitOutlets,
       plans: visitPlans,
       products: visitProducts,
+      tasks: visitTasks,
       adminScope: (user, projectId) => projects.adminScope(user, projectId),
       people: lookup,
       org: orgStructure,

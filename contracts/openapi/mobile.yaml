@@ -172,9 +172,15 @@ components:
           format: uuid
           pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
         question_key:
+          nullable: true
           type: string
           minLength: 1
           maxLength: 200
+        task_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
         taken_at:
           type: string
           format: date-time
@@ -190,7 +196,6 @@ components:
             - gallery
       required:
         - id
-        - question_key
         - taken_at
         - source
     VisitSnapshotProductInput:
@@ -238,6 +243,22 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/VisitSnapshotInput"
+    VisitTaskResultInput:
+      type: object
+      properties:
+        task_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        done:
+          type: boolean
+        comment:
+          nullable: true
+          type: string
+          maxLength: 1000
+      required:
+        - task_id
+        - done
     VisitUploadInput:
       type: object
       properties:
@@ -318,6 +339,12 @@ components:
           type: integer
           minimum: 0
           maximum: 604800
+        task_results:
+          nullable: true
+          maxItems: 50
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitTaskResultInput"
       required:
         - outlet_id
         - config_version
@@ -1340,6 +1367,8 @@ components:
             - edit_window_closed
             - invalid_cancellation
             - unknown_cancel_reason
+            - unknown_task
+            - invalid_task_results
         errors:
           type: array
           items:

@@ -43,6 +43,9 @@ VisitUploadInput _$VisitUploadInputFromJson(Map<String, dynamic> json) =>
           ? null
           : DateTime.parse(json['corrected_at'] as String),
       durationSeconds: (json['duration_seconds'] as num?)?.toInt(),
+      taskResults: (json['task_results'] as List<dynamic>?)
+          ?.map((e) => VisitTaskResultInput.fromJson(e as Map<String, dynamic>))
+          .toList(),
     );
 
 Map<String, dynamic> _$VisitUploadInputToJson(VisitUploadInput instance) =>
@@ -64,6 +67,7 @@ Map<String, dynamic> _$VisitUploadInputToJson(VisitUploadInput instance) =>
       'cancelled_at': instance.cancelledAt?.toIso8601String(),
       'corrected_at': instance.correctedAt?.toIso8601String(),
       'duration_seconds': instance.durationSeconds,
+      'task_results': instance.taskResults,
     };
 
 const _$VisitUploadInputStatusEnumMap = {

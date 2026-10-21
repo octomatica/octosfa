@@ -10,7 +10,15 @@ import type { VisitOutlets } from "../catalog/index.ts";
 import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
 import type { PhotoStorage } from "../visits/index.ts";
 import { adminRoutes } from "./admin-routes.ts";
-import { syncTaskPage, type TaskRow } from "./repository.ts";
+import {
+  type ClosingVisit,
+  closeByVisit,
+  findForVisit,
+  releaseByVisit,
+  syncTaskPage,
+  type TaskRow,
+  type VisitTaskRow,
+} from "./repository.ts";
 import { mobileRoutes } from "./routes.ts";
 import { TasksService } from "./service.ts";
 
@@ -80,3 +88,33 @@ export interface SyncTasks {
 }
 
 export const syncTasks: SyncTasks = { page: syncTaskPage };
+
+export type { ClosingVisit, VisitTaskRow } from "./repository.ts";
+
+/**
+ * Task results of a received visit (ADR-0055), inside the acceptance transaction with project
+ * context. The caller holds the exclusive `change_seq` lock of the project (ADR-0055 п. 6).
+ */
+export interface VisitTasks {
+  /** Tasks of the project among `ids`, to check the results against. */
+  find(tx: Transaction, ids: readonly string[]): Promise<VisitTaskRow[]>;
+  /** Closes an open task by the visit if it started before the end of the due date (п. 4). */
+  close(tx: Transaction, id: string, visit: ClosingVisit, timezone: string): Promise<boolean>;
+  /**
+   * The visit no longer does the task it closed: it moves to the earliest of `others` that
+   * qualifies, or opens again (п. 5).
+   */
+  release(
+    tx: Transaction,
+    id: string,
+    visitId: string,
+    others: readonly ClosingVisit[],
+    timezone: string,
+  ): Promise<"moved" | "reopened" | "unchanged">;
+}
+
+export const visitTasks: VisitTasks = {
+  find: findForVisit,
+  close: closeByVisit,
+  release: releaseByVisit,
+};

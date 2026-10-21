@@ -25,7 +25,7 @@ import {
   projectSettings,
 } from "./modules/projects/index.ts";
 import { createSync } from "./modules/sync/index.ts";
-import { createTasks, syncTasks } from "./modules/tasks/index.ts";
+import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
 import {
   createS3PhotoStorage,
   createVisits,
@@ -107,6 +107,7 @@ export async function start(
     outlets: visitOutlets,
     plans: visitPlans,
     products: visitProducts,
+    tasks: visitTasks,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     people: lookup,
     org: orgStructure,

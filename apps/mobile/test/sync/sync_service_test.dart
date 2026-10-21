@@ -118,6 +118,8 @@ void main() {
         expect((body['photos'] as List).single, {
           'id': photos.single,
           'question_key': 'shelf_photo_before',
+          // ADR-0055 п. 1: a photo of a question; the server reads null as absent.
+          'task_id': null,
           'taken_at': '2026-10-16T08:50:00.000Z',
           'location': null,
           'source': 'camera',
