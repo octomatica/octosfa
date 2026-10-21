@@ -2233,6 +2233,108 @@ components:
         - url
         - url_expires_at
       additionalProperties: false
+    TaskResultPhoto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        taken_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        source:
+          type: string
+          enum:
+            - camera
+            - gallery
+        location:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/VisitLocation"
+        status:
+          type: string
+          enum:
+            - uploaded
+            - pending
+        uploaded_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        size_bytes:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        url:
+          nullable: true
+          type: string
+        url_expires_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - taken_at
+        - source
+        - location
+        - status
+        - uploaded_at
+        - size_bytes
+        - url
+        - url_expires_at
+      additionalProperties: false
+    AdminVisitTaskResultTask:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        description:
+          type: string
+        due_date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        photo_required:
+          type: boolean
+      required:
+        - id
+        - description
+        - due_date
+        - photo_required
+      additionalProperties: false
+    AdminVisitTaskResult:
+      type: object
+      properties:
+        task:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/AdminVisitTaskResultTask"
+        task_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        done:
+          type: boolean
+        comment:
+          nullable: true
+          type: string
+        photos:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskResultPhoto"
+      required:
+        - task
+        - task_id
+        - done
+        - comment
+        - photos
+      additionalProperties: false
     VisitDetail:
       type: object
       properties:
@@ -2350,6 +2452,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/VisitPhoto"
+        task_results:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminVisitTaskResult"
       required:
         - id
         - local_date
@@ -2380,6 +2486,7 @@ components:
         - cancelled_at
         - answers
         - photos
+        - task_results
       additionalProperties: false
     VisitRejectionOutlet:
       type: object
@@ -2584,6 +2691,46 @@ components:
         - has_example_photo
         - created_at
       additionalProperties: false
+    AdminTaskResult:
+      type: object
+      properties:
+        visit_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        local_date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        started_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        received_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        author:
+          $ref: "#/components/schemas/TaskPerson"
+        done:
+          type: boolean
+        comment:
+          nullable: true
+          type: string
+        photos:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskResultPhoto"
+      required:
+        - visit_id
+        - local_date
+        - started_at
+        - received_at
+        - author
+        - done
+        - comment
+        - photos
+      additionalProperties: false
     AdminTaskCard:
       type: object
       properties:
@@ -2632,6 +2779,10 @@ components:
           nullable: true
           type: string
           format: uri
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminTaskResult"
       required:
         - id
         - outlet
@@ -2647,6 +2798,57 @@ components:
         - has_example_photo
         - created_at
         - example_photo_url
+        - results
+      additionalProperties: false
+    TaskAssignee:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+            - field_worker
+            - supervisor
+      required:
+        - id
+        - name
+        - role
+      additionalProperties: false
+    TaskTargetOutlet:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        external_code:
+          type: string
+        name:
+          type: string
+        address:
+          nullable: true
+          type: string
+        city:
+          nullable: true
+          type: string
+        assignee_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - id
+        - external_code
+        - name
+        - address
+        - city
+        - assignee_ids
       additionalProperties: false
     TaskPage:
       type: object
@@ -5668,6 +5870,122 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/task-assignees:
+    get:
+      summary: "Who the user may set tasks to: active field workers and supervisors,
+        by name"
+      description: Platform admin and the Project admin — everyone of the project; a
+        supervisor — their subtree, themselves included; the observer — 403
+        (ADR-0057 п. 1).
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TaskAssignee"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/task-outlets:
+    get:
+      summary: Active outlets a task can be set at, with their assignees, by code
+      description: Platform admin and the Project admin — every active outlet; a
+        supervisor — those assigned to their subtree; the observer — 403
+        (ADR-0057 п. 2).
+      parameters:
+        - schema:
+            type: string
+            maxLength: 200
+          in: query
+          name: search
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: query
+          name: outlet_id
+          required: false
+        - schema:
+            default: 20
+            type: integer
+            minimum: 1
+            maximum: 50
+          in: query
+          name: limit
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TaskTargetOutlet"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
           description: Default Response
           content:
             application/json:

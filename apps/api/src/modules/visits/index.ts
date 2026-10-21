@@ -17,7 +17,7 @@ import type { VisitTasks } from "../tasks/index.ts";
 import { VisitsAdmin } from "./admin.ts";
 import { adminRoutes } from "./admin-routes.ts";
 import { type PlanDay, relinkPlanDays } from "./plan-links.ts";
-import type { ProjectContext } from "./repository.ts";
+import { type ProjectContext, taskResultsOf, type VisitTaskResult } from "./repository.ts";
 import { mobileRoutes } from "./routes.ts";
 import { type VisitDetail, type VisitFilter, type VisitRow, VisitsService } from "./service.ts";
 import type { PhotoStorage } from "./storage.ts";
@@ -30,6 +30,7 @@ export {
   durationFlag,
 } from "./accept.ts";
 export { FORMER_MEMBER, VISIT_VIEWER_ROLES } from "./admin.ts";
+export { TaskResultPhoto, taskPhotoBody } from "./admin-routes.ts";
 export {
   PhotoRejected,
   PhotoTooLarge,
@@ -38,7 +39,15 @@ export {
   PhotoUploadUrl,
 } from "./photo-schemas.ts";
 export type { PlanDay } from "./plan-links.ts";
-export type { AnswerRow, PhotoRow, ProjectContext, VisitCursor } from "./repository.ts";
+export type {
+  AnswerRow,
+  PhotoRow,
+  ProjectContext,
+  TaskPhoto,
+  TaskResultRow,
+  VisitCursor,
+  VisitTaskResult,
+} from "./repository.ts";
 export type { VisitDetail, VisitFilter, VisitRow } from "./service.ts";
 export { PHOTO_MAX_BYTES } from "./service.ts";
 export {
@@ -139,6 +148,7 @@ export function createVisits(options: VisitsOptions): Visits {
     outlets: options.outlets,
     products: options.products,
     configs: options.configs,
+    tasks: options.tasks,
     storage: options.storage,
     now,
   });
@@ -159,3 +169,14 @@ export interface PlanLinks {
 }
 
 export const planLinks: PlanLinks = { relink: relinkPlanDays };
+
+/**
+ * Results of a task in the visits that sent them, for its admin card (`tasks`, task 4.9, ADR-0057
+ * п. 3), inside the caller's transaction with the project context.
+ */
+export interface TaskResults {
+  /** Every accepted visit with a result of the task, first received first, with its photos. */
+  forTask(tx: Transaction, taskId: string): Promise<VisitTaskResult[]>;
+}
+
+export const taskResults: TaskResults = { forTask: taskResultsOf };

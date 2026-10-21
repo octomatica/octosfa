@@ -6,17 +6,19 @@
 import type { AppDatabase, Transaction } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth, CurrentUser } from "../auth/index.ts";
-import type { VisitOutlets } from "../catalog/index.ts";
+import type { TaskOutlets, VisitOutlets } from "../catalog/index.ts";
 import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
-import type { PhotoStorage } from "../visits/index.ts";
+import type { PhotoStorage, TaskResults } from "../visits/index.ts";
 import { adminRoutes } from "./admin-routes.ts";
 import {
   type ClosingVisit,
   closeByVisit,
+  describeTasks,
   findForVisit,
   releaseByVisit,
   syncTaskPage,
   type TaskRow,
+  type TaskSummary,
   type VisitTaskRow,
 } from "./repository.ts";
 import { mobileRoutes } from "./routes.ts";
@@ -32,6 +34,10 @@ export interface TasksOptions {
   org: OrgStructure;
   /** Outlets of the project (`visitOutlets` of `catalog`). */
   outlets: Pick<VisitOutlets, "describe">;
+  /** Outlets a task can be set at, with their assignees (`taskOutlets` of `catalog`, ADR-0057). */
+  targets: TaskOutlets;
+  /** Results of a task in visits (`taskResults` of `visits`, ADR-0057 п. 3). */
+  results: TaskResults;
   /** Time zone and photo retention of the project (`projectSettings` of `projects`). */
   settings: Pick<ProjectSettings, "timezone" | "photoRetentionMonths">;
   /** Photo storage (the one of `visits`); unset — example photo routes answer 503. */
@@ -53,6 +59,8 @@ export function createTasks(options: TasksOptions): Tasks {
     adminScope: options.adminScope,
     org: options.org,
     outlets: options.outlets,
+    targets: options.targets,
+    results: options.results,
     settings: options.settings,
     storage: options.storage,
     now: options.now ?? (() => new Date()),
@@ -87,13 +95,16 @@ export interface SyncTasks {
 
 export const syncTasks: SyncTasks = { page: syncTaskPage };
 
-export type { ClosingVisit, VisitTaskRow } from "./repository.ts";
+export type { ClosingVisit, TaskSummary, VisitTaskRow } from "./repository.ts";
 
 /**
  * Task results of a received visit (ADR-0055), inside the acceptance transaction with project
- * context. The caller holds the exclusive `change_seq` lock of the project (ADR-0055 п. 6).
+ * context. The caller holds the exclusive `change_seq` lock of the project (ADR-0055 п. 6). The
+ * admin card of a visit reads `describe` in its own transaction (task 4.9).
  */
 export interface VisitTasks {
+  /** Text, due date and «photo required» of the tasks of the project among `ids`. */
+  describe(tx: Transaction, ids: readonly string[]): Promise<TaskSummary[]>;
   /** Tasks of the project among `ids`, to check the results against. */
   find(tx: Transaction, ids: readonly string[]): Promise<VisitTaskRow[]>;
   /** Closes an open task by the visit if it started before the end of the due date (п. 4). */
@@ -112,6 +123,7 @@ export interface VisitTasks {
 }
 
 export const visitTasks: VisitTasks = {
+  describe: describeTasks,
   find: findForVisit,
   close: closeByVisit,
   release: releaseByVisit,

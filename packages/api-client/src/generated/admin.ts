@@ -4150,6 +4150,164 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/task-assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who the user may set tasks to: active field workers and supervisors, by name
+         * @description Platform admin and the Project admin — everyone of the project; a supervisor — their subtree, themselves included; the observer — 403 (ADR-0057 п. 1).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskAssignee"][];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/task-outlets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Active outlets a task can be set at, with their assignees, by code
+         * @description Platform admin and the Project admin — every active outlet; a supervisor — those assigned to their subtree; the observer — 403 (ADR-0057 п. 2).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    search?: string;
+                    outlet_id?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskTargetOutlet"][];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4854,6 +5012,39 @@ export interface components {
             /** Format: date-time */
             url_expires_at: string | null;
         };
+        TaskResultPhoto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            taken_at: string;
+            /** @enum {string} */
+            source: "camera" | "gallery";
+            location: components["schemas"]["VisitLocation"] | null;
+            /** @enum {string} */
+            status: "uploaded" | "pending";
+            /** Format: date-time */
+            uploaded_at: string | null;
+            size_bytes: number | null;
+            url: string | null;
+            /** Format: date-time */
+            url_expires_at: string | null;
+        };
+        AdminVisitTaskResultTask: {
+            /** Format: uuid */
+            id: string;
+            description: string;
+            /** Format: date */
+            due_date: string;
+            photo_required: boolean;
+        };
+        AdminVisitTaskResult: {
+            task: components["schemas"]["AdminVisitTaskResultTask"] | null;
+            /** Format: uuid */
+            task_id: string;
+            done: boolean;
+            comment: string | null;
+            photos: components["schemas"]["TaskResultPhoto"][];
+        };
         VisitDetail: {
             /** Format: uuid */
             id: string;
@@ -4894,6 +5085,7 @@ export interface components {
             cancelled_at: string | null;
             answers: components["schemas"]["VisitAnswer"][];
             photos: components["schemas"]["VisitPhoto"][];
+            task_results: components["schemas"]["AdminVisitTaskResult"][];
         };
         VisitRejectionOutlet: {
             /** Format: uuid */
@@ -4964,6 +5156,20 @@ export interface components {
             /** Format: date-time */
             created_at: string;
         };
+        AdminTaskResult: {
+            /** Format: uuid */
+            visit_id: string;
+            /** Format: date */
+            local_date: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            received_at: string;
+            author: components["schemas"]["TaskPerson"];
+            done: boolean;
+            comment: string | null;
+            photos: components["schemas"]["TaskResultPhoto"][];
+        };
         AdminTaskCard: {
             /** Format: uuid */
             id: string;
@@ -4986,6 +5192,23 @@ export interface components {
             created_at: string;
             /** Format: uri */
             example_photo_url: string | null;
+            results: components["schemas"]["AdminTaskResult"][];
+        };
+        TaskAssignee: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "field_worker" | "supervisor";
+        };
+        TaskTargetOutlet: {
+            /** Format: uuid */
+            id: string;
+            external_code: string;
+            name: string;
+            address: string | null;
+            city: string | null;
+            assignee_ids: string[];
         };
         TaskPage: {
             tasks: components["schemas"]["AdminTask"][];

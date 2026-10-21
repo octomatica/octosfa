@@ -6,13 +6,21 @@ import { createHash, randomUUID } from "node:crypto";
 import { type AppDatabase, lockChangeSeq, type Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
 import { type CurrentUser, mobileContext } from "../auth/index.ts";
-import type { OutletSummary, VisitOutlets } from "../catalog/index.ts";
-import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
+import type { OutletSummary, TaskOutlet, TaskOutlets, VisitOutlets } from "../catalog/index.ts";
+import type {
+  AdminProjectScope,
+  OrgMember,
+  OrgStructure,
+  ProjectSettings,
+} from "../projects/index.ts";
 import {
   type DownloadUrl,
   PHOTO_MAX_BYTES,
   type PhotoStorage,
+  type TaskPhoto,
+  type TaskResults,
   type UploadUrl,
+  type VisitTaskResult,
 } from "../visits/index.ts";
 import {
   findTask,
@@ -86,6 +94,21 @@ export interface AdminTask extends TaskView {
 export interface AdminTaskCard extends AdminTask {
   /** Presigned GET of the uploaded example photo; `undefined` — none, or no storage. */
   examplePhotoLink: DownloadUrl | undefined;
+  /** Every visit with a result of the task, first received first (ADR-0057 п. 3). */
+  results: AdminTaskResult[];
+}
+
+/** A result of a task as its card shows it: the visit, who sent it, the photos with their links. */
+export interface AdminTaskResult extends Omit<VisitTaskResult, "photos"> {
+  author: { id: string; name: string | null };
+  photos: (TaskPhoto & { link: DownloadUrl | undefined })[];
+}
+
+/** Query of `GET /projects/{projectId}/task-outlets` (ADR-0057 п. 2). */
+export interface TaskOutletQuery {
+  search?: string | undefined;
+  outletId?: string | undefined;
+  limit: number;
 }
 
 /** Body of `PUT /tasks/{uuid}`. */
@@ -137,6 +160,8 @@ export interface TasksServiceDeps {
   adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
   org: OrgStructure;
   outlets: Pick<VisitOutlets, "describe">;
+  targets: TaskOutlets;
+  results: TaskResults;
   settings: Pick<ProjectSettings, "timezone" | "photoRetentionMonths">;
   storage: PhotoStorage | undefined;
   now: () => Date;
@@ -802,18 +827,82 @@ export class TasksService {
     const scoped = await this.adminActor(user, projectId);
     if (!scoped.ok) return scoped;
     const actor = scoped.value;
-    const task = await this.deps.appDb.withContext(actor, async (tx) => {
+    const found = await this.deps.appDb.withContext(actor, async (tx) => {
       const row = await findTask(tx, taskId.toLowerCase(), await this.timezone(tx, projectId));
       if (!row || !TasksService.sees(row, actor, await this.team(tx, actor))) return undefined;
       const [described] = await this.describe(tx, projectId, [row]);
-      return described;
+      if (!described) return undefined;
+      // The result is a part of the task: whoever sees the task sees it (ADR-0057 п. 3).
+      return { task: described, results: await this.deps.results.forTask(tx, row.id) };
     });
-    if (!task) return fail("not_found");
+    if (!found) return fail("not_found");
+    const { task } = found;
     const { storage } = this.deps;
+    const now = this.deps.now();
+    const link = async (p: { uploadStatus: string; storageKey: string }) =>
+      p.uploadStatus === "uploaded" && storage
+        ? await storage.downloadUrl(p.storageKey, now)
+        : undefined;
     const examplePhotoLink =
       storage && task.examplePhotoUploadedAt && task.examplePhotoStorageKey
-        ? await storage.downloadUrl(task.examplePhotoStorageKey, this.deps.now())
+        ? await storage.downloadUrl(task.examplePhotoStorageKey, now)
         : undefined;
-    return { ok: true, value: { ...task, examplePhotoLink } };
+    // Results come only from visits of the assignee (ADR-0055 п. 2), whose name the task has.
+    const results = await Promise.all(
+      found.results.map(async (r) => ({
+        ...r,
+        author:
+          r.visit.userId === task.assignee.id ? task.assignee : { id: r.visit.userId, name: null },
+        photos: await Promise.all(r.photos.map(async (p) => ({ ...p, link: await link(p) }))),
+      })),
+    );
+    return { ok: true, value: { ...task, examplePhotoLink, results } };
+  }
+
+  /**
+   * `GET /projects/{projectId}/task-assignees` (ADR-0057 п. 1): active field workers and
+   * supervisors a task can be set to by the user — a supervisor's subtree, themselves included.
+   */
+  async adminAssignees(user: CurrentUser, projectId: string): Promise<Result<OrgMember[]>> {
+    const scoped = await this.adminActor(user, projectId);
+    if (!scoped.ok) return scoped;
+    const actor = scoped.value;
+    return this.deps.appDb.withContext(actor, async (tx) => {
+      const team = await this.team(tx, actor);
+      const members = await this.deps.org.members(tx, projectId);
+      return {
+        ok: true,
+        value: members.filter(
+          (m) =>
+            ASSIGNEE_ROLES.includes(m.role) &&
+            !m.deactivated &&
+            (team === undefined || team.includes(m.id)),
+        ),
+      } as const;
+    });
+  }
+
+  /**
+   * `GET /projects/{projectId}/task-outlets` (ADR-0057 п. 2): active outlets with their assignees;
+   * a supervisor — only those assigned to their subtree, with only its people.
+   */
+  async adminOutlets(
+    user: CurrentUser,
+    projectId: string,
+    query: TaskOutletQuery,
+  ): Promise<Result<TaskOutlet[]>> {
+    const scoped = await this.adminActor(user, projectId);
+    if (!scoped.ok) return scoped;
+    const actor = scoped.value;
+    return this.deps.appDb.withContext(actor, async (tx) => {
+      const team = await this.team(tx, actor);
+      const value = await this.deps.targets.page(tx, {
+        search: query.search,
+        outletId: query.outletId?.toLowerCase(),
+        assignedTo: team,
+        limit: query.limit,
+      });
+      return { ok: true, value } as const;
+    });
   }
 }

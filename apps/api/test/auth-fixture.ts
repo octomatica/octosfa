@@ -24,6 +24,7 @@ import {
   planOutlets,
   syncOutlets,
   syncProducts,
+  taskOutlets,
   visitOutlets,
   visitProducts,
 } from "../src/modules/catalog/index.ts";
@@ -49,6 +50,7 @@ import {
   createVisits,
   type PhotoStorage,
   planLinks,
+  taskResults,
   type Visits,
 } from "../src/modules/visits/index.ts";
 import { migratedDatabase, query, type TestDatabase } from "./db.ts";
@@ -244,6 +246,8 @@ export async function harness(
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     org: orgStructure,
     outlets: visitOutlets,
+    targets: taskOutlets,
+    results: taskResults,
     settings: projectSettings,
     storage: options.storage,
     now: () => now,

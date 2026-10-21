@@ -10,6 +10,7 @@ import {
   planOutlets,
   syncOutlets,
   syncProducts,
+  taskOutlets,
   visitOutlets,
   visitProducts,
 } from "./modules/catalog/index.ts";
@@ -24,7 +25,7 @@ import {
 } from "./modules/projects/index.ts";
 import { createSync } from "./modules/sync/index.ts";
 import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
-import { createVisits, planLinks } from "./modules/visits/index.ts";
+import { createVisits, planLinks, taskResults } from "./modules/visits/index.ts";
 
 export { SURFACES, type Surface };
 
@@ -105,6 +106,8 @@ export function offlineModules() {
       adminScope: (user, projectId) => projects.adminScope(user, projectId),
       org: orgStructure,
       outlets: visitOutlets,
+      targets: taskOutlets,
+      results: taskResults,
       settings: projectSettings,
       storage: undefined,
     }),
