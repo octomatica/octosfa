@@ -23,6 +23,18 @@ void main() {
     expect(fastfile, contains('required_env("SENTRY_DSN")'));
   });
 
+  test('the export signs with the certificate of the App Store profile', () {
+    // Several valid certificates share the name "iPhone Distribution: <team>"; by name the export
+    // may pick one the profile does not include.
+    expect(
+      fastfile,
+      contains(
+        'profile_signing_certificate(lane_context[SharedValues::SIGH_PROFILE_PATH])',
+      ),
+    );
+    expect(fastfile, contains('"signingCertificate" => certificate'));
+  });
+
   test('builds go to internal testers only', () {
     expect(fastfile, contains('distribute_external: false'));
   });
