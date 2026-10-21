@@ -783,6 +783,91 @@ components:
         - last_sign_in_at
         - revoked_at
       additionalProperties: false
+    UserImportRowError:
+      type: object
+      properties:
+        row:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        column:
+          type: string
+        code:
+          type: string
+          enum:
+            - required
+            - too_long
+            - invalid_email
+            - invalid_role
+            - duplicate_email
+            - supervisor_not_allowed
+            - unknown_supervisor
+            - cycle
+            - already_member
+            - other_client
+            - other_project
+            - shared_account
+            - self
+            - conflict
+        message:
+          type: string
+      required:
+        - row
+        - code
+        - message
+      additionalProperties: false
+    ImportedUsers:
+      type: object
+      properties:
+        created:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        joined:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        updated:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        unchanged:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserImportRowError"
+        credentials:
+          type: array
+          items:
+            type: object
+            properties:
+              row:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              email:
+                type: string
+              name:
+                type: string
+              password:
+                type: string
+            required:
+              - row
+              - email
+              - name
+              - password
+            additionalProperties: false
+      required:
+        - created
+        - joined
+        - updated
+        - unchanged
+        - errors
+        - credentials
+      additionalProperties: false
     FieldWorker:
       type: object
       properties:
@@ -2192,6 +2277,27 @@ components:
         - answers
         - photos
       additionalProperties: false
+    ImportUsersRequest:
+      type: object
+      properties:
+        format:
+          type: string
+          enum:
+            - csv
+            - xlsx
+        content_base64:
+          type: string
+          minLength: 1
+          maxLength: 13981016
+      required:
+        - format
+        - content_base64
+      additionalProperties: false
+      description: "Known columns (the header row; case and spaces ignored): email,
+        name, role, supervisor_email. email, name and role are required; role is
+        project_admin, observer, supervisor or field_worker. supervisor_email
+        names a supervisor of the project or of the same file, in any row. Other
+        columns are ignored."
 paths:
   /api/admin/v1/auth/login:
     post:
@@ -2814,6 +2920,62 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/users/import:
+    post:
+      summary: Import users of a project from CSV or XLSX (ADR-0052)
+      description: Platform admin and the Project admin of the project; supervisor and
+        observer — 403. A new email creates an account with a generated
+        password; an email of a member updates the name, role and supervisor; an
+        email with an account elsewhere adds only the membership, as when adding
+        one user. A row with an error is skipped, the others are imported.
+        Importing the same file again creates nothing and changes no password.
+        Without the supervisor_email column supervisors stay. The response is
+        not cached.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportUsersRequest"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportedUsers"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
           description: Default Response
           content:
             application/json:
