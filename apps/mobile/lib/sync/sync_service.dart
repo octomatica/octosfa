@@ -271,6 +271,8 @@ SELECT
               plans: cursorOf(plansStream),
               // Stream `tasks` (ADR-0054) is pulled from task 4.10 on.
               tasks: null,
+              // Stream `team` and `team_status` (ADR-0056) are used from task 4.11 on.
+              team: null,
             ),
           ),
         );

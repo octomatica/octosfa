@@ -190,6 +190,7 @@ describe("S1-S1: paged pull", () => {
       timezone: "Europe/Warsaw",
       attributes: { format: "mini" },
       active: true,
+      own: true,
     });
   });
 
@@ -306,7 +307,7 @@ describe("request and response shape", () => {
   test("an unknown stream or a body off the contract is 400", async () => {
     for (const body of [
       { streams: { team_status: { cursor: null } } },
-      { streams: { outlets: { cursor: null }, team: {} } },
+      { streams: { outlets: { cursor: null }, visits: {} } },
       {},
       { streams: { outlets: { cursor: 5 } } },
     ]) {
@@ -348,13 +349,14 @@ describe("access", () => {
   });
 
   test("RLS alone hides other projects' outlets, assignments and versions (S1-11)", async () => {
+    const bScope = { userIds: [B.worker.id], planOutletIds: [OUTLET.b] };
     const appDb = createAppDatabase(h.db.appUrl);
     try {
       // The context of project A with the id of B's worker: as if the check in code had a bug.
       const asA = { tenantId: IDS.tenant, projectId: P, userId: B.worker.id };
       await appDb.withContext(asA, async (tx) => {
-        expect(await syncOutlets.page(tx, B.worker.id, [OUTLET.b], 0, 10)).toEqual([]);
-        expect(await syncOutlets.scope(tx, B.worker.id, [OUTLET.b])).toEqual({
+        expect(await syncOutlets.page(tx, bScope, bScope, 0, 10)).toEqual([]);
+        expect(await syncOutlets.scope(tx, bScope)).toEqual({
           assignments: 0,
           planned: [OUTLET.b],
         });
@@ -364,7 +366,7 @@ describe("access", () => {
       // Project B's id under tenant A's context: nothing at all.
       const mixed = { tenantId: IDS.tenant, projectId: B.project, userId: B.worker.id };
       await appDb.withContext(mixed, async (tx) => {
-        expect(await syncOutlets.page(tx, B.worker.id, [OUTLET.b], 0, 10)).toEqual([]);
+        expect(await syncOutlets.page(tx, bScope, bScope, 0, 10)).toEqual([]);
         expect(await configDocuments.findVersion(tx, B.project, 2)).toBeUndefined();
       });
     } finally {

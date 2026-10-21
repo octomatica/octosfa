@@ -97,12 +97,19 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/SyncStreamCursorInput"
+        team:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
       additionalProperties: false
     SyncPullRequestInput:
       type: object
       properties:
         streams:
           $ref: "#/components/schemas/SyncPullStreamsInput"
+        team:
+          nullable: true
+          type: boolean
       required:
         - streams
     PhotoUploadCompleteInput:
@@ -620,6 +627,8 @@ components:
             type: string
         active:
           type: boolean
+        own:
+          type: boolean
       required:
         - id
         - external_code
@@ -635,6 +644,7 @@ components:
         - timezone
         - attributes
         - active
+        - own
       additionalProperties: false
     SyncOutletsPage:
       type: object
@@ -650,10 +660,11 @@ components:
           type: boolean
         scope_changed:
           type: boolean
-          description: "true — the cursor no longer fits (assignments changed, or the
-            stream format): `records` is empty; drop the cursor, pull the stream
-            from the beginning and, after its last page, delete the local
-            outlets that did not come (ADR-0019 п. 4)."
+          description: "true — the cursor no longer fits (assignments changed, the plan
+            or, for a supervisor, the team; or the stream format): `records` is
+            empty; drop the cursor, pull the stream from the beginning and,
+            after its last page, delete the local outlets that did not come
+            (ADR-0019 п. 4, ADR-0056 п. 3)."
       required:
         - records
         - next_cursor
@@ -834,6 +845,10 @@ components:
           type: string
           format: uuid
           pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        user_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
         outlet_id:
           type: string
           format: uuid
@@ -853,6 +868,7 @@ components:
           type: boolean
       required:
         - id
+        - user_id
         - outlet_id
         - date
         - template_key
@@ -874,10 +890,10 @@ components:
         scope_changed:
           type: boolean
           description: "true — the cursor no longer fits (an outlet of the plan was
-            deactivated or returned, or the stream format changed): `records` is
-            empty; drop the cursor, pull the stream from the beginning and,
-            after its last page, delete the local planned visits that did not
-            come (ADR-0041 п. 2)."
+            deactivated or returned, a supervisor's team changed, or the stream
+            format changed): `records` is empty; drop the cursor, pull the
+            stream from the beginning and, after its last page, delete the local
+            planned visits that did not come (ADR-0041 п. 2)."
       required:
         - records
         - next_cursor
@@ -961,16 +977,151 @@ components:
         scope_changed:
           type: boolean
           description: "true — the cursor no longer fits (the project's time zone changed,
-            or the stream format): `records` is empty; drop the cursor, pull the
-            stream from the beginning and, after its last page, delete the local
-            tasks that did not come (ADR-0054 п. 6). Tasks due before yesterday
-            of the project are not sent; hide an open task from its `expires_at`
-            on."
+            a supervisor's team changed, or the stream format): `records` is
+            empty; drop the cursor, pull the stream from the beginning and,
+            after its last page, delete the local tasks that did not come
+            (ADR-0054 п. 6). Tasks due before yesterday of the project are not
+            sent; hide an open task from its `expires_at` on. A supervisor also
+            gets the tasks of the team, set by anyone (ADR-0056 п. 4)."
       required:
         - records
         - next_cursor
         - has_more
         - scope_changed
+      additionalProperties: false
+    SyncTeamMember:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+            - field_worker
+            - supervisor
+        supervisor_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - id
+        - name
+        - role
+        - supervisor_id
+      additionalProperties: false
+    SyncTeamPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncTeamMember"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the team changed (a member joined, left, was deactivated,
+            renamed, got another role or supervisor) or the stream format:
+            `records` is empty; drop the cursor, pull the stream from the
+            beginning and, after its last page, delete the local members that
+            did not come (ADR-0056 п. 2)."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncTeamLastVisit:
+      nullable: true
+      type: object
+      properties:
+        outlet_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        outlet_name:
+          nullable: true
+          type: string
+        started_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        finished_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - outlet_id
+        - outlet_name
+        - started_at
+        - finished_at
+      additionalProperties: false
+    SyncTeamMemberStatus:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        planned:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        planned_done:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        completed:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        outside_geofence:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        last_visit:
+          $ref: "#/components/schemas/SyncTeamLastVisit"
+        last_sync_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - user_id
+        - planned
+        - planned_done
+        - completed
+        - outside_geofence
+        - last_visit
+        - last_sync_at
+      additionalProperties: false
+    SyncTeamStatus:
+      type: object
+      properties:
+        computed_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        date:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncTeamMemberStatus"
+      required:
+        - computed_at
+        - date
+        - members
       additionalProperties: false
     SyncCancelReason:
       type: object
@@ -1035,6 +1186,10 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/SyncTasksPage"
+        team:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncTeamPage"
       additionalProperties: false
     SyncPullResponse:
       type: object
@@ -1046,6 +1201,10 @@ components:
           maximum: 9007199254740991
         settings:
           $ref: "#/components/schemas/SyncProjectSettings"
+        team_status:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncTeamStatus"
         streams:
           $ref: "#/components/schemas/SyncPulledStreams"
       required:

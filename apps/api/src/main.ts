@@ -32,6 +32,7 @@ import {
   createVisits,
   planLinks,
   taskResults,
+  teamVisits,
 } from "./modules/visits/index.ts";
 
 export interface Running {
@@ -135,6 +136,9 @@ export async function start(
     configs: configDocuments,
     plans: syncPlans,
     tasks: syncTasks,
+    org: orgStructure,
+    visits: teamVisits,
+    outletNames: visitOutlets,
     settings: projectSettings,
     minAppVersion: config.minAppVersion,
   });

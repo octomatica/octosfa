@@ -21,7 +21,13 @@ import { publicationCatalog } from "./publication-catalog.ts";
 import { CatalogRepository } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
 import { CatalogService } from "./service.ts";
-import { inactiveOutlets, outletPage, outletScope, type SyncOutletRow } from "./sync-outlets.ts";
+import {
+  inactiveOutlets,
+  type OutletScopeOf,
+  outletPage,
+  outletScope,
+  type SyncOutletRow,
+} from "./sync-outlets.ts";
 import {
   assortmentPage,
   listIdsByKeys,
@@ -49,7 +55,7 @@ export type { PlanOutlet } from "./plan-outlets.ts";
 export { PRODUCT_COLUMNS } from "./product-rows.ts";
 export { decodeFile, importFile, MAX_BASE64, MAX_FILE_BYTES } from "./routes.ts";
 export { MAX_TEXT, normaliseHeader, parseBoolean } from "./rows.ts";
-export type { SyncOutletRow } from "./sync-outlets.ts";
+export type { OutletScopeOf, SyncOutletRow } from "./sync-outlets.ts";
 export type { SyncAssortmentRow, SyncProductListRow, SyncProductRow } from "./sync-products.ts";
 export { FileError, type FileFormat, readTable, type Table } from "./table.ts";
 export type { TaskOutlet, TaskOutletFilter } from "./task-outlets.ts";
@@ -127,32 +133,29 @@ export interface TaskOutlets {
 export const taskOutlets: TaskOutlets = { page: taskOutletPage };
 
 /**
- * Stream `outlets` of the mobile pull (ADR-0019 п. 3, 5, ADR-0041 п. 3), inside the caller's
- * snapshot transaction with project context. `planOutletIds` — outlets of the user's planned
- * visits in the device window (`syncPlans.outletIds` of `plans`): they are in the user's scope
+ * Stream `outlets` of the mobile pull (ADR-0019 п. 3, 5, ADR-0041 п. 3, ADR-0056 п. 3), inside the
+ * caller's snapshot transaction with project context. A scope is users and the outlets of their
+ * planned visits in the device window (`syncPlans.outletIds` of `plans`): those are in the scope
  * even without an active assignment.
  */
 export interface SyncOutlets {
   /**
-   * Up to `limit` outlets of the user's scope with `change_seq` above `afterSeq`, in `change_seq`
-   * order, deactivated ones included.
+   * Up to `limit` outlets of `scope` with `change_seq` above `afterSeq`, in `change_seq` order,
+   * deactivated ones included; `own` — also in `own`, the scope of the user themself.
    */
   page(
     tx: Transaction,
-    userId: string,
-    planOutletIds: readonly string[],
+    scope: OutletScopeOf,
+    own: OutletScopeOf,
     afterSeq: number,
     limit: number,
   ): Promise<SyncOutletRow[]>;
   /**
-   * What the scope fingerprint is made of: the greatest `change_seq` of the user's assignments
-   * (0 — none) and the sorted outlets among `planOutletIds` without an active assignment.
+   * What the scope fingerprint is made of: the greatest `change_seq` of the scope users'
+   * assignments (0 — none) and the sorted outlets among `planOutletIds` without an active
+   * assignment of them.
    */
-  scope(
-    tx: Transaction,
-    userId: string,
-    planOutletIds: readonly string[],
-  ): Promise<{ assignments: number; planned: string[] }>;
+  scope(tx: Transaction, scope: OutletScopeOf): Promise<{ assignments: number; planned: string[] }>;
   /** The deactivated outlets of the project among `ids`, sorted. */
   inactive(tx: Transaction, ids: readonly string[]): Promise<string[]>;
 }

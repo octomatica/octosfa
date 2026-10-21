@@ -13,7 +13,14 @@ import { planRepository } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
 import { expandAll, type PlanSchedulerDeps, startPlanScheduler } from "./scheduler.ts";
 import { PlanService } from "./service.ts";
-import { planOutletIds, planPage, type SyncPlanRow, windowStart } from "./sync-plans.ts";
+import {
+  plannedOn,
+  planOutletIds,
+  planPage,
+  type SyncPlanRow,
+  today,
+  windowStart,
+} from "./sync-plans.ts";
 
 export { PLAN_RULE_COLUMNS } from "./rule-rows.ts";
 export { EXPANSION_INTERVAL_MS } from "./scheduler.ts";
@@ -104,26 +111,45 @@ export interface VisitPlans {
 export const visitPlans: VisitPlans = { activePlanId: planRepository.activePlanId };
 
 /**
- * Stream `plans` of the mobile pull (RFC-1, ADR-0041), inside the caller's snapshot transaction
- * with project context. `from` is the first day of the device window (`windowStart`).
+ * Stream `plans` of the mobile pull (RFC-1, ADR-0041) and the plan of `team_status` (ADR-0056),
+ * inside the caller's snapshot transaction with project context. `from` is the first day of the
+ * device window (`windowStart`); `userIds` — the user, and for a supervisor their team too.
  */
 export interface SyncPlans {
+  /** Today in the project's time zone. */
+  today(timezone: string, now: Date): string;
   /** Yesterday in the project's time zone: the first day of the window «yesterday … +7». */
   windowStart(timezone: string, now: Date): string;
-  /** The outlets of the user's active planned visits on `from` and later, sorted. */
-  outletIds(tx: Transaction, userId: string, from: string): Promise<string[]>;
+  /** The outlets of the active planned visits of `userIds` on `from` and later, sorted. */
+  outletIds(tx: Transaction, userIds: readonly string[], from: string): Promise<string[]>;
   /**
-   * Up to `limit` planned visits of the user on `from` and later with `change_seq` above
+   * Up to `limit` planned visits of `userIds` on `from` and later with `change_seq` above
    * `afterSeq`, in `change_seq` order, deactivated ones included; none at `excludedOutletIds`.
    */
   page(
     tx: Transaction,
-    userId: string,
+    userIds: readonly string[],
     from: string,
     excludedOutletIds: readonly string[],
     afterSeq: number,
     limit: number,
   ): Promise<SyncPlanRow[]>;
+  /**
+   * Active planned visits on `date` by user among `userIds`, none at `excludedOutletIds`; a user
+   * without any is missing.
+   */
+  plannedOn(
+    tx: Transaction,
+    userIds: readonly string[],
+    date: string,
+    excludedOutletIds: readonly string[],
+  ): Promise<Map<string, number>>;
 }
 
-export const syncPlans: SyncPlans = { windowStart, outletIds: planOutletIds, page: planPage };
+export const syncPlans: SyncPlans = {
+  today,
+  windowStart,
+  outletIds: planOutletIds,
+  page: planPage,
+  plannedOn,
+};

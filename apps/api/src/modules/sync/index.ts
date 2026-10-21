@@ -3,17 +3,19 @@
 // scope and the cancellation reasons in the settings, task 3.3, ADR-0041; stream `tasks`, task 4.6,
 // ADR-0054);
 // the device clock header of mobile requests (RFC-1 «Время»); the minimum app version (task 3.8,
-// ADR-0044). Outbox push is the visits module.
+// ADR-0044); the supervisor's scope, stream `team` and `team_status` (task 4.8, ADR-0056). Outbox
+// push is the visits module.
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth } from "../auth/index.ts";
-import type { SyncOutlets, SyncProducts } from "../catalog/index.ts";
+import type { SyncOutlets, SyncProducts, VisitOutlets } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
 import type { SyncPlans } from "../plans/index.ts";
-import type { ProjectSettings } from "../projects/index.ts";
+import type { OrgStructure, ProjectSettings } from "../projects/index.ts";
 import type { SyncTasks } from "../tasks/index.ts";
+import type { TeamVisits } from "../visits/index.ts";
 import { NO_MINIMUM_APP_VERSION } from "./app-version.ts";
 import { mobileRoutes } from "./routes.ts";
 
@@ -55,6 +57,12 @@ export interface SyncOptions {
   plans: SyncPlans;
   /** Stream `tasks` (`syncTasks` of the `tasks` module, ADR-0054 п. 6). */
   tasks: SyncTasks;
+  /** A supervisor's subtree and the names of its members (`orgStructure` of `projects`). */
+  org: Pick<OrgStructure, "subtree" | "members">;
+  /** The team's visits today for `team_status` (`teamVisits` of `visits`). */
+  visits: TeamVisits;
+  /** Names of the outlets of the team's last visits (`visitOutlets` of `catalog`). */
+  outletNames: Pick<VisitOutlets, "describe">;
   /** Project settings for devices (`projectSettings` of the `projects` module). */
   settings: Pick<ProjectSettings, "mobileSettings">;
   /** Oldest app version served pull and config (ADR-0044); unset — `0.0.0`, no minimum. */
@@ -77,6 +85,9 @@ export function createSync(options: SyncOptions): Sync {
     configs: options.configs,
     plans: options.plans,
     tasks: options.tasks,
+    org: options.org,
+    visits: options.visits,
+    outletNames: options.outletNames,
     settings: options.settings,
     now,
   });

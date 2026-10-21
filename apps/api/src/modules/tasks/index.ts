@@ -80,12 +80,14 @@ export type SyncTaskRow = Omit<TaskRow, "contentHash" | "createdAt">;
  */
 export interface SyncTasks {
   /**
-   * Up to `limit` tasks the user does or set, due on `from` or later, with `change_seq` above
-   * `afterSeq`, in `change_seq` order, any status; `expires_at` by `timezone` of the project.
+   * Up to `limit` tasks of an assignee among `assigneeIds` (the user, and a supervisor's team) or
+   * set by `authorId` (the user), due on `from` or later, with `change_seq` above `afterSeq`, in
+   * `change_seq` order, any status; `expires_at` by `timezone` of the project (ADR-0056 п. 4).
    */
   page(
     tx: Transaction,
-    userId: string,
+    assigneeIds: readonly string[],
+    authorId: string,
     from: string,
     timezone: string,
     afterSeq: number,

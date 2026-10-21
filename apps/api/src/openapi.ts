@@ -25,7 +25,7 @@ import {
 } from "./modules/projects/index.ts";
 import { createSync } from "./modules/sync/index.ts";
 import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
-import { createVisits, planLinks, taskResults } from "./modules/visits/index.ts";
+import { createVisits, planLinks, taskResults, teamVisits } from "./modules/visits/index.ts";
 
 export { SURFACES, type Surface };
 
@@ -84,6 +84,9 @@ export function offlineModules() {
       configs: configDocuments,
       plans: syncPlans,
       tasks: syncTasks,
+      org: orgStructure,
+      visits: teamVisits,
+      outletNames: visitOutlets,
       settings: projectSettings,
     }),
     visits: createVisits({
