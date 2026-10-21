@@ -183,6 +183,13 @@
       "when": 1792586104887,
       "tag": "0025_user_name_grant",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1792591202965,
+      "tag": "0026_task_content_hash",
+      "breakpoints": true
     }
   ]
 }

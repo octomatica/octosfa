@@ -16,11 +16,13 @@ import { configDocuments, createConfig } from "./modules/config/index.ts";
 import { createPlans, planTemplates, syncPlans, visitPlans } from "./modules/plans/index.ts";
 import {
   createProjects,
+  orgStructure,
   projectDirectory,
   projectLookup,
   projectSettings,
 } from "./modules/projects/index.ts";
 import { createSync } from "./modules/sync/index.ts";
+import { createTasks, syncTasks } from "./modules/tasks/index.ts";
 import { createVisits, planLinks } from "./modules/visits/index.ts";
 
 export { SURFACES, type Surface };
@@ -36,7 +38,7 @@ export async function renderOpenApi(app: App): Promise<string> {
 
 /**
  * Modules whose routes exist but never reach a database or storage (OpenAPI generation, app
- * tests): `auth`, `projects`, `catalog`, `config`, `sync` and `visits`.
+ * tests): `auth`, `projects`, `catalog`, `config`, `sync`, `visits`, `plans` and `tasks`.
  */
 export function offlineModules() {
   const platformDb: AuthDatabase = {
@@ -79,6 +81,7 @@ export function offlineModules() {
       products: syncProducts,
       configs: configDocuments,
       plans: syncPlans,
+      tasks: syncTasks,
       settings: projectSettings,
     }),
     visits: createVisits({
@@ -91,6 +94,15 @@ export function offlineModules() {
       adminScope: (user, projectId) => projects.adminScope(user, projectId),
       people: lookup,
       configs: configDocuments,
+      storage: undefined,
+    }),
+    tasks: createTasks({
+      appDb,
+      auth,
+      adminScope: (user, projectId) => projects.adminScope(user, projectId),
+      org: orgStructure,
+      outlets: visitOutlets,
+      settings: projectSettings,
       storage: undefined,
     }),
   };

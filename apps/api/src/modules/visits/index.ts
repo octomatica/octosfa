@@ -24,6 +24,13 @@ export {
   durationFlag,
 } from "./accept.ts";
 export { FORMER_MEMBER, VISIT_VIEWER_ROLES } from "./admin.ts";
+export {
+  PhotoRejected,
+  PhotoTooLarge,
+  PhotoUploadComplete,
+  PhotoUploaded,
+  PhotoUploadUrl,
+} from "./photo-schemas.ts";
 export type { PlanDay } from "./plan-links.ts";
 export type { AnswerRow, PhotoRow, ProjectContext, VisitCursor } from "./repository.ts";
 export type { VisitDetail, VisitFilter, VisitRow } from "./service.ts";
@@ -31,6 +38,7 @@ export { PHOTO_MAX_BYTES } from "./service.ts";
 export {
   createS3PhotoStorage,
   DOWNLOAD_URL_TTL_SECONDS,
+  type DownloadUrl,
   PHOTO_CONTENT_TYPE,
   type PhotoStorage,
   UPLOAD_URL_TTL_SECONDS,

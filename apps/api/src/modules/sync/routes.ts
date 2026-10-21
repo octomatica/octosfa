@@ -11,6 +11,7 @@ import type {
   SyncProductRow,
 } from "../catalog/index.ts";
 import type { SyncPlanRow } from "../plans/index.ts";
+import type { SyncTaskRow } from "../tasks/index.ts";
 import {
   APP_VERSION_HEADER,
   AppUpdateRequired,
@@ -51,6 +52,7 @@ const SyncPullRequest = z
         product_lists: StreamCursor.nullish(),
         outlet_assortment: StreamCursor.nullish(),
         plans: StreamCursor.nullish(),
+        tasks: StreamCursor.nullish(),
       })
       .meta({ id: "SyncPullStreams" }),
   })
@@ -181,6 +183,50 @@ const SyncPlansPage = streamPageSchema(
   "true — the cursor no longer fits (an outlet of the plan was deactivated or returned, or the stream format changed): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local planned visits that did not come (ADR-0041 п. 2).",
 );
 
+/** A task as the phone keeps it: the record of stream `tasks` and the answer of `PUT`/`PATCH`. */
+export const SyncTask = z
+  .object({
+    id: z.uuid(),
+    assignee_id: z.uuid(),
+    author_id: z.uuid(),
+    outlet_id: z.uuid(),
+    /** Calendar day `YYYY-MM-DD` in the project's time zone: a plain string, not `format: date`. */
+    due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    /** End of `due_date` in the project's time zone: an open task is overdue from this moment on. */
+    expires_at: z.iso.datetime(),
+    description: z.string(),
+    photo_required: z.boolean(),
+    /** `open` — to do (overdue after `expires_at`); `done` — closed by a visit; `cancelled`. */
+    status: z.enum(["open", "done", "cancelled"]),
+    /** Server time of the result that closed the task; with `done`. */
+    done_at: z.iso.datetime().nullable(),
+    example_photo_id: z.uuid().nullable(),
+    /** true — the example photo file can be downloaded by `GET …/example-photo`. */
+    example_photo_uploaded: z.boolean(),
+  })
+  .meta({ id: "SyncTask" });
+
+export const syncTaskRecord = (t: SyncTaskRow) => ({
+  id: t.id,
+  assignee_id: t.assigneeId,
+  author_id: t.authorId,
+  outlet_id: t.outletId,
+  due_date: t.dueDate,
+  expires_at: t.expiresAt.toISOString(),
+  description: t.description,
+  photo_required: t.photoRequired,
+  status: t.status,
+  done_at: t.doneAt?.toISOString() ?? null,
+  example_photo_id: t.examplePhotoId,
+  example_photo_uploaded: t.examplePhotoUploadedAt !== null,
+});
+
+const SyncTasksPage = streamPageSchema(
+  SyncTask,
+  "SyncTasksPage",
+  "true — the cursor no longer fits (the project's time zone changed, or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local tasks that did not come (ADR-0054 п. 6). Tasks due before yesterday of the project are not sent; hide an open task from its `expires_at` on.",
+);
+
 const SyncCancelReason = z
   .object({
     /** What a cancelled visit sends as `cancel_reason_key`. */
@@ -225,6 +271,7 @@ const SyncPullResponse = z
         product_lists: SyncProductListsPage.nullish(),
         outlet_assortment: SyncOutletAssortmentPage.nullish(),
         plans: SyncPlansPage.nullish(),
+        tasks: SyncTasksPage.nullish(),
       })
       .meta({ id: "SyncPulledStreams" }),
   })
@@ -423,6 +470,7 @@ export function mobileRoutes(
               outlet_assortment: page(streams.outlet_assortment, assortmentRecord),
             }),
             ...(streams.plans && { plans: page(streams.plans, planRecord) }),
+            ...(streams.tasks && { tasks: page(streams.tasks, syncTaskRecord) }),
           },
         };
       },

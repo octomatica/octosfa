@@ -54,6 +54,8 @@ export interface OutletSummary {
   address: string | null;
   city: string | null;
   timezone: string;
+  /** false — deactivated: kept for what refers to it, offered for nothing new (tasks, ADR-0054). */
+  active: boolean;
 }
 
 /** Outlets of the project among `ids`, active or not (a visit keeps its deactivated outlet). */
@@ -70,6 +72,7 @@ export async function describeOutlets(
       address: outlet.address,
       city: outlet.city,
       timezone: outlet.timezone,
+      active: outlet.active,
     })
     .from(outlet)
     .where(inArray(outlet.id, [...ids]));

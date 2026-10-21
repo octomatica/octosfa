@@ -269,6 +269,8 @@ SELECT
               productLists: cursorOf(productListsStream),
               outletAssortment: cursorOf(outletAssortmentStream),
               plans: cursorOf(plansStream),
+              // Stream `tasks` (ADR-0054) is pulled from task 4.10 on.
+              tasks: null,
             ),
           ),
         );

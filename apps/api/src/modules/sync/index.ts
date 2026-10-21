@@ -1,6 +1,7 @@
 // Module `sync`: mobile pull and config download (task 1.6, RFC-1 «Синхронизация вниз», ADR-0019;
 // SKU streams and project settings, task 2.6, ADR-0031; stream `plans`, the plan outlets in the
-// scope and the cancellation reasons in the settings, task 3.3, ADR-0041);
+// scope and the cancellation reasons in the settings, task 3.3, ADR-0041; stream `tasks`, task 4.6,
+// ADR-0054);
 // the device clock header of mobile requests (RFC-1 «Время»); the minimum app version (task 3.8,
 // ADR-0044). Outbox push is the visits module.
 // This file is the public service of the module: other modules import only from here, never its
@@ -12,8 +13,13 @@ import type { SyncOutlets, SyncProducts } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
 import type { SyncPlans } from "../plans/index.ts";
 import type { ProjectSettings } from "../projects/index.ts";
+import type { SyncTasks } from "../tasks/index.ts";
 import { NO_MINIMUM_APP_VERSION } from "./app-version.ts";
 import { mobileRoutes } from "./routes.ts";
+
+/** The task record of stream `tasks`, also the answer of `PUT`/`PATCH /tasks` (`tasks`). */
+export { SyncTask, syncTaskRecord } from "./routes.ts";
+
 import { SyncService } from "./service.ts";
 
 export {
@@ -47,6 +53,8 @@ export interface SyncOptions {
   configs: ConfigDocuments;
   /** Stream `plans` and the plan outlets of the scope (`syncPlans` of the `plans` module). */
   plans: SyncPlans;
+  /** Stream `tasks` (`syncTasks` of the `tasks` module, ADR-0054 п. 6). */
+  tasks: SyncTasks;
   /** Project settings for devices (`projectSettings` of the `projects` module). */
   settings: Pick<ProjectSettings, "mobileSettings">;
   /** Oldest app version served pull and config (ADR-0044); unset — `0.0.0`, no minimum. */
@@ -68,6 +76,7 @@ export function createSync(options: SyncOptions): Sync {
     products: options.products,
     configs: options.configs,
     plans: options.plans,
+    tasks: options.tasks,
     settings: options.settings,
     now,
   });

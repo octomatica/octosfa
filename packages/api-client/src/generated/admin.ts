@@ -3669,6 +3669,319 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tasks of a project, page by page
+         * @description Filters by status (expired is computed), assignee, outlet and due date. Latest due date first; next_cursor continues the list with the same filters. Platform admin and the Project admin — every task of the project; a supervisor — the tasks they set and those of their subtree (others — 404); the observer — 403.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    status?: components["schemas"]["TaskStatusInput"];
+                    assignee_id?: string;
+                    outlet_id?: string;
+                    due_from?: string;
+                    /** @description Due date to, inclusive; not before `due_from`, otherwise 400 */
+                    due_to?: string;
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskPage"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Set tasks: one per outlet and assignee, with the same text, due date and example photo
+         * @description Platform admin and the Project admin — to any active field worker or supervisor of the project; a supervisor — to their subtree (otherwise 403); the observer — 403. A refused item — 400 with the message body/items/N/<field> …; nothing is written. No photo storage and an example photo — 503.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TaskCreateInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskCreated"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/tasks/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A task with a link to its example photo
+         * @description Platform admin and the Project admin — every task of the project; a supervisor — the tasks they set and those of their subtree (others — 404); the observer — 403.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminTaskCard"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the text or due date of a task, or cancel it
+         * @description The last change wins. A done task — 409; a cancelled one too, except cancelling it again. Platform admin and the Project admin — every task of the project; a supervisor — the tasks they set and those of their subtree (others — 404); the observer — 403.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AdminTaskEditInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminTaskCard"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3824,6 +4137,34 @@ export interface components {
             /** @enum {string} */
             format: "csv" | "xlsx";
             content_base64: string;
+        };
+        /**
+         * @description `expired` is not stored: an open task after the end of its due date in the project's time zone (ADR-0054 п. 4)
+         * @enum {string}
+         */
+        TaskStatusInput: "open" | "expired" | "done" | "cancelled";
+        TaskCreateInput: {
+            items: {
+                /** Format: uuid */
+                outlet_id: string;
+                /** Format: uuid */
+                assignee_id: string;
+            }[];
+            /** Format: date */
+            due_date: string;
+            description: string;
+            photo_required: boolean;
+            example_photo?: {
+                /** Format: base64 */
+                content_base64: string;
+            } | null;
+        };
+        AdminTaskEditInput: {
+            description?: string;
+            /** Format: date */
+            due_date?: string;
+            /** @enum {string} */
+            status?: "cancelled";
         };
         ErrorResponse: {
             statusCode: number;
@@ -4354,6 +4695,75 @@ export interface components {
             cancelled_at: string | null;
             answers: components["schemas"]["VisitAnswer"][];
             photos: components["schemas"]["VisitPhoto"][];
+        };
+        /**
+         * @description `expired` is not stored: an open task after the end of its due date in the project's time zone (ADR-0054 п. 4)
+         * @enum {string}
+         */
+        TaskStatus: "open" | "expired" | "done" | "cancelled";
+        TaskPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string | null;
+        };
+        TaskOutlet: {
+            /** Format: uuid */
+            id: string;
+            external_code: string;
+            name: string;
+            address: string | null;
+            city: string | null;
+        };
+        AdminTask: {
+            /** Format: uuid */
+            id: string;
+            outlet: components["schemas"]["TaskOutlet"];
+            assignee: components["schemas"]["TaskPerson"];
+            author: components["schemas"]["TaskPerson"];
+            /** Format: date */
+            due_date: string;
+            description: string;
+            photo_required: boolean;
+            status: components["schemas"]["TaskStatus"];
+            /** Format: date-time */
+            done_at: string | null;
+            /** Format: uuid */
+            done_visit_id: string | null;
+            /** Format: date-time */
+            cancelled_at: string | null;
+            has_example_photo: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AdminTaskCard: {
+            /** Format: uuid */
+            id: string;
+            outlet: components["schemas"]["TaskOutlet"];
+            assignee: components["schemas"]["TaskPerson"];
+            author: components["schemas"]["TaskPerson"];
+            /** Format: date */
+            due_date: string;
+            description: string;
+            photo_required: boolean;
+            status: components["schemas"]["TaskStatus"];
+            /** Format: date-time */
+            done_at: string | null;
+            /** Format: uuid */
+            done_visit_id: string | null;
+            /** Format: date-time */
+            cancelled_at: string | null;
+            has_example_photo: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uri */
+            example_photo_url: string | null;
+        };
+        TaskPage: {
+            tasks: components["schemas"]["AdminTask"][];
+            next_cursor: string | null;
+        };
+        TaskCreated: {
+            tasks: components["schemas"]["AdminTask"][];
         };
     };
     responses: never;

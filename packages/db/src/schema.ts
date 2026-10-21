@@ -1213,6 +1213,11 @@ export const visitTask = pgTable(
     examplePhotoSizeBytes: integer("example_photo_size_bytes"),
     examplePhotoSha256: text("example_photo_sha256"),
     examplePhotoUploadedAt: timestamp("example_photo_uploaded_at", { withTimezone: true }),
+    /**
+     * SHA-256 of the canonical body of `PUT /tasks/{uuid}` (ADR-0054 п. 2): a repeat with the same
+     * body is accepted, another body is 409. Empty for tasks set in the admin app.
+     */
+    contentHash: text("content_hash"),
     changeSeq: changeSeqColumn(),
     ...timestamps,
   },
