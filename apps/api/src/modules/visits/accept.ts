@@ -371,12 +371,12 @@ export interface ResultTask {
 
 /**
  * ADR-0055 п. 2: the task results of a visit by `userId` to `outletId` against the tasks found
- * among their ids and the photos of tasks (`task_id` of the photo metadata). Returns the refusal
+ * among their ids and the photos of tasks (`task_id` of the photo metadata, camera only). Returns the refusal
  * code, or `undefined` when they pass. The status and the due date of a task are not checked.
  */
 export function checkTaskResults(
   results: readonly TaskResultInput[],
-  taskPhotos: readonly { task_id: string }[],
+  taskPhotos: readonly { task_id: string; source: "camera" | "gallery" }[],
   tasks: readonly ResultTask[],
   userId: string,
   outletId: string,
@@ -386,6 +386,8 @@ export function checkTaskResults(
     const task = byId.get(r.task_id);
     if (!task || task.assigneeId !== userId || task.outletId !== outletId) return "unknown_task";
   }
+  // RFC-4 «Фото»: by default the camera of the app only; a task has no `allow_gallery`.
+  if (taskPhotos.some((p) => p.source !== "camera")) return "invalid_task_results";
   const photos = new Map<string, number>();
   for (const p of taskPhotos) photos.set(p.task_id, (photos.get(p.task_id) ?? 0) + 1);
   const seen = new Set<string>();

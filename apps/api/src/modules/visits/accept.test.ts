@@ -516,9 +516,12 @@ describe("task results (ADR-0055)", () => {
 
   test("checkTaskResults: repeats, photo count and required photo — invalid_task_results", () => {
     const tasks = [t("a", { photo: true }), t("b")];
-    const photos = (n: number, id = "a") => Array.from({ length: n }, () => ({ task_id: id }));
-    const check = (results: { task_id: string; done: boolean }[], p: { task_id: string }[]) =>
-      checkTaskResults(results, p, tasks, "me", "here");
+    const photos = (n: number, id = "a") =>
+      Array.from({ length: n }, () => ({ task_id: id, source: "camera" as const }));
+    const check = (
+      results: { task_id: string; done: boolean }[],
+      p: { task_id: string; source: "camera" | "gallery" }[],
+    ) => checkTaskResults(results, p, tasks, "me", "here");
     expect(check([{ task_id: "a", done: true }], photos(1))).toBeUndefined();
     expect(check([{ task_id: "a", done: true }], photos(3))).toBeUndefined();
     expect(check([{ task_id: "a", done: true }], photos(4))).toBe("invalid_task_results");
@@ -534,6 +537,9 @@ describe("task results (ADR-0055)", () => {
       ),
     ).toBe("invalid_task_results");
     expect(check([{ task_id: "b", done: true }], photos(1, "a"))).toBe("invalid_task_results");
+    expect(check([{ task_id: "a", done: true }], [{ task_id: "a", source: "gallery" }])).toBe(
+      "invalid_task_results",
+    );
   });
 
   test("serverStart: the device start moved by the skew of the request", () => {

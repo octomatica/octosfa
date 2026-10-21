@@ -423,7 +423,7 @@ export class VisitUploads {
     }
     const results = body.task_results ?? [];
     const taskPhotos = body.photos.flatMap((p) =>
-      p.task_id == null ? [] : [{ task_id: p.task_id }],
+      p.task_id == null ? [] : [{ task_id: p.task_id, source: p.source }],
     );
     if (results.length > 0 || taskPhotos.length > 0) {
       const tasks = await this.deps.tasks.find(tx, [

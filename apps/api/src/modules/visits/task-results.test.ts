@@ -35,6 +35,11 @@ const T = {
   reopen: "1b000000-0000-4000-8000-000000000008",
   move: "1b000000-0000-4000-8000-000000000009",
   skew: "1b000000-0000-4000-8000-00000000000a",
+  race: "1b000000-0000-4000-8000-00000000000b",
+  raceCancel: "1b000000-0000-4000-8000-00000000000c",
+  /** Due yesterday: for a correction whose only other candidate started too late. */
+  lateOther: "1b000000-0000-4000-8000-00000000000d",
+  several: "1b000000-0000-4000-8000-00000000000e",
   /** Of project B. */
   inB: "1b000000-0000-4000-8000-0000000000b1",
 };
@@ -77,6 +82,10 @@ async function seed(db: TestDatabase) {
     [T.reopen, USERS.fieldWorker.id, OUTLET.a, "2026-10-17", false],
     [T.move, USERS.fieldWorker.id, OUTLET.a, "2026-10-17", false],
     [T.skew, USERS.fieldWorker.id, OUTLET.a, "2026-10-16", false],
+    [T.race, USERS.fieldWorker.id, OUTLET.a, "2026-10-17", false],
+    [T.raceCancel, USERS.fieldWorker.id, OUTLET.a, "2026-10-17", false],
+    [T.lateOther, USERS.fieldWorker.id, OUTLET.a, "2026-10-16", false],
+    [T.several, USERS.fieldWorker.id, OUTLET.a, "2026-10-17", false],
   ];
   for (const [id, assignee, outlet, due, photo] of tasks) {
     await query(
@@ -406,6 +415,15 @@ describe("S4-6: the life of a task in visits", () => {
     });
   });
 
+  test("a gallery photo of a task — 422 invalid_task_results (RFC-4: camera only)", async () => {
+    const body = visitBody({
+      results: [{ task_id: T.photo, done: true }],
+      taskPhotos: { [T.photo]: 1 },
+    });
+    body.photos = body.photos.map((p) => (p.task_id ? { ...p, source: "gallery" } : p));
+    expectRejected(await putVisit(randomUUID(), body), 422, "invalid_task_results");
+  });
+
   test("a cancelled task: the result is stored, the status does not change", async () => {
     const id = randomUUID();
     const res = await putVisit(id, visitBody({ results: [{ task_id: T.cancelled, done: true }] }));
@@ -603,5 +621,91 @@ describe("a correction changes the result (ADR-0055 п. 5)", () => {
     await advance(5);
     expect((await putVisit(id, corrected(body, 2, []))).statusCode).toBe(200);
     expect(await task(T.twice)).toEqual(before);
+  });
+});
+
+describe("concurrency (ADR-0055 п. 6)", () => {
+  test("two visits closing one task at once: both 201, one closes it", async () => {
+    const ids = [randomUUID(), randomUUID()];
+    const res = await Promise.all(
+      ids.map((id) => putVisit(id, visitBody({ results: [{ task_id: T.race, done: true }] }))),
+    );
+    expect(res.map((r) => r.statusCode)).toEqual([201, 201]);
+    const row = await task(T.race);
+    expect(row.status).toBe("done");
+    expect(ids).toContain(row.done_visit_id);
+  });
+
+  test("a visit and a cancellation at once: no deadlock, the task ends done or cancelled", async () => {
+    const id = randomUUID();
+    const [visit, cancel] = await Promise.all([
+      putVisit(id, visitBody({ results: [{ task_id: T.raceCancel, done: true }] })),
+      h.app.inject({
+        method: "PATCH",
+        url: `${API}/projects/${IDS.project}/tasks/${T.raceCancel}`,
+        headers: { authorization: `Bearer ${supervisor}` },
+        payload: { status: "cancelled" },
+      }),
+    ]);
+    expect(visit.statusCode, visit.body).toBe(201);
+    const row = await task(T.raceCancel);
+    if (row.status === "done") {
+      expect(cancel.statusCode, cancel.body).toBe(409);
+      expect(row.done_visit_id).toBe(id);
+    } else {
+      expect(cancel.statusCode, cancel.body).toBe(200);
+      expect(row).toMatchObject({ status: "cancelled", done_visit_id: null });
+    }
+  });
+});
+
+describe("a correction chooses the next visit (ADR-0055 п. 5)", () => {
+  test("the only other visit started after the due date: the task opens again", async () => {
+    const first = randomUUID();
+    // Started on the due date 2026-10-16 by the server clock: closes the task.
+    const body = {
+      ...visitBody({ results: [{ task_id: T.lateOther, done: true }] }),
+      started_at: "2026-10-16T10:00:00Z",
+      finished_at: "2026-10-16T10:25:00Z",
+    };
+    expect((await putVisit(first, body)).statusCode).toBe(201);
+    expect(await task(T.lateOther)).toMatchObject({ status: "done", done_visit_id: first });
+    // Started on the 17th: its result is stored, it does not close the task.
+    expect(
+      (await putVisit(randomUUID(), visitBody({ results: [{ task_id: T.lateOther, done: true }] })))
+        .statusCode,
+    ).toBe(201);
+    await advance(5);
+    const res = await putVisit(first, {
+      ...corrected(body, 2, []),
+      finished_at: "2026-10-16T12:00:00Z",
+      // Corrected within the edit window of the 16th.
+      corrected_at: "2026-10-16T12:00:00Z",
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(await task(T.lateOther)).toMatchObject({ status: "open", done_visit_id: null });
+  });
+
+  test("several other visits: the task moves to the earliest received", async () => {
+    const first = randomUUID();
+    const body = visitBody({ results: [{ task_id: T.several, done: true }] });
+    expect((await putVisit(first, body)).statusCode).toBe(201);
+    const others: [string, Date][] = [];
+    for (let i = 0; i < 2; i++) {
+      await advance(5);
+      const id = randomUUID();
+      expect(
+        (await putVisit(id, visitBody({ results: [{ task_id: T.several, done: true }] })))
+          .statusCode,
+      ).toBe(201);
+      others.push([id, now]);
+    }
+    await advance(5);
+    expect((await putVisit(first, corrected(body, 2, []))).statusCode).toBe(200);
+    expect(await task(T.several)).toMatchObject({
+      status: "done",
+      done_visit_id: others[0]?.[0],
+      done_at: others[0]?.[1],
+    });
   });
 });
