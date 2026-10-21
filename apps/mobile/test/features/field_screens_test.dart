@@ -567,7 +567,7 @@ void main() {
             PhotosCompanion.insert(
               id: '$id-photo',
               visitId: id,
-              questionKey: 'shelf_photo_before',
+              questionKey: const Value('shelf_photo_before'),
               filePath: '${dir.path}/$id.jpg',
               takenAt: now.toUtc(),
               source: 'camera',

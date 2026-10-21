@@ -12,6 +12,7 @@ import 'plan_test.dart' as plan;
 import 'product_block_test.dart' as product_block;
 import 'resilience_test.dart' as resilience;
 import 'sync_test.dart' as sync;
+import 'task_test.dart' as task;
 import 'visit_test.dart' as visit;
 
 void main() {
@@ -24,5 +25,6 @@ void main() {
   group('plan', plan.main);
   group('closing', closing.main);
   group('sync', sync.main);
+  group('task', task.main);
   group('resilience', resilience.main);
 }

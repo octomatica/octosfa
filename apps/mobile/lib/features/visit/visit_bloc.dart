@@ -58,6 +58,32 @@ final class PhotoTaken extends VisitEvent {
   final PhotoSource source;
 }
 
+/// «Done» of a task in the visit (В2): set or cleared.
+final class TaskDoneChanged extends VisitEvent {
+  const TaskDoneChanged(this.taskId, {required this.done});
+
+  final String taskId;
+  final bool done;
+}
+
+final class TaskCommentChanged extends VisitEvent {
+  const TaskCommentChanged(this.taskId, this.comment);
+
+  final String taskId;
+
+  /// Null or empty removes the comment.
+  final String? comment;
+}
+
+/// A camera shot of a task kept with «Done»: processed and added to the task's result.
+final class TaskPhotoTaken extends VisitEvent {
+  const TaskPhotoTaken(this.taskId, this.shotPath);
+
+  final String taskId;
+  final String shotPath;
+}
+
+/// Removes a photo of a question or of a task.
 final class PhotoRemoved extends VisitEvent {
   const PhotoRemoved(this.photoId);
 
@@ -194,6 +220,7 @@ class VisitState extends Equatable {
     this.editUntil,
     this.cancelReasons = const [],
     this.cancelFailed = 0,
+    this.taskPhotoNeeded = 0,
   });
 
   final VisitStage stage;
@@ -249,6 +276,9 @@ class VisitState extends Equatable {
   /// Grows each time the visit could not be cancelled; it stays open.
   final int cancelFailed;
 
+  /// Grows each time «Done» of a task that needs a photo was refused: no photo of it yet.
+  final int taskPhotoNeeded;
+
   bool get isProcessing => processing.values.any((n) => n > 0);
 
   /// Answers and photos can change: the visit is a draft open in the editor.
@@ -294,6 +324,7 @@ class VisitState extends Equatable {
     DateTime? editUntil,
     List<SyncCancelReason>? cancelReasons,
     int? cancelFailed,
+    int? taskPhotoNeeded,
   }) => VisitState(
     stage: stage ?? this.stage,
     content: content ?? this.content,
@@ -313,6 +344,7 @@ class VisitState extends Equatable {
     editUntil: editUntil ?? this.editUntil,
     cancelReasons: cancelReasons ?? this.cancelReasons,
     cancelFailed: cancelFailed ?? this.cancelFailed,
+    taskPhotoNeeded: taskPhotoNeeded ?? this.taskPhotoNeeded,
   );
 
   @override
@@ -334,6 +366,7 @@ class VisitState extends Equatable {
     editUntil,
     cancelReasons,
     cancelFailed,
+    taskPhotoNeeded,
   ];
 }
 
@@ -348,6 +381,9 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     on<AnswerChanged>(_onAnswer);
     on<PhotoTaken>(_onPhoto);
     on<PhotoRemoved>(_onPhotoRemoved);
+    on<TaskDoneChanged>(_onTaskDone);
+    on<TaskCommentChanged>(_onTaskComment);
+    on<TaskPhotoTaken>(_onTaskPhoto);
     on<RestMarked>(_onRestMarked);
     on<RestMarkUndone>(_onRestMarkUndone);
     on<FinishRequested>(_onFinishRequested);
@@ -536,6 +572,57 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     }
   }
 
+  Future<void> _onTaskDone(
+    TaskDoneChanged event,
+    Emitter<VisitState> emit,
+  ) async {
+    if (!_editable) return;
+    final ok = await _work.visits.setTaskDone(
+      visitId,
+      event.taskId,
+      done: event.done,
+    );
+    if (!ok) emit(state.copyWith(taskPhotoNeeded: state.taskPhotoNeeded + 1));
+  }
+
+  Future<void> _onTaskComment(
+    TaskCommentChanged event,
+    Emitter<VisitState> emit,
+  ) async {
+    if (!_editable) return;
+    await _work.visits.saveTaskComment(visitId, event.taskId, event.comment);
+  }
+
+  /// Like a question photo: processed, with the position taken next to the processing.
+  Future<void> _onTaskPhoto(
+    TaskPhotoTaken event,
+    Emitter<VisitState> emit,
+  ) async {
+    final slot = taskSlot(event.taskId);
+    _count(emit, slot, 1);
+    final id = _work.newId();
+    final path = _work.photoPath(id);
+    try {
+      final now = _work.clock();
+      final located = _work.location.current();
+      await _work.processPhoto(event.shotPath, path);
+      await _work.visits.attachTaskPhoto(
+        id: id,
+        visitId: visitId,
+        taskId: event.taskId,
+        filePath: path,
+        takenAt: now,
+        location: await _photoPoint(located),
+      );
+    } on Object catch (error, stack) {
+      _work.onError?.call(error, stack);
+      deleteFiles([event.shotPath, path, '$path.part']);
+      emit(state.copyWith(photoFailed: state.photoFailed + 1));
+    } finally {
+      _count(emit, slot, -1);
+    }
+  }
+
   /// The photo's own fix if it comes within [photoFixWait] after processing, else none: like the
   /// start of a visit (S1-6), a photo without a fix has no coordinates rather than borrowed ones.
   Future<GeoPoint?> _photoPoint(Future<LocationResult> located) async {
@@ -662,6 +749,9 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     return super.close();
   }
 }
+
+/// The key of [VisitState.processing] for shots of task [taskId].
+String taskSlot(String taskId) => 'task:$taskId';
 
 /// Answers of [content] as the validator and the server see them.
 List<Answer> answersOf(VisitContent content) => [

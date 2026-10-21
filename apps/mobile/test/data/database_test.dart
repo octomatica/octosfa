@@ -109,7 +109,7 @@ void main() {
     expect(await db.select(db.outbox).get(), isEmpty);
     expect(await db.select(db.visits).get(), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 6);
+    expect(version.read<int>('user_version'), 7);
     await db.close();
   });
 
@@ -167,7 +167,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 6);
+    expect(version.read<int>('user_version'), 7);
     // The snapshot goes with its visit.
     await migrated.deleteVisits((v) => v.id.equals('v1'));
     expect(await migrated.select(migrated.visitProducts).get(), isEmpty);
@@ -212,7 +212,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 6);
+    expect(version.read<int>('user_version'), 7);
     await migrated.close();
   });
 
@@ -267,7 +267,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 6);
+    expect(version.read<int>('user_version'), 7);
     await migrated.close();
   });
 
@@ -348,7 +348,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 6);
+    expect(version.read<int>('user_version'), 7);
     await migrated.close();
   });
 
@@ -384,7 +384,75 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 6);
+    expect(version.read<int>('user_version'), 7);
+    await migrated.close();
+  });
+
+  test('migrates a database of schema 6 (3.11): photos stay with their question, the task '
+      'tables appear, a task photo has no question (ADR-0058 p. 6)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    // Schema 6: no task tables, `photos.question_key` NOT NULL and no `task_id`.
+    old.execute('DROP TABLE visit_tasks');
+    old.execute('DROP TABLE task_results');
+    final ddl =
+        old
+                .select(
+                  "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'photos'",
+                )
+                .single['sql']
+            as String;
+    old.execute('DROP TABLE photos');
+    final schema6 = ddl
+        .replaceFirst(
+          '"question_key" TEXT NULL',
+          '"question_key" TEXT NOT NULL',
+        )
+        .replaceFirst(RegExp(r'"task_id" TEXT NULL,\s*'), '');
+    expect(schema6, isNot(contains('task_id')));
+    old.execute(schema6);
+    old.execute(
+      "INSERT INTO visits (id, user_id, project_id, outlet_id, config_version, template_key, "
+      "revision, status, started_at) VALUES ('v1', 'u1', 'p1', 'o1', 1, 't', 1, 'completed', 0)",
+    );
+    old.execute(
+      "INSERT INTO photos (id, visit_id, question_key, file_path, taken_at, source, status, "
+      "reuploads, awaited) VALUES ('ph1', 'v1', 'shelf', '/f.jpg', 0, 'camera', 'pending', 2, 1)",
+    );
+    old.execute('PRAGMA user_version = 6');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    final photo = await migrated.select(migrated.photos).getSingle();
+    expect(photo.id, 'ph1');
+    expect(photo.questionKey, 'shelf');
+    expect(photo.taskId, isNull);
+    expect(photo.reuploads, 2);
+    expect(photo.awaited, isTrue);
+    await migrated
+        .into(migrated.photos)
+        .insert(
+          PhotosCompanion.insert(
+            id: 'ph2',
+            visitId: 'v1',
+            taskId: const Value('t1'),
+            filePath: '/g.jpg',
+            takenAt: DateTime.utc(2026),
+            source: 'camera',
+            status: PhotoStatus.pending,
+          ),
+        );
+    expect(await migrated.select(migrated.visitTasks).get(), isEmpty);
+    expect(await migrated.select(migrated.taskResults).get(), isEmpty);
+    // The copied table keeps its reference: photos go with their visit.
+    await migrated.deleteVisits((v) => v.id.equals('v1'));
+    expect(await migrated.select(migrated.photos).get(), isEmpty);
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 7);
     await migrated.close();
   });
 

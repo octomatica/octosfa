@@ -19,6 +19,7 @@ import '../../ui/widgets/bottom_action_bar.dart';
 import '../upload/reasons.dart';
 import 'answer_errors.dart';
 import 'block_screen.dart';
+import 'tasks_block.dart';
 import 'visit_bloc.dart';
 
 /// Opens the visit [visitId] on its overview: a draft to fill in, a finished visit to read and,
@@ -39,10 +40,10 @@ Future<void> openVisit(
   ),
 );
 
-/// Overview of a visit (RFC-4 «Обзор визита»): the outlet and the time in the visit, the blocks
-/// with their progress, «Finish visit» at the bottom and «Cancel visit» in the menu. «Back» leaves
-/// the visit in progress. A finished visit opens for reading, with «Edit visit» while its edit
-/// window is open (RFC-4 «Завершение», ADR-0047).
+/// Overview of a visit (RFC-4 «Обзор визита»): the outlet and the time in the visit, the tasks for
+/// the outlet, the blocks with their progress, «Finish visit» at the bottom and «Cancel visit» in
+/// the menu. «Back» leaves the visit in progress. A finished visit opens for reading, with «Edit
+/// visit» while its edit window is open (RFC-4 «Завершение», ADR-0047).
 class VisitScreen extends StatefulWidget {
   const VisitScreen({super.key, required this.work});
 
@@ -128,6 +129,13 @@ class _VisitScreenState extends State<VisitScreen> {
         listenWhen: (a, b) => b.photoFailed > a.photoFailed,
         listener: (context, _) =>
             _say(context, 'The photo could not be saved. Take it again.'),
+      ),
+      BlocListener<VisitBloc, VisitState>(
+        listenWhen: (a, b) => b.taskPhotoNeeded > a.taskPhotoNeeded,
+        listener: (context, _) => _say(
+          context,
+          'This task needs a photo. Take one, then mark it done.',
+        ),
       ),
       BlocListener<VisitBloc, VisitState>(
         listenWhen: (a, b) => b.finishFailed > a.finishFailed,
@@ -222,6 +230,16 @@ class _VisitScreenState extends State<VisitScreen> {
               ),
             ),
           const SizedBox(height: SfaSpacing.l),
+          // Tasks of supervisors for the outlet: a block on top, in any template (Г10).
+          if (content.tasks.isNotEmpty) ...[
+            TasksBlock(
+              work: work,
+              tasks: content.tasks,
+              editable: state.isEditable,
+              processing: state.processing,
+            ),
+            const SizedBox(height: SfaSpacing.s),
+          ],
           for (final (i, block) in template.blocks.indexed)
             // A block hidden by conditions is not in the visit (RFC-2 «Семантика», 4).
             if (progress[block.key]!.visible)

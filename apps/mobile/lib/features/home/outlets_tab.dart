@@ -6,11 +6,12 @@ import '../../auth/session.dart';
 import '../../data/db/database.dart';
 import '../../data/field_data.dart';
 import '../../ui/tokens/tokens.dart';
+import '../../ui/widgets/task_badge.dart';
 import '../visit/start_visit.dart';
 import '../visit/visit_screen.dart';
 
-/// «Outlets» (RFC-4): the outlets assigned to the worker with a search; an outlet's card starts a
-/// visit outside the plan (S1-4).
+/// «Outlets» (RFC-4): the outlets assigned to the worker with a search and the mark of open tasks;
+/// an outlet's card starts a visit outside the plan (S1-4).
 class OutletsTab extends StatefulWidget {
   const OutletsTab({
     super.key,
@@ -35,6 +36,8 @@ class OutletsTab extends StatefulWidget {
 
 class _OutletsTabState extends State<OutletsTab> {
   late final Stream<List<OutletRow>> _outlets = widget.work.data.watchOutlets();
+  late final Stream<Map<String, List<DateTime>>> _tasks = widget.work.data
+      .watchOpenTasks(widget.session.user.id);
   String _query = '';
 
   bool _matches(OutletRow o) {
@@ -51,61 +54,83 @@ class _OutletsTabState extends State<OutletsTab> {
   @override
   Widget build(BuildContext context) => StreamBuilder<List<OutletRow>>(
     stream: _outlets,
-    builder: (context, snapshot) {
-      final all = snapshot.data;
-      final shown = all?.where(_matches).toList();
-      return RefreshIndicator.adaptive(
-        onRefresh: widget.onRefresh,
-        child: ListView(
-          key: const Key('outlets.list'),
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.all(SfaSpacing.l),
-          children: [
-            TextField(
-              key: const Key('outlets.search'),
-              decoration: const InputDecoration(
-                prefixIcon: Icon(Icons.search),
-                hintText: 'Name, code or address',
-              ),
-              textInputAction: TextInputAction.search,
-              onChanged: (v) => setState(() => _query = v),
+    builder: (context, snapshot) => StreamBuilder<Map<String, List<DateTime>>>(
+      stream: _tasks,
+      builder: (context, tasks) => _list(context, snapshot.data, tasks.data),
+    ),
+  );
+
+  Widget _list(
+    BuildContext context,
+    List<OutletRow>? all,
+    Map<String, List<DateTime>>? tasks,
+  ) {
+    final now = widget.work.clock();
+    final shown = all?.where(_matches).toList();
+    return RefreshIndicator.adaptive(
+      onRefresh: widget.onRefresh,
+      child: ListView(
+        key: const Key('outlets.list'),
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(SfaSpacing.l),
+        children: [
+          TextField(
+            key: const Key('outlets.search'),
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search),
+              hintText: 'Name, code or address',
             ),
-            const SizedBox(height: SfaSpacing.m),
-            if (all != null && all.isEmpty)
-              const Text(
-                'No outlets yet. They arrive with the next sync: pull down '
-                'to sync now.',
-              )
-            else if (shown != null && shown.isEmpty)
-              const Text('No outlet matches the search.'),
-            for (final o in shown ?? const <OutletRow>[])
-              Card(
-                child: ListTile(
-                  key: Key('outlet.${o.id}'),
-                  minTileHeight: SfaSize.listRow,
-                  title: Text(o.name),
-                  subtitle: Text(
-                    [
-                      o.address,
-                      o.city,
-                    ].whereType<String>().join(', ').ifEmpty(o.externalCode),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => openOutlet(
-                    context,
-                    session: widget.session,
-                    work: widget.work,
-                    outlet: o,
-                    onCompleted: widget.onCompleted,
-                    onVisitClosed: widget.onVisitClosed,
-                  ),
+            textInputAction: TextInputAction.search,
+            onChanged: (v) => setState(() => _query = v),
+          ),
+          const SizedBox(height: SfaSpacing.m),
+          if (all != null && all.isEmpty)
+            const Text(
+              'No outlets yet. They arrive with the next sync: pull down '
+              'to sync now.',
+            )
+          else if (shown != null && shown.isEmpty)
+            const Text('No outlet matches the search.'),
+          for (final o in shown ?? const <OutletRow>[])
+            Card(
+              child: ListTile(
+                key: Key('outlet.${o.id}'),
+                minTileHeight: SfaSize.listRow,
+                title: Text(o.name),
+                subtitle: _subtitle(
+                  [
+                    o.address,
+                    o.city,
+                  ].whereType<String>().join(', ').ifEmpty(o.externalCode),
+                  openTaskCount(tasks?[o.id], now),
+                  Key('outlet.${o.id}.tasks'),
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => openOutlet(
+                  context,
+                  session: widget.session,
+                  work: widget.work,
+                  outlet: o,
+                  onCompleted: widget.onCompleted,
+                  onVisitClosed: widget.onVisitClosed,
                 ),
               ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _subtitle(String line, int tasks, Key badge) => tasks == 0
+      ? Text(line)
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(line),
+            TaskBadge(key: badge, count: tasks),
           ],
-        ),
-      );
-    },
-  );
+        );
 }
 
 /// Opens the card of [outlet] and then the visit it starts or continues (RFC-4 «Начало визита»):

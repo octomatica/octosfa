@@ -138,6 +138,45 @@ class VisitPlans extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Stored status of a task as the server tells it (ADR-0054 p. 6); `expired` is not stored, the
+/// phone hides an open task from its `expires_at` on.
+enum TaskStatus { open, done, cancelled }
+
+/// Tasks of supervisors (stream `tasks`, ADR-0054 p. 6; RFC-1 `visit_tasks` «вниз + локальный
+/// статус»): those the user does and those they set, due from yesterday of the project on, in any
+/// status. The local status is not stored: a finished visit with the task done makes it done on
+/// the phone before the server answers (Г10, ADR-0058 p. 3).
+@DataClassName('TaskRow')
+class VisitTasks extends Table {
+  TextColumn get id => text()();
+  TextColumn get assigneeId => text()();
+  TextColumn get authorId => text()();
+  TextColumn get outletId => text()();
+
+  /// `YYYY-MM-DD` in the project's time zone.
+  TextColumn get dueDate => text()();
+
+  /// End of the due day in the project's zone: from then on an open task is expired (ADR-0054
+  /// p. 4).
+  DateTimeColumn get expiresAt => dateTime()();
+  TextColumn get description => text()();
+  BoolColumn get photoRequired => boolean()();
+  TextColumn get status => textEnum<TaskStatus>()();
+  DateTimeColumn get doneAt => dateTime().nullable()();
+  TextColumn get examplePhotoId => text().nullable()();
+  BoolColumn get examplePhotoUploaded => boolean()();
+
+  /// The downloaded example photo; null until it is on the phone (ADR-0058 p. 5). Not in the
+  /// stream: a pull keeps it.
+  TextColumn get examplePath => text().nullable()();
+
+  /// The full fetch of the stream that last delivered this row (see [SyncState.fullFetch]).
+  IntColumn get fetchGeneration => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Lifecycle of a visit on the device.
 enum VisitStatus {
   /// Being filled in; never sent (RFC-1).
@@ -243,16 +282,36 @@ class Answers extends Table {
   TextColumn get value => text()();
 }
 
+/// Results of tasks in a visit (RFC-1: «ответы, включая результаты задач с `task_id`»; ADR-0055
+/// p. 1): «Done» and a comment. A row exists while the worker marked the task done, wrote a comment
+/// or took a photo of it (ADR-0058 p. 2). No reference to the task: the result is sent even if the
+/// task is gone from the phone.
+@DataClassName('TaskResultRow')
+class TaskResults extends Table {
+  TextColumn get visitId =>
+      text().references(Visits, #id, onDelete: KeyAction.cascade)();
+  TextColumn get taskId => text()();
+  BoolColumn get done => boolean()();
+  TextColumn get comment => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {visitId, taskId};
+}
+
 /// Upload state of a photo.
 enum PhotoStatus { pending, uploaded, rejected }
 
-/// Photos: metadata, path to the file and upload state (RFC-1).
+/// Photos: metadata, path to the file and upload state (RFC-1). A photo is of a question or of a
+/// task: exactly one of [questionKey] and [taskId] (ADR-0055 p. 1, ADR-0058 p. 2).
 @DataClassName('PhotoRow')
 class Photos extends Table {
   TextColumn get id => text()();
   TextColumn get visitId =>
       text().references(Visits, #id, onDelete: KeyAction.cascade)();
-  TextColumn get questionKey => text()();
+  TextColumn get questionKey => text().nullable()();
+
+  /// The task of a task photo (schema 7).
+  TextColumn get taskId => text().nullable()();
 
   /// Absolute path of the JPEG; the file is deleted once the upload is confirmed.
   TextColumn get filePath => text()();

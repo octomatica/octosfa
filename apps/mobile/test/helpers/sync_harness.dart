@@ -50,9 +50,12 @@ class StoredPut {
 }
 
 /// The photo storage of presigned URLs: answers [status] or fails without an answer (status 0).
+/// A `GET` gives the bytes of [objects] by URL, 404 for others.
 class FakeStorage implements HttpClientAdapter {
   int status = 200;
   final List<StoredPut> puts = [];
+  final Map<String, List<int>> objects = {};
+  final List<String> gets = [];
 
   @override
   Future<ResponseBody> fetch(
@@ -60,6 +63,21 @@ class FakeStorage implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (options.method == 'GET') {
+      final url = options.uri.toString();
+      gets.add(url);
+      if (status == 0) {
+        throw DioException.connectionError(
+          requestOptions: options,
+          reason: 'offline',
+          error: const SocketException('offline'),
+        );
+      }
+      final object = objects[url];
+      return object == null
+          ? ResponseBody.fromString('', 404)
+          : ResponseBody.fromBytes(Uint8List.fromList(object), 200);
+    }
     final bytes = requestStream == null
         ? <int>[]
         : await requestStream.expand((chunk) => chunk).toList();
@@ -171,6 +189,7 @@ class SyncHarness {
       onError: (error, _) => errors.add(error),
       lock: lock,
       appVersion: appVersion,
+      examplesDirectory: Directory('${dir.path}/task_examples'),
     );
     return SyncHarness._(
       auth,

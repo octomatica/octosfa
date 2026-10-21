@@ -56,9 +56,11 @@ class DatabaseKeyException implements Exception {
     ProductLists,
     OutletAssortment,
     VisitPlans,
+    VisitTasks,
     Visits,
     VisitProducts,
     Answers,
+    TaskResults,
     Photos,
     Outbox,
     SyncState,
@@ -113,9 +115,11 @@ class AppDatabase extends _$AppDatabase {
   /// 1: user and project (0.8). 2: sync and outbox tables (1.8). 3: SKU, lists, assortment and
   /// the visit snapshot (2.11, ADR-0033 p. 7). 4: the visit plan (3.7, ADR-0045). 5: time of a
   /// rejection (3.13, ADR-0046). 6: cancel, correction and duration of a visit, photos the server
-  /// awaits (3.11, ADR-0047 p. 4). Only additions.
+  /// awaits (3.11, ADR-0047 p. 4). 7: tasks, their results in a visit and task photos (4.10,
+  /// ADR-0058 p. 6). Only additions: schema 7 makes `photos.question_key` nullable, which SQLite
+  /// does only by copying the table.
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -165,6 +169,15 @@ class AppDatabase extends _$AppDatabase {
         }
       }
       if (from >= 2 && from < 6) await _addVisitClosing(m);
+      if (from < 7) {
+        await m.createTable(visitTasks);
+        await m.createTable(taskResults);
+      }
+      // A table created at schema 1 above is already of schema 7. Foreign keys are off here: they
+      // are turned on in `beforeOpen`, after the migration, and nothing refers to `photos`.
+      if (from >= 2 && from < 7) {
+        await m.alterTable(TableMigration(photos, newColumns: [photos.taskId]));
+      }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
@@ -219,11 +232,12 @@ class AppDatabase extends _$AppDatabase {
         await delete(productLists).go();
         await delete(outletAssortment).go();
         await delete(visitPlans).go();
+        files = await deleteTasks(const Constant(true));
         await delete(configVersions).go();
         await delete(syncState).go();
         // Drafts and sent visits go; unsent and rejected ones stay with their files, as do sent
         // visits with a photo still queued or rejected (ADR-0021 p. 6, 8).
-        files = await deleteVisits(
+        files += await deleteVisits(
           (v) =>
               v.userId.equals(previous.id) &
               v.status.isInValues([VisitStatus.draft, VisitStatus.accepted]) &
@@ -263,9 +277,12 @@ class AppDatabase extends _$AppDatabase {
   /// delete: the server revoked this device or the upload window of a deactivated user is over
   /// (ADR-0038 p. 4, ADR-0046).
   Future<List<String>> wipe() => transaction(() async {
-    final files = await (selectOnly(photos)..addColumns([photos.filePath]))
-        .map((r) => r.read(photos.filePath)!)
-        .get();
+    final files = [
+      ...await (selectOnly(photos)..addColumns([photos.filePath]))
+          .map((r) => r.read(photos.filePath)!)
+          .get(),
+      ...await _examplePaths(const Constant(true)),
+    ];
     for (final table in allTables.toList().reversed) {
       await delete(table).go();
     }
@@ -307,6 +324,21 @@ class AppDatabase extends _$AppDatabase {
     await (delete(visits)..where((v) => v.id.isIn(ids))).go();
     return files;
   }
+
+  /// Deletes the tasks matching [where]; returns the paths of their downloaded example photos for
+  /// [deleteFiles] after the transaction.
+  Future<List<String>> deleteTasks(Expression<bool> where) async {
+    final files = await _examplePaths(where);
+    await (delete(visitTasks)..where((_) => where)).go();
+    return files;
+  }
+
+  Future<List<String>> _examplePaths(Expression<bool> where) =>
+      (selectOnly(visitTasks)
+            ..addColumns([visitTasks.examplePath])
+            ..where(where & visitTasks.examplePath.isNotNull()))
+          .map((r) => r.read(visitTasks.examplePath)!)
+          .get();
 
   /// The stored user and project, or null if there are none.
   Future<(UserRow, ProjectRow)?> loadSession() async {

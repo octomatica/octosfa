@@ -412,5 +412,32 @@ class Server {
   Future<Map<String, dynamic>> visit(String projectId, String visitId) async =>
       (await _get('/api/admin/v1/projects/$projectId/visits/$visitId')).data!;
 
+  /// Sets a task for [assigneeId] at [outletId] due [dueDate] (admin API, task 4.6); returns its id.
+  Future<String> createTask(
+    String projectId, {
+    required String assigneeId,
+    required String outletId,
+    required String dueDate,
+    required String description,
+    bool photoRequired = false,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/api/admin/v1/projects/$projectId/tasks',
+      data: {
+        'items': [
+          {'outlet_id': outletId, 'assignee_id': assigneeId},
+        ],
+        'due_date': dueDate,
+        'description': description,
+        'photo_required': photoRequired,
+      },
+    );
+    return ((response.data!['tasks'] as List).single as Map)['id'] as String;
+  }
+
+  /// The card of task [taskId]: status, the visit that did it.
+  Future<Map<String, dynamic>> task(String projectId, String taskId) async =>
+      (await _get('/api/admin/v1/projects/$projectId/tasks/$taskId')).data!;
+
   void close() => _dio.close(force: true);
 }
