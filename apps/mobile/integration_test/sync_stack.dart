@@ -1,5 +1,6 @@
-// The app's sync stack over the real API of integration_test/stack.sh, for sync_test.dart (task 1.8)
-// and resilience_test.dart (task 3.14): networks that break where a test says, an app that can be
+// The app's sync stack over the real API of integration_test/stack.sh, for sync_test.dart (task 1.8),
+// resilience_test.dart (task 3.14) and the task tests of slice 4, field_task_test.dart with two
+// phones side by side among them: networks that break where a test says, an app that can be
 // killed in the middle of a request and started again over the same files, and a view of what the
 // server stored (admin API under the project admin of the stand).
 import 'dart:async';
@@ -18,8 +19,10 @@ import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/visits.dart';
 import 'package:sfa/device/device_registration.dart';
 import 'package:sfa/device/monotonic_clock.dart';
+import 'package:sfa/features/visit/visit_context.dart' show loadTimeZones;
 import 'package:sfa/security/secure_store.dart';
 import 'package:sfa/sync/sync_service.dart';
+import 'package:timezone/timezone.dart' as tz;
 import 'package:uuid/uuid.dart';
 
 const apiBaseUrl = String.fromEnvironment('API_BASE_URL');
@@ -27,6 +30,28 @@ const fieldWorker = String.fromEnvironment('E2E_FIELD_EMAIL');
 const password = String.fromEnvironment('E2E_PASSWORD');
 const outletId = String.fromEnvironment('E2E_OUTLET_ID');
 const projectAdmin = String.fromEnvironment('E2E_ADMIN_EMAIL');
+
+/// Waits, a few minutes at most, until midnight at the outlet of the stand (Europe/Warsaw,
+/// stack.sh) is far enough on both sides: a visit started a minute ago (resilience_test.dart) and its correction
+/// within the next 5 minutes fall on one local day, inside the edit window of the server (ADR-0040
+/// p. 3, `edit_window_hours` 0), and a task due today stays due when the visit starts.
+Future<void> awayFromMidnight() async {
+  const before = Duration(minutes: 5);
+  const after = Duration(minutes: 2);
+  loadTimeZones();
+  final now = tz.TZDateTime.now(tz.getLocation('Europe/Warsaw'));
+  final sinceMidnight = Duration(
+    hours: now.hour,
+    minutes: now.minute,
+    seconds: now.second,
+  );
+  final toMidnight = const Duration(days: 1) - sinceMidnight;
+  if (sinceMidnight < after) {
+    await Future<void>.delayed(after - sinceMidnight);
+  } else if (toMidnight < before) {
+    await Future<void>.delayed(toMidnight + after);
+  }
+}
 
 /// Where a request fails: before it reaches the server, or after (the answer is lost).
 enum Break { request, answer }
@@ -170,8 +195,9 @@ class Stack {
     MonotonicClock? monotonic,
     String email = fieldWorker,
   }) async {
-    // In-memory secrets: the app's own Keychain/Keystore entries of app_test stay untouched. Each
-    // stack has its own, so two phones run side by side (task 4.12).
+    // A stack keeps its secrets in its own memory storage, so two phones run side by side (task
+    // 4.12). The mock keeps any code on the default storage off the app's own Keychain/Keystore
+    // entries of app_test.
     FlutterSecureStorage.setMockInitialValues({});
     final dir = Directory.systemTemp.createTempSync('sfa_sync_it');
     final random = Random.secure();

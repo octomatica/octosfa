@@ -17,14 +17,13 @@ import 'package:sfa/data/team.dart';
 import 'package:sfa/features/visit/visit_context.dart' show localDate;
 import 'package:uuid/uuid.dart';
 
-import 'resilience_test.dart' show awayFromMidnight;
 import 'sync_stack.dart';
 
 const supervisor = String.fromEnvironment('E2E_SUPERVISOR_EMAIL');
 const planWorker = String.fromEnvironment('E2E_PLAN_EMAIL');
 const planOutletId = String.fromEnvironment('E2E_PLAN_OUTLET_ID');
 
-/// The task of the stand's outlets is in Europe/Warsaw (stack.sh).
+/// The day [plus] days from now at the outlets of the stand: Europe/Warsaw (stack.sh).
 String _day({int plus = 0}) =>
     localDate(DateTime.now().add(Duration(days: plus)), 'Europe/Warsaw');
 
@@ -228,7 +227,7 @@ void main() {
       expect((await server.task(projectId, taskId))['status'], 'cancelled');
       expect((await setTaskOf(taskId)).state, SetTaskState.cancelled);
       await worker.sync.sync();
-      expect((await taskOn(worker, taskId))?.status, isNot(TaskStatus.open));
+      expect((await taskOn(worker, taskId))!.status, TaskStatus.cancelled);
       expect(await openAtOutlet(), before - 1);
       // A visit started now does not show it.
       final visitId = await worker.startVisit(
