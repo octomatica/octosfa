@@ -179,7 +179,9 @@ test("S4-1: a task on two outlets; the result of a done one in its card and its 
 
   const tasks = page.getByRole("region", { name: "Tasks" });
   await expect(tasks.getByRole("row").filter({ hasText: "TASK-00" })).toHaveCount(2);
-  await expect(tasks.getByRole("row").filter({ hasText: "TASK-001" })).toContainText("Open · photo");
+  await expect(tasks.getByRole("row").filter({ hasText: "TASK-001" })).toContainText(
+    "Open · photo",
+  );
 
   // The field worker sends the visit with the result, as the app does.
   const admin = await call<{ access_token: string }>(`${ADMIN_API}/auth/login`, {
