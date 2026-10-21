@@ -14,8 +14,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:sfa/data/db/database.dart';
-import 'package:sfa/features/visit/visit_context.dart' show loadTimeZones;
-import 'package:timezone/timezone.dart' as tz;
 
 import 'sync_stack.dart';
 
@@ -37,28 +35,6 @@ const _correctedAgo = Duration(minutes: 1);
 
 /// A test that waits for [awayFromMidnight]: up to 7 minutes, more than a test's default 30 s.
 const _nearMidnight = Timeout(Duration(minutes: 10));
-
-/// Waits, a few minutes at most, until midnight at the outlet of the stand (Europe/Warsaw,
-/// stack.sh) is far enough on both sides: a visit started [_correctedAgo] ago and its correction
-/// within the next 5 minutes fall on one local day, inside the edit window of the server (ADR-0040
-/// p. 3, `edit_window_hours` 0).
-Future<void> awayFromMidnight() async {
-  const before = Duration(minutes: 5);
-  const after = Duration(minutes: 2);
-  loadTimeZones();
-  final now = tz.TZDateTime.now(tz.getLocation('Europe/Warsaw'));
-  final sinceMidnight = Duration(
-    hours: now.hour,
-    minutes: now.minute,
-    seconds: now.second,
-  );
-  final toMidnight = const Duration(days: 1) - sinceMidnight;
-  if (sinceMidnight < after) {
-    await Future<void>.delayed(after - sinceMidnight);
-  } else if (toMidnight < before) {
-    await Future<void>.delayed(toMidnight + after);
-  }
-}
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
