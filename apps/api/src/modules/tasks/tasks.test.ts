@@ -283,6 +283,17 @@ describe("S4-T1: PUT /tasks/{uuid} — idempotent, rights", () => {
     expect(res.statusCode).toBe(201);
   });
 
+  test("an assignee id in upper case is in the subtree: 201", async () => {
+    const id = "1a000000-0000-4000-8000-000000000013";
+    const res = await put(
+      tokens.supervisor,
+      id,
+      task({ assignee_id: USERS.fieldWorker.id.toUpperCase(), outlet_id: OUT.second }),
+    );
+    expect(res.statusCode).toBe(201);
+    expect(res.json().assignee_id).toBe(USERS.fieldWorker.id);
+  });
+
   test("not by the schema — 400; another project — 403; an admin token — 401", async () => {
     expect((await put(tokens.supervisor, T.b, task({ description: "   " }))).statusCode).toBe(400);
     expect((await put(tokens.supervisor, T.b, task({ due_date: "2026-02-30" }))).statusCode).toBe(
@@ -486,6 +497,15 @@ describe("admin API", () => {
       items: [{ outlet_id: OUTLET.a, assignee_id: USERS.observer.id }],
     });
     expect(observer.json().message).toMatch(/^body\/items\/0\/assignee_id/);
+    const twice = await admin(tokens.admin, "POST", `/projects/${P}/tasks`, {
+      ...body,
+      items: [
+        ...body.items,
+        { outlet_id: OUTLET.a.toUpperCase(), assignee_id: USERS.fieldWorker.id },
+      ],
+    });
+    expect(twice.statusCode).toBe(400);
+    expect(twice.json().message).toMatch(/^body\/items\/1\/outlet_id/);
     expect(
       (await admin(tokens.adminObserver, "POST", `/projects/${P}/tasks`, body)).statusCode,
     ).toBe(403);
@@ -604,6 +624,21 @@ describe("admin API", () => {
     const ok = await patch(tokens.admin, T.a, { description: "Сфотографировать выкладку" }, ADMIN);
     expect(ok.statusCode).toBe(200);
     expect(ok.json()).toMatchObject({ id: T.a, description: "Сфотографировать выкладку" });
+  });
+
+  test("a supervisor does not change a task set to them from above: 403; its author does", async () => {
+    const res = await admin(tokens.admin, "POST", `/projects/${P}/tasks`, {
+      items: [{ outlet_id: OUT.second, assignee_id: PEOPLE.sup2.id }],
+      due_date: "2026-10-17",
+      description: "Задача супервайзеру",
+      photo_required: false,
+    });
+    expect(res.statusCode).toBe(201);
+    const id = res.json().tasks[0].id;
+    expect((await patch(tokens.sup2, id, { status: "cancelled" })).statusCode).toBe(403);
+    expect((await patch(tokens.sup2, id, { description: "x" })).statusCode).toBe(403);
+    expect((await pullTasks(tokens.sup2)).records.map((r) => r.id)).toContain(id);
+    expect((await patch(tokens.admin, id, { status: "cancelled" }, ADMIN)).statusCode).toBe(200);
   });
 });
 

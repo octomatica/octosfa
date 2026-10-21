@@ -187,11 +187,13 @@ export function taskContentHash(input: TaskInput): string {
 }
 
 /**
- * Object key of an example photo (ADR-0054 п. 5): `{project}/tasks/{yyyy}/{mm}/{photo}.jpg`, the
- * month of the server clock when the task is set.
+ * Object key of an example photo (ADR-0054 п. 5), the month of the server clock when the task is
+ * set: `{project}/tasks/{yyyy}/{mm}/{task}/{photo}.jpg` for the phone, whose photo id comes from the
+ * device — the task id keeps another task off the same object; `{project}/tasks/{yyyy}/{mm}/{photo}.jpg`
+ * for the admin app, which generates the id and shares the file among the tasks of one request.
  */
-export const examplePhotoKey = (projectId: string, photoId: string, at: Date) =>
-  `${projectId}/tasks/${at.toISOString().slice(0, 4)}/${at.toISOString().slice(5, 7)}/${photoId.toLowerCase()}.jpg`;
+export const examplePhotoKey = (projectId: string, photoId: string, at: Date, taskId?: string) =>
+  `${projectId}/tasks/${at.toISOString().slice(0, 4)}/${at.toISOString().slice(5, 7)}/${taskId ? `${taskId.toLowerCase()}/` : ""}${photoId.toLowerCase()}.jpg`;
 
 /** A JPEG file starts with the SOI marker and another marker. */
 const isJpeg = (bytes: Buffer) =>
@@ -270,6 +272,23 @@ export class TasksService {
     return team === undefined || task.authorId === actor.userId || team.includes(task.assigneeId);
   }
 
+  /**
+   * Who changes a task (ADR-0054 п. 1): admins, its author, a supervisor of its assignee — but not
+   * the assignee: a supervisor who does a task set to them by their own supervisor or an admin sees
+   * it and does not change it.
+   */
+  private static manages(
+    task: TaskRow,
+    actor: Actor,
+    team: readonly string[] | undefined,
+  ): boolean {
+    return (
+      team === undefined ||
+      task.authorId === actor.userId ||
+      (task.assigneeId !== actor.userId && team.includes(task.assigneeId))
+    );
+  }
+
   private view(row: TaskRow): TaskView {
     return { ...row, effectiveStatus: effectiveStatus(row, this.deps.now()) };
   }
@@ -285,7 +304,7 @@ export class TasksService {
     team: readonly string[] | undefined,
     target: { assigneeId: string; outletId: string },
   ): Promise<Failure | undefined> {
-    if (team !== undefined && !team.includes(target.assigneeId)) return "forbidden";
+    if (team !== undefined && !team.includes(target.assigneeId.toLowerCase())) return "forbidden";
     const member = await this.deps.org.member(tx, actor.projectId, target.assigneeId);
     if (!member || !ASSIGNEE_ROLES.includes(member.role) || member.deactivated) {
       return "invalid_assignee";
@@ -338,7 +357,7 @@ export class TasksService {
         photoRequired: input.photoRequired,
         contentHash: hash,
         examplePhoto: photoId
-          ? { id: photoId, storageKey: examplePhotoKey(projectId, photoId, this.deps.now()) }
+          ? { id: photoId, storageKey: examplePhotoKey(projectId, photoId, this.deps.now(), id) }
           : undefined,
       });
       // The id is taken by a task of another project, invisible under RLS.
@@ -512,9 +531,9 @@ export class TasksService {
       await lockChangeSeq(tx, actor.projectId);
       const timezone = await this.timezone(tx, actor.projectId);
       const task = await findTask(tx, id, timezone, { lock: true });
-      if (!task || !TasksService.sees(task, actor, await this.team(tx, actor))) {
-        return fail("not_found");
-      }
+      const team = await this.team(tx, actor);
+      if (!task || !TasksService.sees(task, actor, team)) return fail("not_found");
+      if (!TasksService.manages(task, actor, team)) return fail("forbidden");
       if (task.status === "done") return fail("task_closed");
       const edits = change.description !== undefined || change.dueDate !== undefined;
       if (task.status === "cancelled") {
@@ -580,7 +599,18 @@ export class TasksService {
     items: AdminTaskInput["items"],
   ): Promise<Refusal | undefined> {
     const team = await this.team(tx, actor);
+    const pairs = new Set<string>();
     for (const [n, item] of items.entries()) {
+      // The same outlet and assignee twice in one request is a mistake, not two tasks.
+      const pair = `${item.outletId}/${item.assigneeId}`.toLowerCase();
+      if (pairs.has(pair)) {
+        return fail(
+          "invalid",
+          `body/items/${n}/outlet_id`,
+          `body/items/${n}/outlet_id repeats an outlet and assignee of the request`,
+        );
+      }
+      pairs.add(pair);
       const refused = await this.checkTarget(tx, actor, team, item);
       if (refused === "forbidden") return fail("forbidden");
       if (refused === "invalid_assignee") {

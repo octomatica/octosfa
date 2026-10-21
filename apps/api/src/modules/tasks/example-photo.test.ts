@@ -123,7 +123,7 @@ describe("from the phone", () => {
     const now = new Date();
     const month = `${now.getUTCFullYear()}/${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
     expect(decodeURIComponent(new URL(link.url).pathname)).toBe(
-      `/sfa-photos/${P}/tasks/${month}/${PHOTO}.jpg`,
+      `/sfa-photos/${P}/tasks/${month}/${TASK}/${PHOTO}.jpg`,
     );
     expect(link.headers).toEqual({
       "content-type": "image/jpeg",
@@ -200,6 +200,27 @@ describe("from the phone", () => {
     });
     expect(other.statusCode).toBe(409);
     expect(other.json().code).toBe("conflict");
+  });
+
+  test("another task with the same example_photo_id gets its own key, the uploaded file stays", async () => {
+    const copy = "1b000000-0000-4000-8000-000000000004";
+    const set = await inject(tokens.supervisor, "PUT", `${MOBILE}/projects/${P}/tasks/${copy}`, {
+      assignee_id: USERS.fieldWorker.id,
+      outlet_id: OUTLET.a,
+      due_date: "2099-01-01",
+      description: "Чужой id фото",
+      photo_required: false,
+      example_photo_id: PHOTO,
+    });
+    expect(set.statusCode).toBe(201);
+    const res = await inject(tokens.supervisor, "POST", step(copy, "upload-url"), {
+      size_bytes: JPEG.length,
+      sha256: SHA,
+    });
+    expect(res.json().uploaded).toBe(false);
+    expect(decodeURIComponent(new URL(res.json().url).pathname)).toMatch(
+      new RegExp(`/${copy}/${PHOTO}\\.jpg$`),
+    );
   });
 
   test("only the author uploads; a task without a photo — 404; too large — 422; wrong size — 409", async () => {
