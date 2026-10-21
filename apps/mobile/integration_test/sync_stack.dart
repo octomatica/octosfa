@@ -95,6 +95,51 @@ class _Device implements DeviceRegistrationSource {
   );
 }
 
+/// The secrets of one phone, in memory: stacks signed in as different users do not share them.
+class _MemoryStorage extends FlutterSecureStorage {
+  final _values = <String, String>{};
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => _values[key];
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (value == null) {
+      _values.remove(key);
+    } else {
+      _values[key] = value;
+    }
+  }
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => _values.remove(key);
+}
+
 /// A monotonic clock the test moves; a new one starting near zero is a rebooted phone.
 class TestMonotonicClock implements MonotonicClock {
   TestMonotonicClock([this.now = const Duration(minutes: 30)]);
@@ -116,6 +161,7 @@ class Stack {
     this.visits,
     this.dir,
     this._key,
+    this._secrets,
     this._dios,
   );
 
@@ -124,7 +170,8 @@ class Stack {
     MonotonicClock? monotonic,
     String email = fieldWorker,
   }) async {
-    // In-memory secrets: the app's own Keychain/Keystore entries of app_test stay untouched.
+    // In-memory secrets: the app's own Keychain/Keystore entries of app_test stay untouched. Each
+    // stack has its own, so two phones run side by side (task 4.12).
     FlutterSecureStorage.setMockInitialValues({});
     final dir = Directory.systemTemp.createTempSync('sfa_sync_it');
     final random = Random.secure();
@@ -132,7 +179,7 @@ class Stack {
       32,
       (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
-    final stack = await _open(dir, key, monotonic);
+    final stack = await _open(dir, key, monotonic, _MemoryStorage());
     await stack.auth.login(email, password);
     return stack;
   }
@@ -141,9 +188,10 @@ class Stack {
     Directory dir,
     String key,
     MonotonicClock? monotonic,
+    _MemoryStorage secrets,
   ) async {
     final db = await AppDatabase.open(File('${dir.path}/sfa.db'), key);
-    final store = SecureStore(const FlutterSecureStorage());
+    final store = SecureStore(secrets);
     final authDio = createDio(apiBaseUrl);
     final auth = AuthRepository(
       api: FallbackClient(authDio),
@@ -167,6 +215,7 @@ class Stack {
         // A killed app reports nothing: its session is gone.
         if (!stack._killed) fail('sync error: $error\n$trace');
       },
+      examplesDirectory: Directory('${dir.path}/examples'),
     );
     stack = Stack._(
       db,
@@ -177,6 +226,7 @@ class Stack {
       VisitStore(db, monotonic: monotonic),
       dir,
       key,
+      secrets,
       [authDio, apiDio, storageDio],
     );
     return stack;
@@ -190,6 +240,7 @@ class Stack {
   final VisitStore visits;
   final Directory dir;
   final String _key;
+  final _MemoryStorage _secrets;
   final List<Dio> _dios;
   bool _killed = false;
 
@@ -205,7 +256,7 @@ class Stack {
     await sync.dispose();
     await auth.dispose();
     await db.close();
-    final next = await _open(dir, _key, monotonic);
+    final next = await _open(dir, _key, monotonic, _secrets);
     expect(await next.auth.restore(), isNotNull);
     return next;
   }
@@ -239,17 +290,22 @@ class Stack {
       File('${dir.path}/$id.jpg')
         ..writeAsBytesSync(List.generate(bytes, (i) => i % 251));
 
-  /// Starts a draft of config version 1 (slice1_visit) at the outlet of the stand.
-  Future<String> startVisit({DateTime? at}) async {
+  /// Starts a draft of config version 1 at [outlet] with [template]: slice1_visit at the outlet of
+  /// the stand by default.
+  Future<String> startVisit({
+    DateTime? at,
+    String outlet = outletId,
+    String template = 'slice1_visit',
+  }) async {
     final session = (await db.loadSession())!;
     final visitId = const Uuid().v4();
     await visits.createDraft(
       id: visitId,
       userId: session.$1.id,
       projectId: session.$2.id,
-      outletId: outletId,
+      outletId: outlet,
       configVersion: 1,
-      templateKey: 'slice1_visit',
+      templateKey: template,
       startedAt: at ?? DateTime.now().subtract(const Duration(minutes: 15)),
       start: const GeoPoint(52.23, 21.01, 10),
     );
