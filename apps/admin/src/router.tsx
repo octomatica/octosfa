@@ -26,6 +26,8 @@ import { ProductsPage } from "./pages/products-page";
 import { ProjectSettingsPage } from "./pages/project-settings-page";
 import { TenantProjectsPage } from "./pages/tenant-projects-page";
 import { TenantsPage } from "./pages/tenants-page";
+import { UserPage } from "./pages/user-page";
+import { UsersPage } from "./pages/users-page";
 import { VisitPlanPage } from "./pages/visit-plan-page";
 import { VisitTemplatePage } from "./pages/visit-template-page";
 
@@ -150,6 +152,20 @@ const visitPlanRoute = createRoute({
   component: VisitPlanPage,
 });
 
+/** Users of a project (task 4.4): Platform admin and the Project admin (the API refuses others). */
+const usersRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/users",
+  component: UsersPage,
+});
+
+/** The card of a user with their devices (task 4.4). */
+const userRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/users/$userId",
+  component: UserPage,
+});
+
 /** Visit template of a project (task 1.4): anyone who sees the project; the API checks access. */
 const visitTemplateRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -206,6 +222,8 @@ const routeTree = rootRoute.addChildren([
     productListsRoute,
     projectSettingsRoute,
     visitPlanRoute,
+    usersRoute,
+    userRoute,
     visitTemplateRoute,
     visitBuilderRoute,
     visitsRoute,

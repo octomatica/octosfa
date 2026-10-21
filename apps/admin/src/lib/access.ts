@@ -96,3 +96,14 @@ export function canManagePlan(user: SessionUser, projectId: string): boolean {
     user.memberships.some((m) => m.project_id === projectId && m.role === "project_admin")
   );
 }
+
+/**
+ * Who manages the users of a project (task 4.4, ADR-0051 п. 2): Platform admin and its Project
+ * admin; a supervisor and an observer get 403 from the API.
+ */
+export function canManageUsers(user: SessionUser, projectId: string): boolean {
+  return (
+    user.is_platform_admin ||
+    user.memberships.some((m) => m.project_id === projectId && m.role === "project_admin")
+  );
+}

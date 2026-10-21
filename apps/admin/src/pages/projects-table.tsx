@@ -16,8 +16,8 @@ export type Project = components["schemas"]["Project"];
  * Projects with their status, time zone and links to their sections; with `roles` — the user's
  * roles in each. A project the user configures (`manage`) also links to its outlets, SKU, SKU
  * lists and settings, one whose visits the user sees (`visits`) — to its visits and refused
- * uploads, one whose plan
- * the user keeps (`plan`) — to its visit plan.
+ * uploads, one whose plan the user keeps (`plan`) — to its visit plan, one whose users the user
+ * manages (`users`) — to its users.
  */
 export function ProjectsTable({
   rows,
@@ -29,6 +29,7 @@ export function ProjectsTable({
     /** Also the refused uploads (task 4.5): who sees the visits sees them. */
     visits?: boolean;
     plan?: boolean;
+    users?: boolean;
   }[];
 }) {
   const withRoles = rows.some((r) => r.roles);
@@ -44,7 +45,7 @@ export function ProjectsTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map(({ project, roles, manage, visits, plan }) => (
+        {rows.map(({ project, roles, manage, visits, plan, users }) => (
           <TableRow key={project.id}>
             <TableCell className="font-medium">{project.name}</TableCell>
             {withRoles && <TableCell>{roles?.map((r) => ROLE_LABELS[r]).join(", ")}</TableCell>}
@@ -107,6 +108,16 @@ export function ProjectsTable({
                   className="underline"
                 >
                   Visit plan
+                </Link>
+              )}
+              {users && (
+                <Link
+                  to="/projects/$projectId/users"
+                  params={{ projectId: project.id }}
+                  aria-label={`Users of ${project.name}`}
+                  className="underline"
+                >
+                  Users
                 </Link>
               )}
               {visits && (
