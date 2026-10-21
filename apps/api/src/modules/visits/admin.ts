@@ -20,6 +20,7 @@ import type {
   ProjectMember,
   ProjectSettings,
 } from "../projects/index.ts";
+import type { TaskSummary, VisitTasks } from "../tasks/index.ts";
 import { clockSkewFlagged, durationFlag } from "./accept.ts";
 import type {
   ProjectContext,
@@ -27,6 +28,8 @@ import type {
   RejectionCursor,
   RejectionFilter,
   RejectionRow,
+  TaskPhoto,
+  TaskResultRow,
   VisitCursor,
   VisitDetail,
   VisitFilter,
@@ -153,7 +156,19 @@ export interface CardPhoto extends QuestionPhoto {
   link: DownloadUrl | undefined;
 }
 
-export interface VisitCard extends Omit<VisitDetail, "photos"> {
+export interface CardTaskPhoto extends TaskPhoto {
+  /** Presigned GET of an uploaded photo; `undefined` while it waits for upload or without storage. */
+  link: DownloadUrl | undefined;
+}
+
+/** A task result of the visit with its task (task 4.9, ADR-0057 п. 4). */
+export interface CardTaskResult extends Omit<TaskResultRow, "photos"> {
+  /** `undefined` — not expected: a result refers to a task of its project (foreign key). */
+  task: TaskSummary | undefined;
+  photos: CardTaskPhoto[];
+}
+
+export interface VisitCard extends Omit<VisitDetail, "photos" | "taskResults"> {
   author: ProjectMember;
   outlet: OutletSummary;
   durationFlag: "short" | "long" | null;
@@ -173,6 +188,7 @@ export interface VisitCard extends Omit<VisitDetail, "photos"> {
    */
   sentContext: { outlet: Record<string, string> } | undefined;
   photos: CardPhoto[];
+  taskResults: CardTaskResult[];
 }
 
 export interface CardTemplate {
@@ -199,6 +215,8 @@ export interface VisitsAdminDeps {
   settings: Pick<ProjectSettings, "cancelReasons">;
   outlets: Pick<VisitOutlets, "describe">;
   products: Pick<VisitProducts, "describe">;
+  /** Text and due date of the tasks of the results (`visitTasks` of `tasks`, task 4.9). */
+  tasks: Pick<VisitTasks, "describe">;
   configs: ConfigDocuments;
   storage: PhotoStorage | undefined;
   now: () => Date;
@@ -520,10 +538,13 @@ export class VisitsAdmin {
     // A visit of another team is answered as one that does not exist (S4-3).
     if (!visit || (ctx.team && !ctx.team.has(visit.userId))) return fail("not_found");
 
-    const [authors, { outlets, document, reasons }] = await Promise.all([
+    const [authors, { outlets, document, reasons, tasks }] = await Promise.all([
       this.authors(ctx),
       this.deps.appDb.withContext(ctx, async (tx) => ({
         outlets: await this.deps.outlets.describe(tx, [visit.outletId]),
+        tasks: await this.deps.tasks.describe(tx, [
+          ...new Set(visit.taskResults.map((r) => r.taskId)),
+        ]),
         document: await this.deps.configs.find(tx, projectId, visit.configVersion),
         reasons:
           visit.cancelReasonKey === null
@@ -546,13 +567,18 @@ export class VisitsAdmin {
           );
     const now = this.deps.now();
     const { storage } = this.deps;
+    const link = async (p: { uploadStatus: string; storageKey: string }) =>
+      p.uploadStatus === "uploaded" && storage
+        ? await storage.downloadUrl(p.storageKey, now)
+        : undefined;
     const photos = await Promise.all(
-      visit.photos.map(async (p) => ({
-        ...p,
-        link:
-          p.uploadStatus === "uploaded" && storage
-            ? await storage.downloadUrl(p.storageKey, now)
-            : undefined,
+      visit.photos.map(async (p) => ({ ...p, link: await link(p) })),
+    );
+    const taskResults = await Promise.all(
+      visit.taskResults.map(async (r) => ({
+        ...r,
+        task: tasks.find((t) => t.id === r.taskId),
+        photos: await Promise.all(r.photos.map(async (p) => ({ ...p, link: await link(p) }))),
       })),
     );
     return {
@@ -584,6 +610,7 @@ export class VisitsAdmin {
         clockSkewFlagged: clockSkewFlagged(visit.deviceTime, visit.receivedAt),
         sentContext: sent && { outlet: sent.outlet },
         photos,
+        taskResults,
       },
     };
   }

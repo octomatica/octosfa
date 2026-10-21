@@ -3,7 +3,7 @@
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
-import { PHOTO_MAX_BYTES } from "../visits/index.ts";
+import { PHOTO_MAX_BYTES, TaskResultPhoto, taskPhotoBody } from "../visits/index.ts";
 import { CalendarDate, sendFailure, TaskDescription } from "./routes.ts";
 import type { AdminTask, AdminTaskCard, TasksService } from "./service.ts";
 
@@ -76,10 +76,61 @@ const AdminTaskBody = z
   })
   .meta({ id: "AdminTask" });
 
+const AdminTaskResult = z
+  .object({
+    visit_id: z.uuid(),
+    /** Local date of the outlet at the start of the visit. */
+    local_date: z.iso.date(),
+    /** Start of the visit by the device clock, and when the server accepted it. */
+    started_at: z.iso.datetime(),
+    received_at: z.iso.datetime(),
+    author: TaskPerson,
+    /** «Done» as the employee marked it; a result without it carries only a comment. */
+    done: z.boolean(),
+    comment: z.string().nullable(),
+    photos: z.array(TaskResultPhoto),
+  })
+  .meta({ id: "AdminTaskResult" });
+
 const AdminTaskCardBody = AdminTaskBody.extend({
   /** Presigned GET (15 minutes) of the uploaded example photo; `null` — none, or no storage. */
   example_photo_url: z.url().nullable(),
+  /**
+   * Every visit with a result of the task, first received first (ADR-0057 п. 3): two phones, or a
+   * result without «done»; the one that closed the task is `done_visit_id`.
+   */
+  results: z.array(AdminTaskResult),
+  /**
+   * The user may change and cancel the task by right (ADR-0054 п. 1): admins, its author, a
+   * supervisor of its assignee — not the assignee. Its status decides too: done and cancelled
+   * tasks stay as they are.
+   */
+  can_change: z.boolean(),
 }).meta({ id: "AdminTaskCard" });
+
+const TaskAssignee = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    role: z.enum(["field_worker", "supervisor"]),
+  })
+  .meta({ id: "TaskAssignee" });
+
+const TaskOutletQuery = z.object({
+  /** Part of the code, name, address or city, ignoring case. */
+  search: z.string().max(200).optional(),
+  /** One outlet (the «New task» button of its card). */
+  outlet_id: z.uuid().optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+
+const TaskTargetOutlet = TaskOutlet.extend({
+  /**
+   * Field workers of the active assignment, oldest first: the first one the user may set tasks to
+   * is the default assignee (ADR-0057 п. 2). For a supervisor — only people of their subtree.
+   */
+  assignee_ids: z.array(z.uuid()),
+}).meta({ id: "TaskTargetOutlet" });
 
 const TaskPage = z
   .object({
@@ -149,6 +200,17 @@ const taskBody = (t: AdminTask) => ({
 const cardBody = (t: AdminTaskCard) => ({
   ...taskBody(t),
   example_photo_url: t.examplePhotoLink?.url ?? null,
+  results: t.results.map((r) => ({
+    visit_id: r.visit.id,
+    local_date: r.visit.localDate,
+    started_at: r.visit.startedAt.toISOString(),
+    received_at: r.visit.receivedAt.toISOString(),
+    author: r.author,
+    done: r.done,
+    comment: r.comment,
+    photos: r.photos.map((p) => taskPhotoBody(p, p.link)),
+  })),
+  can_change: t.canChange,
 });
 
 const refusals = {
@@ -209,6 +271,61 @@ export function adminRoutes(service: TasksService, auth: Auth): FastifyPluginAsy
         const result = await service.adminGet(currentUser(request), projectId, taskId);
         if (!result.ok) return sendFailure(reply, result.reason);
         return cardBody(result.value);
+      },
+    );
+
+    app.get(
+      "/projects/:projectId/task-assignees",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Who the user may set tasks to: active field workers and supervisors, by name",
+          description:
+            "Platform admin and the Project admin — everyone of the project; a supervisor — their subtree, themselves included; the observer — 403 (ADR-0057 п. 1).",
+          params: ProjectParams,
+          response: { 200: z.array(TaskAssignee), ...refusals },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.adminAssignees(currentUser(request), request.params.projectId);
+        if (!result.ok) return sendFailure(reply, result.reason);
+        return result.value.flatMap((m) =>
+          m.role === "field_worker" || m.role === "supervisor"
+            ? [{ id: m.id, name: m.name, role: m.role }]
+            : [],
+        );
+      },
+    );
+
+    app.get(
+      "/projects/:projectId/task-outlets",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Active outlets a task can be set at, with their assignees, by code",
+          description:
+            "Platform admin and the Project admin — every active outlet; a supervisor — those assigned to their subtree; the observer — 403 (ADR-0057 п. 2).",
+          params: ProjectParams,
+          querystring: TaskOutletQuery,
+          response: { 200: z.array(TaskTargetOutlet), ...refusals },
+        },
+      },
+      async (request, reply) => {
+        const q = request.query;
+        const result = await service.adminOutlets(currentUser(request), request.params.projectId, {
+          search: q.search,
+          outletId: q.outlet_id,
+          limit: q.limit,
+        });
+        if (!result.ok) return sendFailure(reply, result.reason);
+        return result.value.map((o) => ({
+          id: o.id,
+          external_code: o.externalCode,
+          name: o.name,
+          address: o.address,
+          city: o.city,
+          assignee_ids: o.assigneeIds,
+        }));
       },
     );
 

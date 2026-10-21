@@ -19,11 +19,14 @@ import { AppLayout } from "./pages/app-layout";
 import { LoginPage } from "./pages/login-page";
 import { MyProjectsPage } from "./pages/my-projects-page";
 import { NewOutletPage } from "./pages/new-outlet-page";
+import { NewTaskPage } from "./pages/new-task-page";
 import { OutletPage } from "./pages/outlet-page";
 import { OutletsPage } from "./pages/outlets-page";
 import { ProductListsPage } from "./pages/product-lists-page";
 import { ProductsPage } from "./pages/products-page";
 import { ProjectSettingsPage } from "./pages/project-settings-page";
+import { TaskPage } from "./pages/task-page";
+import { TasksPage } from "./pages/tasks-page";
 import { TenantProjectsPage } from "./pages/tenant-projects-page";
 import { TenantsPage } from "./pages/tenants-page";
 import { UserPage } from "./pages/user-page";
@@ -166,6 +169,31 @@ const userRoute = createRoute({
   component: UserPage,
 });
 
+/**
+ * Tasks of a project (task 4.9): Platform admin and the Project admin — every task, a supervisor —
+ * those they set and those of their team; the API checks access.
+ */
+const tasksRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/tasks",
+  component: TasksPage,
+});
+
+/** New tasks; `?outlet=` — the outlet whose card the admin came from. */
+const newTaskRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/tasks/new",
+  validateSearch: (search: Record<string, unknown>): { outlet?: string } =>
+    typeof search.outlet === "string" ? { outlet: search.outlet } : {},
+  component: NewTaskPage,
+});
+
+const taskRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/tasks/$taskId",
+  component: TaskPage,
+});
+
 /** Visit template of a project (task 1.4): anyone who sees the project; the API checks access. */
 const visitTemplateRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -224,6 +252,9 @@ const routeTree = rootRoute.addChildren([
     visitPlanRoute,
     usersRoute,
     userRoute,
+    tasksRoute,
+    newTaskRoute,
+    taskRoute,
     visitTemplateRoute,
     visitBuilderRoute,
     visitsRoute,

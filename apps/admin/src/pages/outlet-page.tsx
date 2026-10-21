@@ -24,7 +24,8 @@ type OutletAssortment = components["schemas"]["OutletAssortment"];
 /**
  * The card of an outlet (task 2.5, S2-3): its fields and its assortment — the SKU of every active
  * list for this outlet (a static list as is, a matrix as computed by its rules). «Edit» opens the
- * outlet form, «Deactivate» and «Activate» switch it (task 3.5, S3-6).
+ * outlet form, «Deactivate» and «Activate» switch it (task 3.5, S3-6), «New task» sets a task at
+ * it (task 4.9).
  */
 export function OutletPage() {
   const { projectId, outletId } = useParams({
@@ -136,6 +137,18 @@ function OutletDetails({ projectId, outlet }: { projectId: string; outlet: Outle
         >
           {outlet.active ? "Deactivate" : "Activate"}
         </Button>
+        {/* Task 4.9: a task at this outlet; a deactivated outlet gets none (ADR-0054 п. 1). */}
+        {outlet.active && (
+          <Button size="sm" variant="outline" asChild>
+            <Link
+              to="/projects/$projectId/tasks/new"
+              params={{ projectId }}
+              search={{ outlet: outlet.id }}
+            >
+              New task
+            </Link>
+          </Button>
+        )}
       </div>
       {notice && (
         <p
