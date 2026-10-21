@@ -431,21 +431,29 @@ describe("rights", () => {
     }
   });
 
-  test("observer (slice 5) and supervisor (slice 4) see the project but not its visits: 403", async () => {
-    for (const token of [tokens.observer, tokens.supervisor]) {
-      for (const path of [
-        visitsOf(IDS.project),
-        `${visitsOf(IDS.project)}/${CARD.visit}`,
-        `/projects/${IDS.project}/visit-authors`,
-      ]) {
-        const res = await get(h, token, path);
-        expect(res.statusCode).toBe(403);
-        expect(res.json().message).toBe(
-          "Only Platform admin and the Project admin see the visits of the project",
-        );
-        expect(res.body).not.toContain(CARD.visit);
-      }
+  test("observer sees the project but not its visits until slice 5: 403", async () => {
+    for (const path of [
+      visitsOf(IDS.project),
+      `${visitsOf(IDS.project)}/${CARD.visit}`,
+      `/projects/${IDS.project}/visit-authors`,
+      `/projects/${IDS.project}/visit-rejections`,
+    ]) {
+      const res = await get(h, tokens.observer, path);
+      expect(res.statusCode).toBe(403);
+      expect(res.json().message).toBe(
+        "Only Platform admin, the Project admin and supervisors see the visits of the project",
+      );
+      expect(res.body).not.toContain(CARD.visit);
     }
+  });
+
+  test("a supervisor without a team sees only their own visits (task 4.5)", async () => {
+    const res = await get(h, tokens.supervisor, visitsOf(IDS.project));
+    expect(res.statusCode).toBe(200);
+    expect(ids(res.json())).toEqual([VISIT.supervisor]);
+    expect(
+      (await get(h, tokens.supervisor, `${visitsOf(IDS.project)}/${CARD.visit}`)).statusCode,
+    ).toBe(404);
   });
 
   test("without a token or with a mobile token: 401", async () => {

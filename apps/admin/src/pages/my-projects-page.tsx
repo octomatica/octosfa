@@ -6,8 +6,8 @@ import { ProjectsTable } from "./projects-table";
 
 /**
  * Project admin, observer, supervisor: the projects they are members of, with the sections of their
- * role (outlets, SKU, SKU lists, visit plan and visits — Project admin). Observer sections come in slice 5, supervisor ones in
- * slice 4.
+ * role (outlets, SKU, SKU lists, visit plan, visits and refused uploads — Project admin; visits and
+ * refused uploads of the team — supervisor, task 4.5). Observer sections come in slice 5.
  */
 export function MyProjectsPage() {
   const user = useApi().session.get()?.user;

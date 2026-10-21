@@ -118,6 +118,8 @@ export interface VisitFilter {
   from?: string | undefined;
   to?: string | undefined;
   userId?: string | undefined;
+  /** Only visits of these authors: the subtree of a supervisor (task 4.5, ADR-0053 п. 1). */
+  userIds?: readonly string[] | undefined;
   status?: VisitRow["status"] | undefined;
   /** `true` — only visits linked to the plan, `false` — only unplanned ones. */
   planned?: boolean | undefined;
@@ -314,6 +316,7 @@ export class VisitRepository {
       filter.from === undefined ? undefined : gte(visit.localDate, filter.from),
       filter.to === undefined ? undefined : lte(visit.localDate, filter.to),
       filter.userId === undefined ? undefined : eq(visit.userId, filter.userId),
+      filter.userIds === undefined ? undefined : inArray(visit.userId, [...filter.userIds]),
       filter.status === undefined ? undefined : eq(visit.status, filter.status),
       filter.planned === undefined
         ? undefined
@@ -384,6 +387,46 @@ export class VisitRepository {
         context,
       };
     });
+  }
+
+  /**
+   * Refused uploads of the project (ADR-0040 п. 9), newest reception first, for the admin journal
+   * (task 4.5, ADR-0053 п. 3); `visitAccepted` — the project has a visit with that id (a refused
+   * correction, or a later upload that passed).
+   */
+  listRejections(ctx: ProjectContext, filter: RejectionFilter): Promise<RejectionRow[]> {
+    const conditions: (SQL | undefined)[] = [
+      filter.userId === undefined ? undefined : eq(visitRejection.userId, filter.userId),
+      filter.userIds === undefined
+        ? undefined
+        : inArray(visitRejection.userId, [...filter.userIds]),
+      filter.after === undefined
+        ? undefined
+        : sql`(${visitRejection.receivedAt}, ${visitRejection.id}) < (${filter.after.receivedAt}::timestamptz, ${filter.after.id}::uuid)`,
+    ];
+    return this.db.withContext(ctx, (tx) =>
+      tx
+        .select({
+          id: visitRejection.id,
+          userId: visitRejection.userId,
+          visitId: visitRejection.visitId,
+          outletId: visitRejection.outletId,
+          revision: visitRejection.revision,
+          statusCode: visitRejection.statusCode,
+          code: visitRejection.code,
+          // The driver has parsed the JSON already (see `getVisit`).
+          details: sql<unknown>`${visitRejection.details}`,
+          deviceTime: visitRejection.deviceTime,
+          receivedAt: visitRejection.receivedAt,
+          // Microseconds kept: a cursor through a JS Date would lose them and skip or repeat rows.
+          receivedAtExact: sql<string>`to_json(${visitRejection.receivedAt}) #>> '{}'`,
+          visitAccepted: sql<boolean>`EXISTS (SELECT 1 FROM ${visit} WHERE ${visit.id} = ${visitRejection.visitId})`,
+        })
+        .from(visitRejection)
+        .where(and(...conditions))
+        .orderBy(desc(visitRejection.receivedAt), desc(visitRejection.id))
+        .limit(filter.limit),
+    );
   }
 }
 
@@ -639,6 +682,37 @@ export interface SyncStatusRow {
     code: string;
     receivedAt: Date;
   }[];
+}
+
+/** Position in the journal ordered by reception and id, both descending. */
+export interface RejectionCursor {
+  /** `received_at` as Postgres prints it in JSON, with microseconds. */
+  receivedAt: string;
+  id: string;
+}
+
+export interface RejectionFilter {
+  userId?: string | undefined;
+  /** Only refusals of these users: the subtree of a supervisor (ADR-0053 п. 3). */
+  userIds?: readonly string[] | undefined;
+  after?: RejectionCursor | undefined;
+  limit: number;
+}
+
+/** A refused upload as the admin journal reads it (task 4.5). */
+export interface RejectionRow {
+  id: string;
+  userId: string;
+  visitId: string;
+  outletId: string | null;
+  revision: number | null;
+  statusCode: number;
+  code: string;
+  details: unknown;
+  deviceTime: Date | null;
+  receivedAt: Date;
+  receivedAtExact: string;
+  visitAccepted: boolean;
 }
 
 /** A row of the journal of refused uploads (ADR-0040 п. 9). */

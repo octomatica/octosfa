@@ -18,6 +18,7 @@ import { configDocuments, createConfig } from "./modules/config/index.ts";
 import { createPlans, planTemplates, syncPlans, visitPlans } from "./modules/plans/index.ts";
 import {
   createProjects,
+  orgStructure,
   projectDirectory,
   projectLookup,
   projectSettings,
@@ -100,6 +101,7 @@ export async function start(
     products: visitProducts,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     people: lookup,
+    org: orgStructure,
     configs: configDocuments,
     storage: config.photoStorage ? createS3PhotoStorage(config.photoStorage) : undefined,
   });

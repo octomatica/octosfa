@@ -379,6 +379,8 @@ const visitKeys = {
   list: (projectId: string, q: VisitQuery) => ["projects", projectId, "visits", q] as const,
   one: (projectId: string, visitId: string) => ["projects", projectId, "visit", visitId] as const,
   authors: (projectId: string) => ["projects", projectId, "visit-authors"] as const,
+  rejections: (projectId: string, userId: string) =>
+    ["projects", projectId, "visit-rejections", userId] as const,
 };
 
 /** Pages of the visit list; the next page continues from the cursor of the previous one. */
@@ -432,6 +434,32 @@ export function useVisit(projectId: string, visitId: string) {
         }),
       ),
     refetchInterval: VISIT_REFRESH_MS,
+  });
+}
+
+/**
+ * Pages of the refused uploads of a project (task 4.5, ADR-0040 п. 9), newest first; `userId` —
+ * one employee, empty — everyone the user sees.
+ */
+export function useVisitRejections(projectId: string, userId: string) {
+  const { client } = useApi();
+  return useInfiniteQuery({
+    queryKey: visitKeys.rejections(projectId, userId),
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/visit-rejections", {
+          params: {
+            path: { projectId },
+            query: {
+              ...(userId ? { user_id: userId } : {}),
+              ...(pageParam ? { cursor: pageParam } : {}),
+              limit: VISITS_PAGE_SIZE,
+            },
+          },
+        }),
+      ),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
   });
 }
 

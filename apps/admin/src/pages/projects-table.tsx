@@ -15,7 +15,8 @@ export type Project = components["schemas"]["Project"];
 /**
  * Projects with their status, time zone and links to their sections; with `roles` — the user's
  * roles in each. A project the user configures (`manage`) also links to its outlets, SKU, SKU
- * lists and settings, one whose visits the user sees (`visits`) — to its visits, one whose plan
+ * lists and settings, one whose visits the user sees (`visits`) — to its visits and refused
+ * uploads, one whose plan
  * the user keeps (`plan`) — to its visit plan.
  */
 export function ProjectsTable({
@@ -25,6 +26,7 @@ export function ProjectsTable({
     project: Project;
     roles?: Role[];
     manage?: boolean;
+    /** Also the refused uploads (task 4.5): who sees the visits sees them. */
     visits?: boolean;
     plan?: boolean;
   }[];
@@ -115,6 +117,16 @@ export function ProjectsTable({
                   className="underline"
                 >
                   Visits
+                </Link>
+              )}
+              {visits && (
+                <Link
+                  to="/projects/$projectId/rejections"
+                  params={{ projectId: project.id }}
+                  aria-label={`Rejected uploads of ${project.name}`}
+                  className="underline"
+                >
+                  Rejected uploads
                 </Link>
               )}
             </TableCell>

@@ -49,11 +49,12 @@ describe("canViewVisits (task 1.11)", () => {
   const as = (role: "project_admin" | "observer" | "supervisor" | "field_worker") =>
     user({ memberships: [{ tenant_id: IDS.tenant, project_id: IDS.project, role }] });
 
-  test("Platform admin and Project admin of the project; not observer or supervisor yet", () => {
+  test("Platform admin, Project admin and supervisor of the project (4.5); not observer yet", () => {
     expect(canViewVisits(platformAdmin(), IDS.otherProject)).toBe(true);
     expect(canViewVisits(as("project_admin"), IDS.project)).toBe(true);
     expect(canViewVisits(as("observer"), IDS.project)).toBe(false);
-    expect(canViewVisits(as("supervisor"), IDS.project)).toBe(false);
+    expect(canViewVisits(as("supervisor"), IDS.project)).toBe(true);
+    expect(canViewVisits(as("supervisor"), IDS.otherProject)).toBe(false);
     expect(canViewVisits(as("field_worker"), IDS.project)).toBe(false);
     expect(canViewVisits(as("project_admin"), IDS.otherProject)).toBe(false);
   });

@@ -16,6 +16,7 @@ import { configDocuments, createConfig } from "./modules/config/index.ts";
 import { createPlans, planTemplates, syncPlans, visitPlans } from "./modules/plans/index.ts";
 import {
   createProjects,
+  orgStructure,
   projectDirectory,
   projectLookup,
   projectSettings,
@@ -90,6 +91,7 @@ export function offlineModules() {
       products: visitProducts,
       adminScope: (user, projectId) => projects.adminScope(user, projectId),
       people: lookup,
+      org: orgStructure,
       configs: configDocuments,
       storage: undefined,
     }),

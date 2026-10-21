@@ -1,17 +1,26 @@
 // HTTP of `visits` under the admin prefix (`/api/admin/v1`): the visits of a project and the card
-// of a visit (task 1.11).
+// of a visit (task 1.11), the journal of refused uploads (task 4.5). A supervisor sees those of
+// their subtree (ADR-0053).
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
-import type { AdminFailure, CardPhoto, VisitCard, VisitListItem, VisitsAdmin } from "./admin.ts";
+import type {
+  AdminFailure,
+  CardPhoto,
+  RejectionItem,
+  VisitCard,
+  VisitListItem,
+  VisitsAdmin,
+} from "./admin.ts";
+import { AnswerError } from "./routes.ts";
 
 const FAILURES: Record<AdminFailure, [status: number, error: string, message: string]> = {
   not_found: [404, "Not Found", "Not found"],
   forbidden: [
     403,
     "Forbidden",
-    "Only Platform admin and the Project admin see the visits of the project",
+    "Only Platform admin, the Project admin and supervisors see the visits of the project",
   ],
   invalid_cursor: [400, "Bad Request", "querystring/cursor Not a cursor of this list"],
 };
@@ -47,6 +56,14 @@ const VisitListQuery = z
     path: ["to"],
     message: "Must not be before from",
   });
+
+const RejectionListQuery = z.object({
+  /** Employee who sent the refused upload. */
+  user_id: z.uuid().optional(),
+  /** `next_cursor` of the previous page; the filter must stay the same. */
+  cursor: z.string().min(1).max(500).optional(),
+  limit: z.coerce.number().int().min(1).max(200).default(50),
+});
 
 const VisitAuthor = z.object({ id: z.uuid(), name: z.string() }).meta({ id: "VisitAuthor" });
 
@@ -232,6 +249,67 @@ const VisitDetailBody = VisitSummary.extend({
   photos: z.array(VisitPhoto),
 }).meta({ id: "VisitDetail" });
 
+const RejectionOutlet = z
+  .object({ id: z.uuid(), external_code: z.string(), name: z.string() })
+  .meta({ id: "VisitRejectionOutlet" });
+
+const VisitRejection = z
+  .object({
+    id: z.uuid(),
+    visit_id: z.uuid(),
+    /**
+     * The project has a visit with this id: a refused correction of an accepted visit, or a later
+     * upload that passed. Its card opens by `visit_id`.
+     */
+    visit_accepted: z.boolean(),
+    author: VisitAuthor,
+    /** As sent; `null` — the body was not by the schema (400). */
+    outlet_id: z.uuid().nullable(),
+    /** The outlet of the project; `null` — none sent or not one of the project (`unknown_outlet`). */
+    outlet: RejectionOutlet.nullable(),
+    /** As sent; `null` — the body was not by the schema (400). */
+    revision: z.number().int().nullable(),
+    /** 400, 409 or 422. */
+    http_status: z.number().int(),
+    /** `code` of `VisitRejected`, or `bad_request` for a body not by the schema. */
+    code: z.string(),
+    /** Violations of the answer validator (ADR-0016), with `invalid_answers` only. */
+    errors: z.array(AnswerError).nullable(),
+    /** Validator message with field paths, with `bad_request` only. */
+    message: z.string().nullable(),
+    /** Device clock of the upload; `null` — not sent or not readable. */
+    device_time: z.iso.datetime().nullable(),
+    received_at: z.iso.datetime(),
+  })
+  .meta({ id: "VisitRejection" });
+
+const VisitRejectionPage = z
+  .object({
+    /** Newest reception first. */
+    rejections: z.array(VisitRejection),
+    /** Pass as `cursor` for the next page; `null` — this is the last page. */
+    next_cursor: z.string().nullable(),
+  })
+  .meta({ id: "VisitRejectionPage" });
+
+const rejectionBody = (r: RejectionItem) => ({
+  id: r.id,
+  visit_id: r.visitId,
+  visit_accepted: r.visitAccepted,
+  author: r.author,
+  outlet_id: r.outletId,
+  outlet: r.outlet
+    ? { id: r.outlet.id, external_code: r.outlet.externalCode, name: r.outlet.name }
+    : null,
+  revision: r.revision,
+  http_status: r.statusCode,
+  code: r.code,
+  errors: r.errors ?? null,
+  message: r.message ?? null,
+  device_time: r.deviceTime?.toISOString() ?? null,
+  received_at: r.receivedAt.toISOString(),
+});
+
 const location = (latitude: number | null, longitude: number | null, accuracyM: number | null) =>
   latitude === null || longitude === null ? null : { latitude, longitude, accuracy_m: accuracyM };
 
@@ -328,9 +406,9 @@ export function adminRoutes(admin: VisitsAdmin, auth: Auth): FastifyPluginAsyncZ
       {
         preHandler: signedIn,
         schema: {
-          summary: "Visits of a project, page by page (Platform admin, Project admin)",
+          summary: "Visits of a project, page by page (Platform admin, Project admin, supervisor)",
           description:
-            "Filters by the local date of the outlet (ADR-0003), author, status and plan. Newest first; `next_cursor` continues the list with the same filters.",
+            "Filters by the local date of the outlet (ADR-0003), author, status and plan. Newest first; `next_cursor` continues the list with the same filters. A supervisor sees the visits of their subtree (ADR-0053); an author outside it — an empty list.",
           params: ProjectParams,
           querystring: VisitListQuery,
           response: { 200: VisitPage, ...refusals },
@@ -361,6 +439,7 @@ export function adminRoutes(admin: VisitsAdmin, auth: Auth): FastifyPluginAsyncZ
         preHandler: signedIn,
         schema: {
           summary: "A visit with its answers by blocks and photos (presigned GET links)",
+          description: "A visit outside the subtree of a supervisor — 404 (ADR-0053).",
           params: VisitParams,
           response: { 200: VisitDetailBody, ...refusals },
         },
@@ -379,6 +458,7 @@ export function adminRoutes(admin: VisitsAdmin, auth: Auth): FastifyPluginAsyncZ
         preHandler: signedIn,
         schema: {
           summary: "Field workers and supervisors of a project: the author filter of the visits",
+          description: "For a supervisor — those of their subtree (ADR-0053).",
           params: ProjectParams,
           response: { 200: z.array(VisitAuthor), ...refusals },
         },
@@ -387,6 +467,34 @@ export function adminRoutes(admin: VisitsAdmin, auth: Auth): FastifyPluginAsyncZ
         const result = await admin.listAuthors(currentUser(request), request.params.projectId);
         if (!result.ok) return sendFailure(reply, result.reason);
         return result.value;
+      },
+    );
+
+    app.get(
+      "/projects/:projectId/visit-rejections",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Refused visit uploads of a project, page by page (ADR-0040 п. 9)",
+          description:
+            "Platform admin and Project admin — the whole project, a supervisor — their subtree (ADR-0053). Newest reception first; `next_cursor` continues the list with the same filter.",
+          params: ProjectParams,
+          querystring: RejectionListQuery,
+          response: { 200: VisitRejectionPage, ...refusals },
+        },
+      },
+      async (request, reply) => {
+        const q = request.query;
+        const result = await admin.rejections(currentUser(request), request.params.projectId, {
+          userId: q.user_id,
+          cursor: q.cursor,
+          limit: q.limit,
+        });
+        if (!result.ok) return sendFailure(reply, result.reason);
+        return {
+          rejections: result.value.rejections.map(rejectionBody),
+          next_cursor: result.value.nextCursor,
+        };
       },
     );
   };
