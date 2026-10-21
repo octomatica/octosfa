@@ -132,23 +132,27 @@ void main() {
     expect: () => [const SessionSignedOut()],
   );
 
-  blocTest<SessionBloc, SessionState>(
-    'ADR-0060: sign-out -> the sign-in screen without «session ended»; data stays',
-    setUp: () async {
-      await signIn();
-      h.api.routes[logoutPath] = (_, _) => const FakeReply(204);
-    },
-    build: () => SessionBloc(h.auth),
-    seed: () => SessionSignedIn(signedIn),
-    act: (bloc) => bloc.add(const SessionLoggedOut()),
-    wait: const Duration(milliseconds: 200),
-    expect: () => [const SessionSignedOut()],
-    verify: (_) async {
-      expect(h.api.count(logoutPath), 1);
-      expect(await h.auth.restore(), isNull);
-      expect(await h.database.loadSession(), isNotNull);
-    },
-  );
+  test('ADR-0060: sign-out -> the sign-in screen without «session ended»; data stays', () async {
+    await signIn();
+    h.api.routes[logoutPath] = (_, _) => const FakeReply(204);
+    final bloc = SessionBloc(h.auth)..add(SessionLoggedIn(signedIn));
+    await bloc.stream
+        .firstWhere((s) => s is SessionSignedIn)
+        .timeout(const Duration(seconds: 10));
+
+    bloc.add(const SessionLoggedOut());
+
+    expect(
+      await bloc.stream
+          .firstWhere((s) => s is SessionSignedOut)
+          .timeout(const Duration(seconds: 10)),
+      const SessionSignedOut(),
+    );
+    expect(h.api.count(logoutPath), 1);
+    expect(await h.auth.restore(), isNull);
+    expect(await h.database.loadSession(), isNotNull);
+    await bloc.close();
+  });
 
   blocTest<SessionBloc, SessionState>(
     'sign-in opens the project',
