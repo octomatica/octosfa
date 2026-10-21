@@ -17,6 +17,11 @@ const REFUSALS: Record<UserRefusal, readonly [400 | 403 | 404 | 409, string, str
   device_not_found: [404, "Not Found", "Not found"],
   forbidden: [403, "Forbidden", "Only Platform admin and the Project admin manage project users"],
   already_member: [409, "Conflict", "This user is already a member of the project"],
+  other_client: [
+    409,
+    "Conflict",
+    "This email belongs to a user of another client: only Platform admin adds them",
+  ],
   other_project: [
     409,
     "Conflict",

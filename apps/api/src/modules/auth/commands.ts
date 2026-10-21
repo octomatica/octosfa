@@ -66,18 +66,16 @@ export async function runCreatePlatformAdmin(io: CommandIO): Promise<number> {
     return 1;
   }
   const name = io.env.PLATFORM_ADMIN_NAME?.trim() || "Platform admin";
-  const short = shortPassword(password);
-  if (short) {
-    io.print(short);
-    return 1;
-  }
 
+  const short = shortPassword(password);
   const db = openAuthDatabase(url);
   try {
     const passwordHash = await hashPassword(password);
     const outcome = await db.transaction(async (tx) => {
       const existing = await findAccountByEmail(tx, email);
       if (existing) return existing.isPlatformAdmin ? "exists" : "not_admin";
+      // Checked only for a new admin: every staging deploy re-runs this command (ADR-0051 п. 3).
+      if (short) return "short";
       await createAccount(tx, { email, name, isPlatformAdmin: true, passwordHash });
       return "created";
     });
@@ -88,6 +86,9 @@ export async function runCreatePlatformAdmin(io: CommandIO): Promise<number> {
       case "exists":
         io.print(`Platform admin ${email} already exists, nothing changed`);
         return 0;
+      case "short":
+        io.print(short as string);
+        return 1;
       default:
         io.print(`error: user ${email} exists and is not a Platform admin, nothing changed`);
         return 1;

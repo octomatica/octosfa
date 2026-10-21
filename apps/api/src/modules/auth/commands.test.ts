@@ -97,6 +97,12 @@ describe("S0-U6 first Platform admin", () => {
     const invalid = io({ PLATFORM_ADMIN_EMAIL: "not-an-email", PLATFORM_ADMIN_PASSWORD: SECRET });
     expect(await runCreatePlatformAdmin(invalid.io)).toBe(1);
     expect(invalid.out.join("\n")).not.toContain(SECRET);
+    // An existing admin with a short password is fine: every staging deploy re-runs the command.
+    const rerun = io({
+      PLATFORM_ADMIN_EMAIL: USERS.platformAdmin.email,
+      PLATFORM_ADMIN_PASSWORD: "short",
+    });
+    expect(await runCreatePlatformAdmin(rerun.io)).toBe(0);
     const short = io({
       PLATFORM_ADMIN_EMAIL: "short@octomatica.test",
       PLATFORM_ADMIN_PASSWORD: "123456789",

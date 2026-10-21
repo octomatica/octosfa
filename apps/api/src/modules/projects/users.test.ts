@@ -470,6 +470,41 @@ describe("Г4 an existing email", () => {
     expect(role.status).toBe(409);
   });
 
+  test("S4-8: a person of another client is added only by Platform admin; the name is not shown", async () => {
+    const res = await call("POST", USERS_URL, tokens.pa, {
+      email: OTHER.admin.email,
+      name: "Guess",
+      role: "observer",
+    });
+    expect(res.status).toBe(409);
+    expect(res.body.message).toBe(
+      "This email belongs to a user of another client: only Platform admin adds them",
+    );
+    expect(JSON.stringify(res.body)).not.toMatch(/Other Admin|Other Merch/);
+    const members = await query(
+      h.db.ownerUrl,
+      "SELECT 1 FROM project_membership WHERE user_id = $1 AND project_id = $2",
+      [OTHER.admin.id, IDS.project],
+    );
+    expect(members).toHaveLength(0);
+    // A Platform admin account is not added by a Project admin either.
+    const platform = await call("POST", USERS_URL, tokens.pa, {
+      email: USERS.platformAdmin.email,
+      name: "Guess",
+      role: "observer",
+    });
+    expect(platform.status).toBe(409);
+
+    const byPlatform = await call("POST", USERS_URL, tokens.platform, {
+      email: OTHER.admin.email,
+      name: "Guess",
+      role: "observer",
+    });
+    expect(byPlatform.status).toBe(201);
+    expect(byPlatform.body).toMatchObject({ existing: true, password: null });
+    await call("DELETE", `${USERS_URL}/${OTHER.admin.id}`, tokens.platform);
+  });
+
   test("an account without memberships gets a new password", async () => {
     await query(
       h.db.ownerUrl,

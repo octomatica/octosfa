@@ -38,6 +38,11 @@ export type UserRefusal =
   /** Supervisor and observer of the project. */
   | "forbidden"
   | "already_member"
+  /**
+   * The email belongs to an account of another client (or a Platform admin): only Platform admin
+   * adds it, so that a Project admin does not see the name of someone else's person (ADR-0051 п. 4).
+   */
+  | "other_client"
   /** RFC-0: a field worker or supervisor is a member of exactly one project (ADR-0051 п. 4). */
   | "other_project"
   /** The supervisor is not a supervisor of this project. */
@@ -146,14 +151,17 @@ export class UsersService {
         account = created.existing;
       }
     }
+    let orphan = false;
     if (account) {
+      // ADR-0051 п. 4: a Project admin does not see the name of a person of another client.
+      if (scope.role !== "platform_admin" && !ofTenant(account, ctx.tenantId)) {
+        return refuse("other_client");
+      }
       const refusal = joinRefusal(account, projectId, values.role);
       if (refusal) return refuse(refusal);
       accountId = account.id;
       // An account without memberships has no access anywhere and nobody knows its password.
-      if (account.memberships.length === 0 && !account.isPlatformAdmin) {
-        password = (await this.deps.accounts.resetPassword(account.id, log)) ?? null;
-      }
+      orphan = account.memberships.length === 0 && !account.isPlatformAdmin;
     }
     if (!accountId) throw new Error("no account after creation");
     const userId = accountId;
@@ -170,6 +178,8 @@ export class UsersService {
     });
     if (!added.ok) return added;
     if (!added.value) return refuse("already_member");
+    // After the membership: a refused insert leaves the old password as it was.
+    if (orphan) password = (await this.deps.accounts.resetPassword(userId, log)) ?? null;
     log?.info(
       { event: "projects.member_added", project_id: projectId, user_id: userId, by: user.id },
       "member added",
@@ -432,6 +442,14 @@ export class UsersService {
       throw err;
     }
   }
+}
+
+/**
+ * Whether the account belongs to this tenant only: every membership in it, and not a Platform admin.
+ * An account without memberships belongs to nobody yet.
+ */
+function ofTenant(account: AccountSummary, tenantId: string): boolean {
+  return !account.isPlatformAdmin && account.memberships.every((m) => m.tenantId === tenantId);
 }
 
 /** Why an existing account cannot join the project with `role` (ADR-0051 п. 4); `undefined` — it can. */
