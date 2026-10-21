@@ -1,6 +1,7 @@
-// Tasks 1.12, 2.15 and 3.15: the demo set (demo/) goes through the imports of outlets (1.5), SKU and
-// lists (2.5), the plan rules (3.2) and the publication of the visit template (2.8) over the admin
-// API against a migrated Postgres, in the order of demo/README.md, as on staging.
+// Tasks 1.12, 2.15, 3.15 and 4.13: the demo set (demo/) goes through the imports of outlets (1.5),
+// SKU and lists (2.5), the plan rules (3.2), the publication of the visit template (2.8), the users
+// (4.2, 4.3) and the tasks of the supervisor (4.9) over the admin API against a migrated Postgres, in
+// the order of demo/README.md, as on staging.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -16,14 +17,18 @@ let token = "";
 /** Answer to the import of the CSV; both tests of the outlets start from it. */
 let csvImport: { statusCode: number; body: unknown };
 
-function call(method: "GET" | "POST" | "PUT", url: string, payload?: object) {
+type Method = "GET" | "POST" | "PUT" | "PATCH";
+
+function callAs(as: string, method: Method, url: string, payload?: object) {
   return h.app.inject({
     method,
     url: `${API}${url}`,
-    headers: { authorization: `Bearer ${token}` },
+    headers: { authorization: `Bearer ${as}` },
     ...(payload ? { payload } : {}),
   });
 }
+
+const call = (method: Method, url: string, payload?: object) => callAs(token, method, url, payload);
 
 const importFile = (file: string, format: "csv" | "xlsx") =>
   call("POST", `/projects/${IDS.project}/outlets/import`, {
@@ -311,5 +316,165 @@ describe("demo visit plan", () => {
       ["outlet_closed", true],
       ["started_by_mistake", true],
     ]);
+  });
+});
+
+describe("demo team and tasks", () => {
+  /** Accounts the staging instruction creates on the screen, by the emails of the plan file. */
+  const DEMO4 = { email: "sup.demo@example.com", name: "Demo Supervisor" };
+  const DEMO5 = { email: "merch2@example.com", name: "Demo Merch 2" };
+  const usersFile = demo("users.csv").toString("base64");
+  const importUsers = () =>
+    call("POST", `/projects/${IDS.project}/users/import`, {
+      format: "csv",
+      content_base64: usersFile,
+    });
+  /** Passwords of the accounts made here, by email: the import's file and the screen's dialog. */
+  const passwords = new Map<string, string>();
+  const ids = new Map<string, string>();
+
+  async function signIn(email: string): Promise<string> {
+    const res = await h.app.inject({
+      method: "POST",
+      url: `${API}/auth/login`,
+      payload: { email, password: passwords.get(email) },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    return res.json().access_token;
+  }
+
+  async function outletId(code: string): Promise<string> {
+    const rows = await query<{ id: string }>(
+      h.db.ownerUrl,
+      "SELECT id FROM outlet WHERE project_id = $1 AND external_code = $2",
+      [IDS.project, code],
+    );
+    expect(rows).toHaveLength(1);
+    return rows[0]?.id ?? "";
+  }
+
+  test("S4-2: the file of ten staff creates 8, two rows fail with their number", async () => {
+    const res = await importUsers();
+    expect(res.statusCode, res.body).toBe(200);
+    const body = res.json();
+    expect(body).toMatchObject({ created: 8, joined: 0, updated: 0, unchanged: 0 });
+    expect(body.errors.map((e: { row: number; code: string }) => [e.row, e.code])).toEqual([
+      [5, "unknown_supervisor"],
+      [8, "invalid_role"],
+    ]);
+    expect(body.credentials).toHaveLength(8);
+    for (const c of body.credentials) passwords.set(c.email, c.password);
+
+    const users = await call("GET", `/projects/${IDS.project}/users`);
+    const byEmail = new Map<string, { id: string; role: string; supervisor_id: string | null }>(
+      users.json().map((u: { email: string }) => [u.email, u]),
+    );
+    for (const [email, u] of byEmail) ids.set(email, u.id);
+    expect(byEmail.get("lead.demo@example.com")).toMatchObject({
+      role: "supervisor",
+      supervisor_id: null,
+    });
+    const teamB = [...byEmail.values()].filter(
+      (u) => u.supervisor_id === ids.get("sup.other@example.com"),
+    );
+    expect(teamB.map((u) => u.role)).toEqual(Array(6).fill("field_worker"));
+    expect(byEmail.has("merch9@example.com")).toBe(false);
+    expect(byEmail.has("boss@example.com")).toBe(false);
+  });
+
+  test("S4-U1: the same file again changes nothing and gives no passwords", async () => {
+    const body = (await importUsers()).json();
+    expect(body).toMatchObject({ created: 0, updated: 0, unchanged: 8, credentials: [] });
+    expect(body.errors).toHaveLength(2);
+  });
+
+  test("S4-2 on the screen: demo4 below the lead, demo5 and demo2 below demo4, no cycle", async () => {
+    for (const [user, supervisor, role] of [
+      [DEMO4, "lead.demo@example.com", "supervisor"],
+      [DEMO5, DEMO4.email, "field_worker"],
+    ] as const) {
+      const res = await call("POST", `/projects/${IDS.project}/users`, {
+        ...user,
+        role,
+        supervisor_id: ids.get(supervisor),
+      });
+      expect(res.statusCode, res.body).toBe(201);
+      expect(res.json().existing).toBe(false);
+      passwords.set(user.email, res.json().password);
+      ids.set(user.email, res.json().user.id);
+    }
+    const moved = await call("PATCH", `/projects/${IDS.project}/users/${USERS.fieldWorker.id}`, {
+      supervisor_id: ids.get(DEMO4.email),
+    });
+    expect(moved.statusCode, moved.body).toBe(200);
+
+    const cycle = await call(
+      "PATCH",
+      `/projects/${IDS.project}/users/${ids.get("lead.demo@example.com")}`,
+      { supervisor_id: ids.get(DEMO4.email) },
+    );
+    expect(cycle.statusCode).toBe(409);
+  });
+
+  test("the plans of demo5 in Reda and of demo8 in Wejherowo import without errors", async () => {
+    const res = await call("POST", `/projects/${IDS.project}/plan-rules/import`, {
+      format: "csv",
+      content_base64: demo("visit-plan-team.csv").toString("base64"),
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json()).toEqual({ created: 12, deactivated: 0, unchanged: 0, errors: [] });
+
+    const rules = await query<{ email: string; city: string; weekdays: number[] }>(
+      h.db.ownerUrl,
+      `SELECT u.email, o.city, r.weekdays FROM visit_plan_rule r
+       JOIN outlet o ON o.id = r.outlet_id JOIN "user" u ON u.id = r.user_id
+       WHERE r.project_id = $1 AND r.active AND u.email <> $2`,
+      [IDS.project, USERS.fieldWorker.email],
+    );
+    const perDay = (email: string) =>
+      [1, 2, 3, 4, 5, 6, 7].map(
+        (day) => rules.filter((r) => r.email === email && r.weekdays.includes(day)).length,
+      );
+    expect(perDay(DEMO5.email)).toEqual([5, 5, 5, 5, 5, 0, 0]);
+    expect(perDay("merch3@example.com")).toEqual([2, 2, 2, 2, 2, 0, 0]);
+    expect(new Set(rules.filter((r) => r.email === DEMO5.email).map((r) => r.city))).toEqual(
+      new Set(["Reda"]),
+    );
+  });
+
+  test("demo4 sets the two demo tasks; the lead sees them, the other team neither sees nor sets", async () => {
+    const demo4 = await signIn(DEMO4.email);
+    const tasks = [
+      {
+        items: [{ outlet_id: await outletId("DEMO-0195"), assignee_id: USERS.fieldWorker.id }],
+        due_date: "2026-10-15",
+        description: "Photograph the new display of the focus SKU",
+        photo_required: true,
+      },
+      {
+        items: [{ outlet_id: await outletId("DEMO-0213"), assignee_id: ids.get(DEMO5.email) }],
+        due_date: "2026-10-17",
+        description: "Check the price tags of the focus SKU",
+        photo_required: false,
+      },
+    ];
+    for (const task of tasks) {
+      const res = await callAs(demo4, "POST", `/projects/${IDS.project}/tasks`, task);
+      expect(res.statusCode, res.body).toBe(201);
+    }
+
+    const lead = await signIn("lead.demo@example.com");
+    const seen = await callAs(lead, "GET", `/projects/${IDS.project}/tasks`);
+    expect(
+      seen
+        .json()
+        .tasks.map((t: { description: string }) => t.description)
+        .sort(),
+    ).toEqual(tasks.map((t) => t.description).sort());
+
+    const other = await signIn("sup.other@example.com");
+    expect((await callAs(other, "GET", `/projects/${IDS.project}/tasks`)).json().tasks).toEqual([]);
+    const refused = await callAs(other, "POST", `/projects/${IDS.project}/tasks`, tasks[0]);
+    expect(refused.statusCode).toBe(403);
   });
 });

@@ -1,0 +1,13 @@
+﻿user_email,outlet_code,weekdays,cycle_weeks,position,outlet_name
+merch2@example.com,DEMO-0206,Mon Wed Fri,,1,Corner Daily Reda Słoneczna 34
+merch2@example.com,DEMO-0207,Mon Wed Fri,,2,Sklep Przystań Reda Klonowa 110
+merch2@example.com,DEMO-0211,Mon Wed Fri,,3,Sklep Pod Lipami Reda Morska 68
+merch2@example.com,DEMO-0212,Mon Wed Fri,,4,Corner Daily Reda Kwiatowa 69
+merch2@example.com,DEMO-0213,Mon Wed Fri,,5,Family Market Reda Lipowa 2
+merch2@example.com,DEMO-0214,Tue Thu,,1,FreshWay Reda Kasztanowa 57
+merch2@example.com,DEMO-0215,Tue Thu,,2,Corner Daily Reda Morska 37
+merch2@example.com,DEMO-0208,Tue Thu,,3,Sklep Na Rogu Reda Portowa 13
+merch2@example.com,DEMO-0209,Tue Thu,,4,Grand Basket Reda Leśna 81
+merch2@example.com,DEMO-0210,Tue Thu,,5,Sklep Kaszub Reda Portowa 62
+merch3@example.com,DEMO-0216,Mon Tue Wed Thu Fri,,1,Sklep Kaszub Wejherowo Rybacka 85
+merch3@example.com,DEMO-0217,Mon Tue Wed Thu Fri,,2,Family Market Wejherowo Kasztanowa 20
