@@ -8,6 +8,7 @@ import { createAuth, openAuthDatabase } from "./modules/auth/index.ts";
 import {
   configCatalog,
   createCatalog,
+  importFiles,
   planOutlets,
   syncOutlets,
   syncProducts,
@@ -74,7 +75,7 @@ export async function start(
     dbKeySecret: config.dbKeySecret,
   });
   // The sfa_platform pool of `auth` also serves the platform part of `projects` (ADR-0001).
-  const projects = createProjects({ appDb: db, platformDb: authDb, auth });
+  const projects = createProjects({ appDb: db, platformDb: authDb, auth, files: importFiles });
   const lookup = projectLookup(db, authDb);
   const catalog = createCatalog({ appDb: db, projects: lookup, auth });
   const visitConfig = createConfig({

@@ -10,7 +10,9 @@ import {
   UPLOAD_WINDOW_SECONDS,
   type UserDevice,
 } from "../auth/index.ts";
+import { USER_COLUMNS, USER_ROW_ERROR_CODES } from "./user-rows.ts";
 import type { MemberRow, UserRefusal, UsersService } from "./users.ts";
+import type { ImportFiles, UsersImport } from "./users-import.ts";
 
 const REFUSALS: Record<UserRefusal, readonly [400 | 403 | 404 | 409, string, string]> = {
   not_found: [404, "Not Found", "Not found"],
@@ -128,6 +130,42 @@ const ProjectUserDevice = z
   })
   .meta({ id: "ProjectUserDevice" });
 
+const UserImportRowError = z
+  .object({
+    /** Row of the file; the header is row 1. */
+    row: z.number().int(),
+    column: z.string().optional(),
+    code: z.enum(USER_ROW_ERROR_CODES),
+    message: z.string(),
+  })
+  .meta({ id: "UserImportRowError" });
+
+const ImportedUsers = z
+  .object({
+    /** New accounts; each has its password in `credentials`. */
+    created: z.number().int(),
+    /** Accounts that existed: only the membership was added, the password stays. */
+    joined: z.number().int(),
+    /** Members whose name, role or supervisor the file changed. */
+    updated: z.number().int(),
+    /** Members the file matches exactly: not written. */
+    unchanged: z.number().int(),
+    errors: z.array(UserImportRowError),
+    /**
+     * Passwords of the accounts this import created, by row: shown once, the server does not keep
+     * them (ADR-0052). The admin app offers them as a file to download right away.
+     */
+    credentials: z.array(
+      z.object({
+        row: z.number().int(),
+        email: z.string(),
+        name: z.string(),
+        password: z.string(),
+      }),
+    ),
+  })
+  .meta({ id: "ImportedUsers" });
+
 const ListUsersQuery = z.strictObject({
   role: Role.optional(),
   supervisor_id: z
@@ -169,7 +207,17 @@ const RIGHTS =
 const ACCOUNT_NOTE =
   "Changes the account in every project: a Project admin may do it only for an account that is in this project alone, otherwise 409 (ADR-0051 п. 8).";
 
-export function usersRoutes(service: UsersService, auth: Auth): FastifyPluginAsyncZod {
+export function usersRoutes(
+  service: UsersService,
+  importer: UsersImport,
+  files: ImportFiles,
+  auth: Auth,
+): FastifyPluginAsyncZod {
+  const ImportUsersRequest = z.object(files.request).meta({
+    id: "ImportUsersRequest",
+    description: `Known columns (the header row; case and spaces ignored): ${USER_COLUMNS.join(", ")}. email, name and role are required; role is project_admin, observer, supervisor or field_worker. supervisor_email names a supervisor of the project or of the same file, in any row. Other columns are ignored.`,
+  });
+
   return async (app) => {
     const signedIn = auth.guard("admin");
     const refusals = { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse };
@@ -230,6 +278,40 @@ export function usersRoutes(service: UsersService, auth: Auth): FastifyPluginAsy
           .code(201)
           .header("cache-control", "no-store")
           .send({ user: userBody(member), password, existing });
+      },
+    );
+
+    app.post(
+      "/projects/:projectId/users/import",
+      {
+        preHandler: signedIn,
+        bodyLimit: files.maxBase64 + 1024,
+        schema: {
+          summary: "Import users of a project from CSV or XLSX (ADR-0052)",
+          description: `${RIGHTS} A new email creates an account with a generated password; an email of a member updates the name, role and supervisor; an email with an account elsewhere adds only the membership, as when adding one user. A row with an error is skipped, the others are imported. Importing the same file again creates nothing and changes no password. Without the supervisor_email column supervisors stay. The response is not cached.`,
+          params: ProjectParams,
+          body: ImportUsersRequest,
+          response: { 200: ImportedUsers, 400: ErrorResponse, ...refusals },
+        },
+      },
+      async (request, reply) => {
+        const { format, content_base64 } = request.body;
+        const content = files.decode(content_base64);
+        const result = content.ok
+          ? await importer.import(
+              currentUser(request),
+              request.params.projectId,
+              { format, content: content.value },
+              request.log,
+            )
+          : ({ ok: false, reason: "invalid_file", message: content.message } as const);
+        if (!result.ok) {
+          if (result.reason !== "invalid_file") return sendRefusal(reply, result.reason);
+          return reply
+            .code(400)
+            .send({ statusCode: 400, error: "Bad Request", message: result.message });
+        }
+        return reply.header("cache-control", "no-store").send(result.value);
       },
     );
 

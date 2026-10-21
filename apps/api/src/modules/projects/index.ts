@@ -39,6 +39,7 @@ import {
   projectTimezone,
 } from "./settings.ts";
 import { UsersService } from "./users.ts";
+import { type ImportFiles, UsersImport } from "./users-import.ts";
 import { usersRoutes } from "./users-routes.ts";
 
 export { ADMIN_PROJECT_ROLES, type ProjectAccess, type ProjectFilter } from "./access.ts";
@@ -224,6 +225,8 @@ export interface ProjectsOptions {
   auth: Auth;
   /** Access rules; tests replace them to check RLS alone (S0-P3). */
   access?: ProjectAccess | undefined;
+  /** The catalog's reader of import files, for the users file (ADR-0052). */
+  files: ImportFiles;
 }
 
 export interface Projects {
@@ -251,7 +254,8 @@ export function createProjects(options: ProjectsOptions): Projects {
     adminScope: (user, projectId) => service.adminScope(user, projectId),
   });
   const projectRoutes = adminRoutes(service, options.auth);
-  const userRoutes = usersRoutes(users, options.auth);
+  const importer = new UsersImport({ users, files: options.files });
+  const userRoutes = usersRoutes(users, importer, options.files, options.auth);
   return {
     adminRoutes: async (app, opts) => {
       await projectRoutes(app, opts);
