@@ -1,12 +1,12 @@
 import { useProjects } from "@/features/queries";
-import { canManagePlan, canViewVisits, ownProjects } from "@/lib/access";
+import { canManagePlan, canManageUsers, canViewVisits, ownProjects } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import { LoadState, PageTitle } from "./app-layout";
 import { ProjectsTable } from "./projects-table";
 
 /**
  * Project admin, observer, supervisor: the projects they are members of, with the sections of their
- * role (outlets, SKU, SKU lists, visit plan and visits — Project admin). Observer sections come in slice 5, supervisor ones in
+ * role (outlets, SKU, SKU lists, visit plan, users and visits — Project admin). Observer sections come in slice 5, supervisor ones in
  * slice 4.
  */
 export function MyProjectsPage() {
@@ -24,6 +24,7 @@ export function MyProjectsPage() {
         manage,
         visits: canViewVisits(user, p.projectId),
         plan: canManagePlan(user, p.projectId),
+        users: canManageUsers(user, p.projectId),
       },
     ];
   });
