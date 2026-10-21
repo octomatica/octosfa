@@ -1,7 +1,7 @@
 // Visits of a project in the admin app (task 1.11, RFC-0 «Исполнение», ADR-0003): the list with
 // filters by local date and author, page by page, and the card of a visit with its answers by
 // blocks and photos. Results are plain values; admin-routes.ts turns them into HTTP responses.
-import { parseVisitConfig, type Template } from "@sfa/config";
+import { type AnswerError, answerErrorSchema, parseVisitConfig, type Template } from "@sfa/config";
 import type { AppDatabase } from "@sfa/db";
 import { z } from "zod";
 import type { CurrentUser } from "../auth/index.ts";
@@ -15,6 +15,7 @@ import type { ConfigDocuments } from "../config/index.ts";
 import type {
   AdminProjectScope,
   AdminRole,
+  OrgStructure,
   ProjectLookup,
   ProjectMember,
   ProjectSettings,
@@ -23,6 +24,9 @@ import { clockSkewFlagged, durationFlag } from "./accept.ts";
 import type {
   ProjectContext,
   QuestionPhoto,
+  RejectionCursor,
+  RejectionFilter,
+  RejectionRow,
   VisitCursor,
   VisitDetail,
   VisitFilter,
@@ -31,12 +35,16 @@ import type {
 import type { DownloadUrl, PhotoStorage } from "./storage.ts";
 
 /**
- * Roles that see every visit of a project: Platform admin and the Project admin. The client
- * observer gets the visits with reporting in slice 5 (MVP plan; RFC-5 hides fields such as names
- * from the client, which is not built yet). A supervisor sees only the visits of their team, and
- * teams come with the org structure of slice 4. Until then both get 403.
+ * Roles that see the visits of a project: Platform admin and the Project admin — every visit, a
+ * supervisor — those of their subtree (task 4.5, ADR-0053 п. 1). The client observer gets the
+ * visits with reporting in slice 5 (MVP plan; RFC-5 hides fields such as names from the client,
+ * which is not built yet); until then 403.
  */
-export const VISIT_VIEWER_ROLES: readonly AdminRole[] = ["platform_admin", "project_admin"];
+export const VISIT_VIEWER_ROLES: readonly AdminRole[] = [
+  "platform_admin",
+  "project_admin",
+  "supervisor",
+];
 
 /** Name shown for an author who is no longer a mobile member of the project. */
 export const FORMER_MEMBER = "Former member";
@@ -44,7 +52,7 @@ export const FORMER_MEMBER = "Former member";
 export type AdminFailure =
   /** The project is not visible to the user, or it has no such visit: one answer for both. */
   | "not_found"
-  /** The user sees the project but not its visits (observer before slice 5, supervisor before 4). */
+  /** The user sees the project but not its visits (observer before slice 5). */
   | "forbidden"
   /** The `cursor` is not one this API gave out. */
   | "invalid_cursor";
@@ -53,8 +61,11 @@ export type AdminResult<T> = { ok: true; value: T } | { ok: false; reason: Admin
 
 const fail = (reason: AdminFailure) => ({ ok: false, reason }) as const;
 
-/** Context of an admin request: the project and the user who reads it. */
-type AdminContext = ProjectContext & { userId: string };
+/**
+ * Context of an admin request: the project, the user who reads it and, for a supervisor, the
+ * authors they see — their subtree (ADR-0053 п. 1); `undefined` — every author of the project.
+ */
+type AdminContext = ProjectContext & { userId: string; team: ReadonlySet<string> | undefined };
 
 export interface VisitListQuery {
   from?: string | undefined;
@@ -76,6 +87,30 @@ export interface VisitListItem extends VisitRow {
    * п. 4); `null` — within them, no limits, no duration or the template is not found.
    */
   durationFlag: "short" | "long" | null;
+}
+
+export interface RejectionListQuery {
+  userId?: string | undefined;
+  /** Opaque, from `nextCursor` of the previous page. */
+  cursor?: string | undefined;
+  limit: number;
+}
+
+/** A refused upload with its author and, if the project knows it, its outlet (task 4.5). */
+export interface RejectionItem extends Omit<RejectionRow, "receivedAtExact" | "details"> {
+  author: ProjectMember;
+  /** `undefined` — no outlet sent, or not one of the project (an unknown outlet is a refusal too). */
+  outlet: OutletSummary | undefined;
+  /** `errors` of `invalid_answers` (ADR-0016); `undefined` — another refusal. */
+  errors: AnswerError[] | undefined;
+  /** Validator message of a 400; `undefined` — another refusal. */
+  message: string | undefined;
+}
+
+export interface RejectionListPage {
+  rejections: RejectionItem[];
+  /** `null` — this is the last page. */
+  nextCursor: string | null;
 }
 
 export interface VisitListPage {
@@ -154,7 +189,10 @@ export interface VisitsAdminDeps {
   visits: {
     list(ctx: ProjectContext, filter: VisitFilter): Promise<VisitRow[]>;
     get(ctx: ProjectContext, visitId: string): Promise<VisitDetail | undefined>;
+    rejections(ctx: ProjectContext, filter: RejectionFilter): Promise<RejectionRow[]>;
   };
+  /** The subtree of a supervisor (`orgStructure` of `projects`, Г1). */
+  org: OrgStructure;
   adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
   people: Pick<ProjectLookup, "mobileMembers">;
   /** Names of the cancellation reasons (`projectSettings` of `projects`). */
@@ -189,6 +227,43 @@ export function decodeCursor(text: string): VisitCursor | undefined {
   if (!parsed.success) return undefined;
   const [localDate, startedAt, id] = parsed.data;
   return { localDate, startedAt: new Date(startedAt), id };
+}
+
+// The journal of refused uploads: base64url of `[received_at with microseconds, id]`.
+
+/** Postgres prints `timestamptz` in JSON with an offset and up to six digits of seconds. */
+const RejectionCursorShape = z.tuple([z.iso.datetime({ offset: true }), z.uuid()]);
+
+export function encodeRejectionCursor(c: RejectionCursor): string {
+  return Buffer.from(JSON.stringify([c.receivedAt, c.id])).toString("base64url");
+}
+
+/** `undefined` if `text` is not a cursor made by `encodeRejectionCursor`. */
+export function decodeRejectionCursor(text: string): RejectionCursor | undefined {
+  let value: unknown;
+  try {
+    value = JSON.parse(Buffer.from(text, "base64url").toString("utf8"));
+  } catch {
+    return undefined;
+  }
+  const parsed = RejectionCursorShape.safeParse(value);
+  if (!parsed.success) return undefined;
+  const [receivedAt, id] = parsed.data;
+  return { receivedAt, id };
+}
+
+/** `details` of a journal row (ADR-0040 п. 9): `errors` of `invalid_answers` or `{ message }`. */
+const StoredDetails = z.union([
+  z.array(answerErrorSchema).transform((errors) => ({ errors, message: undefined })),
+  z.object({ message: z.string() }).transform(({ message }) => ({ errors: undefined, message })),
+]);
+
+export function rejectionDetails(details: unknown): {
+  errors: AnswerError[] | undefined;
+  message: string | undefined;
+} {
+  const parsed = StoredDetails.safeParse(details);
+  return parsed.success ? parsed.data : { errors: undefined, message: undefined };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -314,7 +389,25 @@ export class VisitsAdmin {
     const scope = await this.deps.adminScope(user, projectId);
     if (!scope) return fail("not_found");
     if (!VISIT_VIEWER_ROLES.includes(scope.role)) return fail("forbidden");
-    return { ok: true, value: { tenantId: scope.tenantId, projectId, userId: user.id } };
+    const ctx = { tenantId: scope.tenantId, projectId, userId: user.id };
+    // The structure as it is now: a member moved to another team leaves the old supervisor's view
+    // with all their visits (ADR-0053 п. 1).
+    const team =
+      scope.role === "supervisor"
+        ? new Set(
+            await this.deps.appDb.withContext(ctx, (tx) =>
+              this.deps.org.subtree(tx, projectId, user.id),
+            ),
+          )
+        : undefined;
+    return { ok: true, value: { ...ctx, team } };
+  }
+
+  /** Mobile members of the project the user sees as authors: a supervisor — their subtree. */
+  private async members(ctx: AdminContext): Promise<ProjectMember[]> {
+    const members = await this.deps.people.mobileMembers(ctx, ctx.projectId);
+    const { team } = ctx;
+    return team ? members.filter((m) => team.has(m.id)) : members;
   }
 
   private async authors(ctx: AdminContext): Promise<Map<string, ProjectMember>> {
@@ -346,11 +439,14 @@ export class VisitsAdmin {
     });
   }
 
-  /** Field workers and supervisors of the project: the «author» filter of the list. */
+  /**
+   * Field workers and supervisors of the project — for a supervisor, of their subtree: the «author»
+   * filter of the lists.
+   */
   async listAuthors(user: CurrentUser, projectId: string): Promise<AdminResult<ProjectMember[]>> {
     const ctx = await this.context(user, projectId);
     if (!ctx.ok) return ctx;
-    return { ok: true, value: await this.deps.people.mobileMembers(ctx.value, projectId) };
+    return { ok: true, value: await this.members(ctx.value) };
   }
 
   async list(
@@ -363,12 +459,17 @@ export class VisitsAdmin {
     const ctx = scoped.value;
     const after = query.cursor === undefined ? undefined : decodeCursor(query.cursor);
     if (query.cursor !== undefined && !after) return fail("invalid_cursor");
+    // An author outside the subtree filters down to nothing, like an author with no visits.
+    if (ctx.team && query.userId !== undefined && !ctx.team.has(query.userId)) {
+      return { ok: true, value: { visits: [], nextCursor: null } };
+    }
 
     // One row more than asked: whether there is a next page.
     const rows = await this.deps.visits.list(ctx, {
       from: query.from,
       to: query.to,
       userId: query.userId,
+      userIds: ctx.team && [...ctx.team],
       status: query.status,
       planned: query.planned,
       after,
@@ -416,7 +517,8 @@ export class VisitsAdmin {
     if (!scoped.ok) return scoped;
     const ctx = scoped.value;
     const visit = await this.deps.visits.get(ctx, visitId);
-    if (!visit) return fail("not_found");
+    // A visit of another team is answered as one that does not exist (S4-3).
+    if (!visit || (ctx.team && !ctx.team.has(visit.userId))) return fail("not_found");
 
     const [authors, { outlets, document, reasons }] = await Promise.all([
       this.authors(ctx),
@@ -482,6 +584,54 @@ export class VisitsAdmin {
         clockSkewFlagged: clockSkewFlagged(visit.deviceTime, visit.receivedAt),
         sentContext: sent && { outlet: sent.outlet },
         photos,
+      },
+    };
+  }
+
+  /**
+   * The journal of refused uploads (ADR-0040 п. 9, task 4.5): Platform admin and Project admin —
+   * the whole project, a supervisor — their subtree; newest reception first, page by page.
+   */
+  async rejections(
+    user: CurrentUser,
+    projectId: string,
+    query: RejectionListQuery,
+  ): Promise<AdminResult<RejectionListPage>> {
+    const scoped = await this.context(user, projectId);
+    if (!scoped.ok) return scoped;
+    const ctx = scoped.value;
+    const after = query.cursor === undefined ? undefined : decodeRejectionCursor(query.cursor);
+    if (query.cursor !== undefined && !after) return fail("invalid_cursor");
+    if (ctx.team && query.userId !== undefined && !ctx.team.has(query.userId)) {
+      return { ok: true, value: { rejections: [], nextCursor: null } };
+    }
+
+    const rows = await this.deps.visits.rejections(ctx, {
+      userId: query.userId,
+      userIds: ctx.team && [...ctx.team],
+      after,
+      limit: query.limit + 1,
+    });
+    const page = rows.slice(0, query.limit);
+    const last = page.at(-1);
+    const outletIds = page.flatMap((r) => (r.outletId === null ? [] : [r.outletId]));
+    const [authors, outlets] = await Promise.all([
+      this.authors(ctx),
+      outletIds.length === 0 ? new Map<string, OutletSummary>() : this.outlets(ctx, outletIds),
+    ]);
+    return {
+      ok: true,
+      value: {
+        rejections: page.map(({ receivedAtExact, details, ...r }) => ({
+          ...r,
+          author: authorOf(authors, r.userId),
+          outlet: r.outletId === null ? undefined : outlets.get(r.outletId),
+          ...rejectionDetails(details),
+        })),
+        nextCursor:
+          rows.length > query.limit && last
+            ? encodeRejectionCursor({ receivedAt: last.receivedAtExact, id: last.id })
+            : null,
       },
     };
   }

@@ -3155,8 +3155,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Visits of a project, page by page (Platform admin, Project admin)
-         * @description Filters by the local date of the outlet (ADR-0003), author, status and plan. Newest first; `next_cursor` continues the list with the same filters.
+         * Visits of a project, page by page (Platform admin, Project admin, supervisor)
+         * @description Filters by the local date of the outlet (ADR-0003), author, status and plan. Newest first; `next_cursor` continues the list with the same filters. A supervisor sees the visits of their subtree (ADR-0053); an author outside it — an empty list.
          */
         get: {
             parameters: {
@@ -3241,7 +3241,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A visit with its answers by blocks and photos (presigned GET links) */
+        /**
+         * A visit with its answers by blocks and photos (presigned GET links)
+         * @description A visit outside the subtree of a supervisor — 404 (ADR-0053).
+         */
         get: {
             parameters: {
                 query?: never;
@@ -3316,7 +3319,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Field workers and supervisors of a project: the author filter of the visits */
+        /**
+         * Field workers and supervisors of a project: the author filter of the visits
+         * @description For a supervisor — those of their subtree (ADR-0053).
+         */
         get: {
             parameters: {
                 query?: never;
@@ -3335,6 +3341,87 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["VisitAuthor"][];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/visit-rejections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Refused visit uploads of a project, page by page (ADR-0040 п. 9)
+         * @description Platform admin and Project admin — the whole project, a supervisor — their subtree (ADR-0053). Newest reception first; `next_cursor` continues the list with the same filter.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    user_id?: string;
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VisitRejectionPage"];
                     };
                 };
                 /** @description Default Response */
@@ -4299,6 +4386,17 @@ export interface components {
                 position: number | null;
             }[];
         };
+        /** @description One violation found by the answer validator (ADR-0016, ADR-0025). */
+        AnswerError: {
+            /** @description Key of the question, or of the block for a required block that is not started (for a per_product block, with the SKU). */
+            key: string;
+            product?: string;
+            /**
+             * @description Codes of ADR-0016 and ADR-0025. Codes are only ever added, never renamed or removed.
+             * @enum {string}
+             */
+            code: "required" | "invalid_value" | "too_few" | "too_many" | "unknown_key" | "unknown_product" | "duplicate" | "too_small" | "too_large" | "too_long" | "invalid_range" | "period_too_long";
+        };
         VisitAuthor: {
             /** Format: uuid */
             id: string;
@@ -4455,6 +4553,36 @@ export interface components {
             cancelled_at: string | null;
             answers: components["schemas"]["VisitAnswer"][];
             photos: components["schemas"]["VisitPhoto"][];
+        };
+        VisitRejectionOutlet: {
+            /** Format: uuid */
+            id: string;
+            external_code: string;
+            name: string;
+        };
+        VisitRejection: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            visit_id: string;
+            visit_accepted: boolean;
+            author: components["schemas"]["VisitAuthor"];
+            /** Format: uuid */
+            outlet_id: string | null;
+            outlet: components["schemas"]["VisitRejectionOutlet"] | null;
+            revision: number | null;
+            http_status: number;
+            code: string;
+            errors: components["schemas"]["AnswerError"][] | null;
+            message: string | null;
+            /** Format: date-time */
+            device_time: string | null;
+            /** Format: date-time */
+            received_at: string;
+        };
+        VisitRejectionPage: {
+            rejections: components["schemas"]["VisitRejection"][];
+            next_cursor: string | null;
         };
         /** @description Known columns (the header row; case and spaces ignored): email, name, role, supervisor_email. email, name and role are required; role is project_admin, observer, supervisor or field_worker. supervisor_email names a supervisor of the project or of the same file, in any row. Other columns are ignored. */
         ImportUsersRequest: {

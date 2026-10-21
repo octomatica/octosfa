@@ -185,13 +185,21 @@ const visitBuilderRoute = createRoute({
 });
 
 /**
- * Visits of a project (task 1.11): Platform admin and Project admin; the API checks access.
+ * Visits of a project (task 1.11): Platform admin and Project admin, a supervisor — of their
+ * subtree (task 4.5); the API checks access.
  * Loaded on demand: AG Grid would more than double the bundle of every other screen.
  */
 const visitsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/projects/$projectId/visits",
   component: lazyRouteComponent(() => import("./pages/visits-page"), "VisitsPage"),
+});
+
+/** Refused uploads of a project (task 4.5): who sees the visits; the API checks access. */
+const visitRejectionsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/rejections",
+  component: lazyRouteComponent(() => import("./pages/rejections-page"), "RejectionsPage"),
 });
 
 const visitRoute = createRoute({
@@ -220,6 +228,7 @@ const routeTree = rootRoute.addChildren([
     visitBuilderRoute,
     visitsRoute,
     visitRoute,
+    visitRejectionsRoute,
   ]),
 ]);
 
