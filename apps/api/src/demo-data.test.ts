@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { type Harness, harness, IDS, PASSWORD, USERS } from "../test/auth-fixture.ts";
+import { DEVICE, type Harness, harness, IDS, PASSWORD, USERS } from "../test/auth-fixture.ts";
 import { query } from "../test/db.ts";
 import { SURFACES } from "./app.ts";
 
@@ -403,6 +403,13 @@ describe("demo team and tasks", () => {
       passwords.set(user.email, res.json().password);
       ids.set(user.email, res.json().user.id);
     }
+    // With the password of the dialog the field worker signs in to the app (S4-2).
+    const signedIn = await h.app.inject({
+      method: "POST",
+      url: `${SURFACES.mobile.prefix}/auth/login`,
+      payload: { email: DEMO5.email, password: passwords.get(DEMO5.email), device: DEVICE },
+    });
+    expect(signedIn.statusCode, signedIn.body).toBe(200);
     const moved = await call("PATCH", `/projects/${IDS.project}/users/${USERS.fieldWorker.id}`, {
       supervisor_id: ids.get(DEMO4.email),
     });
