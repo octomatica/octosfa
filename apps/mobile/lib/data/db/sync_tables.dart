@@ -39,6 +39,11 @@ class Outlets extends Table {
   TextColumn get attributes => text()();
   BoolColumn get active => boolean()();
 
+  /// The outlet is in the user's own scope (their assignment or plan): only here a visit starts.
+  /// A supervisor also has the outlets of the team, not own (ADR-0056 p. 3). Rows of a build before
+  /// schema 8 are own: it pulled without the team (ADR-0059 p. 2).
+  BoolColumn get own => boolean().withDefault(const Constant(true))();
+
   /// The full fetch of the stream that last delivered this outlet (see [SyncState.fullFetch]).
   IntColumn get fetchGeneration => integer().nullable()();
 
@@ -120,6 +125,10 @@ const rejectedRetention = Duration(days: 30);
 @TableIndex(name: 'visit_plans_date', columns: {#date})
 class VisitPlans extends Table {
   TextColumn get id => text()();
+
+  /// Whose plan it is: the user's own or, for a supervisor, a team member's (ADR-0056 p. 4). Schema
+  /// 8 fills rows of an older build with the signed-in user (ADR-0059 p. 2).
+  TextColumn get userId => text().nullable()();
   TextColumn get outletId => text()();
 
   /// `YYYY-MM-DD` in the outlet's time zone.
@@ -175,6 +184,93 @@ class VisitTasks extends Table {
 
   @override
   Set<Column> get primaryKey => {id};
+}
+
+/// Role of a team member (stream `team`, ADR-0056 p. 2).
+enum TeamRole { fieldWorker, supervisor }
+
+/// The supervisor's team: the active members of their subtree at any depth, without them (stream
+/// `team`, ADR-0056 p. 2). Empty for a field worker.
+@DataClassName('TeamMemberRow')
+class TeamMembers extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+  TextColumn get role => textEnum<TeamRole>()();
+  TextColumn get supervisorId => text().nullable()();
+
+  /// The full fetch of the stream that last delivered this row (see [SyncState.fullFetch]).
+  IntColumn get fetchGeneration => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// State of a task set on this phone (ADR-0059 p. 4).
+enum TaskUploadStatus {
+  /// Waits for `PUT /tasks/{uuid}`.
+  pending,
+
+  /// The server has the task; its example photo still waits for upload.
+  sent,
+
+  /// The server refused the task for good; shown to the supervisor with the reason.
+  rejected,
+}
+
+/// Tasks the supervisor set on this phone until the server has them with their example photo
+/// (RFC-1 «Синхронизация вверх», ADR-0059 p. 4): the body of `PUT /tasks/{uuid}` as it was set, so
+/// that a repeat sends the same (ADR-0054 p. 2). The task itself comes to `visit_tasks` from the
+/// server's answer and the stream.
+@DataClassName('TaskUploadRow')
+class TaskUploads extends Table {
+  TextColumn get id => text()();
+
+  /// The author: only they send it (as visits, ADR-0021 p. 8).
+  TextColumn get userId => text()();
+  TextColumn get projectId => text()();
+  TextColumn get assigneeId => text()();
+  TextColumn get outletId => text()();
+
+  /// `YYYY-MM-DD`.
+  TextColumn get dueDate => text()();
+  TextColumn get description => text()();
+  BoolColumn get photoRequired => boolean()();
+  TextColumn get examplePhotoId => text().nullable()();
+
+  /// The example photo taken on this phone, until it is uploaded.
+  TextColumn get examplePath => text().nullable()();
+
+  /// Size and SHA-256 (hex) of the example, computed before the first `upload-url` (ADR-0020).
+  IntColumn get exampleSizeBytes => integer().nullable()();
+  TextColumn get exampleSha256 => text().nullable()();
+  TextColumn get status => textEnum<TaskUploadStatus>()();
+
+  /// `code` of the refusal (`TaskRejected`) or the HTTP status.
+  TextColumn get rejection => text().nullable()();
+  DateTimeColumn get rejectedAt => dateTime().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Changes of tasks made on this phone and not yet sent (`PATCH /tasks/{uuid}`, ADR-0059 p. 5):
+/// the latest text, due date and cancellation, merged. The supervisor sees the task with them;
+/// `visit_tasks` keeps what the server said.
+@DataClassName('TaskChangeRow')
+class TaskChanges extends Table {
+  TextColumn get taskId => text()();
+  TextColumn get userId => text()();
+  TextColumn get projectId => text()();
+  TextColumn get description => text().nullable()();
+
+  /// `YYYY-MM-DD`.
+  TextColumn get dueDate => text().nullable()();
+  BoolColumn get cancel => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get changedAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {taskId};
 }
 
 /// Lifecycle of a visit on the device.
@@ -343,8 +439,9 @@ class Photos extends Table {
   Set<Column> get primaryKey => {id};
 }
 
-/// What an outbox entry sends.
-enum OutboxKind { visit, photo }
+/// What an outbox entry sends: a visit, a photo of a visit, a task set on the phone, a change of a
+/// task, the example photo of a task (ADR-0059 p. 4–5).
+enum OutboxKind { visit, photo, task, taskChange, taskPhoto }
 
 /// The send queue (RFC-1): an entry is deleted only after the server confirmed it.
 @DataClassName('OutboxRow')
@@ -408,6 +505,10 @@ class SyncState extends Table {
 
   /// The worker was asked for notifications once, after the first finished visit (ADR-0046, Г9).
   static const reminderAsked = 'reminder.permission_asked';
+
+  /// `team_status` of the last pull, JSON; absent — not a supervisor (ADR-0056 p. 5, ADR-0059
+  /// p. 1).
+  static const teamStatus = 'sync.team_status';
 
   /// The minimum app version the API told last (`X-Min-App-Version`, ADR-0044).
   static const minAppVersion = 'app.min_version';

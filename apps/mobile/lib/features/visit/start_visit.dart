@@ -39,13 +39,14 @@ List<Template> availableTemplates(
   ];
 }
 
-/// The planned visit of today at [outlet], if any: «today» in the outlet's zone, as the plan is
-/// dated (ADR-0041 p. 1).
+/// The planned visit of [userId] today at [outlet], if any: «today» in the outlet's zone, as the
+/// plan is dated (ADR-0041 p. 1).
 Future<PlannedVisitRow?> todaysPlan(
   FieldData data,
+  String userId,
   OutletRow outlet,
   DateTime now,
-) => data.planAt(outlet.id, localDate(now, outlet.timezone));
+) => data.planAt(userId, outlet.id, localDate(now, outlet.timezone));
 
 /// Whether the phone has the SKU data [template] needs (ADR-0033 p. 5): a template without
 /// per_product blocks always; otherwise the SKU streams were pulled to the end for the current

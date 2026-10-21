@@ -109,10 +109,15 @@ class FieldData {
     return isOutdated(_appVersion, row?.value);
   }
 
-  /// Active outlets of the worker by name.
-  Stream<List<OutletRow>> watchOutlets() =>
+  /// Active outlets of the user by name; with [own], only their own outlets (true) or only the
+  /// team's (false, a supervisor; ADR-0056 p. 3).
+  Stream<List<OutletRow>> watchOutlets({bool? own}) =>
       (_db.select(_db.outlets)
-            ..where((o) => o.active.equals(true))
+            ..where(
+              (o) =>
+                  o.active.equals(true) &
+                  (own == null ? const Constant(true) : o.own.equals(own)),
+            )
             ..orderBy([(o) => OrderingTerm.asc(o.name)]))
           .watch();
 
@@ -180,7 +185,9 @@ class FieldData {
                 _db.outlets.id.equalsExp(_db.visitPlans.outletId),
               ),
             ])..where(
-              _db.visitPlans.date.isBetweenValues(fromDate, toDate) &
+              // A supervisor has the team's plan too: «My day» is their own (ADR-0059 p. 3).
+              _db.visitPlans.userId.equals(userId) &
+                  _db.visitPlans.date.isBetweenValues(fromDate, toDate) &
                   _db.outlets.active.equals(true),
             );
         return DayRows(
@@ -195,11 +202,20 @@ class FieldData {
         );
       });
 
-  /// The planned visit at [outletId] on [date] (`YYYY-MM-DD` in the outlet's zone): one per worker,
-  /// outlet and day (ADR-0036 p. 1).
-  Future<PlannedVisitRow?> planAt(String outletId, String date) =>
+  /// The planned visit of [userId] at [outletId] on [date] (`YYYY-MM-DD` in the outlet's zone):
+  /// one per worker, outlet and day (ADR-0036 p. 1).
+  Future<PlannedVisitRow?> planAt(
+    String userId,
+    String outletId,
+    String date,
+  ) =>
       (_db.select(_db.visitPlans)
-            ..where((p) => p.outletId.equals(outletId) & p.date.equals(date))
+            ..where(
+              (p) =>
+                  p.userId.equals(userId) &
+                  p.outletId.equals(outletId) &
+                  p.date.equals(date),
+            )
             ..limit(1))
           .getSingleOrNull();
 

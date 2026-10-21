@@ -7,11 +7,13 @@ import '../../data/db/database.dart';
 import '../../data/field_data.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/task_badge.dart';
+import '../team/task_form_screen.dart';
 import '../visit/start_visit.dart';
 import '../visit/visit_screen.dart';
 
 /// «Outlets» (RFC-4): the outlets assigned to the worker with a search and the mark of open tasks;
-/// an outlet's card starts a visit outside the plan (S1-4).
+/// an outlet's card starts a visit outside the plan (S1-4). A supervisor switches between their own
+/// outlets and the team's: a visit starts only at an own one, a task at any (ADR-0059 p. 3).
 class OutletsTab extends StatefulWidget {
   const OutletsTab({
     super.key,
@@ -20,6 +22,8 @@ class OutletsTab extends StatefulWidget {
     required this.onRefresh,
     this.onCompleted,
     this.onVisitClosed,
+    this.supervisor = false,
+    this.onTaskSaved,
   });
 
   final Session session;
@@ -30,12 +34,21 @@ class OutletsTab extends StatefulWidget {
   /// The visit screen closed (after [onCompleted], if it finished).
   final Future<void> Function()? onVisitClosed;
 
+  /// The user is a supervisor: «Mine / Team» and «New task» on the cards.
+  final bool supervisor;
+
+  /// A task was set from an outlet's card: send it now.
+  final Future<void> Function()? onTaskSaved;
+
   @override
   State<OutletsTab> createState() => _OutletsTabState();
 }
 
 class _OutletsTabState extends State<OutletsTab> {
   late final Stream<List<OutletRow>> _outlets = widget.work.data.watchOutlets();
+
+  /// A supervisor sees the team's outlets instead of their own.
+  bool _team = false;
   late final Stream<Map<String, List<DateTime>>> _tasks = widget.work.data
       .watchOpenTasks(widget.session.user.id);
   String _query = '';
@@ -66,7 +79,8 @@ class _OutletsTabState extends State<OutletsTab> {
     Map<String, List<DateTime>>? tasks,
   ) {
     final now = widget.work.clock();
-    final shown = all?.where(_matches).toList();
+    final team = widget.supervisor && _team;
+    final shown = all?.where((o) => o.own != team && _matches(o)).toList();
     return RefreshIndicator.adaptive(
       onRefresh: widget.onRefresh,
       child: ListView(
@@ -84,6 +98,18 @@ class _OutletsTabState extends State<OutletsTab> {
             onChanged: (v) => setState(() => _query = v),
           ),
           const SizedBox(height: SfaSpacing.m),
+          if (widget.supervisor) ...[
+            SegmentedButton<bool>(
+              key: const Key('outlets.scope'),
+              segments: const [
+                ButtonSegment(value: false, label: Text('My outlets')),
+                ButtonSegment(value: true, label: Text('Team')),
+              ],
+              selected: {_team},
+              onSelectionChanged: (s) => setState(() => _team = s.first),
+            ),
+            const SizedBox(height: SfaSpacing.m),
+          ],
           if (all != null && all.isEmpty)
             const Text(
               'No outlets yet. They arrive with the next sync: pull down '
@@ -113,6 +139,7 @@ class _OutletsTabState extends State<OutletsTab> {
                   outlet: o,
                   onCompleted: widget.onCompleted,
                   onVisitClosed: widget.onVisitClosed,
+                  onTaskSaved: widget.supervisor ? widget.onTaskSaved : null,
                 ),
               ),
             ),
@@ -143,11 +170,17 @@ Future<void> openOutlet(
   required OutletRow outlet,
   Future<void> Function()? onCompleted,
   Future<void> Function()? onVisitClosed,
+  Future<void> Function()? onTaskSaved,
   bool navigate = false,
 }) async {
   final draft = await work.data.draftOf(session.user.id);
   final config = await work.data.currentConfig(session.project.id);
-  final plan = await todaysPlan(work.data, outlet, work.clock());
+  final plan = await todaysPlan(
+    work.data,
+    session.user.id,
+    outlet,
+    work.clock(),
+  );
   final templates = config == null
       ? const <Template>[]
       : availableTemplates(config, outlet, plan: plan);
@@ -156,6 +189,7 @@ Future<void> openOutlet(
       if (!await skuReady(work.data, config!, t, outlet)) t.key,
   };
   final updateRequired = await work.data.appUpdateRequired();
+  final supervisor = await work.team?.isSupervisor() ?? false;
   if (!context.mounted) return;
   final visitId = await showModalBottomSheet<String>(
     context: context,
@@ -172,6 +206,15 @@ Future<void> openOutlet(
       planned: plan != null,
       updateRequired: updateRequired,
       navigate: navigate,
+      newTask: supervisor
+          ? () => openTaskForm(
+              context,
+              session: session,
+              work: work,
+              outletId: outlet.id,
+              onSaved: onTaskSaved,
+            )
+          : null,
     ),
   );
   if (visitId != null && context.mounted) {
@@ -199,6 +242,7 @@ class OutletSheet extends StatefulWidget {
     this.planned = false,
     this.updateRequired = false,
     this.navigate = false,
+    this.newTask,
   });
 
   final Session session;
@@ -225,6 +269,9 @@ class OutletSheet extends StatefulWidget {
   /// «Navigate» under the actions: the phone's maps app with the way to the outlet (the day map,
   /// RFC-4 «Карта дня»). Only for an outlet with coordinates.
   final bool navigate;
+
+  /// «New task» at this outlet (a supervisor, RFC-4 «Задачи»); null — not offered.
+  final VoidCallback? newTask;
 
   @override
   State<OutletSheet> createState() => _OutletSheetState();
@@ -308,7 +355,15 @@ class _OutletSheetState extends State<OutletSheet> {
     final config = widget.config;
     final templates = widget.templates;
     final List<Widget> actions;
-    if (draft != null) {
+    if (!outlet.own) {
+      // A team outlet: the supervisor sets tasks here, visits are the team's (ADR-0056 p. 3).
+      actions = const [
+        Text(
+          'An outlet of your team: visits here are done by your team.',
+          key: Key('outlet.team'),
+        ),
+      ];
+    } else if (draft != null) {
       final here = draft.outletId == outlet.id;
       actions = [
         if (!here)
@@ -441,6 +496,15 @@ class _OutletSheetState extends State<OutletSheet> {
             Text('Code ${outlet.externalCode}', style: text.bodyMedium),
             const SizedBox(height: SfaSpacing.l),
             ...actions,
+            if (widget.newTask case final newTask?) ...[
+              const SizedBox(height: SfaSpacing.s),
+              OutlinedButton.icon(
+                key: const Key('outlet.new_task'),
+                onPressed: newTask,
+                icon: const Icon(Icons.add_task),
+                label: const Text('New task'),
+              ),
+            ],
             if (widget.navigate &&
                 outlet.latitude != null &&
                 outlet.longitude != null) ...[

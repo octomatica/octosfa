@@ -14,6 +14,7 @@ OutletRow _outlet({
   String timezone = 'Europe/Warsaw',
 }) => OutletRow(
   id: 'o',
+  own: true,
   externalCode: 'X',
   name: 'Shop',
   city: city,

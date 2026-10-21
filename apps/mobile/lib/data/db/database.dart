@@ -57,6 +57,9 @@ class DatabaseKeyException implements Exception {
     OutletAssortment,
     VisitPlans,
     VisitTasks,
+    TeamMembers,
+    TaskUploads,
+    TaskChanges,
     Visits,
     VisitProducts,
     Answers,
@@ -116,10 +119,11 @@ class AppDatabase extends _$AppDatabase {
   /// the visit snapshot (2.11, ADR-0033 p. 7). 4: the visit plan (3.7, ADR-0045). 5: time of a
   /// rejection (3.13, ADR-0046). 6: cancel, correction and duration of a visit, photos the server
   /// awaits (3.11, ADR-0047 p. 4). 7: tasks, their results in a visit and task photos (4.10,
-  /// ADR-0058 p. 7). Only additions: schema 7 makes `photos.question_key` nullable, which SQLite
-  /// does only by copying the table.
+  /// ADR-0058 p. 7). 8: the supervisor's team, own outlets, whose plan, tasks set and changed on
+  /// the phone (4.11, ADR-0059 p. 2). Only additions: schema 7 makes `photos.question_key`
+  /// nullable, which SQLite does only by copying the table.
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -178,9 +182,46 @@ class AppDatabase extends _$AppDatabase {
       if (from >= 2 && from < 7) {
         await m.alterTable(TableMigration(photos, newColumns: [photos.taskId]));
       }
+      if (from < 8) {
+        await m.createTable(teamMembers);
+        await m.createTable(taskUploads);
+        await m.createTable(taskChanges);
+      }
+      // A build before schema 8 pulled without `team: true`: every outlet and plan on the phone is
+      // the user's own (ADR-0056 p. 7, ADR-0059 p. 2). Tables created above already have the
+      // columns: each is added only if missing.
+      if (from < 8) {
+        await _addMissing(m, outlets, [outlets.own]);
+        if (await _addMissing(m, visitPlans, [visitPlans.userId])) {
+          await customStatement(
+            'UPDATE visit_plans SET user_id = (SELECT id FROM users LIMIT 1)',
+          );
+        }
+      }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
+
+  /// Adds the [columns] [table] does not have yet; true if it added any.
+  Future<bool> _addMissing(
+    Migrator m,
+    TableInfo table,
+    List<GeneratedColumn> columns,
+  ) async {
+    final existing = {
+      for (final row in await customSelect(
+        "SELECT name FROM pragma_table_info('${table.actualTableName}')",
+      ).get())
+        row.read<String>('name'),
+    };
+    var added = false;
+    for (final column in columns) {
+      if (existing.contains(column.name)) continue;
+      await m.addColumn(table, column);
+      added = true;
+    }
+    return added;
+  }
 
   /// The columns of a cancelled, corrected and timed visit (ADR-0047 p. 4). Each is added only if
   /// missing: the step does not depend on the order in which schema steps of parallel tasks land.
@@ -232,6 +273,7 @@ class AppDatabase extends _$AppDatabase {
         await delete(productLists).go();
         await delete(outletAssortment).go();
         await delete(visitPlans).go();
+        await delete(teamMembers).go();
         files = await deleteTasks(const Constant(true));
         await delete(configVersions).go();
         await delete(syncState).go();
@@ -282,6 +324,11 @@ class AppDatabase extends _$AppDatabase {
           .map((r) => r.read(photos.filePath)!)
           .get(),
       ...await _examplePaths(const Constant(true)),
+      ...await (selectOnly(taskUploads)
+            ..addColumns([taskUploads.examplePath])
+            ..where(taskUploads.examplePath.isNotNull()))
+          .map((r) => r.read(taskUploads.examplePath)!)
+          .get(),
     ];
     for (final table in allTables.toList().reversed) {
       await delete(table).go();

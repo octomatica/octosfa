@@ -15,6 +15,7 @@ class SyncStatus extends Equatable {
     this.requiredAppVersion,
     this.installedAppVersion,
     this.visitInProgress = false,
+    this.pendingTasks = 0,
     this.running = false,
   });
 
@@ -48,6 +49,9 @@ class SyncStatus extends Equatable {
   /// A visit of the signed-in user is started and not finished.
   final bool visitInProgress;
 
+  /// Tasks the user set or changed and example photos of them still in the outbox (ADR-0059).
+  final int pendingTasks;
+
   /// A session is in progress.
   final bool running;
 
@@ -60,7 +64,8 @@ class SyncStatus extends Equatable {
       appUpdateRequired &&
       !visitInProgress &&
       pendingVisits == 0 &&
-      pendingPhotos == 0;
+      pendingPhotos == 0 &&
+      pendingTasks == 0;
 
   SyncStatus copyWith({bool? running}) => SyncStatus(
     pendingVisits: pendingVisits,
@@ -74,6 +79,7 @@ class SyncStatus extends Equatable {
     requiredAppVersion: requiredAppVersion,
     installedAppVersion: installedAppVersion,
     visitInProgress: visitInProgress,
+    pendingTasks: pendingTasks,
     running: running ?? this.running,
   );
 
@@ -90,6 +96,7 @@ class SyncStatus extends Equatable {
     requiredAppVersion,
     installedAppVersion,
     visitInProgress,
+    pendingTasks,
     running,
   ];
 }

@@ -12,10 +12,17 @@ class PullServer {
   bool markRest = false;
   final Set<String> scopeChanged = {};
 
+  /// `team_status` of every answer; null — none (not a supervisor, ADR-0056 p. 5).
+  Map<String, Object?>? teamStatus;
+
+  /// The `team` flag of each request (ADR-0056 p. 1).
+  final List<Object?> teamFlags = [];
+
   /// Streams asked for, by request.
   final List<Set<String>> asked = [];
 
   FakeReply call(Map<String, Object?> body) {
+    teamFlags.add(body['team']);
     final streams = (body['streams']! as Map).cast<String, Object?>();
     final out = <String, Object?>{};
     final requested = <String>{};
@@ -45,6 +52,7 @@ class PullServer {
     return FakeReply(200, {
       'config_version': configVersion,
       'settings': pullSettings(markRest: markRest),
+      'team_status': ?teamStatus,
       'streams': out,
     });
   }
