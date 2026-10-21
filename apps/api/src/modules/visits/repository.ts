@@ -98,10 +98,28 @@ export interface AnswerRow {
   value: unknown;
 }
 
+/** A photo of a task result (ADR-0055 п. 3). */
+export type TaskPhoto = PhotoRow & { taskId: string };
+
+/** The result of a task in a visit (ADR-0055 п. 3): «done», the comment and the task's photos. */
+export interface TaskResultRow {
+  taskId: string;
+  done: boolean;
+  comment: string | null;
+  photos: TaskPhoto[];
+}
+
+/** A result of a task with the visit that sent it (task 4.9, ADR-0057 п. 3). */
+export interface VisitTaskResult extends TaskResultRow {
+  visit: { id: string; userId: string; localDate: string; startedAt: Date; receivedAt: Date };
+}
+
 export interface VisitDetail extends VisitRow {
-  /** Answers to questions and their photos; task results are not read here yet (task 4.9). */
+  /** Answers to questions and their photos. */
   answers: AnswerRow[];
   photos: QuestionPhoto[];
+  /** Results of tasks with their photos, in the order received (task 4.9, ADR-0057 п. 4). */
+  taskResults: TaskResultRow[];
   /** ADR-0027: the context as sent; `null` — none (builds of slice 1). */
   context: unknown;
 }
@@ -376,6 +394,7 @@ export class VisitRepository {
           ),
         )
         .orderBy(asc(photo.takenAt), asc(photo.id));
+      const results = await readTaskResults(tx, [{ id: row.id, localDate: row.localDate }]);
       return {
         ...row,
         answers: answers.flatMap((a) =>
@@ -384,6 +403,7 @@ export class VisitRepository {
         photos: photos.flatMap((p) =>
           p.questionKey === null ? [] : [{ ...p, questionKey: p.questionKey }],
         ),
+        taskResults: results.map(({ visitId: _, ...r }) => r),
         context,
       };
     });
@@ -912,4 +932,95 @@ export async function doneResultVisits(
           },
         ],
   );
+}
+
+/** `answer.value` of a task result (ADR-0055 п. 3) as the acceptance wrote it. */
+function resultValue(value: unknown): { done: boolean; comment: string | null } {
+  const v = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  return { done: v.done === true, comment: typeof v.comment === "string" ? v.comment : null };
+}
+
+/**
+ * Task results of the given visits with their photos, in the order the answers were written; with
+ * `taskId` — only that task's.
+ */
+async function readTaskResults(
+  tx: Transaction,
+  visits: readonly { id: string; localDate: string }[],
+  taskId?: string,
+): Promise<(TaskResultRow & { visitId: string })[]> {
+  if (visits.length === 0) return [];
+  const dates = [...new Set(visits.map((v) => v.localDate))];
+  const ids = visits.map((v) => v.id);
+  const answers = await tx
+    .select({
+      visitId: answer.visitId,
+      taskId: answer.taskId,
+      // The driver has parsed the JSON already (see `getVisit`).
+      value: sql<unknown>`${answer.value}`,
+    })
+    .from(answer)
+    .where(
+      and(
+        inArray(answer.localDate, dates),
+        inArray(answer.visitId, ids),
+        taskId === undefined ? isNotNull(answer.taskId) : eq(answer.taskId, taskId),
+      ),
+    )
+    .orderBy(asc(answer.createdAt), asc(answer.taskId));
+  if (answers.length === 0) return [];
+  const photos = await tx
+    .select({ ...photoColumns, taskId: photo.taskId })
+    .from(photo)
+    .where(
+      and(
+        inArray(photo.localDate, dates),
+        inArray(photo.visitId, ids),
+        isNull(photo.removedAt),
+        taskId === undefined ? isNotNull(photo.taskId) : eq(photo.taskId, taskId),
+      ),
+    )
+    .orderBy(asc(photo.takenAt), asc(photo.id));
+  return answers.flatMap((a) =>
+    a.taskId === null
+      ? []
+      : [
+          {
+            visitId: a.visitId,
+            taskId: a.taskId,
+            ...resultValue(a.value),
+            photos: photos.flatMap(({ taskId, ...p }) =>
+              taskId !== null && p.visitId === a.visitId && taskId === a.taskId
+                ? [{ ...p, taskId }]
+                : [],
+            ),
+          },
+        ],
+  );
+}
+
+/**
+ * Every accepted visit with a result of the task (task 4.9, ADR-0057 п. 3), first received first.
+ * Inside the caller's transaction with the project context.
+ */
+export async function taskResultsOf(tx: Transaction, taskId: string): Promise<VisitTaskResult[]> {
+  const visits = await tx
+    .select({
+      id: visit.id,
+      userId: visit.userId,
+      localDate: visit.localDate,
+      startedAt: visit.startedAt,
+      receivedAt: visit.receivedAt,
+    })
+    .from(answer)
+    .innerJoin(visit, and(eq(visit.localDate, answer.localDate), eq(visit.id, answer.visitId)))
+    .where(eq(answer.taskId, taskId))
+    .orderBy(asc(visit.receivedAt), asc(visit.id));
+  const results = await readTaskResults(tx, visits, taskId);
+  return visits.flatMap((v) => {
+    const r = results.find((x) => x.visitId === v.id);
+    if (!r) return [];
+    const { visitId: _, ...result } = r;
+    return [{ ...result, visit: v }];
+  });
 }

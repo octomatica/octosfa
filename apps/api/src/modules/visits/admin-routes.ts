@@ -13,7 +13,9 @@ import type {
   VisitListItem,
   VisitsAdmin,
 } from "./admin.ts";
+import type { TaskPhoto } from "./repository.ts";
 import { AnswerError } from "./routes.ts";
+import type { DownloadUrl } from "./storage.ts";
 
 const FAILURES: Record<AdminFailure, [status: number, error: string, message: string]> = {
   not_found: [404, "Not Found", "Not found"],
@@ -222,6 +224,45 @@ const VisitPhoto = z
   })
   .meta({ id: "VisitPhoto" });
 
+/** A photo of a task result (ADR-0055 п. 3): camera only, no question or SKU. */
+export const TaskResultPhoto = z
+  .object({
+    id: z.uuid(),
+    taken_at: z.iso.datetime(),
+    source: z.enum(["camera", "gallery"]),
+    location: VisitLocation.nullable(),
+    /** `pending` — the device has not uploaded the file yet. */
+    status: z.enum(["uploaded", "pending"]),
+    uploaded_at: z.iso.datetime().nullable(),
+    size_bytes: z.number().int().nullable(),
+    /** Presigned GET of an uploaded photo; `null` while pending or when storage is not configured. */
+    url: z.string().nullable(),
+    url_expires_at: z.iso.datetime().nullable(),
+  })
+  .meta({ id: "TaskResultPhoto" });
+
+const VisitTaskResultTask = z
+  .object({
+    id: z.uuid(),
+    description: z.string(),
+    /** Last day of the task in the project's time zone. */
+    due_date: z.iso.date(),
+    photo_required: z.boolean(),
+  })
+  .meta({ id: "AdminVisitTaskResultTask" });
+
+const VisitTaskResult = z
+  .object({
+    /** `null` — not expected: a result refers to a task of the project. */
+    task: VisitTaskResultTask.nullable(),
+    task_id: z.uuid(),
+    /** «Done» as the employee marked it; a result without it carries only a comment. */
+    done: z.boolean(),
+    comment: z.string().nullable(),
+    photos: z.array(TaskResultPhoto),
+  })
+  .meta({ id: "AdminVisitTaskResult" });
+
 const VisitDetailBody = VisitSummary.extend({
   config_version: z.number().int(),
   /** Template of the config version the visit was filled by; `null` if it cannot be found. */
@@ -247,6 +288,8 @@ const VisitDetailBody = VisitSummary.extend({
   cancelled_at: z.iso.datetime().nullable(),
   answers: z.array(VisitAnswer),
   photos: z.array(VisitPhoto),
+  /** Results of the tasks of the outlet the visit did (task 4.9, ADR-0057 п. 4), in order received. */
+  task_results: z.array(VisitTaskResult),
 }).meta({ id: "VisitDetail" });
 
 const RejectionOutlet = z
@@ -351,6 +394,19 @@ const photoBody = (p: CardPhoto) => ({
   url_expires_at: p.link?.expiresAt.toISOString() ?? null,
 });
 
+/** A task photo with its presigned GET (`undefined` — pending or no storage). */
+export const taskPhotoBody = (p: TaskPhoto, link: DownloadUrl | undefined) => ({
+  id: p.id,
+  taken_at: p.takenAt.toISOString(),
+  source: p.source,
+  location: location(p.latitude, p.longitude, p.accuracyM),
+  status: p.uploadStatus,
+  uploaded_at: p.uploadedAt?.toISOString() ?? null,
+  size_bytes: p.sizeBytes,
+  url: link?.url ?? null,
+  url_expires_at: link?.expiresAt.toISOString() ?? null,
+});
+
 const detailBody = (v: VisitCard) => ({
   ...summaryBody(v),
   config_version: v.configVersion,
@@ -388,6 +444,20 @@ const detailBody = (v: VisitCard) => ({
     value: a.value,
   })),
   photos: v.photos.map(photoBody),
+  task_results: v.taskResults.map((r) => ({
+    task: r.task
+      ? {
+          id: r.task.id,
+          description: r.task.description,
+          due_date: r.task.dueDate,
+          photo_required: r.task.photoRequired,
+        }
+      : null,
+    task_id: r.taskId,
+    done: r.done,
+    comment: r.comment,
+    photos: r.photos.map((p) => taskPhotoBody(p, p.link)),
+  })),
 });
 
 const refusals = {

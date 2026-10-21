@@ -105,6 +105,7 @@ const detail = (overrides: Partial<VisitDetail> = {}): VisitDetail => ({
   cancel_reason: null,
   cancel_comment: null,
   cancelled_at: null,
+  task_results: [],
   answers: [
     { question_key: "shelf_photo_before", product_id: null, value: ["p1", "p2"] },
     { question_key: "display_ok", product_id: null, value: false },
@@ -210,6 +211,8 @@ describe("navigation", () => {
     await open(server(), "/projects", member("supervisor"));
     expect(await screen.findByRole("link", { name: "Visits of Demo Merch" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Rejected uploads of Demo Merch" })).toBeTruthy();
+    // Task 4.9: the tasks of the team too.
+    expect(screen.getByRole("link", { name: "Tasks of Demo Merch" })).toBeTruthy();
     for (const section of [/Outlets of/, /Settings of/, /Visit plan of/, /Products of/]) {
       expect(screen.queryByRole("link", { name: section })).toBeNull();
     }
@@ -388,6 +391,66 @@ describe("card", () => {
     const other = screen.getByRole("list", { name: "Other answers" });
     expect(within(other).getByText("display_ok")).toBeTruthy();
     expect(within(other).getByText("No")).toBeTruthy();
+  });
+
+  test("task results: the task, «done», the comment and the photos (4.9)", async () => {
+    const taskId = "1a000000-0000-4000-8000-000000000001";
+    const fake = server().on(card(summary(1).id), () =>
+      json(
+        200,
+        detail({
+          task_results: [
+            {
+              task: {
+                id: taskId,
+                description: "Photograph the new display",
+                due_date: "2026-10-17",
+                photo_required: true,
+              },
+              task_id: taskId,
+              done: true,
+              comment: "Display is up",
+              photos: [
+                {
+                  id: "0f000000-0000-4000-8000-0000000000a1",
+                  taken_at: "2026-10-17T07:10:00.000Z",
+                  source: "camera",
+                  location: null,
+                  status: "uploaded",
+                  uploaded_at: "2026-10-17T08:00:00.000Z",
+                  size_bytes: 1000,
+                  url: PHOTO_URL,
+                  url_expires_at: "2026-10-17T08:15:00.000Z",
+                },
+              ],
+            },
+          ],
+        }),
+      ),
+    );
+    await open(fake, cardPath);
+    const results = await screen.findByRole("list", { name: "Task results" });
+    expect(
+      within(results)
+        .getByRole("link", { name: "Photograph the new display" })
+        .getAttribute("href"),
+    ).toBe(`/projects/${IDS.project}/tasks/${taskId}`);
+    expect(results.textContent).toContain("due 17 Oct 2026");
+    expect(results.textContent).toContain("Done");
+    expect(results.textContent).toContain("Display is up");
+    expect(
+      within(results)
+        .getByRole("img", { name: "Task photo 1 Photograph the new display" })
+        .getAttribute("src"),
+    ).toBe(PHOTO_URL);
+    // 07:10Z is 09:10 in Warsaw: the outlet's zone.
+    expect(results.textContent).toContain("Taken 17 Oct 2026, 09:10");
+  });
+
+  test("a visit without task results has no Tasks block", async () => {
+    await open(server(), cardPath);
+    await screen.findByLabelText("Visit details");
+    expect(screen.queryByRole("list", { name: "Task results" })).toBeNull();
   });
 
   test("an unknown visit: not found", async () => {

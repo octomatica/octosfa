@@ -1,7 +1,7 @@
 // The card of an outlet with its assortment (task 2.5, S2-3), on a fake API.
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import { App } from "@/app";
@@ -222,6 +222,19 @@ test("S3-6: deactivate and activate again", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Activate" }));
   expect((await screen.findByRole("status")).textContent).toContain("Activated");
   expect(screen.getByLabelText("Outlet details").textContent).toContain("StatusActive");
+});
+
+test("«New task» opens the task form with this outlet; a deactivated outlet has none (4.9)", async () => {
+  let active = true;
+  const fake = server().on(`GET ${OUTLET_PATH}`, () => json(200, { ...OUTLET, active }));
+  await open(fake);
+  const link = await screen.findByRole("link", { name: "New task" });
+  expect(link.getAttribute("href")).toBe(`/projects/${IDS.project}/tasks/new?outlet=${OUTLET.id}`);
+  cleanup();
+  active = false;
+  await open(fake);
+  await screen.findByRole("button", { name: "Activate" });
+  expect(screen.queryByRole("link", { name: "New task" })).toBeNull();
 });
 
 test("a refused deactivation says why", async () => {

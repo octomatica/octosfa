@@ -37,6 +37,7 @@ import {
   type SyncProductListRow,
   type SyncProductRow,
 } from "./sync-products.ts";
+import { type TaskOutlet, type TaskOutletFilter, taskOutletPage } from "./task-outlets.ts";
 import {
   describeOutlets,
   findOutlet,
@@ -57,6 +58,7 @@ export { MAX_TEXT, normaliseHeader, parseBoolean } from "./rows.ts";
 export type { OutletScopeOf, SyncOutletRow } from "./sync-outlets.ts";
 export type { SyncAssortmentRow, SyncProductListRow, SyncProductRow } from "./sync-products.ts";
 export { FileError, type FileFormat, readTable, type Table } from "./table.ts";
+export type { TaskOutlet, TaskOutletFilter } from "./task-outlets.ts";
 export type { OutletSummary, VisitOutlet } from "./visit-outlets.ts";
 export type { ProductSummary } from "./visit-products.ts";
 
@@ -118,6 +120,17 @@ export const visitOutlets: VisitOutlets = {
   wasAssigned,
   describe: describeOutlets,
 };
+
+/**
+ * Outlets a task can be set at in the admin app (`tasks`, task 4.9, ADR-0057 п. 2), inside the
+ * caller's transaction with project context.
+ */
+export interface TaskOutlets {
+  /** Up to `limit` active outlets of the project by `filter`, by code. */
+  page(tx: Transaction, filter: TaskOutletFilter): Promise<TaskOutlet[]>;
+}
+
+export const taskOutlets: TaskOutlets = { page: taskOutletPage };
 
 /**
  * Stream `outlets` of the mobile pull (ADR-0019 п. 3, 5, ADR-0041 п. 3, ADR-0056 п. 3), inside the

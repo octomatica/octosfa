@@ -219,6 +219,9 @@ export interface OutletQuery {
 
 const outletKeys = {
   all: (projectId: string) => ["projects", projectId, "outlets"] as const,
+  /** Outlets and assignees of the task form (ADR-0057): assignments and members change them. */
+  taskChoices: (projectId: string) => ["projects", projectId, "task-outlets"] as const,
+  taskAssignees: (projectId: string) => ["projects", projectId, "task-assignees"] as const,
   page: (projectId: string, q: OutletQuery) => ["projects", projectId, "outlets", q] as const,
   fieldWorkers: (projectId: string) => ["projects", projectId, "field-workers"] as const,
 };
@@ -272,7 +275,7 @@ export function useImportOutlets(projectId: string) {
     // Outlet cards too: their fields, field workers and the assortment of matrices change.
     onSuccess: () =>
       Promise.all(
-        [outletKeys.all, productKeys.outlets].map((key) =>
+        [outletKeys.all, outletKeys.taskChoices, productKeys.outlets].map((key) =>
           queryClient.invalidateQueries({ queryKey: key(projectId) }),
         ),
       ),
@@ -320,7 +323,7 @@ export function useUpdateOutlet(projectId: string, outletId: string) {
 /** Fields, attributes and activity of an outlet change the list and the assortment of matrices. */
 const outletChanged = (queryClient: QueryClient, projectId: string) =>
   Promise.all(
-    [outletKeys.all, productKeys.outlets].map((key) =>
+    [outletKeys.all, outletKeys.taskChoices, productKeys.outlets].map((key) =>
       queryClient.invalidateQueries({ queryKey: key(projectId) }),
     ),
   );
@@ -345,7 +348,7 @@ export function useAssignment(projectId: string) {
     // Outlet cards too: their fields, field workers and the assortment of matrices change.
     onSuccess: () =>
       Promise.all(
-        [outletKeys.all, productKeys.outlets].map((key) =>
+        [outletKeys.all, outletKeys.taskChoices, productKeys.outlets].map((key) =>
           queryClient.invalidateQueries({ queryKey: key(projectId) }),
         ),
       ),
@@ -830,7 +833,7 @@ export function usePlanDay(projectId: string, date: string, userId: string) {
  */
 const planChanged = (queryClient: QueryClient, projectId: string) =>
   Promise.all(
-    [planKeys.all, outletKeys.all, productKeys.outlets].map((key) =>
+    [planKeys.all, outletKeys.all, outletKeys.taskChoices, productKeys.outlets].map((key) =>
       queryClient.invalidateQueries({ queryKey: key(projectId) }),
     ),
   );
@@ -910,8 +913,8 @@ export function useProjectUsers(projectId: string) {
 /** Members, roles and supervisors change the field workers of outlets and of the plan too. */
 const usersChanged = (queryClient: QueryClient, projectId: string) =>
   Promise.all(
-    [userKeys.all, outletKeys.fieldWorkers].map((key) =>
-      queryClient.invalidateQueries({ queryKey: key(projectId) }),
+    [userKeys.all, outletKeys.fieldWorkers, outletKeys.taskChoices, outletKeys.taskAssignees].map(
+      (key) => queryClient.invalidateQueries({ queryKey: key(projectId) }),
     ),
   );
 
@@ -1040,5 +1043,156 @@ export function useImportUsers(projectId: string) {
         }),
       ),
     onSuccess: () => usersChanged(queryClient, projectId),
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Tasks of a project (task 4.9, ADR-0054, ADR-0057).
+
+export interface TaskQuery {
+  /** Empty — any status. */
+  status: "" | components["schemas"]["TaskStatus"];
+  /** Empty — every assignee. */
+  assigneeId: string;
+  /** Empty — every outlet. */
+  outletId: string;
+  /** Due dates, inclusive; empty — open. */
+  dueFrom: string;
+  dueTo: string;
+}
+
+export const TASKS_PAGE_SIZE = 50;
+
+const taskKeys = {
+  all: (projectId: string) => ["projects", projectId, "tasks"] as const,
+  list: (projectId: string, q: TaskQuery) => ["projects", projectId, "tasks", "list", q] as const,
+  one: (projectId: string, taskId: string) => ["projects", projectId, "tasks", taskId] as const,
+  assignees: (projectId: string) => ["projects", projectId, "task-assignees"] as const,
+  outlets: (projectId: string, search: string, outletId: string) =>
+    ["projects", projectId, "task-outlets", { search, outletId }] as const,
+};
+
+/** Pages of the tasks the user sees, latest due date first. */
+export function useTasks(projectId: string, q: TaskQuery) {
+  const { client } = useApi();
+  return useInfiniteQuery({
+    queryKey: taskKeys.list(projectId, q),
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/tasks", {
+          params: {
+            path: { projectId },
+            query: {
+              ...(q.status ? { status: q.status } : {}),
+              ...(q.assigneeId ? { assignee_id: q.assigneeId } : {}),
+              ...(q.outletId ? { outlet_id: q.outletId } : {}),
+              ...(q.dueFrom ? { due_from: q.dueFrom } : {}),
+              ...(q.dueTo ? { due_to: q.dueTo } : {}),
+              ...(pageParam ? { cursor: pageParam } : {}),
+              limit: TASKS_PAGE_SIZE,
+            },
+          },
+        }),
+      ),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+  });
+}
+
+/** The card of a task with its results; read again before its photo links expire. */
+export function useTask(projectId: string, taskId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: taskKeys.one(projectId, taskId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/tasks/{taskId}", {
+          params: { path: { projectId, taskId } },
+        }),
+      ),
+    refetchInterval: VISIT_REFRESH_MS,
+  });
+}
+
+/** Who the user may set tasks to (ADR-0057 п. 1): also the assignee filter of the list. */
+export function useTaskAssignees(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: taskKeys.assignees(projectId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/task-assignees", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+/** Outlets a task can be set at (ADR-0057 п. 2): by search, or one by id; `enabled` — ask at all. */
+export function useTaskOutlets(
+  projectId: string,
+  q: { search: string; outletId?: string | undefined },
+  enabled = true,
+) {
+  const { client } = useApi();
+  const search = q.search.trim();
+  const outletId = q.outletId ?? "";
+  return useQuery({
+    queryKey: taskKeys.outlets(projectId, search, outletId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/task-outlets", {
+          params: {
+            path: { projectId },
+            query: {
+              ...(search ? { search } : {}),
+              ...(outletId ? { outlet_id: outletId } : {}),
+              limit: OUTLET_CHOICES_LIMIT,
+            },
+          },
+        }),
+      ),
+    enabled,
+    placeholderData: (previous) => previous,
+  });
+}
+
+/** Outlets offered by one search of the task form. */
+export const OUTLET_CHOICES_LIMIT = 20;
+
+type TaskCreateRequest = components["schemas"]["TaskCreateInput"];
+type TaskEditRequest = components["schemas"]["AdminTaskEditInput"];
+
+export function useCreateTasks(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: TaskCreateRequest) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/tasks", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: taskKeys.all(projectId) }),
+  });
+}
+
+/** A change of the text or the due date, or the cancellation; answers the card. */
+export function useUpdateTask(projectId: string, taskId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: TaskEditRequest) =>
+      unwrap(
+        await client.PATCH("/api/admin/v1/projects/{projectId}/tasks/{taskId}", {
+          params: { path: { projectId, taskId } },
+          body,
+        }),
+      ),
+    onSuccess: async (card) => {
+      queryClient.setQueryData(taskKeys.one(projectId, taskId), card);
+      await queryClient.invalidateQueries({ queryKey: taskKeys.all(projectId) });
+    },
   });
 }
