@@ -98,7 +98,12 @@ class TaskCard extends StatelessWidget {
             ),
             const SizedBox(height: SfaSpacing.xs),
             Text(
-              ['Due $due', if (row.photoRequired) 'Photo required'].join(' · '),
+              [
+                'Due $due',
+                if (row.photoRequired) 'Photo required',
+                // Cancelled after this visit wrote a result of it (ADR-0058 p. 4).
+                if (row.status == TaskStatus.cancelled) 'Cancelled',
+              ].join(' · '),
               key: Key('task.$id.due'),
               style: text.bodyMedium,
             ),
@@ -110,7 +115,7 @@ class TaskCard extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: _Example(key: Key('task.$id.example'), path: example),
               ),
-            ] else if (row.examplePhotoId != null) ...[
+            ] else if (editable && row.examplePhotoId != null) ...[
               const SizedBox(height: SfaSpacing.s),
               Text(
                 'The example photo has not reached the phone yet. Sync to '
@@ -146,6 +151,7 @@ class TaskCard extends StatelessWidget {
         value: task.comment,
         multiline: true,
         maxLength: maxTaskComment,
+        enforceMaxLength: true,
         onChanged: (v) => bloc.add(TaskCommentChanged(id, v)),
       ),
       const SizedBox(height: SfaSpacing.s),

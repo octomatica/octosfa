@@ -401,14 +401,17 @@ class VisitStore {
     await _writeTaskResult(visitId, taskId, done, result.comment);
   }
 
-  /// Writes the result, or removes it when it says nothing: not done, no comment, no photo.
+  /// Writes the result, or removes it when it says nothing: not done, no comment, no photo. The
+  /// comment is cut to [maxTaskComment]: the API rejects a longer one, and with it the visit.
   Future<void> _writeTaskResult(
     String visitId,
     String taskId,
     bool done,
     String? comment,
   ) async {
-    final text = comment == null || comment.trim().isEmpty ? null : comment;
+    final text = comment == null || comment.trim().isEmpty
+        ? null
+        : clipTaskComment(comment);
     if (!done && text == null && await _taskPhotoCount(visitId, taskId) == 0) {
       await (_db.delete(_db.taskResults)
             ..where((r) => r.visitId.equals(visitId) & r.taskId.equals(taskId)))

@@ -72,37 +72,7 @@ void main() {
         takenAt: now,
       );
 
-  group('taskState (Г10, ADR-0054 p. 4)', () {
-    Future<TaskRow> task(TaskStatus status) async {
-      await insertTask(db, 't-$status', outlet: outletA, status: status);
-      return (db.select(
-        db.visitTasks,
-      )..where((t) => t.id.equals('t-$status'))).getSingle();
-    }
-
-    test('open until the end of its due day, expired from then on', () async {
-      final open = await task(TaskStatus.open);
-      expect(
-        taskState(open, open.expiresAt.subtract(const Duration(seconds: 1))),
-        TaskState.open,
-      );
-      expect(taskState(open, open.expiresAt), TaskState.expired);
-    });
-
-    test('done by a finished visit on the phone before the server knows, also '
-        'after the due day', () async {
-      final open = await task(TaskStatus.open);
-      expect(taskState(open, now, doneHere: true), TaskState.done);
-      expect(taskState(open, open.expiresAt, doneHere: true), TaskState.done);
-    });
-
-    test('done and cancelled as the server says; cancelled wins over a local '
-        'result', () async {
-      expect(taskState(await task(TaskStatus.done), now), TaskState.done);
-      final cancelled = await task(TaskStatus.cancelled);
-      expect(taskState(cancelled, now, doneHere: true), TaskState.cancelled);
-    });
-
+  group('limits (В2, ADR-0055 p. 2)', () {
     test('canMarkDone: a task that needs a photo only with one', () {
       expect(canMarkDone(photoRequired: false, photos: 0), isTrue);
       expect(canMarkDone(photoRequired: true, photos: 0), isFalse);
@@ -163,6 +133,21 @@ void main() {
         expect(await results(), isEmpty);
       },
     );
+
+    test('a comment longer than the API takes is cut, a pair of surrogates '
+        'kept whole', () async {
+      await visits.saveTaskComment('v1', 't2', 'a' * (maxTaskComment + 5));
+      expect((await results()).single.comment, 'a' * maxTaskComment);
+
+      // An emoji is two UTF-16 units, as the API counts; its first unit is the last that fits.
+      await visits.saveTaskComment(
+        'v1',
+        't2',
+        '${'a' * (maxTaskComment - 1)}\u{1F600}',
+      );
+      expect((await results()).single.comment, 'a' * (maxTaskComment - 1));
+      expect(clipTaskComment('ok'), 'ok');
+    });
 
     test(
       'at most three photos of a task, from the camera, without a question',

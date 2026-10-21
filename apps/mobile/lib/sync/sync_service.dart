@@ -1171,9 +1171,11 @@ SELECT
 
   // --- Example photos of tasks ----------------------------------------------------------------
 
-  /// Downloads the example photos of the user's tasks still to do that are uploaded and not yet
-  /// on the phone (ADR-0054 p. 5, ADR-0058 p. 5): a link for 15 minutes, then the file. A task
-  /// whose photo fails waits for the next session; no answer from the server ends the step.
+  /// Downloads the example photos of the user's tasks still to do that are uploaded and not on
+  /// the phone (ADR-0054 p. 5, ADR-0058 p. 5): a link for 15 minutes, then the file. A file is
+  /// named by its task and photo: tasks do not share one, a new photo of a task is downloaded
+  /// again, and so is a file gone from the disk. A task whose photo fails waits for the next
+  /// session; no answer from the server ends the step.
   Future<void> _downloadExamples(String project) async {
     final dir = _examplesDirectory;
     final user = (await _db.loadSession())?.$1.id;
@@ -1185,11 +1187,14 @@ SELECT
                   t.status.equalsValue(TaskStatus.open) &
                   t.expiresAt.isBiggerThanValue(_clock().toUtc()) &
                   t.examplePhotoUploaded.equals(true) &
-                  t.examplePhotoId.isNotNull() &
-                  t.examplePath.isNull(),
+                  t.examplePhotoId.isNotNull(),
             ))
             .get();
     for (final task in tasks) {
+      final path = task.examplePath;
+      if (path == _examplePath(dir, task) && File(path!).existsSync()) {
+        continue;
+      }
       try {
         if (!await _downloadExample(project, task, dir)) return;
       } on _Stop {
@@ -1228,7 +1233,7 @@ SELECT
     final bytes = response.data;
     if (bytes == null || bytes.isEmpty) return true;
     await dir.create(recursive: true);
-    final path = '${dir.path}/${task.examplePhotoId}.jpg';
+    final path = _examplePath(dir, task);
     // Whole or not at all: a killed app leaves only the part file, which the next one replaces.
     final part = File('$path.part');
     await part.writeAsBytes(bytes, flush: true);
@@ -1236,9 +1241,16 @@ SELECT
     final updated =
         await (_db.update(_db.visitTasks)..where((t) => t.id.equals(task.id)))
             .write(VisitTasksCompanion(examplePath: Value(path)));
-    if (updated == 0) deleteFiles([path]);
+    if (updated == 0) {
+      deleteFiles([path]);
+    } else if (task.examplePath case final old? when old != path) {
+      deleteFiles([old]);
+    }
     return true;
   }
+
+  String _examplePath(Directory dir, TaskRow task) =>
+      '${dir.path}/${task.id}-${task.examplePhotoId}.jpg';
 
   // --- Outbox and state ---------------------------------------------------------------------
 

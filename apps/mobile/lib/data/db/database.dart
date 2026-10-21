@@ -116,7 +116,7 @@ class AppDatabase extends _$AppDatabase {
   /// the visit snapshot (2.11, ADR-0033 p. 7). 4: the visit plan (3.7, ADR-0045). 5: time of a
   /// rejection (3.13, ADR-0046). 6: cancel, correction and duration of a visit, photos the server
   /// awaits (3.11, ADR-0047 p. 4). 7: tasks, their results in a visit and task photos (4.10,
-  /// ADR-0058 p. 6). Only additions: schema 7 makes `photos.question_key` nullable, which SQLite
+  /// ADR-0058 p. 7). Only additions: schema 7 makes `photos.question_key` nullable, which SQLite
   /// does only by copying the table.
   @override
   int get schemaVersion => 7;

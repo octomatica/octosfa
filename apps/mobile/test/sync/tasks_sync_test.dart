@@ -193,7 +193,7 @@ void main() {
         greaterThan(h.paths.indexOf(visitPath('v1'))),
       );
       final task = (await tasks()).firstWhere((t) => t.id == t2);
-      expect(task.examplePath, '${dir.path}/task_examples/$example.jpg');
+      expect(task.examplePath, '${dir.path}/task_examples/$t2-$example.jpg');
       expect(File(task.examplePath!).readAsBytesSync(), [7, 8, 9]);
 
       await h.sync.sync();
@@ -222,9 +222,51 @@ void main() {
       expect((await tasks()).first.examplePath, isNotNull);
     });
 
+    test('a file gone from the disk is downloaded again', () async {
+      await h.sync.sync();
+      final path = (await tasks()).first.examplePath!;
+      File(path).deleteSync();
+
+      await h.sync.sync();
+
+      expect(h.api.count(examplePath(t2)), 2);
+      expect(File(path).readAsBytesSync(), [7, 8, 9]);
+    });
+
+    test('tasks with the same example photo keep a file each: the cleanup of '
+        'one leaves the other\'s', () async {
+      const t6 = 'cccccccc-0000-4000-8000-000000000006';
+      server.pages[tasksStream]!.first.add(
+        taskJson(
+          t6,
+          outlet: outletId,
+          due: '2026-10-25',
+          expiresAt: '2026-10-25T22:00:00Z',
+          examplePhotoId: example,
+          exampleUploaded: true,
+        ),
+      );
+      h.api.routes[examplePath(t6)] = h.api.routes[examplePath(t2)]!;
+      await h.sync.sync();
+      final paths = {
+        for (final t in await tasks())
+          if (t.examplePath != null) t.id: t.examplePath!,
+      };
+      expect(paths.keys, unorderedEquals([t2, t6]));
+      expect(paths[t2], isNot(paths[t6]));
+
+      h.clock.now = DateTime.utc(2026, 10, 20, 23);
+      server.pages[tasksStream] = [];
+      await h.sync.sync();
+
+      expect([for (final t in await tasks()) t.id], [t6]);
+      expect(File(paths[t2]!).existsSync(), isFalse);
+      expect(File(paths[t6]!).existsSync(), isTrue);
+    });
+
     test('the file goes with its task in the cleanup', () async {
       await h.sync.sync();
-      final file = File('${dir.path}/task_examples/$example.jpg');
+      final file = File('${dir.path}/task_examples/$t2-$example.jpg');
       expect(file.existsSync(), isTrue);
 
       // Two days after the end of the due day (2026-10-18 22:00 UTC).
