@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, USERS } from "../../../test/auth-fixture.ts";
-import { query, type TestDatabase } from "../../../test/db.ts";
+import { martEvents, query, type TestDatabase } from "../../../test/db.ts";
 import { B, mobileToken, OUTLET, seedVisits } from "../../../test/visits-fixture.ts";
 import { SURFACES } from "../../app.ts";
 
@@ -323,6 +323,13 @@ describe("a result closes the task (S4-1)", () => {
     });
     // Stream `tasks` gives the change to the assignee and the author.
     expect(after.change_seq).toBeGreaterThan(before.change_seq);
+    // ADR-0062 п. 8: the visit and the task it closed, in the same transaction.
+    expect(await martEvents(h.db.ownerUrl, { mentions: T.photo })).toEqual([
+      { kind: "task_changed", project_id: IDS.project, payload: { task_ids: [T.photo] } },
+    ]);
+    expect(await martEvents(h.db.ownerUrl, { mentions: id })).toEqual([
+      expect.objectContaining({ kind: "visit_accepted" }),
+    ]);
   });
 
   test("a repeat: 200, the task is unchanged", async () => {
@@ -565,11 +572,15 @@ describe("a correction changes the result (ADR-0055 п. 5)", () => {
     });
     expect((await putVisit(id, body)).statusCode).toBe(201);
     expect(await task(T.reopen)).toMatchObject({ status: "done", done_visit_id: id });
+    const events = async () => (await martEvents(h.db.ownerUrl, { mentions: T.reopen })).length;
+    const closed = await events();
 
     await advance(5);
     const second = corrected(body, 2, [{ task_id: T.reopen, done: false, comment: "Mistake" }]);
     let res = await putVisit(id, second);
     expect(res.statusCode, res.body).toBe(200);
+    // ADR-0062 п. 8: opening the task again is a change of it too.
+    expect(await events()).toBe(closed + 1);
     expect(await task(T.reopen)).toMatchObject({
       status: "open",
       done_at: null,

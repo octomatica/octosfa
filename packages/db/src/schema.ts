@@ -1,4 +1,4 @@
-// Tables of slices 0–4 (ADR-0001, ADR-0003, RFC-0). Roles, grants and RLS policies are not
+// Tables of slices 0–5 (ADR-0001, ADR-0003, RFC-0). Roles, grants and RLS policies are not
 // expressed here: they live in hand-written SQL migrations (drizzle/*_rls.sql) so they can be
 // reviewed as SQL.
 // Rule: a new table with client data gets RLS + FORCE and a row in gate/seed.sql in the same PR.
@@ -15,7 +15,9 @@ import {
   index,
   integer,
   jsonb,
+  numeric,
   pgEnum,
+  pgSchema,
   pgSequence,
   pgTable,
   primaryKey,
@@ -1297,5 +1299,326 @@ export const userSyncState = pgTable(
       foreignColumns: [project.tenantId, project.id],
     }),
     unique("user_sync_state_project_user_unique").on(t.projectId, t.userId),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Slice 5 (task 5.1, ADR-0062): the queue of mart events, reports, and the marts of schema `rpt`.
+// Project-level tables like those of slices 1–4. The marts are derived data the worker rebuilds
+// from the working tables (task 5.2): no keys to working tables, only to the project.
+
+/** Kinds of events of `rpt_outbox` (ADR-0062 п. 8). */
+export const rptEventKind = pgEnum("rpt_event_kind", [
+  "visit_accepted",
+  "photo_completed",
+  "plan_changed",
+  "task_changed",
+  "outlet_changed",
+  "product_changed",
+  "member_changed",
+]);
+
+/**
+ * Queue of mart events (RFC-5 «Обновление витрин», ADR-0062 п. 7): written by `reportsOutbox.enqueue`
+ * in the writer's transaction, read and deleted by the worker. `payload` holds ids and dates only.
+ */
+export const rptOutbox = pgTable(
+  "rpt_outbox",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    kind: rptEventKind("kind").notNull(),
+    payload: jsonb("payload").notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Failed attempts of the worker; a retry waits until `available_at`. */
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    availableAt: timestamp("available_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "rpt_outbox_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    index("rpt_outbox_project_available_idx").on(t.projectId, t.availableAt, t.id),
+    check("rpt_outbox_payload_object", sql`jsonb_typeof(${t.payload}) = 'object'`),
+    check("rpt_outbox_attempts_not_negative", sql`${t.attempts} >= 0`),
+  ],
+);
+
+/**
+ * Report of a project (RFC-5 «ReportDefinition», ADR-0062 п. 10): a standard one from a template of
+ * `contracts/report-templates/` (`template_key`), or an own one of slice 6 (no key). `views` — its
+ * 1–3 `ReportDefinition`s, the first is the main one (ADR-0063 п. 4).
+ */
+export const report = pgTable(
+  "report",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    templateKey: text("template_key"),
+    views: jsonb("views").notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "report_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    unique("report_project_template_unique").on(t.projectId, t.templateKey),
+    check(
+      "report_views_array",
+      sql`jsonb_typeof(${t.views}) = 'array' AND jsonb_array_length(${t.views}) BETWEEN 1 AND 3`,
+    ),
+    check("report_template_key_format", sql`${t.templateKey} ~ '^[a-z][a-z0-9_]*$'`),
+  ],
+);
+
+/** Marts (RFC-5 «Витрины»): same RLS as the working tables, own schema. */
+export const rpt = pgSchema("rpt");
+
+const martColumns = () => ({
+  tenantId: uuid("tenant_id").notNull(),
+  projectId: uuid("project_id").notNull(),
+  /** When the worker last wrote the row. */
+  refreshedAt: timestamp("refreshed_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+const martProject = (
+  name: string,
+  t: { tenantId: ExtraConfigColumn; projectId: ExtraConfigColumn },
+) =>
+  foreignKey({
+    name: `${name}_project_fk`,
+    columns: [t.tenantId, t.projectId],
+    foreignColumns: [project.tenantId, project.id],
+  });
+
+/** Outlet with its current fields and attributes (RFC-5: no history of attributes in the MVP). */
+export const dimOutlet = rpt.table(
+  "dim_outlet",
+  {
+    outletId: uuid("outlet_id").primaryKey(),
+    ...martColumns(),
+    externalCode: text("external_code").notNull(),
+    name: text("name").notNull(),
+    address: text("address"),
+    city: text("city"),
+    region: text("region"),
+    chain: text("chain"),
+    channel: text("channel"),
+    timezone: text("timezone").notNull(),
+    latitude: doublePrecision("latitude"),
+    longitude: doublePrecision("longitude"),
+    attributes: jsonb("attributes").notNull().default({}),
+    active: boolean("active").notNull(),
+  },
+  (t) => [
+    martProject("dim_outlet", t),
+    index("dim_outlet_project_idx").on(t.projectId),
+    index("dim_outlet_attributes_idx").using("gin", t.attributes),
+  ],
+);
+
+/** SKU with its current fields and attributes. */
+export const dimProduct = rpt.table(
+  "dim_product",
+  {
+    productId: uuid("product_id").primaryKey(),
+    ...martColumns(),
+    externalCode: text("external_code").notNull(),
+    name: text("name").notNull(),
+    brand: text("brand"),
+    category: text("category"),
+    attributes: jsonb("attributes").notNull().default({}),
+    active: boolean("active").notNull(),
+  },
+  (t) => [
+    martProject("dim_product", t),
+    index("dim_product_project_idx").on(t.projectId),
+    index("dim_product_attributes_idx").using("gin", t.attributes),
+  ],
+);
+
+/**
+ * Member of a project (ADR-0062 п. 3): the account name and deactivation, the role and supervisor of
+ * the membership. A removed member stays with `is_member = false`, so old reports keep the name.
+ */
+export const dimUser = rpt.table(
+  "dim_user",
+  {
+    userId: uuid("user_id").notNull(),
+    ...martColumns(),
+    name: text("name").notNull(),
+    role: membershipRole("role").notNull(),
+    supervisorId: uuid("supervisor_id"),
+    deactivatedAt: timestamp("deactivated_at", { withTimezone: true }),
+    isMember: boolean("is_member").notNull().default(true),
+  },
+  (t) => [
+    primaryKey({ name: "dim_user_pk", columns: [t.projectId, t.userId] }),
+    martProject("dim_user", t),
+    index("dim_user_project_supervisor_idx").on(t.projectId, t.supervisorId),
+  ],
+);
+
+/** Visit (ADR-0062 п. 4): completed or cancelled, the latest revision. */
+export const factVisit = rpt.table(
+  "fact_visit",
+  {
+    visitId: uuid("visit_id").primaryKey(),
+    ...martColumns(),
+    visitDate: date("visit_date").notNull(),
+    userId: uuid("user_id").notNull(),
+    /** Supervisor of the user when the worker wrote the visit (grouping «по супервайзеру», Г6). */
+    supervisorId: uuid("supervisor_id"),
+    outletId: uuid("outlet_id").notNull(),
+    configVersion: integer("config_version").notNull(),
+    templateKey: text("template_key").notNull(),
+    visitPlanId: uuid("visit_plan_id"),
+    planned: boolean("planned").notNull().generatedAlwaysAs(sql`visit_plan_id IS NOT NULL`),
+    status: visitStatus("status").notNull(),
+    cancelReasonKey: text("cancel_reason_key"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    durationSeconds: integer("duration_seconds"),
+    distanceM: integer("distance_m"),
+    outsideGeofence: boolean("outside_geofence"),
+    revision: integer("revision").notNull(),
+    correctedAt: timestamp("corrected_at", { withTimezone: true }),
+    corrected: boolean("corrected").notNull().generatedAlwaysAs(sql`corrected_at IS NOT NULL`),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    martProject("fact_visit", t),
+    index("fact_visit_project_date_idx").on(t.projectId, t.visitDate),
+    index("fact_visit_project_user_date_idx").on(t.projectId, t.userId, t.visitDate),
+    index("fact_visit_project_outlet_date_idx").on(t.projectId, t.outletId, t.visitDate),
+    check("fact_visit_status_stored", sql`${t.status} IN ('completed', 'cancelled')`),
+    check(
+      "fact_visit_cancelled_has_reason",
+      sql`(${t.status} = 'cancelled') = (${t.cancelReasonKey} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/**
+ * Answer (RFC-5): one row per answer, per question × SKU in a per_product block, per chosen option
+ * of a multiselect. Partitioned by month of `visit_date` (the partitioning is in the migration). No
+ * key: the worker deletes the rows of a visit and inserts them again.
+ */
+export const factAnswer = rpt.table(
+  "fact_answer",
+  {
+    ...martColumns(),
+    visitId: uuid("visit_id").notNull(),
+    visitDate: date("visit_date").notNull(),
+    userId: uuid("user_id").notNull(),
+    outletId: uuid("outlet_id").notNull(),
+    productId: uuid("product_id"),
+    questionKey: text("question_key").notNull(),
+    valBool: boolean("val_bool"),
+    /** `number` and `money` (a string like «12.50» in the answer). */
+    valNum: numeric("val_num"),
+    valText: text("val_text"),
+    valDateFrom: date("val_date_from"),
+    valDateTo: date("val_date_to"),
+    valOption: text("val_option"),
+  },
+  (t) => [
+    martProject("fact_answer", t),
+    index("fact_answer_project_question_date_idx").on(t.projectId, t.questionKey, t.visitDate),
+    index("fact_answer_project_product_date_idx").on(t.projectId, t.productId, t.visitDate),
+    index("fact_answer_visit_idx").on(t.visitId),
+  ],
+);
+
+/**
+ * Photo (RFC-5): written at `complete`, independently of its visit. A photo deleted by retention
+ * keeps its row with `deleted_at`, so counts never change backwards. Partitioned like `fact_answer`.
+ */
+export const factPhoto = rpt.table(
+  "fact_photo",
+  {
+    photoId: uuid("photo_id").notNull(),
+    ...martColumns(),
+    visitId: uuid("visit_id").notNull(),
+    visitDate: date("visit_date").notNull(),
+    userId: uuid("user_id").notNull(),
+    outletId: uuid("outlet_id").notNull(),
+    /** Question of the photo; empty for a photo of a task result. */
+    questionKey: text("question_key"),
+    taskId: uuid("task_id"),
+    productId: uuid("product_id"),
+    source: photoSource("source").notNull(),
+    takenAt: timestamp("taken_at", { withTimezone: true }).notNull(),
+    /** Taken before the visit day (RFC-4 «старое фото»). */
+    oldPhoto: boolean("old_photo").notNull().default(false),
+    storageKey: text("storage_key").notNull(),
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    primaryKey({ name: "fact_photo_pk", columns: [t.visitDate, t.photoId] }),
+    martProject("fact_photo", t),
+    index("fact_photo_project_date_idx").on(t.projectId, t.visitDate),
+    index("fact_photo_visit_idx").on(t.visitId),
+    check("fact_photo_question_or_task", sql`num_nonnulls(question_key, task_id) = 1`),
+  ],
+);
+
+/**
+ * Active planned visit (ADR-0062 п. 5): only the link to its visit is stored; «не выполнен» is
+ * computed by the compiler (a past date without a visit that is not cancelled).
+ */
+export const factPlan = rpt.table(
+  "fact_plan",
+  {
+    planId: uuid("plan_id").primaryKey(),
+    ...martColumns(),
+    planDate: date("plan_date").notNull(),
+    userId: uuid("user_id").notNull(),
+    outletId: uuid("outlet_id").notNull(),
+    visitId: uuid("visit_id"),
+    visitStatus: visitStatus("visit_status"),
+  },
+  (t) => [
+    martProject("fact_plan", t),
+    index("fact_plan_project_date_idx").on(t.projectId, t.planDate),
+    index("fact_plan_project_user_date_idx").on(t.projectId, t.userId, t.planDate),
+    index("fact_plan_visit_idx").on(t.visitId),
+    check("fact_plan_visit_status", sql`(${t.visitId} IS NULL) = (${t.visitStatus} IS NULL)`),
+  ],
+);
+
+/** Task of a supervisor (ADR-0062 п. 6): stored status and due date; «просрочена» is computed. */
+export const factTask = rpt.table(
+  "fact_task",
+  {
+    taskId: uuid("task_id").primaryKey(),
+    ...martColumns(),
+    authorId: uuid("author_id").notNull(),
+    assigneeId: uuid("assignee_id").notNull(),
+    outletId: uuid("outlet_id").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+    /** Day the task was set, in the project's time zone: the report date of a task (ADR-0063 п. 2). */
+    createdDate: date("created_date").notNull(),
+    dueDate: date("due_date").notNull(),
+    status: taskStatus("status").notNull(),
+    photoRequired: boolean("photo_required").notNull(),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneVisitId: uuid("done_visit_id"),
+    doneVisitDate: date("done_visit_date"),
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+  },
+  (t) => [
+    martProject("fact_task", t),
+    index("fact_task_project_created_idx").on(t.projectId, t.createdDate),
+    index("fact_task_project_due_idx").on(t.projectId, t.dueDate),
+    index("fact_task_project_assignee_due_idx").on(t.projectId, t.assigneeId, t.dueDate),
   ],
 );

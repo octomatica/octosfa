@@ -12,6 +12,7 @@ import {
   ownerQuery,
   partitions,
   publicTables,
+  quoteTable,
   rejectionCode,
   SUPERVISOR_A,
 } from "../test/db.ts";
@@ -42,9 +43,10 @@ const insertableColumns = async (name: string) =>
     await ownerQuery<{ c: string }>(
       db.ownerUrl,
       `SELECT column_name AS c FROM information_schema.columns
-        WHERE table_schema = 'public' AND table_name = $1 AND is_generated = 'NEVER'
+        WHERE table_schema = $1 AND table_name = $2 AND is_generated = 'NEVER'
+          AND identity_generation IS DISTINCT FROM 'ALWAYS'
         ORDER BY ordinal_position`,
-      [name],
+      name.includes(".") ? name.split(".") : ["public", name],
     )
   ).map((r) => r.c);
 const ctxA: SessionContext = { tenantId: A.tenant, projectId: A.project, userId: A.user };
@@ -110,13 +112,13 @@ test("slice 4 tables are project-level", () => {
 
 // S1-11 (SQL part), S1-D1: two projects of one tenant (A and A2) see only their own rows.
 describe.each(projectTables)("$name (project-level)", ({ name }) => {
-  const table = sql.identifier(name);
+  const table = sql.raw(quoteTable(name));
   const otherProject = "0a000000-0000-4000-8000-0000000000ff";
 
   test("gate/seed.sql has rows of a second project of tenant A", async () => {
     const [row] = await ownerQuery(
       db.ownerUrl,
-      `SELECT count(*)::int AS n FROM "${name}" WHERE project_id = $1`,
+      `SELECT count(*)::int AS n FROM ${quoteTable(name)} WHERE project_id = $1`,
       [A2.project],
     );
     expect(row?.n).toBeGreaterThan(0);
@@ -145,10 +147,10 @@ describe.each(projectTables)("$name (project-level)", ({ name }) => {
   test("INSERT of a project A2 row under project A is rejected", async () => {
     const [row] = await ownerQuery(
       db.ownerUrl,
-      `SELECT row_to_json(t) AS r FROM "${name}" t WHERE project_id = $1 LIMIT 1`,
+      `SELECT row_to_json(t) AS r FROM ${quoteTable(name)} t WHERE project_id = $1 LIMIT 1`,
       [A2.project],
     );
-    // Generated columns (project_membership.supervisor_role) take no value.
+    // Generated and identity columns (project_membership.supervisor_role, rpt_outbox.id) take no value.
     const columns = sql.join(
       (await insertableColumns(name)).map((c) => sql.identifier(c)),
       sql`, `,
@@ -186,13 +188,15 @@ describe.each(projectTables)("$name (project-level)", ({ name }) => {
 
 test("partitions are under RLS with FORCE and unreachable for the application roles", async () => {
   const parts = await partitions(db.ownerUrl);
-  expect(new Set(parts.map((p) => p.parent))).toEqual(new Set(["answer", "photo"]));
+  expect(new Set(parts.map((p) => p.parent))).toEqual(
+    new Set(["answer", "photo", "rpt.fact_answer", "rpt.fact_photo"]),
+  );
   expect(parts.filter((p) => !p.rls || !p.force).map((p) => p.name)).toEqual([]);
   for (const role of ["sfa_app", "sfa_platform"]) {
     const granted = await ownerQuery(
       db.ownerUrl,
       `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-        WHERE n.nspname = 'public' AND c.relispartition
+        WHERE n.nspname IN ('public', 'rpt') AND c.relispartition
           AND (has_table_privilege($1, c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE')
                OR has_any_column_privilege($1, c.oid, 'SELECT,INSERT,UPDATE'))`,
       [role],
@@ -204,14 +208,14 @@ test("partitions are under RLS with FORCE and unreachable for the application ro
 });
 
 describe.each(tenantTables)("$name", ({ name, key }) => {
-  const table = sql.identifier(name);
+  const table = sql.raw(quoteTable(name));
   const column = sql.identifier(key);
 
   test("gate/seed.sql has rows of both tenants", async () => {
     const rows = await ownerQuery(
       db.ownerUrl,
       `SELECT count(*) FILTER (WHERE "${key}" = $1)::int AS a,
-              count(*) FILTER (WHERE "${key}" = $2)::int AS b FROM "${name}"`,
+              count(*) FILTER (WHERE "${key}" = $2)::int AS b FROM ${quoteTable(name)}`,
       [A.tenant, B.tenant],
     );
     expect(rows[0]).toEqual({ a: expect.any(Number), b: expect.any(Number) });
@@ -239,10 +243,10 @@ describe.each(tenantTables)("$name", ({ name, key }) => {
   test("S0-D3: INSERT of a tenant B row under tenant A is rejected", async () => {
     const [row] = await ownerQuery(
       db.ownerUrl,
-      `SELECT row_to_json(t) AS r FROM "${name}" t WHERE "${key}" = $1 LIMIT 1`,
+      `SELECT row_to_json(t) AS r FROM ${quoteTable(name)} t WHERE "${key}" = $1 LIMIT 1`,
       [B.tenant],
     );
-    // Generated columns (project_membership.supervisor_role) take no value.
+    // Generated and identity columns (project_membership.supervisor_role, rpt_outbox.id) take no value.
     const columns = sql.join(
       (await insertableColumns(name)).map((c) => sql.identifier(c)),
       sql`, `,
@@ -275,7 +279,7 @@ describe.each(tenantTables)("$name", ({ name, key }) => {
     }
     const [rows] = await ownerQuery(
       db.ownerUrl,
-      `SELECT count(*)::int AS n FROM "${name}" WHERE "${key}" = $1`,
+      `SELECT count(*)::int AS n FROM ${quoteTable(name)} WHERE "${key}" = $1`,
       [B.tenant],
     );
     expect(rows?.n).toBeGreaterThan(0);
@@ -316,7 +320,7 @@ describe("user (global account, ADR-0001)", () => {
 
 describe.each(AUTH_TABLES)("%s (auth, global)", (name) => {
   test("sfa_app can neither read nor write it, whatever the context", async () => {
-    const table = sql.identifier(name);
+    const table = sql.raw(quoteTable(name));
     for (const ctx of [ctxA, { userId: A.user }, {}]) {
       expect(
         await rejectionCode(app.withContext(ctx, (tx) => tx.execute(sql`SELECT 1 FROM ${table}`))),

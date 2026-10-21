@@ -117,9 +117,24 @@ export async function rejectionCode(promise: Promise<unknown>): Promise<string |
   throw new Error("expected the query to be rejected");
 }
 
+/** Schemas of the application: working tables in `public`, marts in `rpt` (RFC-5, ADR-0062). */
+const SCHEMAS = "('public', 'rpt')";
+/** `public` tables by their name, others qualified: `rpt.fact_visit`. */
+const tableName = (relation: string, schema: string) =>
+  `CASE WHEN ${schema} = 'public' THEN ${relation} ELSE ${schema} || '.' || ${relation} END`;
+
+/** `"rpt"."fact_visit"` for `rpt.fact_visit`, `"visit"` for `visit`: a name as `publicTables` lists it. */
+export function quoteTable(name: string): string {
+  return name
+    .split(".")
+    .map((part) => `"${part}"`)
+    .join(".");
+}
+
 /**
- * Tables of the public schema with their RLS flags. Partitions are left out: the application
- * reaches their rows only through the partitioned parent (see `partitions`).
+ * Tables of the application schemas with their RLS flags (`rpt` ones qualified, see `quoteTable`).
+ * Partitions are left out: the application reaches their rows only through the partitioned parent
+ * (see `partitions`).
  */
 export async function publicTables(ownerUrl: string) {
   return ownerQuery<{
@@ -130,7 +145,8 @@ export async function publicTables(ownerUrl: string) {
     hasProjectId: boolean;
   }>(
     ownerUrl,
-    `SELECT c.relname AS name, c.relrowsecurity AS rls, c.relforcerowsecurity AS force,
+    `SELECT ${tableName("c.relname", "n.nspname")} AS name,
+            c.relrowsecurity AS rls, c.relforcerowsecurity AS force,
             CASE WHEN c.relname = 'tenant' THEN 'id'
                  WHEN EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid
                               AND a.attname = 'tenant_id' AND NOT a.attisdropped) THEN 'tenant_id'
@@ -138,22 +154,22 @@ export async function publicTables(ownerUrl: string) {
             EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid
                     AND a.attname = 'project_id' AND NOT a.attisdropped) AS "hasProjectId"
        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
-      ORDER BY c.relname`,
+      WHERE n.nspname IN ${SCHEMAS} AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+      ORDER BY 1`,
   );
 }
 
-/** Partitions of the public schema with their parent and RLS flags. */
+/** Partitions of the application schemas with their parent and RLS flags, named as tables are. */
 export async function partitions(ownerUrl: string) {
   return ownerQuery<{ name: string; parent: string; rls: boolean; force: boolean }>(
     ownerUrl,
-    `SELECT c.relname AS name, p.relname AS parent,
+    `SELECT ${tableName("c.relname", "n.nspname")} AS name, ${tableName("p.relname", "n.nspname")} AS parent,
             c.relrowsecurity AS rls, c.relforcerowsecurity AS force
        FROM pg_inherits i
        JOIN pg_class c ON c.oid = i.inhrelid
        JOIN pg_class p ON p.oid = i.inhparent
        JOIN pg_namespace n ON n.oid = c.relnamespace
-      WHERE n.nspname = 'public' AND c.relispartition AND c.relkind = 'r'
-      ORDER BY c.relname`,
+      WHERE n.nspname IN ${SCHEMAS} AND c.relispartition AND c.relkind = 'r'
+      ORDER BY 1`,
   );
 }

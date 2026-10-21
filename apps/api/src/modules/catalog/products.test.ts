@@ -5,7 +5,7 @@ import { createAppDatabase } from "@sfa/db";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
-import { query, type TestDatabase } from "../../../test/db.ts";
+import { martEvents, query, type TestDatabase } from "../../../test/db.ts";
 import { SURFACES } from "../../app.ts";
 import type { CatalogAccess } from "./index.ts";
 import { ProductRepository } from "./product-repository.ts";
@@ -204,6 +204,9 @@ describe("S2-2: import of SKU", () => {
       [P],
     );
     expect(attributes.map((a) => a.key)).toEqual(["Volume ml"]);
+    expect(await martEvents(h.db.ownerUrl, { kind: "product_changed", project: P })).toEqual([
+      { kind: "product_changed", project_id: P, payload: {} },
+    ]);
   });
 
   test("search by code or name, filters by brand and category; paging", async () => {

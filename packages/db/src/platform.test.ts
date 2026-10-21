@@ -2,7 +2,15 @@
 // A new table gets no privileges unless it is added here, in a PR labelled `sensitive`.
 import { sql } from "drizzle-orm";
 import { afterAll, describe, expect, test } from "vitest";
-import { A, B, migratedDatabase, ownerQuery, publicTables, rejectionCode } from "../test/db.ts";
+import {
+  A,
+  B,
+  migratedDatabase,
+  ownerQuery,
+  publicTables,
+  quoteTable,
+  rejectionCode,
+} from "../test/db.ts";
 import { createPlatformDatabase } from "./platform.ts";
 import { tenant } from "./schema.ts";
 
@@ -44,6 +52,19 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     // state is upserted by every pull.
     visit_task: ["SELECT", "INSERT"],
     user_sync_state: ["SELECT", "INSERT", "UPDATE"],
+    // Task 5.1 (ADR-0062): writers enqueue mart events, the worker reads and deletes them (its retry
+    // columns are column grants); reports are created and updated (deleted from slice 6). The marts
+    // are derived data the worker rewrites under sfa_app (Г3).
+    rpt_outbox: ["SELECT", "INSERT", "DELETE"],
+    report: ["SELECT", "INSERT", "UPDATE"],
+    "rpt.dim_outlet": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    "rpt.dim_product": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    "rpt.dim_user": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    "rpt.fact_answer": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    "rpt.fact_photo": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    "rpt.fact_plan": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    "rpt.fact_task": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    "rpt.fact_visit": ["SELECT", "INSERT", "UPDATE", "DELETE"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
   // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.
@@ -123,6 +144,8 @@ const EXPECTED_COLUMNS: Record<
         "visit_plan_id",
       ],
     },
+    // ADR-0062 п. 7: the worker locks events (FOR UPDATE SKIP LOCKED) and puts off a failed one.
+    rpt_outbox: { UPDATE: ["attempts", "available_at", "last_error"] },
   },
   sfa_platform: {
     user: {
@@ -155,9 +178,9 @@ describe.each(["sfa_app", "sfa_platform"] as const)("%s table privileges", (role
     for (const { name } of tables) {
       const rows = await ownerQuery<{ p: string; has: boolean }>(
         db.ownerUrl,
-        `SELECT p, has_table_privilege($1, format('public.%I', $2::text), p) AS has
+        `SELECT p, has_table_privilege($1, $2::regclass, p) AS has
            FROM unnest($3::text[]) AS p`,
-        [role, name, PRIVILEGES],
+        [role, quoteTable(name), PRIVILEGES],
       );
       const granted = rows.filter((r) => r.has).map((r) => r.p);
       expect({ table: name, granted }).toEqual({
@@ -174,12 +197,12 @@ describe.each(["sfa_app", "sfa_platform"] as const)("%s table privileges", (role
         db.ownerUrl,
         `SELECT p, array_agg(a.attname::text ORDER BY a.attname) AS columns
            FROM unnest($3::text[]) AS p
-           JOIN pg_attribute a ON a.attrelid = format('public.%I', $2::text)::regclass
+           JOIN pg_attribute a ON a.attrelid = $2::regclass
           WHERE a.attnum > 0 AND NOT a.attisdropped
             AND has_column_privilege($1, a.attrelid, a.attnum, p)
             AND NOT has_table_privilege($1, a.attrelid, p)
           GROUP BY p`,
-        [role, name, ["SELECT", "INSERT", "UPDATE", "REFERENCES"]],
+        [role, quoteTable(name), ["SELECT", "INSERT", "UPDATE", "REFERENCES"]],
       );
       const granted = Object.fromEntries(rows.map((r) => [r.p, r.columns]));
       expect({ table: name, granted }).toEqual({
@@ -190,6 +213,7 @@ describe.each(["sfa_app", "sfa_platform"] as const)("%s table privileges", (role
   });
 });
 
+// The identity sequence of rpt_outbox (ADR-0062 п. 7) needs no privilege: an insert takes its values.
 test("sequence privileges: only sfa_app may take change_seq values", async () => {
   const rows = await ownerQuery<{ name: string; role: string; usage: boolean; update: boolean }>(
     db.ownerUrl,
@@ -204,6 +228,8 @@ test("sequence privileges: only sfa_app may take change_seq values", async () =>
   expect(rows).toEqual([
     { name: "change_seq", role: "sfa_app", usage: true, update: false },
     { name: "change_seq", role: "sfa_platform", usage: false, update: false },
+    { name: "rpt_outbox_id_seq", role: "sfa_app", usage: false, update: false },
+    { name: "rpt_outbox_id_seq", role: "sfa_platform", usage: false, update: false },
   ]);
 });
 

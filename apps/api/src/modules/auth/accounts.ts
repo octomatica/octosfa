@@ -2,6 +2,7 @@
 // офлайн», ADR-0038): the mechanics behind the operator commands now and the user screens of
 // slice 4. Who may call them is the caller's check; this file only changes the state.
 import type { FastifyBaseLogger } from "fastify";
+import { reportsOutbox } from "../reports/index.ts";
 import { generatePassword, hashPassword } from "./password.ts";
 import { APP_ROLES, type Membership } from "./roles.ts";
 import {
@@ -104,6 +105,7 @@ export class AccountAccess {
         return { changed: false, at: account.deactivatedAt, revoked: [] };
       }
       const revoked = await revokeSessions(tx, { userId, app: "admin" }, now);
+      await reportsOutbox.enqueueAccountChanged(tx, userId);
       return { changed: true, at: now, revoked };
     });
     if (!result) return { found: false };
@@ -127,7 +129,10 @@ export class AccountAccess {
    */
   async reactivate(userId: string, log?: SecurityLog): Promise<ReactivateResult> {
     const changed = await this.db.transaction(async (tx) => {
-      if (await setDeactivatedAt(tx, userId, null)) return true;
+      if (await setDeactivatedAt(tx, userId, null)) {
+        await reportsOutbox.enqueueAccountChanged(tx, userId);
+        return true;
+      }
       return (await findAccount(tx, userId)) ? false : undefined;
     });
     if (changed === undefined) return { found: false };
@@ -211,7 +216,12 @@ export class AccountAccess {
 
   /** Renames the account (ADR-0051 п. 9); `false` — no such account. */
   async rename(userId: string, name: string, log?: SecurityLog): Promise<boolean> {
-    const found = await this.db.transaction((tx) => setAccountName(tx, userId, name));
+    const found = await this.db.transaction(async (tx) => {
+      if (!(await setAccountName(tx, userId, name))) return false;
+      // ADR-0062 п. 9: the name in `dim_user` of every project of the account.
+      await reportsOutbox.enqueueAccountChanged(tx, userId);
+      return true;
+    });
     if (found) log?.info({ event: "auth.account_renamed", user_id: userId }, "account renamed");
     return found;
   }

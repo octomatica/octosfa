@@ -5,7 +5,7 @@
 import { type AppDatabase, createAppDatabase } from "@sfa/db";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { DEVICE, type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
-import { query } from "../../../test/db.ts";
+import { martEvents, query } from "../../../test/db.ts";
 import { SURFACES } from "../../app.ts";
 import { orgStructure } from "./index.ts";
 
@@ -255,6 +255,14 @@ describe("S4-2 users and org structure", () => {
     });
     expect(res.status).toBe(200);
     expect(res.body.moved_reports).toEqual([a.id, b.id].sort());
+    // ADR-0062 п. 8: the moved reports and the demoted supervisor, for `dim_user`.
+    expect(await martEvents(h.db.ownerUrl, { mentions: b.id })).toContainEqual(
+      expect.objectContaining({
+        kind: "member_changed",
+        payload: { user_ids: [a.id, b.id].sort() },
+      }),
+    );
+    expect(await martEvents(h.db.ownerUrl, { mentions: mid.id })).toHaveLength(2);
     expect(res.body.user).toMatchObject({ role: "field_worker", supervisor_id: top.id });
     expect((await subtreeOf(top.id)).sort()).toEqual([top.id, mid.id, a.id, b.id].sort());
 
@@ -315,6 +323,12 @@ describe("S4-2 users and org structure", () => {
       payload: { refresh_token: signedIn.body.refresh_token },
     });
     expect(kept.statusCode).toBe(200);
+    // Added, role changed, renamed twice (the account change, ADR-0062 п. 9): one event each.
+    const events = await martEvents(h.db.ownerUrl, { mentions: worker.id });
+    expect(events).toHaveLength(4);
+    expect(new Set(events.map((e) => JSON.stringify([e.kind, e.payload])))).toEqual(
+      new Set([JSON.stringify(["member_changed", { user_ids: [worker.id] }])]),
+    );
   });
 });
 
@@ -373,6 +387,8 @@ describe("S4-5 password reset, deactivation and devices", () => {
     );
     expect(unknown.status).toBe(404);
 
+    const events = async () => (await martEvents(h.db.ownerUrl, { mentions: worker.id })).length;
+    const before = await events();
     const off = await call("POST", `${USERS_URL}/${worker.id}/deactivate`);
     expect(off.status).toBe(200);
     expect(off.body.deactivated_at).not.toBeNull();
@@ -388,6 +404,7 @@ describe("S4-5 password reset, deactivation and devices", () => {
     expect((await mobileLogin(email, worker.password)).status).toBe(200);
     const active = await call("GET", `${USERS_URL}?status=active`);
     expect(active.body.map((u: { id: string }) => u.id)).toContain(worker.id);
+    expect(await events()).toBe(before + 2);
   });
 });
 
@@ -582,6 +599,8 @@ describe("rights and isolation (S4-8)", () => {
     const removed = await call("DELETE", `${USERS_URL}/${observer.id}`);
     expect(removed.status).toBe(204);
     expect((await call("GET", `${USERS_URL}/${observer.id}/devices`)).status).toBe(404);
+    // Added and removed: `dim_user` keeps the name with `is_member = false` (ADR-0062 п. 3).
+    expect(await martEvents(h.db.ownerUrl, { mentions: observer.id })).toHaveLength(2);
     expect((await adminLogin(`user${seq}@example.test`, observer.password)).status).toBe(403);
 
     const worker = await createUser("field_worker");

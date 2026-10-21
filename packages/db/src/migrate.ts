@@ -23,8 +23,13 @@ export async function runMigrations(ownerUrl: string, folder = migrationsFolder)
   }
 }
 
-/** Partitioned tables of the schema (RFC-0 «Масштаб»): monthly partitions by `local_date`. */
-export const MONTHLY_PARTITIONED = ["answer", "photo"] as const;
+/** Partitioned tables (RFC-0 «Масштаб», RFC-5 «Партиционирование»): monthly partitions by date. */
+export const MONTHLY_PARTITIONED = [
+  "answer",
+  "photo",
+  "rpt.fact_answer",
+  "rpt.fact_photo",
+] as const;
 
 /**
  * Creates the monthly partitions from the month of `now` for the next `months` months (the

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { CreateBucketCommand } from "@aws-sdk/client-s3";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
-import { query } from "../../../test/db.ts";
+import { martEvents, query } from "../../../test/db.ts";
 import { type Minio, startMinio } from "../../../test/minio.ts";
 import {
   B,
@@ -115,6 +115,14 @@ describe("S1-U2: upload of a photo of an accepted visit", () => {
     expect(h.sink.lines).toContainEqual(
       expect.objectContaining({ msg: "visits.photo_uploaded", photo_id: PHOTO.first }),
     );
+    // ADR-0062 п. 8: the photo reaches the marts at its first `complete`.
+    expect(await martEvents(h.db.ownerUrl, { mentions: PHOTO.first })).toEqual([
+      {
+        kind: "photo_completed",
+        project_id: IDS.project,
+        payload: { photo_id: PHOTO.first, local_date: "2026-10-15" },
+      },
+    ]);
   });
 
   test("repeated complete is idempotent: same answer, nothing changes", async () => {
@@ -126,6 +134,7 @@ describe("S1-U2: upload of a photo of an accepted visit", () => {
     expect(again.statusCode).toBe(200);
     expect(new Date(again.json().uploaded_at)).toEqual(before?.uploaded_at);
     expect(await photoRow(PHOTO.first)).toEqual(before);
+    expect(await martEvents(h.db.ownerUrl, { mentions: PHOTO.first })).toHaveLength(1);
   });
 
   test("complete of an uploaded photo with another size or SHA-256: 409 conflict", async () => {

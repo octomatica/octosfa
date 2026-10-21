@@ -3,6 +3,7 @@
 // (ADR-0019 п. 1).
 import type { Transaction } from "@sfa/db";
 import type { PlanOutlets } from "../catalog/index.ts";
+import { reportsOutbox } from "../reports/index.ts";
 import type { PlanLinks } from "../visits/index.ts";
 import { addDays, expand, localDate, type PlannedVisit, windowOf } from "./expand.ts";
 import { type Pair, type PlanRow, planRepository } from "./repository.ts";
@@ -79,6 +80,7 @@ export async function expandPlan(
     position: number | null;
   }[] = [];
   const links: { userId: string; outletId: string; date: string; planId: string | null }[] = [];
+  const updatedDates: string[] = [];
   for (const visit of desired) {
     const row = current.get(key(visit));
     current.delete(key(visit));
@@ -89,6 +91,7 @@ export async function expandPlan(
       row.templateKey !== visit.templateKey ||
       row.position !== visit.position
     ) {
+      updatedDates.push(visit.date);
       updates.push({
         id: row.id,
         ruleId: visit.ruleId,
@@ -115,5 +118,10 @@ export async function expandPlan(
     tx,
     links.map(({ userId, outletId, date, planId }) => ({ userId, outletId, date, planId })),
   );
+  // ADR-0062 п. 8: the plan and the links of visits of these days changed; nothing written — no event.
+  await reportsOutbox.enqueue(tx, {
+    kind: "plan_changed",
+    dates: [...links.map((l) => l.date), ...updatedDates],
+  });
   return { created: inserts.length, changed: updates.length, removed: removed.length };
 }

@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { DEVICE, type Harness, harness, IDS, USERS } from "../../../test/auth-fixture.ts";
-import { query } from "../../../test/db.ts";
+import { martEvents, query } from "../../../test/db.ts";
 import { testSecret } from "../../../test/secrets.ts";
 import { SURFACES } from "../../app.ts";
 import { projectMembers } from "../projects/index.ts";
@@ -212,6 +212,15 @@ describe("S0-T1 operator command", () => {
     ]);
     expect(await userCount(email)).toBe(1);
     expect(await memberships(email)).toHaveLength(1);
+    // ADR-0062 п. 8: the new member reaches `dim_user`; the re-run writes nothing.
+    const [account] = await query<{ id: string }>(
+      h.db.ownerUrl,
+      `SELECT id FROM "user" WHERE email = $1`,
+      [email],
+    );
+    expect(await martEvents(h.db.ownerUrl, { mentions: account?.id ?? "none" })).toEqual([
+      { kind: "member_changed", project_id: IDS.project, payload: { user_ids: [account?.id] } },
+    ]);
     expect((await mobileLogin(email, other)).statusCode).toBe(401);
     expect((await mobileLogin(email, secret)).statusCode).toBe(200);
 

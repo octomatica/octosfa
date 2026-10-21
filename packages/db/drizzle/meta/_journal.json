@@ -190,6 +190,20 @@
       "when": 1792591202965,
       "tag": "0026_task_content_hash",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1792626366864,
+      "tag": "0027_slice5_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1792626367790,
+      "tag": "0028_slice5_rls",
+      "breakpoints": true
     }
   ]
 }
