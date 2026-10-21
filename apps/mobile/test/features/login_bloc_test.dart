@@ -34,7 +34,7 @@ void main() {
     for (var i = 0; i < taps; i++) {
       bloc.add(submit);
     }
-    await ended.timeout(const Duration(seconds: 30));
+    await ended.timeout(const Duration(seconds: 20));
   }
 
   blocTest<LoginBloc, LoginState>(
