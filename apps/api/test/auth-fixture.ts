@@ -20,6 +20,7 @@ import {
   type CatalogAccess,
   configCatalog,
   createCatalog,
+  importFiles,
   planOutlets,
   syncOutlets,
   syncProducts,
@@ -181,7 +182,13 @@ export async function harness(
     dbKeySecret:
       options.dbKeySecret === null ? undefined : (options.dbKeySecret ?? randomBytes(32)),
   });
-  const projects = createProjects({ appDb, platformDb: authDb, auth, access: options.access });
+  const projects = createProjects({
+    appDb,
+    platformDb: authDb,
+    auth,
+    access: options.access,
+    files: importFiles,
+  });
   const lookup = projectLookup(appDb, authDb);
   const catalog = createCatalog({
     appDb,
