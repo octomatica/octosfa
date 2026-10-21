@@ -90,7 +90,7 @@ integration_test/stack.sh down
 
 До среза 7 её собирает владелец на своей машине и ставит сам ([ADR-0013](../../docs/adr/0013-manual-test-builds.md)), CI-выкладки нет. Сборка `io.octomatica.sfa.staging` с названием «SFA Staging» ходит в `api.staging.sfa.octomatica.io` и шлёт ошибки в Sentry с окружением `staging`; на телефоне она стоит рядом с обычной `io.octomatica.sfa`. DSN мобильного проекта Sentry и ключ Stadia Maps — в переменных окружения, не в репозитории и не в истории shell (например, `read -rs SENTRY_DSN && export SENTRY_DSN` и `read -rs STADIA_MAPS_API_KEY && export STADIA_MAPS_API_KEY`). Без DSN сборка работает, но ошибки в Sentry не уходят; без ключа карта дня без подложки (скрипт предупредит о каждом).
 
-Номер сборки — из `version` в `pubspec.yaml`; чтобы отличать сборки на телефоне, добавь `--build-number <N>` (растущее число).
+Версия и номер сборки — только из `version: X.Y.Z+N` в `pubspec.yaml`, без `--build-name`/`--build-number`: новая сборка для тестеров начинается с увеличения `N` там.
 
 **Android** (из `apps/mobile`; подпись — отладочным ключом этой машины, как у `release` в `build.gradle.kts`):
 
@@ -119,7 +119,7 @@ tool/staging.sh run --release -d <iPhone>  # собрать, подписать,
 bundle install
 # каждый раз (переменные — в окружении, файл ключа .p8 — вне репозитория):
 export APP_STORE_CONNECT_API_KEY_ID=… APP_STORE_CONNECT_API_ISSUER_ID=… APP_STORE_CONNECT_API_KEY_PATH=~/…/AuthKey_….p8
-tool/testflight.sh                         # номер сборки — последний в TestFlight + 1; свой — BUILD_NUMBER=<N>
+tool/testflight.sh                         # версия и номер — из pubspec.yaml; такой номер уже в TestFlight — остановится до сборки
 # скрипт спросит SENTRY_DSN и STADIA_MAPS_API_KEY без эха, если их нет в окружении;
 # то же руками: bundle exec fastlane ios staging
 ```

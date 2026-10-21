@@ -41,6 +41,13 @@ void main() {
     expect(script, contains('read -rsp'));
   });
 
+  test('version and build number come only from pubspec.yaml', () {
+    expect(fastfile, isNot(contains('--build-number')));
+    expect(fastfile, isNot(contains('--build-name')));
+    expect(fastfile, isNot(contains('BUILD_NUMBER')));
+    expect(fastfile, contains('pubspec_version'));
+  });
+
   test('builds go to internal testers only', () {
     expect(fastfile, contains('distribute_external: false'));
   });

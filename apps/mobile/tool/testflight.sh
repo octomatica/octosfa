@@ -3,8 +3,8 @@
 # testers (ADR-0029): `bundle exec fastlane ios staging` from apps/mobile. Owner's Mac only, not CI
 # (ADR-0013). Run from anywhere.
 #
-#   tool/testflight.sh                  # build number: latest in TestFlight + 1
-#   BUILD_NUMBER=<N> tool/testflight.sh
+# Version and build number come only from `version: X.Y.Z+N` in pubspec.yaml: bump N before each
+# upload, the lane stops before building if TestFlight already has it.
 #
 # APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_API_ISSUER_ID and APP_STORE_CONNECT_API_KEY_PATH
 # come from the environment (fastlane/Fastfile). SENTRY_DSN and STADIA_MAPS_API_KEY are asked for
