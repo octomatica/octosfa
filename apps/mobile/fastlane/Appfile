@@ -1,0 +1,4 @@
+# The staging test app (ADR-0013, ADR-0029); the production app io.octomatica.sfa is not
+# delivered before slice 7.
+app_identifier("io.octomatica.sfa.staging")
+team_id("XWXAR84448")
