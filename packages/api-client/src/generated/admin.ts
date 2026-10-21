@@ -974,6 +974,87 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/users/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import users of a project from CSV or XLSX (ADR-0052)
+         * @description Platform admin and the Project admin of the project; supervisor and observer — 403. A new email creates an account with a generated password; an email of a member updates the name, role and supervisor; an email with an account elsewhere adds only the membership, as when adding one user. A row with an error is skipped, the others are imported. Importing the same file again creates nothing and changes no password. Without the supervisor_email column supervisors stay. The response is not cached.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportUsersRequest"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportedUsers"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/projects/{projectId}/users/{userId}": {
         parameters: {
             query?: never;
@@ -4011,6 +4092,26 @@ export interface components {
             /** Format: date-time */
             revoked_at: string | null;
         };
+        UserImportRowError: {
+            row: number;
+            column?: string;
+            /** @enum {string} */
+            code: "required" | "too_long" | "invalid_email" | "invalid_role" | "duplicate_email" | "supervisor_not_allowed" | "unknown_supervisor" | "cycle" | "already_member" | "other_client" | "other_project" | "shared_account" | "self" | "conflict";
+            message: string;
+        };
+        ImportedUsers: {
+            created: number;
+            joined: number;
+            updated: number;
+            unchanged: number;
+            errors: components["schemas"]["UserImportRowError"][];
+            credentials: {
+                row: number;
+                email: string;
+                name: string;
+                password: string;
+            }[];
+        };
         FieldWorker: {
             /** Format: uuid */
             id: string;
@@ -4482,6 +4583,12 @@ export interface components {
         VisitRejectionPage: {
             rejections: components["schemas"]["VisitRejection"][];
             next_cursor: string | null;
+        };
+        /** @description Known columns (the header row; case and spaces ignored): email, name, role, supervisor_email. email, name and role are required; role is project_admin, observer, supervisor or field_worker. supervisor_email names a supervisor of the project or of the same file, in any row. Other columns are ignored. */
+        ImportUsersRequest: {
+            /** @enum {string} */
+            format: "csv" | "xlsx";
+            content_base64: string;
         };
     };
     responses: never;

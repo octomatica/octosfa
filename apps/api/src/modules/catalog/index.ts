@@ -41,6 +41,7 @@ import {
 import { describeProducts, existingProducts, type ProductSummary } from "./visit-products.ts";
 
 export type { CatalogAccess, CatalogAccessDecision } from "./access.ts";
+export { importFiles } from "./import-files.ts";
 export { MATRIX_COLUMNS, STATIC_LIST_COLUMNS } from "./list-rows.ts";
 export { OUTLET_COLUMNS } from "./outlet-rows.ts";
 export type { PlanOutlet } from "./plan-outlets.ts";

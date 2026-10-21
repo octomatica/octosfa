@@ -6,6 +6,7 @@ import { type AuthDatabase, createAuth } from "./modules/auth/index.ts";
 import {
   configCatalog,
   createCatalog,
+  importFiles,
   planOutlets,
   syncOutlets,
   syncProducts,
@@ -57,7 +58,7 @@ export function offlineModules() {
     refreshRetryWindowSeconds: 0,
     projects: projectDirectory,
   });
-  const projects = createProjects({ appDb, platformDb, auth });
+  const projects = createProjects({ appDb, platformDb, auth, files: importFiles });
   const lookup = projectLookup(appDb, platformDb);
   return {
     auth,
