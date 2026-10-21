@@ -408,3 +408,52 @@ describe("rights, file and isolation", () => {
     expect(notXlsx.status).toBe(400);
   });
 });
+
+describe("deactivation, demotion order and Platform admin", () => {
+  test("a deactivated member in the file stays deactivated; the rest is updated", async () => {
+    await importCsv([HEADER, "gone@example.test,Gone,field_worker,"]);
+    const id = await idOf("gone@example.test");
+    const off = await h.app.inject({
+      method: "POST",
+      url: `${USERS_URL}/${id}/deactivate`,
+      headers: { authorization: `Bearer ${tokens.pa}` },
+    });
+    expect(off.statusCode).toBe(200);
+    const same = await importCsv([HEADER, "gone@example.test,Gone,field_worker,"]);
+    expect(same.body).toMatchObject({ unchanged: 1, credentials: [] });
+    const renamed = await importCsv([HEADER, "gone@example.test,Gone Again,field_worker,"]);
+    expect(renamed.body).toMatchObject({ updated: 1 });
+    const res = await h.app.inject({
+      method: "GET",
+      url: `${USERS_URL}?status=deactivated`,
+      headers: { authorization: `Bearer ${tokens.pa}` },
+    });
+    expect(res.json().map((u: { email: string }) => u.email)).toContain("gone@example.test");
+  });
+
+  test("a report after the row that demotes its supervisor sees where it was moved", async () => {
+    await importCsv([
+      HEADER,
+      "m1@example.test,M One,supervisor,",
+      "m2@example.test,M Two,field_worker,m1@example.test",
+    ]);
+    // m1 stops being a supervisor: m2 goes to m1's supervisor (none) — the row says just that.
+    const res = await importCsv([
+      HEADER,
+      "m1@example.test,M One,field_worker,",
+      "m2@example.test,M Two,field_worker,",
+    ]);
+    expect(res.body).toMatchObject({ updated: 1, unchanged: 1, errors: [] });
+    expect((await members()).get("m2@example.test")?.supervisor_id).toBeNull();
+  });
+
+  // Last: the other client's admin becomes a member here, which changes their 404 above.
+  test("Platform admin adds an account of another client: it joins, the password stays", async () => {
+    const res = await importCsv(
+      [HEADER, `${OTHER.admin.email},Someone,observer,`],
+      tokens.platform,
+    );
+    expect(res.body).toMatchObject({ created: 0, joined: 1, credentials: [], errors: [] });
+    expect((await members()).get(OTHER.admin.email)?.name).toBe("Other Admin");
+  });
+});

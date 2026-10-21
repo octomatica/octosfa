@@ -123,6 +123,8 @@ describe("userRows", () => {
       "U",
       "field_worker",
     ]);
-    expect(() => userRows(table(["email", "name", "role"], ...many))).toThrow(/at most 1000/);
+    expect(() => userRows(table(["email", "name", "role"], ...many))).toThrow(
+      `at most ${MAX_USER_ROWS} users`,
+    );
   });
 });

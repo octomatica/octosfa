@@ -58,8 +58,12 @@ export interface Table {
 /** Why the whole file cannot be read; the message is safe to show. */
 export class UsersFileError extends Error {}
 
-/** A pilot project has 10–100 staff, a project at most about 1000 (MVP plan). */
-export const MAX_USER_ROWS = 1000;
+/**
+ * A pilot project has 10–100 staff. A new user costs about 100 ms (argon2id and the writes of two
+ * pools), so 300 rows answer in about 30 s, inside the 60 s of the proxy (ADR-0052 п. 2); a bigger
+ * team goes in several files.
+ */
+export const MAX_USER_ROWS = 300;
 
 const MAX_EMAIL = 254;
 const MAX_NAME = 200;

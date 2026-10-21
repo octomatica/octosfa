@@ -170,7 +170,7 @@ class ImportRun {
   }
 
   /**
-   * Checks of the org structure the file will make (ADR-0052 п. 2): the supervisor is a supervisor
+   * Checks of the org structure the file will make (ADR-0052 п. 5): the supervisor is a supervisor
    * after the import — in the file, which may name them below their reports, or in the project —
    * and no chain of supervisors comes back to the row. The service checks again on each write.
    */
@@ -299,14 +299,17 @@ class ImportRun {
     const row = this.rows.get(email);
     if (row && !MOBILE.has(row.role)) return null;
     if (row && row.supervisorEmail !== undefined) return row.supervisorEmail;
-    const supervisorId = this.members.get(email)?.supervisorId;
-    if (!supervisorId) return null;
-    const sup = [...this.members.values()].find((m) => m.id === supervisorId);
-    if (!sup) return null;
-    // A supervisor that the file demotes hands the reports to their own supervisor.
-    return this.finalRole(key(sup.email)) === "supervisor"
-      ? key(sup.email)
-      : this.finalSupervisor(key(sup.email));
+    // A supervisor the file demotes hands the reports to their own supervisor at that moment, the
+    // project's one (ADR-0051 п. 6): the same walk as the service's.
+    let up = this.memberById(this.members.get(email)?.supervisorId);
+    while (up && this.finalRole(key(up.email)) !== "supervisor") {
+      up = this.memberById(up.supervisorId);
+    }
+    return up ? key(up.email) : null;
+  }
+
+  private memberById(id: string | null | undefined): MemberRow | undefined {
+    return id ? [...this.members.values()].find((m) => m.id === id) : undefined;
   }
 
   /** Whether the chain of supervisors from `from` up reaches `target`. */
