@@ -3,7 +3,7 @@
 # containers, migrated and seeded with a project «Demo Merch», its field worker and its observer, an
 # outlet assigned to the worker and a published visit config; a second field worker has an outlet
 # by a plan rule for every day (task 3.7); a project admin reads what the server stored through the
-# admin API (task 3.14).
+# admin API (task 3.14); a supervisor leads the second worker (task 4.11).
 #
 #   integration_test/stack.sh up [api-image]   # no image: built from the working tree
 #   integration_test/stack.sh down
@@ -36,6 +36,7 @@ field_email=field@it.test
 observer_email=observer@it.test
 plan_email=plan@it.test
 admin_email=admin@it.test
+supervisor_email=supervisor@it.test
 
 down() {
   docker rm -f "$name-api" "$name-s3" "$name-db" >/dev/null 2>&1 || true
@@ -85,7 +86,7 @@ INSERT INTO project (id, tenant_id, name, timezone)
   VALUES ('$project', '$tenant', 'Demo Merch', 'Europe/Warsaw');
 INSERT INTO "user" (email, name)
   VALUES ('$field_email', 'Field Worker'), ('$observer_email', 'Observer'), ('$plan_email', 'Plan Worker'),
-         ('$admin_email', 'Project Admin');
+         ('$admin_email', 'Project Admin'), ('$supervisor_email', 'Supervisor');
 INSERT INTO project_membership (tenant_id, project_id, user_id, role)
   SELECT '$tenant', '$project', id, 'field_worker' FROM "user" WHERE email = '$field_email';
 INSERT INTO project_membership (tenant_id, project_id, user_id, role)
@@ -94,8 +95,12 @@ INSERT INTO project_membership (tenant_id, project_id, user_id, role)
   SELECT '$tenant', '$project', id, 'field_worker' FROM "user" WHERE email = '$plan_email';
 INSERT INTO project_membership (tenant_id, project_id, user_id, role)
   SELECT '$tenant', '$project', id, 'project_admin' FROM "user" WHERE email = '$admin_email';
+INSERT INTO project_membership (tenant_id, project_id, user_id, role)
+  SELECT '$tenant', '$project', id, 'supervisor' FROM "user" WHERE email = '$supervisor_email';
+UPDATE project_membership SET supervisor_id = (SELECT id FROM "user" WHERE email = '$supervisor_email')
+  WHERE user_id = (SELECT id FROM "user" WHERE email = '$plan_email');
 SQL
-  for email in "$field_email" "$observer_email" "$plan_email" "$admin_email"; do
+  for email in "$field_email" "$observer_email" "$plan_email" "$admin_email" "$supervisor_email"; do
     docker run --rm --network "$name" \
       -e "DATABASE_URL_PLATFORM=postgres://sfa_platform:$role_password$in_network" \
       -e "NEW_PASSWORD=$user_password" \
@@ -178,6 +183,7 @@ SQL
   "E2E_PLAN_EMAIL": "$plan_email",
   "E2E_PLAN_OUTLET_ID": "$plan_outlet",
   "E2E_ADMIN_EMAIL": "$admin_email",
+  "E2E_SUPERVISOR_EMAIL": "$supervisor_email",
   "E2E_S3_PORT": "$s3_port"
 }
 JSON

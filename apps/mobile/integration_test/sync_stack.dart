@@ -119,8 +119,11 @@ class Stack {
     this._dios,
   );
 
-  /// A fresh install signed in as the field worker of the stand.
-  static Future<Stack> create({MonotonicClock? monotonic}) async {
+  /// A fresh install signed in as [email]: the field worker of the stand by default.
+  static Future<Stack> create({
+    MonotonicClock? monotonic,
+    String email = fieldWorker,
+  }) async {
     // In-memory secrets: the app's own Keychain/Keystore entries of app_test stay untouched.
     FlutterSecureStorage.setMockInitialValues({});
     final dir = Directory.systemTemp.createTempSync('sfa_sync_it');
@@ -130,7 +133,7 @@ class Stack {
       (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
     ).join();
     final stack = await _open(dir, key, monotonic);
-    await stack.auth.login(fieldWorker, password);
+    await stack.auth.login(email, password);
     return stack;
   }
 

@@ -26,6 +26,7 @@ OutletRow outletRow(
   String? chain,
 }) => OutletRow(
   id: id,
+  own: true,
   externalCode: 'E-$id',
   name: name,
   chain: chain,

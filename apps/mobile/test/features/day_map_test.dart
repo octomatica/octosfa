@@ -110,6 +110,7 @@ void main() {
           .insert(
             VisitPlansCompanion.insert(
               id: 'plan-$id',
+              userId: const Value(userId),
               outletId: id,
               date: '2026-10-18',
               position: Value(positions[id]),

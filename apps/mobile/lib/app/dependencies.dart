@@ -17,6 +17,7 @@ import '../security/key_backup.dart';
 import '../security/key_recovery.dart';
 import '../security/secure_store.dart';
 import '../data/field_data.dart';
+import '../data/team.dart';
 import '../data/visits.dart';
 import '../location/geolocation.dart';
 import '../map/map_tiles.dart';
@@ -109,6 +110,7 @@ class AppDependencies {
     final work = FieldWork(
       data: FieldData(database, appVersion: appVersion),
       visits: VisitStore(database),
+      team: TeamData(database),
       location: Geolocation(location ?? const GeolocatorPlatformLocation()),
       camera: camera ?? const PluginCameraSource(),
       gallery: gallery ?? const PluginGallerySource(),

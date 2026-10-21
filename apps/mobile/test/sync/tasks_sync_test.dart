@@ -151,7 +151,7 @@ void main() {
             examplePhotoId: example,
             exampleUploaded: true,
           ),
-          // Not uploaded yet, set by the worker for someone else, done: none of them.
+          // Not uploaded yet and done: not downloaded; set by the worker for someone else: downloaded.
           taskJson(t3, outlet: outletId, examplePhotoId: example),
           taskJson(
             'cccccccc-0000-4000-8000-000000000004',
@@ -185,8 +185,11 @@ void main() {
 
       await h.sync.sync();
 
+      // The worker's open task, and the one they set: an author sees its example too
+      // (ADR-0059 p. 4).
       expect(h.paths.where((p) => p.contains('example-photo')), [
         examplePath(t2),
+        examplePath('cccccccc-0000-4000-8000-000000000004'),
       ]);
       expect(
         h.paths.indexOf(examplePath(t2)),

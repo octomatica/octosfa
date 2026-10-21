@@ -924,6 +924,19 @@ class $OutletsTable extends Outlets with TableInfo<$OutletsTable, OutletRow> {
       'CHECK ("active" IN (0, 1))',
     ),
   );
+  static const VerificationMeta _ownMeta = const VerificationMeta('own');
+  @override
+  late final GeneratedColumn<bool> own = GeneratedColumn<bool>(
+    'own',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("own" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
   static const VerificationMeta _fetchGenerationMeta = const VerificationMeta(
     'fetchGeneration',
   );
@@ -951,6 +964,7 @@ class $OutletsTable extends Outlets with TableInfo<$OutletsTable, OutletRow> {
     timezone,
     attributes,
     active,
+    own,
     fetchGeneration,
   ];
   @override
@@ -1064,6 +1078,12 @@ class $OutletsTable extends Outlets with TableInfo<$OutletsTable, OutletRow> {
     } else if (isInserting) {
       context.missing(_activeMeta);
     }
+    if (data.containsKey('own')) {
+      context.handle(
+        _ownMeta,
+        own.isAcceptableOrUnknown(data['own']!, _ownMeta),
+      );
+    }
     if (data.containsKey('fetch_generation')) {
       context.handle(
         _fetchGenerationMeta,
@@ -1138,6 +1158,10 @@ class $OutletsTable extends Outlets with TableInfo<$OutletsTable, OutletRow> {
         DriftSqlType.bool,
         data['${effectivePrefix}active'],
       )!,
+      own: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}own'],
+      )!,
       fetchGeneration: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}fetch_generation'],
@@ -1169,6 +1193,11 @@ class OutletRow extends DataClass implements Insertable<OutletRow> {
   final String attributes;
   final bool active;
 
+  /// The outlet is in the user's own scope (their assignment or plan): only here a visit starts.
+  /// A supervisor also has the outlets of the team, not own (ADR-0056 p. 3). Rows of a build before
+  /// schema 8 are own: it pulled without the team (ADR-0059 p. 2).
+  final bool own;
+
   /// The full fetch of the stream that last delivered this outlet (see [SyncState.fullFetch]).
   final int? fetchGeneration;
   const OutletRow({
@@ -1186,6 +1215,7 @@ class OutletRow extends DataClass implements Insertable<OutletRow> {
     required this.timezone,
     required this.attributes,
     required this.active,
+    required this.own,
     this.fetchGeneration,
   });
   @override
@@ -1221,6 +1251,7 @@ class OutletRow extends DataClass implements Insertable<OutletRow> {
     map['timezone'] = Variable<String>(timezone);
     map['attributes'] = Variable<String>(attributes);
     map['active'] = Variable<bool>(active);
+    map['own'] = Variable<bool>(own);
     if (!nullToAbsent || fetchGeneration != null) {
       map['fetch_generation'] = Variable<int>(fetchGeneration);
     }
@@ -1257,6 +1288,7 @@ class OutletRow extends DataClass implements Insertable<OutletRow> {
       timezone: Value(timezone),
       attributes: Value(attributes),
       active: Value(active),
+      own: Value(own),
       fetchGeneration: fetchGeneration == null && nullToAbsent
           ? const Value.absent()
           : Value(fetchGeneration),
@@ -1283,6 +1315,7 @@ class OutletRow extends DataClass implements Insertable<OutletRow> {
       timezone: serializer.fromJson<String>(json['timezone']),
       attributes: serializer.fromJson<String>(json['attributes']),
       active: serializer.fromJson<bool>(json['active']),
+      own: serializer.fromJson<bool>(json['own']),
       fetchGeneration: serializer.fromJson<int?>(json['fetchGeneration']),
     );
   }
@@ -1304,6 +1337,7 @@ class OutletRow extends DataClass implements Insertable<OutletRow> {
       'timezone': serializer.toJson<String>(timezone),
       'attributes': serializer.toJson<String>(attributes),
       'active': serializer.toJson<bool>(active),
+      'own': serializer.toJson<bool>(own),
       'fetchGeneration': serializer.toJson<int?>(fetchGeneration),
     };
   }
@@ -1323,6 +1357,7 @@ class OutletRow extends DataClass implements Insertable<OutletRow> {
     String? timezone,
     String? attributes,
     bool? active,
+    bool? own,
     Value<int?> fetchGeneration = const Value.absent(),
   }) => OutletRow(
     id: id ?? this.id,
@@ -1341,6 +1376,7 @@ class OutletRow extends DataClass implements Insertable<OutletRow> {
     timezone: timezone ?? this.timezone,
     attributes: attributes ?? this.attributes,
     active: active ?? this.active,
+    own: own ?? this.own,
     fetchGeneration: fetchGeneration.present
         ? fetchGeneration.value
         : this.fetchGeneration,
@@ -1367,6 +1403,7 @@ class OutletRow extends DataClass implements Insertable<OutletRow> {
           ? data.attributes.value
           : this.attributes,
       active: data.active.present ? data.active.value : this.active,
+      own: data.own.present ? data.own.value : this.own,
       fetchGeneration: data.fetchGeneration.present
           ? data.fetchGeneration.value
           : this.fetchGeneration,
@@ -1390,6 +1427,7 @@ class OutletRow extends DataClass implements Insertable<OutletRow> {
           ..write('timezone: $timezone, ')
           ..write('attributes: $attributes, ')
           ..write('active: $active, ')
+          ..write('own: $own, ')
           ..write('fetchGeneration: $fetchGeneration')
           ..write(')'))
         .toString();
@@ -1411,6 +1449,7 @@ class OutletRow extends DataClass implements Insertable<OutletRow> {
     timezone,
     attributes,
     active,
+    own,
     fetchGeneration,
   );
   @override
@@ -1431,6 +1470,7 @@ class OutletRow extends DataClass implements Insertable<OutletRow> {
           other.timezone == this.timezone &&
           other.attributes == this.attributes &&
           other.active == this.active &&
+          other.own == this.own &&
           other.fetchGeneration == this.fetchGeneration);
 }
 
@@ -1449,6 +1489,7 @@ class OutletsCompanion extends UpdateCompanion<OutletRow> {
   final Value<String> timezone;
   final Value<String> attributes;
   final Value<bool> active;
+  final Value<bool> own;
   final Value<int?> fetchGeneration;
   final Value<int> rowid;
   const OutletsCompanion({
@@ -1466,6 +1507,7 @@ class OutletsCompanion extends UpdateCompanion<OutletRow> {
     this.timezone = const Value.absent(),
     this.attributes = const Value.absent(),
     this.active = const Value.absent(),
+    this.own = const Value.absent(),
     this.fetchGeneration = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -1484,6 +1526,7 @@ class OutletsCompanion extends UpdateCompanion<OutletRow> {
     required String timezone,
     required String attributes,
     required bool active,
+    this.own = const Value.absent(),
     this.fetchGeneration = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -1507,6 +1550,7 @@ class OutletsCompanion extends UpdateCompanion<OutletRow> {
     Expression<String>? timezone,
     Expression<String>? attributes,
     Expression<bool>? active,
+    Expression<bool>? own,
     Expression<int>? fetchGeneration,
     Expression<int>? rowid,
   }) {
@@ -1525,6 +1569,7 @@ class OutletsCompanion extends UpdateCompanion<OutletRow> {
       if (timezone != null) 'timezone': timezone,
       if (attributes != null) 'attributes': attributes,
       if (active != null) 'active': active,
+      if (own != null) 'own': own,
       if (fetchGeneration != null) 'fetch_generation': fetchGeneration,
       if (rowid != null) 'rowid': rowid,
     });
@@ -1545,6 +1590,7 @@ class OutletsCompanion extends UpdateCompanion<OutletRow> {
     Value<String>? timezone,
     Value<String>? attributes,
     Value<bool>? active,
+    Value<bool>? own,
     Value<int?>? fetchGeneration,
     Value<int>? rowid,
   }) {
@@ -1563,6 +1609,7 @@ class OutletsCompanion extends UpdateCompanion<OutletRow> {
       timezone: timezone ?? this.timezone,
       attributes: attributes ?? this.attributes,
       active: active ?? this.active,
+      own: own ?? this.own,
       fetchGeneration: fetchGeneration ?? this.fetchGeneration,
       rowid: rowid ?? this.rowid,
     );
@@ -1613,6 +1660,9 @@ class OutletsCompanion extends UpdateCompanion<OutletRow> {
     if (active.present) {
       map['active'] = Variable<bool>(active.value);
     }
+    if (own.present) {
+      map['own'] = Variable<bool>(own.value);
+    }
     if (fetchGeneration.present) {
       map['fetch_generation'] = Variable<int>(fetchGeneration.value);
     }
@@ -1639,6 +1689,7 @@ class OutletsCompanion extends UpdateCompanion<OutletRow> {
           ..write('timezone: $timezone, ')
           ..write('attributes: $attributes, ')
           ..write('active: $active, ')
+          ..write('own: $own, ')
           ..write('fetchGeneration: $fetchGeneration, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -3032,6 +3083,15 @@ class $VisitPlansTable extends VisitPlans
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _outletIdMeta = const VerificationMeta(
     'outletId',
   );
@@ -3088,6 +3148,7 @@ class $VisitPlansTable extends VisitPlans
   @override
   List<GeneratedColumn> get $columns => [
     id,
+    userId,
     outletId,
     date,
     templateKey,
@@ -3110,6 +3171,12 @@ class $VisitPlansTable extends VisitPlans
       context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
     } else if (isInserting) {
       context.missing(_idMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
     }
     if (data.containsKey('outlet_id')) {
       context.handle(
@@ -3164,6 +3231,10 @@ class $VisitPlansTable extends VisitPlans
         DriftSqlType.string,
         data['${effectivePrefix}id'],
       )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      ),
       outletId: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}outlet_id'],
@@ -3195,6 +3266,10 @@ class $VisitPlansTable extends VisitPlans
 
 class PlannedVisitRow extends DataClass implements Insertable<PlannedVisitRow> {
   final String id;
+
+  /// Whose plan it is: the user's own or, for a supervisor, a team member's (ADR-0056 p. 4). Schema
+  /// 8 fills rows of an older build with the signed-in user (ADR-0059 p. 2).
+  final String? userId;
   final String outletId;
 
   /// `YYYY-MM-DD` in the outlet's time zone.
@@ -3210,6 +3285,7 @@ class PlannedVisitRow extends DataClass implements Insertable<PlannedVisitRow> {
   final int? fetchGeneration;
   const PlannedVisitRow({
     required this.id,
+    this.userId,
     required this.outletId,
     required this.date,
     this.templateKey,
@@ -3220,6 +3296,9 @@ class PlannedVisitRow extends DataClass implements Insertable<PlannedVisitRow> {
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
+    if (!nullToAbsent || userId != null) {
+      map['user_id'] = Variable<String>(userId);
+    }
     map['outlet_id'] = Variable<String>(outletId);
     map['date'] = Variable<String>(date);
     if (!nullToAbsent || templateKey != null) {
@@ -3237,6 +3316,9 @@ class PlannedVisitRow extends DataClass implements Insertable<PlannedVisitRow> {
   VisitPlansCompanion toCompanion(bool nullToAbsent) {
     return VisitPlansCompanion(
       id: Value(id),
+      userId: userId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(userId),
       outletId: Value(outletId),
       date: Value(date),
       templateKey: templateKey == null && nullToAbsent
@@ -3258,6 +3340,7 @@ class PlannedVisitRow extends DataClass implements Insertable<PlannedVisitRow> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return PlannedVisitRow(
       id: serializer.fromJson<String>(json['id']),
+      userId: serializer.fromJson<String?>(json['userId']),
       outletId: serializer.fromJson<String>(json['outletId']),
       date: serializer.fromJson<String>(json['date']),
       templateKey: serializer.fromJson<String?>(json['templateKey']),
@@ -3270,6 +3353,7 @@ class PlannedVisitRow extends DataClass implements Insertable<PlannedVisitRow> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
+      'userId': serializer.toJson<String?>(userId),
       'outletId': serializer.toJson<String>(outletId),
       'date': serializer.toJson<String>(date),
       'templateKey': serializer.toJson<String?>(templateKey),
@@ -3280,6 +3364,7 @@ class PlannedVisitRow extends DataClass implements Insertable<PlannedVisitRow> {
 
   PlannedVisitRow copyWith({
     String? id,
+    Value<String?> userId = const Value.absent(),
     String? outletId,
     String? date,
     Value<String?> templateKey = const Value.absent(),
@@ -3287,6 +3372,7 @@ class PlannedVisitRow extends DataClass implements Insertable<PlannedVisitRow> {
     Value<int?> fetchGeneration = const Value.absent(),
   }) => PlannedVisitRow(
     id: id ?? this.id,
+    userId: userId.present ? userId.value : this.userId,
     outletId: outletId ?? this.outletId,
     date: date ?? this.date,
     templateKey: templateKey.present ? templateKey.value : this.templateKey,
@@ -3298,6 +3384,7 @@ class PlannedVisitRow extends DataClass implements Insertable<PlannedVisitRow> {
   PlannedVisitRow copyWithCompanion(VisitPlansCompanion data) {
     return PlannedVisitRow(
       id: data.id.present ? data.id.value : this.id,
+      userId: data.userId.present ? data.userId.value : this.userId,
       outletId: data.outletId.present ? data.outletId.value : this.outletId,
       date: data.date.present ? data.date.value : this.date,
       templateKey: data.templateKey.present
@@ -3314,6 +3401,7 @@ class PlannedVisitRow extends DataClass implements Insertable<PlannedVisitRow> {
   String toString() {
     return (StringBuffer('PlannedVisitRow(')
           ..write('id: $id, ')
+          ..write('userId: $userId, ')
           ..write('outletId: $outletId, ')
           ..write('date: $date, ')
           ..write('templateKey: $templateKey, ')
@@ -3324,13 +3412,21 @@ class PlannedVisitRow extends DataClass implements Insertable<PlannedVisitRow> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, outletId, date, templateKey, position, fetchGeneration);
+  int get hashCode => Object.hash(
+    id,
+    userId,
+    outletId,
+    date,
+    templateKey,
+    position,
+    fetchGeneration,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is PlannedVisitRow &&
           other.id == this.id &&
+          other.userId == this.userId &&
           other.outletId == this.outletId &&
           other.date == this.date &&
           other.templateKey == this.templateKey &&
@@ -3340,6 +3436,7 @@ class PlannedVisitRow extends DataClass implements Insertable<PlannedVisitRow> {
 
 class VisitPlansCompanion extends UpdateCompanion<PlannedVisitRow> {
   final Value<String> id;
+  final Value<String?> userId;
   final Value<String> outletId;
   final Value<String> date;
   final Value<String?> templateKey;
@@ -3348,6 +3445,7 @@ class VisitPlansCompanion extends UpdateCompanion<PlannedVisitRow> {
   final Value<int> rowid;
   const VisitPlansCompanion({
     this.id = const Value.absent(),
+    this.userId = const Value.absent(),
     this.outletId = const Value.absent(),
     this.date = const Value.absent(),
     this.templateKey = const Value.absent(),
@@ -3357,6 +3455,7 @@ class VisitPlansCompanion extends UpdateCompanion<PlannedVisitRow> {
   });
   VisitPlansCompanion.insert({
     required String id,
+    this.userId = const Value.absent(),
     required String outletId,
     required String date,
     this.templateKey = const Value.absent(),
@@ -3368,6 +3467,7 @@ class VisitPlansCompanion extends UpdateCompanion<PlannedVisitRow> {
        date = Value(date);
   static Insertable<PlannedVisitRow> custom({
     Expression<String>? id,
+    Expression<String>? userId,
     Expression<String>? outletId,
     Expression<String>? date,
     Expression<String>? templateKey,
@@ -3377,6 +3477,7 @@ class VisitPlansCompanion extends UpdateCompanion<PlannedVisitRow> {
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
+      if (userId != null) 'user_id': userId,
       if (outletId != null) 'outlet_id': outletId,
       if (date != null) 'date': date,
       if (templateKey != null) 'template_key': templateKey,
@@ -3388,6 +3489,7 @@ class VisitPlansCompanion extends UpdateCompanion<PlannedVisitRow> {
 
   VisitPlansCompanion copyWith({
     Value<String>? id,
+    Value<String?>? userId,
     Value<String>? outletId,
     Value<String>? date,
     Value<String?>? templateKey,
@@ -3397,6 +3499,7 @@ class VisitPlansCompanion extends UpdateCompanion<PlannedVisitRow> {
   }) {
     return VisitPlansCompanion(
       id: id ?? this.id,
+      userId: userId ?? this.userId,
       outletId: outletId ?? this.outletId,
       date: date ?? this.date,
       templateKey: templateKey ?? this.templateKey,
@@ -3411,6 +3514,9 @@ class VisitPlansCompanion extends UpdateCompanion<PlannedVisitRow> {
     final map = <String, Expression>{};
     if (id.present) {
       map['id'] = Variable<String>(id.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
     }
     if (outletId.present) {
       map['outlet_id'] = Variable<String>(outletId.value);
@@ -3437,6 +3543,7 @@ class VisitPlansCompanion extends UpdateCompanion<PlannedVisitRow> {
   String toString() {
     return (StringBuffer('VisitPlansCompanion(')
           ..write('id: $id, ')
+          ..write('userId: $userId, ')
           ..write('outletId: $outletId, ')
           ..write('date: $date, ')
           ..write('templateKey: $templateKey, ')
@@ -4305,6 +4412,1819 @@ class VisitTasksCompanion extends UpdateCompanion<TaskRow> {
           ..write('examplePhotoUploaded: $examplePhotoUploaded, ')
           ..write('examplePath: $examplePath, ')
           ..write('fetchGeneration: $fetchGeneration, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $TeamMembersTable extends TeamMembers
+    with TableInfo<$TeamMembersTable, TeamMemberRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TeamMembersTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<TeamRole, String> role =
+      GeneratedColumn<String>(
+        'role',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<TeamRole>($TeamMembersTable.$converterrole);
+  static const VerificationMeta _supervisorIdMeta = const VerificationMeta(
+    'supervisorId',
+  );
+  @override
+  late final GeneratedColumn<String> supervisorId = GeneratedColumn<String>(
+    'supervisor_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fetchGenerationMeta = const VerificationMeta(
+    'fetchGeneration',
+  );
+  @override
+  late final GeneratedColumn<int> fetchGeneration = GeneratedColumn<int>(
+    'fetch_generation',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    role,
+    supervisorId,
+    fetchGeneration,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'team_members';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TeamMemberRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('supervisor_id')) {
+      context.handle(
+        _supervisorIdMeta,
+        supervisorId.isAcceptableOrUnknown(
+          data['supervisor_id']!,
+          _supervisorIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fetch_generation')) {
+      context.handle(
+        _fetchGenerationMeta,
+        fetchGeneration.isAcceptableOrUnknown(
+          data['fetch_generation']!,
+          _fetchGenerationMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TeamMemberRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TeamMemberRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      role: $TeamMembersTable.$converterrole.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}role'],
+        )!,
+      ),
+      supervisorId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}supervisor_id'],
+      ),
+      fetchGeneration: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fetch_generation'],
+      ),
+    );
+  }
+
+  @override
+  $TeamMembersTable createAlias(String alias) {
+    return $TeamMembersTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<TeamRole, String, String> $converterrole =
+      const EnumNameConverter<TeamRole>(TeamRole.values);
+}
+
+class TeamMemberRow extends DataClass implements Insertable<TeamMemberRow> {
+  final String id;
+  final String name;
+  final TeamRole role;
+  final String? supervisorId;
+
+  /// The full fetch of the stream that last delivered this row (see [SyncState.fullFetch]).
+  final int? fetchGeneration;
+  const TeamMemberRow({
+    required this.id,
+    required this.name,
+    required this.role,
+    this.supervisorId,
+    this.fetchGeneration,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    {
+      map['role'] = Variable<String>(
+        $TeamMembersTable.$converterrole.toSql(role),
+      );
+    }
+    if (!nullToAbsent || supervisorId != null) {
+      map['supervisor_id'] = Variable<String>(supervisorId);
+    }
+    if (!nullToAbsent || fetchGeneration != null) {
+      map['fetch_generation'] = Variable<int>(fetchGeneration);
+    }
+    return map;
+  }
+
+  TeamMembersCompanion toCompanion(bool nullToAbsent) {
+    return TeamMembersCompanion(
+      id: Value(id),
+      name: Value(name),
+      role: Value(role),
+      supervisorId: supervisorId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(supervisorId),
+      fetchGeneration: fetchGeneration == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fetchGeneration),
+    );
+  }
+
+  factory TeamMemberRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TeamMemberRow(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      role: $TeamMembersTable.$converterrole.fromJson(
+        serializer.fromJson<String>(json['role']),
+      ),
+      supervisorId: serializer.fromJson<String?>(json['supervisorId']),
+      fetchGeneration: serializer.fromJson<int?>(json['fetchGeneration']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'role': serializer.toJson<String>(
+        $TeamMembersTable.$converterrole.toJson(role),
+      ),
+      'supervisorId': serializer.toJson<String?>(supervisorId),
+      'fetchGeneration': serializer.toJson<int?>(fetchGeneration),
+    };
+  }
+
+  TeamMemberRow copyWith({
+    String? id,
+    String? name,
+    TeamRole? role,
+    Value<String?> supervisorId = const Value.absent(),
+    Value<int?> fetchGeneration = const Value.absent(),
+  }) => TeamMemberRow(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    role: role ?? this.role,
+    supervisorId: supervisorId.present ? supervisorId.value : this.supervisorId,
+    fetchGeneration: fetchGeneration.present
+        ? fetchGeneration.value
+        : this.fetchGeneration,
+  );
+  TeamMemberRow copyWithCompanion(TeamMembersCompanion data) {
+    return TeamMemberRow(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      role: data.role.present ? data.role.value : this.role,
+      supervisorId: data.supervisorId.present
+          ? data.supervisorId.value
+          : this.supervisorId,
+      fetchGeneration: data.fetchGeneration.present
+          ? data.fetchGeneration.value
+          : this.fetchGeneration,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TeamMemberRow(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('role: $role, ')
+          ..write('supervisorId: $supervisorId, ')
+          ..write('fetchGeneration: $fetchGeneration')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, name, role, supervisorId, fetchGeneration);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TeamMemberRow &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.role == this.role &&
+          other.supervisorId == this.supervisorId &&
+          other.fetchGeneration == this.fetchGeneration);
+}
+
+class TeamMembersCompanion extends UpdateCompanion<TeamMemberRow> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<TeamRole> role;
+  final Value<String?> supervisorId;
+  final Value<int?> fetchGeneration;
+  final Value<int> rowid;
+  const TeamMembersCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.role = const Value.absent(),
+    this.supervisorId = const Value.absent(),
+    this.fetchGeneration = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TeamMembersCompanion.insert({
+    required String id,
+    required String name,
+    required TeamRole role,
+    this.supervisorId = const Value.absent(),
+    this.fetchGeneration = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       role = Value(role);
+  static Insertable<TeamMemberRow> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? role,
+    Expression<String>? supervisorId,
+    Expression<int>? fetchGeneration,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (role != null) 'role': role,
+      if (supervisorId != null) 'supervisor_id': supervisorId,
+      if (fetchGeneration != null) 'fetch_generation': fetchGeneration,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TeamMembersCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<TeamRole>? role,
+    Value<String?>? supervisorId,
+    Value<int?>? fetchGeneration,
+    Value<int>? rowid,
+  }) {
+    return TeamMembersCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      role: role ?? this.role,
+      supervisorId: supervisorId ?? this.supervisorId,
+      fetchGeneration: fetchGeneration ?? this.fetchGeneration,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (role.present) {
+      map['role'] = Variable<String>(
+        $TeamMembersTable.$converterrole.toSql(role.value),
+      );
+    }
+    if (supervisorId.present) {
+      map['supervisor_id'] = Variable<String>(supervisorId.value);
+    }
+    if (fetchGeneration.present) {
+      map['fetch_generation'] = Variable<int>(fetchGeneration.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TeamMembersCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('role: $role, ')
+          ..write('supervisorId: $supervisorId, ')
+          ..write('fetchGeneration: $fetchGeneration, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $TaskUploadsTable extends TaskUploads
+    with TableInfo<$TaskUploadsTable, TaskUploadRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TaskUploadsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _projectIdMeta = const VerificationMeta(
+    'projectId',
+  );
+  @override
+  late final GeneratedColumn<String> projectId = GeneratedColumn<String>(
+    'project_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _assigneeIdMeta = const VerificationMeta(
+    'assigneeId',
+  );
+  @override
+  late final GeneratedColumn<String> assigneeId = GeneratedColumn<String>(
+    'assignee_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _outletIdMeta = const VerificationMeta(
+    'outletId',
+  );
+  @override
+  late final GeneratedColumn<String> outletId = GeneratedColumn<String>(
+    'outlet_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dueDateMeta = const VerificationMeta(
+    'dueDate',
+  );
+  @override
+  late final GeneratedColumn<String> dueDate = GeneratedColumn<String>(
+    'due_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _photoRequiredMeta = const VerificationMeta(
+    'photoRequired',
+  );
+  @override
+  late final GeneratedColumn<bool> photoRequired = GeneratedColumn<bool>(
+    'photo_required',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("photo_required" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _examplePhotoIdMeta = const VerificationMeta(
+    'examplePhotoId',
+  );
+  @override
+  late final GeneratedColumn<String> examplePhotoId = GeneratedColumn<String>(
+    'example_photo_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _examplePathMeta = const VerificationMeta(
+    'examplePath',
+  );
+  @override
+  late final GeneratedColumn<String> examplePath = GeneratedColumn<String>(
+    'example_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _exampleSizeBytesMeta = const VerificationMeta(
+    'exampleSizeBytes',
+  );
+  @override
+  late final GeneratedColumn<int> exampleSizeBytes = GeneratedColumn<int>(
+    'example_size_bytes',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _exampleSha256Meta = const VerificationMeta(
+    'exampleSha256',
+  );
+  @override
+  late final GeneratedColumn<String> exampleSha256 = GeneratedColumn<String>(
+    'example_sha256',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<TaskUploadStatus, String> status =
+      GeneratedColumn<String>(
+        'status',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<TaskUploadStatus>($TaskUploadsTable.$converterstatus);
+  static const VerificationMeta _rejectionMeta = const VerificationMeta(
+    'rejection',
+  );
+  @override
+  late final GeneratedColumn<String> rejection = GeneratedColumn<String>(
+    'rejection',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _rejectedAtMeta = const VerificationMeta(
+    'rejectedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> rejectedAt = GeneratedColumn<DateTime>(
+    'rejected_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    userId,
+    projectId,
+    assigneeId,
+    outletId,
+    dueDate,
+    description,
+    photoRequired,
+    examplePhotoId,
+    examplePath,
+    exampleSizeBytes,
+    exampleSha256,
+    status,
+    rejection,
+    rejectedAt,
+    createdAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'task_uploads';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TaskUploadRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('project_id')) {
+      context.handle(
+        _projectIdMeta,
+        projectId.isAcceptableOrUnknown(data['project_id']!, _projectIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_projectIdMeta);
+    }
+    if (data.containsKey('assignee_id')) {
+      context.handle(
+        _assigneeIdMeta,
+        assigneeId.isAcceptableOrUnknown(data['assignee_id']!, _assigneeIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_assigneeIdMeta);
+    }
+    if (data.containsKey('outlet_id')) {
+      context.handle(
+        _outletIdMeta,
+        outletId.isAcceptableOrUnknown(data['outlet_id']!, _outletIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_outletIdMeta);
+    }
+    if (data.containsKey('due_date')) {
+      context.handle(
+        _dueDateMeta,
+        dueDate.isAcceptableOrUnknown(data['due_date']!, _dueDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dueDateMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_descriptionMeta);
+    }
+    if (data.containsKey('photo_required')) {
+      context.handle(
+        _photoRequiredMeta,
+        photoRequired.isAcceptableOrUnknown(
+          data['photo_required']!,
+          _photoRequiredMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_photoRequiredMeta);
+    }
+    if (data.containsKey('example_photo_id')) {
+      context.handle(
+        _examplePhotoIdMeta,
+        examplePhotoId.isAcceptableOrUnknown(
+          data['example_photo_id']!,
+          _examplePhotoIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('example_path')) {
+      context.handle(
+        _examplePathMeta,
+        examplePath.isAcceptableOrUnknown(
+          data['example_path']!,
+          _examplePathMeta,
+        ),
+      );
+    }
+    if (data.containsKey('example_size_bytes')) {
+      context.handle(
+        _exampleSizeBytesMeta,
+        exampleSizeBytes.isAcceptableOrUnknown(
+          data['example_size_bytes']!,
+          _exampleSizeBytesMeta,
+        ),
+      );
+    }
+    if (data.containsKey('example_sha256')) {
+      context.handle(
+        _exampleSha256Meta,
+        exampleSha256.isAcceptableOrUnknown(
+          data['example_sha256']!,
+          _exampleSha256Meta,
+        ),
+      );
+    }
+    if (data.containsKey('rejection')) {
+      context.handle(
+        _rejectionMeta,
+        rejection.isAcceptableOrUnknown(data['rejection']!, _rejectionMeta),
+      );
+    }
+    if (data.containsKey('rejected_at')) {
+      context.handle(
+        _rejectedAtMeta,
+        rejectedAt.isAcceptableOrUnknown(data['rejected_at']!, _rejectedAtMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TaskUploadRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TaskUploadRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      projectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}project_id'],
+      )!,
+      assigneeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}assignee_id'],
+      )!,
+      outletId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outlet_id'],
+      )!,
+      dueDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}due_date'],
+      )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      )!,
+      photoRequired: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}photo_required'],
+      )!,
+      examplePhotoId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}example_photo_id'],
+      ),
+      examplePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}example_path'],
+      ),
+      exampleSizeBytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}example_size_bytes'],
+      ),
+      exampleSha256: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}example_sha256'],
+      ),
+      status: $TaskUploadsTable.$converterstatus.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}status'],
+        )!,
+      ),
+      rejection: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}rejection'],
+      ),
+      rejectedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}rejected_at'],
+      ),
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}created_at'],
+      )!,
+    );
+  }
+
+  @override
+  $TaskUploadsTable createAlias(String alias) {
+    return $TaskUploadsTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<TaskUploadStatus, String, String> $converterstatus =
+      const EnumNameConverter<TaskUploadStatus>(TaskUploadStatus.values);
+}
+
+class TaskUploadRow extends DataClass implements Insertable<TaskUploadRow> {
+  final String id;
+
+  /// The author: only they send it (as visits, ADR-0021 p. 8).
+  final String userId;
+  final String projectId;
+  final String assigneeId;
+  final String outletId;
+
+  /// `YYYY-MM-DD`.
+  final String dueDate;
+  final String description;
+  final bool photoRequired;
+  final String? examplePhotoId;
+
+  /// The example photo taken on this phone, until it is uploaded.
+  final String? examplePath;
+
+  /// Size and SHA-256 (hex) of the example, computed before the first `upload-url` (ADR-0020).
+  final int? exampleSizeBytes;
+  final String? exampleSha256;
+  final TaskUploadStatus status;
+
+  /// `code` of the refusal (`TaskRejected`) or the HTTP status.
+  final String? rejection;
+  final DateTime? rejectedAt;
+  final DateTime createdAt;
+  const TaskUploadRow({
+    required this.id,
+    required this.userId,
+    required this.projectId,
+    required this.assigneeId,
+    required this.outletId,
+    required this.dueDate,
+    required this.description,
+    required this.photoRequired,
+    this.examplePhotoId,
+    this.examplePath,
+    this.exampleSizeBytes,
+    this.exampleSha256,
+    required this.status,
+    this.rejection,
+    this.rejectedAt,
+    required this.createdAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['user_id'] = Variable<String>(userId);
+    map['project_id'] = Variable<String>(projectId);
+    map['assignee_id'] = Variable<String>(assigneeId);
+    map['outlet_id'] = Variable<String>(outletId);
+    map['due_date'] = Variable<String>(dueDate);
+    map['description'] = Variable<String>(description);
+    map['photo_required'] = Variable<bool>(photoRequired);
+    if (!nullToAbsent || examplePhotoId != null) {
+      map['example_photo_id'] = Variable<String>(examplePhotoId);
+    }
+    if (!nullToAbsent || examplePath != null) {
+      map['example_path'] = Variable<String>(examplePath);
+    }
+    if (!nullToAbsent || exampleSizeBytes != null) {
+      map['example_size_bytes'] = Variable<int>(exampleSizeBytes);
+    }
+    if (!nullToAbsent || exampleSha256 != null) {
+      map['example_sha256'] = Variable<String>(exampleSha256);
+    }
+    {
+      map['status'] = Variable<String>(
+        $TaskUploadsTable.$converterstatus.toSql(status),
+      );
+    }
+    if (!nullToAbsent || rejection != null) {
+      map['rejection'] = Variable<String>(rejection);
+    }
+    if (!nullToAbsent || rejectedAt != null) {
+      map['rejected_at'] = Variable<DateTime>(rejectedAt);
+    }
+    map['created_at'] = Variable<DateTime>(createdAt);
+    return map;
+  }
+
+  TaskUploadsCompanion toCompanion(bool nullToAbsent) {
+    return TaskUploadsCompanion(
+      id: Value(id),
+      userId: Value(userId),
+      projectId: Value(projectId),
+      assigneeId: Value(assigneeId),
+      outletId: Value(outletId),
+      dueDate: Value(dueDate),
+      description: Value(description),
+      photoRequired: Value(photoRequired),
+      examplePhotoId: examplePhotoId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(examplePhotoId),
+      examplePath: examplePath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(examplePath),
+      exampleSizeBytes: exampleSizeBytes == null && nullToAbsent
+          ? const Value.absent()
+          : Value(exampleSizeBytes),
+      exampleSha256: exampleSha256 == null && nullToAbsent
+          ? const Value.absent()
+          : Value(exampleSha256),
+      status: Value(status),
+      rejection: rejection == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejection),
+      rejectedAt: rejectedAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(rejectedAt),
+      createdAt: Value(createdAt),
+    );
+  }
+
+  factory TaskUploadRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TaskUploadRow(
+      id: serializer.fromJson<String>(json['id']),
+      userId: serializer.fromJson<String>(json['userId']),
+      projectId: serializer.fromJson<String>(json['projectId']),
+      assigneeId: serializer.fromJson<String>(json['assigneeId']),
+      outletId: serializer.fromJson<String>(json['outletId']),
+      dueDate: serializer.fromJson<String>(json['dueDate']),
+      description: serializer.fromJson<String>(json['description']),
+      photoRequired: serializer.fromJson<bool>(json['photoRequired']),
+      examplePhotoId: serializer.fromJson<String?>(json['examplePhotoId']),
+      examplePath: serializer.fromJson<String?>(json['examplePath']),
+      exampleSizeBytes: serializer.fromJson<int?>(json['exampleSizeBytes']),
+      exampleSha256: serializer.fromJson<String?>(json['exampleSha256']),
+      status: $TaskUploadsTable.$converterstatus.fromJson(
+        serializer.fromJson<String>(json['status']),
+      ),
+      rejection: serializer.fromJson<String?>(json['rejection']),
+      rejectedAt: serializer.fromJson<DateTime?>(json['rejectedAt']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'userId': serializer.toJson<String>(userId),
+      'projectId': serializer.toJson<String>(projectId),
+      'assigneeId': serializer.toJson<String>(assigneeId),
+      'outletId': serializer.toJson<String>(outletId),
+      'dueDate': serializer.toJson<String>(dueDate),
+      'description': serializer.toJson<String>(description),
+      'photoRequired': serializer.toJson<bool>(photoRequired),
+      'examplePhotoId': serializer.toJson<String?>(examplePhotoId),
+      'examplePath': serializer.toJson<String?>(examplePath),
+      'exampleSizeBytes': serializer.toJson<int?>(exampleSizeBytes),
+      'exampleSha256': serializer.toJson<String?>(exampleSha256),
+      'status': serializer.toJson<String>(
+        $TaskUploadsTable.$converterstatus.toJson(status),
+      ),
+      'rejection': serializer.toJson<String?>(rejection),
+      'rejectedAt': serializer.toJson<DateTime?>(rejectedAt),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+    };
+  }
+
+  TaskUploadRow copyWith({
+    String? id,
+    String? userId,
+    String? projectId,
+    String? assigneeId,
+    String? outletId,
+    String? dueDate,
+    String? description,
+    bool? photoRequired,
+    Value<String?> examplePhotoId = const Value.absent(),
+    Value<String?> examplePath = const Value.absent(),
+    Value<int?> exampleSizeBytes = const Value.absent(),
+    Value<String?> exampleSha256 = const Value.absent(),
+    TaskUploadStatus? status,
+    Value<String?> rejection = const Value.absent(),
+    Value<DateTime?> rejectedAt = const Value.absent(),
+    DateTime? createdAt,
+  }) => TaskUploadRow(
+    id: id ?? this.id,
+    userId: userId ?? this.userId,
+    projectId: projectId ?? this.projectId,
+    assigneeId: assigneeId ?? this.assigneeId,
+    outletId: outletId ?? this.outletId,
+    dueDate: dueDate ?? this.dueDate,
+    description: description ?? this.description,
+    photoRequired: photoRequired ?? this.photoRequired,
+    examplePhotoId: examplePhotoId.present
+        ? examplePhotoId.value
+        : this.examplePhotoId,
+    examplePath: examplePath.present ? examplePath.value : this.examplePath,
+    exampleSizeBytes: exampleSizeBytes.present
+        ? exampleSizeBytes.value
+        : this.exampleSizeBytes,
+    exampleSha256: exampleSha256.present
+        ? exampleSha256.value
+        : this.exampleSha256,
+    status: status ?? this.status,
+    rejection: rejection.present ? rejection.value : this.rejection,
+    rejectedAt: rejectedAt.present ? rejectedAt.value : this.rejectedAt,
+    createdAt: createdAt ?? this.createdAt,
+  );
+  TaskUploadRow copyWithCompanion(TaskUploadsCompanion data) {
+    return TaskUploadRow(
+      id: data.id.present ? data.id.value : this.id,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      projectId: data.projectId.present ? data.projectId.value : this.projectId,
+      assigneeId: data.assigneeId.present
+          ? data.assigneeId.value
+          : this.assigneeId,
+      outletId: data.outletId.present ? data.outletId.value : this.outletId,
+      dueDate: data.dueDate.present ? data.dueDate.value : this.dueDate,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      photoRequired: data.photoRequired.present
+          ? data.photoRequired.value
+          : this.photoRequired,
+      examplePhotoId: data.examplePhotoId.present
+          ? data.examplePhotoId.value
+          : this.examplePhotoId,
+      examplePath: data.examplePath.present
+          ? data.examplePath.value
+          : this.examplePath,
+      exampleSizeBytes: data.exampleSizeBytes.present
+          ? data.exampleSizeBytes.value
+          : this.exampleSizeBytes,
+      exampleSha256: data.exampleSha256.present
+          ? data.exampleSha256.value
+          : this.exampleSha256,
+      status: data.status.present ? data.status.value : this.status,
+      rejection: data.rejection.present ? data.rejection.value : this.rejection,
+      rejectedAt: data.rejectedAt.present
+          ? data.rejectedAt.value
+          : this.rejectedAt,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TaskUploadRow(')
+          ..write('id: $id, ')
+          ..write('userId: $userId, ')
+          ..write('projectId: $projectId, ')
+          ..write('assigneeId: $assigneeId, ')
+          ..write('outletId: $outletId, ')
+          ..write('dueDate: $dueDate, ')
+          ..write('description: $description, ')
+          ..write('photoRequired: $photoRequired, ')
+          ..write('examplePhotoId: $examplePhotoId, ')
+          ..write('examplePath: $examplePath, ')
+          ..write('exampleSizeBytes: $exampleSizeBytes, ')
+          ..write('exampleSha256: $exampleSha256, ')
+          ..write('status: $status, ')
+          ..write('rejection: $rejection, ')
+          ..write('rejectedAt: $rejectedAt, ')
+          ..write('createdAt: $createdAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    userId,
+    projectId,
+    assigneeId,
+    outletId,
+    dueDate,
+    description,
+    photoRequired,
+    examplePhotoId,
+    examplePath,
+    exampleSizeBytes,
+    exampleSha256,
+    status,
+    rejection,
+    rejectedAt,
+    createdAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TaskUploadRow &&
+          other.id == this.id &&
+          other.userId == this.userId &&
+          other.projectId == this.projectId &&
+          other.assigneeId == this.assigneeId &&
+          other.outletId == this.outletId &&
+          other.dueDate == this.dueDate &&
+          other.description == this.description &&
+          other.photoRequired == this.photoRequired &&
+          other.examplePhotoId == this.examplePhotoId &&
+          other.examplePath == this.examplePath &&
+          other.exampleSizeBytes == this.exampleSizeBytes &&
+          other.exampleSha256 == this.exampleSha256 &&
+          other.status == this.status &&
+          other.rejection == this.rejection &&
+          other.rejectedAt == this.rejectedAt &&
+          other.createdAt == this.createdAt);
+}
+
+class TaskUploadsCompanion extends UpdateCompanion<TaskUploadRow> {
+  final Value<String> id;
+  final Value<String> userId;
+  final Value<String> projectId;
+  final Value<String> assigneeId;
+  final Value<String> outletId;
+  final Value<String> dueDate;
+  final Value<String> description;
+  final Value<bool> photoRequired;
+  final Value<String?> examplePhotoId;
+  final Value<String?> examplePath;
+  final Value<int?> exampleSizeBytes;
+  final Value<String?> exampleSha256;
+  final Value<TaskUploadStatus> status;
+  final Value<String?> rejection;
+  final Value<DateTime?> rejectedAt;
+  final Value<DateTime> createdAt;
+  final Value<int> rowid;
+  const TaskUploadsCompanion({
+    this.id = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.projectId = const Value.absent(),
+    this.assigneeId = const Value.absent(),
+    this.outletId = const Value.absent(),
+    this.dueDate = const Value.absent(),
+    this.description = const Value.absent(),
+    this.photoRequired = const Value.absent(),
+    this.examplePhotoId = const Value.absent(),
+    this.examplePath = const Value.absent(),
+    this.exampleSizeBytes = const Value.absent(),
+    this.exampleSha256 = const Value.absent(),
+    this.status = const Value.absent(),
+    this.rejection = const Value.absent(),
+    this.rejectedAt = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TaskUploadsCompanion.insert({
+    required String id,
+    required String userId,
+    required String projectId,
+    required String assigneeId,
+    required String outletId,
+    required String dueDate,
+    required String description,
+    required bool photoRequired,
+    this.examplePhotoId = const Value.absent(),
+    this.examplePath = const Value.absent(),
+    this.exampleSizeBytes = const Value.absent(),
+    this.exampleSha256 = const Value.absent(),
+    required TaskUploadStatus status,
+    this.rejection = const Value.absent(),
+    this.rejectedAt = const Value.absent(),
+    required DateTime createdAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       userId = Value(userId),
+       projectId = Value(projectId),
+       assigneeId = Value(assigneeId),
+       outletId = Value(outletId),
+       dueDate = Value(dueDate),
+       description = Value(description),
+       photoRequired = Value(photoRequired),
+       status = Value(status),
+       createdAt = Value(createdAt);
+  static Insertable<TaskUploadRow> custom({
+    Expression<String>? id,
+    Expression<String>? userId,
+    Expression<String>? projectId,
+    Expression<String>? assigneeId,
+    Expression<String>? outletId,
+    Expression<String>? dueDate,
+    Expression<String>? description,
+    Expression<bool>? photoRequired,
+    Expression<String>? examplePhotoId,
+    Expression<String>? examplePath,
+    Expression<int>? exampleSizeBytes,
+    Expression<String>? exampleSha256,
+    Expression<String>? status,
+    Expression<String>? rejection,
+    Expression<DateTime>? rejectedAt,
+    Expression<DateTime>? createdAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (userId != null) 'user_id': userId,
+      if (projectId != null) 'project_id': projectId,
+      if (assigneeId != null) 'assignee_id': assigneeId,
+      if (outletId != null) 'outlet_id': outletId,
+      if (dueDate != null) 'due_date': dueDate,
+      if (description != null) 'description': description,
+      if (photoRequired != null) 'photo_required': photoRequired,
+      if (examplePhotoId != null) 'example_photo_id': examplePhotoId,
+      if (examplePath != null) 'example_path': examplePath,
+      if (exampleSizeBytes != null) 'example_size_bytes': exampleSizeBytes,
+      if (exampleSha256 != null) 'example_sha256': exampleSha256,
+      if (status != null) 'status': status,
+      if (rejection != null) 'rejection': rejection,
+      if (rejectedAt != null) 'rejected_at': rejectedAt,
+      if (createdAt != null) 'created_at': createdAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TaskUploadsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? userId,
+    Value<String>? projectId,
+    Value<String>? assigneeId,
+    Value<String>? outletId,
+    Value<String>? dueDate,
+    Value<String>? description,
+    Value<bool>? photoRequired,
+    Value<String?>? examplePhotoId,
+    Value<String?>? examplePath,
+    Value<int?>? exampleSizeBytes,
+    Value<String?>? exampleSha256,
+    Value<TaskUploadStatus>? status,
+    Value<String?>? rejection,
+    Value<DateTime?>? rejectedAt,
+    Value<DateTime>? createdAt,
+    Value<int>? rowid,
+  }) {
+    return TaskUploadsCompanion(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      projectId: projectId ?? this.projectId,
+      assigneeId: assigneeId ?? this.assigneeId,
+      outletId: outletId ?? this.outletId,
+      dueDate: dueDate ?? this.dueDate,
+      description: description ?? this.description,
+      photoRequired: photoRequired ?? this.photoRequired,
+      examplePhotoId: examplePhotoId ?? this.examplePhotoId,
+      examplePath: examplePath ?? this.examplePath,
+      exampleSizeBytes: exampleSizeBytes ?? this.exampleSizeBytes,
+      exampleSha256: exampleSha256 ?? this.exampleSha256,
+      status: status ?? this.status,
+      rejection: rejection ?? this.rejection,
+      rejectedAt: rejectedAt ?? this.rejectedAt,
+      createdAt: createdAt ?? this.createdAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (projectId.present) {
+      map['project_id'] = Variable<String>(projectId.value);
+    }
+    if (assigneeId.present) {
+      map['assignee_id'] = Variable<String>(assigneeId.value);
+    }
+    if (outletId.present) {
+      map['outlet_id'] = Variable<String>(outletId.value);
+    }
+    if (dueDate.present) {
+      map['due_date'] = Variable<String>(dueDate.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (photoRequired.present) {
+      map['photo_required'] = Variable<bool>(photoRequired.value);
+    }
+    if (examplePhotoId.present) {
+      map['example_photo_id'] = Variable<String>(examplePhotoId.value);
+    }
+    if (examplePath.present) {
+      map['example_path'] = Variable<String>(examplePath.value);
+    }
+    if (exampleSizeBytes.present) {
+      map['example_size_bytes'] = Variable<int>(exampleSizeBytes.value);
+    }
+    if (exampleSha256.present) {
+      map['example_sha256'] = Variable<String>(exampleSha256.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(
+        $TaskUploadsTable.$converterstatus.toSql(status.value),
+      );
+    }
+    if (rejection.present) {
+      map['rejection'] = Variable<String>(rejection.value);
+    }
+    if (rejectedAt.present) {
+      map['rejected_at'] = Variable<DateTime>(rejectedAt.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TaskUploadsCompanion(')
+          ..write('id: $id, ')
+          ..write('userId: $userId, ')
+          ..write('projectId: $projectId, ')
+          ..write('assigneeId: $assigneeId, ')
+          ..write('outletId: $outletId, ')
+          ..write('dueDate: $dueDate, ')
+          ..write('description: $description, ')
+          ..write('photoRequired: $photoRequired, ')
+          ..write('examplePhotoId: $examplePhotoId, ')
+          ..write('examplePath: $examplePath, ')
+          ..write('exampleSizeBytes: $exampleSizeBytes, ')
+          ..write('exampleSha256: $exampleSha256, ')
+          ..write('status: $status, ')
+          ..write('rejection: $rejection, ')
+          ..write('rejectedAt: $rejectedAt, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $TaskChangesTable extends TaskChanges
+    with TableInfo<$TaskChangesTable, TaskChangeRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TaskChangesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _taskIdMeta = const VerificationMeta('taskId');
+  @override
+  late final GeneratedColumn<String> taskId = GeneratedColumn<String>(
+    'task_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _projectIdMeta = const VerificationMeta(
+    'projectId',
+  );
+  @override
+  late final GeneratedColumn<String> projectId = GeneratedColumn<String>(
+    'project_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _dueDateMeta = const VerificationMeta(
+    'dueDate',
+  );
+  @override
+  late final GeneratedColumn<String> dueDate = GeneratedColumn<String>(
+    'due_date',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _cancelMeta = const VerificationMeta('cancel');
+  @override
+  late final GeneratedColumn<bool> cancel = GeneratedColumn<bool>(
+    'cancel',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("cancel" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _changedAtMeta = const VerificationMeta(
+    'changedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> changedAt = GeneratedColumn<DateTime>(
+    'changed_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    taskId,
+    userId,
+    projectId,
+    description,
+    dueDate,
+    cancel,
+    changedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'task_changes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TaskChangeRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('task_id')) {
+      context.handle(
+        _taskIdMeta,
+        taskId.isAcceptableOrUnknown(data['task_id']!, _taskIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_taskIdMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('project_id')) {
+      context.handle(
+        _projectIdMeta,
+        projectId.isAcceptableOrUnknown(data['project_id']!, _projectIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_projectIdMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    }
+    if (data.containsKey('due_date')) {
+      context.handle(
+        _dueDateMeta,
+        dueDate.isAcceptableOrUnknown(data['due_date']!, _dueDateMeta),
+      );
+    }
+    if (data.containsKey('cancel')) {
+      context.handle(
+        _cancelMeta,
+        cancel.isAcceptableOrUnknown(data['cancel']!, _cancelMeta),
+      );
+    }
+    if (data.containsKey('changed_at')) {
+      context.handle(
+        _changedAtMeta,
+        changedAt.isAcceptableOrUnknown(data['changed_at']!, _changedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_changedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {taskId};
+  @override
+  TaskChangeRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TaskChangeRow(
+      taskId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_id'],
+      )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      projectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}project_id'],
+      )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      ),
+      dueDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}due_date'],
+      ),
+      cancel: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}cancel'],
+      )!,
+      changedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}changed_at'],
+      )!,
+    );
+  }
+
+  @override
+  $TaskChangesTable createAlias(String alias) {
+    return $TaskChangesTable(attachedDatabase, alias);
+  }
+}
+
+class TaskChangeRow extends DataClass implements Insertable<TaskChangeRow> {
+  final String taskId;
+  final String userId;
+  final String projectId;
+  final String? description;
+
+  /// `YYYY-MM-DD`.
+  final String? dueDate;
+  final bool cancel;
+  final DateTime changedAt;
+  const TaskChangeRow({
+    required this.taskId,
+    required this.userId,
+    required this.projectId,
+    this.description,
+    this.dueDate,
+    required this.cancel,
+    required this.changedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['task_id'] = Variable<String>(taskId);
+    map['user_id'] = Variable<String>(userId);
+    map['project_id'] = Variable<String>(projectId);
+    if (!nullToAbsent || description != null) {
+      map['description'] = Variable<String>(description);
+    }
+    if (!nullToAbsent || dueDate != null) {
+      map['due_date'] = Variable<String>(dueDate);
+    }
+    map['cancel'] = Variable<bool>(cancel);
+    map['changed_at'] = Variable<DateTime>(changedAt);
+    return map;
+  }
+
+  TaskChangesCompanion toCompanion(bool nullToAbsent) {
+    return TaskChangesCompanion(
+      taskId: Value(taskId),
+      userId: Value(userId),
+      projectId: Value(projectId),
+      description: description == null && nullToAbsent
+          ? const Value.absent()
+          : Value(description),
+      dueDate: dueDate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dueDate),
+      cancel: Value(cancel),
+      changedAt: Value(changedAt),
+    );
+  }
+
+  factory TaskChangeRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TaskChangeRow(
+      taskId: serializer.fromJson<String>(json['taskId']),
+      userId: serializer.fromJson<String>(json['userId']),
+      projectId: serializer.fromJson<String>(json['projectId']),
+      description: serializer.fromJson<String?>(json['description']),
+      dueDate: serializer.fromJson<String?>(json['dueDate']),
+      cancel: serializer.fromJson<bool>(json['cancel']),
+      changedAt: serializer.fromJson<DateTime>(json['changedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'taskId': serializer.toJson<String>(taskId),
+      'userId': serializer.toJson<String>(userId),
+      'projectId': serializer.toJson<String>(projectId),
+      'description': serializer.toJson<String?>(description),
+      'dueDate': serializer.toJson<String?>(dueDate),
+      'cancel': serializer.toJson<bool>(cancel),
+      'changedAt': serializer.toJson<DateTime>(changedAt),
+    };
+  }
+
+  TaskChangeRow copyWith({
+    String? taskId,
+    String? userId,
+    String? projectId,
+    Value<String?> description = const Value.absent(),
+    Value<String?> dueDate = const Value.absent(),
+    bool? cancel,
+    DateTime? changedAt,
+  }) => TaskChangeRow(
+    taskId: taskId ?? this.taskId,
+    userId: userId ?? this.userId,
+    projectId: projectId ?? this.projectId,
+    description: description.present ? description.value : this.description,
+    dueDate: dueDate.present ? dueDate.value : this.dueDate,
+    cancel: cancel ?? this.cancel,
+    changedAt: changedAt ?? this.changedAt,
+  );
+  TaskChangeRow copyWithCompanion(TaskChangesCompanion data) {
+    return TaskChangeRow(
+      taskId: data.taskId.present ? data.taskId.value : this.taskId,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      projectId: data.projectId.present ? data.projectId.value : this.projectId,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      dueDate: data.dueDate.present ? data.dueDate.value : this.dueDate,
+      cancel: data.cancel.present ? data.cancel.value : this.cancel,
+      changedAt: data.changedAt.present ? data.changedAt.value : this.changedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TaskChangeRow(')
+          ..write('taskId: $taskId, ')
+          ..write('userId: $userId, ')
+          ..write('projectId: $projectId, ')
+          ..write('description: $description, ')
+          ..write('dueDate: $dueDate, ')
+          ..write('cancel: $cancel, ')
+          ..write('changedAt: $changedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    taskId,
+    userId,
+    projectId,
+    description,
+    dueDate,
+    cancel,
+    changedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TaskChangeRow &&
+          other.taskId == this.taskId &&
+          other.userId == this.userId &&
+          other.projectId == this.projectId &&
+          other.description == this.description &&
+          other.dueDate == this.dueDate &&
+          other.cancel == this.cancel &&
+          other.changedAt == this.changedAt);
+}
+
+class TaskChangesCompanion extends UpdateCompanion<TaskChangeRow> {
+  final Value<String> taskId;
+  final Value<String> userId;
+  final Value<String> projectId;
+  final Value<String?> description;
+  final Value<String?> dueDate;
+  final Value<bool> cancel;
+  final Value<DateTime> changedAt;
+  final Value<int> rowid;
+  const TaskChangesCompanion({
+    this.taskId = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.projectId = const Value.absent(),
+    this.description = const Value.absent(),
+    this.dueDate = const Value.absent(),
+    this.cancel = const Value.absent(),
+    this.changedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TaskChangesCompanion.insert({
+    required String taskId,
+    required String userId,
+    required String projectId,
+    this.description = const Value.absent(),
+    this.dueDate = const Value.absent(),
+    this.cancel = const Value.absent(),
+    required DateTime changedAt,
+    this.rowid = const Value.absent(),
+  }) : taskId = Value(taskId),
+       userId = Value(userId),
+       projectId = Value(projectId),
+       changedAt = Value(changedAt);
+  static Insertable<TaskChangeRow> custom({
+    Expression<String>? taskId,
+    Expression<String>? userId,
+    Expression<String>? projectId,
+    Expression<String>? description,
+    Expression<String>? dueDate,
+    Expression<bool>? cancel,
+    Expression<DateTime>? changedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (taskId != null) 'task_id': taskId,
+      if (userId != null) 'user_id': userId,
+      if (projectId != null) 'project_id': projectId,
+      if (description != null) 'description': description,
+      if (dueDate != null) 'due_date': dueDate,
+      if (cancel != null) 'cancel': cancel,
+      if (changedAt != null) 'changed_at': changedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TaskChangesCompanion copyWith({
+    Value<String>? taskId,
+    Value<String>? userId,
+    Value<String>? projectId,
+    Value<String?>? description,
+    Value<String?>? dueDate,
+    Value<bool>? cancel,
+    Value<DateTime>? changedAt,
+    Value<int>? rowid,
+  }) {
+    return TaskChangesCompanion(
+      taskId: taskId ?? this.taskId,
+      userId: userId ?? this.userId,
+      projectId: projectId ?? this.projectId,
+      description: description ?? this.description,
+      dueDate: dueDate ?? this.dueDate,
+      cancel: cancel ?? this.cancel,
+      changedAt: changedAt ?? this.changedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (taskId.present) {
+      map['task_id'] = Variable<String>(taskId.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (projectId.present) {
+      map['project_id'] = Variable<String>(projectId.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (dueDate.present) {
+      map['due_date'] = Variable<String>(dueDate.value);
+    }
+    if (cancel.present) {
+      map['cancel'] = Variable<bool>(cancel.value);
+    }
+    if (changedAt.present) {
+      map['changed_at'] = Variable<DateTime>(changedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TaskChangesCompanion(')
+          ..write('taskId: $taskId, ')
+          ..write('userId: $userId, ')
+          ..write('projectId: $projectId, ')
+          ..write('description: $description, ')
+          ..write('dueDate: $dueDate, ')
+          ..write('cancel: $cancel, ')
+          ..write('changedAt: $changedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -8604,6 +10524,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   );
   late final $VisitPlansTable visitPlans = $VisitPlansTable(this);
   late final $VisitTasksTable visitTasks = $VisitTasksTable(this);
+  late final $TeamMembersTable teamMembers = $TeamMembersTable(this);
+  late final $TaskUploadsTable taskUploads = $TaskUploadsTable(this);
+  late final $TaskChangesTable taskChanges = $TaskChangesTable(this);
   late final $VisitsTable visits = $VisitsTable(this);
   late final $VisitProductsTable visitProducts = $VisitProductsTable(this);
   late final $AnswersTable answers = $AnswersTable(this);
@@ -8633,6 +10556,9 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     outletAssortment,
     visitPlans,
     visitTasks,
+    teamMembers,
+    taskUploads,
+    taskChanges,
     visits,
     visitProducts,
     answers,
@@ -9180,6 +11106,7 @@ typedef $$OutletsTableCreateCompanionBuilder = OutletsCompanion Function({
   required String timezone,
   required String attributes,
   required bool active,
+  Value<bool> own,
   Value<int?> fetchGeneration,
   Value<int> rowid,
 });
@@ -9198,6 +11125,7 @@ typedef $$OutletsTableUpdateCompanionBuilder = OutletsCompanion Function({
   Value<String> timezone,
   Value<String> attributes,
   Value<bool> active,
+  Value<bool> own,
   Value<int?> fetchGeneration,
   Value<int> rowid,
 });
@@ -9278,6 +11206,11 @@ class $$OutletsTableFilterComposer
 
   ColumnFilters<bool> get active => $composableBuilder(
     column: $table.active,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get own => $composableBuilder(
+    column: $table.own,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -9366,6 +11299,11 @@ class $$OutletsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get own => $composableBuilder(
+    column: $table.own,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get fetchGeneration => $composableBuilder(
     column: $table.fetchGeneration,
     builder: (column) => ColumnOrderings(column),
@@ -9429,6 +11367,9 @@ class $$OutletsTableAnnotationComposer
   GeneratedColumn<bool> get active =>
       $composableBuilder(column: $table.active, builder: (column) => column);
 
+  GeneratedColumn<bool> get own =>
+      $composableBuilder(column: $table.own, builder: (column) => column);
+
   GeneratedColumn<int> get fetchGeneration => $composableBuilder(
     column: $table.fetchGeneration,
     builder: (column) => column,
@@ -9477,6 +11418,7 @@ class $$OutletsTableTableManager
                 Value<String> timezone = const Value.absent(),
                 Value<String> attributes = const Value.absent(),
                 Value<bool> active = const Value.absent(),
+                Value<bool> own = const Value.absent(),
                 Value<int?> fetchGeneration = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => OutletsCompanion(
@@ -9494,6 +11436,7 @@ class $$OutletsTableTableManager
                 timezone: timezone,
                 attributes: attributes,
                 active: active,
+                own: own,
                 fetchGeneration: fetchGeneration,
                 rowid: rowid,
               ),
@@ -9513,6 +11456,7 @@ class $$OutletsTableTableManager
                 required String timezone,
                 required String attributes,
                 required bool active,
+                Value<bool> own = const Value.absent(),
                 Value<int?> fetchGeneration = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => OutletsCompanion.insert(
@@ -9530,6 +11474,7 @@ class $$OutletsTableTableManager
                 timezone: timezone,
                 attributes: attributes,
                 active: active,
+                own: own,
                 fetchGeneration: fetchGeneration,
                 rowid: rowid,
               ),
@@ -10301,6 +12246,7 @@ typedef $$OutletAssortmentTableProcessedTableManager =
     >;
 typedef $$VisitPlansTableCreateCompanionBuilder = VisitPlansCompanion Function({
   required String id,
+  Value<String?> userId,
   required String outletId,
   required String date,
   Value<String?> templateKey,
@@ -10310,6 +12256,7 @@ typedef $$VisitPlansTableCreateCompanionBuilder = VisitPlansCompanion Function({
 });
 typedef $$VisitPlansTableUpdateCompanionBuilder = VisitPlansCompanion Function({
   Value<String> id,
+  Value<String?> userId,
   Value<String> outletId,
   Value<String> date,
   Value<String?> templateKey,
@@ -10329,6 +12276,11 @@ class $$VisitPlansTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10372,6 +12324,11 @@ class $$VisitPlansTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get outletId => $composableBuilder(
     column: $table.outletId,
     builder: (column) => ColumnOrderings(column),
@@ -10409,6 +12366,9 @@ class $$VisitPlansTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
 
   GeneratedColumn<String> get outletId =>
       $composableBuilder(column: $table.outletId, builder: (column) => column);
@@ -10462,6 +12422,7 @@ class $$VisitPlansTableTableManager
           updateCompanionCallback:
               ({
                 Value<String> id = const Value.absent(),
+                Value<String?> userId = const Value.absent(),
                 Value<String> outletId = const Value.absent(),
                 Value<String> date = const Value.absent(),
                 Value<String?> templateKey = const Value.absent(),
@@ -10470,6 +12431,7 @@ class $$VisitPlansTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => VisitPlansCompanion(
                 id: id,
+                userId: userId,
                 outletId: outletId,
                 date: date,
                 templateKey: templateKey,
@@ -10480,6 +12442,7 @@ class $$VisitPlansTableTableManager
           createCompanionCallback:
               ({
                 required String id,
+                Value<String?> userId = const Value.absent(),
                 required String outletId,
                 required String date,
                 Value<String?> templateKey = const Value.absent(),
@@ -10488,6 +12451,7 @@ class $$VisitPlansTableTableManager
                 Value<int> rowid = const Value.absent(),
               }) => VisitPlansCompanion.insert(
                 id: id,
+                userId: userId,
                 outletId: outletId,
                 date: date,
                 templateKey: templateKey,
@@ -10914,6 +12878,904 @@ typedef $$VisitTasksTableProcessedTableManager =
       $$VisitTasksTableUpdateCompanionBuilder,
       (TaskRow, BaseReferences<_$AppDatabase, $VisitTasksTable, TaskRow>),
       TaskRow,
+      PrefetchHooks Function()
+    >;
+typedef $$TeamMembersTableCreateCompanionBuilder =
+    TeamMembersCompanion Function({
+      required String id,
+      required String name,
+      required TeamRole role,
+      Value<String?> supervisorId,
+      Value<int?> fetchGeneration,
+      Value<int> rowid,
+    });
+typedef $$TeamMembersTableUpdateCompanionBuilder =
+    TeamMembersCompanion Function({
+      Value<String> id,
+      Value<String> name,
+      Value<TeamRole> role,
+      Value<String?> supervisorId,
+      Value<int?> fetchGeneration,
+      Value<int> rowid,
+    });
+
+class $$TeamMembersTableFilterComposer
+    extends Composer<_$AppDatabase, $TeamMembersTable> {
+  $$TeamMembersTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<TeamRole, TeamRole, String> get role =>
+      $composableBuilder(
+        column: $table.role,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<String> get supervisorId => $composableBuilder(
+    column: $table.supervisorId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fetchGeneration => $composableBuilder(
+    column: $table.fetchGeneration,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$TeamMembersTableOrderingComposer
+    extends Composer<_$AppDatabase, $TeamMembersTable> {
+  $$TeamMembersTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get role => $composableBuilder(
+    column: $table.role,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get supervisorId => $composableBuilder(
+    column: $table.supervisorId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fetchGeneration => $composableBuilder(
+    column: $table.fetchGeneration,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TeamMembersTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TeamMembersTable> {
+  $$TeamMembersTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<TeamRole, String> get role =>
+      $composableBuilder(column: $table.role, builder: (column) => column);
+
+  GeneratedColumn<String> get supervisorId => $composableBuilder(
+    column: $table.supervisorId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get fetchGeneration => $composableBuilder(
+    column: $table.fetchGeneration,
+    builder: (column) => column,
+  );
+}
+
+class $$TeamMembersTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TeamMembersTable,
+          TeamMemberRow,
+          $$TeamMembersTableFilterComposer,
+          $$TeamMembersTableOrderingComposer,
+          $$TeamMembersTableAnnotationComposer,
+          $$TeamMembersTableCreateCompanionBuilder,
+          $$TeamMembersTableUpdateCompanionBuilder,
+          (
+            TeamMemberRow,
+            BaseReferences<_$AppDatabase, $TeamMembersTable, TeamMemberRow>,
+          ),
+          TeamMemberRow,
+          PrefetchHooks Function()
+        > {
+  $$TeamMembersTableTableManager(_$AppDatabase db, $TeamMembersTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TeamMembersTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TeamMembersTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TeamMembersTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<TeamRole> role = const Value.absent(),
+                Value<String?> supervisorId = const Value.absent(),
+                Value<int?> fetchGeneration = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TeamMembersCompanion(
+                id: id,
+                name: name,
+                role: role,
+                supervisorId: supervisorId,
+                fetchGeneration: fetchGeneration,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                required TeamRole role,
+                Value<String?> supervisorId = const Value.absent(),
+                Value<int?> fetchGeneration = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TeamMembersCompanion.insert(
+                id: id,
+                name: name,
+                role: role,
+                supervisorId: supervisorId,
+                fetchGeneration: fetchGeneration,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$TeamMembersTable, TeamMemberRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $TeamMembersTable,
+                    TeamMemberRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$TeamMembersTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TeamMembersTable,
+      TeamMemberRow,
+      $$TeamMembersTableFilterComposer,
+      $$TeamMembersTableOrderingComposer,
+      $$TeamMembersTableAnnotationComposer,
+      $$TeamMembersTableCreateCompanionBuilder,
+      $$TeamMembersTableUpdateCompanionBuilder,
+      (
+        TeamMemberRow,
+        BaseReferences<_$AppDatabase, $TeamMembersTable, TeamMemberRow>,
+      ),
+      TeamMemberRow,
+      PrefetchHooks Function()
+    >;
+typedef $$TaskUploadsTableCreateCompanionBuilder =
+    TaskUploadsCompanion Function({
+      required String id,
+      required String userId,
+      required String projectId,
+      required String assigneeId,
+      required String outletId,
+      required String dueDate,
+      required String description,
+      required bool photoRequired,
+      Value<String?> examplePhotoId,
+      Value<String?> examplePath,
+      Value<int?> exampleSizeBytes,
+      Value<String?> exampleSha256,
+      required TaskUploadStatus status,
+      Value<String?> rejection,
+      Value<DateTime?> rejectedAt,
+      required DateTime createdAt,
+      Value<int> rowid,
+    });
+typedef $$TaskUploadsTableUpdateCompanionBuilder =
+    TaskUploadsCompanion Function({
+      Value<String> id,
+      Value<String> userId,
+      Value<String> projectId,
+      Value<String> assigneeId,
+      Value<String> outletId,
+      Value<String> dueDate,
+      Value<String> description,
+      Value<bool> photoRequired,
+      Value<String?> examplePhotoId,
+      Value<String?> examplePath,
+      Value<int?> exampleSizeBytes,
+      Value<String?> exampleSha256,
+      Value<TaskUploadStatus> status,
+      Value<String?> rejection,
+      Value<DateTime?> rejectedAt,
+      Value<DateTime> createdAt,
+      Value<int> rowid,
+    });
+
+class $$TaskUploadsTableFilterComposer
+    extends Composer<_$AppDatabase, $TaskUploadsTable> {
+  $$TaskUploadsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get projectId => $composableBuilder(
+    column: $table.projectId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get assigneeId => $composableBuilder(
+    column: $table.assigneeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outletId => $composableBuilder(
+    column: $table.outletId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get photoRequired => $composableBuilder(
+    column: $table.photoRequired,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get examplePhotoId => $composableBuilder(
+    column: $table.examplePhotoId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get examplePath => $composableBuilder(
+    column: $table.examplePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get exampleSizeBytes => $composableBuilder(
+    column: $table.exampleSizeBytes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get exampleSha256 => $composableBuilder(
+    column: $table.exampleSha256,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<TaskUploadStatus, TaskUploadStatus, String>
+  get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get rejection => $composableBuilder(
+    column: $table.rejection,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$TaskUploadsTableOrderingComposer
+    extends Composer<_$AppDatabase, $TaskUploadsTable> {
+  $$TaskUploadsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get projectId => $composableBuilder(
+    column: $table.projectId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get assigneeId => $composableBuilder(
+    column: $table.assigneeId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outletId => $composableBuilder(
+    column: $table.outletId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get photoRequired => $composableBuilder(
+    column: $table.photoRequired,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get examplePhotoId => $composableBuilder(
+    column: $table.examplePhotoId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get examplePath => $composableBuilder(
+    column: $table.examplePath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get exampleSizeBytes => $composableBuilder(
+    column: $table.exampleSizeBytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get exampleSha256 => $composableBuilder(
+    column: $table.exampleSha256,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get rejection => $composableBuilder(
+    column: $table.rejection,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TaskUploadsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TaskUploadsTable> {
+  $$TaskUploadsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get projectId =>
+      $composableBuilder(column: $table.projectId, builder: (column) => column);
+
+  GeneratedColumn<String> get assigneeId => $composableBuilder(
+    column: $table.assigneeId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get outletId =>
+      $composableBuilder(column: $table.outletId, builder: (column) => column);
+
+  GeneratedColumn<String> get dueDate =>
+      $composableBuilder(column: $table.dueDate, builder: (column) => column);
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get photoRequired => $composableBuilder(
+    column: $table.photoRequired,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get examplePhotoId => $composableBuilder(
+    column: $table.examplePhotoId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get examplePath => $composableBuilder(
+    column: $table.examplePath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get exampleSizeBytes => $composableBuilder(
+    column: $table.exampleSizeBytes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get exampleSha256 => $composableBuilder(
+    column: $table.exampleSha256,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<TaskUploadStatus, String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<String> get rejection =>
+      $composableBuilder(column: $table.rejection, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get rejectedAt => $composableBuilder(
+    column: $table.rejectedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+}
+
+class $$TaskUploadsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TaskUploadsTable,
+          TaskUploadRow,
+          $$TaskUploadsTableFilterComposer,
+          $$TaskUploadsTableOrderingComposer,
+          $$TaskUploadsTableAnnotationComposer,
+          $$TaskUploadsTableCreateCompanionBuilder,
+          $$TaskUploadsTableUpdateCompanionBuilder,
+          (
+            TaskUploadRow,
+            BaseReferences<_$AppDatabase, $TaskUploadsTable, TaskUploadRow>,
+          ),
+          TaskUploadRow,
+          PrefetchHooks Function()
+        > {
+  $$TaskUploadsTableTableManager(_$AppDatabase db, $TaskUploadsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TaskUploadsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TaskUploadsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TaskUploadsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> userId = const Value.absent(),
+                Value<String> projectId = const Value.absent(),
+                Value<String> assigneeId = const Value.absent(),
+                Value<String> outletId = const Value.absent(),
+                Value<String> dueDate = const Value.absent(),
+                Value<String> description = const Value.absent(),
+                Value<bool> photoRequired = const Value.absent(),
+                Value<String?> examplePhotoId = const Value.absent(),
+                Value<String?> examplePath = const Value.absent(),
+                Value<int?> exampleSizeBytes = const Value.absent(),
+                Value<String?> exampleSha256 = const Value.absent(),
+                Value<TaskUploadStatus> status = const Value.absent(),
+                Value<String?> rejection = const Value.absent(),
+                Value<DateTime?> rejectedAt = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TaskUploadsCompanion(
+                id: id,
+                userId: userId,
+                projectId: projectId,
+                assigneeId: assigneeId,
+                outletId: outletId,
+                dueDate: dueDate,
+                description: description,
+                photoRequired: photoRequired,
+                examplePhotoId: examplePhotoId,
+                examplePath: examplePath,
+                exampleSizeBytes: exampleSizeBytes,
+                exampleSha256: exampleSha256,
+                status: status,
+                rejection: rejection,
+                rejectedAt: rejectedAt,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String userId,
+                required String projectId,
+                required String assigneeId,
+                required String outletId,
+                required String dueDate,
+                required String description,
+                required bool photoRequired,
+                Value<String?> examplePhotoId = const Value.absent(),
+                Value<String?> examplePath = const Value.absent(),
+                Value<int?> exampleSizeBytes = const Value.absent(),
+                Value<String?> exampleSha256 = const Value.absent(),
+                required TaskUploadStatus status,
+                Value<String?> rejection = const Value.absent(),
+                Value<DateTime?> rejectedAt = const Value.absent(),
+                required DateTime createdAt,
+                Value<int> rowid = const Value.absent(),
+              }) => TaskUploadsCompanion.insert(
+                id: id,
+                userId: userId,
+                projectId: projectId,
+                assigneeId: assigneeId,
+                outletId: outletId,
+                dueDate: dueDate,
+                description: description,
+                photoRequired: photoRequired,
+                examplePhotoId: examplePhotoId,
+                examplePath: examplePath,
+                exampleSizeBytes: exampleSizeBytes,
+                exampleSha256: exampleSha256,
+                status: status,
+                rejection: rejection,
+                rejectedAt: rejectedAt,
+                createdAt: createdAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$TaskUploadsTable, TaskUploadRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $TaskUploadsTable,
+                    TaskUploadRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$TaskUploadsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TaskUploadsTable,
+      TaskUploadRow,
+      $$TaskUploadsTableFilterComposer,
+      $$TaskUploadsTableOrderingComposer,
+      $$TaskUploadsTableAnnotationComposer,
+      $$TaskUploadsTableCreateCompanionBuilder,
+      $$TaskUploadsTableUpdateCompanionBuilder,
+      (
+        TaskUploadRow,
+        BaseReferences<_$AppDatabase, $TaskUploadsTable, TaskUploadRow>,
+      ),
+      TaskUploadRow,
+      PrefetchHooks Function()
+    >;
+typedef $$TaskChangesTableCreateCompanionBuilder =
+    TaskChangesCompanion Function({
+      required String taskId,
+      required String userId,
+      required String projectId,
+      Value<String?> description,
+      Value<String?> dueDate,
+      Value<bool> cancel,
+      required DateTime changedAt,
+      Value<int> rowid,
+    });
+typedef $$TaskChangesTableUpdateCompanionBuilder =
+    TaskChangesCompanion Function({
+      Value<String> taskId,
+      Value<String> userId,
+      Value<String> projectId,
+      Value<String?> description,
+      Value<String?> dueDate,
+      Value<bool> cancel,
+      Value<DateTime> changedAt,
+      Value<int> rowid,
+    });
+
+class $$TaskChangesTableFilterComposer
+    extends Composer<_$AppDatabase, $TaskChangesTable> {
+  $$TaskChangesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get projectId => $composableBuilder(
+    column: $table.projectId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get cancel => $composableBuilder(
+    column: $table.cancel,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get changedAt => $composableBuilder(
+    column: $table.changedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$TaskChangesTableOrderingComposer
+    extends Composer<_$AppDatabase, $TaskChangesTable> {
+  $$TaskChangesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get projectId => $composableBuilder(
+    column: $table.projectId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get cancel => $composableBuilder(
+    column: $table.cancel,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get changedAt => $composableBuilder(
+    column: $table.changedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$TaskChangesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TaskChangesTable> {
+  $$TaskChangesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get taskId =>
+      $composableBuilder(column: $table.taskId, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get projectId =>
+      $composableBuilder(column: $table.projectId, builder: (column) => column);
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get dueDate =>
+      $composableBuilder(column: $table.dueDate, builder: (column) => column);
+
+  GeneratedColumn<bool> get cancel =>
+      $composableBuilder(column: $table.cancel, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get changedAt =>
+      $composableBuilder(column: $table.changedAt, builder: (column) => column);
+}
+
+class $$TaskChangesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TaskChangesTable,
+          TaskChangeRow,
+          $$TaskChangesTableFilterComposer,
+          $$TaskChangesTableOrderingComposer,
+          $$TaskChangesTableAnnotationComposer,
+          $$TaskChangesTableCreateCompanionBuilder,
+          $$TaskChangesTableUpdateCompanionBuilder,
+          (
+            TaskChangeRow,
+            BaseReferences<_$AppDatabase, $TaskChangesTable, TaskChangeRow>,
+          ),
+          TaskChangeRow,
+          PrefetchHooks Function()
+        > {
+  $$TaskChangesTableTableManager(_$AppDatabase db, $TaskChangesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TaskChangesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TaskChangesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TaskChangesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> taskId = const Value.absent(),
+                Value<String> userId = const Value.absent(),
+                Value<String> projectId = const Value.absent(),
+                Value<String?> description = const Value.absent(),
+                Value<String?> dueDate = const Value.absent(),
+                Value<bool> cancel = const Value.absent(),
+                Value<DateTime> changedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TaskChangesCompanion(
+                taskId: taskId,
+                userId: userId,
+                projectId: projectId,
+                description: description,
+                dueDate: dueDate,
+                cancel: cancel,
+                changedAt: changedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String taskId,
+                required String userId,
+                required String projectId,
+                Value<String?> description = const Value.absent(),
+                Value<String?> dueDate = const Value.absent(),
+                Value<bool> cancel = const Value.absent(),
+                required DateTime changedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => TaskChangesCompanion.insert(
+                taskId: taskId,
+                userId: userId,
+                projectId: projectId,
+                description: description,
+                dueDate: dueDate,
+                cancel: cancel,
+                changedAt: changedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$TaskChangesTable, TaskChangeRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $TaskChangesTable,
+                    TaskChangeRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$TaskChangesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TaskChangesTable,
+      TaskChangeRow,
+      $$TaskChangesTableFilterComposer,
+      $$TaskChangesTableOrderingComposer,
+      $$TaskChangesTableAnnotationComposer,
+      $$TaskChangesTableCreateCompanionBuilder,
+      $$TaskChangesTableUpdateCompanionBuilder,
+      (
+        TaskChangeRow,
+        BaseReferences<_$AppDatabase, $TaskChangesTable, TaskChangeRow>,
+      ),
+      TaskChangeRow,
       PrefetchHooks Function()
     >;
 typedef $$VisitsTableCreateCompanionBuilder = VisitsCompanion Function({
@@ -13829,6 +16691,12 @@ class $AppDatabaseManager {
       $$VisitPlansTableTableManager(_db, _db.visitPlans);
   $$VisitTasksTableTableManager get visitTasks =>
       $$VisitTasksTableTableManager(_db, _db.visitTasks);
+  $$TeamMembersTableTableManager get teamMembers =>
+      $$TeamMembersTableTableManager(_db, _db.teamMembers);
+  $$TaskUploadsTableTableManager get taskUploads =>
+      $$TaskUploadsTableTableManager(_db, _db.taskUploads);
+  $$TaskChangesTableTableManager get taskChanges =>
+      $$TaskChangesTableTableManager(_db, _db.taskChanges);
   $$VisitsTableTableManager get visits =>
       $$VisitsTableTableManager(_db, _db.visits);
   $$VisitProductsTableTableManager get visitProducts =>
