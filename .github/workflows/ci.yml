@@ -76,6 +76,8 @@ jobs:
     # GitHub's runner or the owner's machine (`changes`, ADR-0037): Node from setup-node, the pnpm
     # store and Docker images stay warm between runs there; Testcontainers uses its rootless Docker.
     runs-on: ${{ fromJSON(needs.changes.outputs.ts_runner) }}
+    # A green run takes about 5 min; a hung Testcontainers start must not hold the runner for 6 h.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,7 +97,9 @@ jobs:
         env:
           TURBO_SCM_BASE: ${{ needs.changes.outputs.base }}
           TURBO_SCM_HEAD: HEAD
-        run: pnpm turbo run lint typecheck test --affected
+        # Streamed, not grouped: a grouped task prints nothing until it finishes, so a hung test
+        # would leave no trace in the log.
+        run: pnpm turbo run lint typecheck test --affected --log-order=stream
       - name: Generated contracts match the code (gate 2)
         run: scripts/ci/contracts-check.sh
       - name: OpenAPI compatibility with the base commit (gate 2, mobile API blocks)

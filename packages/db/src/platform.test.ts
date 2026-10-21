@@ -40,6 +40,10 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     // uploads is written and read.
     answer: ["SELECT", "INSERT", "DELETE"],
     visit_rejection: ["SELECT", "INSERT"],
+    // Task 4.1 (ADR-0050): tasks are never deleted, their changes are column grants; the sync
+    // state is upserted by every pull.
+    visit_task: ["SELECT", "INSERT"],
+    user_sync_state: ["SELECT", "INSERT", "UPDATE"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
   // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.
@@ -68,7 +72,7 @@ const EXPECTED_COLUMNS: Record<
 > = {
   sfa_app: {
     // RFC-1 «Фото»: `complete` marks the upload; a correction (ADR-0040 п. 3) moves a photo to
-    // another answer or marks it removed.
+    // another answer, also a task result (ADR-0050 п. 4), or marks it removed.
     photo: {
       UPDATE: [
         "expires_at",
@@ -77,8 +81,29 @@ const EXPECTED_COLUMNS: Record<
         "removed_at",
         "sha256",
         "size_bytes",
+        "task_id",
         "upload_status",
         "uploaded_at",
+      ],
+    },
+    // ADR-0050 п. 3: text, due date, photo flag, status with its fields and the example photo;
+    // never the author, the assignee or the outlet.
+    visit_task: {
+      UPDATE: [
+        "cancelled_at",
+        "description",
+        "done_at",
+        "done_visit_id",
+        "done_visit_local_date",
+        "due_date",
+        "example_photo_id",
+        "example_photo_sha256",
+        "example_photo_size_bytes",
+        "example_photo_storage_key",
+        "example_photo_uploaded_at",
+        "photo_required",
+        "status",
+        "updated_at",
       ],
     },
     // ADR-0036 п. 1: the server re-links received visits when the plan changes; a correction

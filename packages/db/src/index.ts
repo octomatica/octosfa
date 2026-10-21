@@ -7,6 +7,7 @@ export {
   gt,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lte,
   notInArray,

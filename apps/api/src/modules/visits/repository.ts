@@ -9,6 +9,7 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lte,
   notInArray,
@@ -29,7 +30,8 @@ export interface PhotoRow {
   visitId: string;
   /** Partition key, `YYYY-MM-DD`. */
   localDate: string;
-  questionKey: string;
+  /** `null` — a photo of a task result (ADR-0050 п. 4, received from task 4.7). */
+  questionKey: string | null;
   /** SKU of the answer the photo is in (ADR-0027 п. 5); `null` — a single block. */
   productId: string | null;
   storageKey: string;
@@ -86,6 +88,9 @@ export interface VisitRow {
   cancelledAt: Date | null;
 }
 
+/** A photo of an answer to a question of the template. */
+export type QuestionPhoto = PhotoRow & { questionKey: string };
+
 export interface AnswerRow {
   questionKey: string;
   /** SKU of a per_product block (ADR-0027 п. 4); `null` — a single block. */
@@ -94,8 +99,9 @@ export interface AnswerRow {
 }
 
 export interface VisitDetail extends VisitRow {
+  /** Answers to questions and their photos; task results are not read here yet (task 4.9). */
   answers: AnswerRow[];
-  photos: PhotoRow[];
+  photos: QuestionPhoto[];
   /** ADR-0027: the context as sent; `null` — none (builds of slice 1). */
   context: unknown;
 }
@@ -347,7 +353,13 @@ export class VisitRepository {
           value: sql<unknown>`${answer.value}`,
         })
         .from(answer)
-        .where(and(eq(answer.localDate, row.localDate), eq(answer.visitId, row.id)))
+        .where(
+          and(
+            eq(answer.localDate, row.localDate),
+            eq(answer.visitId, row.id),
+            isNotNull(answer.questionKey),
+          ),
+        )
         .orderBy(asc(answer.createdAt), asc(answer.questionKey));
       const photos = await tx
         .select(photoColumns)
@@ -357,10 +369,20 @@ export class VisitRepository {
             eq(photo.localDate, row.localDate),
             eq(photo.visitId, row.id),
             isNull(photo.removedAt),
+            isNotNull(photo.questionKey),
           ),
         )
         .orderBy(asc(photo.takenAt), asc(photo.id));
-      return { ...row, answers, photos, context };
+      return {
+        ...row,
+        answers: answers.flatMap((a) =>
+          a.questionKey === null ? [] : [{ ...a, questionKey: a.questionKey }],
+        ),
+        photos: photos.flatMap((p) =>
+          p.questionKey === null ? [] : [{ ...p, questionKey: p.questionKey }],
+        ),
+        context,
+      };
     });
   }
 }

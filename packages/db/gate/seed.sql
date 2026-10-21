@@ -177,3 +177,31 @@ UPDATE "photo" SET removed_at = '2026-10-16 12:00+00' WHERE id = '0b000000-0000-
 -- nonce and ciphertext are placeholders of the right length, not a real key).
 INSERT INTO "db_key_copy" (id, db_id, user_id, device_id, nonce, ciphertext) VALUES
   ('0a000000-0000-4000-8000-000000000041', '0a000000-0000-4000-8000-000000000042', '0a000000-0000-4000-8000-000000000003', '0a000000-0000-4000-8000-000000000005', decode(repeat('00', 12), 'hex'), decode(repeat('00', 48), 'hex'));
+
+-- Slice 4 (task 4.1, ADR-0050): a supervisor of member A in project A; a task in project A (done by
+-- the visit of 2026-10-16, with its result in an answer and a photo), project A2 (same tenant, open,
+-- with an example photo) and project B (cancelled); the time of the last pull of each member.
+INSERT INTO "user" (id, email, name, is_platform_admin) VALUES
+  ('0a000000-0000-4000-8000-000000000083', 'supervisor.a@example.test', 'Supervisor A', false);
+
+INSERT INTO "project_membership" (id, tenant_id, project_id, user_id, role) VALUES
+  ('0a000000-0000-4000-8000-000000000084', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000002', '0a000000-0000-4000-8000-000000000083', 'supervisor');
+
+UPDATE "project_membership" SET supervisor_id = '0a000000-0000-4000-8000-000000000083'
+  WHERE id = '0a000000-0000-4000-8000-000000000004';
+
+INSERT INTO "visit_task" (id, tenant_id, project_id, author_id, assignee_id, outlet_id, due_date, description, photo_required, status, done_at, done_visit_id, done_visit_local_date, cancelled_at, example_photo_id, example_photo_storage_key, example_photo_size_bytes, example_photo_sha256, example_photo_uploaded_at) VALUES
+  ('0a000000-0000-4000-8000-000000000081', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000002', '0a000000-0000-4000-8000-000000000083', '0a000000-0000-4000-8000-000000000003', '0a000000-0000-4000-8000-000000000021', '2026-10-16', 'Put the promo stand at the entrance', true, 'done', '2026-10-16 08:21+00', '0a000000-0000-4000-8000-000000000025', '2026-10-16', NULL, NULL, NULL, NULL, NULL, NULL),
+  ('0a000000-0000-4000-8000-000000000091', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000012', '0c000000-0000-4000-8000-000000000003', '0a000000-0000-4000-8000-000000000013', '0a000000-0000-4000-8000-000000000031', '2026-10-20', 'Check the price tags', false, 'open', NULL, NULL, NULL, NULL, '0a000000-0000-4000-8000-000000000092', '0a000000-0000-4000-8000-000000000012/tasks/0a000000-0000-4000-8000-000000000091/0a000000-0000-4000-8000-000000000092.jpg', 154000, 'bb1f0e5f3b0c4d2e9f8a7b6c5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8c7d6e', '2026-10-15 12:00+00'),
+  ('0b000000-0000-4000-8000-000000000081', '0b000000-0000-4000-8000-000000000001', '0b000000-0000-4000-8000-000000000002', '0b000000-0000-4000-8000-000000000003', '0b000000-0000-4000-8000-000000000003', '0b000000-0000-4000-8000-000000000021', '2026-10-17', 'Remove the old poster', false, 'cancelled', NULL, NULL, NULL, '2026-10-16 15:00+00', NULL, NULL, NULL, NULL, NULL);
+
+INSERT INTO "answer" (tenant_id, project_id, visit_id, local_date, task_id, value) VALUES
+  ('0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000002', '0a000000-0000-4000-8000-000000000025', '2026-10-16', '0a000000-0000-4000-8000-000000000081', '{"done": true, "comment": "Stand is in place"}');
+
+INSERT INTO "photo" (id, tenant_id, project_id, visit_id, local_date, task_id, storage_key, taken_at, source, upload_status) VALUES
+  ('0a000000-0000-4000-8000-000000000082', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000002', '0a000000-0000-4000-8000-000000000025', '2026-10-16', '0a000000-0000-4000-8000-000000000081', '0a000000-0000-4000-8000-000000000002/2026/10/0a000000-0000-4000-8000-000000000025/0a000000-0000-4000-8000-000000000082.jpg', '2026-10-16 08:15+00', 'camera', 'pending');
+
+INSERT INTO "user_sync_state" (id, tenant_id, project_id, user_id, last_pull_at) VALUES
+  ('0a000000-0000-4000-8000-000000000085', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000002', '0a000000-0000-4000-8000-000000000003', '2026-10-16 07:30+00'),
+  ('0a000000-0000-4000-8000-000000000095', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000012', '0a000000-0000-4000-8000-000000000013', '2026-10-16 08:30+00'),
+  ('0b000000-0000-4000-8000-000000000085', '0b000000-0000-4000-8000-000000000001', '0b000000-0000-4000-8000-000000000002', '0b000000-0000-4000-8000-000000000003', '2026-10-16 09:30+00');

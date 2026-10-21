@@ -1,4 +1,4 @@
-// Tables of slices 0–3 (ADR-0001, ADR-0003, RFC-0). Roles, grants and RLS policies are not
+// Tables of slices 0–4 (ADR-0001, ADR-0003, RFC-0). Roles, grants and RLS policies are not
 // expressed here: they live in hand-written SQL migrations (drizzle/*_rls.sql) so they can be
 // reviewed as SQL.
 // Rule: a new table with client data gets RLS + FORCE and a row in gate/seed.sql in the same PR.
@@ -135,7 +135,8 @@ export const user = pgTable(
 
 /**
  * User ↔ project + system role. Tenant-level table (ADR-0008): RLS filters by `tenant_id` only.
- * Org structure ("reports to") comes in slice 4.
+ * Org structure (RFC-0 «кому подчиняется», ADR-0050 п. 2): `supervisor_id` — a member of the same
+ * project with the role `supervisor`; any number of levels, cycles are refused by the service.
  */
 export const projectMembership = pgTable(
   "project_membership",
@@ -147,6 +148,15 @@ export const projectMembership = pgTable(
       .notNull()
       .references(() => user.id),
     role: membershipRole("role").notNull(),
+    /** User the member reports to; empty — reports to nobody. */
+    supervisorId: uuid("supervisor_id"),
+    /**
+     * Always `supervisor`: the role side of the key to the supervisor's membership, so that the
+     * supervisor has that role, and keeps it while someone reports to them (ADR-0050 п. 2).
+     */
+    supervisorRole: membershipRole("supervisor_role")
+      .notNull()
+      .generatedAlwaysAs(sql`'supervisor'::membership_role`),
     ...timestamps,
   },
   (t) => [
@@ -155,9 +165,23 @@ export const projectMembership = pgTable(
       columns: [t.tenantId, t.projectId],
       foreignColumns: [project.tenantId, project.id],
     }),
+    foreignKey({
+      name: "project_membership_supervisor_fk",
+      columns: [t.projectId, t.supervisorId, t.supervisorRole],
+      foreignColumns: [t.projectId, t.userId, t.role],
+    }),
     unique("project_membership_project_user_unique").on(t.projectId, t.userId),
+    // Target of the supervisor key.
+    unique("project_membership_project_user_role_unique").on(t.projectId, t.userId, t.role),
     // Sign-in lookup and the `user` visibility policy go from the user to memberships.
     index("project_membership_user_idx").on(t.userId),
+    // Subtree of a supervisor (slice 4, Г1): from a supervisor to the members reporting to them.
+    index("project_membership_supervisor_idx").on(t.projectId, t.supervisorId),
+    check(
+      "project_membership_supervisor_role",
+      sql`${t.supervisorId} IS NULL OR ${t.role} IN ('field_worker', 'supervisor')`,
+    ),
+    check("project_membership_supervisor_not_self", sql`${t.supervisorId} <> ${t.userId}`),
   ],
 );
 
@@ -710,7 +734,8 @@ export const visit = pgTable(
 /**
  * One row per answer (RFC-0: narrow table). Partitioned by month of `local_date` (RFC-0 «Масштаб»);
  * the partitioning is in the migration, drizzle does not model it. `product_id` — the SKU of an
- * answer in a per_product block (ADR-0027); task answers (`task_id`) arrive in slice 4.
+ * answer in a per_product block (ADR-0027). Either `question_key` or `task_id` (RFC-0, ADR-0050 п. 4):
+ * an answer to a question of the template, or the result of a supervisor's task.
  */
 export const answer = pgTable(
   "answer",
@@ -720,10 +745,13 @@ export const answer = pgTable(
     projectId: uuid("project_id").notNull(),
     visitId: uuid("visit_id").notNull(),
     localDate: date("local_date").notNull(),
-    questionKey: text("question_key").notNull(),
+    /** Question of the template; empty in the result of a task. */
+    questionKey: text("question_key"),
+    /** Task the answer is the result of (ADR-0050 п. 4); empty in an answer to a question. */
+    taskId: uuid("task_id"),
     /** SKU of an answer in a per_product block (ADR-0027); `null` in a single block. */
     productId: uuid("product_id"),
-    /** JSON value of the answer in the format of its question type (RFC-2). */
+    /** JSON value of the answer in the format of its question type (RFC-2); a task result — `{done, comment}`. */
     value: jsonb("value").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -739,12 +767,34 @@ export const answer = pgTable(
       columns: [t.tenantId, t.projectId, t.productId],
       foreignColumns: [product.tenantId, product.projectId, product.id],
     }),
-    // One answer per question and SKU; answers of a single block (no SKU) clash too (ADR-0027).
-    unique("answer_visit_question_product_unique")
-      .on(t.visitId, t.questionKey, t.productId, t.localDate)
+    foreignKey({
+      name: "answer_task_fk",
+      columns: [t.tenantId, t.projectId, t.taskId],
+      foreignColumns: [visitTask.tenantId, visitTask.projectId, visitTask.id],
+    }),
+    // One answer per question and SKU, answers of a single block (no SKU) clash too (ADR-0027); one
+    // result per task (ADR-0050 п. 4).
+    unique("answer_visit_question_task_product_unique")
+      .on(t.visitId, t.questionKey, t.taskId, t.productId, t.localDate)
       .nullsNotDistinct(),
+    index("answer_task_idx").on(t.taskId).where(sql`${t.taskId} IS NOT NULL`),
+    ...questionOrTaskChecks("answer", t.questionKey, t.taskId, t.productId),
   ],
 );
+
+/**
+ * RFC-0 «Answer», «Photo»: a row belongs either to a question of the template or to a task
+ * (ADR-0050 п. 4); a task result has no SKU.
+ */
+const questionOrTaskChecks = (
+  name: string,
+  questionKey: ExtraConfigColumn,
+  taskId: ExtraConfigColumn,
+  productId: ExtraConfigColumn,
+) => [
+  check(`${name}_question_or_task`, sql`num_nonnulls(${questionKey}, ${taskId}) = 1`),
+  check(`${name}_task_without_product`, sql`${taskId} IS NULL OR ${productId} IS NULL`),
+];
 
 /** RFC-2 `allow_gallery`: `gallery` only for a question that allows it (ADR-0017, ADR-0027). */
 export const photoSource = pgEnum("photo_source", ["camera", "gallery"]);
@@ -764,7 +814,10 @@ export const photo = pgTable(
     projectId: uuid("project_id").notNull(),
     visitId: uuid("visit_id").notNull(),
     localDate: date("local_date").notNull(),
-    questionKey: text("question_key").notNull(),
+    /** Question of the answer the photo is in; empty in the result of a task. */
+    questionKey: text("question_key"),
+    /** Task whose result the photo is in (ADR-0050 п. 4); empty in an answer to a question. */
+    taskId: uuid("task_id"),
     /** SKU of the answer the photo is in (ADR-0027 п. 5); `null` in a single block. */
     productId: uuid("product_id"),
     /** `{project}/{yyyy}/{mm}/{visit}/{photo}.jpg` (RFC-1). */
@@ -800,8 +853,15 @@ export const photo = pgTable(
       columns: [t.tenantId, t.projectId, t.productId],
       foreignColumns: [product.tenantId, product.projectId, product.id],
     }),
+    foreignKey({
+      name: "photo_task_fk",
+      columns: [t.tenantId, t.projectId, t.taskId],
+      foreignColumns: [visitTask.tenantId, visitTask.projectId, visitTask.id],
+    }),
     index("photo_visit_idx").on(t.visitId),
     index("photo_id_idx").on(t.id),
+    index("photo_task_idx").on(t.taskId).where(sql`${t.taskId} IS NOT NULL`),
+    ...questionOrTaskChecks("photo", t.questionKey, t.taskId, t.productId),
     check(
       "photo_uploaded_complete",
       sql`${t.uploadStatus} <> 'uploaded' OR (${t.sizeBytes} IS NOT NULL AND ${t.sha256} IS NOT NULL
@@ -1100,5 +1160,137 @@ export const visitRejection = pgTable(
     }),
     index("visit_rejection_project_user_idx").on(t.projectId, t.userId, t.receivedAt),
     check("visit_rejection_status_code", sql`${t.statusCode} IN (400, 409, 422)`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Slice 4 (task 4.1, ADR-0050): supervisor tasks and the time of the last pull. Project-level
+// tables like those of slices 1–3.
+
+/**
+ * Stored status of a task (ADR-0050 п. 1, Г5): `cancelled` is an addition to RFC-0; `expired` is not
+ * stored — an `open` task after the end of `due_date` in the project's time zone.
+ */
+export const taskStatus = pgEnum("task_status", ["open", "done", "cancelled"]);
+
+/**
+ * Task of a supervisor (RFC-0 `VisitTask`, ADR-0049 п. 2): one outlet, one assignee, a due date. The id
+ * is generated on the device (`PUT /tasks/{uuid}`, RFC-1) or by the server for the admin. Sent to
+ * devices by the `tasks` stream; never deleted, a cancellation is a status. Done by the visit that
+ * sent its result: `done_visit_*` refer to it.
+ */
+export const visitTask = pgTable(
+  "visit_task",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    /** Supervisor, Project admin or Platform admin (not a member, hence a key to the account). */
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => user.id),
+    /** Member of the project who does the task. */
+    assigneeId: uuid("assignee_id").notNull(),
+    outletId: uuid("outlet_id").notNull(),
+    /** Last day of the task in the project's time zone. */
+    dueDate: date("due_date").notNull(),
+    description: text("description").notNull(),
+    /** At least one photo in the result (ADR-0049 п. 2). */
+    photoRequired: boolean("photo_required").notNull().default(false),
+    status: taskStatus("status").notNull().default("open"),
+    /** Server time of the result that closed the task, and that visit. Set exactly when `done`. */
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneVisitId: uuid("done_visit_id"),
+    doneVisitLocalDate: date("done_visit_local_date"),
+    /** Set exactly when `cancelled`. */
+    cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
+    /**
+     * Example photo (Г6): one per task, the id and object key are known before the upload; size,
+     * SHA-256 and time are set by `complete`, like those of a visit photo.
+     */
+    examplePhotoId: uuid("example_photo_id"),
+    examplePhotoStorageKey: text("example_photo_storage_key"),
+    examplePhotoSizeBytes: integer("example_photo_size_bytes"),
+    examplePhotoSha256: text("example_photo_sha256"),
+    examplePhotoUploadedAt: timestamp("example_photo_uploaded_at", { withTimezone: true }),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "visit_task_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    foreignKey({
+      name: "visit_task_assignee_fk",
+      columns: [t.projectId, t.assigneeId],
+      foreignColumns: [projectMembership.projectId, projectMembership.userId],
+    }),
+    foreignKey({
+      name: "visit_task_outlet_fk",
+      columns: [t.tenantId, t.projectId, t.outletId],
+      foreignColumns: [outlet.tenantId, outlet.projectId, outlet.id],
+    }),
+    foreignKey({
+      name: "visit_task_done_visit_fk",
+      columns: [t.tenantId, t.projectId, t.doneVisitId, t.doneVisitLocalDate],
+      foreignColumns: [visit.tenantId, visit.projectId, visit.id, visit.localDate],
+    }),
+    // Target of task results in answers and photos.
+    unique("visit_task_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    index("visit_task_project_change_seq_idx").on(t.projectId, t.changeSeq),
+    index("visit_task_project_assignee_idx").on(t.projectId, t.assigneeId, t.status),
+    index("visit_task_project_author_idx").on(t.projectId, t.authorId),
+    index("visit_task_outlet_idx").on(t.outletId),
+    check("visit_task_description_not_blank", sql`btrim(${t.description}) <> ''`),
+    check(
+      "visit_task_done_fields",
+      sql`(${t.status} = 'done') = (${t.doneAt} IS NOT NULL)
+        AND (${t.status} = 'done') = (${t.doneVisitId} IS NOT NULL)
+        AND (${t.doneVisitId} IS NULL) = (${t.doneVisitLocalDate} IS NULL)`,
+    ),
+    check(
+      "visit_task_cancelled_fields",
+      sql`(${t.status} = 'cancelled') = (${t.cancelledAt} IS NOT NULL)`,
+    ),
+    check(
+      "visit_task_example_photo_key",
+      sql`(${t.examplePhotoId} IS NULL) = (${t.examplePhotoStorageKey} IS NULL)`,
+    ),
+    check(
+      "visit_task_example_photo_uploaded",
+      sql`(${t.examplePhotoUploadedAt} IS NULL) = (${t.examplePhotoSizeBytes} IS NULL)
+        AND (${t.examplePhotoUploadedAt} IS NULL) = (${t.examplePhotoSha256} IS NULL)
+        AND (${t.examplePhotoUploadedAt} IS NULL OR ${t.examplePhotoId} IS NOT NULL)`,
+    ),
+    check("visit_task_example_photo_size_positive", sql`${t.examplePhotoSizeBytes} > 0`),
+    check("visit_task_example_photo_sha256_hex", sql`${t.examplePhotoSha256} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
+/**
+ * Sync state of a user in a project (ADR-0050 п. 5, Г9): the time of the last pull, for «последняя
+ * синхронизация» of `team_status` (task 4.8). Written by `sync`; not synchronised itself.
+ */
+export const userSyncState = pgTable(
+  "user_sync_state",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id),
+    lastPullAt: timestamp("last_pull_at", { withTimezone: true }).notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "user_sync_state_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    unique("user_sync_state_project_user_unique").on(t.projectId, t.userId),
   ],
 );

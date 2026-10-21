@@ -76,8 +76,10 @@ describe("S2-D1: change_seq of the synchronisable tables", () => {
         WHERE NOT t.tgisinternal AND t.tgfoid = 'sfa_set_change_seq'::regproc ORDER BY 1`,
     );
     expect(rows.map((r) => r.table)).toEqual(
-      // visit_plan: slice 3 (slice3-tables.test.ts).
-      ["assignment", "outlet", "visit_plan", ...SYNCED].sort((x, y) => x.localeCompare(y)),
+      // visit_plan: slice 3 (slice3-tables.test.ts); visit_task: slice 4 (slice4-tables.test.ts).
+      ["assignment", "outlet", "visit_plan", "visit_task", ...SYNCED].sort((x, y) =>
+        x.localeCompare(y),
+      ),
     );
   });
 

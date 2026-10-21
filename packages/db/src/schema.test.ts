@@ -1,6 +1,6 @@
 // Foreign keys. Auth tables (ADR-0002): a device and a session belong to an account, a refresh
 // token to a session and to the token it was issued for (ADR-0014), a key copy to an account and
-// a device (ADR-0042). Tables of slices 1–3: a row refers to its parent through tenant_id and
+// a device (ADR-0042). Tables of slices 1–4: a row refers to its parent through tenant_id and
 // project_id. Reads drizzle's table config, which resolves the references.
 import { getTableConfig, type PgTable } from "drizzle-orm/pg-core";
 import { expect, test } from "vitest";
@@ -22,11 +22,14 @@ import {
   productList,
   productListItem,
   productListRule,
+  projectMembership,
   refreshToken,
+  userSyncState,
   visit,
   visitPlan,
   visitPlanRule,
   visitRejection,
+  visitTask,
 } from "./schema.ts";
 
 function references(table: PgTable) {
@@ -69,10 +72,12 @@ test("slice 1 tables reference rows of their own project", () => {
     "tenant_id,project_id,visit_plan_id,user_id,outlet_id,local_date -> visit_plan.tenant_id,project_id,id,user_id,outlet_id,plan_date",
     "user_id -> user.id",
   ]);
-  // product_id of answers and photos: the SKU of a per_product block (slice 2, ADR-0027).
+  // product_id of answers and photos: the SKU of a per_product block (slice 2, ADR-0027);
+  // task_id: the task whose result it is (slice 4, ADR-0050 п. 4).
   for (const table of [answer, photo]) {
     expect(references(table)).toEqual([
       "tenant_id,project_id,product_id -> product.tenant_id,project_id,id",
+      "tenant_id,project_id,task_id -> visit_task.tenant_id,project_id,id",
       "tenant_id,project_id,visit_id,local_date -> visit.tenant_id,project_id,id,local_date",
     ]);
   }
@@ -103,6 +108,27 @@ test("slice 3 tables reference rows of their own project", () => {
   ]);
   // The outlet as sent, without a key: an unknown outlet is a reason of refusal too (ADR-0040 п. 9).
   expect(references(visitRejection)).toEqual([
+    "tenant_id,project_id -> project.tenant_id,id",
+    "user_id -> user.id",
+  ]);
+});
+
+test("slice 4 tables reference rows of their own project", () => {
+  // Supervisor: a member of the same project with the supervisor role (ADR-0050 п. 2).
+  expect(references(projectMembership)).toEqual([
+    "project_id,supervisor_id,supervisor_role -> project_membership.project_id,user_id,role",
+    "tenant_id,project_id -> project.tenant_id,id",
+    "user_id -> user.id",
+  ]);
+  // Assignee: a member of the project; author: an account (a Platform admin is not a member).
+  expect(references(visitTask)).toEqual([
+    "author_id -> user.id",
+    "project_id,assignee_id -> project_membership.project_id,user_id",
+    "tenant_id,project_id -> project.tenant_id,id",
+    "tenant_id,project_id,done_visit_id,done_visit_local_date -> visit.tenant_id,project_id,id,local_date",
+    "tenant_id,project_id,outlet_id -> outlet.tenant_id,project_id,id",
+  ]);
+  expect(references(userSyncState)).toEqual([
     "tenant_id,project_id -> project.tenant_id,id",
     "user_id -> user.id",
   ]);
