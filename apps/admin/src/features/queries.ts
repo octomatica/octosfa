@@ -855,3 +855,162 @@ export function useImportPlanRules(projectId: string) {
     onSuccess: () => planChanged(queryClient, projectId),
   });
 }
+
+// ---------------------------------------------------------------------------------------------
+// Users of a project, their passwords and devices (task 4.4, ADR-0051, ADR-0052).
+
+const userKeys = {
+  all: (projectId: string) => ["projects", projectId, "users"] as const,
+  devices: (projectId: string, userId: string) =>
+    ["projects", projectId, "users", userId, "devices"] as const,
+};
+
+/** Every member of the project, by name (filters apply on the screen, `filterUsers`). */
+export function useProjectUsers(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: userKeys.all(projectId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/users", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+/** Members, roles and supervisors change the field workers of outlets and of the plan too. */
+const usersChanged = (queryClient: QueryClient, projectId: string) =>
+  Promise.all(
+    [userKeys.all, outletKeys.fieldWorkers].map((key) =>
+      queryClient.invalidateQueries({ queryKey: key(projectId) }),
+    ),
+  );
+
+type CreateUserRequest = components["schemas"]["CreateUserRequestInput"];
+type UpdateUserRequest = components["schemas"]["UpdateUserRequestInput"];
+
+export function useCreateUser(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: CreateUserRequest) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/users", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: () => usersChanged(queryClient, projectId),
+  });
+}
+
+export function useUpdateUser(projectId: string, userId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: UpdateUserRequest) =>
+      unwrap(
+        await client.PATCH("/api/admin/v1/projects/{projectId}/users/{userId}", {
+          params: { path: { projectId, userId } },
+          body,
+        }),
+      ),
+    onSuccess: () => usersChanged(queryClient, projectId),
+  });
+}
+
+/** A new generated password; the response is the only place it is shown (ADR-0051 п. 3). */
+export function useResetPassword(projectId: string, userId: string) {
+  const { client } = useApi();
+  return useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/users/{userId}/reset-password", {
+          params: { path: { projectId, userId } },
+        }),
+      ),
+  });
+}
+
+/** Deactivate (`true`) or reactivate (`false`) a user (ADR-0038). */
+export function useSetDeactivated(projectId: string, userId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (deactivate: boolean) => {
+      const params = { params: { path: { projectId, userId } } };
+      return unwrap(
+        deactivate
+          ? await client.POST(
+              "/api/admin/v1/projects/{projectId}/users/{userId}/deactivate",
+              params,
+            )
+          : await client.POST(
+              "/api/admin/v1/projects/{projectId}/users/{userId}/reactivate",
+              params,
+            ),
+      );
+    },
+    onSuccess: () => usersChanged(queryClient, projectId),
+  });
+}
+
+/** Remove a Project admin or observer from the project (ADR-0051 п. 10). */
+export function useRemoveMember(projectId: string, userId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const result = await client.DELETE("/api/admin/v1/projects/{projectId}/users/{userId}", {
+        params: { path: { projectId, userId } },
+      });
+      if (!result.response.ok) unwrap(result);
+    },
+    onSuccess: () => usersChanged(queryClient, projectId),
+  });
+}
+
+export function useUserDevices(projectId: string, userId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: userKeys.devices(projectId, userId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/users/{userId}/devices", {
+          params: { path: { projectId, userId } },
+        }),
+      ),
+  });
+}
+
+export function useRevokeDevice(projectId: string, userId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (deviceId: string) =>
+      unwrap(
+        await client.POST(
+          "/api/admin/v1/projects/{projectId}/users/{userId}/devices/{deviceId}/revoke",
+          { params: { path: { projectId, userId, deviceId } } },
+        ),
+      ),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: userKeys.devices(projectId, userId) }),
+  });
+}
+
+export function useImportUsers(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { format: "csv" | "xlsx"; content_base64: string }) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/users/import", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: () => usersChanged(queryClient, projectId),
+  });
+}
