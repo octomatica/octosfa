@@ -9,7 +9,6 @@ import {
   type Product,
   parseVisitConfig,
   productSnapshot,
-  slice1Unsupported,
   type Template,
   type VisitConfig,
   validateAnswers,
@@ -156,36 +155,5 @@ describe("validateAnswers", () => {
     expect(() => validateAnswers(template, [{ key: "d", value: "2026-01-01" }])).toThrow(
       /not a date/,
     );
-  });
-});
-
-describe("slice1Unsupported", () => {
-  test("accepts the slice 1 visit", () => {
-    expect(slice1Unsupported(loadConfig("configs/slice1_visit.json"))).toEqual([]);
-  });
-
-  test("names what the RFC-2 example uses beyond slice 1", () => {
-    expect(slice1Unsupported(loadConfig("configs/standard_visit.json"))).toEqual([
-      { path: "templates.0.blocks.1.repeat", feature: "per_product" },
-      { path: "templates.0.blocks.1.questions.1.type", feature: "question_type" },
-      { path: "templates.0.blocks.1.questions.1.visible_if", feature: "visible_if" },
-      { path: "templates.0.blocks.1.questions.2.type", feature: "question_type" },
-      { path: "templates.0.blocks.1.questions.2.visible_if", feature: "visible_if" },
-      { path: "templates.0.blocks.2.visible_if", feature: "visible_if" },
-      { path: "templates.0.blocks.2.questions.0.type", feature: "question_type" },
-    ]);
-  });
-
-  test("rejects applies_to and gallery photos", () => {
-    const config = loadConfig("configs/slice1_visit.json");
-    const [template] = config.templates;
-    const photo = template.blocks[0].questions[0];
-    if (photo.type !== "photo") throw new Error("first question must be a photo");
-    photo.allow_gallery = true;
-    template.applies_to = { attr: "format", op: "eq", value: "hyper" };
-    expect(slice1Unsupported(config)).toEqual([
-      { path: "templates.0.applies_to", feature: "applies_to" },
-      { path: "templates.0.blocks.0.questions.0.allow_gallery", feature: "allow_gallery" },
-    ]);
   });
 });

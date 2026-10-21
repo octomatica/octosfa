@@ -6,20 +6,26 @@ import { type AuthDatabase, createAuth } from "./modules/auth/index.ts";
 import {
   configCatalog,
   createCatalog,
+  importFiles,
+  planOutlets,
   syncOutlets,
   syncProducts,
+  taskOutlets,
   visitOutlets,
   visitProducts,
 } from "./modules/catalog/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
+import { createPlans, planTemplates, syncPlans, visitPlans } from "./modules/plans/index.ts";
 import {
   createProjects,
+  orgStructure,
   projectDirectory,
   projectLookup,
   projectSettings,
 } from "./modules/projects/index.ts";
 import { createSync } from "./modules/sync/index.ts";
-import { createVisits } from "./modules/visits/index.ts";
+import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
+import { createVisits, planLinks, taskResults, teamVisits } from "./modules/visits/index.ts";
 
 export { SURFACES, type Surface };
 
@@ -34,7 +40,7 @@ export async function renderOpenApi(app: App): Promise<string> {
 
 /**
  * Modules whose routes exist but never reach a database or storage (OpenAPI generation, app
- * tests): `auth`, `projects`, `catalog`, `config`, `sync` and `visits`.
+ * tests): `auth`, `projects`, `catalog`, `config`, `sync`, `visits`, `plans` and `tasks`.
  */
 export function offlineModules() {
   const platformDb: AuthDatabase = {
@@ -54,19 +60,33 @@ export function offlineModules() {
     refreshRetryWindowSeconds: 0,
     projects: projectDirectory,
   });
-  const projects = createProjects({ appDb, platformDb, auth });
+  const projects = createProjects({ appDb, platformDb, auth, files: importFiles });
   const lookup = projectLookup(appDb, platformDb);
   return {
     auth,
     projects,
     catalog: createCatalog({ appDb, projects: lookup, auth }),
-    config: createConfig({ appDb, auth, projects, catalog: configCatalog }),
+    config: createConfig({ appDb, auth, projects, catalog: configCatalog, plans: planTemplates }),
+    plans: createPlans({
+      appDb,
+      auth,
+      adminScope: (user, projectId) => projects.adminScope(user, projectId),
+      people: lookup,
+      outlets: planOutlets,
+      configs: configDocuments,
+      links: planLinks,
+    }),
     sync: createSync({
       appDb,
       auth,
       outlets: syncOutlets,
       products: syncProducts,
       configs: configDocuments,
+      plans: syncPlans,
+      tasks: syncTasks,
+      org: orgStructure,
+      visits: teamVisits,
+      outletNames: visitOutlets,
       settings: projectSettings,
     }),
     visits: createVisits({
@@ -74,10 +94,24 @@ export function offlineModules() {
       auth,
       projects: projectSettings,
       outlets: visitOutlets,
+      plans: visitPlans,
       products: visitProducts,
+      tasks: visitTasks,
       adminScope: (user, projectId) => projects.adminScope(user, projectId),
       people: lookup,
+      org: orgStructure,
       configs: configDocuments,
+      storage: undefined,
+    }),
+    tasks: createTasks({
+      appDb,
+      auth,
+      adminScope: (user, projectId) => projects.adminScope(user, projectId),
+      org: orgStructure,
+      outlets: visitOutlets,
+      targets: taskOutlets,
+      results: taskResults,
+      settings: projectSettings,
       storage: undefined,
     }),
   };

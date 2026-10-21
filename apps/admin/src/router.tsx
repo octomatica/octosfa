@@ -18,13 +18,20 @@ import type { Api } from "./lib/api";
 import { AppLayout } from "./pages/app-layout";
 import { LoginPage } from "./pages/login-page";
 import { MyProjectsPage } from "./pages/my-projects-page";
+import { NewOutletPage } from "./pages/new-outlet-page";
+import { NewTaskPage } from "./pages/new-task-page";
 import { OutletPage } from "./pages/outlet-page";
 import { OutletsPage } from "./pages/outlets-page";
 import { ProductListsPage } from "./pages/product-lists-page";
 import { ProductsPage } from "./pages/products-page";
 import { ProjectSettingsPage } from "./pages/project-settings-page";
+import { TaskPage } from "./pages/task-page";
+import { TasksPage } from "./pages/tasks-page";
 import { TenantProjectsPage } from "./pages/tenant-projects-page";
 import { TenantsPage } from "./pages/tenants-page";
+import { UserPage } from "./pages/user-page";
+import { UsersPage } from "./pages/users-page";
+import { VisitPlanPage } from "./pages/visit-plan-page";
 import { VisitTemplatePage } from "./pages/visit-template-page";
 
 export interface RouterContext {
@@ -107,7 +114,14 @@ const outletsRoute = createRoute({
   component: OutletsPage,
 });
 
-/** The card of an outlet with its assortment (task 2.5): as the outlets. */
+/** A new outlet by hand (task 3.5): as the outlets. */
+const newOutletRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/outlets/new",
+  component: NewOutletPage,
+});
+
+/** The card of an outlet with its assortment (task 2.5), its edit and deactivation (3.5). */
 const outletRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/projects/$projectId/outlets/$outletId",
@@ -134,6 +148,52 @@ const projectSettingsRoute = createRoute({
   component: ProjectSettingsPage,
 });
 
+/** Visit plan of a project (task 3.2): Platform admin and the Project admin, as outlets. */
+const visitPlanRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/plan",
+  component: VisitPlanPage,
+});
+
+/** Users of a project (task 4.4): Platform admin and the Project admin (the API refuses others). */
+const usersRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/users",
+  component: UsersPage,
+});
+
+/** The card of a user with their devices (task 4.4). */
+const userRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/users/$userId",
+  component: UserPage,
+});
+
+/**
+ * Tasks of a project (task 4.9): Platform admin and the Project admin — every task, a supervisor —
+ * those they set and those of their team; the API checks access.
+ */
+const tasksRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/tasks",
+  component: TasksPage,
+});
+
+/** New tasks; `?outlet=` — the outlet whose card the admin came from. */
+const newTaskRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/tasks/new",
+  validateSearch: (search: Record<string, unknown>): { outlet?: string } =>
+    typeof search.outlet === "string" ? { outlet: search.outlet } : {},
+  component: NewTaskPage,
+});
+
+const taskRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/tasks/$taskId",
+  component: TaskPage,
+});
+
 /** Visit template of a project (task 1.4): anyone who sees the project; the API checks access. */
 const visitTemplateRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -153,13 +213,21 @@ const visitBuilderRoute = createRoute({
 });
 
 /**
- * Visits of a project (task 1.11): Platform admin and Project admin; the API checks access.
+ * Visits of a project (task 1.11): Platform admin and Project admin, a supervisor — of their
+ * subtree (task 4.5); the API checks access.
  * Loaded on demand: AG Grid would more than double the bundle of every other screen.
  */
 const visitsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/projects/$projectId/visits",
   component: lazyRouteComponent(() => import("./pages/visits-page"), "VisitsPage"),
+});
+
+/** Refused uploads of a project (task 4.5): who sees the visits; the API checks access. */
+const visitRejectionsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/rejections",
+  component: lazyRouteComponent(() => import("./pages/rejections-page"), "RejectionsPage"),
 });
 
 const visitRoute = createRoute({
@@ -176,14 +244,22 @@ const routeTree = rootRoute.addChildren([
     tenantProjectsRoute,
     projectsRoute,
     outletsRoute,
+    newOutletRoute,
     outletRoute,
     productsRoute,
     productListsRoute,
     projectSettingsRoute,
+    visitPlanRoute,
+    usersRoute,
+    userRoute,
+    tasksRoute,
+    newTaskRoute,
+    taskRoute,
     visitTemplateRoute,
     visitBuilderRoute,
     visitsRoute,
     visitRoute,
+    visitRejectionsRoute,
   ]),
 ]);
 

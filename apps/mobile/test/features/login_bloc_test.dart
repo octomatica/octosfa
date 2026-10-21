@@ -20,19 +20,29 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  const settle = Duration(milliseconds: 50);
   const submit = LoginSubmitted(
     email: 'field@example.test',
     password: 'secret',
   );
+
+  /// Submits [taps] times and waits for the attempt to end: the success path opens the encrypted
+  /// database, which takes longer than any fixed pause on a busy CI runner.
+  Future<void> signIn(LoginBloc bloc, {int taps = 1}) async {
+    final ended = bloc.stream.firstWhere(
+      (s) => s.status != LoginStatus.submitting,
+    );
+    for (var i = 0; i < taps; i++) {
+      bloc.add(submit);
+    }
+    await ended.timeout(const Duration(seconds: 20));
+  }
 
   blocTest<LoginBloc, LoginState>(
     'success -> session with the project',
     setUp: () =>
         h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody()),
     build: () => LoginBloc(h.auth),
-    act: (bloc) => bloc.add(submit),
-    wait: settle,
+    act: signIn,
     expect: () => [
       const LoginState(status: LoginStatus.submitting),
       isA<LoginState>()
@@ -68,8 +78,7 @@ void main() {
       '${reply.isOffline ? 'no network' : reply.status} -> ${expected.name}',
       setUp: () => h.api.routes[loginPath] = (_, _) => reply,
       build: () => LoginBloc(h.auth),
-      act: (bloc) => bloc.add(submit),
-      wait: settle,
+      act: signIn,
       expect: () => [
         const LoginState(status: LoginStatus.submitting),
         LoginState(status: LoginStatus.failure, error: expected),
@@ -84,8 +93,7 @@ void main() {
       await h.database.close();
     },
     build: () => LoginBloc(h.auth),
-    act: (bloc) => bloc.add(submit),
-    wait: settle,
+    act: signIn,
     expect: () => [
       const LoginState(status: LoginStatus.submitting),
       const LoginState(
@@ -100,10 +108,7 @@ void main() {
     setUp: () =>
         h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody()),
     build: () => LoginBloc(h.auth),
-    act: (bloc) => bloc
-      ..add(submit)
-      ..add(submit),
-    wait: settle,
+    act: (bloc) => signIn(bloc, taps: 2),
     skip: 2,
     expect: () => <LoginState>[],
     verify: (_) => expect(h.api.count(loginPath), 1),

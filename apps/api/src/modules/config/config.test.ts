@@ -180,26 +180,21 @@ describe("S1-2: a template is published by uploading JSON", () => {
     });
 
     const repeated = slice1();
-    repeated.templates[0].blocks[1].questions[1].key = "display_ok";
-    repeated.templates[0].blocks[1].questions[0] = {
-      key: "price",
-      type: "money",
-      label: "Price",
+    repeated.templates[0].blocks[1].questions[0].visible_if = {
+      q: "price_tags_ok",
+      op: "answered",
     };
     const res = await publish(h, tokens.projectAdmin, repeated);
     expect(res.statusCode).toBe(422);
     expect(res.json().issues).toEqual([
       {
-        path: "templates.0.blocks.1.questions.0.type",
-        code: "unsupported",
-        message: "Only boolean and photo questions can be published for now",
+        path: "templates.0.blocks.1.questions.0.visible_if.q",
+        code: "forward_reference",
+        message: expect.any(String),
       },
     ]);
-    repeated.templates[0].blocks[1].questions[0] = {
-      key: "display_ok",
-      type: "boolean",
-      label: "D",
-    };
+    delete repeated.templates[0].blocks[1].questions[0].visible_if;
+    repeated.templates[0].blocks[1].questions[1].key = "display_ok";
     const dup = await publish(h, tokens.projectAdmin, repeated);
     expect(dup.json().issues.map((i: { code: string }) => i.code)).toEqual(["duplicate_key"]);
 
@@ -231,6 +226,10 @@ describe("S1-2: a template is published by uploading JSON", () => {
       previous_version: null,
       changes: null,
       draft_revision: 6,
+      // No plan rules in the project (ADR-0039 п. 3).
+      plan_rules_without_template: [],
+      // No device signed in to the project (ADR-0044 п. 6).
+      outdated_devices: [],
     });
     expect(
       h.sink.lines.find((l) => l.event === "config.published" && l.version === 1),
@@ -535,17 +534,17 @@ describe("S2-8: the draft (ADR-0028) — client B's project, nothing in it yet",
     ]) {
       await query(h.db.ownerUrl, sql, [B.tenant, B.project]);
     }
-    // Slice 1 still refuses conditions and per-product blocks, but the names are known now.
-    const known = await codesOf();
-    expect(known).toContain("unsupported");
-    for (const code of unknown) expect(known).not.toContain(code);
+    // The names are known now: the condition and the per-product block publish (task 2.15).
+    const known = await save((await read()).json().revision, draft);
+    expect((await act("publish", known.json().revision)).statusCode).toBe(201);
+    expect((await versionsOfB()).current_version).toBe(3);
 
     // A deactivated list is not in the catalog.
     await query(h.db.ownerUrl, "UPDATE product_list SET active = false WHERE project_id = $1", [
       B.project,
     ]);
     expect(await codesOf()).toContain("unknown_product_list");
-    expect((await versionsOfB()).current_version).toBe(2);
+    expect((await versionsOfB()).current_version).toBe(3);
   });
 });
 
@@ -674,5 +673,26 @@ describe("isolation between clients", () => {
       const paToken = await token(open, USERS.projectAdmin.email);
       expect((await publish(open, paToken, slice1(), IDS.otherProject)).statusCode).toBe(201);
     });
+  });
+});
+
+describe("the outdated devices of a publication cannot be read (ADR-0044 п. 6)", () => {
+  let failing: Harness;
+  beforeAll(async () => {
+    failing = await harness(undefined, {
+      seed: seedB,
+      outdatedDevices: () => Promise.reject(new Error("auth pool timed out")),
+    });
+  });
+  afterAll(() => failing.close());
+
+  test("the version is published and answered; the list is null and the failure logged", async () => {
+    const res = await publish(failing, await token(failing, USERS.projectAdmin.email), slice1());
+    expect(res.statusCode, res.body).toBe(201);
+    expect(res.json()).toMatchObject({ version: 1, outdated_devices: null });
+    expect(
+      failing.sink.lines.find((l) => l.event === "config.outdated_devices_failed"),
+    ).toMatchObject({ project_id: IDS.project });
+    expect(failing.sink.lines.some((l) => l.event === "config.published")).toBe(true);
   });
 });

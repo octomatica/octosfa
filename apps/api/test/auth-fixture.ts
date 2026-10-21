@@ -1,11 +1,14 @@
 // A migrated database with one user per role, the API built on it with a movable clock, and a
 // log sink (integration tests of `auth` and `projects`).
+import { randomBytes } from "node:crypto";
 import { createAppDatabase } from "@sfa/db";
 import { z } from "zod";
 import { type App, buildApp, SURFACES } from "../src/app.ts";
 import type { ErrorReporter } from "../src/errors.ts";
 import { createLogger } from "../src/logger.ts";
 import {
+  type AccountAccess,
+  type Auth,
   type AuthDatabase,
   createAuth,
   currentUser,
@@ -17,21 +20,40 @@ import {
   type CatalogAccess,
   configCatalog,
   createCatalog,
+  importFiles,
+  planOutlets,
   syncOutlets,
   syncProducts,
+  taskOutlets,
   visitOutlets,
   visitProducts,
 } from "../src/modules/catalog/index.ts";
 import { configDocuments, createConfig } from "../src/modules/config/index.ts";
 import {
+  createPlans,
+  type Plans,
+  planTemplates,
+  syncPlans,
+  visitPlans,
+} from "../src/modules/plans/index.ts";
+import {
   createProjects,
+  orgStructure,
   type ProjectAccess,
   projectDirectory,
   projectLookup,
   projectSettings,
 } from "../src/modules/projects/index.ts";
 import { createSync } from "../src/modules/sync/index.ts";
-import { createVisits, type PhotoStorage, type Visits } from "../src/modules/visits/index.ts";
+import { createTasks, syncTasks, visitTasks } from "../src/modules/tasks/index.ts";
+import {
+  createVisits,
+  type PhotoStorage,
+  planLinks,
+  taskResults,
+  teamVisits,
+  type Visits,
+} from "../src/modules/visits/index.ts";
 import { migratedDatabase, query, type TestDatabase } from "./db.ts";
 import { LogSink } from "./log-sink.ts";
 import { testSecret } from "./secrets.ts";
@@ -103,8 +125,14 @@ export interface Harness {
   app: App;
   /** Read side of `visits` (task 1.11) on the same database. */
   visits: Visits;
+  /** The visit plan (task 3.2): `expandAll` runs the daily expansion on the API clock. */
+  plans: Plans;
   db: TestDatabase;
   sink: LogSink;
+  /** Deactivation and device revocation of `auth` (ADR-0038) on the API clock. */
+  accounts: AccountAccess;
+  /** Copies of local database keys (ADR-0042): `deleteExpired` is the hourly retention. */
+  dbKeys: Auth["dbKeys"];
   /** Moves the clock of the API (token expiry, rate-limit windows). */
   advance(seconds: number): void;
   close(): Promise<void>;
@@ -115,6 +143,8 @@ export const PROBE = `${SURFACES.admin.prefix}/probe/me`;
 /** Route that only a Platform admin reaches (stands in for "create tenant", task 0.10). */
 export const PLATFORM_PROBE = `${SURFACES.admin.prefix}/probe/platform`;
 export const MOBILE_PROBE = `${SURFACES.mobile.prefix}/probe/me`;
+/** Mobile route guarded like the outbox routes: takes the outbox-only token too (ADR-0038). */
+export const MOBILE_OUTBOX_PROBE = `${SURFACES.mobile.prefix}/probe/outbox`;
 /** Routes failing with a server error whose message names the user's email (task 0.11). */
 export const MOBILE_FAIL = `${SURFACES.mobile.prefix}/probe/fail`;
 export const ADMIN_PROJECT_FAIL = `${SURFACES.admin.prefix}/probe/projects/:projectId/fail`;
@@ -133,6 +163,12 @@ export async function harness(
     storage?: PhotoStorage;
     /** Start of the API clock; 2026-10-15T08:00:00Z unless a test needs real time (storage). */
     start?: Date;
+    /** `DB_KEY_SECRET` (ADR-0042); random unless a test sets it, null — not configured. */
+    dbKeySecret?: Buffer | null;
+    /** `MIN_APP_VERSION` (ADR-0044); unset — no minimum. */
+    minAppVersion?: string;
+    /** Replaces the outdated devices of a publication (ADR-0044 п. 6), e.g. with a failure. */
+    outdatedDevices?: AccountAccess["outdatedDevices"];
   } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
@@ -148,8 +184,16 @@ export async function harness(
     refreshRetryWindowSeconds: options.refreshRetryWindowSeconds ?? 86_400,
     now: () => now,
     projects: projectDirectory,
+    dbKeySecret:
+      options.dbKeySecret === null ? undefined : (options.dbKeySecret ?? randomBytes(32)),
   });
-  const projects = createProjects({ appDb, platformDb: authDb, auth, access: options.access });
+  const projects = createProjects({
+    appDb,
+    platformDb: authDb,
+    auth,
+    access: options.access,
+    files: importFiles,
+  });
   const lookup = projectLookup(appDb, authDb);
   const catalog = createCatalog({
     appDb,
@@ -157,16 +201,55 @@ export async function harness(
     auth,
     access: options.catalogAccess,
   });
-  const config = createConfig({ appDb, auth, projects, catalog: configCatalog, now: () => now });
+  const config = createConfig({
+    appDb,
+    auth: options.outdatedDevices
+      ? {
+          ...auth,
+          accounts: Object.assign(Object.create(auth.accounts), {
+            outdatedDevices: options.outdatedDevices,
+          }),
+        }
+      : auth,
+    projects,
+    catalog: configCatalog,
+    plans: planTemplates,
+    now: () => now,
+  });
+  const plans = createPlans({
+    appDb,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    people: lookup,
+    outlets: planOutlets,
+    configs: configDocuments,
+    links: planLinks,
+    now: () => now,
+  });
   const visits = createVisits({
     appDb,
     auth,
     projects: projectSettings,
     outlets: visitOutlets,
+    plans: visitPlans,
     products: visitProducts,
+    tasks: visitTasks,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     people: lookup,
+    org: orgStructure,
     configs: configDocuments,
+    storage: options.storage,
+    now: () => now,
+  });
+  const tasks = createTasks({
+    appDb: appDb,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    org: orgStructure,
+    outlets: visitOutlets,
+    targets: taskOutlets,
+    results: taskResults,
+    settings: projectSettings,
     storage: options.storage,
     now: () => now,
   });
@@ -176,7 +259,13 @@ export async function harness(
     outlets: syncOutlets,
     products: syncProducts,
     configs: configDocuments,
+    plans: syncPlans,
+    tasks: syncTasks,
+    org: orgStructure,
+    visits: teamVisits,
+    outletNames: visitOutlets,
     settings: projectSettings,
+    minAppVersion: options.minAppVersion,
     now: () => now,
   });
   const sink = new LogSink();
@@ -190,9 +279,11 @@ export async function harness(
       config,
       visits,
       sync,
+      plans,
+      tasks,
       errors: options.errors,
     },
-    { adminOrigin: "https://admin.example.test" },
+    { adminOrigin: "https://admin.example.test", minAppVersion: options.minAppVersion },
   );
   const Me = z.object({ id: z.string(), is_platform_admin: z.boolean() });
   const me = (request: Parameters<typeof currentUser>[0]) => {
@@ -210,6 +301,11 @@ export async function harness(
     { preHandler: auth.guard("mobile"), schema: { response: { 200: Me } } },
     me,
   );
+  app.get(
+    MOBILE_OUTBOX_PROBE,
+    { preHandler: auth.guard("mobile", { outbox: true }), schema: { response: { 200: Me } } },
+    me,
+  );
   const fail = (request: Parameters<typeof currentUser>[0]) => {
     throw new Error(`lookup failed for ${currentUser(request).id}: ${USERS.fieldWorker.email}`);
   };
@@ -219,8 +315,11 @@ export async function harness(
   return {
     app,
     visits,
+    plans,
     db,
     sink,
+    accounts: auth.accounts,
+    dbKeys: auth.dbKeys,
     advance(seconds) {
       now = new Date(now.getTime() + seconds * 1000);
     },

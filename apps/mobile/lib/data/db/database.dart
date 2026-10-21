@@ -55,9 +55,12 @@ class DatabaseKeyException implements Exception {
     Products,
     ProductLists,
     OutletAssortment,
+    VisitPlans,
+    VisitTasks,
     Visits,
     VisitProducts,
     Answers,
+    TaskResults,
     Photos,
     Outbox,
     SyncState,
@@ -110,9 +113,13 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// 1: user and project (0.8). 2: sync and outbox tables (1.8). 3: SKU, lists, assortment and
-  /// the visit snapshot (2.11, ADR-0033 p. 7); only additions.
+  /// the visit snapshot (2.11, ADR-0033 p. 7). 4: the visit plan (3.7, ADR-0045). 5: time of a
+  /// rejection (3.13, ADR-0046). 6: cancel, correction and duration of a visit, photos the server
+  /// awaits (3.11, ADR-0047 p. 4). 7: tasks, their results in a visit and task photos (4.10,
+  /// ADR-0058 p. 7). Only additions: schema 7 makes `photos.question_key` nullable, which SQLite
+  /// does only by copying the table.
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -144,9 +151,71 @@ class AppDatabase extends _$AppDatabase {
         // A table created at schema 2 above already has the column.
         if (from == 2) await m.addColumn(visits, visits.outletAttrs);
       }
+      if (from < 4) {
+        await m.createTable(visitPlans);
+        await m.createIndex(visitPlansDate);
+      }
+      // A table created at schema 1 above already has the columns.
+      if (from >= 2 && from < 5) {
+        await m.addColumn(visits, visits.rejectedAt);
+        await m.addColumn(photos, photos.rejectedAt);
+        // Rejected before the column existed: their retention starts with this version.
+        final now = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+        for (final table in ['visits', 'photos']) {
+          await customStatement(
+            "UPDATE $table SET rejected_at = ? WHERE status = 'rejected'",
+            [now],
+          );
+        }
+      }
+      if (from >= 2 && from < 6) await _addVisitClosing(m);
+      if (from < 7) {
+        await m.createTable(visitTasks);
+        await m.createTable(taskResults);
+      }
+      // A table created at schema 1 above is already of schema 7. Foreign keys are off here: they
+      // are turned on in `beforeOpen`, after the migration, and nothing refers to `photos`.
+      if (from >= 2 && from < 7) {
+        await m.alterTable(TableMigration(photos, newColumns: [photos.taskId]));
+      }
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
+
+  /// The columns of a cancelled, corrected and timed visit (ADR-0047 p. 4). Each is added only if
+  /// missing: the step does not depend on the order in which schema steps of parallel tasks land.
+  Future<void> _addVisitClosing(Migrator m) async {
+    final existing = {
+      for (final row in await customSelect(
+        "SELECT name FROM pragma_table_info('visits')",
+      ).get())
+        row.read<String>('name'),
+    };
+    for (final column in <GeneratedColumn>[
+      visits.cancelledAt,
+      visits.cancelReason,
+      visits.cancelComment,
+      visits.correctedAt,
+      visits.durationMs,
+      visits.clockAnchorMs,
+    ]) {
+      if (!existing.contains(column.name)) await m.addColumn(visits, column);
+    }
+    final photoColumns = {
+      for (final row in await customSelect(
+        "SELECT name FROM pragma_table_info('photos')",
+      ).get())
+        row.read<String>('name'),
+    };
+    if (!photoColumns.contains(photos.awaited.name)) {
+      await m.addColumn(photos, photos.awaited);
+      // Queued photos of accepted visits are the ones the server awaits.
+      await customStatement(
+        "UPDATE photos SET awaited = 1 WHERE status = 'pending' AND visit_id IN "
+        "(SELECT id FROM visits WHERE status = 'accepted')",
+      );
+    }
+  }
 
   /// Replaces the stored user and project after sign-in.
   ///
@@ -162,11 +231,13 @@ class AppDatabase extends _$AppDatabase {
         await delete(products).go();
         await delete(productLists).go();
         await delete(outletAssortment).go();
+        await delete(visitPlans).go();
+        files = await deleteTasks(const Constant(true));
         await delete(configVersions).go();
         await delete(syncState).go();
         // Drafts and sent visits go; unsent and rejected ones stay with their files, as do sent
         // visits with a photo still queued or rejected (ADR-0021 p. 6, 8).
-        files = await deleteVisits(
+        files += await deleteVisits(
           (v) =>
               v.userId.equals(previous.id) &
               v.status.isInValues([VisitStatus.draft, VisitStatus.accepted]) &
@@ -182,13 +253,41 @@ class AppDatabase extends _$AppDatabase {
     deleteFiles(files);
   }
 
-  /// Visits with a photo still to send or rejected: their files are the only copy.
-  JoinedSelectStatement<$PhotosTable, PhotoRow> visitsWithPhotosToKeep() =>
-      selectOnly(photos)
-        ..addColumns([photos.visitId])
-        ..where(
-          photos.status.isInValues([PhotoStatus.pending, PhotoStatus.rejected]),
-        );
+  /// Visits with a photo still to send or rejected: their files are the only copy. With
+  /// [rejectedBefore], a photo rejected before it no longer keeps its visit (ADR-0046).
+  JoinedSelectStatement<$PhotosTable, PhotoRow> visitsWithPhotosToKeep({
+    DateTime? rejectedBefore,
+  }) {
+    final rejected = photos.status.equalsValue(PhotoStatus.rejected);
+    return selectOnly(photos)
+      ..addColumns([photos.visitId])
+      ..where(
+        photos.status.equalsValue(PhotoStatus.pending) |
+            (rejectedBefore == null
+                ? rejected
+                : rejected &
+                      (photos.rejectedAt.isNull() |
+                          photos.rejectedAt.isBiggerOrEqualValue(
+                            rejectedBefore,
+                          ))),
+      );
+  }
+
+  /// Deletes everything of every user, unsent visits included, and returns the photo files to
+  /// delete: the server revoked this device or the upload window of a deactivated user is over
+  /// (ADR-0038 p. 4, ADR-0046).
+  Future<List<String>> wipe() => transaction(() async {
+    final files = [
+      ...await (selectOnly(photos)..addColumns([photos.filePath]))
+          .map((r) => r.read(photos.filePath)!)
+          .get(),
+      ...await _examplePaths(const Constant(true)),
+    ];
+    for (final table in allTables.toList().reversed) {
+      await delete(table).go();
+    }
+    return files;
+  });
 
   /// Deletes the visits matching [where] with their answers, photos and outbox entries; returns
   /// the paths of their photo files for [deleteFiles] after the transaction.
@@ -225,6 +324,21 @@ class AppDatabase extends _$AppDatabase {
     await (delete(visits)..where((v) => v.id.isIn(ids))).go();
     return files;
   }
+
+  /// Deletes the tasks matching [where]; returns the paths of their downloaded example photos for
+  /// [deleteFiles] after the transaction.
+  Future<List<String>> deleteTasks(Expression<bool> where) async {
+    final files = await _examplePaths(where);
+    await (delete(visitTasks)..where((_) => where)).go();
+    return files;
+  }
+
+  Future<List<String>> _examplePaths(Expression<bool> where) =>
+      (selectOnly(visitTasks)
+            ..addColumns([visitTasks.examplePath])
+            ..where(where & visitTasks.examplePath.isNotNull()))
+          .map((r) => r.read(visitTasks.examplePath)!)
+          .get();
 
   /// The stored user and project, or null if there are none.
   Future<(UserRow, ProjectRow)?> loadSession() async {

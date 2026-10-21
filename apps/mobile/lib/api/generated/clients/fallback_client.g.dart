@@ -21,6 +21,66 @@ class _FallbackClient implements FallbackClient {
   final ParseErrorLogger? errorLogger;
 
   @override
+  Future<PutApiMobileV1DbKeysDbIdResponseEnum0?> putApiMobileV1DbKeysDbId({
+    required String dbId,
+    required DbKeyInput body,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = <String, dynamic>{};
+    _data.addAll(body.toJson());
+    final _options = _setStreamType<PutApiMobileV1DbKeysDbIdResponseEnum0?>(
+      Options(method: 'PUT', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/db-keys/${dbId}',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<String?>(_options);
+    late PutApiMobileV1DbKeysDbIdResponseEnum0? _value;
+    try {
+      _value = _result.data == null
+          ? null
+          : PutApiMobileV1DbKeysDbIdResponseEnum0.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<DbKey> getApiMobileV1DbKeysDbId({required String dbId}) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    const Map<String, dynamic>? _data = null;
+    final _options = _setStreamType<DbKey>(
+      Options(method: 'GET', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/db-keys/${dbId}',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late DbKey _value;
+    try {
+      _value = DbKey.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
   Future<MobileLoginResponse> postApiMobileV1AuthLogin({
     required MobileLoginRequestInput body,
   }) async {
@@ -85,11 +145,17 @@ class _FallbackClient implements FallbackClient {
     required String projectId,
     required SyncPullRequestInput body,
     String? xDeviceTime,
+    String? xAppVersion,
+    String? xConfigSchemaVersion,
   }) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
     queryParameters.removeWhere((k, v) => v == null);
-    final _headers = <String, dynamic>{r'x-device-time': xDeviceTime};
+    final _headers = <String, dynamic>{
+      r'x-device-time': xDeviceTime,
+      r'x-app-version': xAppVersion,
+      r'x-config-schema-version': xConfigSchemaVersion,
+    };
     _headers.removeWhere((k, v) => v == null);
     final _data = <String, dynamic>{};
     _data.addAll(body.toJson());
@@ -120,6 +186,8 @@ class _FallbackClient implements FallbackClient {
     required int version,
     String? ifNoneMatch,
     String? xDeviceTime,
+    String? xAppVersion,
+    String? xConfigSchemaVersion,
   }) async {
     final _extra = <String, dynamic>{};
     final queryParameters = <String, dynamic>{};
@@ -127,6 +195,8 @@ class _FallbackClient implements FallbackClient {
     final _headers = <String, dynamic>{
       r'if-none-match': ifNoneMatch,
       r'x-device-time': xDeviceTime,
+      r'x-app-version': xAppVersion,
+      r'x-config-schema-version': xConfigSchemaVersion,
     };
     _headers.removeWhere((k, v) => v == null);
     const Map<String, dynamic>? _data = null;
@@ -172,6 +242,38 @@ class _FallbackClient implements FallbackClient {
     late VisitAccepted _value;
     try {
       _value = VisitAccepted.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<SyncStatusResponse> getApiMobileV1ProjectsProjectIdMeSyncStatus({
+    required String projectId,
+    String? xDeviceTime,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    queryParameters.removeWhere((k, v) => v == null);
+    final _headers = <String, dynamic>{r'x-device-time': xDeviceTime};
+    _headers.removeWhere((k, v) => v == null);
+    const Map<String, dynamic>? _data = null;
+    final _options = _setStreamType<SyncStatusResponse>(
+      Options(method: 'GET', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/projects/${projectId}/me/sync-status',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late SyncStatusResponse _value;
+    try {
+      _value = SyncStatusResponse.fromJson(_result.data!);
     } on Object catch (e, s) {
       errorLogger?.logError(e, s, _options, response: _result);
       rethrow;
@@ -238,6 +340,167 @@ class _FallbackClient implements FallbackClient {
     late PhotoUploaded _value;
     try {
       _value = PhotoUploaded.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<SyncTask> putApiMobileV1ProjectsProjectIdTasksTaskId({
+    required String projectId,
+    required String taskId,
+    required TaskUploadInput body,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = <String, dynamic>{};
+    _data.addAll(body.toJson());
+    final _options = _setStreamType<SyncTask>(
+      Options(method: 'PUT', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/projects/${projectId}/tasks/${taskId}',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late SyncTask _value;
+    try {
+      _value = SyncTask.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<SyncTask> patchApiMobileV1ProjectsProjectIdTasksTaskId({
+    required String projectId,
+    required String taskId,
+    required TaskEditInput body,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = <String, dynamic>{};
+    _data.addAll(body.toJson());
+    final _options = _setStreamType<SyncTask>(
+      Options(method: 'PATCH', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/projects/${projectId}/tasks/${taskId}',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late SyncTask _value;
+    try {
+      _value = SyncTask.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<PhotoUploadUrl>
+  postApiMobileV1ProjectsProjectIdTasksTaskIdExamplePhotoUploadUrl({
+    required String projectId,
+    required String taskId,
+    required PhotoUploadCompleteInput body,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = <String, dynamic>{};
+    _data.addAll(body.toJson());
+    final _options = _setStreamType<PhotoUploadUrl>(
+      Options(method: 'POST', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/projects/${projectId}/tasks/${taskId}/example-photo/upload-url',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late PhotoUploadUrl _value;
+    try {
+      _value = PhotoUploadUrl.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<PhotoUploaded>
+  postApiMobileV1ProjectsProjectIdTasksTaskIdExamplePhotoComplete({
+    required String projectId,
+    required String taskId,
+    required PhotoUploadCompleteInput body,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = <String, dynamic>{};
+    _data.addAll(body.toJson());
+    final _options = _setStreamType<PhotoUploaded>(
+      Options(method: 'POST', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/projects/${projectId}/tasks/${taskId}/example-photo/complete',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late PhotoUploaded _value;
+    try {
+      _value = PhotoUploaded.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<TaskExamplePhotoLink>
+  getApiMobileV1ProjectsProjectIdTasksTaskIdExamplePhoto({
+    required String projectId,
+    required String taskId,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    const Map<String, dynamic>? _data = null;
+    final _options = _setStreamType<TaskExamplePhotoLink>(
+      Options(method: 'GET', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/projects/${projectId}/tasks/${taskId}/example-photo',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late TaskExamplePhotoLink _value;
+    try {
+      _value = TaskExamplePhotoLink.fromJson(_result.data!);
     } on Object catch (e, s) {
       errorLogger?.logError(e, s, _options, response: _result);
       rethrow;

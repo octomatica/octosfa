@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../features/login/login_bloc.dart';
+import '../features/login/login_screen.dart';
 import '../security/secure_store.dart';
 import '../ui/tokens/tokens.dart';
 import '../ui/widgets/status_message.dart';
@@ -8,7 +11,8 @@ import 'dependencies.dart';
 
 /// Opens the app's dependencies, then shows [SfaApp]. If the secure storage of the OS cannot be
 /// read, it says so and offers to try again: nothing is deleted and no new key is made
-/// (ADR-0012 p. 1, S1-M3).
+/// (ADR-0012 p. 1, S1-M3). If the data is there but its key is not, it asks to sign in and brings
+/// the key back from the server (ADR-0042 p. 8, S3-9), then opens the app signed in.
 class AppLoader extends StatefulWidget {
   const AppLoader({super.key, required this.create});
 
@@ -41,10 +45,23 @@ class _AppLoaderState extends State<AppLoader> {
           work: deps.work,
           sync: deps.sync,
           background: deps.background,
+          reminder: deps.reminder,
         );
       }
       final error = snapshot.error;
       if (error == null) return const SizedBox.shrink();
+      final recovery = error is DatabaseLockedException ? error.recovery : null;
+      if (recovery != null) {
+        return MaterialApp(
+          debugShowCheckedModeBanner: false,
+          theme: SfaTheme.light(),
+          darkTheme: SfaTheme.dark(),
+          home: BlocProvider(
+            create: (_) => LoginBloc.using(recovery.signIn),
+            child: LoginScreen(unlock: true, onSignedIn: (_) => _retry()),
+          ),
+        );
+      }
       if (error is! KeyStoreException) {
         FlutterError.reportError(
           FlutterErrorDetails(exception: error, stack: snapshot.stackTrace),

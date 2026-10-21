@@ -71,13 +71,19 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 
 Что завести владельцу в B2: аккаунт в регионе EU Central (регион выбирается при регистрации аккаунта, не у бакета); приватный бакет `octosfa-staging-photos` (Private, шифрование SSE-B2, Object Lock выключен, Lifecycle «Keep only the last version», в CLI — `daysFromHidingToDeleting: 1`: иначе B2 хранит все версии перезаписанных и удалённых файлов); ключ приложения (Application Keys → Add a New Application Key) с доступом только к этому бакету, тип Read and Write (в CLI — `listBuckets,readBuckets,listFiles,readFiles,writeFiles,deleteFiles`; `deleteFiles` нужен API для удаления фото больше предела, [ADR-0020](../docs/adr/0020-photo-size-limit.md)). Значения — в Environment `staging` по таблице. `make-env.sh` проверяет: все пять заданы, endpoint — `https://хост` без пути, регион совпадает с регионом в endpoint B2, имя бакета — 6-63 строчных букв, цифр и дефисов. Ошибка называет переменную, не значение. `S3_FORCE_PATH_STYLE=true` и `http://` в endpoint `make-env.sh` принимает только для тестов скриптов против MinIO (`staging/test.sh`); в Environment эту переменную не заводить.
 
+**Минимальная версия приложения** ([ADR-0044](../docs/adr/0044-minimum-app-version.md)): необязательная переменная `MIN_APP_VERSION` Environment `staging` (`1.4.0` или `1.4.0+12`) → `MIN_APP_VERSION` API. Не задана — минимума нет. Поднять — задать переменную и перезапустить деплой (Run workflow); снять — очистить и перезапустить. Неверный формат `make-env.sh` отклоняет до любых изменений.
+
+**Копии ключа БД телефонов** (3.9, [ADR-0042](../docs/adr/0042-db-key-copy.md)): секрет `DB_KEY_SECRET`, обязателен — 32 случайных байта в base64 (`openssl rand -base64 32`), только у контейнера `api`. `make-env.sh` проверяет формат и не печатает значение. Не менять после первой выкатки: старые копии станут нечитаемыми, и телефон, потерявший ключ, получит чистую базу; смена — только с перешифрованием (после MVP).
+
 DSN мобилки в Environment `staging` не нужен: владелец передаёт его при локальной сборке (`SENTRY_DSN`, [ADR-0013](../docs/adr/0013-manual-test-builds.md), `apps/mobile/CLAUDE.md`).
+
+Ключ тайлов карты дня мобилки (`STADIA_MAPS_API_KEY`, [ADR-0048](../docs/adr/0048-mobile-day-map.md)) деплою staging тоже не нужен: владелец передаёт его при локальной сборке через `tool/staging.sh`. Храним его секретом `STADIA_MAPS_API_KEY` в Environment `staging` — для будущей CI-сборки мобилки (срез 7); ни один workflow его пока не читает.
 
 **Деплой** — `.github/workflows/deploy-staging.yml`, после зелёного CI на push в `main` (или вручную из `main`, с выбором коммита `main`):
 1. `staging/make-env.sh` собирает файл окружения из Environment `staging` (строки подключения — из паролей) и по SSH кладёт его в `~/octosfa-staging/.env` с правами `600`.
 2. Образы собираются на раннере и передаются `docker save | ssh … docker load` — учётных данных реестра на сервере нет.
 3. На сервере `staging/deploy.sh up <sha>`: `check-server.sh` (до этого) → все переменные релиза есть в `.env` (`docker compose config`) → бакет фото доступен с сервера (`storage-check`: HEAD бакета ключом API, `apps/api/scripts/check-photo-storage.ts`; печатает только имя бакета и итог) → Postgres → `db-owner` → `migrate` → новый API во временном контейнере без порта должен ответить `/health` (работающий API не трогается) → выкатка `api` и `admin` с ожиданием health-check → проверки S0-S4 → запись `current` → первый Platform admin. Файлы релиза лежат в `~/octosfa-staging/releases/<sha>/`, текущий и предыдущий — в `current`, `previous`; хранятся последние релизы (образы и файлы).
-4. Проверки S0-S4 (`deploy.sh verify`, их же `up` выполняет до записи `current`): порты только на `127.0.0.1`, API под `sfa_app`/`sfa_platform` без суперпользователя и `BYPASSRLS`, у контейнера API нет чужих секретов, ключ хранилища фото есть у API и нет у других контейнеров проекта, `.env` — `600`. Затем с раннера: `/health` по HTTPS, страница входа админки, CORS для домена админки. Последний шаг ищет значения секретов в логе деплоя (в том числе `B2_KEY_ID` и `B2_APPLICATION_KEY`).
+4. Проверки S0-S4 (`deploy.sh verify`, их же `up` выполняет до записи `current`): порты только на `127.0.0.1`, API под `sfa_app`/`sfa_platform` без суперпользователя и `BYPASSRLS`, у контейнера API нет чужих секретов, ключ хранилища фото есть у API и нет у других контейнеров проекта, `.env` — `600`. Затем с раннера: `/health` по HTTPS, страница входа админки, CORS для домена админки. Последний шаг ищет значения секретов в логе деплоя (в том числе `B2_KEY_ID`, `B2_APPLICATION_KEY` и `DB_KEY_SECRET`).
 
 **Если деплой упал.**
 - Бакет фото недоступен (`photo storage: bucket … is not reachable: …`) — деплой остановлен до любых изменений, работает прежний релиз. По причине в сообщении:
@@ -118,13 +124,13 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
 | `["self-hosted","Linux","X64","octosfa-mobile"]` | только Manjaro |
 | `["self-hosted","octosfa-mobile"]` | любая свободная из двух: `mobile-it` двух PR идут параллельно |
 
-**Машина офлайн** (выключена, спит, нет сети): джоб стоит в очереди до 24 часов, `CI result` не считается, PR не сливается. Если подходящих машин в сети нет, очисти переменную (Settings → Secrets and variables → Actions → Variables) и перезапусти CI: джоб уйдёт на GitHub. Это же — откат.
+**Машина офлайн** (выключена, спит, нет сети): если задан секрет `RUNNER_STATUS_TOKEN` (раздел «Раннеры ts и dart», шаг 1), джоб `changes` видит, что раннера с этими метками нет в сети, и отправляет джоб на GitHub с предупреждением в логе (ADR-0037). Без секрета джоб стоит в очереди до 24 часов, `CI result` не считается, PR не сливается: очисти переменную (Settings → Secrets and variables → Actions → Variables) и перезапусти CI. Очистка переменной — это же откат. Машина ушла офлайн уже после выбора — джоб ждёт её; перезапуск CI выберет заново.
 
 **Безопасность** (обе машины). На раннере выполняется код любой ветки этого репозитория, в том числе написанный агентами. Поэтому:
 - раннер работает под отдельным пользователем `octosfa-ci` без прав администратора (`sudo`), без входа в iCloud, браузеры и почту, без SSH-ключей и токенов владельца;
 - домашний каталог владельца закрыт от других пользователей: `chmod 700 ~` (в macOS по умолчанию он читаем всем, а в нём `~/.gradle/gradle.properties`, `~/.npmrc`, `~/.ssh`);
 - у раннера свой сервер adb (`ANDROID_ADB_SERVER_PORT=5039`, шаг 5) и свой ключ adb: сервер adb владельца на `localhost:5037` и его телефон по USB коду из CI недоступны. Если на телефоне появится запрос «Разрешить отладку по USB» с незнакомым ключом — отклонить;
-- эмулятор CI — на порту 5584 (`emulator-5584`), эмулятор владельца по умолчанию — 5554: скрипт CI чужой эмулятор не трогает. Порты консоли эмулятора и adb открыты всем пользователям машины, поэтому важных данных в своём эмуляторе не держи;
+- эмулятор CI — на порту 5584 (`emulator-5584`), эмулятор владельца по умолчанию — 5554: скрипт CI чужой эмулятор не трогает. Эмулятор CI идёт со слабым профилем — 2 ядра и 3 ГБ (`-cores 2 -memory 3072`, на раннере GitHub — `cores`/`ram-size`), какой бы ни была AVD: на нём проверяется открытие блока на 100 SKU за 1 с (S2-UI1). Порты консоли эмулятора и adb открыты всем пользователям машины, поэтому важных данных в своём эмуляторе не держи;
 - раннер зарегистрирован только на этот репозиторий; `pull_request_target` для джобов на нём не используется; запуск workflow из форков (Settings → Actions → General) выключен;
 - на диске раннера лежит конфиг Firebase из секрета (`google-services.json`, до следующего `checkout`), других секретов джоб не получает;
 - раннер не одноразовый: файлы, оставленные кодом ветки в домашнем каталоге `octosfa-ci`, переживут джоб. Код CI видит домашнюю сеть, как любая программа на этой машине;
@@ -205,3 +211,28 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
 8. Задай переменную `MOBILE_IT_RUNNER` (таблица выше) и перезапусти CI любого PR, который меняет `apps/mobile`.
 
 **Отличия от раннера GitHub.** На Mac образ API и Postgres — arm64, а не amd64, как на staging, и эмулятор — arm64; на Manjaro всё x86_64, как на GitHub. Один раннер выполняет один джоб за раз: с одной машиной `mobile-it` двух PR идут по очереди, с двумя — параллельно. Обновление Flutter в `.fvmrc` ставится шагом `fvm install` самого джоба.
+
+## Раннеры ts и dart
+
+Джобы `ts` (TypeScript: линтер, типы, тесты с Testcontainers) и `dart` (формат, analyze, тесты мобилки) могут идти на той же машине Manjaro, что и `mobile-it` (ADR-0037). Там тёплые кэши (pnpm store, pub cache, Flutter через fvm, образы Docker) и процессор быстрее облачного: это два самых долгих джоба на критическом пути CI. Куда идут, решает переменная репозитория `CI_RUNNER`:
+
+| Значение | Где идут `ts` и `dart` |
+|---|---|
+| не задана или пустая | `ubuntu-latest`, как раньше |
+| `["self-hosted","Linux","X64","octosfa-ci"]` | Manjaro, если раннер с этими метками в сети, иначе GitHub |
+
+`e2e`, `migrations`, `staging`, `security`, `changes`, `CI result` и workflow `deploy-staging.yml` остаются на GitHub: `e2e` ставит системные пакеты Playwright через `apt` и `sudo`, `staging` занимает фиксированные порты и имена контейнеров, деплой staging получает SSH-ключ сервера, остальные короче минуты.
+
+**Безопасность** — как у раннера `mobile-it` выше: тот же пользователь `octosfa-ci` без `sudo` и групп `docker`/`wheel`/`adbusers`, rootless Docker, закрытый домашний каталог владельца. Новых секретов эти джобы не получают; на машине выполняется тот же код веток, что уже выполняет `mobile-it`.
+
+**Параллельность.** Один раннер — один джоб за раз. Чтобы `ts`, `dart` и `mobile-it` одного PR шли одновременно, на машине работают ещё два экземпляра раннера с меткой `octosfa-ci` (без `octosfa-mobile`: эмулятор — только у первого). Все три делят процессор: эмулятор CI ограничен 2 ядрами, но при 4 ядрах машины и меньше тест скорости S2-UI1 может стать нестабильным — тогда оставь один экземпляр `octosfa-ci`.
+
+**Установка (один раз, после раздела «Установка на Manjaro» выше).**
+1. Токен для проверки, в сети ли машина: GitHub → Settings (твой профиль) → Developer settings → Fine-grained tokens → Generate new token. Resource owner — `champion-automatica`, Repository access — только `octosfa`, Permissions → Repository → **Administration: Read-only**, больше ничего; срок — год (напоминание в календарь). Сохрани в репозитории: Settings → Secrets and variables → Actions → New repository secret `RUNNER_STATUS_TOKEN`. Токен читает настройки репозитория и список раннеров, менять ничего не может; его, как и конфиг Firebase, видит код любой ветки этого репозитория. Истёк — CI пишет предупреждение `cannot read self-hosted runners` и идёт на GitHub.
+2. Под `octosfa-ci` (`sudo machinectl shell octosfa-ci@`) два экземпляра: GitHub → Settings → Actions → Runners → New self-hosted runner → Linux, x64; для каждого — свой каталог `~/actions-runner-ci-1`, `~/actions-runner-ci-2`, в `config.sh` добавь `--name manjaro-ci-1` (`-2`) `--labels octosfa-ci`. `.env` и `.path` — как у раннера `mobile-it` (шаг 6 выше; Android-переменные не мешают). Затем из своего пользователя: `sudo sh -c 'cd /home/octosfa-ci/actions-runner-ci-1 && ./svc.sh install octosfa-ci && ./svc.sh start'`, так же для `-2`.
+3. Проверка под `octosfa-ci`: `docker run --rm hello-world`, `fvm --version`. Node ставит сам джоб (`setup-node`, кэш в `~/actions-runner-ci-*/_work/_tool`), pnpm — corepack.
+4. Задай переменную `CI_RUNNER` (таблица выше) и перезапусти CI любого PR, который меняет TS- и Dart-код. В логе джоба `changes`, шаг «Runners», видно, куда пошёл каждый джоб.
+
+**Если Testcontainers не стартует на rootless Docker** (ошибка про Ryuk или сокет): добавь в `.env` экземпляров `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/user/<uid>/docker.sock` и перезапусти службы. Пока не починено — очисти `CI_RUNNER`.
+
+**Откат:** очистить переменную `CI_RUNNER` — `ts` и `dart` снова на GitHub со следующего прогона.

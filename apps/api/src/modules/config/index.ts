@@ -6,9 +6,11 @@ import type { AppDatabase, Transaction } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth } from "../auth/index.ts";
 import type { ConfigCatalog } from "../catalog/index.ts";
+import type { PlanTemplates } from "../plans/index.ts";
 import type { Projects } from "../projects/index.ts";
 import {
   currentProductLists,
+  currentTemplateKeys,
   currentVersion,
   findDocument,
   findVersion,
@@ -25,6 +27,8 @@ export interface ConfigOptions {
   projects: Pick<Projects, "adminScope">;
   /** Names of the project catalog for the publication checks (`catalog`, ADR-0028 п. 7). */
   catalog: ConfigCatalog;
+  /** Plan rules whose template a new version lost (`planTemplates` of `plans`, ADR-0039 п. 3). */
+  plans: PlanTemplates;
   /** Clock of `published_at`; tests fix it. */
   now?: () => Date;
 }
@@ -39,6 +43,9 @@ export function createConfig(options: ConfigOptions): Config {
     appDb: options.appDb,
     adminScope: (user, projectId) => options.projects.adminScope(user, projectId),
     catalog: (tx, projectId) => options.catalog.get(tx, projectId),
+    planRulesWithoutTemplate: (tx, keys) => options.plans.withoutTemplate(tx, keys),
+    outdatedDevices: (projectId, schemaVersion) =>
+      options.auth.accounts.outdatedDevices(projectId, schemaVersion),
     ...(options.now ? { now: options.now } : {}),
   });
   return { adminRoutes: adminRoutes(service, options.auth) };
@@ -66,6 +73,11 @@ export interface ConfigDocuments {
    * ADR-0031 п. 1), sorted; nothing published — none.
    */
   currentProductLists(tx: Transaction, projectId: string): Promise<string[]>;
+  /**
+   * Keys of the templates of the current published version, sorted; `null` — nothing is
+   * published (plan rules, ADR-0039 п. 3).
+   */
+  currentTemplateKeys(tx: Transaction, projectId: string): Promise<string[] | null>;
 }
 
 export const configDocuments: ConfigDocuments = {
@@ -73,4 +85,5 @@ export const configDocuments: ConfigDocuments = {
   findVersion,
   currentVersion,
   currentProductLists,
+  currentTemplateKeys,
 };

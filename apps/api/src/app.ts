@@ -23,8 +23,10 @@ import { healthRoutes } from "./health.ts";
 import type { Auth } from "./modules/auth/index.ts";
 import type { Catalog } from "./modules/catalog/index.ts";
 import type { Config } from "./modules/config/index.ts";
+import type { Plans } from "./modules/plans/index.ts";
 import type { Projects } from "./modules/projects/index.ts";
-import type { Sync } from "./modules/sync/index.ts";
+import { MIN_APP_VERSION_HEADER, NO_MINIMUM_APP_VERSION, type Sync } from "./modules/sync/index.ts";
+import type { Tasks } from "./modules/tasks/index.ts";
 import type { Visits } from "./modules/visits/index.ts";
 
 /**
@@ -55,6 +57,8 @@ export interface AppDeps {
   config: Config;
   visits: Visits;
   sync: Sync;
+  plans: Plans;
+  tasks: Tasks;
   /** Sentry (task 0.11); unset — server errors are only logged. */
   errors?: ErrorReporter | undefined;
 }
@@ -66,6 +70,11 @@ export interface AppOptions {
   trustProxy?: boolean;
   /** Registers @fastify/swagger producing the document of this surface (OpenAPI generation). */
   openapi?: Surface;
+  /**
+   * Oldest app version served pull and config (ADR-0044), told in `X-Min-App-Version` of every
+   * mobile response; unset — `0.0.0`. The `sync` module refuses older apps with the same value.
+   */
+  minAppVersion?: string | undefined;
 }
 
 export const REQUEST_ID_HEADER = "x-request-id";
@@ -200,11 +209,18 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
   await app.register(healthRoutes, { db: deps.db });
 
   // Mobile routes of the modules. The app is native: no CORS.
+  const minAppVersion = options.minAppVersion ?? NO_MINIMUM_APP_VERSION;
   await app.register(
     async (mobile) => {
+      // Every mobile response, errors included: the app learns the minimum on any request,
+      // the outbox upload too (ADR-0044 п. 2).
+      mobile.addHook("onRequest", async (_request, reply) => {
+        reply.header(MIN_APP_VERSION_HEADER, minAppVersion);
+      });
       await mobile.register(deps.auth.mobileRoutes);
       await mobile.register(deps.sync.mobileRoutes);
       await mobile.register(deps.visits.mobileRoutes);
+      await mobile.register(deps.tasks.mobileRoutes);
     },
     { prefix: SURFACES.mobile.prefix },
   );
@@ -218,7 +234,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
         await admin.register(cors, {
           origin: [options.adminOrigin],
           credentials: true,
-          methods: ["GET", "HEAD", "POST", "PUT", "PATCH"],
+          methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
         });
       }
       await admin.register(deps.auth.adminRoutes);
@@ -226,6 +242,8 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       await admin.register(deps.catalog.adminRoutes);
       await admin.register(deps.config.adminRoutes);
       await admin.register(deps.visits.adminRoutes);
+      await admin.register(deps.plans.adminRoutes);
+      await admin.register(deps.tasks.adminRoutes);
     },
     { prefix: SURFACES.admin.prefix },
   );

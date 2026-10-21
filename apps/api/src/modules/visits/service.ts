@@ -1,5 +1,6 @@
-// Photo upload of accepted visits (RFC-1 «Фото», task 1.7) and reading of visits for the admin app
-// (task 1.11). Results are plain values; routes.ts turns them into HTTP responses.
+// Photo upload of accepted visits (RFC-1 «Фото», task 1.7), reading of visits for the admin app
+// (task 1.11) and the sync status of the user (task 3.13). Results are plain values; routes.ts
+// turns them into HTTP responses.
 import type { AppDatabase } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
 import { type CurrentUser, mobileContext } from "../auth/index.ts";
@@ -7,6 +8,9 @@ import type { ProjectSettings } from "../projects/index.ts";
 import {
   type PhotoRow,
   type ProjectContext,
+  type RejectionFilter,
+  type RejectionRow,
+  type SyncStatusRow,
   type VisitCursor,
   type VisitDetail,
   type VisitFilter,
@@ -43,6 +47,16 @@ export type Failure =
  * device (about 300 KB at 1600 px, RFC-1), so a normal photo always fits.
  */
 export const PHOTO_MAX_BYTES = 2 * 1024 * 1024;
+
+/** Window of `GET /me/sync-status` (task 3.13): rows received within this many days. */
+export const SYNC_STATUS_WINDOW_DAYS = 30;
+
+/** Newest refusals `GET /me/sync-status` returns, at most. */
+export const SYNC_STATUS_REJECTIONS_LIMIT = 100;
+
+export interface SyncStatus extends SyncStatusRow {
+  serverTime: Date;
+}
 
 /** Size and SHA-256 of the photo file, as the device computed them (`upload-url`, `complete`). */
 export interface PhotoFile {
@@ -168,6 +182,20 @@ export class VisitsService {
     return { ok: true, value: uploaded(row) };
   }
 
+  /**
+   * `GET /me/sync-status` (task 3.13, RFC-1): what the server received from the user in the project
+   * over the last SYNC_STATUS_WINDOW_DAYS days, by the server clock. Only the user's own rows: an
+   * outbox-only token of a deactivated user reads it too (ADR-0038).
+   */
+  async syncStatus(user: CurrentUser, projectId: string): Promise<Result<SyncStatus>> {
+    const ctx = mobileContext(user, projectId);
+    if (!ctx) return fail("forbidden");
+    const serverTime = this.deps.now();
+    const since = new Date(serverTime.getTime() - SYNC_STATUS_WINDOW_DAYS * 24 * 60 * 60 * 1000);
+    const row = await this.visits.syncStatus(ctx, user.id, since, SYNC_STATUS_REJECTIONS_LIMIT);
+    return { ok: true, value: { serverTime, ...row } };
+  }
+
   /** Visits of a project for the admin app (task 1.11); the caller checks who may see them. */
   listVisits(ctx: ProjectContext, filter: VisitFilter): Promise<VisitRow[]> {
     return this.visits.listVisits(ctx, filter);
@@ -176,6 +204,11 @@ export class VisitsService {
   /** One visit with answers and photos for the admin app (task 1.11). */
   getVisit(ctx: ProjectContext, visitId: string): Promise<VisitDetail | undefined> {
     return this.visits.getVisit(ctx, visitId);
+  }
+
+  /** Refused uploads of the project, newest first, for the admin journal (task 4.5). */
+  listRejections(ctx: ProjectContext, filter: RejectionFilter): Promise<RejectionRow[]> {
+    return this.visits.listRejections(ctx, filter);
   }
 }
 

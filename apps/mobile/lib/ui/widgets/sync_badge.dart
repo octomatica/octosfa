@@ -11,23 +11,40 @@ SyncBadgeState syncBadgeState(SyncStatus s) {
   if (s.rejectedVisits > 0 ||
       s.rejectedPhotos > 0 ||
       s.noAccess ||
-      s.configUpdateRequired) {
+      s.configUpdateRequired ||
+      s.uploadUntil != null) {
     return SyncBadgeState.attention;
   }
+  // An outdated app sends its outbox first (RFC-1): the count stays until it is empty, so nobody
+  // reinstalls the app over unsent visits (ADR-0044 p. 7).
   if (s.pendingVisits > 0 || s.pendingPhotos > 0) {
     return SyncBadgeState.waiting;
   }
+  if (s.appUpdateRequired) return SyncBadgeState.attention;
   return SyncBadgeState.synced;
 }
 
 String _count(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
 
-/// What the badge says, in plain words.
-String syncBadgeText(SyncStatus s, MaterialLocalizations l10n) {
+/// What the badge says, in plain words. [now] — for tests.
+String syncBadgeText(
+  SyncStatus s,
+  MaterialLocalizations l10n, {
+  DateTime? now,
+}) {
   switch (syncBadgeState(s)) {
     case SyncBadgeState.uploading:
       return 'Uploading…';
     case SyncBadgeState.attention:
+      final until = s.uploadUntil;
+      if (until != null) {
+        // Deactivated (ADR-0038): the deadline matters more than anything else. Once it is over,
+        // the next connection deletes the data (ADR-0038 p. 4).
+        if (!until.isAfter(now ?? DateTime.now())) return 'Upload time is over';
+        final local = until.toLocal();
+        return 'Upload possible until ${l10n.formatShortDate(local)} '
+            '${l10n.formatTimeOfDay(TimeOfDay.fromDateTime(local), alwaysUse24HourFormat: true)}';
+      }
       final parts = [
         if (s.rejectedVisits > 0) _count(s.rejectedVisits, 'visit'),
         if (s.rejectedPhotos > 0) _count(s.rejectedPhotos, 'photo'),

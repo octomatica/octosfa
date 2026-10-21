@@ -6,6 +6,7 @@ import { asOwner, CREATE_OWNER_SQL, OWNER_ROLE, withDatabase } from "../test/con
 import { asRole, createDatabase, ownerQuery, pgCode, publicTables } from "../test/db.ts";
 import { IMAGE } from "../test/global-setup.ts";
 import { runMigrations, scramSha256Verifier, setRolePasswords } from "./migrate.ts";
+import { startContainer } from "./testing.ts";
 
 describe("migrations on an empty database (S0-D1)", () => {
   test("create the tables, both roles and RLS with FORCE on every table", async () => {
@@ -13,29 +14,38 @@ describe("migrations on an empty database (S0-D1)", () => {
     await runMigrations(ownerUrl);
 
     const tables = await publicTables(ownerUrl);
-    expect(tables.map((t) => t.name)).toEqual([
-      "answer",
-      "assignment",
-      "auth_session",
-      "config_draft",
-      "config_version",
-      "device",
-      "outlet",
-      "outlet_assortment",
-      "outlet_attribute",
-      "photo",
-      "product",
-      "product_attribute",
-      "product_list",
-      "product_list_item",
-      "product_list_rule",
-      "project",
-      "project_membership",
-      "refresh_token",
-      "tenant",
-      "user",
-      "visit",
-    ]);
+    expect(tables.map((t) => t.name)).toEqual(
+      [
+        "answer",
+        "assignment",
+        "auth_session",
+        "cancel_reason",
+        "config_draft",
+        "config_version",
+        "db_key_copy",
+        "device",
+        "outlet",
+        "outlet_assortment",
+        "outlet_attribute",
+        "photo",
+        "product",
+        "product_attribute",
+        "product_list",
+        "product_list_item",
+        "product_list_rule",
+        "project",
+        "project_membership",
+        "refresh_token",
+        "tenant",
+        "user",
+        "visit",
+        "visit_plan",
+        "visit_plan_rule",
+        "visit_rejection",
+        "visit_task",
+        "user_sync_state",
+      ].sort((x, y) => x.localeCompare(y)),
+    );
     for (const t of tables) {
       expect({ table: t.name, rls: t.rls, force: t.force }).toEqual({
         table: t.name,
@@ -95,7 +105,7 @@ describe("schema owner (ADR-0007)", () => {
 
   test("migrations refuse an existing sfa_app that bypasses RLS", async () => {
     // Own cluster: altering the shared roles would break the other test files.
-    const container = await new PostgreSqlContainer(IMAGE).start();
+    const container = await startContainer(() => new PostgreSqlContainer(IMAGE).start());
     try {
       const client = new pg.Client({ connectionString: container.getConnectionUri() });
       await client.connect();

@@ -1,20 +1,32 @@
-// Mobile pull and config download (RFC-1 «Синхронизация вниз», ADR-0019, ADR-0031). Results are
-// plain values; routes.ts turns them into HTTP responses.
+// Mobile pull and config download (RFC-1 «Синхронизация вниз», ADR-0019, ADR-0031, ADR-0041); the
+// supervisor's scope, stream `team` and `team_status` (ADR-0056). Results are plain values;
+// routes.ts turns them into HTTP responses.
 import { createHash } from "node:crypto";
 import type { AppDatabase, Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
 import { type CurrentUser, type MobileContext, mobileContext } from "../auth/index.ts";
 import type {
+  OutletScopeOf,
   SyncAssortmentRow,
   SyncOutletRow,
   SyncOutlets,
   SyncProductListRow,
   SyncProductRow,
   SyncProducts,
+  VisitOutlets,
 } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
-import type { DeviceSettings, ProjectSettings } from "../projects/index.ts";
+import type { SyncPlanRow, SyncPlans } from "../plans/index.ts";
+import type {
+  MobileSettings,
+  OrgMember,
+  OrgStructure,
+  ProjectSettings,
+} from "../projects/index.ts";
+import type { SyncTaskRow, SyncTasks } from "../tasks/index.ts";
+import type { TeamVisits } from "../visits/index.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
+import { lastPulls, notePull } from "./repository.ts";
 
 /** ADR-0019 п. 6: records per stream and page; a server constant, not a request parameter. */
 export const PAGE_SIZE = 500;
@@ -29,6 +41,9 @@ export const STREAM_VERSIONS = {
   products: 1,
   product_lists: 1,
   outlet_assortment: 1,
+  plans: 1,
+  tasks: 1,
+  team: 1,
 } as const;
 
 /** Stream `outlets` (ADR-0019); kept by name for the tests of slice 1. */
@@ -43,6 +58,8 @@ export interface StreamRequest {
 
 export interface PullRequest {
   streams: { [S in StreamName]?: StreamRequest | null | undefined };
+  /** The app shows a supervisor's team (ADR-0056 п. 1): without it the scope is the user alone. */
+  team?: boolean | null | undefined;
 }
 
 export interface StreamPage<R> {
@@ -53,16 +70,55 @@ export interface StreamPage<R> {
   scopeChanged: boolean;
 }
 
+/** A member of a supervisor's team, stream `team` (ADR-0056 п. 2). */
+export interface SyncTeamRow {
+  id: string;
+  name: string;
+  role: "field_worker" | "supervisor";
+  supervisorId: string | null;
+  /** Position in the sorted team: the record number of the stream. */
+  changeSeq: number;
+}
+
+/** One member's today in `team_status` (ADR-0056 п. 5). */
+export interface TeamMemberStatus {
+  userId: string;
+  planned: number;
+  plannedDone: number;
+  completed: number;
+  outsideGeofence: number;
+  lastVisit: {
+    outletId: string;
+    outletName: string | null;
+    startedAt: Date;
+    finishedAt: Date | null;
+  } | null;
+  lastSyncAt: Date | null;
+}
+
+/** `team_status` (RFC-1, Г9): the team's today as of `computedAt`, a supervisor only. */
+export interface TeamStatus {
+  computedAt: Date;
+  /** Today in the project's time zone, `YYYY-MM-DD`. */
+  date: string;
+  members: TeamMemberStatus[];
+}
+
 export interface PullResult {
   /** Current published config version; `null` — nothing is published. */
   configVersion: number | null;
-  /** Project settings for devices, read in the same snapshot (ADR-0031 п. 8). */
-  settings: DeviceSettings;
+  /** Project settings for devices, read in the same snapshot (ADR-0031 п. 8, ADR-0041 п. 4). */
+  settings: MobileSettings;
+  /** Only for a supervisor (ADR-0056 п. 5); his team can be empty. */
+  teamStatus?: TeamStatus;
   streams: {
     outlets?: StreamPage<SyncOutletRow>;
     products?: StreamPage<SyncProductRow>;
     product_lists?: StreamPage<SyncProductListRow>;
     outlet_assortment?: StreamPage<SyncAssortmentRow>;
+    plans?: StreamPage<SyncPlanRow>;
+    tasks?: StreamPage<SyncTaskRow>;
+    team?: StreamPage<SyncTeamRow>;
   };
 }
 
@@ -75,7 +131,14 @@ export interface SyncServiceDeps {
   outlets: SyncOutlets;
   products: SyncProducts;
   configs: ConfigDocuments;
-  settings: Pick<ProjectSettings, "deviceSettings">;
+  plans: SyncPlans;
+  tasks: SyncTasks;
+  org: Pick<OrgStructure, "subtree" | "members">;
+  visits: TeamVisits;
+  outletNames: Pick<VisitOutlets, "describe">;
+  settings: Pick<ProjectSettings, "mobileSettings">;
+  /** Clock of the plan window and of `team_status`; tests move it. */
+  now: () => Date;
 }
 
 /** Reads of one pull see one snapshot: records, scope fingerprints and config version agree. */
@@ -94,6 +157,64 @@ const SCOPE_CHANGED = {
  */
 export function fingerprint(text: string): number {
   return createHash("sha256").update(text, "utf8").digest().readUIntBE(0, 6);
+}
+
+/**
+ * Fingerprint of stream `outlets` (ADR-0019 п. 3, ADR-0041 п. 3): the greatest `change_seq` of
+ * the user's assignments as is while no outlet is in the scope through the plan alone, so that
+ * cursors given before the plan stay valid; otherwise the hash of it and those outlets.
+ */
+export const outletsScope = (assignments: number, planned: readonly string[]) =>
+  planned.length === 0
+    ? assignments
+    : fingerprint(`${assignments}:${[...planned].sort().join(",")}`);
+
+/**
+ * Fingerprint of stream `plans` (ADR-0041 п. 2): 0 while every outlet of the user's plan is
+ * active, otherwise the hash of the sorted deactivated ones, whose planned visits are not sent.
+ */
+export const plansScope = (inactiveOutlets: readonly string[]) =>
+  inactiveOutlets.length === 0 ? 0 : fingerprint([...inactiveOutlets].sort().join(","));
+
+/**
+ * Fingerprint of stream `tasks` (ADR-0054 п. 6): the project's time zone, which gives `expires_at`
+ * of every record — another zone sends the stream again.
+ */
+export const tasksScope = (timezone: string) => fingerprint(`tasks:${timezone}`);
+
+/**
+ * A fingerprint widened by a supervisor's team (ADR-0056 п. 3): as is without one — the scope of
+ * a field worker and of a supervisor without a team stays what it was — otherwise the hash of it
+ * and the sorted team, so that a member who joins or leaves gives `scope_changed`.
+ */
+export const withTeam = (scope: number | string, team: readonly string[]) =>
+  team.length === 0 && typeof scope === "number"
+    ? scope
+    : fingerprint(`team:${[...team].sort().join(",")}:${scope}`);
+
+/** Fingerprint of stream `team`: everything its records are made of, in their order. */
+export const teamScope = (team: readonly SyncTeamRow[]) =>
+  fingerprint(JSON.stringify(team.map((m) => [m.id, m.name, m.role, m.supervisorId])));
+
+/**
+ * The team of a supervisor (ADR-0056 п. 1): the active members of their subtree but themself,
+ * sorted by id; numbered from 1 in that order for the cursor of stream `team`.
+ */
+export function teamOf(userId: string, subtree: readonly string[], members: readonly OrgMember[]) {
+  const inSubtree = new Set(subtree);
+  return members
+    .filter((m) => m.id !== userId && inSubtree.has(m.id) && !m.deactivated)
+    .filter((m) => m.role === "field_worker" || m.role === "supervisor")
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    .map(
+      (m, i): SyncTeamRow => ({
+        id: m.id,
+        name: m.name,
+        role: m.role as SyncTeamRow["role"],
+        supervisorId: m.supervisorId,
+        changeSeq: i + 1,
+      }),
+    );
 }
 
 /** Fingerprint of stream `product_lists`: the sorted ids of the needed lists. */
@@ -150,11 +271,25 @@ export class SyncService {
   ): Promise<Result<PullResult>> {
     const ctx = mobileContext(user, projectId);
     if (!ctx) return forbidden;
+    // RFC-0: a supervisor's scope is their subtree — for an app that shows the team (ADR-0056
+    // п. 1): an older one would take the team's plan for its own. A role change revokes the
+    // sessions (ADR-0051 п. 4), so the role of the token is the current one.
+    const supervisor =
+      request.team === true &&
+      user.memberships.some((m) => m.projectId === projectId && m.role === "supervisor");
     const value = await this.deps.appDb.withContext(
       ctx,
-      (tx) => this.snapshot(tx, ctx, projectId, request),
+      (tx) => this.snapshot(tx, ctx, projectId, supervisor, request),
       SNAPSHOT,
     );
+    // ADR-0056 п. 6: after the snapshot, in a short transaction of its own — the snapshot is read
+    // only, and a pull that failed is not a sync.
+    // A failed note costs one «last sync» of `team_status`, not the pull already read.
+    try {
+      await this.deps.appDb.withContext(ctx, (tx) => notePull(tx, ctx, this.deps.now()));
+    } catch (err) {
+      log.warn({ err }, "sync.pull: last pull time not saved");
+    }
     const counts: Record<string, number | boolean> = {};
     for (const [name, page] of Object.entries(value.streams)) {
       counts[name] = page.records.length;
@@ -177,10 +312,11 @@ export class SyncService {
     tx: Transaction,
     ctx: MobileContext,
     projectId: string,
+    supervisor: boolean,
     request: PullRequest,
   ): Promise<PullResult> {
-    const { outlets, products, configs } = this.deps;
-    const settings = await this.deps.settings.deviceSettings(tx, projectId);
+    const { outlets, products, configs, plans, org } = this.deps;
+    const settings = await this.deps.settings.mobileSettings(tx, projectId);
     if (!settings) throw new Error(`project ${projectId} not visible in its context`);
     const result: PullResult = {
       configVersion: await configs.currentVersion(tx, projectId),
@@ -188,11 +324,45 @@ export class SyncService {
       streams: {},
     };
     const wanted = request.streams;
+    const now = this.deps.now();
+    // ADR-0056 п. 1: a supervisor's scope is themself and their team, a field worker's — themself.
+    const team = supervisor
+      ? teamOf(
+          ctx.userId,
+          await org.subtree(tx, projectId, ctx.userId),
+          await org.members(tx, projectId),
+        )
+      : [];
+    const teamIds = team.map((m) => m.id);
+    const userIds = [ctx.userId, ...teamIds];
     // Scopes are computed only for the streams asked for, all in this snapshot.
-    let outletScope: number | undefined;
-    const outletScopeOnce = async () => {
-      outletScope ??= await outlets.scope(tx, ctx.userId);
-      return outletScope;
+    const from = plans.windowStart(settings.timezone, now);
+    let ownPlanOutletIds: string[] | undefined;
+    const ownPlanOutletIdsOnce = async () => {
+      ownPlanOutletIds ??= await plans.outletIds(tx, [ctx.userId], from);
+      return ownPlanOutletIds;
+    };
+    let planOutletIds: string[] | undefined;
+    const planOutletIdsOnce = async () => {
+      planOutletIds ??=
+        team.length === 0 ? await ownPlanOutletIdsOnce() : await plans.outletIds(tx, userIds, from);
+      return planOutletIds;
+    };
+    const ownScope = async (): Promise<OutletScopeOf> => ({
+      userIds: [ctx.userId],
+      planOutletIds: await ownPlanOutletIdsOnce(),
+    });
+    const teamScopeOf = async (): Promise<OutletScopeOf> => ({
+      userIds,
+      planOutletIds: await planOutletIdsOnce(),
+    });
+    let ownOutletScope: number | undefined;
+    const ownOutletScopeOnce = async () => {
+      if (ownOutletScope === undefined) {
+        const scope = await outlets.scope(tx, await ownScope());
+        ownOutletScope = outletsScope(scope.assignments, scope.planned);
+      }
+      return ownOutletScope;
     };
     let listIds: string[] | undefined;
     const listIdsOnce = async () => {
@@ -205,11 +375,18 @@ export class SyncService {
     };
 
     if (wanted.outlets) {
+      // ADR-0056 п. 3: the team's outlets and the user's own (`own` of a record) both make it.
+      let scope = await ownOutletScopeOnce();
+      if (team.length > 0) {
+        const all = await outlets.scope(tx, await teamScopeOf());
+        scope = withTeam(`${outletsScope(all.assignments, all.planned)}:${scope}`, teamIds);
+      }
       result.streams.outlets = await streamPage(
         STREAM_VERSIONS.outlets,
-        await outletScopeOnce(),
+        scope,
         wanted.outlets.cursor,
-        (after, limit) => outlets.page(tx, ctx.userId, after, limit),
+        async (after, limit) =>
+          outlets.page(tx, await teamScopeOf(), await ownScope(), after, limit),
       );
     }
     if (wanted.products) {
@@ -233,12 +410,93 @@ export class SyncService {
       const ids = await listIdsOnce();
       result.streams.outlet_assortment = await streamPage(
         STREAM_VERSIONS.outlet_assortment,
-        assortmentScope(await outletScopeOnce(), ids),
+        assortmentScope(await ownOutletScopeOnce(), ids),
         wanted.outlet_assortment.cursor,
-        (after, limit) => products.assortment(tx, projectId, ctx.userId, ids, after, limit),
+        async (after, limit) =>
+          // RFC-1, Г8: SKU only of the user's own outlets — a visit starts only there.
+          products.assortment(
+            tx,
+            projectId,
+            ctx.userId,
+            await ownPlanOutletIdsOnce(),
+            ids,
+            after,
+            limit,
+          ),
       );
     }
+    if (wanted.plans) {
+      const inactive = await outlets.inactive(tx, await planOutletIdsOnce());
+      result.streams.plans = await streamPage(
+        STREAM_VERSIONS.plans,
+        withTeam(plansScope(inactive), teamIds),
+        wanted.plans.cursor,
+        (after, limit) => plans.page(tx, userIds, from, inactive, after, limit),
+      );
+    }
+    if (wanted.tasks) {
+      result.streams.tasks = await streamPage(
+        STREAM_VERSIONS.tasks,
+        withTeam(tasksScope(settings.timezone), teamIds),
+        wanted.tasks.cursor,
+        (after, limit) =>
+          this.deps.tasks.page(tx, userIds, ctx.userId, from, settings.timezone, after, limit),
+      );
+    }
+    if (wanted.team) {
+      result.streams.team = await streamPage(
+        STREAM_VERSIONS.team,
+        teamScope(team),
+        wanted.team.cursor,
+        async (after, limit) => team.filter((m) => m.changeSeq > after).slice(0, limit),
+      );
+    }
+    if (supervisor) {
+      const inactive = await outlets.inactive(tx, await planOutletIdsOnce());
+      result.teamStatus = await this.teamStatus(tx, teamIds, settings.timezone, inactive, now);
+    }
     return result;
+  }
+
+  /** `team_status` (ADR-0056 п. 5): today of each team member, by the order of the team. */
+  private async teamStatus(
+    tx: Transaction,
+    teamIds: readonly string[],
+    timezone: string,
+    inactiveOutlets: readonly string[],
+    now: Date,
+  ): Promise<TeamStatus> {
+    const date = this.deps.plans.today(timezone, now);
+    const planned = await this.deps.plans.plannedOn(tx, teamIds, date, inactiveOutlets);
+    const visits = await this.deps.visits.day(tx, teamIds, date);
+    const pulls = await lastPulls(tx, teamIds);
+    const outletIds = [...new Set([...visits.values()].map((v) => v.lastVisit.outletId))];
+    const names = new Map(
+      (await this.deps.outletNames.describe(tx, outletIds)).map((o) => [o.id, o.name]),
+    );
+    return {
+      computedAt: now,
+      date,
+      members: teamIds.map((userId) => {
+        const day = visits.get(userId);
+        return {
+          userId,
+          planned: planned.get(userId) ?? 0,
+          plannedDone: day?.plannedDone ?? 0,
+          completed: day?.completed ?? 0,
+          outsideGeofence: day?.outsideGeofence ?? 0,
+          lastVisit: day
+            ? {
+                outletId: day.lastVisit.outletId,
+                outletName: names.get(day.lastVisit.outletId) ?? null,
+                startedAt: day.lastVisit.startedAt,
+                finishedAt: day.lastVisit.finishedAt,
+              }
+            : null,
+          lastSyncAt: pulls.get(userId) ?? null,
+        };
+      }),
+    };
   }
 
   /** `GET /config/{version}` (ADR-0019 п. 10): any published version of the project. */

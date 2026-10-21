@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/auth/auth_errors.dart';
+import 'package:sfa/data/db/database.dart';
 import 'package:sfa/sync/process_ports.dart';
 
 import '../helpers/fake_api.dart';
@@ -14,7 +15,10 @@ void main() {
 
   setUp(() async {
     dir = Directory.systemTemp.createTempSync('sfa_auth_test');
-    h = await AuthHarness.create(directory: dir);
+    h = await AuthHarness.create(
+      directory: dir,
+      photosDirectory: Directory('${dir.path}/photos'),
+    );
   });
 
   tearDown(() async {
@@ -162,6 +166,78 @@ void main() {
       expect(await h.database.loadSession(), isNotNull);
       expect(await h.auth.restore(), isNull);
     });
+
+    test('ADR-0038: the upload window of a deactivated account is kept, a normal refresh clears it', () async {
+      Future<String?> stored() async =>
+          (await (h.database.select(h.database.syncState)
+                    ..where((s) => s.key.equals(SyncState.uploadUntil)))
+                  .getSingleOrNull())
+              ?.value;
+      h.api.routes[refreshPath] = (_, _) => FakeReply(200, {
+        ...tokensBody('access-2', 'refresh-2'),
+        'upload_until': '2026-10-23T09:00:00.000Z',
+      });
+      await h.auth.refresh();
+      expect(await stored(), '2026-10-23T09:00:00.000Z');
+
+      h.api.routes[refreshPath] = (_, _) =>
+          FakeReply(200, tokensBody('access-3', 'refresh-3'));
+      await h.auth.refresh();
+      expect(await stored(), isNull);
+    });
+
+    for (final code in ['user_deactivated', 'device_revoked']) {
+      test(
+        'ADR-0038 p. 4: 403 AccessRevoked ($code) deletes the local data and the tokens',
+        () async {
+          h.api.routes[refreshPath] = (_, _) =>
+              FakeReply(403, {...error(403, 'revoked'), 'code': code});
+          final revoked = expectLater(h.auth.accessRevoked, emits(code));
+
+          await expectLater(
+            h.auth.refresh(),
+            throwsA(
+              isA<AccessRevokedException>().having((e) => e.code, 'code', code),
+            ),
+          );
+          await revoked;
+          expect(await h.database.loadSession(), isNull);
+          expect(await h.store.readRefreshToken(), isNull);
+          expect(h.auth.currentAccessToken, isNull);
+        },
+      );
+    }
+
+    test('AccessRevoked empties the photo directory, files without a row too; the mark stays until sign-in', () async {
+      final photos = Directory('${dir.path}/photos')..createSync();
+      final orphan = File('${photos.path}/orphan.jpg')..writeAsStringSync('x');
+      h.api.routes[refreshPath] = (_, _) =>
+          FakeReply(403, {...error(403, 'revoked'), 'code': 'device_revoked'});
+
+      await expectLater(
+        h.auth.refresh(),
+        throwsA(isA<AccessRevokedException>()),
+      );
+
+      expect(orphan.existsSync(), isFalse);
+      expect(photos.existsSync(), isTrue);
+      expect(await h.auth.wasRevoked(), isTrue);
+    });
+
+    test(
+      'a 403 without the AccessRevoked code deletes nothing (ADR-0021 p. 2)',
+      () async {
+        h.api.routes[refreshPath] = (_, _) =>
+            FakeReply(403, error(403, 'forbidden'));
+
+        await expectLater(
+          h.auth.refresh(),
+          throwsA(isNot(isA<SessionExpiredException>())),
+        );
+        expect(await h.database.loadSession(), isNotNull);
+        expect(await h.store.readRefreshToken(), 'refresh-1');
+      },
+    );
 
     test('a refresh without network keeps the session', () async {
       h.api.routes[refreshPath] = (_, _) => const FakeReply.offline();

@@ -19,19 +19,54 @@ import '../../ui/widgets/date_fields.dart' show isoDay;
 import 'answer_errors.dart';
 import 'answer_field.dart';
 import 'camera_screen.dart';
+import 'product_block_screen.dart';
 import 'visit_bloc.dart';
 
-/// Opens block [index] of the visit in [context]'s [VisitBloc].
-Future<void> openBlock(BuildContext context, FieldWork work, int index) {
-  final bloc = context.read<VisitBloc>();
-  return Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => BlocProvider.value(
-        value: bloc,
-        child: BlockScreen(work: work, index: index),
-      ),
-    ),
-  );
+/// Opens block [index] of the visit in [context]'s [VisitBloc]; a per_product block opens on
+/// its rows with gaps when [gapsOnly] is set.
+Future<void> openBlock(
+  BuildContext context,
+  FieldWork work,
+  int index, {
+  bool gapsOnly = false,
+}) => Navigator.of(
+  context,
+).push(blockRoute(context.read<VisitBloc>(), work, index, gapsOnly: gapsOnly));
+
+/// The screen of block [index]: [ProductBlockScreen] for a per_product block, else
+/// [BlockScreen].
+Route<void> blockRoute(
+  VisitBloc bloc,
+  FieldWork work,
+  int index, {
+  bool gapsOnly = false,
+}) => MaterialPageRoute<void>(
+  builder: (_) => BlocProvider.value(
+    value: bloc,
+    child: bloc.state.template?.blocks[index].repeat is RepeatPerProduct
+        ? ProductBlockScreen(work: work, index: index, gapsOnly: gapsOnly)
+        : BlockScreen(work: work, index: index),
+  ),
+);
+
+/// The answer errors [state] shows at a question (for SKU [product] in a per_product block), by
+/// question key: a wrong value at once, what is not filled in yet (no answer, too few photos or
+/// options) after a finish check lists it (RFC-4 «Завершение»).
+Map<String, AnswerErrorCode> shownErrors(VisitState state, {String? product}) {
+  final listed = {
+    for (final g in state.gaps ?? <Gap>[])
+      if (g.question != null && g.product == product) g.question!.key,
+  };
+  final errors = <String, AnswerErrorCode>{};
+  for (final e in state.errors) {
+    if (e.product != product) continue;
+    final unfinished =
+        e.code == AnswerErrorCode.required || e.code == AnswerErrorCode.tooFew;
+    if (!unfinished || listed.contains(e.key)) {
+      errors.putIfAbsent(e.key, () => e.code);
+    }
+  }
+  return errors;
 }
 
 /// A `single` block (RFC-4 «Блок single»): its questions one under another, each answer saved at
@@ -52,36 +87,15 @@ class BlockScreen extends StatelessWidget {
       if (template == null || content == null) return const Scaffold();
       final block = template.blocks[index];
       final visible = state.visibility;
-      final next = [
-        for (var i = index + 1; i < template.blocks.length; i++)
-          if (visible[template.blocks[i].key] != false) i,
-      ].firstOrNull;
-      final last = next == null;
-      final missing = {
-        for (final g in state.gaps ?? <Gap>[])
-          if (g.question != null) g.question!.key,
-      };
-      // A wrong value shows at once; what is not filled in yet (no answer, too few photos or
-      // options) after a finish check (RFC-4 «Завершение»).
-      final errors = <String, AnswerErrorCode>{};
-      for (final e in state.errors) {
-        final unfinished =
-            e.code == AnswerErrorCode.required ||
-            e.code == AnswerErrorCode.tooFew;
-        if (!unfinished || missing.contains(e.key)) {
-          errors.putIfAbsent(e.key, () => e.code);
-        }
-      }
+      final next = nextVisibleBlock(template, visible, index);
+      final errors = shownErrors(state);
       final date = state.context.date ?? isoDay(work.clock());
       final Widget body;
       if (visible[block.key] == false) {
-        body = const _Notice(
+        body = const BlockNotice(
           key: Key('block.hidden'),
           text: 'This block does not apply to this visit.',
         );
-      } else if (block.repeat is RepeatPerProduct) {
-        // The block by SKU comes with task 2.13; a published config has none before it.
-        body = const _Notice(text: 'This block needs a newer app.');
       } else {
         body = ListView(
           padding: const EdgeInsets.all(SfaSpacing.l),
@@ -105,20 +119,25 @@ class BlockScreen extends StatelessWidget {
                             final code => errorText(q, code, visitDate: date),
                           },
                           child: q is PhotoQuestion
-                              ? _PhotoAnswer(
+                              ? PhotoAnswer(
                                   work: work,
                                   question: q,
                                   photos: content.photos[q.key] ?? const [],
                                   processing: state.processing[q.key] ?? 0,
+                                  readOnly: !state.isEditable,
                                 )
-                              : answerField(
-                                  question: q,
-                                  value: content.answers[q.key],
-                                  currency: state.currency,
-                                  visitDate: date,
-                                  onChanged: (v) => context
-                                      .read<VisitBloc>()
-                                      .add(AnswerChanged(q.key, v)),
+                              // A finished visit is read, not changed (RFC-4 «Завершение»).
+                              : IgnorePointer(
+                                  ignoring: !state.isEditable,
+                                  child: answerField(
+                                    question: q,
+                                    value: content.answers[q.key],
+                                    currency: state.currency,
+                                    visitDate: date,
+                                    onChanged: (v) => context
+                                        .read<VisitBloc>()
+                                        .add(AnswerChanged(q.key, v)),
+                                  ),
                                 ),
                         ),
                       ),
@@ -130,33 +149,54 @@ class BlockScreen extends StatelessWidget {
         appBar: AppBar(title: Text(block.title)),
         body: body,
         bottomNavigationBar: BottomActionBar(
-          child: FilledButton.tonal(
-            key: const Key('block.next'),
-            onPressed: () {
-              final navigator = Navigator.of(context);
-              if (next == null) {
-                navigator.pop();
-              } else {
-                navigator.pushReplacement(
-                  MaterialPageRoute<void>(
-                    builder: (_) => BlocProvider.value(
-                      value: context.read<VisitBloc>(),
-                      child: BlockScreen(work: work, index: next),
-                    ),
-                  ),
-                );
-              }
-            },
-            child: Text(last ? 'Back to the visit' : 'Next block'),
-          ),
+          child: NextBlockButton(work: work, next: next),
         ),
       );
     },
   );
 }
 
-class _Notice extends StatelessWidget {
-  const _Notice({super.key, required this.text});
+/// «Next block» at the bottom of a block: the next block the conditions show, or back to the
+/// visit after the last one.
+class NextBlockButton extends StatelessWidget {
+  const NextBlockButton({super.key, required this.work, required this.next});
+
+  final FieldWork work;
+
+  /// Index of the next visible block; null after the last one.
+  final int? next;
+
+  @override
+  Widget build(BuildContext context) => FilledButton.tonal(
+    key: const Key('block.next'),
+    onPressed: () {
+      final navigator = Navigator.of(context);
+      final next = this.next;
+      if (next == null) {
+        navigator.pop();
+      } else {
+        navigator.pushReplacement(
+          blockRoute(context.read<VisitBloc>(), work, next),
+        );
+      }
+    },
+    child: Text(next == null ? 'Back to the visit' : 'Next block'),
+  );
+}
+
+/// Index of the block after [index] that the conditions show; null after the last one.
+int? nextVisibleBlock(
+  Template template,
+  Map<String, bool> visible,
+  int index,
+) => [
+  for (var i = index + 1; i < template.blocks.length; i++)
+    if (visible[template.blocks[i].key] != false) i,
+].firstOrNull;
+
+/// A line of text in place of a block's questions.
+class BlockNotice extends StatelessWidget {
+  const BlockNotice({super.key, required this.text});
 
   final String text;
 
@@ -226,20 +266,26 @@ class _QuestionCard extends StatelessWidget {
   }
 }
 
-/// Photo slots of a question: the photos taken, the ones being saved, and an empty slot while the
-/// limit of the config is not reached (RFC-4 «Фото»).
-class _PhotoAnswer extends StatelessWidget {
-  const _PhotoAnswer({
+/// Photo slots of a question (for SKU [product] in a per_product block): the photos taken, the
+/// ones being saved, and an empty slot while the limit of the config is not reached (RFC-4
+/// «Фото»). [readOnly]: the photos open without «Delete» and no slot is empty.
+class PhotoAnswer extends StatelessWidget {
+  const PhotoAnswer({
+    super.key,
     required this.work,
     required this.question,
     required this.photos,
     required this.processing,
+    this.product,
+    this.readOnly = false,
   });
 
   final FieldWork work;
   final PhotoQuestion question;
+  final String? product;
   final List<PhotoRow> photos;
   final int processing;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -265,9 +311,9 @@ class _PhotoAnswer extends StatelessWidget {
                 dimension: SfaSize.photoSlot,
                 child: Center(child: CircularProgressIndicator.adaptive()),
               ),
-            if (left == null || left > 0)
+            if (!readOnly && (left == null || left > 0))
               EmptyPhotoSlot(
-                key: Key('photo.add.${question.key}'),
+                key: Key('photo.add.${visibilityKey(question.key, product)}'),
                 onTap: () => _add(context, left),
               ),
           ],
@@ -306,7 +352,14 @@ class _PhotoAnswer extends StatelessWidget {
     try {
       final path = await work.gallery.pick();
       if (path != null) {
-        bloc.add(PhotoTaken(question.key, path, source: PhotoSource.gallery));
+        bloc.add(
+          PhotoTaken(
+            question.key,
+            path,
+            source: PhotoSource.gallery,
+            product: product,
+          ),
+        );
       }
     } on Object catch (error, stack) {
       work.onError?.call(error, stack);
@@ -326,7 +379,8 @@ class _PhotoAnswer extends StatelessWidget {
         builder: (_) => CameraScreen(
           camera: work.camera,
           limit: limit,
-          onDone: (shot) => bloc.add(PhotoTaken(question.key, shot)),
+          onDone: (shot) =>
+              bloc.add(PhotoTaken(question.key, shot, product: product)),
         ),
       ),
     );
@@ -338,7 +392,7 @@ class _PhotoAnswer extends StatelessWidget {
       MaterialPageRoute<void>(
         builder: (_) => PhotoViewScreen(
           photo: photo,
-          onDelete: () => bloc.add(PhotoRemoved(photo.id)),
+          onDelete: readOnly ? null : () => bloc.add(PhotoRemoved(photo.id)),
         ),
       ),
     );

@@ -309,38 +309,3 @@ export function withoutHidden(
   const { outcomes } = check(template, answers, context);
   return answers.filter((_, i) => outcomes[i]?.kind !== "hidden");
 }
-
-export type UnsupportedFeature = {
-  path: string;
-  feature: "question_type" | "per_product" | "visible_if" | "applies_to" | "allow_gallery";
-};
-
-/**
- * What a config uses beyond slice 1: publishing rejects it, since the app cannot render it yet
- * (ADR-0015). Empty when the config is publishable in slice 1.
- */
-export function slice1Unsupported(config: VisitConfig): UnsupportedFeature[] {
-  const found: UnsupportedFeature[] = [];
-  config.templates.forEach((t, ti) => {
-    const tp = `templates.${ti}`;
-    if (t.applies_to !== undefined) found.push({ path: `${tp}.applies_to`, feature: "applies_to" });
-    t.blocks.forEach((b, bi) => {
-      const bp = `${tp}.blocks.${bi}`;
-      if (b.repeat.mode !== "single") found.push({ path: `${bp}.repeat`, feature: "per_product" });
-      if (b.visible_if !== undefined)
-        found.push({ path: `${bp}.visible_if`, feature: "visible_if" });
-      b.questions.forEach((q, qi) => {
-        const qp = `${bp}.questions.${qi}`;
-        if (q.type !== "boolean" && q.type !== "photo") {
-          found.push({ path: `${qp}.type`, feature: "question_type" });
-        }
-        if (q.visible_if !== undefined)
-          found.push({ path: `${qp}.visible_if`, feature: "visible_if" });
-        if (q.type === "photo" && q.allow_gallery === true) {
-          found.push({ path: `${qp}.allow_gallery`, feature: "allow_gallery" });
-        }
-      });
-    });
-  });
-  return found;
-}

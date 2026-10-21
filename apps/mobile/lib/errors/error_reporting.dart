@@ -54,7 +54,30 @@ abstract final class ErrorReporting {
     try {
       await task();
     } finally {
+      // Reports made through a `void` callback (the sync's onError) are not awaited by anyone:
+      // closing before they are sent loses them, and the OS freezes the worker soon after (#123).
+      await flush();
       await Sentry.close();
+    }
+  }
+
+  /// Reports not sent yet; [flush] waits for them.
+  static final _pending = <Future<void>>{};
+
+  /// Waits until every report made so far went through the transport, at most [timeout]: a
+  /// report must not keep a background task of the OS alive without network.
+  static Future<void> flush({
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    while (_pending.isNotEmpty) {
+      final left = deadline.difference(DateTime.now());
+      if (left <= Duration.zero) return;
+      try {
+        await Future.wait(_pending.toList()).timeout(left);
+      } on TimeoutException {
+        return;
+      }
     }
   }
 
@@ -94,15 +117,27 @@ abstract final class ErrorReporting {
         }
       });
 
-  /// An unexpected error caught by the app (e.g. in a sync session). No-op without Sentry.
+  /// An unexpected error caught by the app (e.g. in a sync session). No-op without Sentry. Safe
+  /// to call without awaiting: [flush] waits for it.
   static Future<void> report(Object error, StackTrace stack) =>
-      Sentry.captureException(error, stackTrace: stack);
+      _track(Sentry.captureException(error, stackTrace: stack));
+
+  static Future<void> _track(Future<Object?> sending) {
+    late final Future<void> done;
+    done = sending
+        .then<void>((_) {}, onError: (Object _) {})
+        .whenComplete(() => _pending.remove(done));
+    _pending.add(done);
+    return done;
+  }
 
   /// A background task left the database alone: the database is missing, or its key is missing
   /// or wrong (ADR-0022 p. 4).
-  static Future<void> backgroundSkipped(String reason) => Sentry.captureMessage(
-    'background upload skipped: $reason',
-    level: SentryLevel.warning,
+  static Future<void> backgroundSkipped(String reason) => _track(
+    Sentry.captureMessage(
+      'background sync skipped: $reason',
+      level: SentryLevel.warning,
+    ),
   );
 
   /// The local database was deleted because its key is lost (ADR-0012, ADR-0021 p. 11).
@@ -122,15 +157,20 @@ final _token = RegExp(r'\beyJ[\w-]+\.[\w-]+\.[\w-]+|\bBearer\s+[\w.~+/-]+=*');
 /// Keys whose values never leave the app in an event, at any depth.
 final _sensitiveKey = RegExp(
   r'pass(word)?|token|secret|authorization|cookie|session|e-?mail|'
-  r'^(user_?name|full_?name|first_?name|last_?name)$|^dsn$',
+  r'^(user_?name|full_?name|first_?name|last_?name)$|^dsn$|^key$',
   caseSensitive: false,
 );
 
 const _maxDepth = 8;
 
-/// Emails and tokens inside free text (error messages, breadcrumbs).
-String scrubText(String text) =>
-    text.replaceAll(_token, filtered).replaceAll(_email, filtered);
+/// The value of an `api_key` query parameter, such as the Stadia Maps key in a tile URL (ADR-0048).
+final _apiKey = RegExp(r'(api_key=)[^&#\s"]+', caseSensitive: false);
+
+/// Emails, tokens and API keys inside free text (error messages, breadcrumbs).
+String scrubText(String text) => text
+    .replaceAll(_token, filtered)
+    .replaceAll(_email, filtered)
+    .replaceAllMapped(_apiKey, (m) => '${m[1]}$filtered');
 
 Object? _scrubValue(Object? value, [int depth = 0]) {
   if (value is String) return scrubText(value);

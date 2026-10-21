@@ -1,13 +1,21 @@
 {
   "schema_version": 1,
-  "config_version": 1,
-  "published_at": "2026-10-19T09:00:00Z",
+  "config_version": 2,
+  "published_at": "2026-10-20T09:00:00Z",
   "currency": "PLN",
   "templates": [
     {
       "key": "merch_visit",
       "title": "Merchandising visit",
       "allow_unplanned": true,
+      "gps": {
+        "required": true,
+        "radius_m": 100
+      },
+      "duration": {
+        "min_minutes": 5,
+        "max_minutes": 120
+      },
       "blocks": [
         {
           "key": "before",
@@ -42,10 +50,233 @@
               "required": true
             },
             {
+              "key": "shelf_share",
+              "type": "number",
+              "label": "Share of shelf",
+              "hint": "Our facings among all facings of the category, by eye",
+              "required": true,
+              "min": 0,
+              "max": 100,
+              "integer": true,
+              "unit": "%"
+            },
+            {
+              "key": "shelf_condition",
+              "type": "select",
+              "label": "Shelf condition",
+              "required": true,
+              "options": [
+                {
+                  "key": "good",
+                  "label": "Clean and full"
+                },
+                {
+                  "key": "gaps",
+                  "label": "Gaps on the shelf"
+                },
+                {
+                  "key": "messy",
+                  "label": "Messy or dirty"
+                }
+              ]
+            },
+            {
               "key": "pos_materials_present",
               "type": "boolean",
               "label": "POS materials present?",
               "required": true
+            },
+            {
+              "key": "pos_types",
+              "type": "multiselect",
+              "label": "Which POS materials?",
+              "required": true,
+              "min_selected": 1,
+              "options": [
+                {
+                  "key": "wobbler",
+                  "label": "Wobbler"
+                },
+                {
+                  "key": "shelf_strip",
+                  "label": "Shelf strip"
+                },
+                {
+                  "key": "poster",
+                  "label": "Poster"
+                },
+                {
+                  "key": "display",
+                  "label": "Floor display"
+                },
+                {
+                  "key": "fridge",
+                  "label": "Branded fridge"
+                }
+              ],
+              "visible_if": {
+                "q": "pos_materials_present",
+                "op": "eq",
+                "value": true
+              }
+            },
+            {
+              "key": "pos_photo",
+              "type": "photo",
+              "label": "POS materials photo",
+              "hint": "Camera or gallery",
+              "required": true,
+              "min_count": 1,
+              "max_count": 2,
+              "allow_gallery": true,
+              "visible_if": {
+                "q": "pos_materials_present",
+                "op": "eq",
+                "value": true
+              }
+            }
+          ]
+        },
+        {
+          "key": "promo",
+          "title": "Promo",
+          "required": true,
+          "repeat": {
+            "mode": "single"
+          },
+          "visible_if": {
+            "attr": "Format",
+            "op": "in",
+            "value": ["Hypermarket", "Supermarket"]
+          },
+          "questions": [
+            {
+              "key": "promo_running",
+              "type": "boolean",
+              "label": "Is a promo running?",
+              "required": true
+            },
+            {
+              "key": "promo_period",
+              "type": "daterange",
+              "label": "Promo period",
+              "hint": "As printed on the price tag or the poster",
+              "required": true,
+              "min": "-30d",
+              "max": "+90d",
+              "max_days": 60,
+              "visible_if": {
+                "q": "promo_running",
+                "op": "eq",
+                "value": true
+              }
+            },
+            {
+              "key": "promo_price",
+              "type": "money",
+              "label": "Promo price of the lead SKU",
+              "required": true,
+              "min": "0.01",
+              "max": "999.99",
+              "visible_if": {
+                "q": "promo_running",
+                "op": "eq",
+                "value": true
+              }
+            }
+          ]
+        },
+        {
+          "key": "availability",
+          "title": "Availability",
+          "required": true,
+          "repeat": {
+            "mode": "per_product",
+            "product_list": "main_matrix"
+          },
+          "questions": [
+            {
+              "key": "on_shelf",
+              "type": "boolean",
+              "label": "On shelf?",
+              "required": true
+            },
+            {
+              "key": "shelf_price",
+              "type": "money",
+              "label": "Shelf price",
+              "required": true,
+              "min": "0.01",
+              "max": "999.99",
+              "visible_if": {
+                "q": "on_shelf",
+                "op": "eq",
+                "value": true
+              }
+            },
+            {
+              "key": "facings",
+              "type": "number",
+              "label": "Facings",
+              "required": true,
+              "min": 1,
+              "max": 50,
+              "integer": true,
+              "visible_if": {
+                "q": "on_shelf",
+                "op": "eq",
+                "value": true
+              }
+            },
+            {
+              "key": "nearest_expiry",
+              "type": "date",
+              "label": "Nearest expiry date",
+              "min": "-7d",
+              "max": "+365d",
+              "visible_if": {
+                "all": [
+                  {
+                    "q": "on_shelf",
+                    "op": "eq",
+                    "value": true
+                  },
+                  {
+                    "product_attr": "category",
+                    "op": "eq",
+                    "value": "Dairy"
+                  }
+                ]
+              }
+            },
+            {
+              "key": "oos_reason",
+              "type": "select",
+              "label": "Why not on shelf?",
+              "required": true,
+              "options": [
+                {
+                  "key": "no_stock",
+                  "label": "No stock in the store"
+                },
+                {
+                  "key": "in_stockroom",
+                  "label": "In the stockroom, not put out"
+                },
+                {
+                  "key": "not_ordered",
+                  "label": "Not ordered by the store"
+                },
+                {
+                  "key": "delisted",
+                  "label": "Delisted"
+                }
+              ],
+              "visible_if": {
+                "q": "on_shelf",
+                "op": "eq",
+                "value": false
+              }
             }
           ]
         },
@@ -64,6 +295,64 @@
               "required": true,
               "min_count": 1,
               "max_count": 3
+            },
+            {
+              "key": "comment",
+              "type": "text",
+              "label": "Comment",
+              "hint": "Anything the office should know",
+              "max_length": 500,
+              "multiline": true
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "key": "focus_check",
+      "title": "Focus SKU check",
+      "allow_unplanned": true,
+      "gps": {
+        "required": true,
+        "radius_m": 100
+      },
+      "duration": {
+        "min_minutes": 2,
+        "max_minutes": 30
+      },
+      "applies_to": {
+        "attr": "Format",
+        "op": "in",
+        "value": ["Hypermarket", "Supermarket"]
+      },
+      "blocks": [
+        {
+          "key": "focus",
+          "title": "Focus SKU",
+          "required": true,
+          "repeat": {
+            "mode": "per_product",
+            "product_list": "focus_sku"
+          },
+          "questions": [
+            {
+              "key": "on_shelf",
+              "type": "boolean",
+              "label": "On shelf?",
+              "required": true
+            },
+            {
+              "key": "shelf_price",
+              "type": "money",
+              "label": "Shelf price",
+              "required": true,
+              "min": "0.01",
+              "max": "999.99",
+              "visible_if": {
+                "q": "on_shelf",
+                "op": "eq",
+                "value": true
+              }
             }
           ]
         }

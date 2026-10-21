@@ -4,16 +4,44 @@
 import type { FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { ProjectDirectory } from "../projects/index.ts";
+import { AccountAccess, UPLOAD_WINDOW_SECONDS } from "./accounts.ts";
+import { DbKeys, KeyCipher } from "./db-keys.ts";
 import { LoginLimiter, type LoginLimits } from "./rate-limit.ts";
+import { currentUserOf, setCurrentUser } from "./request-user.ts";
+import { type KeyCopyRetentionDeps, startKeyCopyRetention } from "./retention.ts";
 import type { App, CurrentUser } from "./roles.ts";
 import { adminRoutes, mobileRoutes, sendError } from "./routes.ts";
 import { AuthService } from "./service.ts";
-import type { AuthDatabase } from "./store.ts";
+import { type AuthDatabase, noteDeviceVersion } from "./store.ts";
 import { AccessTokens } from "./tokens.ts";
 
-export { runAddProjectMember, runCreatePlatformAdmin, runResetPassword } from "./commands.ts";
-export { hashPassword } from "./password.ts";
+export {
+  AccountAccess,
+  type AccountSummary,
+  type CreateAccountResult,
+  type DeactivateResult,
+  type OutdatedDevice,
+  type ReactivateResult,
+  type RevokeDeviceResult,
+  type SecurityLog,
+  type SessionsRevokedReason,
+  UPLOAD_WINDOW_SECONDS,
+  type UserDevice,
+} from "./accounts.ts";
+export {
+  membershipConflict,
+  runAddProjectMember,
+  runCreatePlatformAdmin,
+  runDeactivateUser,
+  runListDevices,
+  runReactivateUser,
+  runResetPassword,
+  runRevokeDevice,
+} from "./commands.ts";
+export { KEY_COPY_TTL_SECONDS } from "./db-keys.ts";
+export { GENERATED_PASSWORD_LENGTH, hashPassword } from "./password.ts";
 export type { LoginLimits } from "./rate-limit.ts";
+export type { KeyCopyRetentionDeps } from "./retention.ts";
 export {
   APP_ROLES,
   type App,
@@ -42,30 +70,59 @@ export interface AuthOptions {
   refreshRetryWindowSeconds: number;
   /** Project name for the mobile sign-in response (`projectDirectory` of the `projects` module). */
   projects: ProjectDirectory;
+  /**
+   * `DB_KEY_SECRET`, 32 bytes: encrypts the copies of local database keys (ADR-0042). Undefined —
+   * the copy routes answer 503.
+   */
+  dbKeySecret?: Buffer | undefined;
   /** Clock; tests move it. */
   now?: () => Date;
 }
 
+export interface GuardOptions {
+  platformAdmin?: boolean;
+  /**
+   * Outbox route (visit and photo upload, ADR-0038): also accepts the outbox-only token of a
+   * deactivated user within the upload window. Other routes answer it 403.
+   */
+  outbox?: boolean;
+}
+
 export interface Auth {
-  /** `/auth/login`, `/auth/refresh` under the mobile prefix. */
+  /** `/auth/login`, `/auth/refresh`, `/db-keys/{db_id}` under the mobile prefix. */
   mobileRoutes: FastifyPluginAsyncZod;
   /** `/auth/login`, `/auth/refresh`, `/auth/logout` under the admin prefix. */
   adminRoutes: FastifyPluginAsyncZod;
   /**
    * preHandler of a protected route: 401 without a valid access token of `app`, 403 if
-   * `platformAdmin` is required and the user is not one. Then `currentUser(request)` works.
+   * `platformAdmin` is required and the user is not one, or the token is outbox-only and the route
+   * is not an `outbox` one. Then `currentUser(request)` works.
    */
-  guard(app: App, options?: { platformAdmin?: boolean }): preHandlerAsyncHookHandler;
+  guard(app: App, options?: GuardOptions): preHandlerAsyncHookHandler;
+  /**
+   * Accounts for the user screens (slice 4, ADR-0038, ADR-0051): lookup, creation with a generated
+   * password, reset, rename, session revocation, deactivation, devices and their revocation.
+   */
+  accounts: AccountAccess;
+  /** Copies of local database keys (ADR-0042); `deleteExpired` is the hourly retention. */
+  dbKeys: DbKeys;
+  /**
+   * Starts the hourly retention of key copies (ADR-0042 п. 5) in this process; the result stops it
+   * and waits for a run in progress.
+   */
+  startKeyCopyRetention(deps: KeyCopyRetentionDeps): () => Promise<void>;
+  /**
+   * Keeps on the device of the user's mobile session the app version and the highest config
+   * `schema_version` the app reported (pull, ADR-0044 п. 5). Admin sessions have no device.
+   */
+  noteClientVersion(
+    user: CurrentUser,
+    version: { appVersion: string; maxSchemaVersion: number | null },
+  ): Promise<void>;
 }
-
-const users = new WeakMap<FastifyRequest, CurrentUser>();
 
 /** The user of a request that passed `auth.guard`. Throws on an unguarded route (a bug). */
-export function currentUser(request: FastifyRequest): CurrentUser {
-  const user = users.get(request);
-  if (!user) throw new Error("currentUser() on a route without auth.guard()");
-  return user;
-}
+export const currentUser = currentUserOf;
 
 const BEARER = /^Bearer ([A-Za-z0-9._~+/-]+=*)$/;
 
@@ -78,26 +135,42 @@ export function createAuth(options: AuthOptions): Auth {
     limiter: new LoginLimiter(options.loginLimits, now),
     refreshTtlSeconds: REFRESH_TTL_SECONDS,
     refreshRetryWindowSeconds: options.refreshRetryWindowSeconds,
+    uploadWindowSeconds: UPLOAD_WINDOW_SECONDS,
     now,
     projects: options.projects,
   });
 
+  const guard: Auth["guard"] = (app, { platformAdmin = false, outbox = false } = {}) =>
+    async function authGuard(request: FastifyRequest, reply: FastifyReply) {
+      const token = BEARER.exec(request.headers.authorization ?? "")?.[1];
+      const user = token ? await tokens.verify(token, app) : undefined;
+      if (!user) {
+        reply.header("www-authenticate", "Bearer");
+        return sendError(reply, 401, "Missing, invalid or expired access token");
+      }
+      if (platformAdmin && !user.isPlatformAdmin) {
+        return sendError(reply, 403, "Platform admin only");
+      }
+      if (user.uploadUntil && !outbox) {
+        return sendError(reply, 403, "Account deactivated: only the outbox upload is accepted");
+      }
+      setCurrentUser(request, user);
+    };
+  const cipher = options.dbKeySecret ? new KeyCipher(options.dbKeySecret) : undefined;
+  const dbKeys = new DbKeys(options.db, cipher, UPLOAD_WINDOW_SECONDS, now);
+
   return {
-    mobileRoutes: mobileRoutes(service),
+    mobileRoutes: mobileRoutes(service, dbKeys, guard("mobile")),
     adminRoutes: adminRoutes(service),
-    guard(app, { platformAdmin = false } = {}) {
-      return async function authGuard(request: FastifyRequest, reply: FastifyReply) {
-        const token = BEARER.exec(request.headers.authorization ?? "")?.[1];
-        const user = token ? await tokens.verify(token, app) : undefined;
-        if (!user) {
-          reply.header("www-authenticate", "Bearer");
-          return sendError(reply, 401, "Missing, invalid or expired access token");
-        }
-        if (platformAdmin && !user.isPlatformAdmin) {
-          return sendError(reply, 403, "Platform admin only");
-        }
-        users.set(request, user);
-      };
+    accounts: new AccountAccess(options.db, UPLOAD_WINDOW_SECONDS, now),
+    async noteClientVersion(user, version) {
+      if (user.app !== "mobile") return;
+      await options.db.transaction((tx) =>
+        noteDeviceVersion(tx, user.sessionId, version.appVersion, version.maxSchemaVersion),
+      );
     },
+    guard,
+    dbKeys,
+    startKeyCopyRetention: (deps) => startKeyCopyRetention(dbKeys, deps),
   };
 }

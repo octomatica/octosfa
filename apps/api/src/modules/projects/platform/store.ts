@@ -35,6 +35,22 @@ export async function createTenant(db: PlatformDatabase, name: string): Promise<
   return row;
 }
 
+/**
+ * Projects of every tenant that are not archived, for background work over all of them (the daily
+ * expansion of the visit plan, ADR-0039 п. 6).
+ */
+export function liveProjects(
+  db: PlatformDatabase,
+): Promise<{ id: string; tenantId: string; timezone: string }[]> {
+  return db.transaction((tx) =>
+    tx
+      .select({ id: project.id, tenantId: project.tenantId, timezone: project.timezone })
+      .from(project)
+      .where(sql`${project.status} <> 'archived'`)
+      .orderBy(project.id),
+  );
+}
+
 /** Tenant of a project, for a Platform admin who opens a project by id. */
 export async function tenantIdOfProject(
   db: PlatformDatabase,

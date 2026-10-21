@@ -1,12 +1,13 @@
-// Operator commands of `auth` (ADR-0002, ADR-0004): the first Platform admin, a password reset and
-// adding a user to a project. They run on the server through the application roles (ADR-0001):
-// sfa_platform for accounts, sfa_app with the tenant context for memberships — never as the schema
-// owner.
+// Operator commands of `auth` (ADR-0002, ADR-0004, ADR-0038): the first Platform admin, a password
+// reset, adding a user to a project, deactivating a user and revoking a device. They run on the
+// server through the application roles (ADR-0001): sfa_platform for accounts, sfa_app with the
+// tenant context for memberships — never as the schema owner.
 // Passwords come from the environment or stdin — never from arguments — and are never printed.
 import { parseArgs } from "node:util";
 import { type AppDatabase, createAppDatabase } from "@sfa/db";
 import type { ProjectMembers, ProjectRef } from "../projects/index.ts";
-import { hashPassword } from "./password.ts";
+import { AccountAccess, type SecurityLog, UPLOAD_WINDOW_SECONDS } from "./accounts.ts";
+import { hashPassword, MIN_PASSWORD_LENGTH } from "./password.ts";
 import type { Membership, MembershipRole } from "./roles.ts";
 import {
   type AuthDatabase,
@@ -24,9 +25,20 @@ export interface CommandIO {
   print(line: string): void;
   /** Whole stdin; used when the password is not in the environment. */
   readStdin?(): Promise<string>;
+  /** Clock; tests move it. */
+  now?: () => Date;
+  /** Security events of the account commands (ADR-0038 п. 8); the scripts log JSON to stderr. */
+  log?: SecurityLog;
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
+
+/** ADR-0051 п. 3: the error line for a password shorter than the minimum, else `undefined`. */
+function shortPassword(password: string): string | undefined {
+  return password.length < MIN_PASSWORD_LENGTH
+    ? `error: the password must be at least ${MIN_PASSWORD_LENGTH} characters, nothing changed`
+    : undefined;
+}
 
 function required(io: CommandIO, names: string[]): string[] | undefined {
   const missing = names.filter((n) => !io.env[n]);
@@ -36,8 +48,8 @@ function required(io: CommandIO, names: string[]): string[] | undefined {
 }
 
 /**
- * Creates the first Platform admin from PLATFORM_ADMIN_EMAIL / PLATFORM_ADMIN_PASSWORD (and
- * optional PLATFORM_ADMIN_NAME). Idempotent: an existing Platform admin with that email is left
+ * Creates the first Platform admin from PLATFORM_ADMIN_EMAIL / PLATFORM_ADMIN_PASSWORD (at least
+ * MIN_PASSWORD_LENGTH characters) and optional PLATFORM_ADMIN_NAME. Idempotent: an existing Platform admin with that email is left
  * as is (the password is not changed — use the reset command). Exit code: 0 created or exists.
  */
 export async function runCreatePlatformAdmin(io: CommandIO): Promise<number> {
@@ -55,12 +67,15 @@ export async function runCreatePlatformAdmin(io: CommandIO): Promise<number> {
   }
   const name = io.env.PLATFORM_ADMIN_NAME?.trim() || "Platform admin";
 
+  const short = shortPassword(password);
   const db = openAuthDatabase(url);
   try {
     const passwordHash = await hashPassword(password);
     const outcome = await db.transaction(async (tx) => {
       const existing = await findAccountByEmail(tx, email);
       if (existing) return existing.isPlatformAdmin ? "exists" : "not_admin";
+      // Checked only for a new admin: every staging deploy re-runs this command (ADR-0051 п. 3).
+      if (short) return "short";
       await createAccount(tx, { email, name, isPlatformAdmin: true, passwordHash });
       return "created";
     });
@@ -71,6 +86,9 @@ export async function runCreatePlatformAdmin(io: CommandIO): Promise<number> {
       case "exists":
         io.print(`Platform admin ${email} already exists, nothing changed`);
         return 0;
+      case "short":
+        io.print(short as string);
+        return 1;
       default:
         io.print(`error: user ${email} exists and is not a Platform admin, nothing changed`);
         return 1;
@@ -95,6 +113,11 @@ export async function runResetPassword(args: string[], io: CommandIO): Promise<n
   const password = io.env.NEW_PASSWORD || (await io.readStdin?.())?.replace(/\r?\n$/, "");
   if (!password) {
     io.print("error: no password: set NEW_PASSWORD or pass it on stdin");
+    return 1;
+  }
+  const short = shortPassword(password);
+  if (short) {
+    io.print(short);
     return 1;
   }
 
@@ -262,13 +285,18 @@ export async function runAddProjectMember(
         );
         return 1;
       }
+      const short = shortPassword(password);
+      if (short) {
+        io.print(short);
+        return 1;
+      }
       const passwordHash = await hashPassword(password);
       const outcome = await platformDb.transaction(async (tx) => {
         const raced = await findAccountByEmail(tx, email);
         if (raced) return { account: raced, created: false };
         const id = await createAccount(tx, { email, name, isPlatformAdmin: false, passwordHash });
         return {
-          account: { id, email, name, isPlatformAdmin: false, passwordHash },
+          account: { id, email, name, isPlatformAdmin: false, passwordHash, deactivatedAt: null },
           created: true,
         };
       });
@@ -300,4 +328,104 @@ export async function runAddProjectMember(
   } finally {
     await Promise.all([platformDb.close(), appDb.close()]);
   }
+}
+
+/**
+ * Common part of the account commands: DATABASE_URL_PLATFORM, `<email>` and `extra` more
+ * arguments; `run` gets the account access and the user id. Unknown email — exit code 1.
+ */
+async function withAccount(
+  args: string[],
+  io: CommandIO,
+  usage: string,
+  extra: number,
+  run: (access: AccountAccess, userId: string, email: string) => Promise<number>,
+): Promise<number> {
+  const vars = required(io, ["DATABASE_URL_PLATFORM"]);
+  if (!vars) return 1;
+  const email = args[0]?.trim();
+  if (args.length !== 1 + extra || !email || !EMAIL.test(email)) {
+    io.print(`usage: ${usage}`);
+    return 1;
+  }
+  const db = openAuthDatabase(vars[0] as string);
+  try {
+    const account = await db.transaction((tx) => findAccountByEmail(tx, email));
+    if (!account) {
+      io.print(`error: no user ${email}`);
+      return 1;
+    }
+    return await run(new AccountAccess(db, UPLOAD_WINDOW_SECONDS, io.now), account.id, email);
+  } finally {
+    await db.close();
+  }
+}
+
+/**
+ * Deactivates `<email>` (ADR-0038): no sign-in, admin sessions end, the mobile outbox is accepted
+ * for 7 days, then the app wipes its data. Idempotent: an already deactivated user keeps the date.
+ */
+export function runDeactivateUser(args: string[], io: CommandIO): Promise<number> {
+  return withAccount(args, io, "deactivate-user <email>", 0, async (access, userId, email) => {
+    const result = await access.deactivate(userId, io.log);
+    if (!result.found) throw new Error("account disappeared");
+    const until = result.uploadUntil.toISOString();
+    io.print(
+      result.changed
+        ? `deactivated ${email}; outbox accepted until ${until}`
+        : `${email} is already deactivated (since ${result.deactivatedAt.toISOString()}), outbox accepted until ${until}, nothing changed`,
+    );
+    return 0;
+  });
+}
+
+/** Reactivates `<email>`. Idempotent: an active user — "nothing changed". */
+export function runReactivateUser(args: string[], io: CommandIO): Promise<number> {
+  return withAccount(args, io, "reactivate-user <email>", 0, async (access, userId, email) => {
+    const result = await access.reactivate(userId, io.log);
+    if (!result.found) throw new Error("account disappeared");
+    io.print(result.changed ? `reactivated ${email}` : `${email} is active, nothing changed`);
+    return 0;
+  });
+}
+
+/** Devices of `<email>`: one line each, the id is what `revoke-device` takes. */
+export function runListDevices(args: string[], io: CommandIO): Promise<number> {
+  return withAccount(args, io, "list-devices <email>", 0, async (access, userId, email) => {
+    const devices = await access.devices(userId);
+    if (devices.length === 0) io.print(`${email} has no devices`);
+    for (const d of devices) {
+      const state = d.revokedAt ? `revoked ${d.revokedAt.toISOString()}` : "active";
+      io.print(
+        `${d.id}  ${d.model}, OS ${d.osVersion}, app ${d.appVersion}, last sign-in ${d.lastSignInAt.toISOString()}, ${state}`,
+      );
+    }
+    return 0;
+  });
+}
+
+/**
+ * Revokes one device of `<email>` (ADR-0038): its sessions end, its next refresh tells the app to
+ * wipe local data; other devices are not touched. Idempotent.
+ */
+export function runRevokeDevice(args: string[], io: CommandIO): Promise<number> {
+  const usage = "revoke-device <email> <device id>  (ids: list-devices <email>)";
+  const deviceId = args[1]?.trim();
+  if (args.length === 2 && !(deviceId && UUID.test(deviceId))) {
+    io.print(`usage: ${usage}`);
+    return Promise.resolve(1);
+  }
+  return withAccount(args, io, usage, 1, async (access, userId, email) => {
+    const result = await access.revokeDevice(userId, (deviceId as string).toLowerCase(), io.log);
+    if (!result.found) {
+      io.print(`error: ${email} has no device ${deviceId}`);
+      return 1;
+    }
+    io.print(
+      result.changed
+        ? `revoked device ${deviceId} of ${email}`
+        : `device ${deviceId} of ${email} is already revoked (${result.revokedAt.toISOString()}), nothing changed`,
+    );
+    return 0;
+  });
 }

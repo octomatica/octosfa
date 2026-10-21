@@ -307,7 +307,8 @@ _Checked _check(
 }
 
 /// [visibilityKey] of each single block and each SKU of a per_product block that [answers]
-/// start, by the rule of [validateAnswers]. For `visitProgress`; not exported.
+/// start, by the rule of [validateAnswers]: for `visitProgress` and the rows of a per_product
+/// block on the device (RFC-4 «Блок по SKU»).
 Set<String> startedScopes(
   Template template,
   List<Answer> answers,

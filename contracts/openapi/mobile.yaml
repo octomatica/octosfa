@@ -55,6 +55,15 @@ components:
           maxLength: 200
       required:
         - refresh_token
+    DbKeyInput:
+      type: object
+      properties:
+        key:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: 256-bit key of the local database, 64 lowercase hex characters
+      required:
+        - key
     SyncStreamCursorInput:
       type: object
       properties:
@@ -80,14 +89,42 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/SyncStreamCursorInput"
+        plans:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
+        tasks:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
+        team:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncStreamCursorInput"
       additionalProperties: false
     SyncPullRequestInput:
       type: object
       properties:
         streams:
           $ref: "#/components/schemas/SyncPullStreamsInput"
+        team:
+          nullable: true
+          type: boolean
       required:
         - streams
+    PhotoUploadCompleteInput:
+      type: object
+      properties:
+        size_bytes:
+          type: integer
+          minimum: 1
+          maximum: 9007199254740991
+        sha256:
+          type: string
+          pattern: ^[0-9a-fA-F]{64}$
+      required:
+        - size_bytes
+        - sha256
     AnswerInput:
       type: object
       properties:
@@ -135,9 +172,15 @@ components:
           format: uuid
           pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
         question_key:
+          nullable: true
           type: string
           minLength: 1
           maxLength: 200
+        task_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
         taken_at:
           type: string
           format: date-time
@@ -153,7 +196,6 @@ components:
             - gallery
       required:
         - id
-        - question_key
         - taken_at
         - source
     VisitSnapshotProductInput:
@@ -201,6 +243,22 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/VisitSnapshotInput"
+    VisitTaskResultInput:
+      type: object
+      properties:
+        task_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        done:
+          type: boolean
+        comment:
+          nullable: true
+          type: string
+          maxLength: 1000
+      required:
+        - task_id
+        - done
     VisitUploadInput:
       type: object
       properties:
@@ -220,11 +278,18 @@ components:
           type: integer
           minimum: 1
           maximum: 9007199254740991
+        status:
+          nullable: true
+          type: string
+          enum:
+            - completed
+            - cancelled
         started_at:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
         finished_at:
+          nullable: true
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
@@ -250,28 +315,117 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/VisitContextInput"
+        cancel_reason:
+          nullable: true
+          type: string
+          maxLength: 200
+          pattern: ^[a-z][a-z0-9_]*$
+        cancel_comment:
+          nullable: true
+          type: string
+          maxLength: 1000
+        cancelled_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+        corrected_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z|([+-](?:[01]\d|2[0-3]):[0-5]\d)))$
+        duration_seconds:
+          nullable: true
+          type: integer
+          minimum: 0
+          maximum: 604800
+        task_results:
+          nullable: true
+          maxItems: 50
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitTaskResultInput"
       required:
         - outlet_id
         - config_version
         - template_key
         - revision
         - started_at
-        - finished_at
         - answers
         - photos
-    PhotoUploadCompleteInput:
+    TaskUploadInput:
       type: object
       properties:
-        size_bytes:
-          type: integer
-          minimum: 1
-          maximum: 9007199254740991
-        sha256:
+        assignee_id:
           type: string
-          pattern: ^[0-9a-fA-F]{64}$
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        outlet_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        due_date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        description:
+          type: string
+          maxLength: 2000
+        photo_required:
+          type: boolean
+        example_photo_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
       required:
-        - size_bytes
-        - sha256
+        - assignee_id
+        - outlet_id
+        - due_date
+        - description
+        - photo_required
+    TaskEditInput:
+      type: object
+      properties:
+        description:
+          type: string
+          maxLength: 2000
+        due_date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        status:
+          type: string
+          enum:
+            - cancelled
+      additionalProperties: false
+    AppUpdateRequired:
+      type: object
+      properties:
+        statusCode:
+          type: number
+          enum:
+            - 426
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - app_update_required
+        min_app_version:
+          type: string
+      required:
+        - statusCode
+        - error
+        - message
+        - code
+        - min_app_version
+      additionalProperties: false
+      description: "The app is older than the minimum version (ADR-0044): keep sending
+        the outbox, start no new visits, ask to update the app between visits
+        (RFC-4)"
     ErrorResponse:
       type: object
       properties:
@@ -288,6 +442,31 @@ components:
         - error
         - message
       additionalProperties: false
+    AccessRevoked:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - user_deactivated
+            - device_revoked
+      required:
+        - statusCode
+        - error
+        - message
+        - code
+      additionalProperties: false
+      description: "The device is revoked or the upload window of a deactivated user
+        is over (ADR-0038): delete local data, unsent outbox included, and show
+        the sign-in screen"
     MobileLoginResponse:
       type: object
       properties:
@@ -355,12 +534,54 @@ components:
           type: integer
           minimum: -9007199254740991
           maximum: 9007199254740991
+        upload_until:
+          description: "Deactivated user (ADR-0038): until this time the access token is
+            accepted only by visit and photo upload, other routes answer 403;
+            then refresh answers 403 AccessRevoked"
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
       required:
         - access_token
         - access_expires_in
         - refresh_token
         - refresh_expires_in
       additionalProperties: false
+    DbKey:
+      type: object
+      properties:
+        key:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: 256-bit key of the local database, 64 lowercase hex characters
+      required:
+        - key
+      additionalProperties: false
+    DbKeyRefused:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - db_key_not_found
+            - other_user
+      required:
+        - statusCode
+        - error
+        - message
+        - code
+      additionalProperties: false
+      description: "db_key_not_found (404) — there is no key to give: delete the
+        database. other_user (409) — the database holds data of another user
+        whose copy is alive: keep it, that user must sign in"
     SyncOutlet:
       type: object
       properties:
@@ -406,6 +627,8 @@ components:
             type: string
         active:
           type: boolean
+        own:
+          type: boolean
       required:
         - id
         - external_code
@@ -421,6 +644,7 @@ components:
         - timezone
         - attributes
         - active
+        - own
       additionalProperties: false
     SyncOutletsPage:
       type: object
@@ -436,10 +660,11 @@ components:
           type: boolean
         scope_changed:
           type: boolean
-          description: "true — the cursor no longer fits (assignments changed, or the
-            stream format): `records` is empty; drop the cursor, pull the stream
-            from the beginning and, after its last page, delete the local
-            outlets that did not come (ADR-0019 п. 4)."
+          description: "true — the cursor no longer fits (assignments changed, the plan
+            or, for a supervisor, the team; or the stream format): `records` is
+            empty; drop the cursor, pull the stream from the beginning and,
+            after its last page, delete the local outlets that did not come
+            (ADR-0019 п. 4, ADR-0056 п. 3)."
       required:
         - records
         - next_cursor
@@ -613,13 +838,326 @@ components:
         - has_more
         - scope_changed
       additionalProperties: false
+    SyncPlannedVisit:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        user_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        outlet_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        date:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
+        template_key:
+          nullable: true
+          type: string
+        position:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        active:
+          type: boolean
+      required:
+        - id
+        - user_id
+        - outlet_id
+        - date
+        - template_key
+        - position
+        - active
+      additionalProperties: false
+    SyncPlansPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncPlannedVisit"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the cursor no longer fits (an outlet of the plan was
+            deactivated or returned, a supervisor's team changed, or the stream
+            format changed): `records` is empty; drop the cursor, pull the
+            stream from the beginning and, after its last page, delete the local
+            planned visits that did not come (ADR-0041 п. 2)."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncTask:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        assignee_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        author_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        outlet_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        due_date:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        description:
+          type: string
+        photo_required:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - open
+            - done
+            - cancelled
+        done_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        example_photo_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        example_photo_uploaded:
+          type: boolean
+      required:
+        - id
+        - assignee_id
+        - author_id
+        - outlet_id
+        - due_date
+        - expires_at
+        - description
+        - photo_required
+        - status
+        - done_at
+        - example_photo_id
+        - example_photo_uploaded
+      additionalProperties: false
+    SyncTasksPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncTask"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the cursor no longer fits (the project's time zone changed,
+            a supervisor's team changed, or the stream format): `records` is
+            empty; drop the cursor, pull the stream from the beginning and,
+            after its last page, delete the local tasks that did not come
+            (ADR-0054 п. 6). Tasks due before yesterday of the project are not
+            sent; hide an open task from its `expires_at` on. A supervisor also
+            gets the tasks of the team, set by anyone (ADR-0056 п. 4)."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncTeamMember:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+            - field_worker
+            - supervisor
+        supervisor_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - id
+        - name
+        - role
+        - supervisor_id
+      additionalProperties: false
+    SyncTeamPage:
+      type: object
+      properties:
+        records:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncTeamMember"
+        next_cursor:
+          nullable: true
+          type: string
+        has_more:
+          type: boolean
+        scope_changed:
+          type: boolean
+          description: "true — the team changed (a member joined, left, was deactivated,
+            renamed, got another role or supervisor) or the stream format:
+            `records` is empty; drop the cursor, pull the stream from the
+            beginning and, after its last page, delete the local members that
+            did not come (ADR-0056 п. 2)."
+      required:
+        - records
+        - next_cursor
+        - has_more
+        - scope_changed
+      additionalProperties: false
+    SyncTeamLastVisit:
+      nullable: true
+      type: object
+      properties:
+        outlet_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        outlet_name:
+          nullable: true
+          type: string
+        started_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        finished_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - outlet_id
+        - outlet_name
+        - started_at
+        - finished_at
+      additionalProperties: false
+    SyncTeamMemberStatus:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        planned:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        planned_done:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        completed:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        outside_geofence:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        last_visit:
+          $ref: "#/components/schemas/SyncTeamLastVisit"
+        last_sync_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - user_id
+        - planned
+        - planned_done
+        - completed
+        - outside_geofence
+        - last_visit
+        - last_sync_at
+      additionalProperties: false
+    SyncTeamStatus:
+      type: object
+      properties:
+        computed_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        date:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncTeamMemberStatus"
+      required:
+        - computed_at
+        - date
+        - members
+      additionalProperties: false
+    SyncCancelReason:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+        active:
+          type: boolean
+      required:
+        - key
+        - name
+        - active
+      additionalProperties: false
     SyncProjectSettings:
       type: object
       properties:
         mark_rest_on_shelf:
           type: boolean
+        edit_window_hours:
+          type: integer
+          minimum: 0
+          maximum: 23
+        sync_reminder_time:
+          type: string
+          pattern: ^\d{2}:\d{2}$
+        cancel_reasons:
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncCancelReason"
       required:
         - mark_rest_on_shelf
+        - edit_window_hours
+        - sync_reminder_time
+        - cancel_reasons
       additionalProperties: false
     SyncPulledStreams:
       type: object
@@ -640,6 +1178,18 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/SyncOutletAssortmentPage"
+        plans:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncPlansPage"
+        tasks:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncTasksPage"
+        team:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncTeamPage"
       additionalProperties: false
     SyncPullResponse:
       type: object
@@ -651,6 +1201,10 @@ components:
           maximum: 9007199254740991
         settings:
           $ref: "#/components/schemas/SyncProjectSettings"
+        team_status:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/SyncTeamStatus"
         streams:
           $ref: "#/components/schemas/SyncPulledStreams"
       required:
@@ -702,6 +1256,48 @@ components:
         - error
         - message
         - code
+      additionalProperties: false
+    PhotoUploadUrl:
+      type: object
+      properties:
+        uploaded:
+          type: boolean
+        url:
+          type: string
+          format: uri
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - uploaded
+      additionalProperties: false
+      description: "uploaded: false — url, headers and expires_at are present;
+        uploaded: true — the photo is already uploaded, they are absent
+        (ADR-0018)"
+    PhotoUploaded:
+      type: object
+      properties:
+        photo_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        uploaded_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        expires_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - photo_id
+        - uploaded_at
+        - expires_at
       additionalProperties: false
     AnswerError:
       type: object
@@ -768,6 +1364,11 @@ components:
             - outlet_not_assigned
             - correction_not_supported
             - invalid_photos
+            - edit_window_closed
+            - invalid_cancellation
+            - unknown_cancel_reason
+            - unknown_task
+            - invalid_task_results
         errors:
           type: array
           items:
@@ -778,49 +1379,258 @@ components:
         - message
         - code
       additionalProperties: false
-    PhotoUploadUrl:
+    SyncStatusRejection:
       type: object
       properties:
-        uploaded:
-          type: boolean
-        url:
-          type: string
-          format: uri
-        headers:
-          type: object
-          additionalProperties:
-            type: string
-        expires_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-      required:
-        - uploaded
-      additionalProperties: false
-      description: "uploaded: false — url, headers and expires_at are present;
-        uploaded: true — the photo is already uploaded, they are absent
-        (ADR-0018)"
-    PhotoUploaded:
-      type: object
-      properties:
-        photo_id:
+        visit_id:
           type: string
           format: uuid
           pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        uploaded_at:
+        revision:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        http_status:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        code:
+          type: string
+        received_at:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - visit_id
+        - revision
+        - http_status
+        - code
+        - received_at
+      additionalProperties: false
+    SyncStatusVisits:
+      type: object
+      properties:
+        received:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        last_received_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        cancelled:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        corrected:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - received
+        - last_received_at
+        - cancelled
+        - corrected
+      additionalProperties: false
+    SyncStatusPhotos:
+      type: object
+      properties:
+        uploaded:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        missing:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - uploaded
+        - missing
+      additionalProperties: false
+    SyncStatusResponse:
+      type: object
+      properties:
+        server_time:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        window_days:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        visits:
+          $ref: "#/components/schemas/SyncStatusVisits"
+        photos:
+          $ref: "#/components/schemas/SyncStatusPhotos"
+        rejections:
+          maxItems: 100
+          type: array
+          items:
+            $ref: "#/components/schemas/SyncStatusRejection"
+      required:
+        - server_time
+        - window_days
+        - visits
+        - photos
+        - rejections
+      additionalProperties: false
+    TaskRejected:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - conflict
+            - task_closed
+            - invalid_assignee
+            - invalid_outlet
+      required:
+        - statusCode
+        - error
+        - message
+        - code
+      additionalProperties: false
+    TaskExamplePhotoLink:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
         expires_at:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
       required:
-        - photo_id
-        - uploaded_at
+        - url
         - expires_at
       additionalProperties: false
 paths:
+  /api/mobile/v1/db-keys/{db_id}:
+    put:
+      summary: Save the copy of the local database key (repeatable)
+      description: "ADR-0042: the copy belongs to the user and the database and is
+        bound to the device of the session; a repeated save overwrites it. 403 —
+        the device is revoked, nothing saved. 503 — the server keeps no copies
+        (not configured): try again later."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DbKeyInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: db_id
+          required: true
+          description: Open id of the local database file (ADR-0042 п. 6)
+      responses:
+        "204":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: string
+                nullable: true
+                enum:
+                  - null
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      summary: The copy of the local database key, after a new sign-in on a phone that
+        lost it
+      description: "ADR-0042: only the user's own copy, whose device is not revoked
+        and signed in or refreshed within 30 days. 404 `db_key_not_found` —
+        there is no key to give: delete the database. 409 `other_user` — another
+        user of this database has a live copy: keep the database. 503 — not
+        configured: keep the database and try again later."
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: db_id
+          required: true
+          description: Open id of the local database file (ADR-0042 п. 6)
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DbKey"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DbKeyRefused"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DbKeyRefused"
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/mobile/v1/auth/login:
     post:
       summary: Sign in from the mobile app and register the device
@@ -877,10 +1687,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessRevoked"
   /api/mobile/v1/projects/{projectId}/sync/pull:
     post:
-      summary: Pull reference data by streams (up to 500 records per stream and page),
-        the current config version and project settings
+      summary: Pull reference data and the plan by streams (up to 500 records per
+        stream and page), the current config version and project settings
+      description: Every mobile response has the header X-Min-App-Version, the oldest
+        app version served pull and config. An older app (X-App-Version) gets
+        426 here; visits, photos and sign-in are always accepted, so it sends
+        its outbox first and asks to update between visits (ADR-0044).
       requestBody:
         required: true
         content:
@@ -903,6 +1723,21 @@ paths:
           description: Device clock when the request is sent, RFC 3339 with an offset,
             e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong
             value is logged and does not fail the request (ADR-0019)
+        - schema:
+            type: string
+          in: header
+          name: x-app-version
+          required: false
+          description: Version of the app, as `app_version` of the device registration
+            (`1.4.0+12`). Missing or not a version — older than any minimum
+            (ADR-0044)
+        - schema:
+            type: string
+          in: header
+          name: x-config-schema-version
+          required: false
+          description: Highest visit-config `schema_version` the app understands; kept on
+            the device for the publication warning (ADR-0044)
       responses:
         "200":
           description: Default Response
@@ -928,6 +1763,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "426":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppUpdateRequired"
   /api/mobile/v1/projects/{projectId}/config/{version}:
     get:
       summary: A published visit config version of the project; ETag, If-None-Match →
@@ -935,7 +1776,11 @@ paths:
       description: "Any published version of the project, as stored. ETag — strong,
         stable for the version; Cache-Control: private, max-age=31536000,
         immutable. If-None-Match with that ETag or * → 304 without a body. No
-        such version in the project → 404."
+        such version in the project → 404. Every mobile response has the header
+        X-Min-App-Version, the oldest app version served pull and config. An
+        older app (X-App-Version) gets 426 here; visits, photos and sign-in are
+        always accepted, so it sends its outbox first and asks to update between
+        visits (ADR-0044)."
       parameters:
         - schema:
             type: string
@@ -965,6 +1810,21 @@ paths:
           description: Device clock when the request is sent, RFC 3339 with an offset,
             e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong
             value is logged and does not fail the request (ADR-0019)
+        - schema:
+            type: string
+          in: header
+          name: x-app-version
+          required: false
+          description: Version of the app, as `app_version` of the device registration
+            (`1.4.0+12`). Missing or not a version — older than any minimum
+            (ADR-0044)
+        - schema:
+            type: string
+          in: header
+          name: x-config-schema-version
+          required: false
+          description: Highest visit-config `schema_version` the app understands; kept on
+            the device for the publication warning (ADR-0044)
       responses:
         "200":
           description: "The published visit config document as stored, defaults filled in:
@@ -1003,10 +1863,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "426":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppUpdateRequired"
   /api/mobile/v1/projects/{projectId}/visits/{visitId}:
     put:
-      summary: Send a completed visit; repeating it is safe. 201 — accepted, 200 —
-        already accepted
+      summary: Send a completed, cancelled or corrected visit; repeating it is safe.
+        201 — accepted, 200 — already accepted or corrected
       requestBody:
         required: true
         content:
@@ -1079,6 +1945,51 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/VisitRejected"
+  /api/mobile/v1/projects/{projectId}/me/sync-status:
+    get:
+      summary: "What the server received from you in the project over the last 30
+        days: visits, photos and refused uploads"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+          in: header
+          name: x-device-time
+          required: false
+          description: Device clock when the request is sent, RFC 3339 with an offset,
+            e.g. 2026-10-17T10:31:00+02:00 (ADR-0017). Optional here; a wrong
+            value is logged and does not fail the request (ADR-0019)
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncStatusResponse"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/mobile/v1/projects/{projectId}/photos/{photoId}/upload-url:
     post:
       summary: "Presigned upload link (15 minutes) for a photo of an accepted visit;
@@ -1215,6 +2126,329 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PhotoTooLarge"
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/mobile/v1/projects/{projectId}/tasks/{taskId}:
+    put:
+      summary: Set a task (supervisor, RFC-1); repeating it with the same body is
+        safe. 201 — set, 200 — already set (the task as it is now)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskUploadInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: taskId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncTask"
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncTask"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRejected"
+        "422":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRejected"
+    patch:
+      summary: Change the text or due date of a task, or cancel it (supervisor); the
+        last change by server time wins
+      description: A done task — 409 task_closed; a cancelled one too, except
+        cancelling it again (200). A task of another team — 404.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskEditInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: taskId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SyncTask"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskRejected"
+  /api/mobile/v1/projects/{projectId}/tasks/{taskId}/example-photo/upload-url:
+    post:
+      summary: "Presigned upload link (15 minutes) for the example photo of your task;
+        uploaded: true — already uploaded"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoUploadCompleteInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: taskId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoUploadUrl"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoRejected"
+        "422":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoTooLarge"
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/mobile/v1/projects/{projectId}/tasks/{taskId}/example-photo/complete:
+    post:
+      summary: "Confirm the uploaded example photo of your task: checks the stored
+        object; repeating it is safe"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PhotoUploadCompleteInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: taskId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoUploaded"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoRejected"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoRejected"
+        "422":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoTooLarge"
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/mobile/v1/projects/{projectId}/tasks/{taskId}/example-photo:
+    get:
+      summary: Download link (15 minutes) of the uploaded example photo of a task you
+        do, set or supervise
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: taskId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskExamplePhotoLink"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoRejected"
         "503":
           description: Default Response
           content:

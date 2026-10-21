@@ -5,8 +5,12 @@ import type { AppDatabase, Transaction as AppTransaction } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { APP_ROLES, type Auth, type CurrentUser, type MembershipRole } from "../auth/index.ts";
 import { type ProjectAccess, projectAccess } from "./access.ts";
+import { type CancelReason, listCancelReasons } from "./cancel-reasons.ts";
+import { getMember, listMembers, type MemberRow } from "./members.ts";
+import { subtree } from "./org.ts";
 import {
   findProject,
+  liveProjects,
   type PlatformDatabase,
   type ProjectRef,
   type ProjectSummary,
@@ -16,6 +20,7 @@ import {
 } from "./platform/store.ts";
 import {
   currentConfigVersionId,
+  type ProjectAccount,
   type ProjectMember,
   ProjectRepository,
   type ProjectRow,
@@ -23,13 +28,26 @@ import {
 } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
 import { type AdminProjectScope, ProjectsService } from "./service.ts";
-import { type DeviceSettings, deviceSettings, photoRetentionMonths } from "./settings.ts";
+import {
+  type DeviceSettings,
+  deviceSettings,
+  editWindowHours,
+  hasCancelReason,
+  type MobileSettings,
+  mobileSettings,
+  photoRetentionMonths,
+  projectTimezone,
+} from "./settings.ts";
+import { UsersService } from "./users.ts";
+import { type ImportFiles, UsersImport } from "./users-import.ts";
+import { usersRoutes } from "./users-routes.ts";
 
 export { ADMIN_PROJECT_ROLES, type ProjectAccess, type ProjectFilter } from "./access.ts";
+export type { CancelReason } from "./cancel-reasons.ts";
 export type { ProjectRef, ProjectSummary } from "./platform/store.ts";
-export type { ProjectMember, ProjectRow } from "./repository.ts";
+export type { ProjectAccount, ProjectMember, ProjectRow } from "./repository.ts";
 export type { AdminProjectScope, AdminRole } from "./service.ts";
-export type { DeviceSettings } from "./settings.ts";
+export type { CancelReasonEntry, DeviceSettings, MobileSettings } from "./settings.ts";
 export { hasIanaShape } from "./timezone.ts";
 
 /**
@@ -39,6 +57,47 @@ export { hasIanaShape } from "./timezone.ts";
 export const currentConfigVersion = {
   get: currentConfigVersionId,
   set: setCurrentConfigVersion,
+};
+
+/**
+ * The org structure of a project for other modules (Г1, ADR-0051 п. 1): `subtree` — the user and
+ * everyone reporting to them at any depth, deactivated included; empty if not a member. Runs in the
+ * caller's transaction of the sfa_app pool with the project's context (RLS hides other tenants;
+ * visibility inside a tenant is this rule, not RLS — ADR-0008). `visits`, `tasks`, `sync` and the
+ * reports of slice 5 use it.
+ */
+export interface OrgStructure {
+  subtree(tx: AppTransaction, projectId: string, userId: string): Promise<string[]>;
+  /** One member of the project; `undefined` — not a member. */
+  member(tx: AppTransaction, projectId: string, userId: string): Promise<OrgMember | undefined>;
+  /** Every member of the project, by name (names of task authors and assignees, ADR-0054). */
+  members(tx: AppTransaction, projectId: string): Promise<OrgMember[]>;
+}
+
+/** A member of a project as other modules see it: no email. */
+export interface OrgMember {
+  id: string;
+  name: string;
+  role: MembershipRole;
+  supervisorId: string | null;
+  deactivated: boolean;
+}
+
+const orgMember = (m: MemberRow): OrgMember => ({
+  id: m.id,
+  name: m.name,
+  role: m.role,
+  supervisorId: m.supervisorId,
+  deactivated: m.deactivatedAt !== null,
+});
+
+export const orgStructure: OrgStructure = {
+  subtree,
+  member: async (tx, projectId, userId) => {
+    const m = await getMember(tx, projectId, userId);
+    return m && orgMember(m);
+  },
+  members: async (tx, projectId) => (await listMembers(tx, projectId)).map(orgMember),
 };
 
 /**
@@ -58,11 +117,29 @@ export const projectDirectory: ProjectDirectory = { projectName };
 export interface ProjectSettings {
   /** Photo retention in months (`expires_at` of an uploaded photo, RFC-1 «Фото»). */
   photoRetentionMonths(tx: AppTransaction, projectId: string): Promise<number | undefined>;
+  /** IANA time zone of the project: «today» and the end of a task's due date (ADR-0054 п. 4). */
+  timezone(tx: AppTransaction, projectId: string): Promise<string | undefined>;
   /** Settings for devices, sent in the mobile pull (ADR-0031 п. 8). */
   deviceSettings(tx: AppTransaction, projectId: string): Promise<DeviceSettings | undefined>;
+  /** Device settings, cancellation reasons and time zone for the mobile pull (ADR-0041 п. 4). */
+  mobileSettings(tx: AppTransaction, projectId: string): Promise<MobileSettings | undefined>;
+  /** Hours after the midnight following the day of a visit while it can be corrected (RFC-4). */
+  editWindowHours(tx: AppTransaction, projectId: string): Promise<number | undefined>;
+  /** Whether the project has this cancellation reason, deactivated ones included (ADR-0036 п. 5). */
+  hasCancelReason(tx: AppTransaction, projectId: string, key: string): Promise<boolean>;
+  /** All cancellation reasons of the project with their names, deactivated ones included. */
+  cancelReasons(tx: AppTransaction, projectId: string): Promise<CancelReason[]>;
 }
 
-export const projectSettings: ProjectSettings = { photoRetentionMonths, deviceSettings };
+export const projectSettings: ProjectSettings = {
+  photoRetentionMonths,
+  timezone: projectTimezone,
+  deviceSettings,
+  mobileSettings,
+  editWindowHours,
+  hasCancelReason,
+  cancelReasons: listCancelReasons,
+};
 
 /**
  * What the operator command «add a user to a project» (ADR-0004, task 0.13) needs from
@@ -106,6 +183,16 @@ export interface ProjectLookup {
     ctx: { tenantId: string; userId: string },
     projectId: string,
   ): Promise<ProjectMember[]>;
+  /** Field workers of the project with their emails, ordered by name (plan rule file, task 3.2). */
+  fieldWorkerAccounts(
+    ctx: { tenantId: string; userId: string },
+    projectId: string,
+  ): Promise<ProjectAccount[]>;
+  /**
+   * Projects of every tenant that are not archived (sfa_platform): background work over all of
+   * them, such as the daily expansion of the visit plan (ADR-0039 п. 6).
+   */
+  liveProjects(): Promise<{ id: string; tenantId: string; timezone: string }[]>;
   /**
    * Members who make visits in the mobile app (field workers and supervisors, ADR-0002), ordered by
    * name: authors of the visits of the project (task 1.11).
@@ -122,6 +209,9 @@ export function projectLookup(appDb: AppDatabase, platformDb: PlatformDatabase):
     tenantOf: (projectId) => tenantIdOfProject(platformDb, projectId),
     get: (ctx, projectId) => repository.get({ ...ctx, projectId }, projectId),
     fieldWorkers: (ctx, projectId) => repository.fieldWorkers({ ...ctx, projectId }, projectId),
+    fieldWorkerAccounts: (ctx, projectId) =>
+      repository.fieldWorkerAccounts({ ...ctx, projectId }, projectId),
+    liveProjects: () => liveProjects(platformDb),
     mobileMembers: (ctx, projectId) =>
       repository.members({ ...ctx, projectId }, projectId, APP_ROLES.mobile),
   };
@@ -135,12 +225,14 @@ export interface ProjectsOptions {
   auth: Auth;
   /** Access rules; tests replace them to check RLS alone (S0-P3). */
   access?: ProjectAccess | undefined;
+  /** The catalog's reader of import files, for the users file (ADR-0052). */
+  files: ImportFiles;
 }
 
 export interface Projects {
   /**
    * `/tenants`, `/tenants/{tenantId}/projects`, `/projects/{projectId}`,
-   * `/projects/{projectId}/settings` under the admin prefix.
+   * `/projects/{projectId}/settings`, `/projects/{projectId}/users…` under the admin prefix.
    */
   adminRoutes: FastifyPluginAsyncZod;
   /**
@@ -156,8 +248,19 @@ export function createProjects(options: ProjectsOptions): Projects {
     platformDb: options.platformDb,
     access: options.access ?? projectAccess,
   });
+  const users = new UsersService({
+    appDb: options.appDb,
+    accounts: options.auth.accounts,
+    adminScope: (user, projectId) => service.adminScope(user, projectId),
+  });
+  const projectRoutes = adminRoutes(service, options.auth);
+  const importer = new UsersImport({ users, files: options.files });
+  const userRoutes = usersRoutes(users, importer, options.files, options.auth);
   return {
-    adminRoutes: adminRoutes(service, options.auth),
+    adminRoutes: async (app, opts) => {
+      await projectRoutes(app, opts);
+      await userRoutes(app, opts);
+    },
     adminScope: (user, projectId) => service.adminScope(user, projectId),
   };
 }

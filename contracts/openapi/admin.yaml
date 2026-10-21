@@ -46,7 +46,209 @@ components:
       properties:
         mark_rest_on_shelf:
           type: boolean
+        edit_window_hours:
+          type: integer
+          minimum: 0
+          maximum: 23
+        sync_reminder_time:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
       additionalProperties: false
+    CreateCancelReasonRequestInput:
+      type: object
+      properties:
+        key:
+          type: string
+          maxLength: 50
+          pattern: ^[a-z][a-z0-9_]*$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required:
+        - key
+        - name
+      additionalProperties: false
+    UpdateCancelReasonRequestInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        active:
+          type: boolean
+      additionalProperties: false
+    CreateUserRequestInput:
+      type: object
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        role:
+          type: string
+          enum:
+            - project_admin
+            - observer
+            - supervisor
+            - field_worker
+        supervisor_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - email
+        - name
+        - role
+      additionalProperties: false
+    UpdateUserRequestInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        role:
+          type: string
+          enum:
+            - project_admin
+            - observer
+            - supervisor
+            - field_worker
+        supervisor_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      additionalProperties: false
+    CreateOutletRequestInput:
+      type: object
+      properties:
+        external_code:
+          type: string
+          maxLength: 500
+        name:
+          type: string
+          maxLength: 500
+        address:
+          nullable: true
+          type: string
+          maxLength: 500
+        city:
+          nullable: true
+          type: string
+          maxLength: 500
+        region:
+          nullable: true
+          type: string
+          maxLength: 500
+        chain:
+          nullable: true
+          type: string
+          maxLength: 500
+        channel:
+          nullable: true
+          type: string
+          maxLength: 500
+        latitude:
+          nullable: true
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          nullable: true
+          type: number
+          minimum: -180
+          maximum: 180
+        geofence_radius_m:
+          nullable: true
+          type: integer
+          minimum: 1
+          maximum: 100000
+        timezone:
+          nullable: true
+          type: string
+          maxLength: 64
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 500
+        active:
+          type: boolean
+      required:
+        - external_code
+        - name
+      additionalProperties: false
+      description: "A new outlet: external_code and name are required; a field left
+        out is empty. timezone left out — by the coordinates, else the
+        project's."
+    UpdateOutletRequestInput:
+      type: object
+      properties:
+        external_code:
+          type: string
+          maxLength: 500
+        name:
+          type: string
+          maxLength: 500
+        address:
+          nullable: true
+          type: string
+          maxLength: 500
+        city:
+          nullable: true
+          type: string
+          maxLength: 500
+        region:
+          nullable: true
+          type: string
+          maxLength: 500
+        chain:
+          nullable: true
+          type: string
+          maxLength: 500
+        channel:
+          nullable: true
+          type: string
+          maxLength: 500
+        latitude:
+          nullable: true
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          nullable: true
+          type: number
+          minimum: -180
+          maximum: 180
+        geofence_radius_m:
+          nullable: true
+          type: integer
+          minimum: 1
+          maximum: 100000
+        timezone:
+          nullable: true
+          type: string
+          maxLength: 64
+        attributes:
+          type: object
+          additionalProperties:
+            type: string
+            maxLength: 500
+        active:
+          type: boolean
+      additionalProperties: false
+      description: "A field left out keeps its value, null or an empty text clears it.
+        latitude and longitude go together. timezone left out — kept unless the
+        coordinates change; null — by the coordinates, else the project's.
+        attributes is the whole set: a key left out is removed. active: false
+        deactivates, true returns the outlet."
     ImportOutletsRequestInput:
       type: object
       properties:
@@ -179,6 +381,190 @@ components:
           maximum: 2147483647
       required:
         - revision
+    CreatePlanRuleRequestInput:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        outlet_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        weekdays:
+          nullable: true
+          maxItems: 7
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+        cycle_weeks:
+          type: integer
+          minimum: 1
+          maximum: 52
+        valid_from:
+          nullable: true
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        valid_to:
+          nullable: true
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        template_key:
+          nullable: true
+          type: string
+          maxLength: 200
+        position:
+          nullable: true
+          type: integer
+          minimum: 0
+          maximum: 1000000
+      required:
+        - user_id
+        - outlet_id
+        - weekdays
+      additionalProperties: false
+      description: weekdays null — a one-off visit on valid_from (required then).
+        valid_from left out — today of the project. The rule assigns the outlet
+        to the field worker.
+    UpdatePlanRuleRequestInput:
+      type: object
+      properties:
+        weekdays:
+          nullable: true
+          maxItems: 7
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+        cycle_weeks:
+          type: integer
+          minimum: 1
+          maximum: 52
+        valid_from:
+          nullable: true
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        valid_to:
+          nullable: true
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        template_key:
+          nullable: true
+          type: string
+          maxLength: 200
+        position:
+          nullable: true
+          type: integer
+          minimum: 0
+          maximum: 1000000
+        active:
+          type: boolean
+      additionalProperties: false
+      description: "A field left out keeps its value. active: false deactivates the
+        rule; true returns it."
+    ImportPlanRulesRequestInput:
+      type: object
+      properties:
+        format:
+          type: string
+          enum:
+            - csv
+            - xlsx
+        content_base64:
+          type: string
+          minLength: 1
+          maxLength: 13981016
+      required:
+        - format
+        - content_base64
+      description: "Known columns (the header row; case and spaces ignored):
+        user_email, outlet_code, weekdays, cycle_weeks, valid_from, valid_to,
+        date, template_key, position, active. user_email and outlet_code are
+        required, and one of weekdays or date per row. Rows of one field worker
+        and outlet replace the active rules of that pair; a pair with a row in
+        error keeps its rules, and its good rows are added. Other columns are
+        ignored."
+    TaskStatusInput:
+      type: string
+      enum:
+        - open
+        - expired
+        - done
+        - cancelled
+      description: "`expired` is not stored: an open task after the end of its due
+        date in the project's time zone (ADR-0054 п. 4)"
+    TaskCreateInput:
+      type: object
+      properties:
+        items:
+          minItems: 1
+          maxItems: 200
+          type: array
+          items:
+            type: object
+            properties:
+              outlet_id:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              assignee_id:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+            required:
+              - outlet_id
+              - assignee_id
+            additionalProperties: false
+        due_date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        description:
+          type: string
+          maxLength: 2000
+        photo_required:
+          type: boolean
+        example_photo:
+          nullable: true
+          type: object
+          properties:
+            content_base64:
+              type: string
+              maxLength: 2796204
+              format: base64
+              pattern: ^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$
+          required:
+            - content_base64
+          additionalProperties: false
+      required:
+        - items
+        - due_date
+        - description
+        - photo_required
+      additionalProperties: false
+    AdminTaskEditInput:
+      type: object
+      properties:
+        description:
+          type: string
+          maxLength: 2000
+        due_date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        status:
+          type: string
+          enum:
+            - cancelled
+      additionalProperties: false
     ErrorResponse:
       type: object
       properties:
@@ -324,8 +710,236 @@ components:
       properties:
         mark_rest_on_shelf:
           type: boolean
+        edit_window_hours:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        sync_reminder_time:
+          type: string
       required:
         - mark_rest_on_shelf
+        - edit_window_hours
+        - sync_reminder_time
+      additionalProperties: false
+    CancelReason:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        key:
+          type: string
+        name:
+          type: string
+        active:
+          type: boolean
+      required:
+        - id
+        - key
+        - name
+        - active
+      additionalProperties: false
+    ProjectUser:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+            - project_admin
+            - observer
+            - supervisor
+            - field_worker
+        supervisor_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        deactivated_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        upload_until:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - email
+        - name
+        - role
+        - supervisor_id
+        - deactivated_at
+        - upload_until
+        - created_at
+      additionalProperties: false
+    CreatedUser:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/ProjectUser"
+        password:
+          nullable: true
+          type: string
+        existing:
+          type: boolean
+      required:
+        - user
+        - password
+        - existing
+      additionalProperties: false
+    UpdatedUser:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/ProjectUser"
+        moved_reports:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - user
+        - moved_reports
+      additionalProperties: false
+    NewPassword:
+      type: object
+      properties:
+        password:
+          type: string
+          description: Shown once (ADR-0051 п. 3)
+      required:
+        - password
+      additionalProperties: false
+    ProjectUserDevice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        model:
+          type: string
+        os_version:
+          type: string
+        app_version:
+          type: string
+        last_sign_in_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        revoked_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - model
+        - os_version
+        - app_version
+        - last_sign_in_at
+        - revoked_at
+      additionalProperties: false
+    UserImportRowError:
+      type: object
+      properties:
+        row:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        column:
+          type: string
+        code:
+          type: string
+          enum:
+            - required
+            - too_long
+            - invalid_email
+            - invalid_role
+            - duplicate_email
+            - supervisor_not_allowed
+            - unknown_supervisor
+            - cycle
+            - already_member
+            - other_client
+            - other_project
+            - shared_account
+            - self
+            - conflict
+        message:
+          type: string
+      required:
+        - row
+        - code
+        - message
+      additionalProperties: false
+    ImportedUsers:
+      type: object
+      properties:
+        created:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        joined:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        updated:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        unchanged:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserImportRowError"
+        credentials:
+          type: array
+          items:
+            type: object
+            properties:
+              row:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              email:
+                type: string
+              name:
+                type: string
+              password:
+                type: string
+            required:
+              - row
+              - email
+              - name
+              - password
+            additionalProperties: false
+      required:
+        - created
+        - joined
+        - updated
+        - unchanged
+        - errors
+        - credentials
       additionalProperties: false
     FieldWorker:
       type: object
@@ -896,6 +1510,57 @@ components:
           type: integer
           minimum: -9007199254740991
           maximum: 9007199254740991
+        plan_rules_without_template:
+          type: array
+          items:
+            type: object
+            properties:
+              template_key:
+                type: string
+              rules:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+            required:
+              - template_key
+              - rules
+            additionalProperties: false
+        outdated_devices:
+          nullable: true
+          description: Devices in use whose app does not understand the schema_version of
+            this version (ADR-0044 п. 6); null — the list could not be read, the
+            version is published all the same.
+          type: array
+          items:
+            type: object
+            properties:
+              device_id:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              user_id:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              user_name:
+                type: string
+              model:
+                type: string
+              app_version:
+                type: string
+              max_schema_version:
+                nullable: true
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+            required:
+              - device_id
+              - user_id
+              - user_name
+              - model
+              - app_version
+              - max_schema_version
+            additionalProperties: false
       required:
         - version
         - published_at
@@ -903,6 +1568,8 @@ components:
         - previous_version
         - changes
         - draft_revision
+        - plan_rules_without_template
+        - outdated_devices
       additionalProperties: false
     PublishIssue:
       type: object
@@ -927,7 +1594,6 @@ components:
             - unknown_product_attribute
             - unknown_product_list
             - invalid_date
-            - unsupported
         message:
           type: string
       required:
@@ -956,6 +1622,269 @@ components:
         - message
         - issues
       additionalProperties: false
+    PlanPerson:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          type: string
+      required:
+        - id
+        - name
+      additionalProperties: false
+    PlanRule:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        user:
+          $ref: "#/components/schemas/PlanPerson"
+        outlet:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+              pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+            external_code:
+              type: string
+            name:
+              type: string
+          required:
+            - id
+            - external_code
+            - name
+          additionalProperties: false
+        weekdays:
+          nullable: true
+          maxItems: 7
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+        cycle_weeks:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        valid_from:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        valid_to:
+          nullable: true
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        template_key:
+          nullable: true
+          type: string
+        template_missing:
+          type: boolean
+        position:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        active:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - user
+        - outlet
+        - weekdays
+        - cycle_weeks
+        - valid_from
+        - valid_to
+        - template_key
+        - template_missing
+        - position
+        - active
+        - created_at
+      additionalProperties: false
+    PlanRulePage:
+      type: object
+      properties:
+        total:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        rules:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanRule"
+      required:
+        - total
+        - rules
+      additionalProperties: false
+    PlanImportRowError:
+      type: object
+      properties:
+        row:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        column:
+          type: string
+        code:
+          type: string
+          enum:
+            - required
+            - unknown_outlet
+            - inactive_outlet
+            - not_field_worker
+            - invalid_weekdays
+            - invalid_date
+            - invalid_number
+            - unknown_template
+            - invalid_active
+            - too_long
+            - weekdays_and_date
+        message:
+          type: string
+      required:
+        - row
+        - code
+        - message
+      additionalProperties: false
+    ImportPlanRulesResult:
+      type: object
+      properties:
+        created:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        deactivated:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        unchanged:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/PlanImportRowError"
+      required:
+        - created
+        - deactivated
+        - unchanged
+        - errors
+      additionalProperties: false
+    PlanDay:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        preview:
+          type: boolean
+        visits:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                nullable: true
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              rule_id:
+                type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              user:
+                $ref: "#/components/schemas/PlanPerson"
+              outlet:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  external_code:
+                    type: string
+                  name:
+                    type: string
+                  address:
+                    nullable: true
+                    type: string
+                  city:
+                    nullable: true
+                    type: string
+                required:
+                  - id
+                  - external_code
+                  - name
+                  - address
+                  - city
+                additionalProperties: false
+              template_key:
+                nullable: true
+                type: string
+              template_missing:
+                type: boolean
+              position:
+                nullable: true
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+            required:
+              - id
+              - rule_id
+              - user
+              - outlet
+              - template_key
+              - template_missing
+              - position
+            additionalProperties: false
+      required:
+        - date
+        - preview
+        - visits
+      additionalProperties: false
+    AnswerError:
+      type: object
+      properties:
+        key:
+          type: string
+          description: Key of the question, or of the block for a required block that is
+            not started (for a per_product block, with the SKU).
+        product:
+          type: string
+        code:
+          type: string
+          enum:
+            - required
+            - invalid_value
+            - too_few
+            - too_many
+            - unknown_key
+            - unknown_product
+            - duplicate
+            - too_small
+            - too_large
+            - too_long
+            - invalid_range
+            - period_too_long
+          description: Codes of ADR-0016 and ADR-0025. Codes are only ever added, never
+            renamed or removed.
+      required:
+        - key
+        - code
+      additionalProperties: false
+      description: One violation found by the answer validator (ADR-0016, ADR-0025).
     VisitAuthor:
       type: object
       properties:
@@ -1049,6 +1978,27 @@ components:
           $ref: "#/components/schemas/VisitOutlet"
         author:
           $ref: "#/components/schemas/VisitAuthor"
+        planned:
+          type: boolean
+        duration_seconds:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        duration_flag:
+          nullable: true
+          type: string
+          enum:
+            - short
+            - long
+        outside_geofence:
+          nullable: true
+          type: boolean
+        corrected_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
       required:
         - id
         - local_date
@@ -1059,6 +2009,11 @@ components:
         - finish
         - outlet
         - author
+        - planned
+        - duration_seconds
+        - duration_flag
+        - outside_geofence
+        - corrected_at
       additionalProperties: false
     VisitPage:
       type: object
@@ -1074,6 +2029,17 @@ components:
         - visits
         - next_cursor
       additionalProperties: false
+    VisitQuestionOption:
+      type: object
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+      required:
+        - key
+        - label
+      additionalProperties: false
     VisitQuestion:
       type: object
       properties:
@@ -1083,10 +2049,48 @@ components:
           type: string
         type:
           type: string
+        unit:
+          type: string
+        options:
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitQuestionOption"
       required:
         - key
         - label
         - type
+      additionalProperties: false
+    VisitProduct:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        external_code:
+          type: string
+        name:
+          type: string
+        attrs:
+          nullable: true
+          type: object
+          additionalProperties:
+            type: string
+      required:
+        - id
+        - external_code
+        - name
+        - attrs
+      additionalProperties: false
+    VisitSentContext:
+      type: object
+      properties:
+        outlet:
+          type: object
+          additionalProperties:
+            type: string
+      required:
+        - outlet
       additionalProperties: false
     VisitBlock:
       type: object
@@ -1095,6 +2099,15 @@ components:
           type: string
         title:
           type: string
+        repeat:
+          type: string
+          enum:
+            - single
+            - per_product
+        products:
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitProduct"
         questions:
           type: array
           items:
@@ -1102,6 +2115,8 @@ components:
       required:
         - key
         - title
+        - repeat
+        - products
         - questions
       additionalProperties: false
     VisitTemplate:
@@ -1111,6 +2126,12 @@ components:
           type: string
         title:
           type: string
+        min_minutes:
+          nullable: true
+          type: number
+        max_minutes:
+          nullable: true
+          type: number
         blocks:
           type: array
           items:
@@ -1118,16 +2139,35 @@ components:
       required:
         - key
         - title
+        - min_minutes
+        - max_minutes
         - blocks
+      additionalProperties: false
+    VisitCancelReason:
+      type: object
+      properties:
+        key:
+          type: string
+        name:
+          type: string
+      required:
+        - key
+        - name
       additionalProperties: false
     VisitAnswer:
       type: object
       properties:
         question_key:
           type: string
+        product_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
         value: {}
       required:
         - question_key
+        - product_id
         - value
       additionalProperties: false
     VisitPhoto:
@@ -1139,6 +2179,11 @@ components:
           pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
         question_key:
           type: string
+        product_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
         taken_at:
           type: string
           format: date-time
@@ -1178,6 +2223,7 @@ components:
       required:
         - id
         - question_key
+        - product_id
         - taken_at
         - source
         - location
@@ -1186,6 +2232,108 @@ components:
         - size_bytes
         - url
         - url_expires_at
+      additionalProperties: false
+    TaskResultPhoto:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        taken_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        source:
+          type: string
+          enum:
+            - camera
+            - gallery
+        location:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/VisitLocation"
+        status:
+          type: string
+          enum:
+            - uploaded
+            - pending
+        uploaded_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        size_bytes:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        url:
+          nullable: true
+          type: string
+        url_expires_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - taken_at
+        - source
+        - location
+        - status
+        - uploaded_at
+        - size_bytes
+        - url
+        - url_expires_at
+      additionalProperties: false
+    AdminVisitTaskResultTask:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        description:
+          type: string
+        due_date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        photo_required:
+          type: boolean
+      required:
+        - id
+        - description
+        - due_date
+        - photo_required
+      additionalProperties: false
+    AdminVisitTaskResult:
+      type: object
+      properties:
+        task:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/AdminVisitTaskResultTask"
+        task_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        done:
+          type: boolean
+        comment:
+          nullable: true
+          type: string
+        photos:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskResultPhoto"
+      required:
+        - task
+        - task_id
+        - done
+        - comment
+        - photos
       additionalProperties: false
     VisitDetail:
       type: object
@@ -1225,6 +2373,27 @@ components:
           $ref: "#/components/schemas/VisitOutlet"
         author:
           $ref: "#/components/schemas/VisitAuthor"
+        planned:
+          type: boolean
+        duration_seconds:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        duration_flag:
+          nullable: true
+          type: string
+          enum:
+            - short
+            - long
+        outside_geofence:
+          nullable: true
+          type: boolean
+        corrected_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
         config_version:
           type: integer
           minimum: -9007199254740991
@@ -1233,6 +2402,13 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/VisitTemplate"
+        currency:
+          nullable: true
+          type: string
+        context:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/VisitSentContext"
         revision:
           type: integer
           minimum: -9007199254740991
@@ -1245,6 +2421,29 @@ components:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        clock_skew_seconds:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        clock_skew_flagged:
+          type: boolean
+        distance_m:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        cancel_reason:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/VisitCancelReason"
+        cancel_comment:
+          nullable: true
+          type: string
+        cancelled_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
         answers:
           type: array
           items:
@@ -1253,6 +2452,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/VisitPhoto"
+        task_results:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminVisitTaskResult"
       required:
         - id
         - local_date
@@ -1263,14 +2466,438 @@ components:
         - finish
         - outlet
         - author
+        - planned
+        - duration_seconds
+        - duration_flag
+        - outside_geofence
+        - corrected_at
         - config_version
         - template
+        - currency
+        - context
         - revision
         - device_time
         - received_at
+        - clock_skew_seconds
+        - clock_skew_flagged
+        - distance_m
+        - cancel_reason
+        - cancel_comment
+        - cancelled_at
         - answers
         - photos
+        - task_results
       additionalProperties: false
+    VisitRejectionOutlet:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        external_code:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - external_code
+        - name
+      additionalProperties: false
+    VisitRejection:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        visit_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        visit_accepted:
+          type: boolean
+        author:
+          $ref: "#/components/schemas/VisitAuthor"
+        outlet_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        outlet:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/VisitRejectionOutlet"
+        revision:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        http_status:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        code:
+          type: string
+        errors:
+          nullable: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AnswerError"
+        message:
+          nullable: true
+          type: string
+        device_time:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        received_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - visit_id
+        - visit_accepted
+        - author
+        - outlet_id
+        - outlet
+        - revision
+        - http_status
+        - code
+        - errors
+        - message
+        - device_time
+        - received_at
+      additionalProperties: false
+    VisitRejectionPage:
+      type: object
+      properties:
+        rejections:
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitRejection"
+        next_cursor:
+          nullable: true
+          type: string
+      required:
+        - rejections
+        - next_cursor
+      additionalProperties: false
+    TaskStatus:
+      type: string
+      enum:
+        - open
+        - expired
+        - done
+        - cancelled
+      description: "`expired` is not stored: an open task after the end of its due
+        date in the project's time zone (ADR-0054 п. 4)"
+    TaskPerson:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          nullable: true
+          type: string
+      required:
+        - id
+        - name
+      additionalProperties: false
+    TaskOutlet:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        external_code:
+          type: string
+        name:
+          type: string
+        address:
+          nullable: true
+          type: string
+        city:
+          nullable: true
+          type: string
+      required:
+        - id
+        - external_code
+        - name
+        - address
+        - city
+      additionalProperties: false
+    AdminTask:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        outlet:
+          $ref: "#/components/schemas/TaskOutlet"
+        assignee:
+          $ref: "#/components/schemas/TaskPerson"
+        author:
+          $ref: "#/components/schemas/TaskPerson"
+        due_date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        description:
+          type: string
+        photo_required:
+          type: boolean
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        done_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        done_visit_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        cancelled_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        has_example_photo:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - outlet
+        - assignee
+        - author
+        - due_date
+        - description
+        - photo_required
+        - status
+        - done_at
+        - done_visit_id
+        - cancelled_at
+        - has_example_photo
+        - created_at
+      additionalProperties: false
+    AdminTaskResult:
+      type: object
+      properties:
+        visit_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        local_date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        started_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        received_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        author:
+          $ref: "#/components/schemas/TaskPerson"
+        done:
+          type: boolean
+        comment:
+          nullable: true
+          type: string
+        photos:
+          type: array
+          items:
+            $ref: "#/components/schemas/TaskResultPhoto"
+      required:
+        - visit_id
+        - local_date
+        - started_at
+        - received_at
+        - author
+        - done
+        - comment
+        - photos
+      additionalProperties: false
+    AdminTaskCard:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        outlet:
+          $ref: "#/components/schemas/TaskOutlet"
+        assignee:
+          $ref: "#/components/schemas/TaskPerson"
+        author:
+          $ref: "#/components/schemas/TaskPerson"
+        due_date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        description:
+          type: string
+        photo_required:
+          type: boolean
+        status:
+          $ref: "#/components/schemas/TaskStatus"
+        done_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        done_visit_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        cancelled_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        has_example_photo:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        example_photo_url:
+          nullable: true
+          type: string
+          format: uri
+        results:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminTaskResult"
+        can_change:
+          type: boolean
+      required:
+        - id
+        - outlet
+        - assignee
+        - author
+        - due_date
+        - description
+        - photo_required
+        - status
+        - done_at
+        - done_visit_id
+        - cancelled_at
+        - has_example_photo
+        - created_at
+        - example_photo_url
+        - results
+        - can_change
+      additionalProperties: false
+    TaskAssignee:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+            - field_worker
+            - supervisor
+      required:
+        - id
+        - name
+        - role
+      additionalProperties: false
+    TaskTargetOutlet:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        external_code:
+          type: string
+        name:
+          type: string
+        address:
+          nullable: true
+          type: string
+        city:
+          nullable: true
+          type: string
+        assignee_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - id
+        - external_code
+        - name
+        - address
+        - city
+        - assignee_ids
+      additionalProperties: false
+    TaskPage:
+      type: object
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminTask"
+        next_cursor:
+          nullable: true
+          type: string
+      required:
+        - tasks
+        - next_cursor
+      additionalProperties: false
+    TaskCreated:
+      type: object
+      properties:
+        tasks:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminTask"
+      required:
+        - tasks
+      additionalProperties: false
+    ImportUsersRequest:
+      type: object
+      properties:
+        format:
+          type: string
+          enum:
+            - csv
+            - xlsx
+        content_base64:
+          type: string
+          minLength: 1
+          maxLength: 13981016
+      required:
+        - format
+        - content_base64
+      additionalProperties: false
+      description: "Known columns (the header row; case and spaces ignored): email,
+        name, role, supervisor_email. email, name and role are required; role is
+        project_admin, observer, supervisor or field_worker. supervisor_email
+        names a supervisor of the project or of the same file, in any row. Other
+        columns are ignored."
 paths:
   /api/admin/v1/auth/login:
     post:
@@ -1604,6 +3231,777 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/cancel-reasons:
+    get:
+      summary: Cancellation reasons of a project, deactivated too (Platform admin,
+        Project admin)
+      description: Active first, then by name. Phones get the whole list in the
+        settings of a pull (ADR-0036 п. 5).
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CancelReason"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Add a cancellation reason (Platform admin, Project admin)
+      description: "The key is unique in the project, deactivated reasons included:
+        taken — 409."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCancelReasonRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CancelReason"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/cancel-reasons/{reasonId}:
+    patch:
+      summary: Rename, deactivate or return a cancellation reason (Platform admin,
+        Project admin)
+      description: A field left out keeps its value; the key never changes.
+        Deactivating the last active reason — 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCancelReasonRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: reasonId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CancelReason"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/users:
+    get:
+      summary: Users of a project, by name
+      description: Platform admin and the Project admin of the project; supervisor and
+        observer — 403.
+      parameters:
+        - schema:
+            type: string
+            enum:
+              - project_admin
+              - observer
+              - supervisor
+              - field_worker
+          in: query
+          name: role
+          required: false
+        - schema:
+            anyOf:
+              - type: string
+                format: uuid
+                pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+              - type: string
+                enum:
+                  - none
+          in: query
+          name: supervisor_id
+          required: false
+          description: A supervisor's id, or `none` — members without a supervisor
+        - schema:
+            type: string
+            enum:
+              - active
+              - deactivated
+          in: query
+          name: status
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProjectUser"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Add a user to a project; a new account gets a generated password
+      description: "Platform admin and the Project admin of the project; supervisor
+        and observer — 403. An email that already has an account
+        (case-insensitive) adds only the membership: name and password stay,
+        `password` is null. A field worker or supervisor is a member of exactly
+        one project. The response is not cached."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CreatedUser"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/users/import:
+    post:
+      summary: Import users of a project from CSV or XLSX (ADR-0052)
+      description: Platform admin and the Project admin of the project; supervisor and
+        observer — 403. A new email creates an account with a generated
+        password; an email of a member updates the name, role and supervisor; an
+        email with an account elsewhere adds only the membership, as when adding
+        one user. A row with an error is skipped, the others are imported.
+        Importing the same file again creates nothing and changes no password.
+        Without the supervisor_email column supervisors stay. The response is
+        not cached.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportUsersRequest"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportedUsers"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/users/{userId}:
+    patch:
+      summary: Change the name, role or supervisor of a user
+      description: "Platform admin and the Project admin of the project; supervisor
+        and observer — 403. A field left out keeps its value. A new role ends
+        the user's sessions (sign in again); a supervisor who stops being one
+        hands the direct reports to their own supervisor. A supervisor from the
+        user's own subtree — 409. The name: Changes the account in every
+        project: a Project admin may do it only for an account that is in this
+        project alone, otherwise 409 (ADR-0051 п. 8)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: userId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UpdatedUser"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      summary: Remove a Project admin or observer from a project
+      description: Platform admin and the Project admin of the project; supervisor and
+        observer — 403. Ends the user's sessions. A field worker or supervisor
+        is deactivated instead — 409.
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: userId
+          required: true
+      responses:
+        "204":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: string
+                nullable: true
+                enum:
+                  - null
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/users/{userId}/reset-password:
+    post:
+      summary: Set a new generated password; every session of the user ends
+      description: "Platform admin and the Project admin of the project; supervisor
+        and observer — 403. Changes the account in every project: a Project
+        admin may do it only for an account that is in this project alone,
+        otherwise 409 (ADR-0051 п. 8). The phone asks for a sign-in; visits not
+        sent yet stay and go after it. The response is not cached."
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: userId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewPassword"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/users/{userId}/deactivate:
+    post:
+      summary: "Deactivate a user: no sign-in, the phone uploads its outbox for 7 days"
+      description: "Platform admin and the Project admin of the project; supervisor
+        and observer — 403. Changes the account in every project: a Project
+        admin may do it only for an account that is in this project alone,
+        otherwise 409 (ADR-0051 п. 8). Idempotent (ADR-0038). Oneself — 409."
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: userId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectUser"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/users/{userId}/reactivate:
+    post:
+      summary: Reactivate a deactivated user
+      description: "Platform admin and the Project admin of the project; supervisor
+        and observer — 403. Changes the account in every project: a Project
+        admin may do it only for an account that is in this project alone,
+        otherwise 409 (ADR-0051 п. 8). Idempotent (ADR-0038)."
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: userId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectUser"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/users/{userId}/devices:
+    get:
+      summary: Devices of a user, most recent sign-in first
+      description: Platform admin and the Project admin of the project; supervisor and
+        observer — 403.
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: userId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ProjectUserDevice"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/users/{userId}/devices/{deviceId}/revoke:
+    post:
+      summary: "Revoke one device of a user: the phone wipes its data at the next
+        connection"
+      description: "Platform admin and the Project admin of the project; supervisor
+        and observer — 403. Changes the account in every project: a Project
+        admin may do it only for an account that is in this project alone,
+        otherwise 409 (ADR-0051 п. 8). Visits not sent from that phone are lost;
+        other devices are not touched. Idempotent (ADR-0038)."
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: userId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: deviceId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectUserDevice"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/admin/v1/projects/{projectId}/outlets:
     get:
       summary: Outlets of a project, by code (Platform admin, Project admin)
@@ -1665,6 +4063,59 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Create an outlet (Platform admin, Project admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOutletRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Outlet"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: Default Response
           content:
             application/json:
@@ -1757,6 +4208,67 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      summary: Change, deactivate or return an outlet; a field left out keeps its
+        value (Platform admin, Project admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOutletRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: outletId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Outlet"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: Default Response
           content:
             application/json:
@@ -2547,9 +5059,12 @@ paths:
                 $ref: "#/components/schemas/PublishRejected"
   /api/admin/v1/projects/{projectId}/visits:
     get:
-      summary: Visits of a project, page by page (Platform admin, Project admin)
-      description: Filters by the local date of the outlet (ADR-0003) and by author.
-        Newest first; `next_cursor` continues the list with the same filters.
+      summary: Visits of a project, page by page (Platform admin, Project admin,
+        supervisor)
+      description: Filters by the local date of the outlet (ADR-0003), author, status
+        and plan. Newest first; `next_cursor` continues the list with the same
+        filters. A supervisor sees the visits of their subtree (ADR-0053); an
+        author outside it — an empty list.
       parameters:
         - schema:
             type: string
@@ -2573,6 +5088,24 @@ paths:
           in: query
           name: user_id
           required: false
+        - schema:
+            type: string
+            enum:
+              - in_progress
+              - completed
+              - cancelled
+          in: query
+          name: status
+          required: false
+        - schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+          in: query
+          name: planned
+          required: false
+          description: "`true` — only visits of the plan, `false` — only unplanned ones"
         - schema:
             type: string
             minLength: 1
@@ -2629,6 +5162,7 @@ paths:
   /api/admin/v1/projects/{projectId}/visits/{visitId}:
     get:
       summary: A visit with its answers by blocks and photos (presigned GET links)
+      description: A visit outside the subtree of a supervisor — 404 (ADR-0053).
       parameters:
         - schema:
             type: string
@@ -2679,6 +5213,7 @@ paths:
     get:
       summary: "Field workers and supervisors of a project: the author filter of the
         visits"
+      description: For a supervisor — those of their subtree (ADR-0053).
       parameters:
         - schema:
             type: string
@@ -2696,6 +5231,745 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/VisitAuthor"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/visit-rejections:
+    get:
+      summary: Refused visit uploads of a project, page by page (ADR-0040 п. 9)
+      description: Platform admin and Project admin — the whole project, a supervisor
+        — their subtree (ADR-0053). Newest reception first; `next_cursor`
+        continues the list with the same filter.
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: query
+          name: user_id
+          required: false
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+          in: query
+          name: cursor
+          required: false
+        - schema:
+            default: 50
+            type: integer
+            minimum: 1
+            maximum: 200
+          in: query
+          name: limit
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisitRejectionPage"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/plan-rules:
+    get:
+      summary: Rules of the visit plan, active first, newest first (Platform admin,
+        Project admin)
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: query
+          name: user_id
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: query
+          name: outlet_id
+          required: false
+        - schema:
+            type: string
+            enum:
+              - "true"
+              - "false"
+          in: query
+          name: active
+          required: false
+        - schema:
+            default: 0
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+          in: query
+          name: offset
+          required: false
+        - schema:
+            default: 50
+            type: integer
+            minimum: 1
+            maximum: 200
+          in: query
+          name: limit
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanRulePage"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: "Create a rule of the visit plan: assigns the outlet and expands the
+        plan"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePlanRuleRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanRule"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/plan-rules/{ruleId}:
+    patch:
+      summary: Change, deactivate or return a rule of the visit plan; the future plan
+        follows
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePlanRuleRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: ruleId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanRule"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/plan-rules/import:
+    post:
+      summary: Import rules of the visit plan from CSV or XLSX (ADR-0039)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportPlanRulesRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ImportPlanRulesResult"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/plan:
+    get:
+      summary: Planned visits of a day by field worker and order; after today + 7 — a
+        preview from the rules
+      parameters:
+        - schema:
+            type: string
+            format: date
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+          in: query
+          name: date
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: query
+          name: user_id
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlanDay"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/tasks:
+    get:
+      summary: Tasks of a project, page by page
+      description: Filters by status (expired is computed), assignee, outlet and due
+        date. Latest due date first; next_cursor continues the list with the
+        same filters. Platform admin and the Project admin — every task of the
+        project; a supervisor — the tasks they set and those of their subtree
+        (others — 404); the observer — 403.
+      parameters:
+        - schema:
+            allOf:
+              - $ref: "#/components/schemas/TaskStatusInput"
+          in: query
+          name: status
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: query
+          name: assignee_id
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: query
+          name: outlet_id
+          required: false
+        - schema:
+            type: string
+            format: date
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+          in: query
+          name: due_from
+          required: false
+        - schema:
+            type: string
+            format: date
+            pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+          in: query
+          name: due_to
+          required: false
+          description: Due date to, inclusive; not before `due_from`, otherwise 400
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+          in: query
+          name: cursor
+          required: false
+        - schema:
+            default: 50
+            type: integer
+            minimum: 1
+            maximum: 200
+          in: query
+          name: limit
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskPage"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: "Set tasks: one per outlet and assignee, with the same text, due date
+        and example photo"
+      description: Platform admin and the Project admin — to any active field worker
+        or supervisor of the project; a supervisor — to their subtree (otherwise
+        403); the observer — 403. A refused item — 400 with the message
+        body/items/N/<field> …; nothing is written. No photo storage and an
+        example photo — 503.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TaskCreateInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TaskCreated"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/tasks/{taskId}:
+    get:
+      summary: A task with a link to its example photo
+      description: Platform admin and the Project admin — every task of the project; a
+        supervisor — the tasks they set and those of their subtree (others —
+        404); the observer — 403.
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: taskId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTaskCard"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      summary: Change the text or due date of a task, or cancel it
+      description: The last change wins. A done task — 409; a cancelled one too,
+        except cancelling it again. Platform admin and the Project admin — every
+        task of the project; a supervisor — the tasks they set and those of
+        their subtree (others — 404); the observer — 403.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminTaskEditInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: taskId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTaskCard"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/task-assignees:
+    get:
+      summary: "Who the user may set tasks to: active field workers and supervisors,
+        by name"
+      description: Platform admin and the Project admin — everyone of the project; a
+        supervisor — their subtree, themselves included; the observer — 403
+        (ADR-0057 п. 1).
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TaskAssignee"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/task-outlets:
+    get:
+      summary: Active outlets a task can be set at, with their assignees, by code
+      description: Platform admin and the Project admin — every active outlet; a
+        supervisor — those assigned to their subtree; the observer — 403
+        (ADR-0057 п. 2).
+      parameters:
+        - schema:
+            type: string
+            maxLength: 200
+          in: query
+          name: search
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: query
+          name: outlet_id
+          required: false
+        - schema:
+            default: 20
+            type: integer
+            minimum: 1
+            maximum: 50
+          in: query
+          name: limit
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TaskTargetOutlet"
         "400":
           description: Default Response
           content:

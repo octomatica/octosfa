@@ -73,11 +73,35 @@ export function canPublishConfig(user: SessionUser, projectId: string): boolean 
 }
 
 /**
- * Who sees the visits of a project (task 1.11): Platform admin and its Project admin. The observer
- * gets them with reporting (slice 5), a supervisor — those of their team (slice 4); the API refuses
- * both until then.
+ * Who sees the visits and the refused uploads of a project (tasks 1.11, 4.5): Platform admin and its
+ * Project admin — all of them, a supervisor — those of their subtree (the API narrows them). The
+ * observer gets them with reporting (slice 5); the API refuses until then.
  */
 export function canViewVisits(user: SessionUser, projectId: string): boolean {
+  return (
+    user.is_platform_admin ||
+    user.memberships.some(
+      (m) => m.project_id === projectId && (m.role === "project_admin" || m.role === "supervisor"),
+    )
+  );
+}
+
+/**
+ * Who keeps the visit plan of a project (task 3.2, ADR-0039 п. 7): Platform admin and its Project
+ * admin, as outlets (a rule assigns its outlet).
+ */
+export function canManagePlan(user: SessionUser, projectId: string): boolean {
+  return (
+    user.is_platform_admin ||
+    user.memberships.some((m) => m.project_id === projectId && m.role === "project_admin")
+  );
+}
+
+/**
+ * Who manages the users of a project (task 4.4, ADR-0051 п. 2): Platform admin and its Project
+ * admin; a supervisor and an observer get 403 from the API.
+ */
+export function canManageUsers(user: SessionUser, projectId: string): boolean {
   return (
     user.is_platform_admin ||
     user.memberships.some((m) => m.project_id === projectId && m.role === "project_admin")

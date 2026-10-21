@@ -21,7 +21,6 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     assignment: ["SELECT", "INSERT", "UPDATE"],
     config_version: ["SELECT", "INSERT"],
     visit: ["SELECT", "INSERT"],
-    answer: ["SELECT", "INSERT"],
     photo: ["SELECT", "INSERT"],
     // Slice 2 (task 2.4): SKU, lists and the assortment are deactivated, never deleted; matrix
     // rules are replaced by a repeated import (ADR-0023, В4); the draft is overwritten.
@@ -32,6 +31,19 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     product_list_rule: ["SELECT", "INSERT", "DELETE"],
     outlet_assortment: ["SELECT", "INSERT", "UPDATE"],
     config_draft: ["SELECT", "INSERT", "UPDATE"],
+    // Slice 3 (task 3.1, ADR-0036): reasons, plan rules and planned visits are deactivated, never
+    // deleted. The visit's plan link is a column grant.
+    cancel_reason: ["SELECT", "INSERT", "UPDATE"],
+    visit_plan_rule: ["SELECT", "INSERT", "UPDATE"],
+    visit_plan: ["SELECT", "INSERT", "UPDATE"],
+    // Task 3.4 (ADR-0040): a correction replaces the answers of a visit; the journal of refused
+    // uploads is written and read.
+    answer: ["SELECT", "INSERT", "DELETE"],
+    visit_rejection: ["SELECT", "INSERT"],
+    // Task 4.1 (ADR-0050): tasks are never deleted, their changes are column grants; the sync
+    // state is upserted by every pull.
+    visit_task: ["SELECT", "INSERT"],
+    user_sync_state: ["SELECT", "INSERT", "UPDATE"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
   // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.
@@ -43,30 +55,93 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     device: ["SELECT", "INSERT"],
     auth_session: ["SELECT", "INSERT"],
     refresh_token: ["SELECT", "INSERT"],
+    // Task 3.9 (ADR-0042): copies of local database keys are saved, issued and deleted.
+    db_key_copy: ["SELECT", "INSERT", "DELETE"],
   },
 };
 
 /**
  * Column-level grants on top of EXPECTED (privilege → columns). ADR-0002 operator commands create
- * accounts and set passwords; sessions are revoked and tokens marked used or voided (ADR-0014),
- * nothing else changes.
+ * accounts and set passwords; sessions are revoked and tokens marked used or voided (ADR-0014);
+ * accounts are deactivated and devices revoked (ADR-0038); a key copy is re-saved (ADR-0042); the user
+ * screens rename an account (ADR-0051 п. 9); nothing else changes.
  */
 const EXPECTED_COLUMNS: Record<
   "sfa_app" | "sfa_platform",
   Record<string, Record<string, string[]>>
 > = {
   sfa_app: {
-    // RFC-1 «Фото»: `complete` marks the upload; nothing else of a photo changes.
-    photo: { UPDATE: ["expires_at", "sha256", "size_bytes", "upload_status", "uploaded_at"] },
+    // RFC-1 «Фото»: `complete` marks the upload; a correction (ADR-0040 п. 3) moves a photo to
+    // another answer, also a task result (ADR-0050 п. 4), or marks it removed.
+    photo: {
+      UPDATE: [
+        "expires_at",
+        "product_id",
+        "question_key",
+        "removed_at",
+        "sha256",
+        "size_bytes",
+        "task_id",
+        "upload_status",
+        "uploaded_at",
+      ],
+    },
+    // ADR-0050 п. 3: text, due date, photo flag, status with its fields and the example photo;
+    // never the author, the assignee or the outlet.
+    visit_task: {
+      UPDATE: [
+        "cancelled_at",
+        "description",
+        "done_at",
+        "done_visit_id",
+        "done_visit_local_date",
+        "due_date",
+        "example_photo_id",
+        "example_photo_sha256",
+        "example_photo_size_bytes",
+        "example_photo_storage_key",
+        "example_photo_uploaded_at",
+        "photo_required",
+        "status",
+        "updated_at",
+      ],
+    },
+    // ADR-0036 п. 1: the server re-links received visits when the plan changes; a correction
+    // replaces the content (ADR-0040 п. 3), never the start, the outlet or the author.
+    visit: {
+      UPDATE: [
+        "content_hash",
+        "context",
+        "corrected_at",
+        "duration_seconds",
+        "finished_accuracy_m",
+        "finished_at",
+        "finished_latitude",
+        "finished_longitude",
+        "revision",
+        "updated_at",
+        "visit_plan_id",
+      ],
+    },
   },
   sfa_platform: {
     user: {
       INSERT: ["email", "is_platform_admin", "name", "password_hash"],
-      UPDATE: ["password_hash", "updated_at"],
+      UPDATE: ["deactivated_at", "name", "password_hash", "updated_at"],
     },
-    device: { UPDATE: ["app_version", "model", "os_version", "updated_at"] },
+    device: {
+      UPDATE: [
+        "app_version",
+        "max_schema_version",
+        "model",
+        "os_version",
+        "revoked_at",
+        "updated_at",
+      ],
+    },
     auth_session: { UPDATE: ["revoked_at"] },
     refresh_token: { UPDATE: ["used_at", "voided_at"] },
+    db_key_copy: { UPDATE: ["ciphertext", "device_id", "nonce", "seen_at", "updated_at"] },
   },
 };
 

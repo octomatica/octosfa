@@ -1,13 +1,13 @@
 import { useProjects } from "@/features/queries";
-import { canViewVisits, ownProjects } from "@/lib/access";
+import { canManagePlan, canManageUsers, canViewVisits, ownProjects } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import { LoadState, PageTitle } from "./app-layout";
 import { ProjectsTable } from "./projects-table";
 
 /**
  * Project admin, observer, supervisor: the projects they are members of, with the sections of their
- * role (outlets, SKU, SKU lists and visits — Project admin). Observer sections come in slice 5, supervisor ones in
- * slice 4.
+ * role (outlets, SKU, SKU lists, visit plan, users, visits and refused uploads — Project admin;
+ * visits and refused uploads of the team — supervisor, task 4.5). Observer sections come in slice 5.
  */
 export function MyProjectsPage() {
   const user = useApi().session.get()?.user;
@@ -17,7 +17,16 @@ export function MyProjectsPage() {
     const project = results[i]?.data;
     if (!project || !user) return [];
     const manage = p.roles.includes("project_admin");
-    return [{ project, roles: p.roles, manage, visits: canViewVisits(user, p.projectId) }];
+    return [
+      {
+        project,
+        roles: p.roles,
+        manage,
+        visits: canViewVisits(user, p.projectId),
+        plan: canManagePlan(user, p.projectId),
+        users: canManageUsers(user, p.projectId),
+      },
+    ];
   });
   const pending = results.some((r) => r.isPending);
   const error = results.find((r) => r.error)?.error ?? null;

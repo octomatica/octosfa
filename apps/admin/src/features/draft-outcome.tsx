@@ -1,6 +1,7 @@
 // Outcome of an action on the visit-config draft (task 2.8, ADR-0028), shared by the visit template
 // page and the visit builder (task 2.9): publication errors by place, the change summary, conflicts.
 import type { components } from "@sfa/api-client";
+import { Link } from "@tanstack/react-router";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,16 +14,28 @@ import {
 } from "@/components/ui/table";
 import { describeChange, summarizeChanges } from "@/lib/config-changes";
 import { ApiError, CANNOT_REACH } from "@/lib/errors";
+import { withoutTemplateText } from "@/lib/plan";
 
 export type PublishIssue = components["schemas"]["PublishIssue"];
 export type ConfigDraft = components["schemas"]["ConfigDraft"];
 export type ConfigChange = components["schemas"]["ConfigChange"];
+type PublishedConfigDraft = components["schemas"]["PublishedConfigDraft"];
+type WithoutTemplate = PublishedConfigDraft["plan_rules_without_template"];
+type OutdatedDevices = PublishedConfigDraft["outdated_devices"];
 
 /** Outcome of the last action on the draft (task 2.8, ADR-0028). */
 export type Outcome =
   | { kind: "uploaded" }
   | { kind: "reverted" }
-  | { kind: "published"; version: number; changes: ConfigChange[] | null }
+  | {
+      kind: "published";
+      version: number;
+      changes: ConfigChange[] | null;
+      /** Active plan rules whose templates the version dropped (ADR-0039 п. 3). */
+      withoutTemplate: WithoutTemplate;
+      /** Devices in use whose app does not understand the version (ADR-0044 п. 6). */
+      outdatedDevices: OutdatedDevices;
+    }
   | { kind: "issues"; issues: PublishIssue[]; document: unknown }
   /** The draft was saved by someone else; `mine` — the file the admin tried to upload. */
   | { kind: "conflict"; draft: ConfigDraft; mine?: Record<string, unknown> }
@@ -86,6 +99,27 @@ export async function readJsonObject(
   return { document: document as Record<string, unknown> };
 }
 
+/** A publication as the outcome to show. */
+export const publishedOutcome = (v: PublishedConfigDraft): Outcome => ({
+  kind: "published",
+  version: v.version,
+  changes: v.changes,
+  withoutTemplate: v.plan_rules_without_template ?? [],
+  // An answer without the field (an API before task 3.8) has no warning; `null` — not read.
+  outdatedDevices: v.outdated_devices === undefined ? [] : v.outdated_devices,
+});
+
+/** The warning of a publication some devices cannot use yet (ADR-0044 п. 6). */
+export function outdatedDevicesText(devices: OutdatedDevices): string | undefined {
+  if (devices === null) {
+    return "Could not check which devices understand this version. The version is published.";
+  }
+  if (devices.length === 0) return undefined;
+  const which =
+    devices.length === 1 ? "1 device has an app" : `${devices.length} devices have an app`;
+  return `${which} that does not understand this version. They keep using the previous version until the app is updated:`;
+}
+
 /** A refused request as the outcome to show. */
 export function failure(err: unknown, mine?: Record<string, unknown>, document?: unknown): Outcome {
   if (err instanceof ApiError && err.status === 409) {
@@ -103,10 +137,13 @@ export function failure(err: unknown, mine?: Record<string, unknown>, document?:
 
 export function OutcomeView({
   outcome,
+  projectId,
   onReload,
   onIssue,
 }: {
   outcome: Outcome;
+  /** The project of the draft: the warning about plan rules links to its visit plan. */
+  projectId: string;
   onReload: () => void;
   /** Shows the element of an issue (the builder selects it). */
   onIssue?: (path: string) => void;
@@ -116,7 +153,9 @@ export function OutcomeView({
       return <Alert>The file is in the draft. Publish it to make it the current version.</Alert>;
     case "reverted":
       return <Alert>The draft is the current version again.</Alert>;
-    case "published":
+    case "published": {
+      const warning = withoutTemplateText(outcome.withoutTemplate);
+      const devices = outdatedDevicesText(outcome.outdatedDevices);
       return (
         <Alert className="grid gap-2">
           <p>Published version {outcome.version}. It is now the current version.</p>
@@ -134,8 +173,31 @@ export function OutcomeView({
               )}
             </>
           )}
+          {devices && (
+            <div className="grid gap-1 text-sm text-destructive">
+              <p>{devices}</p>
+              {outcome.outdatedDevices && (
+                <ul aria-label="Outdated devices" className="list-disc pl-5">
+                  {outcome.outdatedDevices.map((d) => (
+                    <li key={d.device_id}>
+                      {d.user_name} — {d.model}, app {d.app_version}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+          {warning && (
+            <p className="text-sm text-destructive">
+              {warning}{" "}
+              <Link to="/projects/$projectId/plan" params={{ projectId }} className="underline">
+                Open the visit plan
+              </Link>
+            </p>
+          )}
         </Alert>
       );
+    }
     case "conflict": {
       const { mine } = outcome;
       return (

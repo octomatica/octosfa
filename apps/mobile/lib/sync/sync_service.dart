@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:crypto/crypto.dart' as crypto;
 import 'package:dio/dio.dart';
@@ -16,6 +17,8 @@ import 'package:sfa_config/sfa_config.dart'
 import '../api/generated/export.dart';
 import '../auth/auth_errors.dart';
 import '../data/db/database.dart';
+import '../security/key_backup.dart';
+import 'app_version.dart';
 import 'backoff.dart';
 import 'process_ports.dart';
 import 'sync_status.dart';
@@ -25,6 +28,8 @@ const outletsStream = 'outlets';
 const productsStream = 'products';
 const productListsStream = 'product_lists';
 const outletAssortmentStream = 'outlet_assortment';
+const plansStream = 'plans';
+const tasksStream = 'tasks';
 
 /// The SKU streams: applied only after the config of the same answer (ADR-0031 p. 1).
 const skuStreams = [productsStream, productListsStream, outletAssortmentStream];
@@ -34,6 +39,10 @@ const maxPhotoReuploads = 5;
 
 /// Finished visits stay on the device this long (RFC-1 «Очистка»).
 const visitRetention = Duration(days: 7);
+
+/// A task stays on the device this long after the end of its due day, unless a visit on the phone
+/// has a result of it: the stream no longer sends it (ADR-0054 p. 6, ADR-0058 p. 1).
+const taskRetention = Duration(days: 1);
 
 /// One sync session at a time (RFC-1 «Сессия синхронизации»): pull → visits → photos.
 ///
@@ -56,6 +65,9 @@ class SyncService {
     Backoff? backoff,
     this._onError,
     this._lock,
+    this._keyBackup,
+    this._appVersion,
+    this._examplesDirectory,
   }) : _db = database,
        _apiDio = api,
        _client = FallbackClient(api),
@@ -72,6 +84,15 @@ class SyncService {
   final Backoff _backoff;
   final void Function(Object error, StackTrace stack)? _onError;
   final SessionLock? _lock;
+
+  /// The copy of the database key, sent in full sessions until the server has it (ADR-0042 p. 7).
+  final KeyBackup? _keyBackup;
+
+  /// Version of this app; null — unknown, never «update the app» (ADR-0044).
+  final String? _appVersion;
+
+  /// Where example photos of tasks are downloaded to; null — they are not (ADR-0058 p. 5).
+  final Directory? _examplesDirectory;
 
   Future<void>? _active;
   _Request? _next;
@@ -130,11 +151,19 @@ class SyncService {
       if (stored == null) return;
       final user = stored.$1.id;
       final project = stored.$2.id;
-      if (!request.upOnly) ok = await _pull(project);
+      // A deactivated account only sends (ADR-0038 p. 3): its pull would answer 403. Without a
+      // pull the session is not a successful sync (ADR-0021 p. 7).
+      final pull = !request.upOnly && !await _uploadOnly();
+      if (pull) {
+        await _keyBackup?.ensure();
+        ok = await _pullOrSend(project);
+      }
       ok = await _sendVisits(user, project, request.manual) && ok;
       ok = await _sendPhotos(user, project, request.manual) && ok;
+      // Last and never a failure of the session: the example is a help, not data (ADR-0058 p. 5).
+      if (pull) await _downloadExamples(project);
       await _setState(SyncState.noAccess, null);
-      if (ok && !request.upOnly) {
+      if (ok && pull) {
         await _setState(
           SyncState.lastSuccessAt,
           _clock().toUtc().toIso8601String(),
@@ -151,6 +180,20 @@ class SyncService {
       _onError?.call(error, stack);
     }
   }
+
+  /// The pull, or false when it found the account deactivated: the refresh it made returned an
+  /// upload-only token, and its 403 must not stop the sending (ADR-0046).
+  Future<bool> _pullOrSend(String project) async {
+    try {
+      return await _pull(project);
+    } on _Stop catch (stop) {
+      if (stop.noAccess && await _uploadOnly()) return false;
+      rethrow;
+    }
+  }
+
+  Future<bool> _uploadOnly() async =>
+      await _state(SyncState.uploadUntil) != null;
 
   /// Nothing is left for a background task to send (ADR-0022 p. 2): the outbox of the signed-in
   /// user is empty, nobody is signed in, or access to the project is denied.
@@ -181,8 +224,9 @@ SELECT
   /// version published meanwhile asks the SKU streams again. When all three reach their last page
   /// at the current config, [SyncState.skuComplete] records that version (ADR-0033 p. 5–6); the
   /// first SKU change of a session clears it until then.
+  /// `outlets`, `plans` and `tasks` pages are applied as they come (ADR-0041, ADR-0058 p. 1).
   Future<bool> _pull(String project) async {
-    final pending = {outletsStream, ...skuStreams};
+    final pending = {outletsStream, plansStream, tasksStream, ...skuStreams};
     var skuAllowed = true;
     var skuChanged = false;
     final unserved = <String>{};
@@ -235,6 +279,10 @@ SELECT
               products: cursorOf(productsStream),
               productLists: cursorOf(productListsStream),
               outletAssortment: cursorOf(outletAssortmentStream),
+              plans: cursorOf(plansStream),
+              tasks: cursorOf(tasksStream),
+              // Stream `team` and `team_status` (ADR-0056) are used from task 4.11 on.
+              team: null,
             ),
           ),
         );
@@ -258,6 +306,8 @@ SELECT
         productsStream: _Page.of(streams.products),
         productListsStream: _Page.of(streams.productLists),
         outletAssortmentStream: _Page.of(streams.outletAssortment),
+        plansStream: _Page.of(streams.plans),
+        tasksStream: _Page.of(streams.tasks),
       };
       if (skuStreams.any((s) => pages[s] != null) &&
           version != null &&
@@ -276,7 +326,7 @@ SELECT
           unserved.add(stream);
           continue;
         }
-        final sku = stream != outletsStream;
+        final sku = skuStreams.contains(stream);
         if (page.scopeChanged) {
           if (sku) await skuChanging();
           // Start the stream over; the records it does not deliver go after its last page.
@@ -290,7 +340,9 @@ SELECT
           continue;
         }
         if (sku && page.count > 0) await skuChanging();
-        await _applyPage(project, stream, streams, generations[stream]);
+        deleteFiles(
+          await _applyPage(project, stream, streams, generations[stream]),
+        );
         if (!page.hasMore) pending.remove(stream);
       }
     }
@@ -325,13 +377,16 @@ SELECT
           _db.productLists,
           _db.productLists.fetchGeneration,
         ),
+        plansStream => (_db.visitPlans, _db.visitPlans.fetchGeneration),
+        tasksStream => (_db.visitTasks, _db.visitTasks.fetchGeneration),
         _ => (_db.outletAssortment, _db.outletAssortment.fetchGeneration),
       };
 
   /// Applies the page of [stream] in [streams] with its cursor in one transaction. The last page of
   /// a full fetch deletes what the fetch did not deliver (ADR-0019 p. 4); an interrupted fetch never
-  /// gets there, so it never empties a table.
-  Future<void> _applyPage(
+  /// gets there, so it never empties a table. Returns the files of what it deleted (example photos
+  /// of tasks), for [deleteFiles] after the transaction.
+  Future<List<String>> _applyPage(
     String project,
     String stream,
     SyncPulledStreams streams,
@@ -414,6 +469,60 @@ SELECT
             );
           }
         });
+      case plansStream:
+        final page = streams.plans!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final p in page.records) {
+            final id = p.id.toLowerCase();
+            if (!p.active) {
+              // Dropped from the plan (ADR-0041 p. 1).
+              b.deleteWhere(_db.visitPlans, (r) => r.id.equals(id));
+              continue;
+            }
+            b.insert(
+              _db.visitPlans,
+              VisitPlansCompanion.insert(
+                id: id,
+                outletId: p.outletId.toLowerCase(),
+                date: p.date,
+                templateKey: Value(p.templateKey),
+                position: Value(p.position),
+                fetchGeneration: gen,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
+      case tasksStream:
+        final page = streams.tasks!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final t in page.records) {
+            final row = VisitTasksCompanion.insert(
+              id: t.id.toLowerCase(),
+              assigneeId: t.assigneeId.toLowerCase(),
+              authorId: t.authorId.toLowerCase(),
+              outletId: t.outletId.toLowerCase(),
+              dueDate: t.dueDate,
+              expiresAt: t.expiresAt.toUtc(),
+              description: t.description,
+              photoRequired: t.photoRequired,
+              status: switch (t.status) {
+                SyncTaskStatus.open => TaskStatus.open,
+                SyncTaskStatus.done => TaskStatus.done,
+                // An unknown status: nothing to do on it.
+                _ => TaskStatus.cancelled,
+              },
+              doneAt: Value(t.doneAt?.toUtc()),
+              examplePhotoId: Value(t.examplePhotoId?.toLowerCase()),
+              examplePhotoUploaded: t.examplePhotoUploaded,
+              fetchGeneration: gen,
+            );
+            // The downloaded example stays: the row has no `example_path`.
+            b.insert(_db.visitTasks, row, onConflict: DoUpdate((_) => row));
+          }
+        });
       default:
         final page = streams.outletAssortment!;
         (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
@@ -440,14 +549,25 @@ SELECT
         });
     }
     await _setState(SyncState.cursor(stream), nextCursor);
+    var files = const <String>[];
     if (!hasMore && generation != null) {
       final (table, column) = _generationOf(stream);
-      await (_db.delete(
-        table,
-      )..where((_) => column.isNull() | column.equals(generation).not())).go();
+      final stale = column.isNull() | column.equals(generation).not();
+      if (stream == tasksStream) {
+        // A task a visit on the phone has a result of stays: the visit shows it (ADR-0058 p. 1).
+        files = await _db.deleteTasks(
+          stale & _db.visitTasks.id.isInQuery(_taskIdsInVisits()).not(),
+        );
+      } else {
+        await (_db.delete(table)..where((_) => stale)).go();
+      }
       await _setState(SyncState.fullFetch(stream), null);
     }
+    return files;
   });
+
+  JoinedSelectStatement<HasResultSet, dynamic> _taskIdsInVisits() =>
+      _db.selectOnly(_db.taskResults)..addColumns([_db.taskResults.taskId]);
 
   /// Makes [version] the current config, downloading it if it is not on the device (RFC-1).
   Future<bool> _syncConfig(String project, int version) async {
@@ -516,17 +636,13 @@ SELECT
       _db.transaction(() async {
         await _setState(SyncState.currentConfig, '$version');
         await _setState(SyncState.configUpdateRequired, null);
-        // Kept: the current version and those of drafts (RFC-1 `config_versions`) and of finished
-        // visits not yet sent: their `context` is cut to the attributes of their template (ADR-0033).
+        // Kept: the current version and those of every visit on the phone: drafts (RFC-1
+        // `config_versions`), finished visits not yet sent — their `context` is cut to the
+        // attributes of their template (ADR-0033) — and sent or rejected ones: they open for
+        // reading and «Edit» (ADR-0047 p. 2).
         final drafts = _db.selectOnly(_db.visits)
           ..addColumns([_db.visits.configVersion])
-          ..where(
-            _db.visits.status.isInValues([
-                  VisitStatus.draft,
-                  VisitStatus.completed,
-                ]) &
-                _db.visits.projectId.equals(project),
-          );
+          ..where(_db.visits.projectId.equals(project));
         await (_db.delete(_db.configVersions)..where(
               (c) =>
                   c.projectId.equals(project).not() |
@@ -570,22 +686,27 @@ SELECT
     String project,
   ) async {
     {
-      final visit =
-          await (_db.select(_db.visits)..where(
-                (v) =>
-                    v.id.equals(entry.entityId) &
-                    v.userId.equals(user) &
-                    v.projectId.equals(project),
-              ))
-              .getSingleOrNull();
-      if (visit == null) return _Outcome.done;
+      // The row, its answers and photos in one read: «Edit» between them would mix revisions.
+      final read = await _db.transaction(() async {
+        final visit =
+            await (_db.select(_db.visits)..where(
+                  (v) =>
+                      v.id.equals(entry.entityId) &
+                      v.userId.equals(user) &
+                      v.projectId.equals(project),
+                ))
+                .getSingleOrNull();
+        return visit == null ? null : (visit, await _visitBody(visit));
+      });
+      if (read == null) return _Outcome.done;
+      final (visit, body) = read;
       final VisitAccepted accepted;
       try {
         accepted = await _client.putApiMobileV1ProjectsProjectIdVisitsVisitId(
           projectId: project,
           visitId: visit.id,
           xDeviceTime: _deviceTime(),
-          body: await _visitBody(visit),
+          body: body,
         );
       } on DioException catch (e) {
         final status = _failureOf(e);
@@ -594,18 +715,43 @@ SELECT
           return _Outcome.offline;
         }
         if (status == 400 || status == 409 || status == 422) {
-          await _rejectVisit(visit.id, _codeOf(e) ?? '$status');
+          await _rejectVisit(visit, _codeOf(e) ?? '$status');
           return _Outcome.done;
         }
         await _retryLater(entry, '$status');
         return _Outcome.failed;
       }
-      await _acceptVisit(visit.id, accepted.missingPhotoIds);
+      await _acceptVisit(visit, accepted.missingPhotoIds);
       return _Outcome.done;
     }
   }
 
+  /// Reads within the transaction of the caller: the row and what it has must be of one revision.
   Future<VisitUploadInput> _visitBody(VisitRow visit) async {
+    final duration = visit.clockAnchorMs == null ? visit.durationMs : null;
+    final cancelledAt = visit.cancelledAt;
+    if (cancelledAt != null) {
+      // A header with the reason: no answers, photos, context or finish (В4, ADR-0040 p. 2).
+      return VisitUploadInput(
+        outletId: visit.outletId,
+        configVersion: visit.configVersion,
+        templateKey: visit.templateKey,
+        revision: visit.revision,
+        status: VisitUploadInputStatus.cancelled,
+        startedAt: visit.startedAt.toUtc(),
+        start: _location(
+          visit.startLatitude,
+          visit.startLongitude,
+          visit.startAccuracyM,
+        ),
+        answers: const [],
+        photos: const [],
+        cancelReason: visit.cancelReason,
+        cancelComment: visit.cancelComment,
+        cancelledAt: cancelledAt.toUtc(),
+        durationSeconds: durationSeconds(duration),
+      );
+    }
     // A stable order: a repeat with another order is other content for the server (ADR-0017 p. 3).
     final answers =
         await (_db.select(_db.answers)
@@ -616,6 +762,11 @@ SELECT
         await (_db.select(_db.photos)
               ..where((p) => p.visitId.equals(visit.id))
               ..orderBy([(p) => OrderingTerm.asc(p.rowId)]))
+            .get();
+    final results =
+        await (_db.select(_db.taskResults)
+              ..where((r) => r.visitId.equals(visit.id))
+              ..orderBy([(r) => OrderingTerm.asc(r.taskId)]))
             .get();
     return VisitUploadInput(
       outletId: visit.outletId,
@@ -644,11 +795,30 @@ SELECT
           ),
       ],
       context: await _contextOf(visit),
+      // A correction is the whole visit with its revision and the time it was finished again
+      // (RFC-1 p. 4, ADR-0040 p. 3); the duration stays that of the visit at the outlet.
+      correctedAt: visit.revision > 1
+          ? (visit.correctedAt ?? visit.finishedAt!).toUtc()
+          : null,
+      durationSeconds: durationSeconds(duration),
+      // Null without results: the body and its hash stay those of a build before tasks
+      // (ADR-0055 p. 1).
+      taskResults: results.isEmpty
+          ? null
+          : [
+              for (final r in results)
+                VisitTaskResultInput(
+                  taskId: r.taskId,
+                  done: r.done,
+                  comment: r.comment,
+                ),
+            ],
       photos: [
         for (final p in photos)
           PhotoMetadataInput(
             id: p.id,
             questionKey: p.questionKey,
+            taskId: p.taskId,
             takenAt: p.takenAt.toUtc(),
             source: PhotoMetadataInputSource.fromJson(p.source),
             location: _location(p.latitude, p.longitude, p.accuracyM),
@@ -743,13 +913,24 @@ SELECT
       ? null
       : LocationInput(latitude: lat, longitude: lon, accuracyM: accuracy);
 
+  /// The visit as it was sent is still the one on the phone: «Edit» while it was on the way made
+  /// it a draft of the next revision, and the answer to the old one must not touch it
+  /// (ADR-0047 p. 2).
+  Expression<bool> _asSent($VisitsTable v, VisitRow sent) =>
+      v.id.equals(sent.id) &
+      v.revision.equals(sent.revision) &
+      v.status.equalsValue(VisitStatus.completed);
+
   /// The server has the visit; photos it does not list as missing are already there.
-  Future<void> _acceptVisit(String visitId, List<String> missing) async {
+  Future<void> _acceptVisit(VisitRow sent, List<String> missing) async {
+    final visitId = sent.id;
     final missingIds = missing.map((id) => id.toLowerCase()).toSet();
     final files = await _db.transaction(() async {
-      await (_db.update(_db.visits)..where((v) => v.id.equals(visitId))).write(
-        const VisitsCompanion(status: Value(VisitStatus.accepted)),
-      );
+      final updated =
+          await (_db.update(_db.visits)..where((v) => _asSent(v, sent))).write(
+            const VisitsCompanion(status: Value(VisitStatus.accepted)),
+          );
+      if (updated == 0) return const <String>[];
       await _deleteEntry(OutboxKind.visit, visitId);
       final photos =
           await (_db.select(_db.photos)..where(
@@ -760,7 +941,12 @@ SELECT
               .get();
       final files = <String>[];
       for (final photo in photos) {
-        if (missingIds.contains(photo.id.toLowerCase())) continue;
+        if (missingIds.contains(photo.id.toLowerCase())) {
+          // The server awaits it: it uploads even while a correction is open (ADR-0047 p. 4).
+          await (_db.update(_db.photos)..where((p) => p.id.equals(photo.id)))
+              .write(const PhotosCompanion(awaited: Value(true)));
+          continue;
+        }
         await _markUploaded(photo.id);
         files.add(photo.filePath);
       }
@@ -769,21 +955,28 @@ SELECT
     deleteFiles(files);
   }
 
-  /// The visit and its photos go to «rejected» (RFC-1; ADR-0021 p. 5). Files stay.
-  Future<void> _rejectVisit(String visitId, String code) => _db.transaction(
+  /// The visit and its photos go to «rejected» (RFC-1; ADR-0021 p. 5). Files stay. A correction
+  /// after the edit window (`edit_window_closed`) goes there too (S3-5).
+  Future<void> _rejectVisit(VisitRow sent, String code) => _db.transaction(
     () async {
-      await (_db.update(_db.visits)..where((v) => v.id.equals(visitId))).write(
-        VisitsCompanion(
-          status: const Value(VisitStatus.rejected),
-          rejection: Value(code),
-        ),
-      );
+      final visitId = sent.id;
+      final updated =
+          await (_db.update(_db.visits)..where((v) => _asSent(v, sent))).write(
+            VisitsCompanion(
+              status: const Value(VisitStatus.rejected),
+              rejection: Value(code),
+              rejectedAt: Value(_clock().toUtc()),
+            ),
+          );
+      if (updated == 0) return;
       await _deleteEntry(OutboxKind.visit, visitId);
       final photos =
           await (_db.select(_db.photos)..where(
                 (p) =>
                     p.visitId.equals(visitId) &
-                    p.status.equalsValue(PhotoStatus.pending),
+                    p.status.equalsValue(PhotoStatus.pending) &
+                    // Those of an accepted revision are still awaited (ADR-0047 p. 4).
+                    p.awaited.equals(false),
               ))
               .get();
       for (final photo in photos) {
@@ -861,7 +1054,8 @@ SELECT
     }
   }
 
-  /// The photo of [photoId] if its visit is of [user] in [project] and the server accepted it.
+  /// The photo of [photoId] if its visit is of [user] in [project] and the server accepted it or
+  /// awaits the photo from an accepted revision (ADR-0047 p. 4).
   Future<PhotoRow?> _photoToSend(
     String photoId,
     String user,
@@ -873,7 +1067,8 @@ SELECT
         ])..where(
           _db.photos.id.equals(photoId) &
               _db.photos.status.equalsValue(PhotoStatus.pending) &
-              _db.visits.status.equalsValue(VisitStatus.accepted) &
+              (_db.visits.status.equalsValue(VisitStatus.accepted) |
+                  _db.photos.awaited.equals(true)) &
               _db.visits.userId.equals(user) &
               _db.visits.projectId.equals(project),
         );
@@ -968,10 +1163,94 @@ SELECT
       PhotosCompanion(
         status: const Value(PhotoStatus.rejected),
         rejection: Value(code),
+        rejectedAt: Value(_clock().toUtc()),
       ),
     );
     await _deleteEntry(OutboxKind.photo, photoId);
   }
+
+  // --- Example photos of tasks ----------------------------------------------------------------
+
+  /// Downloads the example photos of the user's tasks still to do that are uploaded and not on
+  /// the phone (ADR-0054 p. 5, ADR-0058 p. 5): a link for 15 minutes, then the file. A file is
+  /// named by its task and photo: tasks do not share one, a new photo of a task is downloaded
+  /// again, and so is a file gone from the disk. A task whose photo fails waits for the next
+  /// session; no answer from the server ends the step.
+  Future<void> _downloadExamples(String project) async {
+    final dir = _examplesDirectory;
+    final user = (await _db.loadSession())?.$1.id;
+    if (dir == null || user == null) return;
+    final tasks =
+        await (_db.select(_db.visitTasks)..where(
+              (t) =>
+                  t.assigneeId.equals(user) &
+                  t.status.equalsValue(TaskStatus.open) &
+                  t.expiresAt.isBiggerThanValue(_clock().toUtc()) &
+                  t.examplePhotoUploaded.equals(true) &
+                  t.examplePhotoId.isNotNull(),
+            ))
+            .get();
+    for (final task in tasks) {
+      final path = task.examplePath;
+      if (path == _examplePath(dir, task) && File(path!).existsSync()) {
+        continue;
+      }
+      try {
+        if (!await _downloadExample(project, task, dir)) return;
+      } on _Stop {
+        rethrow;
+      } catch (error, stack) {
+        _onError?.call(error, stack);
+      }
+    }
+  }
+
+  /// False when no server answered.
+  Future<bool> _downloadExample(
+    String project,
+    TaskRow task,
+    Directory dir,
+  ) async {
+    final String url;
+    try {
+      url =
+          (await _client.getApiMobileV1ProjectsProjectIdTasksTaskIdExamplePhoto(
+            projectId: project,
+            taskId: task.id,
+          )).url;
+    } on DioException catch (e) {
+      return _failureOf(e) != null;
+    }
+    final Response<List<int>> response;
+    try {
+      response = await _storage.get<List<int>>(
+        url,
+        options: Options(responseType: ResponseType.bytes),
+      );
+    } on DioException catch (e) {
+      return e.response != null;
+    }
+    final bytes = response.data;
+    if (bytes == null || bytes.isEmpty) return true;
+    await dir.create(recursive: true);
+    final path = _examplePath(dir, task);
+    // Whole or not at all: a killed app leaves only the part file, which the next one replaces.
+    final part = File('$path.part');
+    await part.writeAsBytes(bytes, flush: true);
+    await part.rename(path);
+    final updated =
+        await (_db.update(_db.visitTasks)..where((t) => t.id.equals(task.id)))
+            .write(VisitTasksCompanion(examplePath: Value(path)));
+    if (updated == 0) {
+      deleteFiles([path]);
+    } else if (task.examplePath case final old? when old != path) {
+      deleteFiles([old]);
+    }
+    return true;
+  }
+
+  String _examplePath(Directory dir, TaskRow task) =>
+      '${dir.path}/${task.id}-${task.examplePhotoId}.jpg';
 
   // --- Outbox and state ---------------------------------------------------------------------
 
@@ -1006,17 +1285,58 @@ SELECT
     _db.outbox,
   )..where((o) => o.kind.equalsValue(kind) & o.entityId.equals(entityId))).go();
 
-  /// Accepted visits older than [visitRetention] with no photo left to send or rejected
-  /// (ADR-0021 p. 6).
+  /// Accepted visits older than [visitRetention] with no photo left to send or rejected less than
+  /// [rejectedRetention] ago (ADR-0021 p. 6); visits rejected more than [rejectedRetention] ago
+  /// (ADR-0046, Г8). Their files go with them. Planned visits before yesterday: the server no
+  /// longer changes them (ADR-0041 p. 1).
   Future<void> _cleanup() async {
-    final cutoff = _clock().toUtc().subtract(visitRetention);
-    final files = await _db.transaction(
-      () => _db.deleteVisits(
-        (v) =>
-            v.status.equalsValue(VisitStatus.accepted) &
-            v.finishedAt.isSmallerThanValue(cutoff) &
-            v.id.isInQuery(_db.visitsWithPhotosToKeep()).not(),
+    final now = _clock();
+    final today = now.toLocal();
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+    await (_db.delete(
+      _db.visitPlans,
+    )..where((p) => p.date.isSmallerThanValue(_isoDay(yesterday)))).go();
+    final taskFiles = await _db.transaction(
+      () => _db.deleteTasks(
+        _db.visitTasks.expiresAt.isSmallerThanValue(
+              now.toUtc().subtract(taskRetention),
+            ) &
+            _db.visitTasks.id.isInQuery(_taskIdsInVisits()).not(),
       ),
+    );
+    deleteFiles(taskFiles);
+    final cutoff = now.toUtc().subtract(visitRetention);
+    final rejectedCutoff = now.toUtc().subtract(rejectedRetention);
+    final files = await _db.transaction(
+      () async => [
+        ...await _db.deleteVisits(
+          (v) =>
+              v.status.equalsValue(VisitStatus.accepted) &
+              v.finishedAt.isSmallerThanValue(cutoff) &
+              v.id
+                  .isInQuery(
+                    _db.visitsWithPhotosToKeep(rejectedBefore: rejectedCutoff),
+                  )
+                  .not(),
+        ),
+        ...await _db.deleteVisits(
+          (v) =>
+              v.status.equalsValue(VisitStatus.rejected) &
+              v.rejectedAt.isSmallerThanValue(rejectedCutoff) &
+              // A rejected correction keeps the photos the server awaits from the accepted
+              // revision until they are sent (ADR-0047 p. 2).
+              v.id
+                  .isInQuery(
+                    _db.selectOnly(_db.photos)
+                      ..addColumns([_db.photos.visitId])
+                      ..where(
+                        _db.photos.status.equalsValue(PhotoStatus.pending) &
+                            _db.photos.awaited.equals(true),
+                      ),
+                  )
+                  .not(),
+        ),
+      ],
     );
     deleteFiles(files);
   }
@@ -1107,11 +1427,18 @@ SELECT
      WHERE p.status = 'rejected' AND v.user_id = (SELECT id FROM users)) AS rejected_photos,
   (SELECT value FROM sync_state WHERE key = 'sync.last_success_at') AS last_success_at,
   (SELECT value FROM sync_state WHERE key = 'sync.no_access') AS no_access,
-  (SELECT value FROM sync_state WHERE key = 'config.update_required') AS update_required
+  (SELECT value FROM sync_state WHERE key = 'config.update_required') AS update_required,
+  (SELECT value FROM sync_state WHERE key = 'auth.upload_until') AS upload_until,
+  (SELECT value FROM sync_state WHERE key = 'app.min_version') AS min_app_version,
+  (SELECT count(*) FROM visits v
+     WHERE v.status = 'draft' AND v.user_id = (SELECT id FROM users)) AS draft_visits
 ''';
 
-  static SyncStatus _statusOf(QueryRow row) {
+  SyncStatus _statusOf(QueryRow row) {
     final last = row.read<String?>('last_success_at');
+    final until = row.read<String?>('upload_until');
+    final minimum = row.read<String?>('min_app_version');
+    final outdated = isOutdated(_appVersion, minimum);
     return SyncStatus(
       pendingVisits: row.read<int>('pending_visits'),
       pendingPhotos: row.read<int>('pending_photos'),
@@ -1120,6 +1447,10 @@ SELECT
       lastSuccessAt: last == null ? null : DateTime.parse(last),
       noAccess: row.read<String?>('no_access') == 'true',
       configUpdateRequired: row.read<String?>('update_required') != null,
+      uploadUntil: until == null ? null : DateTime.tryParse(until),
+      requiredAppVersion: outdated ? minimum : null,
+      installedAppVersion: outdated ? _appVersion : null,
+      visitInProgress: row.read<int>('draft_visits') > 0,
     );
   }
 
@@ -1178,6 +1509,23 @@ class _Page {
       p.hasMore,
       p.scopeChanged,
     ),
+    SyncPlansPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
+    SyncTasksPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
     _ => null,
   };
 }
+
+/// `YYYY-MM-DD` of the local date of [day].
+String _isoDay(DateTime day) =>
+    '${day.year.toString().padLeft(4, '0')}-'
+    '${day.month.toString().padLeft(2, '0')}-'
+    '${day.day.toString().padLeft(2, '0')}';
+
+/// The upper bound of `duration_seconds` in the mobile API: 7 days (ADR-0047 p. 3).
+const maxVisitDurationSeconds = 604800;
+
+/// `duration_seconds` of a visit counted [ms] milliseconds, capped at [maxVisitDurationSeconds]:
+/// a draft forgotten for a week and cancelled then is still accepted, with the longest duration
+/// the API takes (ADR-0047 p. 3). Null — not counted.
+int? durationSeconds(int? ms) =>
+    ms == null ? null : math.min(ms ~/ 1000, maxVisitDurationSeconds);

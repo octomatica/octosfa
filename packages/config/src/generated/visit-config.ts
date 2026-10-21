@@ -180,7 +180,7 @@ export interface NotCondition {
 export interface Gps {
   required: boolean;
   /**
-   * Geofence radius; the outlet's radius when absent.
+   * Geofence radius of the template; the outlet's own radius takes precedence, 150 m when neither has one (ADR-0040).
    */
   radius_m?: number;
 }
@@ -470,7 +470,7 @@ export const visitConfigJsonSchema = {
           "type": "boolean"
         },
         "radius_m": {
-          "description": "Geofence radius; the outlet's radius when absent.",
+          "description": "Geofence radius of the template; the outlet's own radius takes precedence, 150 m when neither has one (ADR-0040).",
           "type": "integer",
           "minimum": 1
         }

@@ -4,6 +4,14 @@ import type { AppDatabase } from "@sfa/db";
 import type { CurrentUser, MembershipRole } from "../auth/index.ts";
 import type { ProjectAccess } from "./access.ts";
 import {
+  type CancelReason,
+  type CancelReasonChange,
+  type CancelReasonWrite,
+  createCancelReason,
+  listCancelReasons,
+  updateCancelReason,
+} from "./cancel-reasons.ts";
+import {
   createTenant,
   listTenants,
   type PlatformDatabase,
@@ -11,9 +19,20 @@ import {
   tenantIdOfProject,
 } from "./platform/store.ts";
 import { ProjectRepository, type ProjectRow } from "./repository.ts";
-import { type DeviceSettings, deviceSettings, updateDeviceSettings } from "./settings.ts";
+import {
+  type DeviceSettings,
+  type DeviceSettingsChange,
+  deviceSettings,
+  updateDeviceSettings,
+} from "./settings.ts";
 
-export type { DeviceSettings, ProjectRow, TenantRow };
+export type { CancelReason, CancelReasonChange, DeviceSettings, ProjectRow, TenantRow };
+
+/**
+ * A change of the cancellation reasons: their own refusals or those of the settings. `not_found` —
+ * no such project or no such reason in it: one answer for both.
+ */
+export type CancelReasonResult = CancelReasonWrite | { ok: false; reason: "forbidden" };
 
 /** Who reads and changes the settings of a project (ADR-0031 п. 8): everyone else — 403. */
 const SETTINGS_EDITORS: readonly AdminRole[] = ["platform_admin", "project_admin"];
@@ -133,17 +152,68 @@ export class ProjectsService {
   async deviceSettings(
     user: CurrentUser,
     projectId: string,
-    change?: Partial<DeviceSettings>,
+    change?: DeviceSettingsChange,
   ): Promise<Result<DeviceSettings>> {
-    const scope = await this.adminScope(user, projectId);
-    if (!scope) return notFound;
-    if (!SETTINGS_EDITORS.includes(scope.role)) return forbidden;
-    const ctx = { tenantId: scope.tenantId, projectId, userId: user.id };
-    const value = await this.deps.appDb.withContext(ctx, (tx) =>
+    const scope = await this.settingsScope(user, projectId);
+    if (!scope.ok) return scope;
+    const value = await this.deps.appDb.withContext(scope.value, (tx) =>
       change ? updateDeviceSettings(tx, projectId, change) : deviceSettings(tx, projectId),
     );
     // Under the wrong tenant (a bug in the checks) RLS hides the project.
     return value ? { ok: true, value } : notFound;
+  }
+
+  /** Cancellation reasons of the project (ADR-0043), deactivated ones included; same rights. */
+  async cancelReasons(user: CurrentUser, projectId: string): Promise<Result<CancelReason[]>> {
+    const scope = await this.settingsScope(user, projectId);
+    if (!scope.ok) return scope;
+    const value = await this.deps.appDb.withContext(scope.value, (tx) =>
+      listCancelReasons(tx, projectId),
+    );
+    return { ok: true, value };
+  }
+
+  async createCancelReason(
+    user: CurrentUser,
+    projectId: string,
+    values: { key: string; name: string },
+  ): Promise<CancelReasonResult> {
+    const scope = await this.settingsScope(user, projectId);
+    if (!scope.ok) return scope;
+    return this.deps.appDb.withContext(scope.value, (tx) =>
+      createCancelReason(tx, scope.value, values),
+    );
+  }
+
+  async updateCancelReason(
+    user: CurrentUser,
+    projectId: string,
+    reasonId: string,
+    change: CancelReasonChange,
+  ): Promise<CancelReasonResult> {
+    const scope = await this.settingsScope(user, projectId);
+    if (!scope.ok) return scope;
+    return this.deps.appDb.withContext(scope.value, (tx) =>
+      updateCancelReason(tx, projectId, reasonId, change),
+    );
+  }
+
+  /**
+   * Context of a project whose settings the user manages: Platform admin and the Project admin of
+   * the project; other roles of the admin app — 403, a project the user does not see — 404.
+   */
+  private async settingsScope(
+    user: CurrentUser,
+    projectId: string,
+  ): Promise<
+    | { ok: true; value: { tenantId: string; projectId: string; userId: string } }
+    | typeof notFound
+    | typeof forbidden
+  > {
+    const scope = await this.adminScope(user, projectId);
+    if (!scope) return notFound;
+    if (!SETTINGS_EDITORS.includes(scope.role)) return forbidden;
+    return { ok: true, value: { tenantId: scope.tenantId, projectId, userId: user.id } };
   }
 }
 

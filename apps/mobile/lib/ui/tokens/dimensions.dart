@@ -52,3 +52,19 @@ abstract final class SfaSize {
   /// Bottom panel of the iOS date wheel: its toolbar and the wheel.
   static const double pickerPanel = 320;
 }
+
+/// The day map (RFC-4 «Карта дня»).
+abstract final class SfaMapSize {
+  /// The circle of a marker with its number; its tap target is [SfaSize.minTouchTarget].
+  static const double marker = 36;
+
+  /// The worker's own position with its ring.
+  static const double position = 22;
+  static const double positionRing = 3;
+
+  /// The line through the planned outlets.
+  static const double route = 3;
+
+  /// Space around the outlets when the map fits them.
+  static const double fitPadding = 56;
+}

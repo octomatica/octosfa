@@ -4,17 +4,30 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'sync_cancel_reason.dart';
+
 part 'sync_project_settings.g.dart';
 
 @JsonSerializable()
 class SyncProjectSettings {
-  const SyncProjectSettings({required this.markRestOnShelf});
+  const SyncProjectSettings({
+    required this.markRestOnShelf,
+    required this.editWindowHours,
+    required this.syncReminderTime,
+    required this.cancelReasons,
+  });
 
   factory SyncProjectSettings.fromJson(Map<String, Object?> json) =>
       _$SyncProjectSettingsFromJson(json);
 
   @JsonKey(name: 'mark_rest_on_shelf')
   final bool markRestOnShelf;
+  @JsonKey(name: 'edit_window_hours')
+  final int editWindowHours;
+  @JsonKey(name: 'sync_reminder_time')
+  final String syncReminderTime;
+  @JsonKey(name: 'cancel_reasons')
+  final List<SyncCancelReason> cancelReasons;
 
   Map<String, Object?> toJson() => _$SyncProjectSettingsToJson(this);
 }

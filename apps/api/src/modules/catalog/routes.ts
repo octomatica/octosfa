@@ -1,15 +1,15 @@
 // HTTP of `catalog` under the admin prefix (`/api/admin/v1`): outlets of a project, their import
-// and the assignment of field workers (task 1.5).
+// and the assignment of field workers (task 1.5), the outlet form (task 3.5).
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
-import { OUTLET_COLUMNS } from "./outlet-rows.ts";
+import { MAX_TEXT, OUTLET_COLUMNS } from "./outlet-rows.ts";
 import type { CatalogService, OutletPage, Result } from "./service.ts";
 
 /** Largest import file; base64 makes the request body a third bigger. */
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
-const MAX_BASE64 = Math.ceil(MAX_FILE_BYTES / 3) * 4;
+export const MAX_BASE64 = Math.ceil(MAX_FILE_BYTES / 3) * 4;
 
 /** Outlets one assignment request may touch: a page of the list, with room to spare. */
 const MAX_OUTLETS_PER_REQUEST = 1000;
@@ -23,10 +23,15 @@ const STATUS = {
   outlet_not_found: [404, "Not Found", "Not found"],
   list_not_found: [404, "Not Found", "Not found"],
   list_key_taken: [409, "Conflict", "body/key The project already has a list with this key"],
+  outlet_code_taken: [
+    409,
+    "Conflict",
+    "body/external_code The project already has an outlet with this code",
+  ],
 } as const;
 
 export function sendFailure(reply: FastifyReply, result: Exclude<Result<unknown>, { ok: true }>) {
-  if (result.reason === "invalid_file") {
+  if (result.reason === "invalid_file" || result.reason === "invalid_outlet") {
     return reply.code(400).send({ statusCode: 400, error: "Bad Request", message: result.message });
   }
   const [status, error, message] = STATUS[result.reason];
@@ -61,6 +66,41 @@ const Outlet = z
     assignees: z.array(FieldWorker),
   })
   .meta({ id: "Outlet" });
+
+const text = z.string().max(MAX_TEXT);
+const optionalText = text.nullable().optional();
+
+/** Fields of the outlet form (task 3.5); the same limits as the columns of an outlet file. */
+const outletFields = {
+  name: text,
+  address: optionalText,
+  city: optionalText,
+  region: optionalText,
+  chain: optionalText,
+  channel: optionalText,
+  latitude: z.number().min(-90).max(90).nullable().optional(),
+  longitude: z.number().min(-180).max(180).nullable().optional(),
+  geofence_radius_m: z.number().int().min(1).max(100_000).nullable().optional(),
+  /** IANA name; empty or `null` — by the coordinates, else the project's (ADR-0003). */
+  timezone: z.string().max(64).nullable().optional(),
+  /** Extra fields by attribute key; an empty value removes the attribute. */
+  attributes: z.record(text.min(1), text).optional(),
+  active: z.boolean().optional(),
+};
+
+const CreateOutletRequest = z.strictObject({ external_code: text, ...outletFields }).meta({
+  id: "CreateOutletRequest",
+  description:
+    "A new outlet: external_code and name are required; a field left out is empty. timezone left out — by the coordinates, else the project's.",
+});
+
+const UpdateOutletRequest = z
+  .strictObject({ external_code: text.optional(), ...outletFields, name: text.optional() })
+  .meta({
+    id: "UpdateOutletRequest",
+    description:
+      "A field left out keeps its value, null or an empty text clears it. latitude and longitude go together. timezone left out — kept unless the coordinates change; null — by the coordinates, else the project's. attributes is the whole set: a key left out is removed. active: false deactivates, true returns the outlet.",
+  });
 
 const OutletPageBody = z
   .object({ total: z.number().int(), outlets: z.array(Outlet) })
@@ -240,6 +280,53 @@ export function adminRoutes(service: CatalogService, auth: Auth): FastifyPluginA
       async (request, reply) => {
         const { projectId, outletId } = request.params;
         const result = await service.outlet(currentUser(request), projectId, outletId);
+        if (!result.ok) return sendFailure(reply, result);
+        return outletBody(result.value);
+      },
+    );
+
+    app.post(
+      "/projects/:projectId/outlets",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Create an outlet (Platform admin, Project admin)",
+          params: ProjectParams,
+          body: CreateOutletRequest,
+          response: { 201: Outlet, 400: ErrorResponse, 409: ErrorResponse, ...denied },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.createOutlet(
+          currentUser(request),
+          request.params.projectId,
+          request.body,
+        );
+        if (!result.ok) return sendFailure(reply, result);
+        return reply.code(201).send(outletBody(result.value));
+      },
+    );
+
+    app.patch(
+      "/projects/:projectId/outlets/:outletId",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary:
+            "Change, deactivate or return an outlet; a field left out keeps its value (Platform admin, Project admin)",
+          params: OutletParams,
+          body: UpdateOutletRequest,
+          response: { 200: Outlet, 400: ErrorResponse, 409: ErrorResponse, ...denied },
+        },
+      },
+      async (request, reply) => {
+        const { projectId, outletId } = request.params;
+        const result = await service.updateOutlet(
+          currentUser(request),
+          projectId,
+          outletId,
+          request.body,
+        );
         if (!result.ok) return sendFailure(reply, result);
         return outletBody(result.value);
       },

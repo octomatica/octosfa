@@ -130,3 +130,29 @@ abstract final class SfaCameraColors {
   /// even over a white shelf (`test/ui/tokens_test.dart`).
   static const scrim = Color(0xB3000000);
 }
+
+/// The day map (RFC-4 «Карта дня») is light in both themes: its base map is light. The status of a
+/// marker is its colour and its icon (principle 5); the number on it is white, at least 7:1 on
+/// every status colour (`test/ui/tokens_test.dart`).
+abstract final class SfaMapColors {
+  /// Where there are no tiles: no key, no network and no cache.
+  static const background = Color(0xFFD5D9DE);
+
+  static const notStarted = Color(0xFF3B4350);
+  static const inProgress = Color(0xFF6B4300);
+  static const completed = Color(0xFF125C2B);
+  static const cancelled = Color(0xFF9E1C1C);
+
+  /// The number on a marker and the ring around it.
+  static const onMarker = Color(0xFFFFFFFF);
+
+  /// The line through the planned outlets in order.
+  static const route = Color(0xCC3B4350);
+
+  /// The worker's own position: a blue dot with a white ring.
+  static const position = Color(0xFF1A73E8);
+
+  /// Under the attribution text.
+  static const scrim = Color(0xD9FFFFFF);
+  static const text = Color(0xFF14181F);
+}

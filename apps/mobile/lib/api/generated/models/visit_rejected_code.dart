@@ -22,6 +22,16 @@ enum VisitRejectedCode {
   correctionNotSupported('correction_not_supported'),
   @JsonValue('invalid_photos')
   invalidPhotos('invalid_photos'),
+  @JsonValue('edit_window_closed')
+  editWindowClosed('edit_window_closed'),
+  @JsonValue('invalid_cancellation')
+  invalidCancellation('invalid_cancellation'),
+  @JsonValue('unknown_cancel_reason')
+  unknownCancelReason('unknown_cancel_reason'),
+  @JsonValue('unknown_task')
+  unknownTask('unknown_task'),
+  @JsonValue('invalid_task_results')
+  invalidTaskResults('invalid_task_results'),
 
   /// Default value for all unparsed values, allows backward compatibility when adding new values on the backend.
   $unknown(null);

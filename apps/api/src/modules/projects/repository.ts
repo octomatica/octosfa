@@ -21,6 +21,11 @@ export interface ProjectMember {
   name: string;
 }
 
+/** A member with the email of their account: only where a person is named by email. */
+export interface ProjectAccount extends ProjectMember {
+  email: string;
+}
+
 export interface ProjectRow {
   id: string;
   tenantId: string;
@@ -127,6 +132,26 @@ export class ProjectRepository {
    */
   fieldWorkers(ctx: SessionContext, projectId: string): Promise<ProjectMember[]> {
     return this.members(ctx, projectId, ["field_worker"]);
+  }
+
+  /**
+   * Field workers of a project with their emails, for the plan rule file (task 3.2): a file names
+   * people by email. Ordered by name.
+   */
+  fieldWorkerAccounts(ctx: SessionContext, projectId: string): Promise<ProjectAccount[]> {
+    return this.db.withContext(ctx, (tx) =>
+      tx
+        .select({ id: user.id, name: user.name, email: user.email })
+        .from(projectMembership)
+        .innerJoin(user, eq(user.id, projectMembership.userId))
+        .where(
+          and(
+            eq(projectMembership.projectId, projectId),
+            eq(projectMembership.role, "field_worker"),
+          ),
+        )
+        .orderBy(user.name, user.id),
+    );
   }
 
   /** Members of a project of the context tenant with one of `roles`, ordered by name. */

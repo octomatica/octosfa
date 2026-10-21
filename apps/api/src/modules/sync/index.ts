@@ -1,17 +1,40 @@
 // Module `sync`: mobile pull and config download (task 1.6, RFC-1 «Синхронизация вниз», ADR-0019;
-// SKU streams and project settings, task 2.6, ADR-0031);
-// the device clock header of mobile requests (RFC-1 «Время»). Outbox push is the visits module.
+// SKU streams and project settings, task 2.6, ADR-0031; stream `plans`, the plan outlets in the
+// scope and the cancellation reasons in the settings, task 3.3, ADR-0041; stream `tasks`, task 4.6,
+// ADR-0054);
+// the device clock header of mobile requests (RFC-1 «Время»); the minimum app version (task 3.8,
+// ADR-0044); the supervisor's scope, stream `team` and `team_status` (task 4.8, ADR-0056). Outbox
+// push is the visits module.
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth } from "../auth/index.ts";
-import type { SyncOutlets, SyncProducts } from "../catalog/index.ts";
+import type { SyncOutlets, SyncProducts, VisitOutlets } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
-import type { ProjectSettings } from "../projects/index.ts";
+import type { SyncPlans } from "../plans/index.ts";
+import type { OrgStructure, ProjectSettings } from "../projects/index.ts";
+import type { SyncTasks } from "../tasks/index.ts";
+import type { TeamVisits } from "../visits/index.ts";
+import { NO_MINIMUM_APP_VERSION } from "./app-version.ts";
 import { mobileRoutes } from "./routes.ts";
+
+/** The task record of stream `tasks`, also the answer of `PUT`/`PATCH /tasks` (`tasks`). */
+export { SyncTask, syncTaskRecord } from "./routes.ts";
+
 import { SyncService } from "./service.ts";
 
+export {
+  APP_VERSION_HEADER,
+  AppUpdateRequired,
+  type ClientVersion,
+  isAppVersion,
+  isOutdated,
+  MIN_APP_VERSION_HEADER,
+  NO_MINIMUM_APP_VERSION,
+  parseAppVersion,
+  SCHEMA_VERSION_HEADER,
+} from "./app-version.ts";
 export {
   DEVICE_TIME_HEADER,
   isDeviceTime,
@@ -30,9 +53,21 @@ export interface SyncOptions {
   products: SyncProducts;
   /** Published config versions (`configDocuments` of the `config` module). */
   configs: ConfigDocuments;
+  /** Stream `plans` and the plan outlets of the scope (`syncPlans` of the `plans` module). */
+  plans: SyncPlans;
+  /** Stream `tasks` (`syncTasks` of the `tasks` module, ADR-0054 п. 6). */
+  tasks: SyncTasks;
+  /** A supervisor's subtree and the names of its members (`orgStructure` of `projects`). */
+  org: Pick<OrgStructure, "subtree" | "members">;
+  /** The team's visits today for `team_status` (`teamVisits` of `visits`). */
+  visits: TeamVisits;
+  /** Names of the outlets of the team's last visits (`visitOutlets` of `catalog`). */
+  outletNames: Pick<VisitOutlets, "describe">;
   /** Project settings for devices (`projectSettings` of the `projects` module). */
-  settings: Pick<ProjectSettings, "deviceSettings">;
-  /** Clock of the device-time skew; tests move it. */
+  settings: Pick<ProjectSettings, "mobileSettings">;
+  /** Oldest app version served pull and config (ADR-0044); unset — `0.0.0`, no minimum. */
+  minAppVersion?: string | undefined;
+  /** Clock of the device-time skew and of the plan window; tests move it. */
   now?: () => Date;
 }
 
@@ -42,12 +77,26 @@ export interface Sync {
 }
 
 export function createSync(options: SyncOptions): Sync {
+  const now = options.now ?? (() => new Date());
   const service = new SyncService({
     appDb: options.appDb,
     outlets: options.outlets,
     products: options.products,
     configs: options.configs,
+    plans: options.plans,
+    tasks: options.tasks,
+    org: options.org,
+    visits: options.visits,
+    outletNames: options.outletNames,
     settings: options.settings,
+    now,
   });
-  return { mobileRoutes: mobileRoutes(service, options.auth, options.now ?? (() => new Date())) };
+  return {
+    mobileRoutes: mobileRoutes(
+      service,
+      options.auth,
+      now,
+      options.minAppVersion ?? NO_MINIMUM_APP_VERSION,
+    ),
+  };
 }

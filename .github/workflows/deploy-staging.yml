@@ -141,11 +141,14 @@ jobs:
           SFA_APP_DB_PASSWORD: ${{ secrets.SFA_APP_DB_PASSWORD }}
           SFA_PLATFORM_DB_PASSWORD: ${{ secrets.SFA_PLATFORM_DB_PASSWORD }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          DB_KEY_SECRET: ${{ secrets.DB_KEY_SECRET }}
           PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
           PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
           SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          # Not a secret (ADR-0044): an Environment variable, empty — no minimum.
+          MIN_APP_VERSION: ${{ vars.MIN_APP_VERSION }}
         run: |
           umask 077
           infra/staging/make-env.sh > "$RUNNER_TEMP/staging.env" 2> >(tee -a "$LOG" >&2)
@@ -246,6 +249,7 @@ jobs:
           SFA_APP_DB_PASSWORD: ${{ secrets.SFA_APP_DB_PASSWORD }}
           SFA_PLATFORM_DB_PASSWORD: ${{ secrets.SFA_PLATFORM_DB_PASSWORD }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          DB_KEY_SECRET: ${{ secrets.DB_KEY_SECRET }}
           PLATFORM_ADMIN_EMAIL: ${{ secrets.PLATFORM_ADMIN_EMAIL }}
           PLATFORM_ADMIN_PASSWORD: ${{ secrets.PLATFORM_ADMIN_PASSWORD }}
           SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
@@ -256,7 +260,7 @@ jobs:
         run: |
           [ -f "$LOG" ] || { echo "no deploy log"; exit 0; }
           infra/staging/scan-log.sh "$LOG" POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD \
-            SFA_PLATFORM_DB_PASSWORD JWT_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD \
+            SFA_PLATFORM_DB_PASSWORD JWT_SECRET DB_KEY_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD \
             SENTRY_DSN_API SENTRY_DSN_ADMIN SENTRY_AUTH_TOKEN B2_KEY_ID B2_APPLICATION_KEY
 
       - name: Remove the key and the env file from the runner

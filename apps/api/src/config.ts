@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isAppVersion, NO_MINIMUM_APP_VERSION } from "./modules/sync/index.ts";
 
 const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
 
@@ -43,6 +44,20 @@ const EnvSchema = z.object({
   ),
   /** HS256 key of access tokens (ADR-0006: secret of the environment). */
   JWT_SECRET: z.preprocess(unsetIfEmpty, z.string().min(32, "must be at least 32 characters")),
+  /**
+   * Key that encrypts the copies of local database keys (ADR-0042 п. 2): 32 random bytes, base64.
+   * Secret of the environment: never printed. Unset — the copy routes answer 503.
+   */
+  DB_KEY_SECRET: z.preprocess(
+    unsetIfEmpty,
+    z
+      .string()
+      .refine(
+        (v) => /^[A-Za-z0-9+/]{43}=$/.test(v) && Buffer.from(v, "base64").length === 32,
+        "must be 32 bytes in base64 (openssl rand -base64 32)",
+      )
+      .optional(),
+  ),
   /** Origin of the admin app (`https://admin.example`): the only origin allowed by CORS. */
   ADMIN_ORIGIN: z.preprocess(
     unsetIfEmpty,
@@ -92,6 +107,17 @@ const EnvSchema = z.object({
   S3_ACCESS_KEY_ID: z.preprocess(unsetIfEmpty, z.string().optional()),
   /** Secret of the environment (ADR-0006): never printed. */
   S3_SECRET_ACCESS_KEY: z.preprocess(unsetIfEmpty, z.string().optional()),
+  /**
+   * Oldest app version the mobile API still serves pull and config to (ADR-0044): `X.Y.Z` or
+   * `X.Y.Z+build`. Unset — no minimum (`0.0.0`).
+   */
+  MIN_APP_VERSION: z.preprocess(
+    unsetIfEmpty,
+    z
+      .string()
+      .refine(isAppVersion, "must be a version like 1.4.0 or 1.4.0+12")
+      .default(NO_MINIMUM_APP_VERSION),
+  ),
 });
 
 /** Variables that configure the photo storage together: all of them or none. */
@@ -103,6 +129,8 @@ export interface AppConfig {
   databaseUrlApp: string;
   databaseUrlPlatform: string;
   jwtSecret: string;
+  /** 32 bytes; undefined — key copies are off (routes answer 503). Secret: never printed. */
+  dbKeySecret: Buffer | undefined;
   adminOrigin: string | undefined;
   loginLimits: { perEmail: number; perIp: number; windowSeconds: number };
   /** Seconds; 0 — retries of a used refresh token are never forgiven. */
@@ -115,6 +143,8 @@ export interface AppConfig {
   sentry: { dsn: string; environment: string; release: string | undefined } | undefined;
   /** Photo storage; undefined — not configured, the photo routes answer 503. */
   photoStorage: PhotoStorageConfig | undefined;
+  /** Oldest app version served pull and config (ADR-0044); `0.0.0` — no minimum. */
+  minAppVersion: string;
 }
 
 export interface PhotoStorageConfig {
@@ -164,6 +194,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     databaseUrlApp: e.DATABASE_URL_APP,
     databaseUrlPlatform: e.DATABASE_URL_PLATFORM,
     jwtSecret: e.JWT_SECRET,
+    dbKeySecret: e.DB_KEY_SECRET ? Buffer.from(e.DB_KEY_SECRET, "base64") : undefined,
     adminOrigin: e.ADMIN_ORIGIN,
     loginLimits: {
       perEmail: e.LOGIN_LIMIT_PER_EMAIL,
@@ -189,5 +220,6 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
             secretAccessKey: e.S3_SECRET_ACCESS_KEY,
           }
         : undefined,
+    minAppVersion: e.MIN_APP_VERSION,
   };
 }

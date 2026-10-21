@@ -1,5 +1,6 @@
-// Import of a CSV or XLSX file (outlets, SKU, SKU lists): choose a file, send it as base64, show
-// the counts of the result and the rows with errors. Row errors share one shape across imports.
+// Import of a CSV or XLSX file (outlets, SKU, SKU lists, plan rules, users): choose a file, send it as
+// base64, show the counts of the result and the rows with errors. Row errors share one shape across
+// imports (only their codes differ).
 import type { components } from "@sfa/api-client";
 import { type ChangeEvent, type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,10 @@ import {
   type Template,
 } from "@/lib/outlet-file";
 
-type ImportRowError = components["schemas"]["ImportRowError"];
+type ImportRowError =
+  | components["schemas"]["ImportRowError"]
+  | components["schemas"]["PlanImportRowError"]
+  | components["schemas"]["UserImportRowError"];
 
 export interface ImportFile {
   format: "csv" | "xlsx";
@@ -41,6 +45,7 @@ export function FileImport<R extends { errors: ImportRowError[] }>({
   pending,
   counts,
   template,
+  onResult,
 }: {
   title: string;
   /** Accessible name of the file input. */
@@ -51,6 +56,8 @@ export function FileImport<R extends { errors: ImportRowError[] }>({
   pending: boolean;
   counts: (result: R) => string;
   template: Template;
+  /** Called with each result, e.g. to save the passwords of a user import. */
+  onResult?: (result: R) => void;
 }) {
   const [file, setFile] = useState<File | undefined>();
   const [error, setError] = useState<string | undefined>();
@@ -64,7 +71,9 @@ export function FileImport<R extends { errors: ImportRowError[] }>({
     setError(undefined);
     setResult(undefined);
     try {
-      setResult(await upload({ format, content_base64: await fileBase64(file) }));
+      const imported = await upload({ format, content_base64: await fileBase64(file) });
+      setResult(imported);
+      onResult?.(imported);
     } catch (err) {
       setError(errorText(err));
     }

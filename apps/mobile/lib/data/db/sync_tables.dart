@@ -109,6 +109,74 @@ class OutletAssortment extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Rejected visits and photos stay on the device this long after the rejection, then go with
+/// their files (ADR-0046, Г8): the server keeps every rejection in its journal.
+const rejectedRetention = Duration(days: 30);
+
+/// Planned visits of the worker (stream `plans`, ADR-0041; RFC-1 `visit_plans`): from yesterday on,
+/// active only — a deactivated one is deleted. Older days go in the cleanup: the server no longer
+/// changes them.
+@DataClassName('PlannedVisitRow')
+@TableIndex(name: 'visit_plans_date', columns: {#date})
+class VisitPlans extends Table {
+  TextColumn get id => text()();
+  TextColumn get outletId => text()();
+
+  /// `YYYY-MM-DD` in the outlet's time zone.
+  TextColumn get date => text()();
+
+  /// The template the plan names, if any (ADR-0039 p. 3).
+  TextColumn get templateKey => text().nullable()();
+
+  /// Order in the day; null after the ordered ones.
+  IntColumn get position => integer().nullable()();
+
+  /// The full fetch of the stream that last delivered this row (see [SyncState.fullFetch]).
+  IntColumn get fetchGeneration => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Stored status of a task as the server tells it (ADR-0054 p. 6); `expired` is not stored, the
+/// phone hides an open task from its `expires_at` on.
+enum TaskStatus { open, done, cancelled }
+
+/// Tasks of supervisors (stream `tasks`, ADR-0054 p. 6; RFC-1 `visit_tasks` «вниз + локальный
+/// статус»): those the user does and those they set, due from yesterday of the project on, in any
+/// status. The local status is not stored: a finished visit with the task done makes it done on
+/// the phone before the server answers (Г10, ADR-0058 p. 3).
+@DataClassName('TaskRow')
+class VisitTasks extends Table {
+  TextColumn get id => text()();
+  TextColumn get assigneeId => text()();
+  TextColumn get authorId => text()();
+  TextColumn get outletId => text()();
+
+  /// `YYYY-MM-DD` in the project's time zone.
+  TextColumn get dueDate => text()();
+
+  /// End of the due day in the project's zone: from then on an open task is expired (ADR-0054
+  /// p. 4).
+  DateTimeColumn get expiresAt => dateTime()();
+  TextColumn get description => text()();
+  BoolColumn get photoRequired => boolean()();
+  TextColumn get status => textEnum<TaskStatus>()();
+  DateTimeColumn get doneAt => dateTime().nullable()();
+  TextColumn get examplePhotoId => text().nullable()();
+  BoolColumn get examplePhotoUploaded => boolean()();
+
+  /// The downloaded example photo; null until it is on the phone (ADR-0058 p. 5). Not in the
+  /// stream: a pull keeps it.
+  TextColumn get examplePath => text().nullable()();
+
+  /// The full fetch of the stream that last delivered this row (see [SyncState.fullFetch]).
+  IntColumn get fetchGeneration => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Lifecycle of a visit on the device.
 enum VisitStatus {
   /// Being filled in; never sent (RFC-1).
@@ -148,10 +216,32 @@ class Visits extends Table {
   /// `code` of the rejection (`VisitRejected`), or the HTTP status when the body has none.
   TextColumn get rejection => text().nullable()();
 
+  /// When the server rejected it: a rejected visit stays [rejectedRetention] from then (ADR-0046).
+  DateTimeColumn get rejectedAt => dateTime().nullable()();
+
   /// Attributes of the outlet at the visit start, JSON «name → string» (ADR-0033 p. 3): conditions
   /// of the visit read them, not the outlet as it is now. Null for a visit started by a build
   /// without them.
   TextColumn get outletAttrs => text().nullable()();
+
+  /// Set: the worker cancelled the visit (В4, ADR-0047 p. 1). It is sent as a header with the
+  /// reason; [finishedAt] is the cancellation time on the device and does not go to the server.
+  DateTimeColumn get cancelledAt => dateTime().nullable()();
+
+  /// Key of the cancel reason of the project (`settings.cancel_reasons` of the pull).
+  TextColumn get cancelReason => text().nullable()();
+  TextColumn get cancelComment => text().nullable()();
+
+  /// When the last correction was finished (revision above 1, ADR-0040 p. 3, ADR-0047 p. 2).
+  DateTimeColumn get correctedAt => dateTime().nullable()();
+
+  /// Time in the visit by the monotonic clock up to [clockAnchorMs], milliseconds (Г4, ADR-0047
+  /// p. 3); null for a visit started by a build without it.
+  IntColumn get durationMs => integer().nullable()();
+
+  /// The monotonic clock (time since boot) when [durationMs] was last brought up to date; null
+  /// once the visit is finished or cancelled: [durationMs] is then its duration.
+  IntColumn get clockAnchorMs => integer().nullable()();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -192,16 +282,36 @@ class Answers extends Table {
   TextColumn get value => text()();
 }
 
+/// Results of tasks in a visit (RFC-1: «ответы, включая результаты задач с `task_id`»; ADR-0055
+/// p. 1): «Done» and a comment. A row exists while the worker marked the task done, wrote a comment
+/// or took a photo of it (ADR-0058 p. 2). No reference to the task: the result is sent even if the
+/// task is gone from the phone.
+@DataClassName('TaskResultRow')
+class TaskResults extends Table {
+  TextColumn get visitId =>
+      text().references(Visits, #id, onDelete: KeyAction.cascade)();
+  TextColumn get taskId => text()();
+  BoolColumn get done => boolean()();
+  TextColumn get comment => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {visitId, taskId};
+}
+
 /// Upload state of a photo.
 enum PhotoStatus { pending, uploaded, rejected }
 
-/// Photos: metadata, path to the file and upload state (RFC-1).
+/// Photos: metadata, path to the file and upload state (RFC-1). A photo is of a question or of a
+/// task: exactly one of [questionKey] and [taskId] (ADR-0055 p. 1, ADR-0058 p. 2).
 @DataClassName('PhotoRow')
 class Photos extends Table {
   TextColumn get id => text()();
   TextColumn get visitId =>
       text().references(Visits, #id, onDelete: KeyAction.cascade)();
-  TextColumn get questionKey => text()();
+  TextColumn get questionKey => text().nullable()();
+
+  /// The task of a task photo (schema 7).
+  TextColumn get taskId => text().nullable()();
 
   /// Absolute path of the JPEG; the file is deleted once the upload is confirmed.
   TextColumn get filePath => text()();
@@ -221,6 +331,13 @@ class Photos extends Table {
   /// Uploads repeated after `409 not_uploaded` / `size_mismatch` in a row (ADR-0018 p. 2).
   IntColumn get reuploads => integer().withDefault(const Constant(0))();
   TextColumn get rejection => text().nullable()();
+
+  /// When the photo was rejected: its file stays [rejectedRetention] from then (ADR-0046).
+  DateTimeColumn get rejectedAt => dateTime().nullable()();
+
+  /// The server awaits the file: the photo was in `missing_photo_ids` of an accepted revision. It
+  /// uploads while a correction of the visit is open or rejected (ADR-0047 p. 4).
+  BoolColumn get awaited => boolean().withDefault(const Constant(false))();
 
   @override
   Set<Column> get primaryKey => {id};
@@ -280,4 +397,18 @@ class SyncState extends Table {
   /// published; absent while a pull of them is unfinished (ADR-0033 p. 5–6).
   static const skuComplete = 'sku.complete';
   static const noAccess = 'sync.no_access';
+
+  /// End of the upload window of a deactivated account, from the last refresh (ADR-0038 p. 3); the
+  /// API then accepts only the outbox, so the pull is skipped (ADR-0046).
+  static const uploadUntil = 'auth.upload_until';
+
+  /// The `AccessRevoked` code of the last wipe (ADR-0038 p. 4), until the next sign-in: the sign-in
+  /// screen says why the data is gone, also after a wipe in a background task (ADR-0046).
+  static const revoked = 'auth.revoked';
+
+  /// The worker was asked for notifications once, after the first finished visit (ADR-0046, Г9).
+  static const reminderAsked = 'reminder.permission_asked';
+
+  /// The minimum app version the API told last (`X-Min-App-Version`, ADR-0044).
+  static const minAppVersion = 'app.min_version';
 }

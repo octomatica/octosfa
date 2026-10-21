@@ -154,6 +154,16 @@ void main() {
       expect(row(p['avail']!), (true, true, 1, 2, 1, false));
     });
 
+    test('startedScopes names each started SKU; hidden and empty answers start none', () {
+      final scopes = startedScopes(perSku, const [
+        Answer(key: 'on_shelf', value: false, product: sku1),
+        // Hidden while on_shelf of SKU 2 has no answer: does not start it.
+        Answer(key: 'shelf_price', value: '4.99', product: sku2),
+        Answer(key: 'store_open', value: true),
+      ], context);
+      expect(scopes, {'avail@$sku1', 'intro'});
+    });
+
     test('an empty snapshot needs nothing', () {
       final p = visitProgress(
         perSku,

@@ -61,6 +61,19 @@ void main() {
     );
   });
 
+  test('day map: the marker number and the attribution at least 7:1', () {
+    for (final status in [
+      SfaMapColors.notStarted,
+      SfaMapColors.inProgress,
+      SfaMapColors.completed,
+      SfaMapColors.cancelled,
+    ]) {
+      expect(contrast(SfaMapColors.onMarker, status), greaterThanOrEqualTo(7));
+    }
+    final worst = Color.alphaBlend(SfaMapColors.scrim, Colors.black);
+    expect(contrast(SfaMapColors.text, worst), greaterThanOrEqualTo(7));
+  });
+
   test('every status has its own icon', () {
     final icons = SfaStatus.values.map((s) => s.icon).toSet();
     expect(icons, hasLength(SfaStatus.values.length));

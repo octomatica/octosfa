@@ -42,6 +42,11 @@ export interface PhotoStorage {
    * length is signed too (ADR-0020): storage accepts only a file of exactly this size.
    */
   uploadUrl(key: string, now: Date, sizeBytes?: number): Promise<UploadUrl>;
+  /**
+   * Stores a JPEG file under `key` from the API itself: only the example photo of a task set in
+   * the admin app (ADR-0054 п. 5), whose browser cannot write to the bucket.
+   */
+  putObject(key: string, body: Uint8Array): Promise<void>;
   /** Size in bytes of the stored object (HEAD); `undefined` if there is no such object. */
   objectSize(key: string): Promise<number | undefined>;
   /**
@@ -86,6 +91,17 @@ export function createS3PhotoStorage(config: PhotoStorageConfig): PhotoStorage {
         headers,
         expiresAt: new Date(now.getTime() + UPLOAD_URL_TTL_SECONDS * 1000),
       };
+    },
+    async putObject(key, body) {
+      await client.send(
+        new PutObjectCommand({
+          Bucket: config.bucket,
+          Key: key,
+          Body: body,
+          ContentType: PHOTO_CONTENT_TYPE,
+          ContentLength: body.byteLength,
+        }),
+      );
     },
     async deleteObject(key) {
       await client.send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }));

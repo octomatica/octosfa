@@ -53,24 +53,54 @@ void main() {
     );
   });
 
-  test('the background task id is the one of Info.plist and AppDelegate', () {
-    const id = 'io.octomatica.sfa.upload';
+  test('the background task ids are those of Info.plist and AppDelegate', () {
+    const upload = 'io.octomatica.sfa.upload';
+    const sync = 'io.octomatica.sfa.sync';
+    final tasks = File('lib/background/background_tasks.dart')
+        .readAsStringSync();
+    expect(tasks, contains("uploadTask = '$upload'"));
+    expect(tasks, contains("syncTask = '$sync'"));
+    final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    expect(plist, contains(upload));
+    expect(plist, contains(sync));
+    // BGAppRefreshTask (the periodic sync, ADR-0046) needs the fetch mode.
+    expect(plist, contains('<string>fetch</string>'));
+    final delegate = File('ios/Runner/AppDelegate.swift').readAsStringSync();
     expect(
-      File('lib/background/background_tasks.dart').readAsStringSync(),
-      contains("uploadTask = '$id'"),
+      delegate,
+      contains('registerBGProcessingTask(withIdentifier: "$upload")'),
     );
-    expect(File('ios/Runner/Info.plist').readAsStringSync(), contains(id));
     expect(
-      File('ios/Runner/AppDelegate.swift').readAsStringSync(),
-      contains('registerBGProcessingTask(withIdentifier: "$id")'),
+      delegate,
+      contains('registerPeriodicTask(\n      withIdentifier: "$sync"'),
     );
   });
 
-  test('no notification or foreground service permission from workmanager', () {
+  test('only the notifications adapter uses flutter_local_notifications', () {
+    expect(importersOf('flutter_local_notifications'), [
+      'lib/reminders/local_notifications.dart',
+    ]);
+  });
+
+  test('only the maps adapter uses url_launcher («Navigate», ADR-0048)', () {
+    expect(importersOf('url_launcher'), ['lib/map/maps_launcher.dart']);
+  });
+
+  test('flutter_map only in the tiles and the day map (ADR-0048)', () {
+    expect(importersOf('flutter_map').toSet(), {
+      'lib/map/map_tiles.dart',
+      'lib/features/home/day_map.dart',
+    });
+  });
+
+  test('only the storage adapter uses storage_space', () {
+    expect(importersOf('storage_space'), ['lib/device/storage.dart']);
+  });
+
+  test('no foreground service permission from workmanager (ADR-0022)', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml')
         .readAsStringSync();
     for (final permission in [
-      'POST_NOTIFICATIONS',
       'FOREGROUND_SERVICE',
       'FOREGROUND_SERVICE_SHORT_SERVICE',
     ]) {
@@ -83,4 +113,20 @@ void main() {
       );
     }
   });
+
+  test(
+    'notifications for the reminder, rescheduled after a reboot (ADR-0046)',
+    () {
+      final manifest = File('android/app/src/main/AndroidManifest.xml')
+          .readAsStringSync();
+      expect(
+        manifest,
+        contains(
+          '<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>',
+        ),
+      );
+      expect(manifest, contains('ScheduledNotificationBootReceiver'));
+      expect(manifest, isNot(contains('SCHEDULE_EXACT_ALARM')));
+    },
+  );
 }

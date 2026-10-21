@@ -17,6 +17,17 @@ const MOBILE = SURFACES.mobile.prefix;
 const ADMIN = SURFACES.admin.prefix;
 const P = IDS.project;
 const OUTLETS = 1200;
+/** Settings of a new project in every pull (ADR-0031 п. 8, ADR-0041 п. 4). */
+const DEFAULT_SETTINGS = {
+  mark_rest_on_shelf: false,
+  edit_window_hours: 0,
+  sync_reminder_time: "19:00",
+  cancel_reasons: [
+    { key: "no_access", name: "No access", active: true },
+    { key: "outlet_closed", name: "Outlet closed", active: true },
+    { key: "started_by_mistake", name: "Started by mistake", active: true },
+  ],
+};
 /** Published only in project B: project A has no version 3. */
 const B_ONLY_VERSION = 3;
 
@@ -179,6 +190,7 @@ describe("S1-S1: paged pull", () => {
       timezone: "Europe/Warsaw",
       attributes: { format: "mini" },
       active: true,
+      own: true,
     });
   });
 
@@ -276,7 +288,7 @@ describe("request and response shape", () => {
   test("only the requested streams; empty streams — only config_version", async () => {
     const res = await pull(tokens.worker, { streams: {} });
     expect(res.statusCode).toBe(200);
-    const empty = { config_version: null, settings: { mark_rest_on_shelf: false }, streams: {} };
+    const empty = { config_version: null, settings: DEFAULT_SETTINGS, streams: {} };
     expect(res.json()).toEqual(empty);
     const missing = await pull(tokens.worker, { streams: { outlets: null } });
     expect(missing.json()).toEqual(empty);
@@ -294,8 +306,8 @@ describe("request and response shape", () => {
 
   test("an unknown stream or a body off the contract is 400", async () => {
     for (const body of [
-      { streams: { plans: { cursor: null } } },
-      { streams: { outlets: { cursor: null }, tasks: {} } },
+      { streams: { team_status: { cursor: null } } },
+      { streams: { outlets: { cursor: null }, visits: {} } },
       {},
       { streams: { outlets: { cursor: 5 } } },
     ]) {
@@ -337,19 +349,24 @@ describe("access", () => {
   });
 
   test("RLS alone hides other projects' outlets, assignments and versions (S1-11)", async () => {
+    const bScope = { userIds: [B.worker.id], planOutletIds: [OUTLET.b] };
     const appDb = createAppDatabase(h.db.appUrl);
     try {
       // The context of project A with the id of B's worker: as if the check in code had a bug.
       const asA = { tenantId: IDS.tenant, projectId: P, userId: B.worker.id };
       await appDb.withContext(asA, async (tx) => {
-        expect(await syncOutlets.page(tx, B.worker.id, 0, 10)).toEqual([]);
-        expect(await syncOutlets.scope(tx, B.worker.id)).toBe(0);
+        expect(await syncOutlets.page(tx, bScope, bScope, 0, 10)).toEqual([]);
+        expect(await syncOutlets.scope(tx, bScope)).toEqual({
+          assignments: 0,
+          planned: [OUTLET.b],
+        });
+        expect(await syncOutlets.inactive(tx, [OUTLET.b])).toEqual([]);
         expect(await configDocuments.findVersion(tx, P, B_ONLY_VERSION)).toBeUndefined();
       });
       // Project B's id under tenant A's context: nothing at all.
       const mixed = { tenantId: IDS.tenant, projectId: B.project, userId: B.worker.id };
       await appDb.withContext(mixed, async (tx) => {
-        expect(await syncOutlets.page(tx, B.worker.id, 0, 10)).toEqual([]);
+        expect(await syncOutlets.page(tx, bScope, bScope, 0, 10)).toEqual([]);
         expect(await configDocuments.findVersion(tx, B.project, 2)).toBeUndefined();
       });
     } finally {

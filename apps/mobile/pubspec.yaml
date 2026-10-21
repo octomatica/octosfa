@@ -57,6 +57,12 @@ dependencies:
   image_picker: ^1.2.4
   intl: ^0.20.3
   timezone: ^0.11.2
+  flutter_local_notifications: ^22.3.2
+  storage_space: ^1.4.0
+  flutter_map: ^8.3.2
+  latlong2: ^0.10.1
+  url_launcher: ^6.3.3
+  http: ^1.6.0
 
 dev_dependencies:
   flutter_test:

@@ -4,12 +4,16 @@ import 'package:flutter/widgets.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../config/app_config.dart';
+import '../device/device_registration.dart';
 import '../errors/error_reporting.dart';
+import '../reminders/end_of_day_reminder.dart';
+import '../reminders/local_notifications.dart';
+import 'background_sync.dart';
 import 'background_tasks.dart';
-import 'background_upload.dart';
 
 /// [BackgroundTasks] of the OS through the workmanager plugin, the only file that imports it
-/// (`test/architecture_test.dart`): WorkManager on Android, BGTaskScheduler on iOS (ADR-0022).
+/// (`test/architecture_test.dart`): WorkManager on Android, BGTaskScheduler on iOS (ADR-0022,
+/// ADR-0046).
 class OsBackgroundTasks implements BackgroundTasks {
   const OsBackgroundTasks({this.ios});
 
@@ -47,28 +51,71 @@ class OsBackgroundTasks implements BackgroundTasks {
           backoffPolicy: BackoffPolicy.exponential,
           backoffPolicyDelay: const Duration(seconds: 30),
         );
+
+  /// Every 15 minutes at best: the shortest period of WorkManager; on iOS a BGAppRefreshTask that
+  /// iOS runs when it sees fit, not before [syncPeriod].
+  static const syncPeriod = Duration(minutes: 15);
+
+  @override
+  Future<void> schedulePeriodicSync() => (ios ?? Platform.isIOS)
+      ? Workmanager().registerPeriodicTask(
+          syncTask,
+          syncTask,
+          initialDelay: syncPeriod,
+          constraints: _network,
+        )
+      : Workmanager().registerPeriodicTask(
+          syncTask,
+          syncTask,
+          frequency: syncPeriod,
+          constraints: _network,
+          // A schedule already running keeps its timing; a changed one is updated in place.
+          existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+          backoffPolicy: BackoffPolicy.exponential,
+          backoffPolicyDelay: const Duration(seconds: 30),
+        );
+
+  @override
+  Future<void> cancelPeriodicSync() =>
+      Workmanager().cancelByUniqueName(syncTask);
 }
 
-/// Entry point of the background isolate: the plugin runs it on its own Flutter engine.
+/// Entry point of the background isolate: the plugin runs it on its own Flutter engine. Both tasks
+/// run the same full session (ADR-0046).
 @pragma('vm:entry-point')
 void backgroundDispatcher() =>
-    Workmanager().executeTask((_, _) => runUploadTask());
+    Workmanager().executeTask((_, _) => runSyncTask());
 
-/// The upload task of the background isolate under Sentry (ADR-0022 p. 5): true when the OS may
-/// forget it, false to run it again (p. 2).
-Future<bool> runUploadTask({
+/// A task of the background isolate under Sentry (ADR-0022 p. 5): true when the OS may forget it,
+/// false to run it again (p. 2).
+Future<bool> runSyncTask({
   AppConfig? config,
-  Future<bool> Function(AppConfig config) upload = _upload,
+  Future<bool> Function(AppConfig config) sync = _sync,
 }) async {
   WidgetsFlutterBinding.ensureInitialized();
   final app = config ?? AppConfig.fromEnvironment();
   var done = false;
-  await ErrorReporting.runBackground(app, () async => done = await upload(app));
+  await ErrorReporting.runBackground(app, () async => done = await sync(app));
   return done;
 }
 
-Future<bool> _upload(AppConfig config) => backgroundUpload(
-  config,
-  onSkipped: ErrorReporting.backgroundSkipped,
-  onError: ErrorReporting.report,
-);
+Future<bool> _sync(AppConfig config) async {
+  String? version;
+  try {
+    version = await installedAppVersion();
+  } catch (error, stack) {
+    // The outbox still goes: the server never refuses it by version (ADR-0044).
+    ErrorReporting.report(error, stack);
+  }
+  return backgroundSync(
+    config,
+    onSkipped: ErrorReporting.backgroundSkipped,
+    onError: ErrorReporting.report,
+    appVersion: version,
+    afterSession: (deps) => EndOfDayReminder(
+      deps.database,
+      const LocalNotifications(),
+      onError: ErrorReporting.report,
+    ).update(),
+  );
+}

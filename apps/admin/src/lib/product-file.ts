@@ -7,8 +7,8 @@ export type ListKind = components["schemas"]["ProductListKind"];
 
 /**
  * Known columns of the SKU import, in the order of the API (`PRODUCT_COLUMNS` of the `catalog`
- * module); any other column becomes a SKU attribute (`Volume` here). The e2e test imports this
- * template.
+ * module); any other column becomes a SKU attribute. `volume` is lowercase: the SKU row of the app shows
+ * the attribute with exactly this key (RFC-4 «Строка SKU»). The e2e test imports this template.
  */
 export const PRODUCT_TEMPLATE_COLUMNS = [
   "external_code",
@@ -16,7 +16,7 @@ export const PRODUCT_TEMPLATE_COLUMNS = [
   "brand",
   "category",
   "active",
-  "Volume",
+  "volume",
 ] as const;
 
 const PRODUCT_EXAMPLE_ROWS = [

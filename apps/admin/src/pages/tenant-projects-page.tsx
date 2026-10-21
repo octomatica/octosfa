@@ -39,7 +39,13 @@ export function TenantProjectsPage() {
           <p className="text-sm text-muted-foreground">No projects yet.</p>
         ) : (
           <ProjectsTable
-            rows={projects.data.map((project) => ({ project, manage: true, visits: true }))}
+            rows={projects.data.map((project) => ({
+              project,
+              manage: true,
+              visits: true,
+              plan: true,
+              users: true,
+            }))}
           />
         ))}
     </>

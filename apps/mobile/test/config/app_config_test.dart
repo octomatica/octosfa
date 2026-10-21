@@ -45,6 +45,24 @@ void main() {
     },
   );
 
+  test('the map tile key: set from the build, empty — no tiles (ADR-0048)', () {
+    expect(
+      AppConfig.parse(
+        'https://api.example.test',
+        stadiaMapsApiKey: ' key-1 ',
+      ).stadiaMapsApiKey,
+      'key-1',
+    );
+    expect(
+      AppConfig.parse('https://api.example.test').stadiaMapsApiKey,
+      isNull,
+    );
+    // Not in config/*.json: the key is a secret of the build, like the DSN.
+    for (final file in Directory('config').listSync().whereType<File>()) {
+      expect(file.readAsStringSync(), isNot(contains('STADIA_MAPS_API_KEY')));
+    }
+  });
+
   test('a DSN that is not an https URL is rejected without its value', () {
     expect(
       () => AppConfig.parse('https://api.example.test', sentryDsn: 'secret-x'),

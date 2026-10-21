@@ -14,7 +14,7 @@ import {
   rejectionCode,
 } from "../test/db.ts";
 import { createAppDatabase } from "./app.ts";
-import { lockChangeSeq } from "./change-seq.ts";
+import { lockChangeSeq, lockChangeSeqShared } from "./change-seq.ts";
 import type { SessionContext } from "./context.ts";
 import { ensureMonthPartitions } from "./migrate.ts";
 
@@ -170,6 +170,31 @@ describe("ADR-0019 п. 1: change_seq of a project in commit order", () => {
     expect(await settled(insert)).toBe(false);
     release();
     await writer;
+    await insert;
+  });
+
+  test("lockChangeSeqShared waits for a writer and blocks it, but not another reader", async () => {
+    const ctx = { tenantId: A.tenant, projectId: A.project, userId: A.user };
+    let release = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    let locked = () => {};
+    const isLocked = new Promise<void>((r) => {
+      locked = r;
+    });
+    const reader = pool.withContext(ctx, async (tx) => {
+      await lockChangeSeqShared(tx, A.project);
+      locked();
+      await held;
+    });
+    await isLocked;
+    const otherReader = pool.withContext(ctx, (tx) => lockChangeSeqShared(tx, A.project));
+    expect(await settled(otherReader, 2_000)).toBe(true);
+    const insert = pool.withContext(ctx, (tx) => tx.execute(insertOutlet(ctx)));
+    expect(await settled(insert)).toBe(false);
+    release();
+    await reader;
     await insert;
   });
 
@@ -448,5 +473,6 @@ test("tenant B rows stay untouched by the tests above", async () => {
           + (SELECT count(*) FROM photo WHERE tenant_id = $1 AND upload_status = 'uploaded')::int AS n`,
     [B.tenant],
   );
-  expect(Number(row?.n)).toBe(3);
+  // Outlet, visit and uploaded photo of slice 1, the cancelled visit of slice 3.
+  expect(Number(row?.n)).toBe(4);
 });

@@ -13,15 +13,16 @@ import {
   partitions,
   publicTables,
   rejectionCode,
+  SUPERVISOR_A,
 } from "../test/db.ts";
 import { createAppDatabase } from "./app.ts";
 import type { SessionContext } from "./context.ts";
 import type { Transaction } from "./pool.ts";
 
 /** Tables without a tenant: each must have its own visibility test below. */
-const GLOBAL_TABLES = ["user", "device", "auth_session", "refresh_token"];
+const GLOBAL_TABLES = ["user", "device", "auth_session", "refresh_token", "db_key_copy"];
 /** Global tables used only through sfa_platform by the `auth` module: invisible to sfa_app. */
-const AUTH_TABLES = ["device", "auth_session", "refresh_token"];
+const AUTH_TABLES = ["device", "auth_session", "refresh_token", "db_key_copy"];
 /**
  * Tables filtered by tenant only (ADR-0001 «Уровни контекста», ADR-0008). Every other table with
  * a tenant must have `project_id` and hide rows of other projects of the same tenant.
@@ -36,6 +37,16 @@ afterAll(() => app.close());
 const tables = await publicTables(db.ownerUrl);
 const tenantTables = tables.flatMap((t) => (t.tenantKey ? [{ ...t, key: t.tenantKey }] : []));
 
+const insertableColumns = async (name: string) =>
+  (
+    await ownerQuery<{ c: string }>(
+      db.ownerUrl,
+      `SELECT column_name AS c FROM information_schema.columns
+        WHERE table_schema = 'public' AND table_name = $1 AND is_generated = 'NEVER'
+        ORDER BY ordinal_position`,
+      [name],
+    )
+  ).map((r) => r.c);
 const ctxA: SessionContext = { tenantId: A.tenant, projectId: A.project, userId: A.user };
 const count = async (tx: Transaction, query: SQL) =>
   (await tx.execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM (${query}) q`)).rows[0]?.n;
@@ -83,6 +94,20 @@ test("slice 2 tables are project-level", () => {
   );
 });
 
+// S3-12 (SQL part): plans and cancellation reasons of another project are invisible.
+test("slice 3 tables are project-level", () => {
+  expect(projectTables.map((t) => t.name)).toEqual(
+    expect.arrayContaining(["cancel_reason", "visit_plan", "visit_plan_rule", "visit_rejection"]),
+  );
+});
+
+// S4-8 (SQL part): tasks and sync state of another project are invisible.
+test("slice 4 tables are project-level", () => {
+  expect(projectTables.map((t) => t.name)).toEqual(
+    expect.arrayContaining(["user_sync_state", "visit_task"]),
+  );
+});
+
 // S1-11 (SQL part), S1-D1: two projects of one tenant (A and A2) see only their own rows.
 describe.each(projectTables)("$name (project-level)", ({ name }) => {
   const table = sql.identifier(name);
@@ -123,9 +148,14 @@ describe.each(projectTables)("$name (project-level)", ({ name }) => {
       `SELECT row_to_json(t) AS r FROM "${name}" t WHERE project_id = $1 LIMIT 1`,
       [A2.project],
     );
+    // Generated columns (project_membership.supervisor_role) take no value.
+    const columns = sql.join(
+      (await insertableColumns(name)).map((c) => sql.identifier(c)),
+      sql`, `,
+    );
     const insert = app.withContext(ctxA, (tx) =>
       tx.execute(
-        sql`INSERT INTO ${table} SELECT * FROM json_populate_record(null::${table}, ${JSON.stringify(row?.r)}::json)`,
+        sql`INSERT INTO ${table} (${columns}) SELECT ${columns} FROM json_populate_record(null::${table}, ${JSON.stringify(row?.r)}::json)`,
       ),
     );
     expect(await rejectionCode(insert)).toBe("42501");
@@ -212,9 +242,14 @@ describe.each(tenantTables)("$name", ({ name, key }) => {
       `SELECT row_to_json(t) AS r FROM "${name}" t WHERE "${key}" = $1 LIMIT 1`,
       [B.tenant],
     );
+    // Generated columns (project_membership.supervisor_role) take no value.
+    const columns = sql.join(
+      (await insertableColumns(name)).map((c) => sql.identifier(c)),
+      sql`, `,
+    );
     const insert = app.withContext(ctxA, (tx) =>
       tx.execute(
-        sql`INSERT INTO ${table} SELECT * FROM json_populate_record(null::${table}, ${JSON.stringify(row?.r)}::json)`,
+        sql`INSERT INTO ${table} (${columns}) SELECT ${columns} FROM json_populate_record(null::${table}, ${JSON.stringify(row?.r)}::json)`,
       ),
     );
     expect(await rejectionCode(insert)).toBe("42501");
@@ -259,6 +294,7 @@ describe("user (global account, ADR-0001)", () => {
     expect(await visibleUsers({ tenantId: A.tenant, userId: ADMIN_USER })).toEqual([
       A.user,
       A2.user,
+      SUPERVISOR_A,
       ADMIN_USER,
     ]);
     expect(await visibleUsers({ tenantId: B.tenant })).toEqual([B.user]);

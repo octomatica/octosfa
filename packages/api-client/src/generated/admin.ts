@@ -585,6 +585,1056 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/cancel-reasons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cancellation reasons of a project, deactivated too (Platform admin, Project admin)
+         * @description Active first, then by name. Phones get the whole list in the settings of a pull (ADR-0036 п. 5).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CancelReason"][];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a cancellation reason (Platform admin, Project admin)
+         * @description The key is unique in the project, deactivated reasons included: taken — 409.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateCancelReasonRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CancelReason"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/cancel-reasons/{reasonId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rename, deactivate or return a cancellation reason (Platform admin, Project admin)
+         * @description A field left out keeps its value; the key never changes. Deactivating the last active reason — 409.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    reasonId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateCancelReasonRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CancelReason"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Users of a project, by name
+         * @description Platform admin and the Project admin of the project; supervisor and observer — 403.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    role?: "project_admin" | "observer" | "supervisor" | "field_worker";
+                    /** @description A supervisor's id, or `none` — members without a supervisor */
+                    supervisor_id?: string | "none";
+                    status?: "active" | "deactivated";
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectUser"][];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Add a user to a project; a new account gets a generated password
+         * @description Platform admin and the Project admin of the project; supervisor and observer — 403. An email that already has an account (case-insensitive) adds only the membership: name and password stay, `password` is null. A field worker or supervisor is a member of exactly one project. The response is not cached.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateUserRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["CreatedUser"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/users/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import users of a project from CSV or XLSX (ADR-0052)
+         * @description Platform admin and the Project admin of the project; supervisor and observer — 403. A new email creates an account with a generated password; an email of a member updates the name, role and supervisor; an email with an account elsewhere adds only the membership, as when adding one user. A row with an error is skipped, the others are imported. Importing the same file again creates nothing and changes no password. Without the supervisor_email column supervisors stay. The response is not cached.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportUsersRequest"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportedUsers"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/users/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a Project admin or observer from a project
+         * @description Platform admin and the Project admin of the project; supervisor and observer — 403. Ends the user's sessions. A field worker or supervisor is deactivated instead — 409.
+         */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": null;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        /**
+         * Change the name, role or supervisor of a user
+         * @description Platform admin and the Project admin of the project; supervisor and observer — 403. A field left out keeps its value. A new role ends the user's sessions (sign in again); a supervisor who stops being one hands the direct reports to their own supervisor. A supervisor from the user's own subtree — 409. The name: Changes the account in every project: a Project admin may do it only for an account that is in this project alone, otherwise 409 (ADR-0051 п. 8).
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateUserRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UpdatedUser"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/users/{userId}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a new generated password; every session of the user ends
+         * @description Platform admin and the Project admin of the project; supervisor and observer — 403. Changes the account in every project: a Project admin may do it only for an account that is in this project alone, otherwise 409 (ADR-0051 п. 8). The phone asks for a sign-in; visits not sent yet stay and go after it. The response is not cached.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewPassword"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/users/{userId}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate a user: no sign-in, the phone uploads its outbox for 7 days
+         * @description Platform admin and the Project admin of the project; supervisor and observer — 403. Changes the account in every project: a Project admin may do it only for an account that is in this project alone, otherwise 409 (ADR-0051 п. 8). Idempotent (ADR-0038). Oneself — 409.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectUser"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/users/{userId}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reactivate a deactivated user
+         * @description Platform admin and the Project admin of the project; supervisor and observer — 403. Changes the account in every project: a Project admin may do it only for an account that is in this project alone, otherwise 409 (ADR-0051 п. 8). Idempotent (ADR-0038).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectUser"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/users/{userId}/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Devices of a user, most recent sign-in first
+         * @description Platform admin and the Project admin of the project; supervisor and observer — 403.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    userId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectUserDevice"][];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/users/{userId}/devices/{deviceId}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke one device of a user: the phone wipes its data at the next connection
+         * @description Platform admin and the Project admin of the project; supervisor and observer — 403. Changes the account in every project: a Project admin may do it only for an account that is in this project alone, otherwise 409 (ADR-0051 п. 8). Visits not sent from that phone are lost; other devices are not touched. Idempotent (ADR-0038).
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    userId: string;
+                    deviceId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectUserDevice"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/projects/{projectId}/outlets": {
         parameters: {
             query?: never;
@@ -648,7 +1698,78 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        /** Create an outlet (Platform admin, Project admin) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateOutletRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Outlet"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -796,7 +1917,79 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /** Change, deactivate or return an outlet; a field left out keeps its value (Platform admin, Project admin) */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    outletId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateOutletRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["Outlet"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
     "/api/admin/v1/projects/{projectId}/field-workers": {
@@ -1962,8 +3155,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Visits of a project, page by page (Platform admin, Project admin)
-         * @description Filters by the local date of the outlet (ADR-0003) and by author. Newest first; `next_cursor` continues the list with the same filters.
+         * Visits of a project, page by page (Platform admin, Project admin, supervisor)
+         * @description Filters by the local date of the outlet (ADR-0003), author, status and plan. Newest first; `next_cursor` continues the list with the same filters. A supervisor sees the visits of their subtree (ADR-0053); an author outside it — an empty list.
          */
         get: {
             parameters: {
@@ -1972,6 +3165,9 @@ export interface paths {
                     /** @description Local date of the outlet, inclusive; not before `from`, otherwise 400 */
                     to?: string;
                     user_id?: string;
+                    status?: "in_progress" | "completed" | "cancelled";
+                    /** @description `true` — only visits of the plan, `false` — only unplanned ones */
+                    planned?: "true" | "false";
                     cursor?: string;
                     limit?: number;
                 };
@@ -2045,7 +3241,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A visit with its answers by blocks and photos (presigned GET links) */
+        /**
+         * A visit with its answers by blocks and photos (presigned GET links)
+         * @description A visit outside the subtree of a supervisor — 404 (ADR-0053).
+         */
         get: {
             parameters: {
                 query?: never;
@@ -2120,7 +3319,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Field workers and supervisors of a project: the author filter of the visits */
+        /**
+         * Field workers and supervisors of a project: the author filter of the visits
+         * @description For a supervisor — those of their subtree (ADR-0053).
+         */
         get: {
             parameters: {
                 query?: never;
@@ -2187,6 +3389,925 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/visit-rejections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Refused visit uploads of a project, page by page (ADR-0040 п. 9)
+         * @description Platform admin and Project admin — the whole project, a supervisor — their subtree (ADR-0053). Newest reception first; `next_cursor` continues the list with the same filter.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    user_id?: string;
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VisitRejectionPage"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/plan-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Rules of the visit plan, active first, newest first (Platform admin, Project admin) */
+        get: {
+            parameters: {
+                query?: {
+                    user_id?: string;
+                    outlet_id?: string;
+                    active?: "true" | "false";
+                    offset?: number;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanRulePage"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Create a rule of the visit plan: assigns the outlet and expands the plan */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreatePlanRuleRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanRule"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/plan-rules/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change, deactivate or return a rule of the visit plan; the future plan follows */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    ruleId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdatePlanRuleRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanRule"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/plan-rules/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import rules of the visit plan from CSV or XLSX (ADR-0039) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ImportPlanRulesRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ImportPlanRulesResult"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Planned visits of a day by field worker and order; after today + 7 — a preview from the rules */
+        get: {
+            parameters: {
+                query: {
+                    date: string;
+                    user_id?: string;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PlanDay"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Tasks of a project, page by page
+         * @description Filters by status (expired is computed), assignee, outlet and due date. Latest due date first; next_cursor continues the list with the same filters. Platform admin and the Project admin — every task of the project; a supervisor — the tasks they set and those of their subtree (others — 404); the observer — 403.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    status?: components["schemas"]["TaskStatusInput"];
+                    assignee_id?: string;
+                    outlet_id?: string;
+                    due_from?: string;
+                    /** @description Due date to, inclusive; not before `due_from`, otherwise 400 */
+                    due_to?: string;
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskPage"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Set tasks: one per outlet and assignee, with the same text, due date and example photo
+         * @description Platform admin and the Project admin — to any active field worker or supervisor of the project; a supervisor — to their subtree (otherwise 403); the observer — 403. A refused item — 400 with the message body/items/N/<field> …; nothing is written. No photo storage and an example photo — 503.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TaskCreateInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskCreated"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/tasks/{taskId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A task with a link to its example photo
+         * @description Platform admin and the Project admin — every task of the project; a supervisor — the tasks they set and those of their subtree (others — 404); the observer — 403.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminTaskCard"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the text or due date of a task, or cancel it
+         * @description The last change wins. A done task — 409; a cancelled one too, except cancelling it again. Platform admin and the Project admin — every task of the project; a supervisor — the tasks they set and those of their subtree (others — 404); the observer — 403.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    taskId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AdminTaskEditInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AdminTaskCard"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/task-assignees": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who the user may set tasks to: active field workers and supervisors, by name
+         * @description Platform admin and the Project admin — everyone of the project; a supervisor — their subtree, themselves included; the observer — 403 (ADR-0057 п. 1).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskAssignee"][];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/task-outlets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Active outlets a task can be set at, with their assignees, by code
+         * @description Platform admin and the Project admin — every active outlet; a supervisor — those assigned to their subtree; the observer — 403 (ADR-0057 п. 2).
+         */
+        get: {
+            parameters: {
+                query?: {
+                    search?: string;
+                    outlet_id?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["TaskTargetOutlet"][];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2205,6 +4326,67 @@ export interface components {
         };
         UpdateProjectSettingsRequestInput: {
             mark_rest_on_shelf?: boolean;
+            edit_window_hours?: number;
+            sync_reminder_time?: string;
+        };
+        CreateCancelReasonRequestInput: {
+            key: string;
+            name: string;
+        };
+        UpdateCancelReasonRequestInput: {
+            name?: string;
+            active?: boolean;
+        };
+        CreateUserRequestInput: {
+            email: string;
+            name: string;
+            /** @enum {string} */
+            role: "project_admin" | "observer" | "supervisor" | "field_worker";
+            /** Format: uuid */
+            supervisor_id?: string | null;
+        };
+        UpdateUserRequestInput: {
+            name?: string;
+            /** @enum {string} */
+            role?: "project_admin" | "observer" | "supervisor" | "field_worker";
+            /** Format: uuid */
+            supervisor_id?: string | null;
+        };
+        /** @description A new outlet: external_code and name are required; a field left out is empty. timezone left out — by the coordinates, else the project's. */
+        CreateOutletRequestInput: {
+            external_code: string;
+            name: string;
+            address?: string | null;
+            city?: string | null;
+            region?: string | null;
+            chain?: string | null;
+            channel?: string | null;
+            latitude?: number | null;
+            longitude?: number | null;
+            geofence_radius_m?: number | null;
+            timezone?: string | null;
+            attributes?: {
+                [key: string]: string;
+            };
+            active?: boolean;
+        };
+        /** @description A field left out keeps its value, null or an empty text clears it. latitude and longitude go together. timezone left out — kept unless the coordinates change; null — by the coordinates, else the project's. attributes is the whole set: a key left out is removed. active: false deactivates, true returns the outlet. */
+        UpdateOutletRequestInput: {
+            external_code?: string;
+            name?: string;
+            address?: string | null;
+            city?: string | null;
+            region?: string | null;
+            chain?: string | null;
+            channel?: string | null;
+            latitude?: number | null;
+            longitude?: number | null;
+            geofence_radius_m?: number | null;
+            timezone?: string | null;
+            attributes?: {
+                [key: string]: string;
+            };
+            active?: boolean;
         };
         /** @description Known columns (the header row; case and spaces ignored): external_code, name, address, city, region, chain, channel, latitude, longitude, geofence_radius_m, timezone, active. Any other column is an outlet attribute named by its header. */
         ImportOutletsRequestInput: {
@@ -2248,6 +4430,67 @@ export interface components {
         };
         ConfigDraftRevisionInput: {
             revision: number;
+        };
+        /** @description weekdays null — a one-off visit on valid_from (required then). valid_from left out — today of the project. The rule assigns the outlet to the field worker. */
+        CreatePlanRuleRequestInput: {
+            /** Format: uuid */
+            user_id: string;
+            /** Format: uuid */
+            outlet_id: string;
+            weekdays: number[] | null;
+            cycle_weeks?: number;
+            /** Format: date */
+            valid_from?: string | null;
+            /** Format: date */
+            valid_to?: string | null;
+            template_key?: string | null;
+            position?: number | null;
+        };
+        /** @description A field left out keeps its value. active: false deactivates the rule; true returns it. */
+        UpdatePlanRuleRequestInput: {
+            weekdays?: number[] | null;
+            cycle_weeks?: number;
+            /** Format: date */
+            valid_from?: string | null;
+            /** Format: date */
+            valid_to?: string | null;
+            template_key?: string | null;
+            position?: number | null;
+            active?: boolean;
+        };
+        /** @description Known columns (the header row; case and spaces ignored): user_email, outlet_code, weekdays, cycle_weeks, valid_from, valid_to, date, template_key, position, active. user_email and outlet_code are required, and one of weekdays or date per row. Rows of one field worker and outlet replace the active rules of that pair; a pair with a row in error keeps its rules, and its good rows are added. Other columns are ignored. */
+        ImportPlanRulesRequestInput: {
+            /** @enum {string} */
+            format: "csv" | "xlsx";
+            content_base64: string;
+        };
+        /**
+         * @description `expired` is not stored: an open task after the end of its due date in the project's time zone (ADR-0054 п. 4)
+         * @enum {string}
+         */
+        TaskStatusInput: "open" | "expired" | "done" | "cancelled";
+        TaskCreateInput: {
+            items: {
+                /** Format: uuid */
+                outlet_id: string;
+                /** Format: uuid */
+                assignee_id: string;
+            }[];
+            /** Format: date */
+            due_date: string;
+            description: string;
+            photo_required: boolean;
+            example_photo?: {
+                /** Format: base64 */
+                content_base64: string;
+            } | null;
+        };
+        AdminTaskEditInput: {
+            description?: string;
+            /** Format: date */
+            due_date?: string;
+            /** @enum {string} */
+            status?: "cancelled";
         };
         ErrorResponse: {
             statusCode: number;
@@ -2298,6 +4541,75 @@ export interface components {
         };
         ProjectSettings: {
             mark_rest_on_shelf: boolean;
+            edit_window_hours: number;
+            sync_reminder_time: string;
+        };
+        CancelReason: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            name: string;
+            active: boolean;
+        };
+        ProjectUser: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            name: string;
+            /** @enum {string} */
+            role: "project_admin" | "observer" | "supervisor" | "field_worker";
+            /** Format: uuid */
+            supervisor_id: string | null;
+            /** Format: date-time */
+            deactivated_at: string | null;
+            /** Format: date-time */
+            upload_until: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CreatedUser: {
+            user: components["schemas"]["ProjectUser"];
+            password: string | null;
+            existing: boolean;
+        };
+        UpdatedUser: {
+            user: components["schemas"]["ProjectUser"];
+            moved_reports: string[];
+        };
+        NewPassword: {
+            /** @description Shown once (ADR-0051 п. 3) */
+            password: string;
+        };
+        ProjectUserDevice: {
+            /** Format: uuid */
+            id: string;
+            model: string;
+            os_version: string;
+            app_version: string;
+            /** Format: date-time */
+            last_sign_in_at: string;
+            /** Format: date-time */
+            revoked_at: string | null;
+        };
+        UserImportRowError: {
+            row: number;
+            column?: string;
+            /** @enum {string} */
+            code: "required" | "too_long" | "invalid_email" | "invalid_role" | "duplicate_email" | "supervisor_not_allowed" | "unknown_supervisor" | "cycle" | "already_member" | "other_client" | "other_project" | "shared_account" | "self" | "conflict";
+            message: string;
+        };
+        ImportedUsers: {
+            created: number;
+            joined: number;
+            updated: number;
+            unchanged: number;
+            errors: components["schemas"]["UserImportRowError"][];
+            credentials: {
+                row: number;
+                email: string;
+                name: string;
+                password: string;
+            }[];
         };
         FieldWorker: {
             /** Format: uuid */
@@ -2477,11 +4789,26 @@ export interface components {
             previous_version: number | null;
             changes: components["schemas"]["ConfigChange"][] | null;
             draft_revision: number;
+            plan_rules_without_template: {
+                template_key: string;
+                rules: number;
+            }[];
+            /** @description Devices in use whose app does not understand the schema_version of this version (ADR-0044 п. 6); null — the list could not be read, the version is published all the same. */
+            outdated_devices: {
+                /** Format: uuid */
+                device_id: string;
+                /** Format: uuid */
+                user_id: string;
+                user_name: string;
+                model: string;
+                app_version: string;
+                max_schema_version: number | null;
+            }[] | null;
         };
         PublishIssue: {
             path: string;
             /** @enum {string} */
-            code: "schema" | "schema_version" | "duplicate_key" | "key_type_mismatch" | "key_type_changed" | "source_not_allowed" | "unknown_question" | "per_product_reference" | "forward_reference" | "operator_not_allowed" | "invalid_literal" | "unknown_attribute" | "unknown_product_attribute" | "unknown_product_list" | "invalid_date" | "unsupported";
+            code: "schema" | "schema_version" | "duplicate_key" | "key_type_mismatch" | "key_type_changed" | "source_not_allowed" | "unknown_question" | "per_product_reference" | "forward_reference" | "operator_not_allowed" | "invalid_literal" | "unknown_attribute" | "unknown_product_attribute" | "unknown_product_list" | "invalid_date";
             message: string;
         };
         PublishRejected: {
@@ -2489,6 +4816,85 @@ export interface components {
             error: string;
             message: string;
             issues: components["schemas"]["PublishIssue"][];
+        };
+        PlanPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        PlanRule: {
+            /** Format: uuid */
+            id: string;
+            user: components["schemas"]["PlanPerson"];
+            outlet: {
+                /** Format: uuid */
+                id: string;
+                external_code: string;
+                name: string;
+            };
+            weekdays: number[] | null;
+            cycle_weeks: number;
+            /** Format: date */
+            valid_from: string;
+            /** Format: date */
+            valid_to: string | null;
+            template_key: string | null;
+            template_missing: boolean;
+            position: number | null;
+            active: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        PlanRulePage: {
+            total: number;
+            rules: components["schemas"]["PlanRule"][];
+        };
+        PlanImportRowError: {
+            row: number;
+            column?: string;
+            /** @enum {string} */
+            code: "required" | "unknown_outlet" | "inactive_outlet" | "not_field_worker" | "invalid_weekdays" | "invalid_date" | "invalid_number" | "unknown_template" | "invalid_active" | "too_long" | "weekdays_and_date";
+            message: string;
+        };
+        ImportPlanRulesResult: {
+            created: number;
+            deactivated: number;
+            unchanged: number;
+            errors: components["schemas"]["PlanImportRowError"][];
+        };
+        PlanDay: {
+            /** Format: date */
+            date: string;
+            preview: boolean;
+            visits: {
+                /** Format: uuid */
+                id: string | null;
+                /** Format: uuid */
+                rule_id: string;
+                user: components["schemas"]["PlanPerson"];
+                outlet: {
+                    /** Format: uuid */
+                    id: string;
+                    external_code: string;
+                    name: string;
+                    address: string | null;
+                    city: string | null;
+                };
+                template_key: string | null;
+                template_missing: boolean;
+                position: number | null;
+            }[];
+        };
+        /** @description One violation found by the answer validator (ADR-0016, ADR-0025). */
+        AnswerError: {
+            /** @description Key of the question, or of the block for a required block that is not started (for a per_product block, with the SKU). */
+            key: string;
+            product?: string;
+            /**
+             * @description Codes of ADR-0016 and ADR-0025. Codes are only ever added, never renamed or removed.
+             * @enum {string}
+             */
+            code: "required" | "invalid_value" | "too_few" | "too_many" | "unknown_key" | "unknown_product" | "duplicate" | "too_small" | "too_large" | "too_long" | "invalid_range" | "period_too_long";
         };
         VisitAuthor: {
             /** Format: uuid */
@@ -2524,34 +4930,74 @@ export interface components {
             finish: components["schemas"]["VisitLocation"] | null;
             outlet: components["schemas"]["VisitOutlet"];
             author: components["schemas"]["VisitAuthor"];
+            planned: boolean;
+            duration_seconds: number | null;
+            /** @enum {string|null} */
+            duration_flag: "short" | "long" | null;
+            outside_geofence: boolean | null;
+            /** Format: date-time */
+            corrected_at: string | null;
         };
         VisitPage: {
             visits: components["schemas"]["VisitSummary"][];
             next_cursor: string | null;
         };
+        VisitQuestionOption: {
+            key: string;
+            label: string;
+        };
         VisitQuestion: {
             key: string;
             label: string;
             type: string;
+            unit?: string;
+            options?: components["schemas"]["VisitQuestionOption"][];
+        };
+        VisitProduct: {
+            /** Format: uuid */
+            id: string;
+            external_code: string;
+            name: string;
+            attrs: {
+                [key: string]: string;
+            } | null;
+        };
+        VisitSentContext: {
+            outlet: {
+                [key: string]: string;
+            };
         };
         VisitBlock: {
             key: string;
             title: string;
+            /** @enum {string} */
+            repeat: "single" | "per_product";
+            products: components["schemas"]["VisitProduct"][];
             questions: components["schemas"]["VisitQuestion"][];
         };
         VisitTemplate: {
             key: string;
             title: string;
+            min_minutes: number | null;
+            max_minutes: number | null;
             blocks: components["schemas"]["VisitBlock"][];
+        };
+        VisitCancelReason: {
+            key: string;
+            name: string;
         };
         VisitAnswer: {
             question_key: string;
+            /** Format: uuid */
+            product_id: string | null;
             value: unknown;
         };
         VisitPhoto: {
             /** Format: uuid */
             id: string;
             question_key: string;
+            /** Format: uuid */
+            product_id: string | null;
             /** Format: date-time */
             taken_at: string;
             /** @enum {string} */
@@ -2565,6 +5011,39 @@ export interface components {
             url: string | null;
             /** Format: date-time */
             url_expires_at: string | null;
+        };
+        TaskResultPhoto: {
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            taken_at: string;
+            /** @enum {string} */
+            source: "camera" | "gallery";
+            location: components["schemas"]["VisitLocation"] | null;
+            /** @enum {string} */
+            status: "uploaded" | "pending";
+            /** Format: date-time */
+            uploaded_at: string | null;
+            size_bytes: number | null;
+            url: string | null;
+            /** Format: date-time */
+            url_expires_at: string | null;
+        };
+        AdminVisitTaskResultTask: {
+            /** Format: uuid */
+            id: string;
+            description: string;
+            /** Format: date */
+            due_date: string;
+            photo_required: boolean;
+        };
+        AdminVisitTaskResult: {
+            task: components["schemas"]["AdminVisitTaskResultTask"] | null;
+            /** Format: uuid */
+            task_id: string;
+            done: boolean;
+            comment: string | null;
+            photos: components["schemas"]["TaskResultPhoto"][];
         };
         VisitDetail: {
             /** Format: uuid */
@@ -2581,15 +5060,169 @@ export interface components {
             finish: components["schemas"]["VisitLocation"] | null;
             outlet: components["schemas"]["VisitOutlet"];
             author: components["schemas"]["VisitAuthor"];
+            planned: boolean;
+            duration_seconds: number | null;
+            /** @enum {string|null} */
+            duration_flag: "short" | "long" | null;
+            outside_geofence: boolean | null;
+            /** Format: date-time */
+            corrected_at: string | null;
             config_version: number;
             template: components["schemas"]["VisitTemplate"] | null;
+            currency: string | null;
+            context: components["schemas"]["VisitSentContext"] | null;
             revision: number;
             /** Format: date-time */
             device_time: string;
             /** Format: date-time */
             received_at: string;
+            clock_skew_seconds: number;
+            clock_skew_flagged: boolean;
+            distance_m: number | null;
+            cancel_reason: components["schemas"]["VisitCancelReason"] | null;
+            cancel_comment: string | null;
+            /** Format: date-time */
+            cancelled_at: string | null;
             answers: components["schemas"]["VisitAnswer"][];
             photos: components["schemas"]["VisitPhoto"][];
+            task_results: components["schemas"]["AdminVisitTaskResult"][];
+        };
+        VisitRejectionOutlet: {
+            /** Format: uuid */
+            id: string;
+            external_code: string;
+            name: string;
+        };
+        VisitRejection: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            visit_id: string;
+            visit_accepted: boolean;
+            author: components["schemas"]["VisitAuthor"];
+            /** Format: uuid */
+            outlet_id: string | null;
+            outlet: components["schemas"]["VisitRejectionOutlet"] | null;
+            revision: number | null;
+            http_status: number;
+            code: string;
+            errors: components["schemas"]["AnswerError"][] | null;
+            message: string | null;
+            /** Format: date-time */
+            device_time: string | null;
+            /** Format: date-time */
+            received_at: string;
+        };
+        VisitRejectionPage: {
+            rejections: components["schemas"]["VisitRejection"][];
+            next_cursor: string | null;
+        };
+        /**
+         * @description `expired` is not stored: an open task after the end of its due date in the project's time zone (ADR-0054 п. 4)
+         * @enum {string}
+         */
+        TaskStatus: "open" | "expired" | "done" | "cancelled";
+        TaskPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string | null;
+        };
+        TaskOutlet: {
+            /** Format: uuid */
+            id: string;
+            external_code: string;
+            name: string;
+            address: string | null;
+            city: string | null;
+        };
+        AdminTask: {
+            /** Format: uuid */
+            id: string;
+            outlet: components["schemas"]["TaskOutlet"];
+            assignee: components["schemas"]["TaskPerson"];
+            author: components["schemas"]["TaskPerson"];
+            /** Format: date */
+            due_date: string;
+            description: string;
+            photo_required: boolean;
+            status: components["schemas"]["TaskStatus"];
+            /** Format: date-time */
+            done_at: string | null;
+            /** Format: uuid */
+            done_visit_id: string | null;
+            /** Format: date-time */
+            cancelled_at: string | null;
+            has_example_photo: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        AdminTaskResult: {
+            /** Format: uuid */
+            visit_id: string;
+            /** Format: date */
+            local_date: string;
+            /** Format: date-time */
+            started_at: string;
+            /** Format: date-time */
+            received_at: string;
+            author: components["schemas"]["TaskPerson"];
+            done: boolean;
+            comment: string | null;
+            photos: components["schemas"]["TaskResultPhoto"][];
+        };
+        AdminTaskCard: {
+            /** Format: uuid */
+            id: string;
+            outlet: components["schemas"]["TaskOutlet"];
+            assignee: components["schemas"]["TaskPerson"];
+            author: components["schemas"]["TaskPerson"];
+            /** Format: date */
+            due_date: string;
+            description: string;
+            photo_required: boolean;
+            status: components["schemas"]["TaskStatus"];
+            /** Format: date-time */
+            done_at: string | null;
+            /** Format: uuid */
+            done_visit_id: string | null;
+            /** Format: date-time */
+            cancelled_at: string | null;
+            has_example_photo: boolean;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: uri */
+            example_photo_url: string | null;
+            results: components["schemas"]["AdminTaskResult"][];
+            can_change: boolean;
+        };
+        TaskAssignee: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            role: "field_worker" | "supervisor";
+        };
+        TaskTargetOutlet: {
+            /** Format: uuid */
+            id: string;
+            external_code: string;
+            name: string;
+            address: string | null;
+            city: string | null;
+            assignee_ids: string[];
+        };
+        TaskPage: {
+            tasks: components["schemas"]["AdminTask"][];
+            next_cursor: string | null;
+        };
+        TaskCreated: {
+            tasks: components["schemas"]["AdminTask"][];
+        };
+        /** @description Known columns (the header row; case and spaces ignored): email, name, role, supervisor_email. email, name and role are required; role is project_admin, observer, supervisor or field_worker. supervisor_email names a supervisor of the project or of the same file, in any row. Other columns are ignored. */
+        ImportUsersRequest: {
+            /** @enum {string} */
+            format: "csv" | "xlsx";
+            content_base64: string;
         };
     };
     responses: never;

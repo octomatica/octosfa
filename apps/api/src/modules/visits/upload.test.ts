@@ -3,7 +3,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { type Harness, harness, IDS, USERS } from "../../../test/auth-fixture.ts";
+import { DEVICE, type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
 import { query, type TestDatabase } from "../../../test/db.ts";
 import { type Minio, startMinio } from "../../../test/minio.ts";
 import { B, mobileToken, OUTLET, PHOTO, seedVisits, VISIT } from "../../../test/visits-fixture.ts";
@@ -404,7 +404,7 @@ describe("S1-U1: repeated sending is idempotent", () => {
     );
   });
 
-  test("same revision, other content: 409; a greater revision: 422 correction_not_supported", async () => {
+  test("same revision, other content: 409; a greater revision after the edit window: 422", async () => {
     const id = randomUUID();
     const body = visitBody();
     expect((await putVisit(id, body)).statusCode).toBe(201);
@@ -413,10 +413,12 @@ describe("S1-U1: repeated sending is idempotent", () => {
       answers: body.answers.map((a) => (a.key === "display_ok" ? { ...a, value: false } : a)),
     };
     expectRejected(await putVisit(id, changed), 409, "conflict");
+    // ADR-0040 п. 3: the device clock says 2026-10-17, the server clock is days later — the
+    // correction is judged by the server clock, after the window of the visit day.
     expectRejected(
-      await putVisit(id, { ...changed, revision: 2 }),
+      await putVisit(id, { ...changed, revision: 2, corrected_at: DEVICE_TIME }),
       422,
-      "correction_not_supported",
+      "edit_window_closed",
     );
     // Nothing changed.
     const [answer] = await query(
@@ -453,11 +455,11 @@ function lowerToUpper<
 }
 
 describe("rejections of a new visit (ADR-0017 п. 5)", () => {
-  test("a new visit with revision > 1: 422 correction_not_supported", async () => {
+  test("a new visit with revision > 1 after the edit window: 422 edit_window_closed", async () => {
     expectRejected(
-      await putVisit(randomUUID(), { ...visitBody(), revision: 2 }),
+      await putVisit(randomUUID(), { ...visitBody(), revision: 2, corrected_at: DEVICE_TIME }),
       422,
-      "correction_not_supported",
+      "edit_window_closed",
     );
   });
 
@@ -731,5 +733,67 @@ describe("S1-U2: photos after the visit, the whole path", () => {
       expect(repeat.statusCode).toBe(200);
       expect(repeat.json().missing_photo_ids).toEqual(missing.slice(i + 1));
     }
+  });
+});
+
+// Last in the file: deactivates the field worker and moves the API clock.
+describe("S3-7: outbox of a deactivated user (task 3.10, ADR-0038)", () => {
+  test("accepted for 7 days with the outbox-only token, then refresh answers the wipe", async () => {
+    const login = await h.app.inject({
+      method: "POST",
+      url: `${API}/auth/login`,
+      payload: { email: USERS.fieldWorker.email, password: PASSWORD, device: DEVICE },
+    });
+    expect(login.statusCode).toBe(200);
+    const deactivated = await h.accounts.deactivate(USERS.fieldWorker.id);
+    expect(deactivated).toMatchObject({ found: true, changed: true });
+
+    h.advance(2 * 24 * 60 * 60);
+    const refresh = (refresh_token: string) =>
+      h.app.inject({ method: "POST", url: `${API}/auth/refresh`, payload: { refresh_token } });
+    const limited = await refresh(login.json().refresh_token);
+    expect(limited.statusCode).toBe(200);
+    const { access_token: token, refresh_token: next, upload_until } = limited.json();
+    expect(upload_until).toEqual(expect.any(String));
+
+    const id = randomUUID();
+    const body = visitBody();
+    const res = await putVisit(id, body, { token });
+    expect(res.statusCode, res.body).toBe(201);
+    expect(await visitRow(id)).toMatchObject({ user_id: USERS.fieldWorker.id });
+    const link = await h.app.inject({
+      method: "POST",
+      url: `${API}/projects/${IDS.project}/photos/${body.photos[0]?.id}/upload-url`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(link.statusCode, link.body).toBe(200);
+    // `complete` takes the token too: the file is not uploaded yet, so 409, not 401/403.
+    const complete = await h.app.inject({
+      method: "POST",
+      url: `${API}/projects/${IDS.project}/photos/${body.photos[0]?.id}/complete`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { size_bytes: JPEG.length, sha256: SHA },
+    });
+    expect(complete.statusCode, complete.body).toBe(409);
+    expect(complete.json()).toMatchObject({ code: "not_uploaded" });
+    const config = await h.app.inject({
+      method: "GET",
+      url: `${API}/projects/${IDS.project}/config/${CONFIG}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+    expect(config.statusCode).toBe(403);
+    const pull = await h.app.inject({
+      method: "POST",
+      url: `${API}/projects/${IDS.project}/sync/pull`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { streams: {} },
+    });
+    expect(pull.statusCode).toBe(403);
+
+    h.advance(5 * 24 * 60 * 60);
+    expect((await putVisit(randomUUID(), visitBody(), { token })).statusCode).toBe(401);
+    const wipe = await refresh(next);
+    expect(wipe.statusCode).toBe(403);
+    expect(wipe.json()).toMatchObject({ code: "user_deactivated" });
   });
 });

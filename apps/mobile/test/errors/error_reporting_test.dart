@@ -53,6 +53,18 @@ void main() {
       );
     });
 
+    test('the map tile key in a URL is cut out (ADR-0048)', () {
+      expect(
+        scrubText(
+          'HTTP 401: https://tiles.stadiamaps.com/tiles/alidade_smooth/1/2/3.png'
+          '?api_key=abc-123&x=1 and "api_key=K2"',
+        ),
+        'HTTP 401: https://tiles.stadiamaps.com/tiles/alidade_smooth/1/2/3.png'
+        '?api_key=[Filtered]&x=1 and "api_key=[Filtered]"',
+      );
+      expect(scrubText('no key here'), 'no key here');
+    });
+
     test('emails and tokens in messages, exceptions and breadcrumbs', () {
       final event = SentryEvent(
         message: SentryMessage(
@@ -76,6 +88,8 @@ void main() {
                 'password': 'p',
                 'list': ['anna@example.test'],
               },
+              // ADR-0042: the raw database key of `PUT /db-keys/{db_id}`.
+              'body': {'key': 'ab' * 32, 'key_count': 2},
             },
           ),
         ],
@@ -93,6 +107,7 @@ void main() {
           'password': filtered,
           'list': [filtered],
         },
+        'body': {'key': filtered, 'key_count': 2},
       });
       expect(scrubBreadcrumb(null, Hint()), isNull);
       expect(

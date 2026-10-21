@@ -10,6 +10,16 @@ import 'package:sqlite3/sqlite3.dart' as raw;
 final keyA = 'a1' * 32;
 final keyB = 'b2' * 32;
 
+/// The columns of `visits` added by schema 6 (ADR-0047 p. 4).
+const closingColumns = [
+  'cancelled_at',
+  'cancel_reason',
+  'cancel_comment',
+  'corrected_at',
+  'duration_ms',
+  'clock_anchor_ms',
+];
+
 void main() {
   late Directory dir;
   late File file;
@@ -99,7 +109,7 @@ void main() {
     expect(await db.select(db.outbox).get(), isEmpty);
     expect(await db.select(db.visits).get(), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 3);
+    expect(version.read<int>('user_version'), 7);
     await db.close();
   });
 
@@ -121,6 +131,7 @@ void main() {
     final old = raw.sqlite3.open(file.path);
     old.execute("PRAGMA key = \"x'$keyA'\"");
     for (final table in [
+      'visit_plans',
       'visit_products',
       'outlet_assortment',
       'product_lists',
@@ -129,6 +140,9 @@ void main() {
       old.execute('DROP TABLE $table');
     }
     old.execute('ALTER TABLE visits DROP COLUMN outlet_attrs');
+    // And without what schema 5 adds.
+    old.execute('ALTER TABLE visits DROP COLUMN rejected_at');
+    old.execute('ALTER TABLE photos DROP COLUMN rejected_at');
     old.execute('PRAGMA user_version = 2');
     old.close();
 
@@ -153,11 +167,310 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 3);
+    expect(version.read<int>('user_version'), 7);
     // The snapshot goes with its visit.
     await migrated.deleteVisits((v) => v.id.equals('v1'));
     expect(await migrated.select(migrated.visitProducts).get(), isEmpty);
     await migrated.close();
+  });
+
+  test('migrates a database of schema 3 (slice 2): visits stay, the plan table '
+      'appears (ADR-0045)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    await VisitStore(db).createDraft(
+      id: 'v1',
+      userId: user.id,
+      projectId: project.id,
+      outletId: 'o1',
+      configVersion: 1,
+      templateKey: 't',
+      startedAt: DateTime.utc(2026, 10, 20),
+    );
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    old.execute('DROP TABLE visit_plans');
+    // And without what schema 5 adds.
+    old.execute('ALTER TABLE visits DROP COLUMN rejected_at');
+    old.execute('ALTER TABLE photos DROP COLUMN rejected_at');
+    old.execute('PRAGMA user_version = 3');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    expect((await migrated.select(migrated.visits).getSingle()).id, 'v1');
+    await migrated
+        .into(migrated.visitPlans)
+        .insert(
+          VisitPlansCompanion.insert(
+            id: 'pl1',
+            outletId: 'o1',
+            date: '2026-10-20',
+          ),
+        );
+    expect(await migrated.select(migrated.visitPlans).get(), hasLength(1));
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 7);
+    await migrated.close();
+  });
+
+  test('migrates a database of schema 4 (3.7): a rejected visit and photo get their '
+      'rejection time from the upgrade (ADR-0046)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    final store = VisitStore(db);
+    for (final id in ['v1', 'v2']) {
+      await store.createDraft(
+        id: id,
+        userId: user.id,
+        projectId: project.id,
+        outletId: 'o1',
+        configVersion: 1,
+        templateKey: 't',
+        startedAt: DateTime.utc(2026, 10, 1),
+      );
+    }
+    await store.addPhoto(
+      id: 'p1',
+      visitId: 'v2',
+      questionKey: 'q',
+      filePath: '${dir.path}/p1.jpg',
+      takenAt: DateTime.utc(2026, 10, 1),
+      source: 'camera',
+    );
+    await (db.update(db.visits)..where((v) => v.id.equals('v1'))).write(
+      const VisitsCompanion(status: Value(VisitStatus.rejected)),
+    );
+    await (db.update(db.photos)..where((p) => p.id.equals('p1'))).write(
+      const PhotosCompanion(status: Value(PhotoStatus.rejected)),
+    );
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    old.execute('ALTER TABLE visits DROP COLUMN rejected_at');
+    old.execute('ALTER TABLE photos DROP COLUMN rejected_at');
+    old.execute('PRAGMA user_version = 4');
+    old.close();
+
+    final before = DateTime.now().subtract(const Duration(seconds: 2));
+    final migrated = await AppDatabase.open(file, keyA);
+    final visits = {
+      for (final v in await migrated.select(migrated.visits).get())
+        v.id: v.rejectedAt,
+    };
+    expect(visits['v1']!.isAfter(before), isTrue);
+    expect(visits['v2'], isNull, reason: 'a draft was never rejected');
+    final photo = await migrated.select(migrated.photos).getSingle();
+    expect(photo.rejectedAt!.isAfter(before), isTrue);
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 7);
+    await migrated.close();
+  });
+
+  test('migrates a database of schema 4 (3.7): visits stay, the columns of a '
+      'cancelled, corrected and timed visit appear (ADR-0047 p. 4)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    await VisitStore(db).createDraft(
+      id: 'v1',
+      userId: user.id,
+      projectId: project.id,
+      outletId: 'o1',
+      configVersion: 1,
+      templateKey: 't',
+      startedAt: DateTime.utc(2026, 10, 20),
+    );
+    // A sent visit whose photo is still queued, and a draft's photo.
+    for (final id in ['v1', 'v2']) {
+      if (id == 'v2') {
+        await VisitStore(db).createDraft(
+          id: id,
+          userId: user.id,
+          projectId: project.id,
+          outletId: 'o1',
+          configVersion: 1,
+          templateKey: 't',
+          startedAt: DateTime.utc(2026, 10, 20),
+        );
+      }
+      await VisitStore(db).attachPhoto(
+        id: 'p-$id',
+        visitId: id,
+        questionKey: 'q',
+        filePath: '${file.parent.path}/$id.jpg',
+        takenAt: DateTime.utc(2026, 10, 20),
+      );
+    }
+    await (db.update(db.visits)..where((v) => v.id.equals('v2'))).write(
+      const VisitsCompanion(status: Value(VisitStatus.accepted)),
+    );
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    old.execute('ALTER TABLE photos DROP COLUMN awaited');
+    old.execute('ALTER TABLE visits DROP COLUMN rejected_at');
+    old.execute('ALTER TABLE photos DROP COLUMN rejected_at');
+    for (final column in closingColumns) {
+      old.execute('ALTER TABLE visits DROP COLUMN $column');
+    }
+    old.execute('PRAGMA user_version = 4');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    final visit = await (migrated.select(
+      migrated.visits,
+    )..where((v) => v.id.equals('v1'))).getSingle();
+    expect((visit.id, visit.durationMs, visit.cancelledAt), ('v1', null, null));
+    // The server awaits the queued photo of the accepted visit (ADR-0047 p. 4).
+    expect(
+      {
+        for (final p in await migrated.select(migrated.photos).get())
+          p.id: p.awaited,
+      },
+      {'p-v1': false, 'p-v2': true},
+    );
+    final store = VisitStore(migrated);
+    await store.cancel(
+      'v1',
+      reason: 'outlet_closed',
+      cancelledAt: DateTime.utc(2026, 10, 20, 1),
+    );
+    expect(
+      (await (migrated.select(
+        migrated.visits,
+      )..where((v) => v.id.equals('v1'))).getSingle()).cancelReason,
+      'outlet_closed',
+    );
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 7);
+    await migrated.close();
+  });
+
+  test('migrates a database of schema 5 (3.13): the columns of schema 6 '
+      'appear once each (ADR-0047 p. 4)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    // Schema 5 (3.13, ADR-0046): `rejected_at`, none of the columns of schema 6.
+    for (final column in closingColumns) {
+      old.execute('ALTER TABLE visits DROP COLUMN $column');
+    }
+    old.execute('ALTER TABLE photos DROP COLUMN awaited');
+    old.execute('PRAGMA user_version = 5');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    Future<List<String>> columns(String table) async => [
+      for (final row
+          in await migrated
+              .customSelect("SELECT name FROM pragma_table_info('$table')")
+              .get())
+        row.read<String>('name'),
+    ];
+    final visits = await columns('visits');
+    for (final column in [...closingColumns, 'rejected_at']) {
+      expect(visits.where((c) => c == column), hasLength(1), reason: column);
+    }
+    final photos = await columns('photos');
+    expect(photos.where((c) => c == 'awaited'), hasLength(1));
+    expect(photos.where((c) => c == 'rejected_at'), hasLength(1));
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 7);
+    await migrated.close();
+  });
+
+  test('migrates a database of schema 6 (3.11): photos stay with their question, the task '
+      'tables appear, a task photo has no question (ADR-0058 p. 6)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    // Schema 6: no task tables, `photos.question_key` NOT NULL and no `task_id`.
+    old.execute('DROP TABLE visit_tasks');
+    old.execute('DROP TABLE task_results');
+    final ddl =
+        old
+                .select(
+                  "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'photos'",
+                )
+                .single['sql']
+            as String;
+    old.execute('DROP TABLE photos');
+    final schema6 = ddl
+        .replaceFirst(
+          '"question_key" TEXT NULL',
+          '"question_key" TEXT NOT NULL',
+        )
+        .replaceFirst(RegExp(r'"task_id" TEXT NULL,\s*'), '');
+    expect(schema6, isNot(contains('task_id')));
+    old.execute(schema6);
+    old.execute(
+      "INSERT INTO visits (id, user_id, project_id, outlet_id, config_version, template_key, "
+      "revision, status, started_at) VALUES ('v1', 'u1', 'p1', 'o1', 1, 't', 1, 'completed', 0)",
+    );
+    old.execute(
+      "INSERT INTO photos (id, visit_id, question_key, file_path, taken_at, source, status, "
+      "reuploads, awaited) VALUES ('ph1', 'v1', 'shelf', '/f.jpg', 0, 'camera', 'pending', 2, 1)",
+    );
+    old.execute('PRAGMA user_version = 6');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    final photo = await migrated.select(migrated.photos).getSingle();
+    expect(photo.id, 'ph1');
+    expect(photo.questionKey, 'shelf');
+    expect(photo.taskId, isNull);
+    expect(photo.reuploads, 2);
+    expect(photo.awaited, isTrue);
+    await migrated
+        .into(migrated.photos)
+        .insert(
+          PhotosCompanion.insert(
+            id: 'ph2',
+            visitId: 'v1',
+            taskId: const Value('t1'),
+            filePath: '/g.jpg',
+            takenAt: DateTime.utc(2026),
+            source: 'camera',
+            status: PhotoStatus.pending,
+          ),
+        );
+    expect(await migrated.select(migrated.visitTasks).get(), isEmpty);
+    expect(await migrated.select(migrated.taskResults).get(), isEmpty);
+    // The copied table keeps its reference: photos go with their visit.
+    await migrated.deleteVisits((v) => v.id.equals('v1'));
+    expect(await migrated.select(migrated.photos).get(), isEmpty);
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 7);
+    await migrated.close();
+  });
+
+  test('a new database has every column of schemas 5 and 6', () async {
+    final db = await AppDatabase.open(file, keyA);
+    Future<List<String>> columns(String table) async => [
+      for (final row
+          in await db
+              .customSelect("SELECT name FROM pragma_table_info('$table')")
+              .get())
+        row.read<String>('name'),
+    ];
+    expect(
+      await columns('visits'),
+      containsAll([...closingColumns, 'rejected_at']),
+    );
+    expect(await columns('photos'), containsAll(['awaited', 'rejected_at']));
+    await db.close();
   });
 
   test('another user signing in: downloaded data and sent visits of the previous one go; unsent, rejected and photos to send stay', () async {
@@ -251,6 +564,15 @@ void main() {
             document: '{}',
           ),
         );
+    await db
+        .into(db.visitPlans)
+        .insert(
+          VisitPlansCompanion.insert(
+            id: 'pl1',
+            outletId: 'o1',
+            date: '2026-10-16',
+          ),
+        );
 
     // The same user again keeps everything.
     await db.saveSession(user, project);
@@ -260,6 +582,7 @@ void main() {
     await db.saveSession(other, project);
 
     expect(await db.select(db.outlets).get(), isEmpty);
+    expect(await db.select(db.visitPlans).get(), isEmpty);
     expect(await db.select(db.configVersions).get(), isEmpty);
     expect(await db.select(db.syncState).get(), isEmpty);
     final visits = await db.select(db.visits).get();

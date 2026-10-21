@@ -1,15 +1,26 @@
-// Pure parts of visit acceptance (ADR-0017, ADR-0027): normalisation, hash, local date, photo key,
-// the visit context and the photo ↔ answer check.
+// Pure parts of visit acceptance (ADR-0017, ADR-0027, ADR-0040): normalisation, hash, local date,
+// photo key, the visit context, the photo ↔ answer check, geofence, duration, clock skew and the
+// shape of a cancellation, the task results (ADR-0055).
 import { parseVisitConfig, type Template } from "@sfa/config";
 import { describe, expect, test } from "vitest";
 import {
+  CLOCK_SKEW_LIMIT_SECONDS,
   canonicalJson,
   checkContext,
+  checkTaskResults,
+  clockSkewFlagged,
   contentHash,
+  correctionTime,
+  DEFAULT_GEOFENCE_RADIUS_M,
+  distanceMeters,
+  durationFlag,
+  geofence,
+  isHeaderOnly,
   localDate,
   lowerIds,
   photoKey,
   photoProducts,
+  serverStart,
   snapshotProductIds,
   storedAnswers,
 } from "./accept.ts";
@@ -310,5 +321,234 @@ describe("photoProducts", () => {
     ],
   ])("%s: undefined", (_name, a, p) => {
     expect(photoProducts(template, a, p)).toBeUndefined();
+  });
+});
+
+describe("ADR-0040 п. 1: null of a field added in slice 3 is its absence", () => {
+  const body = { outlet_id: U1, answers: [], photos: [] };
+  test("the hash does not change", () => {
+    const withNulls = {
+      ...body,
+      status: null,
+      finished_at: null,
+      cancel_reason: null,
+      cancel_comment: null,
+      cancelled_at: null,
+      corrected_at: null,
+      duration_seconds: null,
+    };
+    expect(contentHash(lowerIds(withNulls))).toBe(contentHash(lowerIds(body)));
+    expect(contentHash(lowerIds({ ...body, duration_seconds: 0 }))).not.toBe(
+      contentHash(lowerIds(body)),
+    );
+  });
+  test("a body of slice 2 hashes as on main before slice 3 (reference computed there)", () => {
+    const slice2 = {
+      outlet_id: "0D000000-0000-4000-8000-0000000000C1",
+      config_version: 2,
+      template_key: "slice1_visit",
+      revision: 1,
+      started_at: "2026-10-17T11:00:00Z",
+      finished_at: "2026-10-17T11:25:00Z",
+      start: { latitude: 52.23, longitude: 21.01, accuracy_m: 9 },
+      finish: null,
+      context: { outlet: { region: "north" } },
+      answers: [
+        { key: "display_ok", value: true },
+        { key: "sku_price", product: "0D000000-0000-4000-8000-0000000000E1", value: 12.5 },
+      ],
+      photos: [
+        {
+          id: "0D000000-0000-4000-8000-0000000000F1",
+          question_key: "shelf_photo_before",
+          taken_at: "2026-10-17T11:02:00Z",
+          source: "camera",
+        },
+      ],
+    };
+    expect(contentHash(lowerIds(slice2))).toBe(
+      "47fa67b4f76487ef42c4d8c20eeacea42ac300ccb1ff9742ef5e09c283beab7c",
+    );
+  });
+  test("a null of an older field stays content", () => {
+    expect(contentHash(lowerIds({ ...body, start: null }))).not.toBe(contentHash(lowerIds(body)));
+  });
+});
+
+describe("geofence (ADR-0040 п. 5)", () => {
+  const at = { latitude: 52.23, longitude: 21.01 };
+  const north = (m: number) => ({ latitude: 52.23 + m / 111_195.08, longitude: 21.01 });
+  const outlet = (r: number | null) => ({ ...at, geofenceRadiusM: r });
+
+  test("distanceMeters: haversine in metres", () => {
+    expect(distanceMeters(at, at)).toBe(0);
+    expect(distanceMeters(at, north(300))).toBeCloseTo(300, 0);
+    // Warsaw — Berlin, about 517 km.
+    expect(distanceMeters(at, { latitude: 52.52, longitude: 13.405 }) / 1000).toBeCloseTo(517, -1);
+  });
+
+  test("radius: outlet, then template, then 150 m; a distance equal to it is inside", () => {
+    expect(geofence(north(120), outlet(100), { gps: { required: true, radius_m: 200 } })).toEqual({
+      distanceM: 120,
+      outsideGeofence: true,
+    });
+    expect(geofence(north(180), outlet(null), { gps: { required: false, radius_m: 200 } })).toEqual(
+      {
+        distanceM: 180,
+        outsideGeofence: false,
+      },
+    );
+    expect(geofence(north(160), outlet(null), {})).toEqual({
+      distanceM: 160,
+      outsideGeofence: true,
+    });
+    expect(geofence(north(DEFAULT_GEOFENCE_RADIUS_M), outlet(null), {})).toEqual({
+      distanceM: DEFAULT_GEOFENCE_RADIUS_M,
+      outsideGeofence: false,
+    });
+  });
+
+  test("no start or no outlet coordinates: both empty", () => {
+    const empty = { distanceM: null, outsideGeofence: null };
+    expect(geofence(null, outlet(100), {})).toEqual(empty);
+    expect(geofence(undefined, outlet(100), {})).toEqual(empty);
+    expect(geofence(at, { latitude: null, longitude: 21, geofenceRadiusM: null }, {})).toEqual(
+      empty,
+    );
+    expect(geofence(at, { latitude: 52, longitude: null, geofenceRadiusM: null }, {})).toEqual(
+      empty,
+    );
+  });
+});
+
+test("durationFlag: short below min, long above max, none without bounds or a duration", () => {
+  const template = { duration: { min_minutes: 5, max_minutes: 120 } };
+  expect(durationFlag(template, 299)).toBe("short");
+  expect(durationFlag(template, 300)).toBeNull();
+  expect(durationFlag(template, 7200)).toBeNull();
+  expect(durationFlag(template, 7201)).toBe("long");
+  expect(durationFlag(template, null)).toBeNull();
+  expect(durationFlag(template, undefined)).toBeNull();
+  expect(durationFlag({}, 1)).toBeNull();
+  expect(durationFlag({ duration: { max_minutes: 1 } }, 0)).toBeNull();
+});
+
+test("clockSkewFlagged: more than 10 minutes either way", () => {
+  const received = new Date("2026-10-17T12:00:00Z");
+  const off = (s: number) => new Date(received.getTime() + s * 1000);
+  expect(clockSkewFlagged(off(CLOCK_SKEW_LIMIT_SECONDS), received)).toBe(false);
+  expect(clockSkewFlagged(off(CLOCK_SKEW_LIMIT_SECONDS + 1), received)).toBe(true);
+  expect(clockSkewFlagged(off(-CLOCK_SKEW_LIMIT_SECONDS - 1), received)).toBe(true);
+});
+
+test("correctionTime: the device time of the correction moved by the skew of the request", () => {
+  const behindByADay = correctionTime(
+    new Date("2026-10-17T07:59:00Z"),
+    new Date("2026-10-17T08:00:00Z"),
+    new Date("2026-10-18T08:00:00Z"),
+  );
+  expect(behindByADay).toEqual(new Date("2026-10-18T07:59:00Z"));
+});
+
+describe("isHeaderOnly (ADR-0040 п. 2)", () => {
+  const header = { revision: 1, answers: [], photos: [] };
+  test("revision 1 without answers, photos, context, finish or correction", () => {
+    expect(isHeaderOnly(header)).toBe(true);
+    expect(isHeaderOnly({ ...header, context: null, finish: null, finished_at: null })).toBe(true);
+  });
+  test.each([
+    { revision: 2 },
+    { answers: [{}] },
+    { photos: [{}] },
+    { context: {} },
+    { finished_at: "2026-10-17T11:00:00Z" },
+    { finish: { latitude: 1, longitude: 1 } },
+    { corrected_at: "2026-10-17T11:00:00Z" },
+  ])("not with %o", (change) => {
+    expect(isHeaderOnly({ ...header, ...change })).toBe(false);
+  });
+});
+
+describe("task results (ADR-0055)", () => {
+  const TASK = "1B000000-0000-4000-8000-0000000000AA";
+  const base = {
+    outlet_id: U2,
+    answers: [],
+    photos: [{ id: U1, task_id: TASK, question_key: null }],
+  };
+
+  test("lowerIds: task ids of results and photos in lower case, null fields of a photo dropped", () => {
+    const body = lowerIds({ ...base, task_results: [{ task_id: TASK, done: true }] });
+    expect(body.task_results).toEqual([{ task_id: TASK.toLowerCase(), done: true }]);
+    expect(body.photos).toEqual([{ id: U1.toLowerCase(), task_id: TASK.toLowerCase() }]);
+  });
+
+  test("no results (null, []) hash as the absent field", () => {
+    const hash = contentHash(lowerIds({ ...base }));
+    expect(contentHash(lowerIds({ ...base, task_results: null }))).toBe(hash);
+    expect(contentHash(lowerIds({ ...base, task_results: [] }))).toBe(hash);
+    expect(
+      contentHash(lowerIds({ ...base, task_results: [{ task_id: TASK, done: false }] })),
+    ).not.toBe(hash);
+  });
+
+  test("a cancelled visit with results is not header-only", () => {
+    const header = { revision: 1, answers: [], photos: [] };
+    expect(isHeaderOnly({ ...header, task_results: [] })).toBe(true);
+    expect(isHeaderOnly({ ...header, task_results: [{}] })).toBe(false);
+  });
+
+  const t = (id: string, o: { assignee?: string; outlet?: string; photo?: boolean } = {}) => ({
+    id,
+    assigneeId: o.assignee ?? "me",
+    outletId: o.outlet ?? "here",
+    photoRequired: o.photo ?? false,
+  });
+
+  test("checkTaskResults: unknown, foreign or elsewhere — unknown_task", () => {
+    const check = (tasks: ReturnType<typeof t>[]) =>
+      checkTaskResults([{ task_id: "a", done: true }], [], tasks, "me", "here");
+    expect(check([])).toBe("unknown_task");
+    expect(check([t("a", { assignee: "other" })])).toBe("unknown_task");
+    expect(check([t("a", { outlet: "there" })])).toBe("unknown_task");
+    expect(check([t("a")])).toBeUndefined();
+  });
+
+  test("checkTaskResults: repeats, photo count and required photo — invalid_task_results", () => {
+    const tasks = [t("a", { photo: true }), t("b")];
+    const photos = (n: number, id = "a") =>
+      Array.from({ length: n }, () => ({ task_id: id, source: "camera" as const }));
+    const check = (
+      results: { task_id: string; done: boolean }[],
+      p: { task_id: string; source: "camera" | "gallery" }[],
+    ) => checkTaskResults(results, p, tasks, "me", "here");
+    expect(check([{ task_id: "a", done: true }], photos(1))).toBeUndefined();
+    expect(check([{ task_id: "a", done: true }], photos(3))).toBeUndefined();
+    expect(check([{ task_id: "a", done: true }], photos(4))).toBe("invalid_task_results");
+    expect(check([{ task_id: "a", done: true }], [])).toBe("invalid_task_results");
+    expect(check([{ task_id: "a", done: false }], [])).toBeUndefined();
+    expect(
+      check(
+        [
+          { task_id: "b", done: true },
+          { task_id: "b", done: false },
+        ],
+        [],
+      ),
+    ).toBe("invalid_task_results");
+    expect(check([{ task_id: "b", done: true }], photos(1, "a"))).toBe("invalid_task_results");
+    expect(check([{ task_id: "a", done: true }], [{ task_id: "a", source: "gallery" }])).toBe(
+      "invalid_task_results",
+    );
+  });
+
+  test("serverStart: the device start moved by the skew of the request", () => {
+    expect(
+      serverStart(
+        new Date("2026-10-15T11:00:00Z"),
+        new Date("2026-10-15T12:00:00Z"),
+        new Date("2026-10-17T12:00:00Z"),
+      ),
+    ).toEqual(new Date("2026-10-17T11:00:00Z"));
   });
 });

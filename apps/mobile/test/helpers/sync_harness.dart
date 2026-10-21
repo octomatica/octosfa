@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/visits.dart';
+import 'package:sfa/sync/app_version.dart';
 import 'package:sfa/sync/backoff.dart';
 import 'package:sfa/sync/process_ports.dart';
 import 'package:sfa/sync/sync_service.dart';
@@ -49,9 +50,12 @@ class StoredPut {
 }
 
 /// The photo storage of presigned URLs: answers [status] or fails without an answer (status 0).
+/// A `GET` gives the bytes of [objects] by URL, 404 for others.
 class FakeStorage implements HttpClientAdapter {
   int status = 200;
   final List<StoredPut> puts = [];
+  final Map<String, List<int>> objects = {};
+  final List<String> gets = [];
 
   @override
   Future<ResponseBody> fetch(
@@ -59,6 +63,21 @@ class FakeStorage implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    if (options.method == 'GET') {
+      final url = options.uri.toString();
+      gets.add(url);
+      if (status == 0) {
+        throw DioException.connectionError(
+          requestOptions: options,
+          reason: 'offline',
+          error: const SocketException('offline'),
+        );
+      }
+      final object = objects[url];
+      return object == null
+          ? ResponseBody.fromString('', 404)
+          : ResponseBody.fromBytes(Uint8List.fromList(object), 200);
+    }
     final bytes = requestStream == null
         ? <int>[]
         : await requestStream.expand((chunk) => chunk).toList();
@@ -92,6 +111,17 @@ Map<String, Object?> outletJson(String id, {String name = 'Shop'}) => {
   'timezone': 'Europe/Warsaw',
   'attributes': {'format': 'big'},
   'active': true,
+  'own': true,
+};
+
+/// `settings` of a pull response (ADR-0031 п. 8, ADR-0041 п. 4).
+Map<String, Object?> pullSettings({bool markRest = false}) => {
+  'mark_rest_on_shelf': markRest,
+  'edit_window_hours': 0,
+  'sync_reminder_time': '19:00',
+  'cancel_reasons': [
+    {'key': 'outlet_closed', 'name': 'Outlet closed', 'active': true},
+  ],
 };
 
 Map<String, Object?> pullBody({
@@ -102,7 +132,7 @@ Map<String, Object?> pullBody({
   bool scopeChanged = false,
 }) => {
   'config_version': configVersion,
-  'settings': {'mark_rest_on_shelf': false},
+  'settings': pullSettings(),
   'streams': {
     'outlets': {
       'records': records,
@@ -125,9 +155,25 @@ class SyncHarness {
   );
 
   /// [lock] is shared by the sign-in and the sync, as in the app (ADR-0022 p. 3).
-  static Future<SyncHarness> create(Directory dir, {SessionLock? lock}) async {
+  ///
+  /// [appVersion]: the app tells its version and keeps the minimum of the answers (ADR-0044).
+  static Future<SyncHarness> create(
+    Directory dir, {
+    SessionLock? lock,
+    String? appVersion,
+  }) async {
     final errors = <Object>[];
     final auth = await AuthHarness.create(directory: dir, lock: lock);
+    if (appVersion != null) {
+      auth.apiDio.interceptors.insert(
+        0,
+        AppVersionInterceptor.storing(
+          appVersion,
+          auth.database,
+          onStoreError: (error, _) => errors.add(error),
+        ),
+      );
+    }
     auth.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
     auth.api.routes[refreshPath] = (_, _) =>
         FakeReply(200, tokensBody('access-2', 'refresh-2'));
@@ -142,6 +188,8 @@ class SyncHarness {
       backoff: Backoff(MidRandom()),
       onError: (error, _) => errors.add(error),
       lock: lock,
+      appVersion: appVersion,
+      examplesDirectory: Directory('${dir.path}/task_examples'),
     );
     return SyncHarness._(
       auth,

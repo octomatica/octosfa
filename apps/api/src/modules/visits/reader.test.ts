@@ -2,7 +2,8 @@
 // filters, pagination, answers and photos, and RLS between projects (S1-11).
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, USERS } from "../../../test/auth-fixture.ts";
-import { B, PHOTO, seedVisits, VISIT } from "../../../test/visits-fixture.ts";
+import { query } from "../../../test/db.ts";
+import { B, OUTLET, PHOTO, seedVisits, storageKey, VISIT } from "../../../test/visits-fixture.ts";
 import type { ProjectContext } from "./index.ts";
 
 let h: Harness;
@@ -73,15 +74,54 @@ describe("get", () => {
     const visit = await h.visits.reader.get(A, VISIT.worker);
     expect(visit?.answers).toEqual(
       expect.arrayContaining([
-        { questionKey: "planogram_ok", value: true },
-        { questionKey: "shelf_photo_before", value: [PHOTO.first] },
+        { questionKey: "planogram_ok", productId: null, value: true },
+        { questionKey: "shelf_photo_before", productId: null, value: [PHOTO.first] },
       ]),
     );
     expect(visit?.answers).toHaveLength(2);
+    expect(visit?.context).toBeNull();
     expect(visit?.photos.map((p) => [p.id, p.questionKey, p.uploadStatus])).toEqual([
       [PHOTO.first, "shelf_photo_before", "pending"],
       [PHOTO.shared, "shelf_photo_after", "pending"],
     ]);
+  });
+
+  test("task results (slice 4, ADR-0050 п. 4) are not among the answers and photos yet", async () => {
+    const task = "0e000000-0000-4000-8000-0000000000a1";
+    const taskPhoto = "0f000000-0000-4000-8000-0000000000a1";
+    await query(
+      h.db.ownerUrl,
+      `INSERT INTO visit_task (id, tenant_id, project_id, author_id, assignee_id, outlet_id,
+         due_date, description)
+       VALUES ($1, $2, $3, $4, $5, $6, '2026-10-15', 'Check the stand')`,
+      [task, IDS.tenant, IDS.project, USERS.supervisor.id, USERS.fieldWorker.id, OUTLET.a],
+    );
+    await query(
+      h.db.ownerUrl,
+      `INSERT INTO answer (tenant_id, project_id, visit_id, local_date, task_id, value)
+       VALUES ($1, $2, $3, '2026-10-15', $4, '{"done": true, "comment": null}')`,
+      [IDS.tenant, IDS.project, VISIT.worker, task],
+    );
+    await query(
+      h.db.ownerUrl,
+      `INSERT INTO photo (id, tenant_id, project_id, visit_id, local_date, task_id, storage_key,
+         taken_at, source)
+       VALUES ($1, $2, $3, $4, '2026-10-15', $5, $6, '2026-10-15 09:30+00', 'camera')`,
+      [
+        taskPhoto,
+        IDS.tenant,
+        IDS.project,
+        VISIT.worker,
+        task,
+        storageKey(IDS.project, "2026-10-15", VISIT.worker, taskPhoto),
+      ],
+    );
+    const visit = await h.visits.reader.get(A, VISIT.worker);
+    expect(visit?.answers.map((a) => a.questionKey).sort()).toEqual([
+      "planogram_ok",
+      "shelf_photo_before",
+    ]);
+    expect(visit?.photos.map((p) => p.id)).toEqual([PHOTO.first, PHOTO.shared]);
   });
 
   test("an unknown visit: undefined", async () => {

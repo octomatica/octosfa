@@ -15,12 +15,22 @@ export type Project = components["schemas"]["Project"];
 /**
  * Projects with their status, time zone and links to their sections; with `roles` — the user's
  * roles in each. A project the user configures (`manage`) also links to its outlets, SKU, SKU
- * lists and settings, one whose visits the user sees (`visits`) — to its visits.
+ * lists and settings, one whose visits the user sees (`visits`) — to its visits, tasks and
+ * refused uploads, one whose plan the user keeps (`plan`) — to its visit plan, one whose users the user
+ * manages (`users`) — to its users.
  */
 export function ProjectsTable({
   rows,
 }: {
-  rows: { project: Project; roles?: Role[]; manage?: boolean; visits?: boolean }[];
+  rows: {
+    project: Project;
+    roles?: Role[];
+    manage?: boolean;
+    /** Also the refused uploads (task 4.5) and the tasks (4.9): who sees the visits sees them. */
+    visits?: boolean;
+    plan?: boolean;
+    users?: boolean;
+  }[];
 }) {
   const withRoles = rows.some((r) => r.roles);
   return (
@@ -35,7 +45,7 @@ export function ProjectsTable({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map(({ project, roles, manage, visits }) => (
+        {rows.map(({ project, roles, manage, visits, plan, users }) => (
           <TableRow key={project.id}>
             <TableCell className="font-medium">{project.name}</TableCell>
             {withRoles && <TableCell>{roles?.map((r) => ROLE_LABELS[r]).join(", ")}</TableCell>}
@@ -90,6 +100,26 @@ export function ProjectsTable({
                   Settings
                 </Link>
               )}
+              {plan && (
+                <Link
+                  to="/projects/$projectId/plan"
+                  params={{ projectId: project.id }}
+                  aria-label={`Visit plan of ${project.name}`}
+                  className="underline"
+                >
+                  Visit plan
+                </Link>
+              )}
+              {users && (
+                <Link
+                  to="/projects/$projectId/users"
+                  params={{ projectId: project.id }}
+                  aria-label={`Users of ${project.name}`}
+                  className="underline"
+                >
+                  Users
+                </Link>
+              )}
               {visits && (
                 <Link
                   to="/projects/$projectId/visits"
@@ -98,6 +128,26 @@ export function ProjectsTable({
                   className="underline"
                 >
                   Visits
+                </Link>
+              )}
+              {visits && (
+                <Link
+                  to="/projects/$projectId/tasks"
+                  params={{ projectId: project.id }}
+                  aria-label={`Tasks of ${project.name}`}
+                  className="underline"
+                >
+                  Tasks
+                </Link>
+              )}
+              {visits && (
+                <Link
+                  to="/projects/$projectId/rejections"
+                  params={{ projectId: project.id }}
+                  aria-label={`Rejected uploads of ${project.name}`}
+                  className="underline"
+                >
+                  Rejected uploads
                 </Link>
               )}
             </TableCell>

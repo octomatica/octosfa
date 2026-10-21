@@ -9,6 +9,11 @@ import { currentUser } from "./modules/auth/index.ts";
 export interface ErrorReporter {
   /** A 5xx of a request: reported with the request's tags, without its headers or body. */
   captureRequestError(err: unknown, request: FastifyRequest): void;
+  /**
+   * A failure of background work (the daily expansion of the visit plan, ADR-0039 п. 6): `job`
+   * names the work, `tenant`/`project` — what it ran for.
+   */
+  captureJobError(err: unknown, tags: { job: string; tenant?: string; project?: string }): void;
   /** Waits for queued events (shutdown). */
   close(timeoutMs?: number): Promise<void>;
 }
@@ -66,6 +71,14 @@ export function createErrorReporter(options: ErrorReporterOptions): ErrorReporte
         Sentry.captureException(err);
       });
     },
+    captureJobError(err, tags) {
+      Sentry.withScope((scope) => {
+        scope.setTag("job", tags.job);
+        if (tags.tenant) scope.setTag("tenant", tags.tenant);
+        if (tags.project) scope.setTag("project", tags.project);
+        Sentry.captureException(err);
+      });
+    },
     async close(timeoutMs = 2_000) {
       await Sentry.close(timeoutMs);
     },
@@ -112,7 +125,7 @@ export const FILTERED = "[Filtered]";
 
 /** Keys whose values never leave the API in an event, at any depth. */
 const SENSITIVE_KEY =
-  /pass(word)?|token|secret|authorization|cookie|session|e-?mail|^(user_?name|full_?name|first_?name|last_?name)$|^dsn$/i;
+  /pass(word)?|token|secret|authorization|cookie|session|e-?mail|^(user_?name|full_?name|first_?name|last_?name)$|^dsn$|^key$/i;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 /** A JWT (three base64url parts) or a Bearer credential. */
 const TOKEN = /\beyJ[\w-]+\.[\w-]+\.[\w-]+|\bBearer\s+[\w.~+/-]+=*/g;

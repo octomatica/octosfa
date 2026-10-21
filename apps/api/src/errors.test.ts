@@ -84,6 +84,7 @@ describe("scrubEvent", () => {
         refreshToken: "r",
         nested: { new_password: "p", note: "mail anna@example.test", full_name: "Anna Field" },
         list: [{ authorization: "x" }],
+        body: { key: "ab".repeat(32), key_count: 2 },
       },
       contexts: { os: { name: "Linux" }, auth: { session_id: "s" } },
     });
@@ -95,6 +96,7 @@ describe("scrubEvent", () => {
       refreshToken: FILTERED,
       nested: { new_password: FILTERED, note: `mail ${FILTERED}`, full_name: FILTERED },
       list: [{ authorization: FILTERED }],
+      body: { key: FILTERED, key_count: 2 },
     });
     expect(event.contexts).toEqual({ os: { name: "Linux" }, auth: { session_id: FILTERED } });
   });
@@ -130,9 +132,10 @@ describe("requestTags", () => {
 describe("API with a test transport", () => {
   const events: Sentry.Event[] = [];
   let h: Harness;
+  let errors: ReturnType<typeof createErrorReporter>;
 
   beforeAll(async () => {
-    const errors = createErrorReporter({
+    errors = createErrorReporter({
       dsn: "https://public@sentry.example.test/1",
       environment: "staging",
       release: "0123abc",
@@ -207,6 +210,23 @@ describe("API with a test transport", () => {
     const { event } = await failWith(url, "admin", USERS.platformAdmin.email);
     expect(event.tags).toMatchObject({ project: IDS.otherProject });
     expect(event.tags).not.toHaveProperty("tenant");
+  });
+
+  test("a failure of background work is tagged with the job, tenant and project, and scrubbed", async () => {
+    events.length = 0;
+    errors.captureJobError(new Error(`expansion failed for ${USERS.fieldWorker.email}`), {
+      job: "plan.expand",
+      tenant: IDS.tenant,
+      project: IDS.project,
+    });
+    await Sentry.flush(2_000);
+    expect(events).toHaveLength(1);
+    expect(events[0]?.tags).toMatchObject({
+      job: "plan.expand",
+      tenant: IDS.tenant,
+      project: IDS.project,
+    });
+    expect(events[0]?.exception?.values?.[0]?.value).toBe(`expansion failed for ${FILTERED}`);
   });
 
   test("client errors (4xx) are not reported", async () => {

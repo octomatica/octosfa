@@ -1,9 +1,11 @@
 // HTTP of `auth`: mobile (`/api/mobile/v1/auth/*`) and admin (`/api/admin/v1/auth/*`) sign-in.
 // Admin refresh token lives only in an httpOnly cookie (ADR-0002); mobile gets it in the body and
 // keeps it in Keychain / Keystore (RFC-1).
-import type { FastifyReply } from "fastify";
+import type { FastifyReply, preHandlerAsyncHookHandler } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import type { DbKeys } from "./db-keys.ts";
+import { currentUserOf } from "./request-user.ts";
 import type { AuthService, LoginResult, SignedIn } from "./service.ts";
 
 export const ErrorResponse = z
@@ -13,8 +15,28 @@ export const ErrorResponse = z
 const STATUS_TEXT = {
   401: "Unauthorized",
   403: "Forbidden",
+  404: "Not Found",
+  409: "Conflict",
   429: "Too Many Requests",
+  503: "Service Unavailable",
 } as const;
+
+/**
+ * ADR-0038: the mobile app must delete its local data (the device is revoked, or the upload window
+ * of a deactivated user is over) and show the sign-in screen.
+ */
+export const AccessRevoked = z
+  .object({
+    statusCode: z.number().int(),
+    error: z.string(),
+    message: z.string(),
+    code: z.enum(["user_deactivated", "device_revoked"]),
+  })
+  .meta({
+    id: "AccessRevoked",
+    description:
+      "The device is revoked or the upload window of a deactivated user is over (ADR-0038): delete local data, unsent outbox included, and show the sign-in screen",
+  });
 
 export function sendError(reply: FastifyReply, status: keyof typeof STATUS_TEXT, message: string) {
   return reply.code(status).send({ statusCode: status, error: STATUS_TEXT[status], message });
@@ -25,7 +47,13 @@ const MESSAGES = {
   rateLimited: "Too many sign-in attempts, try again later",
   invalidToken: "Invalid or expired refresh token",
   mobileNotAllowed: "This account cannot sign in to the mobile app",
+  deactivated: "This account is deactivated",
+  wipe: "Access revoked: delete local data and sign in again",
   adminNotAllowed: "This account cannot sign in to the admin app",
+  keysUnavailable: "Database key copies are not available, try again later",
+  keyNotFound: "No database key copy for this database",
+  keyOfOtherUser: "This database holds data of another user: they must sign in on this phone",
+  keyDeviceRevoked: "This device is revoked",
 };
 
 const email = z.string().trim().min(1).max(320);
@@ -66,7 +94,19 @@ const MobileRefreshRequest = z
   .object({ refresh_token: z.string().min(1).max(200) })
   .meta({ id: "MobileRefreshRequest" });
 
-const MobileTokens = z.object(tokenPair).meta({ id: "MobileTokens" });
+const MobileTokens = z
+  .object({
+    ...tokenPair,
+    /**
+     * Set for a deactivated user (ADR-0038): until this time the access token is accepted only by
+     * the visit and photo upload; pull answers 403. Then refresh answers 403 `AccessRevoked`.
+     */
+    upload_until: z.iso.datetime().optional().meta({
+      description:
+        "Deactivated user (ADR-0038): until this time the access token is accepted only by visit and photo upload, other routes answer 403; then refresh answers 403 AccessRevoked",
+    }),
+  })
+  .meta({ id: "MobileTokens" });
 
 const AdminLoginRequest = z.object({ email, password }).meta({ id: "AdminLoginRequest" });
 
@@ -100,6 +140,8 @@ function loginFailure(
     case "rate_limited":
       reply.header("retry-after", String(result.retryAfter));
       return sendError(reply, 429, MESSAGES.rateLimited);
+    case "deactivated":
+      return sendError(reply, 403, MESSAGES.deactivated);
     case "app_not_allowed":
       return sendError(
         reply,
@@ -118,8 +160,119 @@ const tokens = (s: SignedIn) => ({
   refresh_expires_in: s.refreshExpiresIn,
 });
 
-export function mobileRoutes(service: AuthService): FastifyPluginAsyncZod {
+const DbKeyParams = z.object({
+  db_id: z.uuid().meta({ description: "Open id of the local database file (ADR-0042 п. 6)" }),
+});
+
+/** 256-bit key of the local database, 64 lowercase hex chars (SQLCipher raw key). */
+const dbKey = z
+  .string()
+  .regex(/^[0-9a-f]{64}$/, "must be 64 lowercase hex characters")
+  .meta({ description: "256-bit key of the local database, 64 lowercase hex characters" });
+
+const DbKey = z.object({ key: dbKey }).meta({ id: "DbKey" });
+
+/**
+ * ADR-0042 п. 8: why the copy is not given. Only `db_key_not_found` lets the phone delete the
+ * database; any other 404 (a missing route, a proxy) keeps it.
+ */
+const DbKeyRefused = z
+  .object({
+    statusCode: z.number().int(),
+    error: z.string(),
+    message: z.string(),
+    code: z.enum(["db_key_not_found", "other_user"]),
+  })
+  .meta({
+    id: "DbKeyRefused",
+    description:
+      "db_key_not_found (404) — there is no key to give: delete the database. other_user (409) — the database holds data of another user whose copy is alive: keep it, that user must sign in",
+  });
+
+function sendKeyRefused(reply: FastifyReply, code: "db_key_not_found" | "other_user") {
+  const status = code === "other_user" ? 409 : 404;
+  return reply.code(status).send({
+    statusCode: status,
+    error: STATUS_TEXT[status],
+    message: code === "other_user" ? MESSAGES.keyOfOtherUser : MESSAGES.keyNotFound,
+    code,
+  });
+}
+
+export function mobileRoutes(
+  service: AuthService,
+  keys: DbKeys,
+  signedIn: preHandlerAsyncHookHandler,
+): FastifyPluginAsyncZod {
   return async (app) => {
+    app.put(
+      "/db-keys/:db_id",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Save the copy of the local database key (repeatable)",
+          description:
+            "ADR-0042: the copy belongs to the user and the database and is bound to the device of the session; a repeated save overwrites it. 403 — the device is revoked, nothing saved. 503 — the server keeps no copies (not configured): try again later.",
+          params: DbKeyParams,
+          body: DbKey,
+          response: {
+            204: z.null(),
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            503: ErrorResponse,
+          },
+        },
+      },
+      async (request, reply) => {
+        const result = await keys.save(
+          currentUserOf(request),
+          request.params.db_id,
+          request.body.key,
+          request.log,
+        );
+        if (result.ok) return reply.code(204).send(null);
+        if (result.reason === "device_revoked") {
+          return sendError(reply, 403, MESSAGES.keyDeviceRevoked);
+        }
+        return sendError(reply, 503, MESSAGES.keysUnavailable);
+      },
+    );
+
+    app.get(
+      "/db-keys/:db_id",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary:
+            "The copy of the local database key, after a new sign-in on a phone that lost it",
+          description:
+            "ADR-0042: only the user's own copy, whose device is not revoked and signed in or refreshed within 30 days. 404 `db_key_not_found` — there is no key to give: delete the database. 409 `other_user` — another user of this database has a live copy: keep the database. 503 — not configured: keep the database and try again later.",
+          params: DbKeyParams,
+          response: {
+            200: DbKey,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: DbKeyRefused,
+            409: DbKeyRefused,
+            503: ErrorResponse,
+          },
+        },
+      },
+      async (request, reply) => {
+        const result = await keys.issue(currentUserOf(request), request.params.db_id, request.log);
+        if (result.ok) return { key: result.key };
+        if (result.reason === "unavailable") {
+          return sendError(reply, 503, MESSAGES.keysUnavailable);
+        }
+        return sendKeyRefused(
+          reply,
+          result.reason === "other_user" ? "other_user" : "db_key_not_found",
+        );
+      },
+    );
+
     app.post(
       "/auth/login",
       {
@@ -168,13 +321,22 @@ export function mobileRoutes(service: AuthService): FastifyPluginAsyncZod {
         schema: {
           summary: "Exchange a refresh token for a new token pair (rotation)",
           body: MobileRefreshRequest,
-          response: { 200: MobileTokens, 401: ErrorResponse },
+          response: { 200: MobileTokens, 401: ErrorResponse, 403: AccessRevoked },
         },
       },
       async (request, reply) => {
         const result = await service.refresh("mobile", request.body.refresh_token, request.log);
+        if (!result.ok && result.reason === "wipe") {
+          return reply.code(403).send({
+            statusCode: 403,
+            error: "Forbidden",
+            message: MESSAGES.wipe,
+            code: result.wipe,
+          });
+        }
         if (!result.ok) return sendError(reply, 401, MESSAGES.invalidToken);
-        return tokens(result.value);
+        const until = result.value.user.uploadUntil;
+        return { ...tokens(result.value), ...(until ? { upload_until: until.toISOString() } : {}) };
       },
     );
   };

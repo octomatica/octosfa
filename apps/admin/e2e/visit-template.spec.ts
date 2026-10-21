@@ -62,7 +62,7 @@ test("S1-2: Project admin publishes the slice 1 template; a file with errors is 
   await expect(page.getByText("The first version.")).toBeVisible();
   await expect(page.getByText(/^Current version: 1, published/)).toBeVisible();
 
-  // JSON Schema violation, a repeated key and a money question (not in slice 1).
+  // JSON Schema violation, then a repeated key and a condition on a question below it.
   const broken = JSON.parse(slice1);
   delete broken.templates[0].blocks[0].title;
   const schemaErrors = JSON.stringify(broken);
@@ -71,13 +71,14 @@ test("S1-2: Project admin publishes the slice 1 template; a file with errors is 
   await expect(errors).toContainText("slice1_visit › before › title");
   await expect(errors).toContainText("templates.0.blocks.0.title");
 
-  const unsupported = JSON.parse(slice1);
-  unsupported.templates[0].blocks[1].questions[0] = { key: "price", type: "money", label: "Price" };
-  unsupported.templates[0].blocks[1].questions[1].key = "promo_present";
-  await upload(page, JSON.stringify(unsupported));
-  await expect(errors).toContainText("slice1_visit › checks › price › type");
-  await expect(errors).toContainText("Only boolean and photo questions can be published for now");
-  await expect(errors).toContainText('Key "promo_present" is already used');
+  const invalid = JSON.parse(slice1);
+  invalid.templates[0].blocks[1].questions[0].visible_if = { q: "price_tags_ok", op: "answered" };
+  invalid.templates[0].blocks[3].questions[0].key = "shelf_photo_before";
+  await upload(page, JSON.stringify(invalid));
+  await expect(errors).toContainText(
+    '"price_tags_ok" is not above this condition: a condition reads only earlier questions',
+  );
+  await expect(errors).toContainText('Key "shelf_photo_before" is already used');
   await expect(
     page.getByText("The draft was not published; the current version is unchanged."),
   ).toBeVisible();

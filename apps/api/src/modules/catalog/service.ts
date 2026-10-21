@@ -4,12 +4,14 @@ import type { CurrentUser } from "../auth/index.ts";
 import { hasIanaShape, type ProjectLookup, type ProjectMember } from "../projects/index.ts";
 import type { CatalogAccess } from "./access.ts";
 import { mergeOutlet, type OutletValues, sameOutlet } from "./merge.ts";
+import { filledAttributes, type OutletFields, outletEdit } from "./outlet-form.ts";
 import { outletRows, type RowError } from "./outlet-rows.ts";
 import type {
   CatalogRepository,
   OutletFilter,
   OutletListRow,
   ProjectContext,
+  StoredOutlet,
 } from "./repository.ts";
 import { FileError, type FileFormat, readTable } from "./table.ts";
 import { timezoneAt } from "./timezone.ts";
@@ -32,7 +34,11 @@ export type Result<T> =
   | { ok: false; reason: "outlet_not_found" }
   | { ok: false; reason: "list_not_found" }
   /** The project already has a SKU list with this key. */
-  | { ok: false; reason: "list_key_taken" };
+  | { ok: false; reason: "list_key_taken" }
+  /** The project already has an outlet with this code (task 3.5). */
+  | { ok: false; reason: "outlet_code_taken" }
+  /** A field of the outlet form is refused; `message` starts with its path (`body/…`). */
+  | { ok: false; reason: "invalid_outlet"; message: string };
 
 export interface ImportSummary {
   created: number;
@@ -132,10 +138,17 @@ export class CatalogService {
   ): Promise<Result<OutletPage["outlets"][number]>> {
     const project = await this.project(user, projectId);
     if (!project.ok) return project;
-    const { ctx } = project.value;
+    return this.withAssignees(project.value.ctx, outletId);
+  }
+
+  /** The outlet with the names of its field workers, as the list shows it. */
+  private async withAssignees(
+    ctx: ProjectContext,
+    outletId: string,
+  ): Promise<Result<OutletPage["outlets"][number]>> {
     const row = await this.deps.repository.outlet(ctx, outletId);
     if (!row) return { ok: false, reason: "outlet_not_found" };
-    const workers = await this.deps.projects.fieldWorkers(ctx, projectId);
+    const workers = await this.deps.projects.fieldWorkers(ctx, ctx.projectId);
     const names = new Map(workers.map((w) => [w.id, w.name]));
     const { assigneeIds, ...rest } = row;
     return {
@@ -145,6 +158,87 @@ export class CatalogService {
         assignees: assigneeIds.map((id) => ({ id, name: names.get(id) ?? FORMER_MEMBER })),
       },
     };
+  }
+
+  /** A new outlet of the admin form (task 3.5): the rules of an import row with a new code. */
+  createOutlet(user: CurrentUser, projectId: string, fields: OutletFields) {
+    return this.saveOutlet(user, projectId, undefined, fields);
+  }
+
+  /**
+   * Changes an outlet from the admin form (task 3.5), deactivation and return included: a field
+   * left out keeps its value. An outlet without changes is not written, so its `change_seq` stays.
+   */
+  updateOutlet(user: CurrentUser, projectId: string, outletId: string, fields: OutletFields) {
+    return this.saveOutlet(user, projectId, outletId, fields);
+  }
+
+  private async saveOutlet(
+    user: CurrentUser,
+    projectId: string,
+    outletId: string | undefined,
+    fields: OutletFields,
+  ): Promise<Result<OutletPage["outlets"][number]>> {
+    const project = await this.project(user, projectId);
+    if (!project.ok) return project;
+    const { ctx, timezone: projectTimezone } = project.value;
+
+    const saved = await this.deps.repository.transaction(
+      ctx,
+      async (tx): Promise<Result<string>> => {
+        // ADR-0019 п. 1: first, before reading anything; also makes «is the code taken» exact.
+        await tx.lockProject();
+        let stored: StoredOutlet | undefined;
+        if (outletId !== undefined) {
+          stored = await tx.outletById(outletId);
+          if (!stored) return { ok: false, reason: "outlet_not_found" };
+        }
+        const edit = outletEdit(stored, fields);
+        if (!edit.ok) return { ok: false, reason: "invalid_outlet", message: edit.message };
+        const { externalCode, input } = edit;
+        const codeChanged = externalCode !== stored?.externalCode;
+        if (codeChanged && (await tx.outletsByCode([externalCode])).size > 0) {
+          return { ok: false, reason: "outlet_code_taken" };
+        }
+
+        const coordinates =
+          input.coordinates !== undefined
+            ? input.coordinates
+            : stored?.latitude != null && stored.longitude != null
+              ? { latitude: stored.latitude, longitude: stored.longitude }
+              : null;
+        const atCoordinates = coordinates
+          ? timezoneAt(coordinates.latitude, coordinates.longitude)
+          : undefined;
+        const known = await tx.knownTimezones(
+          [input.timezone, atCoordinates].filter((z): z is string => !!z),
+        );
+        if (input.timezone && !known.has(input.timezone)) {
+          return {
+            ok: false,
+            reason: "invalid_outlet",
+            message: "body/timezone Not an IANA time zone, e.g. Europe/Warsaw",
+          };
+        }
+        const values = mergeOutlet(stored, input, (chosen) => {
+          if (chosen) return chosen;
+          return atCoordinates && known.has(atCoordinates) ? atCoordinates : projectTimezone;
+        });
+
+        let id: string;
+        if (!stored) id = await tx.insertOutlet(externalCode, values);
+        else if (codeChanged || !sameOutlet(stored, values)) {
+          id = stored.id;
+          await tx.updateOutlet(id, values, codeChanged ? externalCode : undefined);
+        } else return { ok: true, value: stored.id };
+        await tx.upsertAttributes(filledAttributes(input));
+        // ADR-0030 п. 6: fields, attributes and activity change which matrix rules match.
+        await tx.recomputeAssortment();
+        return { ok: true, value: id };
+      },
+    );
+    if (!saved.ok) return saved;
+    return this.withAssignees(ctx, saved.value);
   }
 
   async importOutlets(

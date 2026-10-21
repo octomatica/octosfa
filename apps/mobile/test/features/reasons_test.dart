@@ -11,6 +11,9 @@ void main() {
       'unknown_config_version',
       'conflict',
       'correction_not_supported',
+      // Task results (ADR-0055 p. 8, ADR-0058 p. 8).
+      'unknown_task',
+      'invalid_task_results',
     ];
     final texts = visitCodes.map(visitRejectionText).toSet();
     expect(texts, hasLength(visitCodes.length));

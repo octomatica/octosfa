@@ -105,6 +105,8 @@ services:
       DATABASE_URL_APP: ${DATABASE_URL_APP:?is not set}
       DATABASE_URL_PLATFORM: ${DATABASE_URL_PLATFORM:?is not set}
       JWT_SECRET: ${JWT_SECRET:?is not set}
+      # Copies of phone database keys (ADR-0042); only the API has it.
+      DB_KEY_SECRET: ${DB_KEY_SECRET:?is not set}
       ADMIN_ORIGIN: ${ADMIN_ORIGIN:?is not set}
       # Errors to Sentry (task 0.11); the release (commit sha) is baked into the image.
       SENTRY_DSN: ${SENTRY_DSN_API:?is not set}
@@ -112,6 +114,8 @@ services:
       <<: *photo-storage
       # Behind the server's nginx, which overwrites X-Forwarded-For with the client address.
       TRUST_PROXY: "true"
+      # Oldest app version served pull and config (ADR-0044); empty — no minimum.
+      MIN_APP_VERSION: ${MIN_APP_VERSION:-}
       HOST: 0.0.0.0
       PORT: "3000"
     ports:

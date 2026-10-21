@@ -41,8 +41,9 @@ export function lowerIds<
   T extends {
     outlet_id: string;
     answers: readonly Answer[];
-    photos: readonly { id: string }[];
+    photos: readonly { id: string; task_id?: string | null | undefined }[];
     context?: VisitContextInput | null | undefined;
+    task_results?: readonly { task_id: string }[] | null | undefined;
   },
 >(body: T): T {
   const photoIds = new Set(body.photos.map((p) => p.id.toLowerCase()));
@@ -50,7 +51,11 @@ export function lowerIds<
   // string (a choice, a text) is not an identifier.
   const lowerPhotoId = (v: unknown) =>
     typeof v === "string" && photoIds.has(v.toLowerCase()) ? v.toLowerCase() : v;
-  const { context, ...rest } = body;
+  const { context, task_results: results, ...all } = body;
+  // ADR-0040 п. 1: a null of the fields added in slice 3 is the same as their absence.
+  const rest = Object.fromEntries(
+    Object.entries(all).filter(([k, v]) => v !== null || !NULL_AS_ABSENT.has(k)),
+  );
   const snapshots = context?.snapshots?.map((s) => ({
     ...s,
     products: s.products.map((p) => ({ ...p, id: p.id.toLowerCase() })),
@@ -62,12 +67,40 @@ export function lowerIds<
       const sku = a.product == null ? a : { ...a, product: lowerUuid(a.product) };
       return Array.isArray(a.value) ? { ...sku, value: a.value.map(lowerPhotoId) } : sku;
     }),
-    photos: body.photos.map((p) => ({ ...p, id: p.id.toLowerCase() })),
+    // ADR-0055 п. 1: a null `question_key` or `task_id` of a photo is the same as its absence.
+    photos: body.photos.map((p) => {
+      const photo = Object.fromEntries(
+        Object.entries(p).filter(([k, v]) => v !== null || !PHOTO_NULL_AS_ABSENT.has(k)),
+      ) as typeof p;
+      return {
+        ...photo,
+        id: p.id.toLowerCase(),
+        ...(p.task_id == null ? {} : { task_id: p.task_id.toLowerCase() }),
+      };
+    }),
+    // ADR-0055 п. 1: no results (`null` or `[]`) — the body of a build before slice 4.
+    ...(results == null || results.length === 0
+      ? {}
+      : { task_results: results.map((r) => ({ ...r, task_id: r.task_id.toLowerCase() })) }),
     ...(context == null
       ? {}
       : { context: snapshots === undefined ? context : { ...context, snapshots } }),
   } as unknown as T;
 }
+
+/** Fields of the body whose `null` is dropped before hashing (ADR-0040 п. 1). */
+const NULL_AS_ABSENT = new Set([
+  "status",
+  "finished_at",
+  "cancel_reason",
+  "cancel_comment",
+  "cancelled_at",
+  "corrected_at",
+  "duration_seconds",
+]);
+
+/** Fields of a photo whose `null` is dropped before hashing (ADR-0055 п. 1). */
+const PHOTO_NULL_AS_ABSENT = new Set(["question_key", "task_id"]);
 
 /** JSON with object keys sorted at every level; arrays keep their order. */
 export function canonicalJson(value: unknown): string {
@@ -220,3 +253,159 @@ export function photoProducts(
   }
   return products.size === listed.size ? products : undefined;
 }
+
+/** Geofence radius when neither the outlet nor the template has one (ADR-0040 п. 5, Г3). */
+export const DEFAULT_GEOFENCE_RADIUS_M = 150;
+
+/** Mean Earth radius (IUGG), metres. */
+const EARTH_RADIUS_M = 6_371_008.8;
+
+export interface Point {
+  latitude: number;
+  longitude: number;
+}
+
+/** Great-circle distance in metres (haversine). */
+export function distanceMeters(a: Point, b: Point): number {
+  const rad = Math.PI / 180;
+  const dLat = (b.latitude - a.latitude) * rad;
+  const dLon = (b.longitude - a.longitude) * rad;
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(a.latitude * rad) * Math.cos(b.latitude * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+/**
+ * ADR-0040 п. 5: the distance of the visit start from the outlet in whole metres and whether it is
+ * outside the geofence — radius of the outlet, else of the template, else 150 m. Both `null` without
+ * the coordinates of the start or of the outlet.
+ */
+export function geofence(
+  start: Point | null | undefined,
+  outlet: { latitude: number | null; longitude: number | null; geofenceRadiusM: number | null },
+  template: Pick<Template, "gps">,
+): { distanceM: number | null; outsideGeofence: boolean | null } {
+  if (!start || outlet.latitude === null || outlet.longitude === null) {
+    return { distanceM: null, outsideGeofence: null };
+  }
+  const distanceM = Math.round(
+    distanceMeters(start, { latitude: outlet.latitude, longitude: outlet.longitude }),
+  );
+  const radius = outlet.geofenceRadiusM ?? template.gps?.radius_m ?? DEFAULT_GEOFENCE_RADIUS_M;
+  return { distanceM, outsideGeofence: distanceM > radius };
+}
+
+/**
+ * ADR-0040 п. 4, RFC-2 `duration`: «short» below `min_minutes`, «long» above `max_minutes` of the
+ * template of the visit's version; `null` within them or without a duration.
+ */
+export function durationFlag(
+  template: Pick<Template, "duration">,
+  seconds: number | null | undefined,
+): "short" | "long" | null {
+  if (seconds == null) return null;
+  const { min_minutes: min, max_minutes: max } = template.duration ?? {};
+  if (min !== undefined && seconds < min * 60) return "short";
+  if (max !== undefined && seconds > max * 60) return "long";
+  return null;
+}
+
+/** RFC-1 «Время»: a visit whose device clock was off by more than this is flagged. */
+export const CLOCK_SKEW_LIMIT_SECONDS = 600;
+
+/** ADR-0040 п. 7: the skew `device_time − received_at` of the visit exceeds the limit. */
+export const clockSkewFlagged = (deviceTime: Date, receivedAt: Date): boolean =>
+  Math.abs(deviceTime.getTime() - receivedAt.getTime()) > CLOCK_SKEW_LIMIT_SECONDS * 1000;
+
+/**
+ * ADR-0040 п. 3: when the correction was made by the server clock — the device time of the correction
+ * moved by the skew of the device clock at sending.
+ */
+export const correctionTime = (correctedAt: Date, deviceTime: Date, receivedAt: Date): Date =>
+  new Date(correctedAt.getTime() + (receivedAt.getTime() - deviceTime.getTime()));
+
+/**
+ * ADR-0040 п. 2: a cancelled visit carries the header only — revision 1, no answers, photos,
+ * context, finish or correction time; no task results either (ADR-0055 п. 2).
+ */
+export function isHeaderOnly(body: {
+  revision: number;
+  answers: readonly unknown[];
+  photos: readonly unknown[];
+  context?: unknown;
+  finished_at?: string | null | undefined;
+  finish?: unknown;
+  corrected_at?: string | null | undefined;
+  task_results?: readonly unknown[] | null | undefined;
+}): boolean {
+  return (
+    body.revision === 1 &&
+    (body.task_results ?? []).length === 0 &&
+    body.answers.length === 0 &&
+    body.photos.length === 0 &&
+    body.context == null &&
+    body.finished_at == null &&
+    body.finish == null &&
+    body.corrected_at == null
+  );
+}
+
+/** A task result of the visit body (ADR-0055 п. 1). */
+export interface TaskResultInput {
+  task_id: string;
+  done: boolean;
+  comment?: string | null | undefined;
+}
+
+/** At most this many photos of one task (В2). */
+export const TASK_PHOTOS_LIMIT = 3;
+
+/** What a result is checked against: the task as stored (`visitTasks.find` of `tasks`). */
+export interface ResultTask {
+  id: string;
+  assigneeId: string;
+  outletId: string;
+  photoRequired: boolean;
+}
+
+/**
+ * ADR-0055 п. 2: the task results of a visit by `userId` to `outletId` against the tasks found
+ * among their ids and the photos of tasks (`task_id` of the photo metadata, camera only). Returns the refusal
+ * code, or `undefined` when they pass. The status and the due date of a task are not checked.
+ */
+export function checkTaskResults(
+  results: readonly TaskResultInput[],
+  taskPhotos: readonly { task_id: string; source: "camera" | "gallery" }[],
+  tasks: readonly ResultTask[],
+  userId: string,
+  outletId: string,
+): "unknown_task" | "invalid_task_results" | undefined {
+  const byId = new Map(tasks.map((t) => [t.id, t] as const));
+  for (const r of results) {
+    const task = byId.get(r.task_id);
+    if (!task || task.assigneeId !== userId || task.outletId !== outletId) return "unknown_task";
+  }
+  // RFC-4 «Фото»: by default the camera of the app only; a task has no `allow_gallery`.
+  if (taskPhotos.some((p) => p.source !== "camera")) return "invalid_task_results";
+  const photos = new Map<string, number>();
+  for (const p of taskPhotos) photos.set(p.task_id, (photos.get(p.task_id) ?? 0) + 1);
+  const seen = new Set<string>();
+  for (const r of results) {
+    if (seen.has(r.task_id)) return "invalid_task_results";
+    seen.add(r.task_id);
+    const count = photos.get(r.task_id) ?? 0;
+    if (count > TASK_PHOTOS_LIMIT) return "invalid_task_results";
+    if (r.done && byId.get(r.task_id)?.photoRequired && count === 0) return "invalid_task_results";
+  }
+  // A photo of a task the body has no result of.
+  for (const id of photos.keys()) if (!seen.has(id)) return "invalid_task_results";
+  return undefined;
+}
+
+/**
+ * ADR-0055 п. 4: when the visit started by the server clock — its device start moved by the skew
+ * of the device clock at sending, as the correction time (ADR-0040 п. 3).
+ */
+export const serverStart = (startedAt: Date, deviceTime: Date, receivedAt: Date): Date =>
+  correctionTime(startedAt, deviceTime, receivedAt);

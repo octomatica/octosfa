@@ -8,20 +8,32 @@ import { createAuth, openAuthDatabase } from "./modules/auth/index.ts";
 import {
   configCatalog,
   createCatalog,
+  importFiles,
+  planOutlets,
   syncOutlets,
   syncProducts,
+  taskOutlets,
   visitOutlets,
   visitProducts,
 } from "./modules/catalog/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
+import { createPlans, planTemplates, syncPlans, visitPlans } from "./modules/plans/index.ts";
 import {
   createProjects,
+  orgStructure,
   projectDirectory,
   projectLookup,
   projectSettings,
 } from "./modules/projects/index.ts";
 import { createSync } from "./modules/sync/index.ts";
-import { createS3PhotoStorage, createVisits } from "./modules/visits/index.ts";
+import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
+import {
+  createS3PhotoStorage,
+  createVisits,
+  planLinks,
+  taskResults,
+  teamVisits,
+} from "./modules/visits/index.ts";
 
 export interface Running {
   app: App;
@@ -67,37 +79,97 @@ export async function start(
     loginLimits: config.loginLimits,
     refreshRetryWindowSeconds: config.refreshRetryWindowSeconds,
     projects: projectDirectory,
+    dbKeySecret: config.dbKeySecret,
   });
   // The sfa_platform pool of `auth` also serves the platform part of `projects` (ADR-0001).
-  const projects = createProjects({ appDb: db, platformDb: authDb, auth });
+  const projects = createProjects({ appDb: db, platformDb: authDb, auth, files: importFiles });
   const lookup = projectLookup(db, authDb);
   const catalog = createCatalog({ appDb: db, projects: lookup, auth });
-  const visitConfig = createConfig({ appDb: db, auth, projects, catalog: configCatalog });
+  const visitConfig = createConfig({
+    appDb: db,
+    auth,
+    projects,
+    catalog: configCatalog,
+    plans: planTemplates,
+  });
+  const plans = createPlans({
+    appDb: db,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    people: lookup,
+    outlets: planOutlets,
+    configs: configDocuments,
+    links: planLinks,
+  });
+  const photoStorage = config.photoStorage ? createS3PhotoStorage(config.photoStorage) : undefined;
   const visits = createVisits({
     appDb: db,
     auth,
     projects: projectSettings,
     outlets: visitOutlets,
+    plans: visitPlans,
     products: visitProducts,
+    tasks: visitTasks,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     people: lookup,
+    org: orgStructure,
     configs: configDocuments,
-    storage: config.photoStorage ? createS3PhotoStorage(config.photoStorage) : undefined,
+    storage: photoStorage,
   });
+  const tasks = createTasks({
+    appDb: db,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    org: orgStructure,
+    outlets: visitOutlets,
+    targets: taskOutlets,
+    results: taskResults,
+    settings: projectSettings,
+    storage: photoStorage,
+  });
+
   const sync = createSync({
     appDb: db,
     auth,
     outlets: syncOutlets,
     products: syncProducts,
     configs: configDocuments,
+    plans: syncPlans,
+    tasks: syncTasks,
+    org: orgStructure,
+    visits: teamVisits,
+    outletNames: visitOutlets,
     settings: projectSettings,
+    minAppVersion: config.minAppVersion,
   });
   if (!config.photoStorage) logger.warn("photo storage is not configured: photo routes answer 503");
+  if (!config.dbKeySecret) {
+    logger.warn("DB_KEY_SECRET is not set: database key copy routes answer 503");
+  }
   const app = await buildApp(
-    { db, logger, auth, projects, catalog, config: visitConfig, visits, sync, errors },
-    { adminOrigin: config.adminOrigin, trustProxy: config.trustProxy },
+    {
+      db,
+      logger,
+      auth,
+      projects,
+      catalog,
+      config: visitConfig,
+      visits,
+      sync,
+      plans,
+      tasks,
+      errors,
+    },
+    {
+      adminOrigin: config.adminOrigin,
+      trustProxy: config.trustProxy,
+      minAppVersion: config.minAppVersion,
+    },
   );
+  let stopScheduler: (() => Promise<void>) | undefined;
+  let stopRetention: (() => Promise<void>) | undefined;
   const stop = async () => {
+    await Promise.all([stopScheduler?.(), stopRetention?.()]);
     await app.close();
     await Promise.all([db.close(), authDb.close(), errors?.close()]);
   };
@@ -108,5 +180,20 @@ export async function start(
     await stop();
     return undefined;
   }
+  // ADR-0039 п. 6: the daily expansion of the visit plan runs in the API process.
+  stopScheduler = plans.startScheduler({
+    logger,
+    onError: (err, project) =>
+      errors?.captureJobError(err, {
+        job: "plan.expand",
+        tenant: project.tenantId,
+        project: project.id,
+      }),
+  });
+  // ADR-0042 п. 5: the retention of database key copies runs in the API process too.
+  stopRetention = auth.startKeyCopyRetention({
+    logger,
+    onError: (err) => errors?.captureJobError(err, { job: "auth.db_key_retention" }),
+  });
   return { app, stop };
 }

@@ -19,12 +19,21 @@ import {
 } from "../../../test/visits-fixture.ts";
 import { SURFACES } from "../../app.ts";
 import type { ProjectAccess } from "../projects/index.ts";
-import { decodeCursor, encodeCursor, visitTemplate } from "./admin.ts";
+import {
+  blockProductIds,
+  cardTemplate,
+  decodeCursor,
+  encodeCursor,
+  storedContext,
+  UNKNOWN_PRODUCT,
+  visitTemplate,
+} from "./admin.ts";
 import { createS3PhotoStorage, DOWNLOAD_URL_TTL_SECONDS, FORMER_MEMBER } from "./index.ts";
 
 const API = SURFACES.admin.prefix;
 const fixtures = resolve(import.meta.dirname, "../../../../../contracts/fixtures");
 const SLICE1 = readFileSync(resolve(fixtures, "configs/slice1_visit.json"), "utf8");
+const ANSWER_TYPES = readFileSync(resolve(fixtures, "configs/answer_types.json"), "utf8");
 const JPEG = Buffer.from("bytes of a shelf photo");
 
 /** Project admin of tenant B. */
@@ -213,6 +222,12 @@ describe("S1-A1: list", () => {
         timezone: "Europe/Warsaw",
       },
       author: { id: USERS.fieldWorker.id, name: "fieldWorker" },
+      // Slice 3 fields of a visit sent before slice 3 (task 3.6).
+      planned: false,
+      duration_seconds: null,
+      duration_flag: null,
+      outside_geofence: null,
+      corrected_at: null,
     });
     expect(body.visits[2].author).toEqual({ id: USERS.supervisor.id, name: "supervisor" });
   });
@@ -338,9 +353,9 @@ describe("S1-A1: card", () => {
     });
     expect(body.answers).toEqual(
       expect.arrayContaining([
-        { question_key: "planogram_ok", value: true },
-        { question_key: "pos_present", value: false },
-        { question_key: "shelf_photo_before", value: [CARD.uploaded] },
+        { question_key: "planogram_ok", product_id: null, value: true },
+        { question_key: "pos_present", product_id: null, value: false },
+        { question_key: "shelf_photo_before", product_id: null, value: [CARD.uploaded] },
       ]),
     );
     expect(body.answers).toHaveLength(4);
@@ -416,21 +431,29 @@ describe("rights", () => {
     }
   });
 
-  test("observer (slice 5) and supervisor (slice 4) see the project but not its visits: 403", async () => {
-    for (const token of [tokens.observer, tokens.supervisor]) {
-      for (const path of [
-        visitsOf(IDS.project),
-        `${visitsOf(IDS.project)}/${CARD.visit}`,
-        `/projects/${IDS.project}/visit-authors`,
-      ]) {
-        const res = await get(h, token, path);
-        expect(res.statusCode).toBe(403);
-        expect(res.json().message).toBe(
-          "Only Platform admin and the Project admin see the visits of the project",
-        );
-        expect(res.body).not.toContain(CARD.visit);
-      }
+  test("observer sees the project but not its visits until slice 5: 403", async () => {
+    for (const path of [
+      visitsOf(IDS.project),
+      `${visitsOf(IDS.project)}/${CARD.visit}`,
+      `/projects/${IDS.project}/visit-authors`,
+      `/projects/${IDS.project}/visit-rejections`,
+    ]) {
+      const res = await get(h, tokens.observer, path);
+      expect(res.statusCode).toBe(403);
+      expect(res.json().message).toBe(
+        "Only Platform admin, the Project admin and supervisors see the visits of the project",
+      );
+      expect(res.body).not.toContain(CARD.visit);
     }
+  });
+
+  test("a supervisor without a team sees only their own visits (task 4.5)", async () => {
+    const res = await get(h, tokens.supervisor, visitsOf(IDS.project));
+    expect(res.statusCode).toBe(200);
+    expect(ids(res.json())).toEqual([VISIT.supervisor]);
+    expect(
+      (await get(h, tokens.supervisor, `${visitsOf(IDS.project)}/${CARD.visit}`)).statusCode,
+    ).toBe(404);
   });
 
   test("without a token or with a mobile token: 401", async () => {
@@ -527,8 +550,62 @@ describe("cursor and template (pure)", () => {
 
   test("the template of the visit by its key, none for an unknown key or document", () => {
     const doc = JSON.parse(SLICE1);
-    expect(visitTemplate(doc, "photo_check")?.title).toBe("Photo check");
-    expect(visitTemplate({}, "photo_check")).toBeUndefined();
-    expect(visitTemplate(doc, "missing")).toBeUndefined();
+    expect(visitTemplate(doc, "photo_check").template?.title).toBe("Photo check");
+    expect(visitTemplate(doc, "photo_check").currency).toBe(doc.currency);
+    expect(visitTemplate({}, "photo_check")).toEqual({ template: undefined, currency: undefined });
+    expect(visitTemplate(doc, "missing").template).toBeUndefined();
+  });
+
+  test("2.14: rows of per_product blocks — the snapshot, then SKU answered outside it", () => {
+    const { template } = visitTemplate(JSON.parse(ANSWER_TYPES), "per_sku");
+    if (!template) throw new Error("all_types template");
+    const sku = (n: number) => `0e000000-0000-4000-8000-0000000000c${n}`;
+    const answered = [
+      { questionKey: "shelf_price", productId: sku(3) },
+      { questionKey: "on_shelf", productId: sku(1) },
+      { questionKey: "store_open", productId: null },
+      { questionKey: "unknown", productId: sku(4) },
+    ];
+    const context = {
+      snapshots: [
+        { block: "avail", products: [{ id: sku(1) }, { id: sku(2) }] },
+        { block: "promo", products: [] },
+      ],
+    };
+    expect(blockProductIds(template, context, answered)).toEqual(
+      new Map([
+        ["avail", [sku(1), sku(2), sku(3)]],
+        ["promo", []],
+        ["hyper_sku", []],
+      ]),
+    );
+    // A SKU the catalog cannot describe is still a row; attributes come from the snapshot.
+    const sent = storedContext({
+      outlet: { chain: "Lidl" },
+      snapshots: [{ block: "avail", products: [{ id: sku(1), attrs: { brand: "X" } }] }],
+    });
+    expect(sent?.outlet).toEqual({ chain: "Lidl" });
+    const avail = cardTemplate(
+      template,
+      new Map([["avail", [sku(1), sku(3)]]]),
+      new Map([[sku(1), { id: sku(1), externalCode: "C-1", name: "Cola" }]]),
+      sent?.snapshots,
+    ).blocks.find((b) => b.key === "avail");
+    expect(avail?.products).toEqual([
+      { id: sku(1), externalCode: "C-1", name: "Cola", attrs: { brand: "X" } },
+      { id: sku(3), externalCode: "", name: UNKNOWN_PRODUCT, attrs: undefined },
+    ]);
+    expect(storedContext(null)).toBeUndefined();
+    expect(storedContext({ snapshots: "broken" })).toBeUndefined();
+    expect(storedContext({})).toEqual({ outlet: {}, snapshots: new Map() });
+    // A visit without context: the rows are the SKU of the answers, in their order.
+    for (const none of [null, undefined, { snapshots: "broken" }])
+      expect(blockProductIds(template, none, answered)).toEqual(
+        new Map([
+          ["avail", [sku(3), sku(1)]],
+          ["promo", []],
+          ["hyper_sku", []],
+        ]),
+      );
   });
 });

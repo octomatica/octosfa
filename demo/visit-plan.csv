@@ -1,0 +1,16 @@
+﻿user_email,outlet_code,weekdays,cycle_weeks,position,outlet_name
+merch@example.com,DEMO-0195,Mon Wed Thu,,1,Grand Basket Rumia Nadmorska 10
+merch@example.com,DEMO-0196,Mon Thu,,2,Sklep Na Rogu Rumia Nadmorska 90
+merch@example.com,DEMO-0191,Mon Thu,,3,Corner Daily Rumia Dębowa 8
+merch@example.com,DEMO-0203,Mon Thu,,4,Nook 24 Rumia Polna 90
+merch@example.com,DEMO-0204,Mon Thu,,5,Sklep Jantar Rumia Polna 15
+merch@example.com,DEMO-0192,Mon Thu,,6,Corner Daily Rumia Szkolna 55
+merch@example.com,DEMO-0201,Mon Thu,,7,Sklep Jantar Rumia Szkolna 64
+merch@example.com,DEMO-0193,Mon Thu,,8,Corner Daily Rumia Szkolna 56
+merch@example.com,DEMO-0199,Tue Wed Fri,,1,FreshWay Rumia Ogrodowa 109
+merch@example.com,DEMO-0205,Tue Fri,,2,Sklep Na Rogu Rumia Ogrodowa 30
+merch@example.com,DEMO-0200,Tue Fri,,3,Sklep Mewa Rumia Bursztynowa 13
+merch@example.com,DEMO-0194,Tue Fri,,4,Nook 24 Rumia Żeglarska 1
+merch@example.com,DEMO-0202,Tue Wed Fri,,5,Family Market Rumia Polna 110
+merch@example.com,DEMO-0197,Tue Fri,2,6,Sklep Przystań Rumia Szkolna 67
+merch@example.com,DEMO-0198,Tue Fri,,7,Sklep Pod Lipami Rumia Nadmorska 83
