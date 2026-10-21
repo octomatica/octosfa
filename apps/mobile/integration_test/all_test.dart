@@ -8,9 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'app_test.dart' as app;
 import 'background_test.dart' as background;
 import 'closing_test.dart' as closing;
+import 'field_task_test.dart' as field_task;
 import 'plan_test.dart' as plan;
 import 'product_block_test.dart' as product_block;
 import 'resilience_test.dart' as resilience;
+import 'supervisor_test.dart' as supervisor;
 import 'sync_test.dart' as sync;
 import 'task_test.dart' as task;
 import 'visit_test.dart' as visit;
@@ -26,5 +28,7 @@ void main() {
   group('closing', closing.main);
   group('sync', sync.main);
   group('task', task.main);
+  group('supervisor', supervisor.main);
+  group('field task', field_task.main);
   group('resilience', resilience.main);
 }

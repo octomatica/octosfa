@@ -1,0 +1,11 @@
+﻿email,name,role,supervisor_email,note
+merch3@example.com,Team B Merch 1,Field worker,sup.other@example.com,demo8: has a plan in visit-plan-team.csv
+merch4@example.com,Team B Merch 2,field_worker,sup.other@example.com,
+merch5@example.com,Team B Merch 3,Полевой сотрудник,sup.other@example.com,
+merch9@example.com,Team C Merch,field_worker,nobody@example.com,error on purpose: unknown supervisor
+sup.other@example.com,Team B Supervisor,Supervisor,,demo7: the other team
+merch6@example.com,Team B Merch 4,field_worker,sup.other@example.com,
+boss@example.com,Platform Boss,Platform admin,,error on purpose: not a project role
+lead.demo@example.com,Demo Lead,Супервайзер,,demo6: above demo4
+merch7@example.com,Team B Merch 5,field_worker,sup.other@example.com,
+merch8@example.com,Team B Merch 6,field_worker,sup.other@example.com,

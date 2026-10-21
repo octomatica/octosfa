@@ -6,14 +6,15 @@ import '../../app/field_work.dart';
 import '../../auth/session.dart';
 import '../../sync/sync_status.dart';
 import '../../ui/widgets/sync_badge.dart';
+import '../team/team_tab.dart';
 import '../update/update_app_screen.dart';
 import '../upload/upload_screen.dart';
 import 'my_day_tab.dart';
 import 'outlets_tab.dart';
 import 'sign_out.dart';
 
-/// The main screen of a signed-in worker (RFC-4 «Карта экранов»): «My day» and «Outlets», the
-/// project name and `SyncBadge` on top. Everything comes from the local database: it opens without
+/// The main screen of a signed-in worker (RFC-4 «Карта экранов»): «My day» and «Outlets», and
+/// «Team» for a supervisor (RFC-4 «Режим супервайзера»); the project name and `SyncBadge` on top. Everything comes from the local database: it opens without
 /// network (S0-6). An app older than the minimum version shows «Update the app» instead, once no
 /// visit is in progress and the outbox is sent (ADR-0044). The menu on top signs out (ADR-0060).
 class HomeScreen extends StatefulWidget {
@@ -41,6 +42,25 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _tab = 0;
   late final Stream<SyncStatus>? _status = widget.sync?.watchStatus();
+
+  /// The user is a supervisor: the «Team» tab (RFC-4).
+  bool _supervisor = false;
+  StreamSubscription<bool>? _supervision;
+
+  @override
+  void initState() {
+    super.initState();
+    // Followed here, not by a StreamBuilder: «Update the app» replaces the tabs for a while.
+    _supervision = widget.work.team?.watchSupervisor().listen((value) {
+      if (value != _supervisor) setState(() => _supervisor = value);
+    });
+  }
+
+  @override
+  void dispose() {
+    unawaited(_supervision?.cancel());
+    super.dispose();
+  }
 
   Future<void> _refresh() async => widget.sync?.syncNow();
 
@@ -107,6 +127,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _home(SyncControls? sync, SyncStatus? status) {
+    final supervisor = _supervisor;
+    // No longer a supervisor (the last pull said so): back to «My day».
+    final tab = !supervisor && _tab == 2 ? 0 : _tab;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -144,7 +167,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: CircularProgressIndicator(key: Key('signOut.progress')),
               )
             : IndexedStack(
-                index: _tab,
+                index: tab,
                 children: [
                   MyDayTab(
                     session: widget.session,
@@ -160,26 +183,43 @@ class _HomeScreenState extends State<HomeScreen> {
                     onRefresh: _refresh,
                     onCompleted: sync == null ? null : _completed,
                     onVisitClosed: _visitClosed,
+                    supervisor: supervisor,
+                    onTaskSaved: sync?.visitCompleted,
                   ),
+                  if (supervisor)
+                    TeamTab(
+                      session: widget.session,
+                      work: widget.work,
+                      onRefresh: _refresh,
+                      // Up only, as a finished visit: the task goes at once.
+                      onTaskSaved: sync?.visitCompleted,
+                    ),
                 ],
               ),
       ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
+        selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(
+        destinations: [
+          const NavigationDestination(
             key: Key('tab.day'),
             icon: Icon(Icons.today_outlined),
             selectedIcon: Icon(Icons.today),
             label: 'My day',
           ),
-          NavigationDestination(
+          const NavigationDestination(
             key: Key('tab.outlets'),
             icon: Icon(Icons.store_outlined),
             selectedIcon: Icon(Icons.store),
             label: 'Outlets',
           ),
+          if (supervisor)
+            const NavigationDestination(
+              key: Key('tab.team'),
+              icon: Icon(Icons.groups_outlined),
+              selectedIcon: Icon(Icons.groups),
+              label: 'Team',
+            ),
         ],
       ),
     );

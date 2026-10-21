@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:uuid/uuid.dart';
 
 import '../data/field_data.dart';
+import '../data/team.dart';
 import '../device/storage.dart';
 import '../data/visits.dart';
 import '../location/geolocation.dart';
@@ -36,6 +37,7 @@ class FieldWork {
     this.processPhoto = photos.processPhoto,
     this.onError,
     this.deleteDatabaseKey,
+    this.team,
     DateTime Function()? clock,
     String Function()? newId,
   }) : clock = clock ?? DateTime.now,
@@ -70,6 +72,9 @@ class FieldWork {
   /// would; null in other builds.
   final Future<void> Function()? deleteDatabaseKey;
 
+  /// The supervisor's mode (RFC-4); null — the screens never show it (widget tests of others).
+  final TeamData? team;
+
   final DateTime Function() clock;
   final String Function() newId;
 
@@ -84,6 +89,11 @@ class FieldWork {
 
   /// Path of the stored file of photo [id].
   String photoPath(String id) => '${photosDirectory.path}/$id.jpg';
+
+  /// Path of the example photo [photoId] of task [taskId]: where the sync keeps examples, so that
+  /// one taken here is not downloaded again (ADR-0058 p. 5, ADR-0059 p. 4).
+  String examplePath(String taskId, String photoId) =>
+      '${photosDirectory.path}/task_examples/$taskId-$photoId.jpg';
 }
 
 /// The sync as the field screens see it: its state and its triggers (RFC-1, RFC-4).
