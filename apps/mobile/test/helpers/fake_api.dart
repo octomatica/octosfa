@@ -92,6 +92,7 @@ const loginPath = '/api/mobile/v1/auth/login';
 /// `PUT` and `GET` of the database key copy (ADR-0042).
 String dbKeyPath(String dbId) => '/api/mobile/v1/db-keys/$dbId';
 const refreshPath = '/api/mobile/v1/auth/refresh';
+const logoutPath = '/api/mobile/v1/auth/logout';
 
 const userId = '11111111-1111-4111-8111-111111111111';
 const projectId = '22222222-2222-4222-8222-222222222222';

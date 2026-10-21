@@ -14,6 +14,7 @@ import {
 } from "../../../test/visits-fixture.ts";
 import { SURFACES } from "../../app.ts";
 import { createS3PhotoStorage, PHOTO_MAX_BYTES } from "../visits/index.ts";
+import { localDate } from "./service.ts";
 
 const MOBILE = SURFACES.mobile.prefix;
 const ADMIN = SURFACES.admin.prefix;
@@ -60,7 +61,8 @@ afterAll(async () => {
   await minio?.stop();
 });
 
-const today = () => new Date().toISOString().slice(0, 10);
+// In the project's zone, as the API checks the due date: the UTC date is a day behind after 22:00.
+const today = () => localDate("Europe/Warsaw", new Date());
 const inject = (token: string, method: "GET" | "POST" | "PUT", url: string, payload?: object) =>
   h.app.inject({
     method,

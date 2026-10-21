@@ -198,6 +198,51 @@ describe("S0-U2 refresh with rotation", () => {
   });
 });
 
+describe("sign-out from the mobile app", () => {
+  test("logout revokes the session of the token; other devices keep theirs", async () => {
+    const phone = { ...DEVICE, device_id: "logout-phone" };
+    const tablet = { ...DEVICE, device_id: "logout-tablet" };
+    const onPhone = (await mobileLogin(USERS.fieldWorker.email, PASSWORD, phone)).body;
+    const onTablet = (await mobileLogin(USERS.fieldWorker.email, PASSWORD, tablet)).body;
+    const logout = await h.app.inject({
+      method: "POST",
+      url: `${MOBILE}/logout`,
+      payload: { refresh_token: onPhone.refresh_token },
+    });
+    expect(logout.statusCode).toBe(204);
+    expect((await mobileRefresh(onPhone.refresh_token)).status).toBe(401);
+    expect((await mobileRefresh(onTablet.refresh_token)).status).toBe(200);
+    expect(h.sink.lines.find((l) => l.event === "auth.logout" && l.app === "mobile")).toMatchObject(
+      { user_id: USERS.fieldWorker.id },
+    );
+  });
+
+  test("unknown and admin tokens are ignored: 204, the admin session stays", async () => {
+    const unknown = await h.app.inject({
+      method: "POST",
+      url: `${MOBILE}/logout`,
+      payload: { refresh_token: "unknown" },
+    });
+    expect(unknown.statusCode).toBe(204);
+    const admin = await adminLogin(USERS.supervisor.email);
+    const wrongApp = await h.app.inject({
+      method: "POST",
+      url: `${MOBILE}/logout`,
+      payload: { refresh_token: admin.refresh },
+    });
+    expect(wrongApp.statusCode).toBe(204);
+    const refreshed = await h.app.inject({
+      method: "POST",
+      url: `${ADMIN}/refresh`,
+      headers: { cookie: `sfa_admin_refresh=${admin.refresh}` },
+    });
+    expect(refreshed.statusCode).toBe(200);
+    const rotated = /^sfa_admin_refresh=([^;]+)/.exec(String(refreshed.headers["set-cookie"]))?.[1];
+    if (rotated) secrets.add(rotated);
+    secrets.add(refreshed.json().access_token);
+  });
+});
+
 describe("S0-U3 expired access token", () => {
   test("accepted for 15 minutes, then 401 on a protected endpoint", async () => {
     const { body } = await adminLogin(USERS.projectAdmin.email);

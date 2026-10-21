@@ -14,6 +14,7 @@ import '../models/mobile_tokens.dart';
 import '../models/photo_upload_complete_input.dart';
 import '../models/photo_upload_url.dart';
 import '../models/photo_uploaded.dart';
+import '../models/post_api_mobile_v1_auth_logout_response_enum1.dart';
 import '../models/put_api_mobile_v1_db_keys_db_id_response_enum0.dart';
 import '../models/sync_pull_request_input.dart';
 import '../models/sync_pull_response.dart';
@@ -59,6 +60,12 @@ abstract class FallbackClient {
   /// Exchange a refresh token for a new token pair (rotation)
   @POST('/api/mobile/v1/auth/refresh')
   Future<MobileTokens> postApiMobileV1AuthRefresh({
+    @Body() required MobileRefreshRequestInput body,
+  });
+
+  /// Sign out: revokes the session of the refresh token; unknown, used or expired tokens are ignored
+  @POST('/api/mobile/v1/auth/logout')
+  Future<PostApiMobileV1AuthLogoutResponseEnum1?> postApiMobileV1AuthLogout({
     @Body() required MobileRefreshRequestInput body,
   });
 

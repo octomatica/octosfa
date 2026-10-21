@@ -339,6 +339,22 @@ export function mobileRoutes(
         return { ...tokens(result.value), ...(until ? { upload_until: until.toISOString() } : {}) };
       },
     );
+
+    app.post(
+      "/auth/logout",
+      {
+        schema: {
+          summary:
+            "Sign out: revokes the session of the refresh token; unknown, used or expired tokens are ignored",
+          body: MobileRefreshRequest,
+          response: { 204: z.null() },
+        },
+      },
+      async (request, reply) => {
+        await service.logout("mobile", request.body.refresh_token, request.log);
+        return reply.code(204).send(null);
+      },
+    );
   };
 }
 

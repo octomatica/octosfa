@@ -1693,6 +1693,26 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AccessRevoked"
+  /api/mobile/v1/auth/logout:
+    post:
+      summary: "Sign out: revokes the session of the refresh token; unknown, used or
+        expired tokens are ignored"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MobileRefreshRequestInput"
+      responses:
+        "204":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: string
+                nullable: true
+                enum:
+                  - null
   /api/mobile/v1/projects/{projectId}/sync/pull:
     post:
       summary: Pull reference data and the plan by streams (up to 500 records per
