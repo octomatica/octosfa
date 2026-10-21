@@ -88,7 +88,10 @@ const PhotoMetadata = z
   .object({
     /** Generated on the device; the file is uploaded later by `upload-url`. */
     id: z.uuid(),
-    question_key: z.string().min(1).max(200),
+    /** The photo question; exactly one of `question_key` and `task_id` (ADR-0055 п. 1). */
+    question_key: z.string().min(1).max(200).nullish(),
+    /** The task whose result the photo is (`task_results`), instead of a question. */
+    task_id: z.uuid().nullish(),
     taken_at: z.iso.datetime({ offset: true }),
     /** Where the photo was taken; a gallery photo comes without it (ADR-0027 п. 6). */
     location: Location.nullish(),
@@ -132,6 +135,17 @@ const VisitContext = z
     snapshots: z.array(VisitSnapshot).max(200).nullish(),
   })
   .meta({ id: "VisitContext" });
+
+/** ADR-0055 п. 1: the result of a task of the outlet, done in this visit. */
+const VisitTaskResult = z
+  .object({
+    /** A task of the stream `tasks` for this user and outlet. */
+    task_id: z.uuid(),
+    /** «Done»: closes an open task if the visit started before the end of its due date. */
+    done: z.boolean(),
+    comment: z.string().max(1000).nullish(),
+  })
+  .meta({ id: "VisitTaskResult" });
 
 /** RFC-2 key of a cancellation reason of the project (ADR-0036 п. 5). */
 const ReasonKey = z
@@ -179,6 +193,11 @@ const VisitUpload = z
     corrected_at: z.iso.datetime({ offset: true }).nullish(),
     /** Visit duration by the device's monotonic clock, seconds (until the cancellation if cancelled). */
     duration_seconds: z.number().int().min(0).max(604_800).nullish(),
+    /**
+     * Results of the outlet's tasks (ADR-0055); absent, null or empty — none. Photos of a result
+     * are in `photos` with its `task_id`, at most 3 per task.
+     */
+    task_results: z.array(VisitTaskResult).max(50).nullish(),
   })
   .superRefine((v, ctx) => {
     // ADR-0040 п. 1: which fields a status requires; more of the shape — 422 in the handler.
@@ -196,6 +215,16 @@ const VisitUpload = z
     if (v.revision > 1 && v.corrected_at == null) {
       issue("corrected_at", "required with revision above 1");
     }
+    // ADR-0055 п. 1: a photo is of a question or of a task.
+    v.photos.forEach((p, i) => {
+      if ((p.question_key == null) === (p.task_id == null)) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["photos", i],
+          message: "exactly one of question_key and task_id",
+        });
+      }
+    });
   })
   .meta({ id: "VisitUpload" });
 
@@ -218,6 +247,8 @@ const REJECTION_CODES = [
   "edit_window_closed",
   "invalid_cancellation",
   "unknown_cancel_reason",
+  "unknown_task",
+  "invalid_task_results",
 ] as const satisfies readonly RejectionCode[];
 
 /** 409 and 422 of a visit: rejected for good, the device does not resend it (RFC-1). */
@@ -247,6 +278,9 @@ const REJECTION_MESSAGES: Record<RejectionCode, string> = {
   invalid_cancellation:
     "A cancelled visit carries no answers, photos, context or finish and is never corrected",
   unknown_cancel_reason: "No such cancellation reason in the project",
+  unknown_task: "No such task of yours at this outlet in the project",
+  invalid_task_results:
+    "The task results are repeated, lack a required photo, or their photos do not match them",
 };
 
 const ProjectParams = z.object({ projectId: z.uuid() });

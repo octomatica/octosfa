@@ -491,9 +491,15 @@ export interface Location {
   accuracyM: number | null;
 }
 
+/** Either the question or the task of an answer or a photo (ADR-0050 п. 4, ADR-0055 п. 3). */
+export type AnswerOwner =
+  | { questionKey: string; taskId?: undefined }
+  | { questionKey?: undefined; taskId: string };
+
 export interface NewPhoto {
   id: string;
-  questionKey: string;
+  /** The photo question or the task the photo is a result of. */
+  owner: AnswerOwner;
   /** SKU of the answer the photo is in (ADR-0027 п. 5). */
   productId: string | null;
   storageKey: string;
@@ -626,11 +632,16 @@ export async function visitPhotoIds(
 export async function keepPhoto(
   tx: Transaction,
   target: { id: string; localDate: string },
-  p: { id: string; questionKey: string; productId: string | null },
+  p: { id: string; owner: AnswerOwner; productId: string | null },
 ): Promise<void> {
   await tx
     .update(photo)
-    .set({ questionKey: p.questionKey, productId: p.productId, removedAt: null })
+    .set({
+      questionKey: p.owner.questionKey ?? null,
+      taskId: p.owner.taskId ?? null,
+      productId: p.productId,
+      removedAt: null,
+    })
     .where(
       and(eq(photo.localDate, target.localDate), eq(photo.visitId, target.id), eq(photo.id, p.id)),
     );
@@ -753,7 +764,7 @@ export async function insertRejection(tx: Transaction, r: Rejection): Promise<vo
 export async function insertContent(
   tx: Transaction,
   v: Pick<NewVisit, "id" | "tenantId" | "projectId" | "localDate">,
-  answers: readonly { questionKey: string; productId: string | null; value: unknown }[],
+  answers: readonly { owner: AnswerOwner; productId: string | null; value: unknown }[],
   photos: readonly NewPhoto[],
 ): Promise<void> {
   const owner = {
@@ -766,7 +777,8 @@ export async function insertContent(
     await tx.insert(answer).values(
       answers.map((a) => ({
         ...owner,
-        questionKey: a.questionKey,
+        questionKey: a.owner.questionKey ?? null,
+        taskId: a.owner.taskId ?? null,
         productId: a.productId,
         // JSON null is a value too (`jsonb 'null'`), not SQL NULL.
         value: sql`${JSON.stringify(a.value ?? null)}::jsonb`,
@@ -778,7 +790,8 @@ export async function insertContent(
       photos.map((p) => ({
         ...owner,
         id: p.id,
-        questionKey: p.questionKey,
+        questionKey: p.owner.questionKey ?? null,
+        taskId: p.owner.taskId ?? null,
         productId: p.productId,
         storageKey: p.storageKey,
         takenAt: p.takenAt,
@@ -834,4 +847,69 @@ export async function pendingPhotoIds(
     )
     .orderBy(asc(photo.takenAt), asc(photo.id));
   return rows.map((r) => r.id);
+}
+
+/** Tasks the stored results of the visit mark done (ADR-0055 п. 5), before they are replaced. */
+export async function doneTaskIds(
+  tx: Transaction,
+  target: { id: string; localDate: string },
+): Promise<string[]> {
+  const rows = await tx
+    .select({ taskId: answer.taskId })
+    .from(answer)
+    .where(
+      and(
+        eq(answer.localDate, target.localDate),
+        eq(answer.visitId, target.id),
+        isNotNull(answer.taskId),
+        sql`${answer.value} ->> 'done' = 'true'`,
+      ),
+    );
+  return rows.flatMap((r) => (r.taskId === null ? [] : [r.taskId]));
+}
+
+/**
+ * ADR-0055 п. 5: completed visits other than `exceptVisitId` with a done result of each of
+ * `taskIds`; the start is moved by the clock skew of the first receipt.
+ */
+export async function doneResultVisits(
+  tx: Transaction,
+  taskIds: readonly string[],
+  exceptVisitId: string,
+): Promise<{ taskId: string; id: string; localDate: string; startedAt: Date; receivedAt: Date }[]> {
+  if (taskIds.length === 0) return [];
+  const rows = await tx
+    .select({
+      taskId: answer.taskId,
+      id: visit.id,
+      localDate: visit.localDate,
+      startedAt: visit.startedAt,
+      deviceTime: visit.deviceTime,
+      receivedAt: visit.receivedAt,
+    })
+    .from(answer)
+    .innerJoin(visit, and(eq(visit.localDate, answer.localDate), eq(visit.id, answer.visitId)))
+    .where(
+      and(
+        inArray(answer.taskId, [...taskIds]),
+        sql`${answer.value} ->> 'done' = 'true'`,
+        sql`${visit.id} <> ${exceptVisitId}`,
+        eq(visit.status, "completed"),
+      ),
+    );
+  return rows.flatMap((r) =>
+    r.taskId === null
+      ? []
+      : [
+          {
+            taskId: r.taskId,
+            id: r.id,
+            localDate: r.localDate,
+            startedAt: new Date(
+              r.startedAt.getTime() + (r.receivedAt.getTime() - r.deviceTime.getTime()),
+            ),
+            receivedAt: r.receivedAt,
+          },
+        ],
+  );
 }

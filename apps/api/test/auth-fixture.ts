@@ -44,7 +44,7 @@ import {
   projectSettings,
 } from "../src/modules/projects/index.ts";
 import { createSync } from "../src/modules/sync/index.ts";
-import { createTasks, syncTasks } from "../src/modules/tasks/index.ts";
+import { createTasks, syncTasks, visitTasks } from "../src/modules/tasks/index.ts";
 import {
   createVisits,
   type PhotoStorage,
@@ -230,6 +230,7 @@ export async function harness(
     outlets: visitOutlets,
     plans: visitPlans,
     products: visitProducts,
+    tasks: visitTasks,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     people: lookup,
     org: orgStructure,

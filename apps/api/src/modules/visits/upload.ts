@@ -1,6 +1,7 @@
 // Visit acceptance `PUT /visits/{uuid}` (RFC-1 «Синхронизация вверх», ADR-0017, ADR-0027,
-// ADR-0040). The repeat check comes first, then a correction of a received visit or the checks of a
-// new one; everything runs in one transaction with the project context. Refusals go to the journal.
+// ADR-0040, ADR-0055). The repeat check comes first, then a correction of a received visit or the
+// checks of a new one; everything runs in one transaction with the project context. Refusals go to
+// the journal.
 import {
   type Answer,
   type AnswerError,
@@ -9,15 +10,17 @@ import {
   validateAnswers,
   withoutHidden,
 } from "@sfa/config";
-import { type AppDatabase, lockChangeSeqShared, type Transaction } from "@sfa/db";
+import { type AppDatabase, lockChangeSeq, lockChangeSeqShared, type Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
 import { type CurrentUser, mobileContext } from "../auth/index.ts";
 import type { VisitOutlet, VisitOutlets, VisitProducts } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
 import type { VisitPlans } from "../plans/index.ts";
 import type { ProjectSettings } from "../projects/index.ts";
+import type { VisitTasks } from "../tasks/index.ts";
 import {
   checkContext,
+  checkTaskResults,
   contentHash,
   correctionTime,
   geofence,
@@ -26,12 +29,17 @@ import {
   lowerIds,
   photoKey,
   photoProducts,
+  serverStart,
   snapshotProductIds,
   storedAnswers,
+  type TaskResultInput,
   type VisitContextInput,
 } from "./accept.ts";
 import {
+  type AnswerOwner,
   deleteAnswers,
+  doneResultVisits,
+  doneTaskIds,
   editWindowEnd,
   findVisit,
   insertContent,
@@ -72,7 +80,9 @@ export interface VisitUpload {
   answers: Answer[];
   photos: {
     id: string;
-    question_key: string;
+    /** Exactly one of `question_key` and `task_id` (the schema checks it, ADR-0055 п. 1). */
+    question_key?: string | null | undefined;
+    task_id?: string | null | undefined;
     taken_at: string;
     location?: LocationInput | null | undefined;
     source: "camera" | "gallery";
@@ -87,6 +97,8 @@ export interface VisitUpload {
   corrected_at?: string | null | undefined;
   /** By the monotonic clock of the device (Г4). */
   duration_seconds?: number | null | undefined;
+  /** ADR-0055 п. 1: absent, null or empty — a visit of a build before slice 4 or without tasks. */
+  task_results?: TaskResultInput[] | null | undefined;
 }
 
 /** ADR-0017 п. 5, ADR-0040 п. 8: why a visit is rejected for good (409, 422). */
@@ -101,7 +113,9 @@ export type RejectionCode =
   | "invalid_photos"
   | "edit_window_closed"
   | "invalid_cancellation"
-  | "unknown_cancel_reason";
+  | "unknown_cancel_reason"
+  | "unknown_task"
+  | "invalid_task_results";
 
 /** `created` — 201, a visit new to the server; otherwise 200 (a repeat or a correction). */
 export type UploadResult =
@@ -158,6 +172,7 @@ export interface UploadDeps {
   configs: ConfigDocuments;
   plans: VisitPlans;
   projects: ProjectSettings;
+  tasks: VisitTasks;
   now: () => Date;
 }
 
@@ -177,9 +192,39 @@ interface Checked {
   outlet: VisitOutlet;
   template: Template;
   answers: Answer[];
-  /** SKU of the answer of each photo. */
+  /** SKU of the answer of each photo of a question. */
   photoSku: Map<string, string | null>;
+  /** Task results (ADR-0055 п. 3). */
+  results: TaskResultInput[];
 }
+
+/** The question or the task of a photo (the schema requires exactly one). */
+const photoOwner = (p: VisitUpload["photos"][number]): AnswerOwner =>
+  p.task_id != null ? { taskId: p.task_id } : { questionKey: p.question_key ?? "" };
+
+/** ADR-0055 п. 3: the stored value of a task result. */
+const resultValue = (r: TaskResultInput) => ({ done: r.done, comment: r.comment ?? null });
+
+/** Answers and task results as rows of `answer`. */
+const answerRows = (checked: Checked) => [
+  ...checked.answers.map((x) => ({
+    owner: { questionKey: x.key } as AnswerOwner,
+    productId: x.product ?? null,
+    value: x.value,
+  })),
+  ...checked.results.map((r) => ({
+    owner: { taskId: r.task_id } as AnswerOwner,
+    productId: null,
+    value: resultValue(r),
+  })),
+];
+
+/**
+ * ADR-0055 п. 6: an upload that may write `visit_task` (task results, or a correction that may
+ * drop them) takes the `change_seq` lock exclusively; others share it (ADR-0040 п. 6).
+ */
+const writesTasks = (body: VisitUpload) =>
+  (body.task_results ?? []).length > 0 || body.revision > 1;
 
 export class VisitUploads {
   private readonly deps: UploadDeps;
@@ -208,8 +253,10 @@ export class VisitUploads {
     let result: UploadResult;
     try {
       result = await this.visits.transaction(ctx, async (tx) => {
-        // ADR-0040 п. 6: the plan of the project does not change until this visit is committed.
-        await lockChangeSeqShared(tx, ctx.projectId);
+        // ADR-0040 п. 6: the plan of the project does not change until this visit is committed;
+        // ADR-0055 п. 6: exclusively when the visit may change tasks.
+        if (writesTasks(body)) await lockChangeSeq(tx, ctx.projectId);
+        else await lockChangeSeqShared(tx, ctx.projectId);
         const stored = await findVisit(tx, id);
         if (stored) return this.repeatOrCorrect(tx, attempt, stored);
         return this.acceptNew(tx, attempt);
@@ -352,7 +399,7 @@ export class VisitUploads {
       }
       return {
         ok: true,
-        checked: { outlet, template, answers: [], photoSku: new Map() },
+        checked: { outlet, template, answers: [], photoSku: new Map(), results: [] },
         date: visitDate,
       };
     }
@@ -365,9 +412,31 @@ export class VisitUploads {
     const errors = validateAnswers(template, body.answers, context);
     if (errors.length > 0) return rejected("invalid_answers", errors);
     const answers = storedAnswers(template, withoutHidden(template, body.answers, context));
-    const photoSku = photoProducts(template, answers, body.photos);
+    const questionPhotos = body.photos.flatMap((p) =>
+      p.question_key == null ? [] : [{ ...p, question_key: p.question_key }],
+    );
+    const photoSku = photoProducts(template, answers, questionPhotos);
     if (!photoSku) return rejected("invalid_photos");
-    return { ok: true, checked: { outlet, template, answers, photoSku }, date: visitDate };
+    // ADR-0055 п. 2: one photo id once among all photos, of a question or of a task.
+    if (new Set(body.photos.map((p) => p.id)).size !== body.photos.length) {
+      return rejected("invalid_photos");
+    }
+    const results = body.task_results ?? [];
+    const taskPhotos = body.photos.flatMap((p) =>
+      p.task_id == null ? [] : [{ task_id: p.task_id }],
+    );
+    if (results.length > 0 || taskPhotos.length > 0) {
+      const tasks = await this.deps.tasks.find(tx, [
+        ...new Set([...results.map((r) => r.task_id), ...taskPhotos.map((p) => p.task_id)]),
+      ]);
+      const code = checkTaskResults(results, taskPhotos, tasks, a.userId, body.outlet_id);
+      if (code) return rejected(code);
+    }
+    return {
+      ok: true,
+      checked: { outlet, template, answers, photoSku, results },
+      date: visitDate,
+    };
   }
 
   /**
@@ -388,6 +457,36 @@ export class VisitUploads {
     return correctionTime(correctedAt, a.deviceTime, a.receivedAt).getTime() <= end.getTime();
   }
 
+  /**
+   * ADR-0055 п. 4–5: closes the tasks the results mark done; a task this visit closed before
+   * (`wasDone`, a correction) and no longer marks done moves to another visit or opens again.
+   */
+  private async settleTasks(
+    tx: Transaction,
+    a: Attempt,
+    target: { id: string; localDate: string },
+    results: readonly TaskResultInput[],
+    wasDone: readonly string[],
+  ): Promise<void> {
+    const done = new Set(results.filter((r) => r.done).map((r) => r.task_id));
+    const released = wasDone.filter((id) => !done.has(id));
+    if (done.size === 0 && released.length === 0) return;
+    const timezone = await this.deps.projects.timezone(tx, a.ctx.projectId);
+    if (timezone === undefined) throw new Error(`project ${a.ctx.projectId} is not in the context`);
+    const visit = {
+      ...target,
+      startedAt: serverStart(new Date(a.body.started_at), a.deviceTime, a.receivedAt),
+      receivedAt: a.receivedAt,
+    };
+    for (const id of done) await this.deps.tasks.close(tx, id, visit, timezone);
+    if (released.length === 0) return;
+    const others = await doneResultVisits(tx, released, a.id);
+    for (const id of released) {
+      const candidates = others.filter((v) => v.taskId === id);
+      await this.deps.tasks.release(tx, id, a.id, candidates, timezone);
+    }
+  }
+
   private newPhotos(
     a: Attempt,
     date: string,
@@ -398,7 +497,7 @@ export class VisitUploads {
       .filter((p) => ids.has(p.id))
       .map((p) => ({
         id: p.id,
-        questionKey: p.question_key,
+        owner: photoOwner(p),
         productId: checked.photoSku.get(p.id) ?? null,
         storageKey: photoKey(a.ctx.projectId, date, a.id, p.id),
         takenAt: new Date(p.taken_at),
@@ -466,13 +565,10 @@ export class VisitUploads {
     await insertContent(
       tx,
       row,
-      checked.answers.map((x) => ({
-        questionKey: x.key,
-        productId: x.product ?? null,
-        value: x.value,
-      })),
+      answerRows(checked),
       this.newPhotos(a, date, checked, new Set(photoIds)),
     );
+    await this.settleTasks(tx, a, { id: a.id, localDate: date }, checked.results, []);
     return { ok: true, created: true, missingPhotoIds: photoIds };
   }
 
@@ -519,6 +615,7 @@ export class VisitUploads {
       context: a.body.context ?? null,
       correctedAt: a.receivedAt,
     });
+    const wasDone = await doneTaskIds(tx, target);
     await deleteAnswers(tx, target);
     await insertContent(
       tx,
@@ -528,21 +625,18 @@ export class VisitUploads {
         projectId: a.ctx.projectId,
         localDate: stored.localDate,
       },
-      checked.answers.map((x) => ({
-        questionKey: x.key,
-        productId: x.product ?? null,
-        value: x.value,
-      })),
+      answerRows(checked),
       this.newPhotos(a, stored.localDate, checked, added),
     );
     for (const p of a.body.photos) {
       if (added.has(p.id)) continue;
       await keepPhoto(tx, target, {
         id: p.id,
-        questionKey: p.question_key,
+        owner: photoOwner(p),
         productId: checked.photoSku.get(p.id) ?? null,
       });
     }
+    await this.settleTasks(tx, a, target, checked.results, wasDone);
     await removePhotosExcept(
       tx,
       target,

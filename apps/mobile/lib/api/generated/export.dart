@@ -19,6 +19,7 @@ export 'models/photo_metadata_input.dart';
 export 'models/visit_snapshot_product_input.dart';
 export 'models/visit_snapshot_input.dart';
 export 'models/visit_context_input.dart';
+export 'models/visit_task_result_input.dart';
 export 'models/visit_upload_input.dart';
 export 'models/task_upload_input.dart';
 export 'models/task_edit_input.dart';

@@ -8,6 +8,7 @@ import 'answer_input.dart';
 import 'location_input.dart';
 import 'photo_metadata_input.dart';
 import 'visit_context_input.dart';
+import 'visit_task_result_input.dart';
 import 'visit_upload_input_status.dart';
 
 part 'visit_upload_input.g.dart';
@@ -32,6 +33,7 @@ class VisitUploadInput {
     this.cancelledAt,
     this.correctedAt,
     this.durationSeconds,
+    this.taskResults,
   });
 
   factory VisitUploadInput.fromJson(Map<String, Object?> json) =>
@@ -64,6 +66,8 @@ class VisitUploadInput {
   final DateTime? correctedAt;
   @JsonKey(name: 'duration_seconds')
   final int? durationSeconds;
+  @JsonKey(name: 'task_results')
+  final List<VisitTaskResultInput>? taskResults;
 
   Map<String, Object?> toJson() => _$VisitUploadInputToJson(this);
 }
