@@ -160,12 +160,17 @@ class SyncService {
         await _keyBackup?.ensure();
         ok = await _pullOrSend(project);
       }
+      // A deactivated account sends only visits and photos (`outbox` routes, ADR-0038 p. 3): its
+      // tasks would come back 403 and look refused (ADR-0059 p. 4). They wait on the phone.
+      final tasks = !await _uploadOnly();
       // Tasks before visits: a visit may carry the result of a task set on this phone
       // (ADR-0058, ADR-0059 p. 4).
-      ok = await _sendTasks(user, project, request.manual) && ok;
+      if (tasks) ok = await _sendTasks(user, project, request.manual) && ok;
       ok = await _sendVisits(user, project, request.manual) && ok;
       ok = await _sendPhotos(user, project, request.manual) && ok;
-      ok = await _sendTaskPhotos(user, project, request.manual) && ok;
+      if (tasks) {
+        ok = await _sendTaskPhotos(user, project, request.manual) && ok;
+      }
       // Last and never a failure of the session: the example is a help, not data (ADR-0058 p. 5).
       if (pull) await _downloadExamples(project);
       await _setState(SyncState.noAccess, null);
@@ -1403,13 +1408,17 @@ SELECT
   }
 
   /// Deletes [sent] and its entry, unless the task was changed again meanwhile: the newer change
-  /// goes with its entry.
+  /// goes with its entry. The content is compared too: `changed_at` is stored to the second, and
+  /// a change in the same second must not go with the answer to the one before.
   Future<void> _dropChange(TaskChangeRow sent) async {
     final deleted =
         await (_db.delete(_db.taskChanges)..where(
               (c) =>
                   c.taskId.equals(sent.taskId) &
-                  c.changedAt.equals(sent.changedAt),
+                  c.changedAt.equals(sent.changedAt) &
+                  c.description.equalsNullable(sent.description) &
+                  c.dueDate.equalsNullable(sent.dueDate) &
+                  c.cancel.equals(sent.cancel),
             ))
             .go();
     if (deleted > 0) await _deleteEntry(OutboxKind.taskChange, sent.taskId);

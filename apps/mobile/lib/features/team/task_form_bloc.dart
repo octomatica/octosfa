@@ -61,7 +61,8 @@ final class TaskFormSubmitted extends TaskFormEvent {
 }
 
 /// What is missing before «Save».
-enum TaskFormError { assignee, outlet, text }
+/// What keeps a task from saving: a field to fill, or the phone failed to write it ([save]).
+enum TaskFormError { assignee, outlet, text, save }
 
 enum TaskFormStatus { editing, saving, saved }
 
@@ -269,6 +270,27 @@ class TaskFormBloc extends Bloc<TaskFormEvent, TaskFormState> {
     final user = _session.user.id;
     final project = _session.project.id;
     final edited = _edited;
+    try {
+      await _save(edited, user, project, text);
+    } catch (error, stack) {
+      _work.onError?.call(error, stack);
+      emit(
+        state.copyWith(
+          status: TaskFormStatus.editing,
+          errors: const {TaskFormError.save},
+        ),
+      );
+      return;
+    }
+    emit(state.copyWith(status: TaskFormStatus.saved));
+  }
+
+  Future<void> _save(
+    SetTask? edited,
+    String user,
+    String project,
+    String text,
+  ) async {
     if (edited == null) {
       await _team.setTask(
         id: _taskId,
@@ -295,13 +317,13 @@ class TaskFormBloc extends Bloc<TaskFormEvent, TaskFormState> {
         );
       }
     }
-    emit(state.copyWith(status: TaskFormStatus.saved));
   }
 
-  /// A form left without saving takes its example photo along.
+  /// A form left without saving takes its example photo along. While saving the screen cannot be
+  /// left; the file belongs to the task being written.
   @override
   Future<void> close() {
-    if (state.status != TaskFormStatus.saved) _deleteExample();
+    if (state.status == TaskFormStatus.editing) _deleteExample();
     return super.close();
   }
 }

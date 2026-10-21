@@ -145,121 +145,134 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         final text = Theme.of(context).textTheme;
         final c = SfaColors.of(context);
         final today = DateTime.parse(widget.today);
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(edited == null ? 'New task' : 'Change task'),
-          ),
-          bottomNavigationBar: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(SfaSpacing.l),
-              child: FilledButton(
-                key: const Key('task_form.save'),
-                onPressed:
-                    state.status == TaskFormStatus.editing && !state.processing
-                    ? () => bloc.add(const TaskFormSubmitted())
-                    : null,
-                child: Text(edited == null ? 'Set task' : 'Save'),
+        return PopScope(
+          // The example photo is written with the task: no leaving halfway.
+          canPop: state.status != TaskFormStatus.saving,
+          child: Scaffold(
+            appBar: AppBar(
+              title: Text(edited == null ? 'New task' : 'Change task'),
+            ),
+            bottomNavigationBar: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(SfaSpacing.l),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (state.errors.contains(TaskFormError.save))
+                      _Error('Could not save the task. Try again.', c),
+                    FilledButton(
+                      key: const Key('task_form.save'),
+                      onPressed:
+                          state.status == TaskFormStatus.editing &&
+                              !state.processing
+                          ? () => bloc.add(const TaskFormSubmitted())
+                          : null,
+                      child: Text(edited == null ? 'Set task' : 'Save'),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-          body: ListView(
-            key: const Key('task_form.list'),
-            padding: const EdgeInsets.all(SfaSpacing.l),
-            children: [
-              Text('Who', style: text.titleSmall),
-              if (edited != null)
-                Text(widget.people.first.$2, style: text.bodyLarge)
-              else
-                DropdownButtonFormField<String>(
-                  key: const Key('task_form.assignee'),
-                  initialValue: state.assigneeId,
-                  isExpanded: true,
-                  hint: const Text('Choose who does it'),
-                  items: [
-                    for (final (id, name) in widget.people)
-                      DropdownMenuItem(value: id, child: Text(name)),
-                  ],
-                  onChanged: (id) {
-                    if (id != null) bloc.add(TaskAssigneeChosen(id));
+            body: ListView(
+              key: const Key('task_form.list'),
+              padding: const EdgeInsets.all(SfaSpacing.l),
+              children: [
+                Text('Who', style: text.titleSmall),
+                if (edited != null)
+                  Text(widget.people.first.$2, style: text.bodyLarge)
+                else
+                  DropdownButtonFormField<String>(
+                    key: const Key('task_form.assignee'),
+                    initialValue: state.assigneeId,
+                    isExpanded: true,
+                    hint: const Text('Choose who does it'),
+                    items: [
+                      for (final (id, name) in widget.people)
+                        DropdownMenuItem(value: id, child: Text(name)),
+                    ],
+                    onChanged: (id) {
+                      if (id != null) bloc.add(TaskAssigneeChosen(id));
+                    },
+                  ),
+                if (state.errors.contains(TaskFormError.assignee))
+                  _Error('Choose who does the task.', c),
+                const SizedBox(height: SfaSpacing.l),
+                Text('Outlet', style: text.titleSmall),
+                FutureBuilder<OutletRow?>(
+                  future: state.outletId == null
+                      ? Future.value()
+                      : widget.work.data.outlet(state.outletId!),
+                  builder: (context, outlet) => ListTile(
+                    key: const Key('task_form.outlet'),
+                    contentPadding: EdgeInsets.zero,
+                    minTileHeight: SfaSize.listRow,
+                    title: Text(
+                      outlet.data?.name ??
+                          (state.outletId == null
+                              ? 'Choose the outlet'
+                              : 'Outlet not on the phone'),
+                    ),
+                    subtitle: outlet.data?.address == null
+                        ? null
+                        : Text(outlet.data!.address!),
+                    trailing: edited == null
+                        ? const Icon(Icons.chevron_right)
+                        : null,
+                    onTap: edited == null
+                        ? () => _chooseOutlet(state.assigneeId)
+                        : null,
+                  ),
+                ),
+                if (state.errors.contains(TaskFormError.outlet))
+                  _Error('Choose the outlet.', c),
+                const SizedBox(height: SfaSpacing.l),
+                Text('Due', style: text.titleSmall),
+                DateField(
+                  value: state.dueDate,
+                  first: today,
+                  last: DateTime(today.year, today.month + 3, today.day),
+                  initial: today,
+                  onChanged: (day) {
+                    if (day != null) bloc.add(TaskDueChosen(day));
                   },
                 ),
-              if (state.errors.contains(TaskFormError.assignee))
-                _Error('Choose who does the task.', c),
-              const SizedBox(height: SfaSpacing.l),
-              Text('Outlet', style: text.titleSmall),
-              FutureBuilder<OutletRow?>(
-                future: state.outletId == null
-                    ? Future.value()
-                    : widget.work.data.outlet(state.outletId!),
-                builder: (context, outlet) => ListTile(
-                  key: const Key('task_form.outlet'),
-                  contentPadding: EdgeInsets.zero,
-                  minTileHeight: SfaSize.listRow,
-                  title: Text(
-                    outlet.data?.name ??
-                        (state.outletId == null
-                            ? 'Choose the outlet'
-                            : 'Outlet not on the phone'),
+                const SizedBox(height: SfaSpacing.l),
+                TextField(
+                  key: const Key('task_form.text'),
+                  controller: _text,
+                  minLines: 3,
+                  maxLines: 8,
+                  maxLength: maxTaskDescription,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    labelText: 'What to do',
+                    alignLabelWithHint: true,
                   ),
-                  subtitle: outlet.data?.address == null
-                      ? null
-                      : Text(outlet.data!.address!),
-                  trailing: edited == null
-                      ? const Icon(Icons.chevron_right)
+                  onChanged: (v) => bloc.add(TaskTextChanged(v)),
+                ),
+                if (state.errors.contains(TaskFormError.text))
+                  _Error('Write what to do.', c),
+                SwitchListTile.adaptive(
+                  key: const Key('task_form.photo_required'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Photo required'),
+                  subtitle: const Text(
+                    'The task can be marked done only with a photo.',
+                  ),
+                  value: state.photoRequired,
+                  onChanged: edited == null
+                      ? (v) => bloc.add(TaskPhotoRequiredChanged(v))
                       : null,
-                  onTap: edited == null
-                      ? () => _chooseOutlet(state.assigneeId)
-                      : null,
                 ),
-              ),
-              if (state.errors.contains(TaskFormError.outlet))
-                _Error('Choose the outlet.', c),
-              const SizedBox(height: SfaSpacing.l),
-              Text('Due', style: text.titleSmall),
-              DateField(
-                value: state.dueDate,
-                first: today,
-                last: DateTime(today.year, today.month + 3, today.day),
-                initial: today,
-                onChanged: (day) {
-                  if (day != null) bloc.add(TaskDueChosen(day));
-                },
-              ),
-              const SizedBox(height: SfaSpacing.l),
-              TextField(
-                key: const Key('task_form.text'),
-                controller: _text,
-                minLines: 3,
-                maxLines: 8,
-                maxLength: maxTaskDescription,
-                textCapitalization: TextCapitalization.sentences,
-                decoration: const InputDecoration(
-                  labelText: 'What to do',
-                  alignLabelWithHint: true,
-                ),
-                onChanged: (v) => bloc.add(TaskTextChanged(v)),
-              ),
-              if (state.errors.contains(TaskFormError.text))
-                _Error('Write what to do.', c),
-              SwitchListTile.adaptive(
-                key: const Key('task_form.photo_required'),
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Photo required'),
-                subtitle: const Text(
-                  'The task can be marked done only with a photo.',
-                ),
-                value: state.photoRequired,
-                onChanged: edited == null
-                    ? (v) => bloc.add(TaskPhotoRequiredChanged(v))
-                    : null,
-              ),
-              if (edited == null) ...[
-                const SizedBox(height: SfaSpacing.s),
-                Text('Example photo (optional)', style: text.titleSmall),
-                const SizedBox(height: SfaSpacing.s),
-                _example(context, state),
+                if (edited == null) ...[
+                  const SizedBox(height: SfaSpacing.s),
+                  Text('Example photo (optional)', style: text.titleSmall),
+                  const SizedBox(height: SfaSpacing.s),
+                  _example(context, state),
+                ],
               ],
-            ],
+            ),
           ),
         );
       },

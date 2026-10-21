@@ -17,7 +17,7 @@ final class TeamOpened extends TeamEvent {
 class TeamState extends Equatable {
   const TeamState({this.loaded = false, this.team, this.tasks = const []});
 
-  /// The first read of the local database is done.
+  /// The first read of the team is done: before it, the tab cannot tell a supervisor.
   final bool loaded;
 
   /// Null for a user who is not a supervisor (yet): the tab is not shown then.
@@ -27,7 +27,7 @@ class TeamState extends Equatable {
   final List<SetTask> tasks;
 
   TeamState copyWith({TeamView? team, List<SetTask>? tasks}) => TeamState(
-    loaded: true,
+    loaded: loaded,
     team: team ?? this.team,
     tasks: tasks ?? this.tasks,
   );

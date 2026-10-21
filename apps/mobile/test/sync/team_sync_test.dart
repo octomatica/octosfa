@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/team.dart';
@@ -312,6 +313,32 @@ void main() {
       });
     }
 
+    test('a deactivated account (upload only) keeps its tasks on the phone and '
+        'still sends its visits', () async {
+      await setTask();
+      await h.addVisit('v1');
+      h.api.routes[visitPath('v1')] = (_, _) =>
+          const FakeReply(200, {'missing_photo_ids': <String>[]});
+      await h.db
+          .into(h.db.syncState)
+          .insertOnConflictUpdate(
+            SyncStateCompanion.insert(
+              key: SyncState.uploadUntil,
+              value: const Value('2026-10-25T00:00:00.000Z'),
+            ),
+          );
+
+      await h.sync.sync();
+
+      expect(h.api.count(visitPath('v1')), 1);
+      expect(h.api.count(taskPath(task)), 0);
+      expect(
+        (await h.db.select(h.db.taskUploads).getSingle()).status,
+        TaskUploadStatus.pending,
+      );
+      expect([for (final e in await h.outbox()) e.kind], [OutboxKind.task]);
+    });
+
     test('a 403 that revokes the access stops the session', () async {
       await setTask();
       h.api.routes[taskPath(task)] = (_, _) =>
@@ -609,7 +636,8 @@ void main() {
       },
     );
 
-    test('a change made while its PATCH was on the way goes next', () async {
+    test('a change made while its PATCH was on the way goes next, even in the '
+        'same second', () async {
       await storeTask();
       await team.changeTask(
         taskId: task,
@@ -618,7 +646,8 @@ void main() {
         description: 'First',
       );
       h.api.routes[taskPath(task)] = (_, body) async {
-        h.clock.now = h.clock.now.add(const Duration(seconds: 1));
+        // `changed_at` is stored to the second: the same value as the first change.
+        h.clock.now = h.clock.now.add(const Duration(milliseconds: 300));
         await team.changeTask(
           taskId: task,
           userId: userId,

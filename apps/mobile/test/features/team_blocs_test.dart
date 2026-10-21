@@ -161,6 +161,62 @@ void main() {
       },
     );
 
+    test('closed while saving: the example stays with the task', () async {
+      final bloc = TaskFormBloc.create(
+        work,
+        session,
+        assigneeId: memberId,
+        outletId: teamOutletId,
+        dueDate: '2026-10-18',
+      )..add(const TaskTextChanged('Check'));
+      bloc.add(TaskExampleTaken(await shot()));
+      final example = (await settle(
+        bloc,
+        (s) => s.examplePath != null,
+      )).examplePath!;
+      bloc.add(const TaskFormSubmitted());
+      await settle(bloc, (s) => s.status == TaskFormStatus.saving);
+      await bloc.close();
+
+      final row = await db
+          .select(db.taskUploads)
+          .watchSingleOrNull()
+          .firstWhere((r) => r != null)
+          .timeout(const Duration(seconds: 5));
+      expect(row!.examplePath, example);
+      expect(File(example).existsSync(), isTrue);
+    });
+
+    test('a save that fails says so and can be tried again', () async {
+      final errors = <Object>[];
+      work = fieldWork(
+        db,
+        dir,
+        camera: camera,
+        team: true,
+        clock: () => DateTime.utc(2026, 10, 18, 12, 40),
+        onError: (e, _) => errors.add(e),
+      );
+      await db.customStatement('DROP TABLE task_uploads');
+      final bloc =
+          TaskFormBloc.create(
+              work,
+              session,
+              assigneeId: memberId,
+              outletId: teamOutletId,
+              dueDate: '2026-10-18',
+            )
+            ..add(const TaskTextChanged('Check'))
+            ..add(const TaskFormSubmitted());
+      final state = await settle(
+        bloc,
+        (s) => s.errors.contains(TaskFormError.save),
+      );
+      expect(state.status, TaskFormStatus.editing);
+      expect(errors, hasLength(1));
+      await bloc.close();
+    });
+
     test(
       'a change sends only what changed; nothing changed — nothing sent',
       () async {

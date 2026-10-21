@@ -378,7 +378,10 @@ class TeamData {
     final onServer = {for (final t in tasks) t.id};
     final result = <SetTask>[];
     for (final u in uploads) {
-      if (onServer.contains(u.id)) continue;
+      // Sent: the server has it; a task no longer on the phone is out of the window.
+      if (onServer.contains(u.id) || u.status == TaskUploadStatus.sent) {
+        continue;
+      }
       final change = changes[u.id];
       final rejected = u.status == TaskUploadStatus.rejected;
       final cancelled = change?.cancel ?? false;
