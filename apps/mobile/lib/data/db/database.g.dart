@@ -3448,6 +3448,869 @@ class VisitPlansCompanion extends UpdateCompanion<PlannedVisitRow> {
   }
 }
 
+class $VisitTasksTable extends VisitTasks
+    with TableInfo<$VisitTasksTable, TaskRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VisitTasksTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _assigneeIdMeta = const VerificationMeta(
+    'assigneeId',
+  );
+  @override
+  late final GeneratedColumn<String> assigneeId = GeneratedColumn<String>(
+    'assignee_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _authorIdMeta = const VerificationMeta(
+    'authorId',
+  );
+  @override
+  late final GeneratedColumn<String> authorId = GeneratedColumn<String>(
+    'author_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _outletIdMeta = const VerificationMeta(
+    'outletId',
+  );
+  @override
+  late final GeneratedColumn<String> outletId = GeneratedColumn<String>(
+    'outlet_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dueDateMeta = const VerificationMeta(
+    'dueDate',
+  );
+  @override
+  late final GeneratedColumn<String> dueDate = GeneratedColumn<String>(
+    'due_date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _expiresAtMeta = const VerificationMeta(
+    'expiresAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> expiresAt = GeneratedColumn<DateTime>(
+    'expires_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta(
+    'description',
+  );
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _photoRequiredMeta = const VerificationMeta(
+    'photoRequired',
+  );
+  @override
+  late final GeneratedColumn<bool> photoRequired = GeneratedColumn<bool>(
+    'photo_required',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("photo_required" IN (0, 1))',
+    ),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<TaskStatus, String> status =
+      GeneratedColumn<String>(
+        'status',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<TaskStatus>($VisitTasksTable.$converterstatus);
+  static const VerificationMeta _doneAtMeta = const VerificationMeta('doneAt');
+  @override
+  late final GeneratedColumn<DateTime> doneAt = GeneratedColumn<DateTime>(
+    'done_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _examplePhotoIdMeta = const VerificationMeta(
+    'examplePhotoId',
+  );
+  @override
+  late final GeneratedColumn<String> examplePhotoId = GeneratedColumn<String>(
+    'example_photo_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _examplePhotoUploadedMeta =
+      const VerificationMeta('examplePhotoUploaded');
+  @override
+  late final GeneratedColumn<bool> examplePhotoUploaded = GeneratedColumn<bool>(
+    'example_photo_uploaded',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("example_photo_uploaded" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _examplePathMeta = const VerificationMeta(
+    'examplePath',
+  );
+  @override
+  late final GeneratedColumn<String> examplePath = GeneratedColumn<String>(
+    'example_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fetchGenerationMeta = const VerificationMeta(
+    'fetchGeneration',
+  );
+  @override
+  late final GeneratedColumn<int> fetchGeneration = GeneratedColumn<int>(
+    'fetch_generation',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    assigneeId,
+    authorId,
+    outletId,
+    dueDate,
+    expiresAt,
+    description,
+    photoRequired,
+    status,
+    doneAt,
+    examplePhotoId,
+    examplePhotoUploaded,
+    examplePath,
+    fetchGeneration,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'visit_tasks';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TaskRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('assignee_id')) {
+      context.handle(
+        _assigneeIdMeta,
+        assigneeId.isAcceptableOrUnknown(data['assignee_id']!, _assigneeIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_assigneeIdMeta);
+    }
+    if (data.containsKey('author_id')) {
+      context.handle(
+        _authorIdMeta,
+        authorId.isAcceptableOrUnknown(data['author_id']!, _authorIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_authorIdMeta);
+    }
+    if (data.containsKey('outlet_id')) {
+      context.handle(
+        _outletIdMeta,
+        outletId.isAcceptableOrUnknown(data['outlet_id']!, _outletIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_outletIdMeta);
+    }
+    if (data.containsKey('due_date')) {
+      context.handle(
+        _dueDateMeta,
+        dueDate.isAcceptableOrUnknown(data['due_date']!, _dueDateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dueDateMeta);
+    }
+    if (data.containsKey('expires_at')) {
+      context.handle(
+        _expiresAtMeta,
+        expiresAt.isAcceptableOrUnknown(data['expires_at']!, _expiresAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_expiresAtMeta);
+    }
+    if (data.containsKey('description')) {
+      context.handle(
+        _descriptionMeta,
+        description.isAcceptableOrUnknown(
+          data['description']!,
+          _descriptionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_descriptionMeta);
+    }
+    if (data.containsKey('photo_required')) {
+      context.handle(
+        _photoRequiredMeta,
+        photoRequired.isAcceptableOrUnknown(
+          data['photo_required']!,
+          _photoRequiredMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_photoRequiredMeta);
+    }
+    if (data.containsKey('done_at')) {
+      context.handle(
+        _doneAtMeta,
+        doneAt.isAcceptableOrUnknown(data['done_at']!, _doneAtMeta),
+      );
+    }
+    if (data.containsKey('example_photo_id')) {
+      context.handle(
+        _examplePhotoIdMeta,
+        examplePhotoId.isAcceptableOrUnknown(
+          data['example_photo_id']!,
+          _examplePhotoIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('example_photo_uploaded')) {
+      context.handle(
+        _examplePhotoUploadedMeta,
+        examplePhotoUploaded.isAcceptableOrUnknown(
+          data['example_photo_uploaded']!,
+          _examplePhotoUploadedMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_examplePhotoUploadedMeta);
+    }
+    if (data.containsKey('example_path')) {
+      context.handle(
+        _examplePathMeta,
+        examplePath.isAcceptableOrUnknown(
+          data['example_path']!,
+          _examplePathMeta,
+        ),
+      );
+    }
+    if (data.containsKey('fetch_generation')) {
+      context.handle(
+        _fetchGenerationMeta,
+        fetchGeneration.isAcceptableOrUnknown(
+          data['fetch_generation']!,
+          _fetchGenerationMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  TaskRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TaskRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      assigneeId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}assignee_id'],
+      )!,
+      authorId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}author_id'],
+      )!,
+      outletId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outlet_id'],
+      )!,
+      dueDate: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}due_date'],
+      )!,
+      expiresAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}expires_at'],
+      )!,
+      description: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}description'],
+      )!,
+      photoRequired: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}photo_required'],
+      )!,
+      status: $VisitTasksTable.$converterstatus.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}status'],
+        )!,
+      ),
+      doneAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}done_at'],
+      ),
+      examplePhotoId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}example_photo_id'],
+      ),
+      examplePhotoUploaded: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}example_photo_uploaded'],
+      )!,
+      examplePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}example_path'],
+      ),
+      fetchGeneration: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fetch_generation'],
+      ),
+    );
+  }
+
+  @override
+  $VisitTasksTable createAlias(String alias) {
+    return $VisitTasksTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<TaskStatus, String, String> $converterstatus =
+      const EnumNameConverter<TaskStatus>(TaskStatus.values);
+}
+
+class TaskRow extends DataClass implements Insertable<TaskRow> {
+  final String id;
+  final String assigneeId;
+  final String authorId;
+  final String outletId;
+
+  /// `YYYY-MM-DD` in the project's time zone.
+  final String dueDate;
+
+  /// End of the due day in the project's zone: from then on an open task is expired (ADR-0054
+  /// p. 4).
+  final DateTime expiresAt;
+  final String description;
+  final bool photoRequired;
+  final TaskStatus status;
+  final DateTime? doneAt;
+  final String? examplePhotoId;
+  final bool examplePhotoUploaded;
+
+  /// The downloaded example photo; null until it is on the phone (ADR-0058 p. 5). Not in the
+  /// stream: a pull keeps it.
+  final String? examplePath;
+
+  /// The full fetch of the stream that last delivered this row (see [SyncState.fullFetch]).
+  final int? fetchGeneration;
+  const TaskRow({
+    required this.id,
+    required this.assigneeId,
+    required this.authorId,
+    required this.outletId,
+    required this.dueDate,
+    required this.expiresAt,
+    required this.description,
+    required this.photoRequired,
+    required this.status,
+    this.doneAt,
+    this.examplePhotoId,
+    required this.examplePhotoUploaded,
+    this.examplePath,
+    this.fetchGeneration,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['assignee_id'] = Variable<String>(assigneeId);
+    map['author_id'] = Variable<String>(authorId);
+    map['outlet_id'] = Variable<String>(outletId);
+    map['due_date'] = Variable<String>(dueDate);
+    map['expires_at'] = Variable<DateTime>(expiresAt);
+    map['description'] = Variable<String>(description);
+    map['photo_required'] = Variable<bool>(photoRequired);
+    {
+      map['status'] = Variable<String>(
+        $VisitTasksTable.$converterstatus.toSql(status),
+      );
+    }
+    if (!nullToAbsent || doneAt != null) {
+      map['done_at'] = Variable<DateTime>(doneAt);
+    }
+    if (!nullToAbsent || examplePhotoId != null) {
+      map['example_photo_id'] = Variable<String>(examplePhotoId);
+    }
+    map['example_photo_uploaded'] = Variable<bool>(examplePhotoUploaded);
+    if (!nullToAbsent || examplePath != null) {
+      map['example_path'] = Variable<String>(examplePath);
+    }
+    if (!nullToAbsent || fetchGeneration != null) {
+      map['fetch_generation'] = Variable<int>(fetchGeneration);
+    }
+    return map;
+  }
+
+  VisitTasksCompanion toCompanion(bool nullToAbsent) {
+    return VisitTasksCompanion(
+      id: Value(id),
+      assigneeId: Value(assigneeId),
+      authorId: Value(authorId),
+      outletId: Value(outletId),
+      dueDate: Value(dueDate),
+      expiresAt: Value(expiresAt),
+      description: Value(description),
+      photoRequired: Value(photoRequired),
+      status: Value(status),
+      doneAt: doneAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(doneAt),
+      examplePhotoId: examplePhotoId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(examplePhotoId),
+      examplePhotoUploaded: Value(examplePhotoUploaded),
+      examplePath: examplePath == null && nullToAbsent
+          ? const Value.absent()
+          : Value(examplePath),
+      fetchGeneration: fetchGeneration == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fetchGeneration),
+    );
+  }
+
+  factory TaskRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TaskRow(
+      id: serializer.fromJson<String>(json['id']),
+      assigneeId: serializer.fromJson<String>(json['assigneeId']),
+      authorId: serializer.fromJson<String>(json['authorId']),
+      outletId: serializer.fromJson<String>(json['outletId']),
+      dueDate: serializer.fromJson<String>(json['dueDate']),
+      expiresAt: serializer.fromJson<DateTime>(json['expiresAt']),
+      description: serializer.fromJson<String>(json['description']),
+      photoRequired: serializer.fromJson<bool>(json['photoRequired']),
+      status: $VisitTasksTable.$converterstatus.fromJson(
+        serializer.fromJson<String>(json['status']),
+      ),
+      doneAt: serializer.fromJson<DateTime?>(json['doneAt']),
+      examplePhotoId: serializer.fromJson<String?>(json['examplePhotoId']),
+      examplePhotoUploaded: serializer.fromJson<bool>(
+        json['examplePhotoUploaded'],
+      ),
+      examplePath: serializer.fromJson<String?>(json['examplePath']),
+      fetchGeneration: serializer.fromJson<int?>(json['fetchGeneration']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'assigneeId': serializer.toJson<String>(assigneeId),
+      'authorId': serializer.toJson<String>(authorId),
+      'outletId': serializer.toJson<String>(outletId),
+      'dueDate': serializer.toJson<String>(dueDate),
+      'expiresAt': serializer.toJson<DateTime>(expiresAt),
+      'description': serializer.toJson<String>(description),
+      'photoRequired': serializer.toJson<bool>(photoRequired),
+      'status': serializer.toJson<String>(
+        $VisitTasksTable.$converterstatus.toJson(status),
+      ),
+      'doneAt': serializer.toJson<DateTime?>(doneAt),
+      'examplePhotoId': serializer.toJson<String?>(examplePhotoId),
+      'examplePhotoUploaded': serializer.toJson<bool>(examplePhotoUploaded),
+      'examplePath': serializer.toJson<String?>(examplePath),
+      'fetchGeneration': serializer.toJson<int?>(fetchGeneration),
+    };
+  }
+
+  TaskRow copyWith({
+    String? id,
+    String? assigneeId,
+    String? authorId,
+    String? outletId,
+    String? dueDate,
+    DateTime? expiresAt,
+    String? description,
+    bool? photoRequired,
+    TaskStatus? status,
+    Value<DateTime?> doneAt = const Value.absent(),
+    Value<String?> examplePhotoId = const Value.absent(),
+    bool? examplePhotoUploaded,
+    Value<String?> examplePath = const Value.absent(),
+    Value<int?> fetchGeneration = const Value.absent(),
+  }) => TaskRow(
+    id: id ?? this.id,
+    assigneeId: assigneeId ?? this.assigneeId,
+    authorId: authorId ?? this.authorId,
+    outletId: outletId ?? this.outletId,
+    dueDate: dueDate ?? this.dueDate,
+    expiresAt: expiresAt ?? this.expiresAt,
+    description: description ?? this.description,
+    photoRequired: photoRequired ?? this.photoRequired,
+    status: status ?? this.status,
+    doneAt: doneAt.present ? doneAt.value : this.doneAt,
+    examplePhotoId: examplePhotoId.present
+        ? examplePhotoId.value
+        : this.examplePhotoId,
+    examplePhotoUploaded: examplePhotoUploaded ?? this.examplePhotoUploaded,
+    examplePath: examplePath.present ? examplePath.value : this.examplePath,
+    fetchGeneration: fetchGeneration.present
+        ? fetchGeneration.value
+        : this.fetchGeneration,
+  );
+  TaskRow copyWithCompanion(VisitTasksCompanion data) {
+    return TaskRow(
+      id: data.id.present ? data.id.value : this.id,
+      assigneeId: data.assigneeId.present
+          ? data.assigneeId.value
+          : this.assigneeId,
+      authorId: data.authorId.present ? data.authorId.value : this.authorId,
+      outletId: data.outletId.present ? data.outletId.value : this.outletId,
+      dueDate: data.dueDate.present ? data.dueDate.value : this.dueDate,
+      expiresAt: data.expiresAt.present ? data.expiresAt.value : this.expiresAt,
+      description: data.description.present
+          ? data.description.value
+          : this.description,
+      photoRequired: data.photoRequired.present
+          ? data.photoRequired.value
+          : this.photoRequired,
+      status: data.status.present ? data.status.value : this.status,
+      doneAt: data.doneAt.present ? data.doneAt.value : this.doneAt,
+      examplePhotoId: data.examplePhotoId.present
+          ? data.examplePhotoId.value
+          : this.examplePhotoId,
+      examplePhotoUploaded: data.examplePhotoUploaded.present
+          ? data.examplePhotoUploaded.value
+          : this.examplePhotoUploaded,
+      examplePath: data.examplePath.present
+          ? data.examplePath.value
+          : this.examplePath,
+      fetchGeneration: data.fetchGeneration.present
+          ? data.fetchGeneration.value
+          : this.fetchGeneration,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TaskRow(')
+          ..write('id: $id, ')
+          ..write('assigneeId: $assigneeId, ')
+          ..write('authorId: $authorId, ')
+          ..write('outletId: $outletId, ')
+          ..write('dueDate: $dueDate, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('description: $description, ')
+          ..write('photoRequired: $photoRequired, ')
+          ..write('status: $status, ')
+          ..write('doneAt: $doneAt, ')
+          ..write('examplePhotoId: $examplePhotoId, ')
+          ..write('examplePhotoUploaded: $examplePhotoUploaded, ')
+          ..write('examplePath: $examplePath, ')
+          ..write('fetchGeneration: $fetchGeneration')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    assigneeId,
+    authorId,
+    outletId,
+    dueDate,
+    expiresAt,
+    description,
+    photoRequired,
+    status,
+    doneAt,
+    examplePhotoId,
+    examplePhotoUploaded,
+    examplePath,
+    fetchGeneration,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TaskRow &&
+          other.id == this.id &&
+          other.assigneeId == this.assigneeId &&
+          other.authorId == this.authorId &&
+          other.outletId == this.outletId &&
+          other.dueDate == this.dueDate &&
+          other.expiresAt == this.expiresAt &&
+          other.description == this.description &&
+          other.photoRequired == this.photoRequired &&
+          other.status == this.status &&
+          other.doneAt == this.doneAt &&
+          other.examplePhotoId == this.examplePhotoId &&
+          other.examplePhotoUploaded == this.examplePhotoUploaded &&
+          other.examplePath == this.examplePath &&
+          other.fetchGeneration == this.fetchGeneration);
+}
+
+class VisitTasksCompanion extends UpdateCompanion<TaskRow> {
+  final Value<String> id;
+  final Value<String> assigneeId;
+  final Value<String> authorId;
+  final Value<String> outletId;
+  final Value<String> dueDate;
+  final Value<DateTime> expiresAt;
+  final Value<String> description;
+  final Value<bool> photoRequired;
+  final Value<TaskStatus> status;
+  final Value<DateTime?> doneAt;
+  final Value<String?> examplePhotoId;
+  final Value<bool> examplePhotoUploaded;
+  final Value<String?> examplePath;
+  final Value<int?> fetchGeneration;
+  final Value<int> rowid;
+  const VisitTasksCompanion({
+    this.id = const Value.absent(),
+    this.assigneeId = const Value.absent(),
+    this.authorId = const Value.absent(),
+    this.outletId = const Value.absent(),
+    this.dueDate = const Value.absent(),
+    this.expiresAt = const Value.absent(),
+    this.description = const Value.absent(),
+    this.photoRequired = const Value.absent(),
+    this.status = const Value.absent(),
+    this.doneAt = const Value.absent(),
+    this.examplePhotoId = const Value.absent(),
+    this.examplePhotoUploaded = const Value.absent(),
+    this.examplePath = const Value.absent(),
+    this.fetchGeneration = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  VisitTasksCompanion.insert({
+    required String id,
+    required String assigneeId,
+    required String authorId,
+    required String outletId,
+    required String dueDate,
+    required DateTime expiresAt,
+    required String description,
+    required bool photoRequired,
+    required TaskStatus status,
+    this.doneAt = const Value.absent(),
+    this.examplePhotoId = const Value.absent(),
+    required bool examplePhotoUploaded,
+    this.examplePath = const Value.absent(),
+    this.fetchGeneration = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       assigneeId = Value(assigneeId),
+       authorId = Value(authorId),
+       outletId = Value(outletId),
+       dueDate = Value(dueDate),
+       expiresAt = Value(expiresAt),
+       description = Value(description),
+       photoRequired = Value(photoRequired),
+       status = Value(status),
+       examplePhotoUploaded = Value(examplePhotoUploaded);
+  static Insertable<TaskRow> custom({
+    Expression<String>? id,
+    Expression<String>? assigneeId,
+    Expression<String>? authorId,
+    Expression<String>? outletId,
+    Expression<String>? dueDate,
+    Expression<DateTime>? expiresAt,
+    Expression<String>? description,
+    Expression<bool>? photoRequired,
+    Expression<String>? status,
+    Expression<DateTime>? doneAt,
+    Expression<String>? examplePhotoId,
+    Expression<bool>? examplePhotoUploaded,
+    Expression<String>? examplePath,
+    Expression<int>? fetchGeneration,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (assigneeId != null) 'assignee_id': assigneeId,
+      if (authorId != null) 'author_id': authorId,
+      if (outletId != null) 'outlet_id': outletId,
+      if (dueDate != null) 'due_date': dueDate,
+      if (expiresAt != null) 'expires_at': expiresAt,
+      if (description != null) 'description': description,
+      if (photoRequired != null) 'photo_required': photoRequired,
+      if (status != null) 'status': status,
+      if (doneAt != null) 'done_at': doneAt,
+      if (examplePhotoId != null) 'example_photo_id': examplePhotoId,
+      if (examplePhotoUploaded != null)
+        'example_photo_uploaded': examplePhotoUploaded,
+      if (examplePath != null) 'example_path': examplePath,
+      if (fetchGeneration != null) 'fetch_generation': fetchGeneration,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  VisitTasksCompanion copyWith({
+    Value<String>? id,
+    Value<String>? assigneeId,
+    Value<String>? authorId,
+    Value<String>? outletId,
+    Value<String>? dueDate,
+    Value<DateTime>? expiresAt,
+    Value<String>? description,
+    Value<bool>? photoRequired,
+    Value<TaskStatus>? status,
+    Value<DateTime?>? doneAt,
+    Value<String?>? examplePhotoId,
+    Value<bool>? examplePhotoUploaded,
+    Value<String?>? examplePath,
+    Value<int?>? fetchGeneration,
+    Value<int>? rowid,
+  }) {
+    return VisitTasksCompanion(
+      id: id ?? this.id,
+      assigneeId: assigneeId ?? this.assigneeId,
+      authorId: authorId ?? this.authorId,
+      outletId: outletId ?? this.outletId,
+      dueDate: dueDate ?? this.dueDate,
+      expiresAt: expiresAt ?? this.expiresAt,
+      description: description ?? this.description,
+      photoRequired: photoRequired ?? this.photoRequired,
+      status: status ?? this.status,
+      doneAt: doneAt ?? this.doneAt,
+      examplePhotoId: examplePhotoId ?? this.examplePhotoId,
+      examplePhotoUploaded: examplePhotoUploaded ?? this.examplePhotoUploaded,
+      examplePath: examplePath ?? this.examplePath,
+      fetchGeneration: fetchGeneration ?? this.fetchGeneration,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (assigneeId.present) {
+      map['assignee_id'] = Variable<String>(assigneeId.value);
+    }
+    if (authorId.present) {
+      map['author_id'] = Variable<String>(authorId.value);
+    }
+    if (outletId.present) {
+      map['outlet_id'] = Variable<String>(outletId.value);
+    }
+    if (dueDate.present) {
+      map['due_date'] = Variable<String>(dueDate.value);
+    }
+    if (expiresAt.present) {
+      map['expires_at'] = Variable<DateTime>(expiresAt.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (photoRequired.present) {
+      map['photo_required'] = Variable<bool>(photoRequired.value);
+    }
+    if (status.present) {
+      map['status'] = Variable<String>(
+        $VisitTasksTable.$converterstatus.toSql(status.value),
+      );
+    }
+    if (doneAt.present) {
+      map['done_at'] = Variable<DateTime>(doneAt.value);
+    }
+    if (examplePhotoId.present) {
+      map['example_photo_id'] = Variable<String>(examplePhotoId.value);
+    }
+    if (examplePhotoUploaded.present) {
+      map['example_photo_uploaded'] = Variable<bool>(
+        examplePhotoUploaded.value,
+      );
+    }
+    if (examplePath.present) {
+      map['example_path'] = Variable<String>(examplePath.value);
+    }
+    if (fetchGeneration.present) {
+      map['fetch_generation'] = Variable<int>(fetchGeneration.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VisitTasksCompanion(')
+          ..write('id: $id, ')
+          ..write('assigneeId: $assigneeId, ')
+          ..write('authorId: $authorId, ')
+          ..write('outletId: $outletId, ')
+          ..write('dueDate: $dueDate, ')
+          ..write('expiresAt: $expiresAt, ')
+          ..write('description: $description, ')
+          ..write('photoRequired: $photoRequired, ')
+          ..write('status: $status, ')
+          ..write('doneAt: $doneAt, ')
+          ..write('examplePhotoId: $examplePhotoId, ')
+          ..write('examplePhotoUploaded: $examplePhotoUploaded, ')
+          ..write('examplePath: $examplePath, ')
+          ..write('fetchGeneration: $fetchGeneration, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $VisitsTable extends Visits with TableInfo<$VisitsTable, VisitRow> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -5743,6 +6606,324 @@ class AnswersCompanion extends UpdateCompanion<AnswerRow> {
   }
 }
 
+class $TaskResultsTable extends TaskResults
+    with TableInfo<$TaskResultsTable, TaskResultRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $TaskResultsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _visitIdMeta = const VerificationMeta(
+    'visitId',
+  );
+  @override
+  late final GeneratedColumn<String> visitId = GeneratedColumn<String>(
+    'visit_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES visits (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _taskIdMeta = const VerificationMeta('taskId');
+  @override
+  late final GeneratedColumn<String> taskId = GeneratedColumn<String>(
+    'task_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _doneMeta = const VerificationMeta('done');
+  @override
+  late final GeneratedColumn<bool> done = GeneratedColumn<bool>(
+    'done',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("done" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _commentMeta = const VerificationMeta(
+    'comment',
+  );
+  @override
+  late final GeneratedColumn<String> comment = GeneratedColumn<String>(
+    'comment',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [visitId, taskId, done, comment];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'task_results';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<TaskResultRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('visit_id')) {
+      context.handle(
+        _visitIdMeta,
+        visitId.isAcceptableOrUnknown(data['visit_id']!, _visitIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_visitIdMeta);
+    }
+    if (data.containsKey('task_id')) {
+      context.handle(
+        _taskIdMeta,
+        taskId.isAcceptableOrUnknown(data['task_id']!, _taskIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_taskIdMeta);
+    }
+    if (data.containsKey('done')) {
+      context.handle(
+        _doneMeta,
+        done.isAcceptableOrUnknown(data['done']!, _doneMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_doneMeta);
+    }
+    if (data.containsKey('comment')) {
+      context.handle(
+        _commentMeta,
+        comment.isAcceptableOrUnknown(data['comment']!, _commentMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {visitId, taskId};
+  @override
+  TaskResultRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return TaskResultRow(
+      visitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}visit_id'],
+      )!,
+      taskId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_id'],
+      )!,
+      done: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}done'],
+      )!,
+      comment: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}comment'],
+      ),
+    );
+  }
+
+  @override
+  $TaskResultsTable createAlias(String alias) {
+    return $TaskResultsTable(attachedDatabase, alias);
+  }
+}
+
+class TaskResultRow extends DataClass implements Insertable<TaskResultRow> {
+  final String visitId;
+  final String taskId;
+  final bool done;
+  final String? comment;
+  const TaskResultRow({
+    required this.visitId,
+    required this.taskId,
+    required this.done,
+    this.comment,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['visit_id'] = Variable<String>(visitId);
+    map['task_id'] = Variable<String>(taskId);
+    map['done'] = Variable<bool>(done);
+    if (!nullToAbsent || comment != null) {
+      map['comment'] = Variable<String>(comment);
+    }
+    return map;
+  }
+
+  TaskResultsCompanion toCompanion(bool nullToAbsent) {
+    return TaskResultsCompanion(
+      visitId: Value(visitId),
+      taskId: Value(taskId),
+      done: Value(done),
+      comment: comment == null && nullToAbsent
+          ? const Value.absent()
+          : Value(comment),
+    );
+  }
+
+  factory TaskResultRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return TaskResultRow(
+      visitId: serializer.fromJson<String>(json['visitId']),
+      taskId: serializer.fromJson<String>(json['taskId']),
+      done: serializer.fromJson<bool>(json['done']),
+      comment: serializer.fromJson<String?>(json['comment']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'visitId': serializer.toJson<String>(visitId),
+      'taskId': serializer.toJson<String>(taskId),
+      'done': serializer.toJson<bool>(done),
+      'comment': serializer.toJson<String?>(comment),
+    };
+  }
+
+  TaskResultRow copyWith({
+    String? visitId,
+    String? taskId,
+    bool? done,
+    Value<String?> comment = const Value.absent(),
+  }) => TaskResultRow(
+    visitId: visitId ?? this.visitId,
+    taskId: taskId ?? this.taskId,
+    done: done ?? this.done,
+    comment: comment.present ? comment.value : this.comment,
+  );
+  TaskResultRow copyWithCompanion(TaskResultsCompanion data) {
+    return TaskResultRow(
+      visitId: data.visitId.present ? data.visitId.value : this.visitId,
+      taskId: data.taskId.present ? data.taskId.value : this.taskId,
+      done: data.done.present ? data.done.value : this.done,
+      comment: data.comment.present ? data.comment.value : this.comment,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TaskResultRow(')
+          ..write('visitId: $visitId, ')
+          ..write('taskId: $taskId, ')
+          ..write('done: $done, ')
+          ..write('comment: $comment')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(visitId, taskId, done, comment);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is TaskResultRow &&
+          other.visitId == this.visitId &&
+          other.taskId == this.taskId &&
+          other.done == this.done &&
+          other.comment == this.comment);
+}
+
+class TaskResultsCompanion extends UpdateCompanion<TaskResultRow> {
+  final Value<String> visitId;
+  final Value<String> taskId;
+  final Value<bool> done;
+  final Value<String?> comment;
+  final Value<int> rowid;
+  const TaskResultsCompanion({
+    this.visitId = const Value.absent(),
+    this.taskId = const Value.absent(),
+    this.done = const Value.absent(),
+    this.comment = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  TaskResultsCompanion.insert({
+    required String visitId,
+    required String taskId,
+    required bool done,
+    this.comment = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : visitId = Value(visitId),
+       taskId = Value(taskId),
+       done = Value(done);
+  static Insertable<TaskResultRow> custom({
+    Expression<String>? visitId,
+    Expression<String>? taskId,
+    Expression<bool>? done,
+    Expression<String>? comment,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (visitId != null) 'visit_id': visitId,
+      if (taskId != null) 'task_id': taskId,
+      if (done != null) 'done': done,
+      if (comment != null) 'comment': comment,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  TaskResultsCompanion copyWith({
+    Value<String>? visitId,
+    Value<String>? taskId,
+    Value<bool>? done,
+    Value<String?>? comment,
+    Value<int>? rowid,
+  }) {
+    return TaskResultsCompanion(
+      visitId: visitId ?? this.visitId,
+      taskId: taskId ?? this.taskId,
+      done: done ?? this.done,
+      comment: comment ?? this.comment,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (visitId.present) {
+      map['visit_id'] = Variable<String>(visitId.value);
+    }
+    if (taskId.present) {
+      map['task_id'] = Variable<String>(taskId.value);
+    }
+    if (done.present) {
+      map['done'] = Variable<bool>(done.value);
+    }
+    if (comment.present) {
+      map['comment'] = Variable<String>(comment.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('TaskResultsCompanion(')
+          ..write('visitId: $visitId, ')
+          ..write('taskId: $taskId, ')
+          ..write('done: $done, ')
+          ..write('comment: $comment, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
   @override
   final GeneratedDatabase attachedDatabase;
@@ -5778,9 +6959,18 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
   late final GeneratedColumn<String> questionKey = GeneratedColumn<String>(
     'question_key',
     aliasedName,
-    false,
+    true,
     type: DriftSqlType.string,
-    requiredDuringInsert: true,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _taskIdMeta = const VerificationMeta('taskId');
+  @override
+  late final GeneratedColumn<String> taskId = GeneratedColumn<String>(
+    'task_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _filePathMeta = const VerificationMeta(
     'filePath',
@@ -5929,6 +7119,7 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
     id,
     visitId,
     questionKey,
+    taskId,
     filePath,
     takenAt,
     source,
@@ -5976,8 +7167,12 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
           _questionKeyMeta,
         ),
       );
-    } else if (isInserting) {
-      context.missing(_questionKeyMeta);
+    }
+    if (data.containsKey('task_id')) {
+      context.handle(
+        _taskIdMeta,
+        taskId.isAcceptableOrUnknown(data['task_id']!, _taskIdMeta),
+      );
     }
     if (data.containsKey('file_path')) {
       context.handle(
@@ -6077,7 +7272,11 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
       questionKey: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}question_key'],
-      )!,
+      ),
+      taskId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}task_id'],
+      ),
       filePath: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}file_path'],
@@ -6147,7 +7346,10 @@ class $PhotosTable extends Photos with TableInfo<$PhotosTable, PhotoRow> {
 class PhotoRow extends DataClass implements Insertable<PhotoRow> {
   final String id;
   final String visitId;
-  final String questionKey;
+  final String? questionKey;
+
+  /// The task of a task photo (schema 7).
+  final String? taskId;
 
   /// Absolute path of the JPEG; the file is deleted once the upload is confirmed.
   final String filePath;
@@ -6177,7 +7379,8 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
   const PhotoRow({
     required this.id,
     required this.visitId,
-    required this.questionKey,
+    this.questionKey,
+    this.taskId,
     required this.filePath,
     required this.takenAt,
     required this.source,
@@ -6197,7 +7400,12 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     final map = <String, Expression>{};
     map['id'] = Variable<String>(id);
     map['visit_id'] = Variable<String>(visitId);
-    map['question_key'] = Variable<String>(questionKey);
+    if (!nullToAbsent || questionKey != null) {
+      map['question_key'] = Variable<String>(questionKey);
+    }
+    if (!nullToAbsent || taskId != null) {
+      map['task_id'] = Variable<String>(taskId);
+    }
     map['file_path'] = Variable<String>(filePath);
     map['taken_at'] = Variable<DateTime>(takenAt);
     map['source'] = Variable<String>(source);
@@ -6236,7 +7444,12 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     return PhotosCompanion(
       id: Value(id),
       visitId: Value(visitId),
-      questionKey: Value(questionKey),
+      questionKey: questionKey == null && nullToAbsent
+          ? const Value.absent()
+          : Value(questionKey),
+      taskId: taskId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(taskId),
       filePath: Value(filePath),
       takenAt: Value(takenAt),
       source: Value(source),
@@ -6275,7 +7488,8 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     return PhotoRow(
       id: serializer.fromJson<String>(json['id']),
       visitId: serializer.fromJson<String>(json['visitId']),
-      questionKey: serializer.fromJson<String>(json['questionKey']),
+      questionKey: serializer.fromJson<String?>(json['questionKey']),
+      taskId: serializer.fromJson<String?>(json['taskId']),
       filePath: serializer.fromJson<String>(json['filePath']),
       takenAt: serializer.fromJson<DateTime>(json['takenAt']),
       source: serializer.fromJson<String>(json['source']),
@@ -6299,7 +7513,8 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     return <String, dynamic>{
       'id': serializer.toJson<String>(id),
       'visitId': serializer.toJson<String>(visitId),
-      'questionKey': serializer.toJson<String>(questionKey),
+      'questionKey': serializer.toJson<String?>(questionKey),
+      'taskId': serializer.toJson<String?>(taskId),
       'filePath': serializer.toJson<String>(filePath),
       'takenAt': serializer.toJson<DateTime>(takenAt),
       'source': serializer.toJson<String>(source),
@@ -6321,7 +7536,8 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
   PhotoRow copyWith({
     String? id,
     String? visitId,
-    String? questionKey,
+    Value<String?> questionKey = const Value.absent(),
+    Value<String?> taskId = const Value.absent(),
     String? filePath,
     DateTime? takenAt,
     String? source,
@@ -6338,7 +7554,8 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
   }) => PhotoRow(
     id: id ?? this.id,
     visitId: visitId ?? this.visitId,
-    questionKey: questionKey ?? this.questionKey,
+    questionKey: questionKey.present ? questionKey.value : this.questionKey,
+    taskId: taskId.present ? taskId.value : this.taskId,
     filePath: filePath ?? this.filePath,
     takenAt: takenAt ?? this.takenAt,
     source: source ?? this.source,
@@ -6360,6 +7577,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
       questionKey: data.questionKey.present
           ? data.questionKey.value
           : this.questionKey,
+      taskId: data.taskId.present ? data.taskId.value : this.taskId,
       filePath: data.filePath.present ? data.filePath.value : this.filePath,
       takenAt: data.takenAt.present ? data.takenAt.value : this.takenAt,
       source: data.source.present ? data.source.value : this.source,
@@ -6384,6 +7602,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
           ..write('id: $id, ')
           ..write('visitId: $visitId, ')
           ..write('questionKey: $questionKey, ')
+          ..write('taskId: $taskId, ')
           ..write('filePath: $filePath, ')
           ..write('takenAt: $takenAt, ')
           ..write('source: $source, ')
@@ -6406,6 +7625,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
     id,
     visitId,
     questionKey,
+    taskId,
     filePath,
     takenAt,
     source,
@@ -6427,6 +7647,7 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
           other.id == this.id &&
           other.visitId == this.visitId &&
           other.questionKey == this.questionKey &&
+          other.taskId == this.taskId &&
           other.filePath == this.filePath &&
           other.takenAt == this.takenAt &&
           other.source == this.source &&
@@ -6445,7 +7666,8 @@ class PhotoRow extends DataClass implements Insertable<PhotoRow> {
 class PhotosCompanion extends UpdateCompanion<PhotoRow> {
   final Value<String> id;
   final Value<String> visitId;
-  final Value<String> questionKey;
+  final Value<String?> questionKey;
+  final Value<String?> taskId;
   final Value<String> filePath;
   final Value<DateTime> takenAt;
   final Value<String> source;
@@ -6464,6 +7686,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     this.id = const Value.absent(),
     this.visitId = const Value.absent(),
     this.questionKey = const Value.absent(),
+    this.taskId = const Value.absent(),
     this.filePath = const Value.absent(),
     this.takenAt = const Value.absent(),
     this.source = const Value.absent(),
@@ -6482,7 +7705,8 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
   PhotosCompanion.insert({
     required String id,
     required String visitId,
-    required String questionKey,
+    this.questionKey = const Value.absent(),
+    this.taskId = const Value.absent(),
     required String filePath,
     required DateTime takenAt,
     required String source,
@@ -6499,7 +7723,6 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        visitId = Value(visitId),
-       questionKey = Value(questionKey),
        filePath = Value(filePath),
        takenAt = Value(takenAt),
        source = Value(source),
@@ -6508,6 +7731,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     Expression<String>? id,
     Expression<String>? visitId,
     Expression<String>? questionKey,
+    Expression<String>? taskId,
     Expression<String>? filePath,
     Expression<DateTime>? takenAt,
     Expression<String>? source,
@@ -6527,6 +7751,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
       if (id != null) 'id': id,
       if (visitId != null) 'visit_id': visitId,
       if (questionKey != null) 'question_key': questionKey,
+      if (taskId != null) 'task_id': taskId,
       if (filePath != null) 'file_path': filePath,
       if (takenAt != null) 'taken_at': takenAt,
       if (source != null) 'source': source,
@@ -6547,7 +7772,8 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
   PhotosCompanion copyWith({
     Value<String>? id,
     Value<String>? visitId,
-    Value<String>? questionKey,
+    Value<String?>? questionKey,
+    Value<String?>? taskId,
     Value<String>? filePath,
     Value<DateTime>? takenAt,
     Value<String>? source,
@@ -6567,6 +7793,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
       id: id ?? this.id,
       visitId: visitId ?? this.visitId,
       questionKey: questionKey ?? this.questionKey,
+      taskId: taskId ?? this.taskId,
       filePath: filePath ?? this.filePath,
       takenAt: takenAt ?? this.takenAt,
       source: source ?? this.source,
@@ -6595,6 +7822,9 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
     }
     if (questionKey.present) {
       map['question_key'] = Variable<String>(questionKey.value);
+    }
+    if (taskId.present) {
+      map['task_id'] = Variable<String>(taskId.value);
     }
     if (filePath.present) {
       map['file_path'] = Variable<String>(filePath.value);
@@ -6649,6 +7879,7 @@ class PhotosCompanion extends UpdateCompanion<PhotoRow> {
           ..write('id: $id, ')
           ..write('visitId: $visitId, ')
           ..write('questionKey: $questionKey, ')
+          ..write('taskId: $taskId, ')
           ..write('filePath: $filePath, ')
           ..write('takenAt: $takenAt, ')
           ..write('source: $source, ')
@@ -7372,9 +8603,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $VisitPlansTable visitPlans = $VisitPlansTable(this);
+  late final $VisitTasksTable visitTasks = $VisitTasksTable(this);
   late final $VisitsTable visits = $VisitsTable(this);
   late final $VisitProductsTable visitProducts = $VisitProductsTable(this);
   late final $AnswersTable answers = $AnswersTable(this);
+  late final $TaskResultsTable taskResults = $TaskResultsTable(this);
   late final $PhotosTable photos = $PhotosTable(this);
   late final $OutboxTable outbox = $OutboxTable(this);
   late final $SyncStateTable syncState = $SyncStateTable(this);
@@ -7399,9 +8632,11 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     productLists,
     outletAssortment,
     visitPlans,
+    visitTasks,
     visits,
     visitProducts,
     answers,
+    taskResults,
     photos,
     outbox,
     syncState,
@@ -7423,6 +8658,13 @@ abstract class _$AppDatabase extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('answers', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'visits',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('task_results', kind: UpdateKind.delete)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
@@ -9287,6 +10529,393 @@ typedef $$VisitPlansTableProcessedTableManager =
       PlannedVisitRow,
       PrefetchHooks Function()
     >;
+typedef $$VisitTasksTableCreateCompanionBuilder = VisitTasksCompanion Function({
+  required String id,
+  required String assigneeId,
+  required String authorId,
+  required String outletId,
+  required String dueDate,
+  required DateTime expiresAt,
+  required String description,
+  required bool photoRequired,
+  required TaskStatus status,
+  Value<DateTime?> doneAt,
+  Value<String?> examplePhotoId,
+  required bool examplePhotoUploaded,
+  Value<String?> examplePath,
+  Value<int?> fetchGeneration,
+  Value<int> rowid,
+});
+typedef $$VisitTasksTableUpdateCompanionBuilder = VisitTasksCompanion Function({
+  Value<String> id,
+  Value<String> assigneeId,
+  Value<String> authorId,
+  Value<String> outletId,
+  Value<String> dueDate,
+  Value<DateTime> expiresAt,
+  Value<String> description,
+  Value<bool> photoRequired,
+  Value<TaskStatus> status,
+  Value<DateTime?> doneAt,
+  Value<String?> examplePhotoId,
+  Value<bool> examplePhotoUploaded,
+  Value<String?> examplePath,
+  Value<int?> fetchGeneration,
+  Value<int> rowid,
+});
+
+class $$VisitTasksTableFilterComposer
+    extends Composer<_$AppDatabase, $VisitTasksTable> {
+  $$VisitTasksTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get assigneeId => $composableBuilder(
+    column: $table.assigneeId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get authorId => $composableBuilder(
+    column: $table.authorId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get outletId => $composableBuilder(
+    column: $table.outletId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get photoRequired => $composableBuilder(
+    column: $table.photoRequired,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<TaskStatus, TaskStatus, String> get status =>
+      $composableBuilder(
+        column: $table.status,
+        builder: (column) => ColumnWithTypeConverterFilters(column),
+      );
+
+  ColumnFilters<DateTime> get doneAt => $composableBuilder(
+    column: $table.doneAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get examplePhotoId => $composableBuilder(
+    column: $table.examplePhotoId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get examplePhotoUploaded => $composableBuilder(
+    column: $table.examplePhotoUploaded,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get examplePath => $composableBuilder(
+    column: $table.examplePath,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fetchGeneration => $composableBuilder(
+    column: $table.fetchGeneration,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$VisitTasksTableOrderingComposer
+    extends Composer<_$AppDatabase, $VisitTasksTable> {
+  $$VisitTasksTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get assigneeId => $composableBuilder(
+    column: $table.assigneeId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get authorId => $composableBuilder(
+    column: $table.authorId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get outletId => $composableBuilder(
+    column: $table.outletId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get dueDate => $composableBuilder(
+    column: $table.dueDate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get expiresAt => $composableBuilder(
+    column: $table.expiresAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get photoRequired => $composableBuilder(
+    column: $table.photoRequired,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get status => $composableBuilder(
+    column: $table.status,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get doneAt => $composableBuilder(
+    column: $table.doneAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get examplePhotoId => $composableBuilder(
+    column: $table.examplePhotoId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get examplePhotoUploaded => $composableBuilder(
+    column: $table.examplePhotoUploaded,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get examplePath => $composableBuilder(
+    column: $table.examplePath,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fetchGeneration => $composableBuilder(
+    column: $table.fetchGeneration,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$VisitTasksTableAnnotationComposer
+    extends Composer<_$AppDatabase, $VisitTasksTable> {
+  $$VisitTasksTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get assigneeId => $composableBuilder(
+    column: $table.assigneeId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get authorId =>
+      $composableBuilder(column: $table.authorId, builder: (column) => column);
+
+  GeneratedColumn<String> get outletId =>
+      $composableBuilder(column: $table.outletId, builder: (column) => column);
+
+  GeneratedColumn<String> get dueDate =>
+      $composableBuilder(column: $table.dueDate, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get expiresAt =>
+      $composableBuilder(column: $table.expiresAt, builder: (column) => column);
+
+  GeneratedColumn<String> get description => $composableBuilder(
+    column: $table.description,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get photoRequired => $composableBuilder(
+    column: $table.photoRequired,
+    builder: (column) => column,
+  );
+
+  GeneratedColumnWithTypeConverter<TaskStatus, String> get status =>
+      $composableBuilder(column: $table.status, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get doneAt =>
+      $composableBuilder(column: $table.doneAt, builder: (column) => column);
+
+  GeneratedColumn<String> get examplePhotoId => $composableBuilder(
+    column: $table.examplePhotoId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get examplePhotoUploaded => $composableBuilder(
+    column: $table.examplePhotoUploaded,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get examplePath => $composableBuilder(
+    column: $table.examplePath,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get fetchGeneration => $composableBuilder(
+    column: $table.fetchGeneration,
+    builder: (column) => column,
+  );
+}
+
+class $$VisitTasksTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $VisitTasksTable,
+          TaskRow,
+          $$VisitTasksTableFilterComposer,
+          $$VisitTasksTableOrderingComposer,
+          $$VisitTasksTableAnnotationComposer,
+          $$VisitTasksTableCreateCompanionBuilder,
+          $$VisitTasksTableUpdateCompanionBuilder,
+          (TaskRow, BaseReferences<_$AppDatabase, $VisitTasksTable, TaskRow>),
+          TaskRow,
+          PrefetchHooks Function()
+        > {
+  $$VisitTasksTableTableManager(_$AppDatabase db, $VisitTasksTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VisitTasksTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VisitTasksTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VisitTasksTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> assigneeId = const Value.absent(),
+                Value<String> authorId = const Value.absent(),
+                Value<String> outletId = const Value.absent(),
+                Value<String> dueDate = const Value.absent(),
+                Value<DateTime> expiresAt = const Value.absent(),
+                Value<String> description = const Value.absent(),
+                Value<bool> photoRequired = const Value.absent(),
+                Value<TaskStatus> status = const Value.absent(),
+                Value<DateTime?> doneAt = const Value.absent(),
+                Value<String?> examplePhotoId = const Value.absent(),
+                Value<bool> examplePhotoUploaded = const Value.absent(),
+                Value<String?> examplePath = const Value.absent(),
+                Value<int?> fetchGeneration = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VisitTasksCompanion(
+                id: id,
+                assigneeId: assigneeId,
+                authorId: authorId,
+                outletId: outletId,
+                dueDate: dueDate,
+                expiresAt: expiresAt,
+                description: description,
+                photoRequired: photoRequired,
+                status: status,
+                doneAt: doneAt,
+                examplePhotoId: examplePhotoId,
+                examplePhotoUploaded: examplePhotoUploaded,
+                examplePath: examplePath,
+                fetchGeneration: fetchGeneration,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String assigneeId,
+                required String authorId,
+                required String outletId,
+                required String dueDate,
+                required DateTime expiresAt,
+                required String description,
+                required bool photoRequired,
+                required TaskStatus status,
+                Value<DateTime?> doneAt = const Value.absent(),
+                Value<String?> examplePhotoId = const Value.absent(),
+                required bool examplePhotoUploaded,
+                Value<String?> examplePath = const Value.absent(),
+                Value<int?> fetchGeneration = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VisitTasksCompanion.insert(
+                id: id,
+                assigneeId: assigneeId,
+                authorId: authorId,
+                outletId: outletId,
+                dueDate: dueDate,
+                expiresAt: expiresAt,
+                description: description,
+                photoRequired: photoRequired,
+                status: status,
+                doneAt: doneAt,
+                examplePhotoId: examplePhotoId,
+                examplePhotoUploaded: examplePhotoUploaded,
+                examplePath: examplePath,
+                fetchGeneration: fetchGeneration,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$VisitTasksTable, TaskRow>(table),
+                  BaseReferences<_$AppDatabase, $VisitTasksTable, TaskRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$VisitTasksTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $VisitTasksTable,
+      TaskRow,
+      $$VisitTasksTableFilterComposer,
+      $$VisitTasksTableOrderingComposer,
+      $$VisitTasksTableAnnotationComposer,
+      $$VisitTasksTableCreateCompanionBuilder,
+      $$VisitTasksTableUpdateCompanionBuilder,
+      (TaskRow, BaseReferences<_$AppDatabase, $VisitTasksTable, TaskRow>),
+      TaskRow,
+      PrefetchHooks Function()
+    >;
 typedef $$VisitsTableCreateCompanionBuilder = VisitsCompanion Function({
   required String id,
   required String userId,
@@ -9380,6 +11009,24 @@ final class $$VisitsTableReferences
     ).filter((f) => f.visitId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_answersRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$TaskResultsTable, List<TaskResultRow>>
+  _taskResultsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.taskResults,
+    aliasName: 'visits__id__task_results__visit_id',
+  );
+
+  $$TaskResultsTableProcessedTableManager get taskResultsRefs {
+    final manager = $$TaskResultsTableTableManager(
+      $_db,
+      $_db.taskResults,
+    ).filter((f) => f.visitId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_taskResultsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -9581,6 +11228,31 @@ class $$VisitsTableFilterComposer
           }) => $$AnswersTableFilterComposer(
             $db: $db,
             $table: $db.answers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> taskResultsRefs(
+    Expression<bool> Function($$TaskResultsTableFilterComposer f) f,
+  ) {
+    final $$TaskResultsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.taskResults,
+      getReferencedColumn: (t) => t.visitId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TaskResultsTableFilterComposer(
+            $db: $db,
+            $table: $db.taskResults,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -9919,6 +11591,31 @@ class $$VisitsTableAnnotationComposer
     return f(composer);
   }
 
+  Expression<T> taskResultsRefs<T extends Object>(
+    Expression<T> Function($$TaskResultsTableAnnotationComposer a) f,
+  ) {
+    final $$TaskResultsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.taskResults,
+      getReferencedColumn: (t) => t.visitId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$TaskResultsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.taskResults,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> photosRefs<T extends Object>(
     Expression<T> Function($$PhotosTableAnnotationComposer a) f,
   ) {
@@ -9961,6 +11658,7 @@ class $$VisitsTableTableManager
           PrefetchHooks Function({
             bool visitProductsRefs,
             bool answersRefs,
+            bool taskResultsRefs,
             bool photosRefs,
           })
         > {
@@ -10099,6 +11797,7 @@ class $$VisitsTableTableManager
               ({
                 visitProductsRefs = false,
                 answersRefs = false,
+                taskResultsRefs = false,
                 photosRefs = false,
               }) {
                 return PrefetchHooks(
@@ -10106,6 +11805,7 @@ class $$VisitsTableTableManager
                   explicitlyWatchedTables: [
                     if (visitProductsRefs) db.visitProducts,
                     if (answersRefs) db.answers,
+                    if (taskResultsRefs) db.taskResults,
                     if (photosRefs) db.photos,
                   ],
                   addJoins: null,
@@ -10153,6 +11853,27 @@ class $$VisitsTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (taskResultsRefs)
+                        await $_getPrefetchedData<
+                          VisitRow,
+                          $VisitsTable,
+                          TaskResultRow
+                        >(
+                          currentTable: table,
+                          referencedTable: $$VisitsTableReferences
+                              ._taskResultsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$VisitsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).taskResultsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.visitId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                       if (photosRefs)
                         await $_getPrefetchedData<
                           VisitRow,
@@ -10193,6 +11914,7 @@ typedef $$VisitsTableProcessedTableManager =
       PrefetchHooks Function({
         bool visitProductsRefs,
         bool answersRefs,
+        bool taskResultsRefs,
         bool photosRefs,
       })
     >;
@@ -10866,10 +12588,307 @@ typedef $$AnswersTableProcessedTableManager =
       AnswerRow,
       PrefetchHooks Function({bool visitId})
     >;
+typedef $$TaskResultsTableCreateCompanionBuilder =
+    TaskResultsCompanion Function({
+      required String visitId,
+      required String taskId,
+      required bool done,
+      Value<String?> comment,
+      Value<int> rowid,
+    });
+typedef $$TaskResultsTableUpdateCompanionBuilder =
+    TaskResultsCompanion Function({
+      Value<String> visitId,
+      Value<String> taskId,
+      Value<bool> done,
+      Value<String?> comment,
+      Value<int> rowid,
+    });
+
+final class $$TaskResultsTableReferences
+    extends BaseReferences<_$AppDatabase, $TaskResultsTable, TaskResultRow> {
+  $$TaskResultsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $VisitsTable _visitIdTable(_$AppDatabase db) =>
+      db.visits.createAlias('task_results__visit_id__visits__id');
+
+  $$VisitsTableProcessedTableManager get visitId {
+    final $_column = $_itemColumn<String>('visit_id')!;
+
+    final manager = $$VisitsTableTableManager(
+      $_db,
+      $_db.visits,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_visitIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$TaskResultsTableFilterComposer
+    extends Composer<_$AppDatabase, $TaskResultsTable> {
+  $$TaskResultsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get done => $composableBuilder(
+    column: $table.done,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get comment => $composableBuilder(
+    column: $table.comment,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$VisitsTableFilterComposer get visitId {
+    final $$VisitsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.visitId,
+      referencedTable: $db.visits,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VisitsTableFilterComposer(
+            $db: $db,
+            $table: $db.visits,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TaskResultsTableOrderingComposer
+    extends Composer<_$AppDatabase, $TaskResultsTable> {
+  $$TaskResultsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get done => $composableBuilder(
+    column: $table.done,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get comment => $composableBuilder(
+    column: $table.comment,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$VisitsTableOrderingComposer get visitId {
+    final $$VisitsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.visitId,
+      referencedTable: $db.visits,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VisitsTableOrderingComposer(
+            $db: $db,
+            $table: $db.visits,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TaskResultsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $TaskResultsTable> {
+  $$TaskResultsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get taskId =>
+      $composableBuilder(column: $table.taskId, builder: (column) => column);
+
+  GeneratedColumn<bool> get done =>
+      $composableBuilder(column: $table.done, builder: (column) => column);
+
+  GeneratedColumn<String> get comment =>
+      $composableBuilder(column: $table.comment, builder: (column) => column);
+
+  $$VisitsTableAnnotationComposer get visitId {
+    final $$VisitsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.visitId,
+      referencedTable: $db.visits,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$VisitsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.visits,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$TaskResultsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $TaskResultsTable,
+          TaskResultRow,
+          $$TaskResultsTableFilterComposer,
+          $$TaskResultsTableOrderingComposer,
+          $$TaskResultsTableAnnotationComposer,
+          $$TaskResultsTableCreateCompanionBuilder,
+          $$TaskResultsTableUpdateCompanionBuilder,
+          (TaskResultRow, $$TaskResultsTableReferences),
+          TaskResultRow,
+          PrefetchHooks Function({bool visitId})
+        > {
+  $$TaskResultsTableTableManager(_$AppDatabase db, $TaskResultsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$TaskResultsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$TaskResultsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$TaskResultsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> visitId = const Value.absent(),
+                Value<String> taskId = const Value.absent(),
+                Value<bool> done = const Value.absent(),
+                Value<String?> comment = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TaskResultsCompanion(
+                visitId: visitId,
+                taskId: taskId,
+                done: done,
+                comment: comment,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String visitId,
+                required String taskId,
+                required bool done,
+                Value<String?> comment = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => TaskResultsCompanion.insert(
+                visitId: visitId,
+                taskId: taskId,
+                done: done,
+                comment: comment,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$TaskResultsTable, TaskResultRow>(table),
+                  $$TaskResultsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({visitId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (visitId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.visitId,
+                        referencedTable: $$TaskResultsTableReferences
+                            ._visitIdTable(db),
+                        referencedColumn: $$TaskResultsTableReferences
+                            ._visitIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$TaskResultsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $TaskResultsTable,
+      TaskResultRow,
+      $$TaskResultsTableFilterComposer,
+      $$TaskResultsTableOrderingComposer,
+      $$TaskResultsTableAnnotationComposer,
+      $$TaskResultsTableCreateCompanionBuilder,
+      $$TaskResultsTableUpdateCompanionBuilder,
+      (TaskResultRow, $$TaskResultsTableReferences),
+      TaskResultRow,
+      PrefetchHooks Function({bool visitId})
+    >;
 typedef $$PhotosTableCreateCompanionBuilder = PhotosCompanion Function({
   required String id,
   required String visitId,
-  required String questionKey,
+  Value<String?> questionKey,
+  Value<String?> taskId,
   required String filePath,
   required DateTime takenAt,
   required String source,
@@ -10888,7 +12907,8 @@ typedef $$PhotosTableCreateCompanionBuilder = PhotosCompanion Function({
 typedef $$PhotosTableUpdateCompanionBuilder = PhotosCompanion Function({
   Value<String> id,
   Value<String> visitId,
-  Value<String> questionKey,
+  Value<String?> questionKey,
+  Value<String?> taskId,
   Value<String> filePath,
   Value<DateTime> takenAt,
   Value<String> source,
@@ -10943,6 +12963,11 @@ class $$PhotosTableFilterComposer
 
   ColumnFilters<String> get questionKey => $composableBuilder(
     column: $table.questionKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get taskId => $composableBuilder(
+    column: $table.taskId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -11055,6 +13080,11 @@ class $$PhotosTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get taskId => $composableBuilder(
+    column: $table.taskId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get filePath => $composableBuilder(
     column: $table.filePath,
     builder: (column) => ColumnOrderings(column),
@@ -11161,6 +13191,9 @@ class $$PhotosTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get taskId =>
+      $composableBuilder(column: $table.taskId, builder: (column) => column);
+
   GeneratedColumn<String> get filePath =>
       $composableBuilder(column: $table.filePath, builder: (column) => column);
 
@@ -11256,7 +13289,8 @@ class $$PhotosTableTableManager
               ({
                 Value<String> id = const Value.absent(),
                 Value<String> visitId = const Value.absent(),
-                Value<String> questionKey = const Value.absent(),
+                Value<String?> questionKey = const Value.absent(),
+                Value<String?> taskId = const Value.absent(),
                 Value<String> filePath = const Value.absent(),
                 Value<DateTime> takenAt = const Value.absent(),
                 Value<String> source = const Value.absent(),
@@ -11275,6 +13309,7 @@ class $$PhotosTableTableManager
                 id: id,
                 visitId: visitId,
                 questionKey: questionKey,
+                taskId: taskId,
                 filePath: filePath,
                 takenAt: takenAt,
                 source: source,
@@ -11294,7 +13329,8 @@ class $$PhotosTableTableManager
               ({
                 required String id,
                 required String visitId,
-                required String questionKey,
+                Value<String?> questionKey = const Value.absent(),
+                Value<String?> taskId = const Value.absent(),
                 required String filePath,
                 required DateTime takenAt,
                 required String source,
@@ -11313,6 +13349,7 @@ class $$PhotosTableTableManager
                 id: id,
                 visitId: visitId,
                 questionKey: questionKey,
+                taskId: taskId,
                 filePath: filePath,
                 takenAt: takenAt,
                 source: source,
@@ -11790,12 +13827,16 @@ class $AppDatabaseManager {
       $$OutletAssortmentTableTableManager(_db, _db.outletAssortment);
   $$VisitPlansTableTableManager get visitPlans =>
       $$VisitPlansTableTableManager(_db, _db.visitPlans);
+  $$VisitTasksTableTableManager get visitTasks =>
+      $$VisitTasksTableTableManager(_db, _db.visitTasks);
   $$VisitsTableTableManager get visits =>
       $$VisitsTableTableManager(_db, _db.visits);
   $$VisitProductsTableTableManager get visitProducts =>
       $$VisitProductsTableTableManager(_db, _db.visitProducts);
   $$AnswersTableTableManager get answers =>
       $$AnswersTableTableManager(_db, _db.answers);
+  $$TaskResultsTableTableManager get taskResults =>
+      $$TaskResultsTableTableManager(_db, _db.taskResults);
   $$PhotosTableTableManager get photos =>
       $$PhotosTableTableManager(_db, _db.photos);
   $$OutboxTableTableManager get outbox =>

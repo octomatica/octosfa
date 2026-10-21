@@ -14,6 +14,8 @@ String visitRejectionText(String? code) => switch (code) {
   'edit_window_closed' => 'The time to correct this visit is over.',
   'invalid_cancellation' => 'The cancelled visit could not be recorded.',
   'unknown_cancel_reason' => 'The server does not know this cancel reason.',
+  'unknown_task' => 'A task of the visit is not yours or not for this outlet.',
+  'invalid_task_results' => 'The task results do not match the tasks.',
   _ => 'The server did not accept the visit.',
 };
 

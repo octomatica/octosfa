@@ -235,6 +235,10 @@ class _Core {
       lock: lock,
       keyBackup: backup,
       appVersion: appVersion,
+      // Inside the photos directory: a wipe empties it (ADR-0038 p. 4).
+      examplesDirectory: photosDirectory == null
+          ? null
+          : Directory('${photosDirectory.path}/task_examples'),
     );
     dios = [authDio, apiDio, storageDio];
   }

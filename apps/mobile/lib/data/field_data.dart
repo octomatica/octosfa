@@ -6,6 +6,7 @@ import 'package:sfa_config/sfa_config.dart' show VisitConfig, parseVisitConfig;
 import '../api/generated/models/sync_cancel_reason.dart';
 import '../sync/app_version.dart' show isOutdated;
 import 'db/database.dart';
+import 'tasks.dart';
 import 'visits.dart' show SnapshotItem;
 
 /// A visit with the name of its outlet, for lists.
@@ -28,6 +29,7 @@ class VisitContent {
     this.outletAttrs,
     this.snapshots = const {},
     this.productAnswers = const {},
+    this.tasks = const [],
   });
 
   final VisitRow visit;
@@ -46,9 +48,12 @@ class VisitContent {
   /// JSON values of the answers to questions of per_product blocks by SKU, then by question key.
   final Map<String, Map<String, Object?>> productAnswers;
 
-  /// Photos by question key, in the order they were taken; a per_product question has those of
-  /// every SKU, each in the answer of its SKU.
+  /// Photos of questions by question key, in the order they were taken; a per_product question
+  /// has those of every SKU, each in the answer of its SKU. Task photos are in [tasks].
   final Map<String, List<PhotoRow>> photos;
+
+  /// Tasks of supervisors the visit shows, by due date ([FieldData.watchVisit]).
+  final List<VisitTask> tasks;
 }
 
 /// What «My day» is built from (ADR-0045): planned visits of a few days around today with their
@@ -395,12 +400,66 @@ class FieldData {
     _db.syncState,
   )..where((s) => s.key.equals(key))).getSingleOrNull())?.value;
 
-  /// A visit with its outlet, answers, photos and SKU snapshot; follows every change, the sync's
-  /// included.
+  /// Open tasks of [userId] by outlet with the end of their due day (ADR-0058 p. 4): the outlet
+  /// cards mark those not expired at the time they are shown. A task done by a visit finished on
+  /// the phone is not open (Г10).
+  Stream<Map<String, List<DateTime>>> watchOpenTasks(String userId) =>
+      (_db.select(_db.visitTasks)..where(
+            (t) =>
+                t.assigneeId.equals(userId) &
+                t.status.equalsValue(TaskStatus.open) &
+                t.id.isInQuery(_doneOnPhone()).not(),
+          ))
+          .watch()
+          .map((rows) {
+            final byOutlet = <String, List<DateTime>>{};
+            for (final t in rows) {
+              (byOutlet[t.outletId] ??= []).add(t.expiresAt);
+            }
+            return byOutlet;
+          });
+
+  /// Tasks a finished visit on the phone marked done, other than [except] (Г10): the server
+  /// closes them once it has the visit, but the phone shows them done at once. A rejected visit
+  /// closes nothing.
+  Expression<bool> _doneByFinished(String? except) {
+    var where =
+        _db.taskResults.done.equals(true) &
+        _db.visits.status.isInValues([
+          VisitStatus.completed,
+          VisitStatus.accepted,
+        ]) &
+        _db.visits.cancelledAt.isNull();
+    if (except != null) {
+      where = where & _db.taskResults.visitId.equals(except).not();
+    }
+    return where;
+  }
+
+  JoinedSelectStatement<HasResultSet, dynamic> _doneOnPhone([String? except]) =>
+      _db.selectOnly(_db.taskResults).join([
+          innerJoin(
+            _db.visits,
+            _db.visits.id.equalsExp(_db.taskResults.visitId),
+            useColumns: false,
+          ),
+        ])
+        ..addColumns([_db.taskResults.taskId])
+        ..where(_doneByFinished(except));
+
+  /// A visit with its outlet, answers, photos, SKU snapshot and tasks; follows every change, the
+  /// sync's included.
   Stream<VisitContent?> watchVisit(String visitId) => _db
       .customSelect(
         'SELECT 1',
-        readsFrom: {_db.visits, _db.answers, _db.photos, _db.visitProducts},
+        readsFrom: {
+          _db.visits,
+          _db.answers,
+          _db.photos,
+          _db.visitProducts,
+          _db.visitTasks,
+          _db.taskResults,
+        },
       )
       .watch()
       .asyncMap((_) => _loadVisit(visitId));
@@ -419,8 +478,13 @@ class FieldData {
               ..orderBy([(p) => OrderingTerm.asc(p.takenAt)]))
             .get();
     final byQuestion = <String, List<PhotoRow>>{};
+    final byTask = <String, List<PhotoRow>>{};
     for (final p in photos) {
-      (byQuestion[p.questionKey] ??= []).add(p);
+      if (p.taskId case final task?) {
+        (byTask[task] ??= []).add(p);
+      } else if (p.questionKey case final key?) {
+        (byQuestion[key] ??= []).add(p);
+      }
     }
     final items =
         await (_db.select(_db.visitProducts)
@@ -453,7 +517,42 @@ class FieldData {
       outletAttrs: row.outletAttrs == null ? null : _object(row.outletAttrs!),
       snapshots: snapshots,
       productAnswers: byProduct,
+      tasks: await _visitTasks(row, byTask),
     );
+  }
+
+  /// The tasks [visit] shows (Г10, ADR-0058 p. 4), in any template: those it has a result for,
+  /// and while it is a draft, the tasks of its author at its outlet that were open when it started
+  /// and that no other finished visit on the phone did.
+  Future<List<VisitTask>> _visitTasks(
+    VisitRow visit,
+    Map<String, List<PhotoRow>> photos,
+  ) async {
+    final results = {
+      for (final r in await (_db.select(
+        _db.taskResults,
+      )..where((r) => r.visitId.equals(visit.id))).get())
+        r.taskId: r,
+    };
+    final query = _db.select(_db.visitTasks)
+      ..where((t) {
+        final inVisit = t.id.isIn(results.keys);
+        if (visit.status != VisitStatus.draft) return inVisit;
+        return inVisit |
+            (t.assigneeId.equals(visit.userId) &
+                t.outletId.equals(visit.outletId) &
+                t.status.equalsValue(TaskStatus.open) &
+                t.expiresAt.isBiggerThanValue(visit.startedAt) &
+                t.id.isInQuery(_doneOnPhone(visit.id)).not());
+      })
+      ..orderBy([
+        (t) => OrderingTerm.asc(t.dueDate),
+        (t) => OrderingTerm.asc(t.id),
+      ]);
+    return [
+      for (final t in await query.get())
+        VisitTask(t, results[t.id], photos[t.id] ?? const []),
+    ];
   }
 }
 

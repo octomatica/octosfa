@@ -7,6 +7,7 @@ import '../../auth/session.dart';
 import '../../data/db/database.dart';
 import '../../data/field_data.dart';
 import '../../ui/tokens/tokens.dart';
+import '../../ui/widgets/task_badge.dart';
 import '../../ui/widgets/date_fields.dart' show isoDay;
 import '../visit/visit_screen.dart';
 import 'day_map.dart';
@@ -46,6 +47,10 @@ enum DayView { list, map }
 
 class _MyDayTabState extends State<MyDayTab> {
   late Stream<MyDay> _day;
+
+  /// Open tasks of the worker by outlet, for the mark on planned visits (ADR-0058 p. 4).
+  late final Stream<Map<String, List<DateTime>>> _tasks = widget.work.data
+      .watchOpenTasks(widget.session.user.id);
   DayView _view = DayView.list;
 
   /// The map is built the first time it is shown and then kept: its position is asked once, not on
@@ -166,7 +171,11 @@ class _MyDayTabState extends State<MyDayTab> {
             child: IndexedStack(
               index: _view.index,
               children: [
-                _list(context, day),
+                StreamBuilder<Map<String, List<DateTime>>>(
+                  stream: _tasks,
+                  builder: (context, tasks) =>
+                      _list(context, day, tasks.data ?? const {}),
+                ),
                 if (_mapShown)
                   DayMap(
                     plan: day?.plan ?? const [],
@@ -191,8 +200,13 @@ class _MyDayTabState extends State<MyDayTab> {
     },
   );
 
-  Widget _list(BuildContext context, MyDay? day) {
+  Widget _list(
+    BuildContext context,
+    MyDay? day,
+    Map<String, List<DateTime>> tasks,
+  ) {
     final text = Theme.of(context).textTheme;
+    final now = widget.work.clock();
     return RefreshIndicator.adaptive(
       onRefresh: widget.onRefresh,
       child: ListView(
@@ -255,6 +269,7 @@ class _MyDayTabState extends State<MyDayTab> {
                   number: i + 1,
                   planned: p,
                   reasons: day.reasons,
+                  tasks: openTaskCount(tasks[p.outlet.id], now),
                   // A finished planned visit opens to read or correct; otherwise the outlet's
                   // card starts or continues one (ADR-0047 p. 6).
                   onTap: p.status == PlanStatus.completed && p.visit != null
@@ -299,6 +314,7 @@ class _Planned extends StatelessWidget {
     required this.planned,
     required this.onTap,
     this.reasons = const {},
+    this.tasks = 0,
   });
 
   final int number;
@@ -307,6 +323,9 @@ class _Planned extends StatelessWidget {
 
   /// Names of the cancel reasons by key.
   final Map<String, String> reasons;
+
+  /// Open tasks of the worker at the outlet.
+  final int tasks;
 
   @override
   Widget build(BuildContext context) {
@@ -349,7 +368,20 @@ class _Planned extends StatelessWidget {
           child: Text('$number', style: text.labelLarge),
         ),
         title: Text(outlet.name),
-        subtitle: details.isEmpty ? null : Text(details.join('\n')),
+        subtitle: details.isEmpty && tasks == 0
+            ? null
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (details.isNotEmpty) Text(details.join('\n')),
+                  if (tasks > 0)
+                    TaskBadge(
+                      key: Key('day.plan.${planned.plan.id}.tasks'),
+                      count: tasks,
+                    ),
+                ],
+              ),
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [

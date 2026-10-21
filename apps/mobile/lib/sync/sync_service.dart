@@ -29,6 +29,7 @@ const productsStream = 'products';
 const productListsStream = 'product_lists';
 const outletAssortmentStream = 'outlet_assortment';
 const plansStream = 'plans';
+const tasksStream = 'tasks';
 
 /// The SKU streams: applied only after the config of the same answer (ADR-0031 p. 1).
 const skuStreams = [productsStream, productListsStream, outletAssortmentStream];
@@ -38,6 +39,10 @@ const maxPhotoReuploads = 5;
 
 /// Finished visits stay on the device this long (RFC-1 «Очистка»).
 const visitRetention = Duration(days: 7);
+
+/// A task stays on the device this long after the end of its due day, unless a visit on the phone
+/// has a result of it: the stream no longer sends it (ADR-0054 p. 6, ADR-0058 p. 1).
+const taskRetention = Duration(days: 1);
 
 /// One sync session at a time (RFC-1 «Сессия синхронизации»): pull → visits → photos.
 ///
@@ -62,6 +67,7 @@ class SyncService {
     this._lock,
     this._keyBackup,
     this._appVersion,
+    this._examplesDirectory,
   }) : _db = database,
        _apiDio = api,
        _client = FallbackClient(api),
@@ -84,6 +90,9 @@ class SyncService {
 
   /// Version of this app; null — unknown, never «update the app» (ADR-0044).
   final String? _appVersion;
+
+  /// Where example photos of tasks are downloaded to; null — they are not (ADR-0058 p. 5).
+  final Directory? _examplesDirectory;
 
   Future<void>? _active;
   _Request? _next;
@@ -151,6 +160,8 @@ class SyncService {
       }
       ok = await _sendVisits(user, project, request.manual) && ok;
       ok = await _sendPhotos(user, project, request.manual) && ok;
+      // Last and never a failure of the session: the example is a help, not data (ADR-0058 p. 5).
+      if (pull) await _downloadExamples(project);
       await _setState(SyncState.noAccess, null);
       if (ok && pull) {
         await _setState(
@@ -213,9 +224,9 @@ SELECT
   /// version published meanwhile asks the SKU streams again. When all three reach their last page
   /// at the current config, [SyncState.skuComplete] records that version (ADR-0033 p. 5–6); the
   /// first SKU change of a session clears it until then.
-  /// `outlets` and `plans` pages are applied as they come (ADR-0041).
+  /// `outlets`, `plans` and `tasks` pages are applied as they come (ADR-0041, ADR-0058 p. 1).
   Future<bool> _pull(String project) async {
-    final pending = {outletsStream, plansStream, ...skuStreams};
+    final pending = {outletsStream, plansStream, tasksStream, ...skuStreams};
     var skuAllowed = true;
     var skuChanged = false;
     final unserved = <String>{};
@@ -269,8 +280,7 @@ SELECT
               productLists: cursorOf(productListsStream),
               outletAssortment: cursorOf(outletAssortmentStream),
               plans: cursorOf(plansStream),
-              // Stream `tasks` (ADR-0054) is pulled from task 4.10 on.
-              tasks: null,
+              tasks: cursorOf(tasksStream),
               // Stream `team` and `team_status` (ADR-0056) are used from task 4.11 on.
               team: null,
             ),
@@ -297,6 +307,7 @@ SELECT
         productListsStream: _Page.of(streams.productLists),
         outletAssortmentStream: _Page.of(streams.outletAssortment),
         plansStream: _Page.of(streams.plans),
+        tasksStream: _Page.of(streams.tasks),
       };
       if (skuStreams.any((s) => pages[s] != null) &&
           version != null &&
@@ -329,7 +340,9 @@ SELECT
           continue;
         }
         if (sku && page.count > 0) await skuChanging();
-        await _applyPage(project, stream, streams, generations[stream]);
+        deleteFiles(
+          await _applyPage(project, stream, streams, generations[stream]),
+        );
         if (!page.hasMore) pending.remove(stream);
       }
     }
@@ -365,13 +378,15 @@ SELECT
           _db.productLists.fetchGeneration,
         ),
         plansStream => (_db.visitPlans, _db.visitPlans.fetchGeneration),
+        tasksStream => (_db.visitTasks, _db.visitTasks.fetchGeneration),
         _ => (_db.outletAssortment, _db.outletAssortment.fetchGeneration),
       };
 
   /// Applies the page of [stream] in [streams] with its cursor in one transaction. The last page of
   /// a full fetch deletes what the fetch did not deliver (ADR-0019 p. 4); an interrupted fetch never
-  /// gets there, so it never empties a table.
-  Future<void> _applyPage(
+  /// gets there, so it never empties a table. Returns the files of what it deleted (example photos
+  /// of tasks), for [deleteFiles] after the transaction.
+  Future<List<String>> _applyPage(
     String project,
     String stream,
     SyncPulledStreams streams,
@@ -479,6 +494,35 @@ SELECT
             );
           }
         });
+      case tasksStream:
+        final page = streams.tasks!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final t in page.records) {
+            final row = VisitTasksCompanion.insert(
+              id: t.id.toLowerCase(),
+              assigneeId: t.assigneeId.toLowerCase(),
+              authorId: t.authorId.toLowerCase(),
+              outletId: t.outletId.toLowerCase(),
+              dueDate: t.dueDate,
+              expiresAt: t.expiresAt.toUtc(),
+              description: t.description,
+              photoRequired: t.photoRequired,
+              status: switch (t.status) {
+                SyncTaskStatus.open => TaskStatus.open,
+                SyncTaskStatus.done => TaskStatus.done,
+                // An unknown status: nothing to do on it.
+                _ => TaskStatus.cancelled,
+              },
+              doneAt: Value(t.doneAt?.toUtc()),
+              examplePhotoId: Value(t.examplePhotoId?.toLowerCase()),
+              examplePhotoUploaded: t.examplePhotoUploaded,
+              fetchGeneration: gen,
+            );
+            // The downloaded example stays: the row has no `example_path`.
+            b.insert(_db.visitTasks, row, onConflict: DoUpdate((_) => row));
+          }
+        });
       default:
         final page = streams.outletAssortment!;
         (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
@@ -505,14 +549,25 @@ SELECT
         });
     }
     await _setState(SyncState.cursor(stream), nextCursor);
+    var files = const <String>[];
     if (!hasMore && generation != null) {
       final (table, column) = _generationOf(stream);
-      await (_db.delete(
-        table,
-      )..where((_) => column.isNull() | column.equals(generation).not())).go();
+      final stale = column.isNull() | column.equals(generation).not();
+      if (stream == tasksStream) {
+        // A task a visit on the phone has a result of stays: the visit shows it (ADR-0058 p. 1).
+        files = await _db.deleteTasks(
+          stale & _db.visitTasks.id.isInQuery(_taskIdsInVisits()).not(),
+        );
+      } else {
+        await (_db.delete(table)..where((_) => stale)).go();
+      }
       await _setState(SyncState.fullFetch(stream), null);
     }
+    return files;
   });
+
+  JoinedSelectStatement<HasResultSet, dynamic> _taskIdsInVisits() =>
+      _db.selectOnly(_db.taskResults)..addColumns([_db.taskResults.taskId]);
 
   /// Makes [version] the current config, downloading it if it is not on the device (RFC-1).
   Future<bool> _syncConfig(String project, int version) async {
@@ -708,6 +763,11 @@ SELECT
               ..where((p) => p.visitId.equals(visit.id))
               ..orderBy([(p) => OrderingTerm.asc(p.rowId)]))
             .get();
+    final results =
+        await (_db.select(_db.taskResults)
+              ..where((r) => r.visitId.equals(visit.id))
+              ..orderBy([(r) => OrderingTerm.asc(r.taskId)]))
+            .get();
     return VisitUploadInput(
       outletId: visit.outletId,
       configVersion: visit.configVersion,
@@ -741,11 +801,24 @@ SELECT
           ? (visit.correctedAt ?? visit.finishedAt!).toUtc()
           : null,
       durationSeconds: durationSeconds(duration),
+      // Null without results: the body and its hash stay those of a build before tasks
+      // (ADR-0055 p. 1).
+      taskResults: results.isEmpty
+          ? null
+          : [
+              for (final r in results)
+                VisitTaskResultInput(
+                  taskId: r.taskId,
+                  done: r.done,
+                  comment: r.comment,
+                ),
+            ],
       photos: [
         for (final p in photos)
           PhotoMetadataInput(
             id: p.id,
             questionKey: p.questionKey,
+            taskId: p.taskId,
             takenAt: p.takenAt.toUtc(),
             source: PhotoMetadataInputSource.fromJson(p.source),
             location: _location(p.latitude, p.longitude, p.accuracyM),
@@ -1096,6 +1169,89 @@ SELECT
     await _deleteEntry(OutboxKind.photo, photoId);
   }
 
+  // --- Example photos of tasks ----------------------------------------------------------------
+
+  /// Downloads the example photos of the user's tasks still to do that are uploaded and not on
+  /// the phone (ADR-0054 p. 5, ADR-0058 p. 5): a link for 15 minutes, then the file. A file is
+  /// named by its task and photo: tasks do not share one, a new photo of a task is downloaded
+  /// again, and so is a file gone from the disk. A task whose photo fails waits for the next
+  /// session; no answer from the server ends the step.
+  Future<void> _downloadExamples(String project) async {
+    final dir = _examplesDirectory;
+    final user = (await _db.loadSession())?.$1.id;
+    if (dir == null || user == null) return;
+    final tasks =
+        await (_db.select(_db.visitTasks)..where(
+              (t) =>
+                  t.assigneeId.equals(user) &
+                  t.status.equalsValue(TaskStatus.open) &
+                  t.expiresAt.isBiggerThanValue(_clock().toUtc()) &
+                  t.examplePhotoUploaded.equals(true) &
+                  t.examplePhotoId.isNotNull(),
+            ))
+            .get();
+    for (final task in tasks) {
+      final path = task.examplePath;
+      if (path == _examplePath(dir, task) && File(path!).existsSync()) {
+        continue;
+      }
+      try {
+        if (!await _downloadExample(project, task, dir)) return;
+      } on _Stop {
+        rethrow;
+      } catch (error, stack) {
+        _onError?.call(error, stack);
+      }
+    }
+  }
+
+  /// False when no server answered.
+  Future<bool> _downloadExample(
+    String project,
+    TaskRow task,
+    Directory dir,
+  ) async {
+    final String url;
+    try {
+      url =
+          (await _client.getApiMobileV1ProjectsProjectIdTasksTaskIdExamplePhoto(
+            projectId: project,
+            taskId: task.id,
+          )).url;
+    } on DioException catch (e) {
+      return _failureOf(e) != null;
+    }
+    final Response<List<int>> response;
+    try {
+      response = await _storage.get<List<int>>(
+        url,
+        options: Options(responseType: ResponseType.bytes),
+      );
+    } on DioException catch (e) {
+      return e.response != null;
+    }
+    final bytes = response.data;
+    if (bytes == null || bytes.isEmpty) return true;
+    await dir.create(recursive: true);
+    final path = _examplePath(dir, task);
+    // Whole or not at all: a killed app leaves only the part file, which the next one replaces.
+    final part = File('$path.part');
+    await part.writeAsBytes(bytes, flush: true);
+    await part.rename(path);
+    final updated =
+        await (_db.update(_db.visitTasks)..where((t) => t.id.equals(task.id)))
+            .write(VisitTasksCompanion(examplePath: Value(path)));
+    if (updated == 0) {
+      deleteFiles([path]);
+    } else if (task.examplePath case final old? when old != path) {
+      deleteFiles([old]);
+    }
+    return true;
+  }
+
+  String _examplePath(Directory dir, TaskRow task) =>
+      '${dir.path}/${task.id}-${task.examplePhotoId}.jpg';
+
   // --- Outbox and state ---------------------------------------------------------------------
 
   /// Entries of [kind] in the order they were queued; automatic sessions take only those due.
@@ -1140,6 +1296,15 @@ SELECT
     await (_db.delete(
       _db.visitPlans,
     )..where((p) => p.date.isSmallerThanValue(_isoDay(yesterday)))).go();
+    final taskFiles = await _db.transaction(
+      () => _db.deleteTasks(
+        _db.visitTasks.expiresAt.isSmallerThanValue(
+              now.toUtc().subtract(taskRetention),
+            ) &
+            _db.visitTasks.id.isInQuery(_taskIdsInVisits()).not(),
+      ),
+    );
+    deleteFiles(taskFiles);
     final cutoff = now.toUtc().subtract(visitRetention);
     final rejectedCutoff = now.toUtc().subtract(rejectedRetention);
     final files = await _db.transaction(
@@ -1345,6 +1510,7 @@ class _Page {
       p.scopeChanged,
     ),
     SyncPlansPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
+    SyncTasksPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
     _ => null,
   };
 }

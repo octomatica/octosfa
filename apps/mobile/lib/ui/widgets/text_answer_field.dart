@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 
 /// Answer to a `text` question (RFC-4 «Поля по типам вопросов»): one line, or a field that grows
 /// up to 5 lines when [multiline]. With [maxLength] it counts the characters but does not cut the
-/// text: the validator says what is too long. A cleared field gives null.
+/// text: the validator says what is too long; [enforceMaxLength] stops typing at it instead, for
+/// text no validator checks. A cleared field gives null.
 class TextAnswerField extends StatefulWidget {
   const TextAnswerField({
     super.key,
@@ -11,12 +12,14 @@ class TextAnswerField extends StatefulWidget {
     required this.onChanged,
     this.multiline = false,
     this.maxLength,
+    this.enforceMaxLength = false,
   });
 
   final String? value;
   final ValueChanged<String?> onChanged;
   final bool multiline;
   final int? maxLength;
+  final bool enforceMaxLength;
 
   @override
   State<TextAnswerField> createState() => _TextAnswerFieldState();
@@ -69,7 +72,9 @@ class _TextAnswerFieldState extends State<TextAnswerField> {
         : TextInputType.text,
     textCapitalization: TextCapitalization.sentences,
     maxLength: widget.maxLength,
-    maxLengthEnforcement: MaxLengthEnforcement.none,
+    maxLengthEnforcement: widget.enforceMaxLength
+        ? MaxLengthEnforcement.enforced
+        : MaxLengthEnforcement.none,
     style: Theme.of(context).textTheme.bodyLarge,
     decoration: const InputDecoration(border: OutlineInputBorder()),
     onChanged: (text) => widget.onChanged(text.isEmpty ? null : text),
