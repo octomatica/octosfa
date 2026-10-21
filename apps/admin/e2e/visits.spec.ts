@@ -330,7 +330,7 @@ test("S1-A1, S1-6: visits sent by the mobile API are listed, filtered and open a
   ]);
 });
 
-test("S1-11: observer (slice 5) and supervisor (slice 4) get no visits, nor those of another project", async ({
+test("S1-11: observer gets no visits (slice 5); a supervisor none of another project", async ({
   page,
 }) => {
   const login = async (email: string) => {
@@ -354,19 +354,14 @@ test("S1-11: observer (slice 5) and supervisor (slice 4) get no visits, nor thos
         headers: { authorization: `Bearer ${token}` },
       })
     ).status;
-  expect(await status(supervisor.access_token, audit)).toBe(403);
+  // A supervisor sees the visits of their team (task 4.5, visits-supervisor.spec.ts).
+  expect(await status(supervisor.access_token, audit)).toBe(200);
   expect(await status(supervisor.access_token, retail)).toBe(404);
   expect(await status(observer.access_token, retail)).toBe(403);
 
   await signIn(page, USERS.observer);
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
   await expect(page.getByText("Acme Retail")).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Visits of/ })).toHaveCount(0);
-  await page.getByRole("button", { name: "Sign out" }).click();
-
-  await signIn(page, USERS.supervisor);
-  await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
-  await expect(page.getByText("Acme Audit")).toBeVisible();
   await expect(page.getByRole("link", { name: /^Visits of/ })).toHaveCount(0);
 });
 

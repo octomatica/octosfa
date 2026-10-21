@@ -206,15 +206,19 @@ describe("navigation", () => {
     expect(screen.queryByRole("link", { name: /Visits of/ })).toBeNull();
   });
 
-  test("a supervisor gets no link (slice 4)", async () => {
+  test("a supervisor gets the visits and refused uploads, not the project setup (4.5)", async () => {
     await open(server(), "/projects", member("supervisor"));
-    expect(await screen.findByText("Demo Merch")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Visits of/ })).toBeNull();
+    expect(await screen.findByRole("link", { name: "Visits of Demo Merch" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Rejected uploads of Demo Merch" })).toBeTruthy();
+    for (const section of [/Outlets of/, /Settings of/, /Visit plan of/, /Products of/]) {
+      expect(screen.queryByRole("link", { name: section })).toBeNull();
+    }
   });
 
   test("Platform admin: projects of a client link to their visits", async () => {
     await open(server(), `/tenants/${IDS.tenant}`, platformAdmin());
     expect(await screen.findByRole("link", { name: "Visits of Demo Merch" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Rejected uploads of Demo Merch" })).toBeTruthy();
   });
 });
 
@@ -291,15 +295,11 @@ describe("list", () => {
   });
 
   test("a refused list says why", async () => {
-    const fake = server().on(VISITS, () =>
-      refused(403, "Only Platform admin and the Project admin see the visits of the project"),
-    );
-    await open(fake, undefined, member("supervisor"));
-    expect(
-      await screen.findByText(
-        "Could not load: Only Platform admin and the Project admin see the visits of the project",
-      ),
-    ).toBeTruthy();
+    const message =
+      "Only Platform admin, the Project admin and supervisors see the visits of the project";
+    const fake = server().on(VISITS, () => refused(403, message));
+    await open(fake, undefined, member("observer"));
+    expect(await screen.findByText(`Could not load: ${message}`)).toBeTruthy();
   });
 
   test("a row opens the card of the visit", async () => {

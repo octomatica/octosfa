@@ -8,6 +8,8 @@ import type { ProjectSettings } from "../projects/index.ts";
 import {
   type PhotoRow,
   type ProjectContext,
+  type RejectionFilter,
+  type RejectionRow,
   type SyncStatusRow,
   type VisitCursor,
   type VisitDetail,
@@ -202,6 +204,11 @@ export class VisitsService {
   /** One visit with answers and photos for the admin app (task 1.11). */
   getVisit(ctx: ProjectContext, visitId: string): Promise<VisitDetail | undefined> {
     return this.visits.getVisit(ctx, visitId);
+  }
+
+  /** Refused uploads of the project, newest first, for the admin journal (task 4.5). */
+  listRejections(ctx: ProjectContext, filter: RejectionFilter): Promise<RejectionRow[]> {
+    return this.visits.listRejections(ctx, filter);
   }
 }
 

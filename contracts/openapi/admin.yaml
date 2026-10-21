@@ -1854,6 +1854,37 @@ components:
         - preview
         - visits
       additionalProperties: false
+    AnswerError:
+      type: object
+      properties:
+        key:
+          type: string
+          description: Key of the question, or of the block for a required block that is
+            not started (for a per_product block, with the SKU).
+        product:
+          type: string
+        code:
+          type: string
+          enum:
+            - required
+            - invalid_value
+            - too_few
+            - too_many
+            - unknown_key
+            - unknown_product
+            - duplicate
+            - too_small
+            - too_large
+            - too_long
+            - invalid_range
+            - period_too_long
+          description: Codes of ADR-0016 and ADR-0025. Codes are only ever added, never
+            renamed or removed.
+      required:
+        - key
+        - code
+      additionalProperties: false
+      description: One violation found by the answer validator (ADR-0016, ADR-0025).
     VisitAuthor:
       type: object
       properties:
@@ -2349,6 +2380,103 @@ components:
         - cancelled_at
         - answers
         - photos
+      additionalProperties: false
+    VisitRejectionOutlet:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        external_code:
+          type: string
+        name:
+          type: string
+      required:
+        - id
+        - external_code
+        - name
+      additionalProperties: false
+    VisitRejection:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        visit_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        visit_accepted:
+          type: boolean
+        author:
+          $ref: "#/components/schemas/VisitAuthor"
+        outlet_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        outlet:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/VisitRejectionOutlet"
+        revision:
+          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        http_status:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        code:
+          type: string
+        errors:
+          nullable: true
+          type: array
+          items:
+            $ref: "#/components/schemas/AnswerError"
+        message:
+          nullable: true
+          type: string
+        device_time:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        received_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - visit_id
+        - visit_accepted
+        - author
+        - outlet_id
+        - outlet
+        - revision
+        - http_status
+        - code
+        - errors
+        - message
+        - device_time
+        - received_at
+      additionalProperties: false
+    VisitRejectionPage:
+      type: object
+      properties:
+        rejections:
+          type: array
+          items:
+            $ref: "#/components/schemas/VisitRejection"
+        next_cursor:
+          nullable: true
+          type: string
+      required:
+        - rejections
+        - next_cursor
       additionalProperties: false
     TaskStatus:
       type: string
@@ -4726,10 +4854,12 @@ paths:
                 $ref: "#/components/schemas/PublishRejected"
   /api/admin/v1/projects/{projectId}/visits:
     get:
-      summary: Visits of a project, page by page (Platform admin, Project admin)
+      summary: Visits of a project, page by page (Platform admin, Project admin,
+        supervisor)
       description: Filters by the local date of the outlet (ADR-0003), author, status
         and plan. Newest first; `next_cursor` continues the list with the same
-        filters.
+        filters. A supervisor sees the visits of their subtree (ADR-0053); an
+        author outside it — an empty list.
       parameters:
         - schema:
             type: string
@@ -4827,6 +4957,7 @@ paths:
   /api/admin/v1/projects/{projectId}/visits/{visitId}:
     get:
       summary: A visit with its answers by blocks and photos (presigned GET links)
+      description: A visit outside the subtree of a supervisor — 404 (ADR-0053).
       parameters:
         - schema:
             type: string
@@ -4877,6 +5008,7 @@ paths:
     get:
       summary: "Field workers and supervisors of a project: the author filter of the
         visits"
+      description: For a supervisor — those of their subtree (ADR-0053).
       parameters:
         - schema:
             type: string
@@ -4894,6 +5026,73 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/VisitAuthor"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/visit-rejections:
+    get:
+      summary: Refused visit uploads of a project, page by page (ADR-0040 п. 9)
+      description: Platform admin and Project admin — the whole project, a supervisor
+        — their subtree (ADR-0053). Newest reception first; `next_cursor`
+        continues the list with the same filter.
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: query
+          name: user_id
+          required: false
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+          in: query
+          name: cursor
+          required: false
+        - schema:
+            default: 50
+            type: integer
+            minimum: 1
+            maximum: 200
+          in: query
+          name: limit
+          required: false
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VisitRejectionPage"
         "400":
           description: Default Response
           content:

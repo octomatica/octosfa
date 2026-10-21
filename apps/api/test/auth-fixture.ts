@@ -232,6 +232,7 @@ export async function harness(
     products: visitProducts,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     people: lookup,
+    org: orgStructure,
     configs: configDocuments,
     storage: options.storage,
     now: () => now,

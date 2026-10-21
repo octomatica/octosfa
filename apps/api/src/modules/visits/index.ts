@@ -7,7 +7,12 @@ import type { Auth, CurrentUser } from "../auth/index.ts";
 import type { VisitOutlets, VisitProducts } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
 import type { VisitPlans } from "../plans/index.ts";
-import type { AdminProjectScope, ProjectLookup, ProjectSettings } from "../projects/index.ts";
+import type {
+  AdminProjectScope,
+  OrgStructure,
+  ProjectLookup,
+  ProjectSettings,
+} from "../projects/index.ts";
 import { VisitsAdmin } from "./admin.ts";
 import { adminRoutes } from "./admin-routes.ts";
 import { type PlanDay, relinkPlanDays } from "./plan-links.ts";
@@ -67,6 +72,8 @@ export interface VisitsOptions {
   adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
   /** Authors of visits by name (`projectLookup` of `projects`). */
   people: Pick<ProjectLookup, "mobileMembers">;
+  /** The subtree of a supervisor: the visits they see in the admin app (`orgStructure`, task 4.5). */
+  org: OrgStructure;
   /** Published config versions (`configDocuments` of the `config` module). */
   configs: ConfigDocuments;
   /** Unset: no storage is configured, the photo routes answer 503. */
@@ -90,8 +97,8 @@ export interface Visits {
    */
   mobileRoutes: FastifyPluginAsyncZod;
   /**
-   * `/projects/{projectId}/visits`, `/visits/{visitId}` and `/visit-authors` under the admin prefix
-   * (task 1.11).
+   * `/projects/{projectId}/visits`, `/visits/{visitId}`, `/visit-authors` (task 1.11) and
+   * `/visit-rejections` (task 4.5) under the admin prefix.
    */
   adminRoutes: FastifyPluginAsyncZod;
   reader: VisitReader;
@@ -120,7 +127,8 @@ export function createVisits(options: VisitsOptions): Visits {
   };
   const admin = new VisitsAdmin({
     appDb: options.appDb,
-    visits: reader,
+    visits: { ...reader, rejections: (ctx, filter) => service.listRejections(ctx, filter) },
+    org: options.org,
     adminScope: options.adminScope,
     people: options.people,
     settings: options.projects,

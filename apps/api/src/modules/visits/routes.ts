@@ -73,7 +73,7 @@ const VisitHeaders = z.object({ [DEVICE_TIME_HEADER]: requiredDeviceTime() });
 
 /** The answer contract of contracts/visit-answers.schema.json (ADR-0017), not redefined here. */
 const Answer = answerSchema.meta({ id: "Answer" });
-const AnswerError = answerErrorSchema.meta({ id: "AnswerError" });
+export const AnswerError = answerErrorSchema.meta({ id: "AnswerError" });
 
 const Location = z
   .object({

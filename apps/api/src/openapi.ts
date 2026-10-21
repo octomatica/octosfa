@@ -94,6 +94,7 @@ export function offlineModules() {
       products: visitProducts,
       adminScope: (user, projectId) => projects.adminScope(user, projectId),
       people: lookup,
+      org: orgStructure,
       configs: configDocuments,
       storage: undefined,
     }),

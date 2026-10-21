@@ -104,6 +104,7 @@ export async function start(
     products: visitProducts,
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     people: lookup,
+    org: orgStructure,
     configs: configDocuments,
     storage: photoStorage,
   });
