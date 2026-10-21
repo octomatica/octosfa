@@ -21,6 +21,7 @@ SyncOutlet _$SyncOutletFromJson(Map<String, dynamic> json) => SyncOutlet(
   timezone: json['timezone'] as String,
   attributes: Map<String, String>.from(json['attributes'] as Map),
   active: json['active'] as bool,
+  own: json['own'] as bool,
 );
 
 Map<String, dynamic> _$SyncOutletToJson(SyncOutlet instance) =>
@@ -39,4 +40,5 @@ Map<String, dynamic> _$SyncOutletToJson(SyncOutlet instance) =>
       'timezone': instance.timezone,
       'attributes': instance.attributes,
       'active': instance.active,
+      'own': instance.own,
     };

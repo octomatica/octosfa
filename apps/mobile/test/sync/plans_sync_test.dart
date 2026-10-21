@@ -20,6 +20,7 @@ Map<String, Object?> planJson(
   bool active = true,
 }) => {
   'id': id,
+  'user_id': 'CCCCCCCC-0000-4000-8000-000000000001',
   'outlet_id': outlet,
   'date': date,
   'template_key': template,

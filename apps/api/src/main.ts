@@ -26,7 +26,12 @@ import {
 } from "./modules/projects/index.ts";
 import { createSync } from "./modules/sync/index.ts";
 import { createTasks, syncTasks } from "./modules/tasks/index.ts";
-import { createS3PhotoStorage, createVisits, planLinks } from "./modules/visits/index.ts";
+import {
+  createS3PhotoStorage,
+  createVisits,
+  planLinks,
+  teamVisits,
+} from "./modules/visits/index.ts";
 
 export interface Running {
   app: App;
@@ -126,6 +131,9 @@ export async function start(
     configs: configDocuments,
     plans: syncPlans,
     tasks: syncTasks,
+    org: orgStructure,
+    visits: teamVisits,
+    outletNames: visitOutlets,
     settings: projectSettings,
     minAppVersion: config.minAppVersion,
   });

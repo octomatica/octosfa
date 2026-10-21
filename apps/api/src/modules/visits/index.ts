@@ -20,6 +20,7 @@ import type { ProjectContext } from "./repository.ts";
 import { mobileRoutes } from "./routes.ts";
 import { type VisitDetail, type VisitFilter, type VisitRow, VisitsService } from "./service.ts";
 import type { PhotoStorage } from "./storage.ts";
+import { type TeamVisitDay, teamVisitDay } from "./team-day.ts";
 import { VisitUploads } from "./upload.ts";
 
 export {
@@ -49,6 +50,7 @@ export {
   UPLOAD_URL_TTL_SECONDS,
   type UploadUrl,
 } from "./storage.ts";
+export type { TeamVisitDay } from "./team-day.ts";
 
 export interface VisitsOptions {
   /** sfa_app pool; every query runs with the tenant and project of the request. */
@@ -149,6 +151,21 @@ export function createVisits(options: VisitsOptions): Visits {
  * Links of visits to the plan for `plans` (task 3.2, ADR-0036 п. 1), inside the transaction of the
  * plan change with the project context.
  */
+/**
+ * What the mobile pull (`sync`) needs from visits for `team_status` (ADR-0056 п. 5), inside its
+ * snapshot transaction with project context.
+ */
+export interface TeamVisits {
+  /** Completed visits of `userIds` on the local date `date`, by user; none — missing. */
+  day(
+    tx: Transaction,
+    userIds: readonly string[],
+    date: string,
+  ): Promise<Map<string, TeamVisitDay>>;
+}
+
+export const teamVisits: TeamVisits = { day: teamVisitDay };
+
 export interface PlanLinks {
   /** Visits of the days get the planned visit given for their day (`null` — none). */
   relink(tx: Transaction, days: readonly PlanDay[]): Promise<void>;

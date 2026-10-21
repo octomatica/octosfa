@@ -241,6 +241,7 @@ describe("S3-S1: the window of the plan", () => {
     const first = await outletId(1);
     expect(all.records.find((r) => r.outlet_id === first && r.date === "2026-10-15")).toEqual({
       id: expect.any(String),
+      user_id: USERS.fieldWorker.id,
       outlet_id: first,
       date: "2026-10-15",
       template_key: null,
@@ -511,8 +512,8 @@ describe("isolation", () => {
       // The context of project A with the id of B's worker: as if the check in code had a bug.
       const asA = { tenantId: IDS.tenant, projectId: P, userId: B.worker.id };
       await appDb.withContext(asA, async (tx) => {
-        expect(await syncPlans.outletIds(tx, B.worker.id, "2000-01-01")).toEqual([]);
-        expect(await syncPlans.page(tx, B.worker.id, "2000-01-01", [], 0, 10)).toEqual([]);
+        expect(await syncPlans.outletIds(tx, [B.worker.id], "2000-01-01")).toEqual([]);
+        expect(await syncPlans.page(tx, [B.worker.id], "2000-01-01", [], 0, 10)).toEqual([]);
         expect(await syncOutlets.inactive(tx, [OUTLET.b])).toEqual([]);
       });
     } finally {

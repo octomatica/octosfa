@@ -26,7 +26,7 @@ class SyncPlansPage {
   @JsonKey(name: 'has_more')
   final bool hasMore;
 
-  /// true — the cursor no longer fits (an outlet of the plan was deactivated or returned, or the stream format changed): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local planned visits that did not come (ADR-0041 п. 2).
+  /// true — the cursor no longer fits (an outlet of the plan was deactivated or returned, a supervisor's team changed, or the stream format changed): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local planned visits that did not come (ADR-0041 п. 2).
   @JsonKey(name: 'scope_changed')
   final bool scopeChanged;
 
