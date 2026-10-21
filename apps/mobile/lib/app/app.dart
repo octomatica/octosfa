@@ -159,6 +159,8 @@ class _SessionGate extends StatelessWidget {
           session: session,
           work: work,
           sync: sync,
+          onSignOut: () =>
+              context.read<SessionBloc>().add(const SessionLoggedOut()),
         ),
       },
     );

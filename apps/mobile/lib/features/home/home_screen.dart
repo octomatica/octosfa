@@ -11,17 +11,19 @@ import '../update/update_app_screen.dart';
 import '../upload/upload_screen.dart';
 import 'my_day_tab.dart';
 import 'outlets_tab.dart';
+import 'sign_out.dart';
 
 /// The main screen of a signed-in worker (RFC-4 «Карта экранов»): «My day» and «Outlets», and
 /// «Team» for a supervisor (RFC-4 «Режим супервайзера»); the project name and `SyncBadge` on top. Everything comes from the local database: it opens without
 /// network (S0-6). An app older than the minimum version shows «Update the app» instead, once no
-/// visit is in progress and the outbox is sent (ADR-0044).
+/// visit is in progress and the outbox is sent (ADR-0044). The menu on top signs out (ADR-0060).
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.session,
     required this.work,
     this.sync,
+    this.onSignOut,
   });
 
   final Session session;
@@ -29,6 +31,9 @@ class HomeScreen extends StatefulWidget {
 
   /// Null without a sync (widget tests of other screens).
   final SyncControls? sync;
+
+  /// Signs out; the session then replaces this screen with sign-in. Null: no account menu.
+  final VoidCallback? onSignOut;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -58,6 +63,28 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _refresh() async => widget.sync?.syncNow();
+
+  /// Sign-out was confirmed: it may wait for a running sync session (ADR-0060).
+  bool _signingOut = false;
+
+  Future<void> _signOut(SyncStatus? status) async {
+    final sync = widget.sync;
+    final choice = await askSignOut(
+      context,
+      status: status ?? const SyncStatus(),
+      canSync: sync != null,
+    );
+    if (!mounted) return;
+    switch (choice) {
+      case SignOutChoice.cancel:
+        return;
+      case SignOutChoice.syncNow:
+        await sync?.syncNow();
+      case SignOutChoice.signOut:
+        setState(() => _signingOut = true);
+        widget.onSignOut?.call();
+    }
+  }
 
   /// A visit was finished: send it now.
   bool _finishedOne = false;
@@ -109,6 +136,13 @@ class _HomeScreenState extends State<HomeScreen> {
           widget.session.project.name,
           key: const Key('project.name'),
         ),
+        actions: [
+          if (widget.onSignOut != null)
+            AccountMenu(
+              user: widget.session.user,
+              onSignOut: () => unawaited(_signOut(status)),
+            ),
+        ],
         bottom: sync == null || status == null
             ? null
             : PreferredSize(
@@ -128,36 +162,40 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
       ),
       body: SafeArea(
-        child: IndexedStack(
-          index: tab,
-          children: [
-            MyDayTab(
-              session: widget.session,
-              work: widget.work,
-              onRefresh: _refresh,
-              onCompleted: sync == null ? null : _completed,
-              onVisitClosed: _visitClosed,
-              onFindOutlet: () => setState(() => _tab = 1),
-            ),
-            OutletsTab(
-              session: widget.session,
-              work: widget.work,
-              onRefresh: _refresh,
-              onCompleted: sync == null ? null : _completed,
-              onVisitClosed: _visitClosed,
-              supervisor: supervisor,
-              onTaskSaved: sync?.visitCompleted,
-            ),
-            if (supervisor)
-              TeamTab(
-                session: widget.session,
-                work: widget.work,
-                onRefresh: _refresh,
-                // Up only, as a finished visit: the task goes at once.
-                onTaskSaved: sync?.visitCompleted,
+        child: _signingOut
+            ? const Center(
+                child: CircularProgressIndicator(key: Key('signOut.progress')),
+              )
+            : IndexedStack(
+                index: tab,
+                children: [
+                  MyDayTab(
+                    session: widget.session,
+                    work: widget.work,
+                    onRefresh: _refresh,
+                    onCompleted: sync == null ? null : _completed,
+                    onVisitClosed: _visitClosed,
+                    onFindOutlet: () => setState(() => _tab = 1),
+                  ),
+                  OutletsTab(
+                    session: widget.session,
+                    work: widget.work,
+                    onRefresh: _refresh,
+                    onCompleted: sync == null ? null : _completed,
+                    onVisitClosed: _visitClosed,
+                    supervisor: supervisor,
+                    onTaskSaved: sync?.visitCompleted,
+                  ),
+                  if (supervisor)
+                    TeamTab(
+                      session: widget.session,
+                      work: widget.work,
+                      onRefresh: _refresh,
+                      // Up only, as a finished visit: the task goes at once.
+                      onTaskSaved: sync?.visitCompleted,
+                    ),
+                ],
               ),
-          ],
-        ),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,

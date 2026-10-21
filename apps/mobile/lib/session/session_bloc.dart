@@ -22,6 +22,11 @@ final class SessionLoggedIn extends SessionEvent {
   final Session session;
 }
 
+/// «Sign out» in the menu (ADR-0060).
+final class SessionLoggedOut extends SessionEvent {
+  const SessionLoggedOut();
+}
+
 final class _SessionExpired extends SessionEvent {
   const _SessionExpired({this.revoked = false});
 
@@ -69,6 +74,7 @@ class SessionBloc extends Bloc<SessionEvent, SessionState> {
   SessionBloc(this._auth) : super(const SessionUnknown()) {
     on<SessionStarted>(_onStarted);
     on<SessionLoggedIn>((event, emit) => emit(SessionSignedIn(event.session)));
+    on<SessionLoggedOut>(_onLoggedOut);
     on<_SessionExpired>(
       (event, emit) =>
           emit(SessionSignedOut(expired: true, revoked: event.revoked)),
@@ -101,6 +107,18 @@ class SessionBloc extends Bloc<SessionEvent, SessionState> {
     }
     emit(SessionSignedIn(session));
     unawaited(_renewTokens());
+  }
+
+  Future<void> _onLoggedOut(
+    SessionLoggedOut event,
+    Emitter<SessionState> emit,
+  ) async {
+    try {
+      await _auth.logout();
+    } catch (_) {
+      // Secure storage failed: the screen still goes to sign-in, as the user asked.
+    }
+    emit(const SessionSignedOut());
   }
 
   Future<bool> _wasRevoked() async {
