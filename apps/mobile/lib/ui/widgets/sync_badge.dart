@@ -17,7 +17,7 @@ SyncBadgeState syncBadgeState(SyncStatus s) {
   }
   // An outdated app sends its outbox first (RFC-1): the count stays until it is empty, so nobody
   // reinstalls the app over unsent visits (ADR-0044 p. 7).
-  if (s.pendingVisits > 0 || s.pendingPhotos > 0) {
+  if (s.pendingVisits > 0 || s.pendingPhotos > 0 || s.pendingTasks > 0) {
     return SyncBadgeState.waiting;
   }
   if (s.appUpdateRequired) return SyncBadgeState.attention;
@@ -58,6 +58,8 @@ String syncBadgeText(
       final parts = [
         if (s.pendingVisits > 0) _count(s.pendingVisits, 'visit'),
         if (s.pendingPhotos > 0) _count(s.pendingPhotos, 'photo'),
+        // Set, changed and example photos of supervisor's tasks (ADR-0059).
+        if (s.pendingTasks > 0) _count(s.pendingTasks, 'task'),
       ];
       return '${parts.join(', ')} waiting for network';
     case SyncBadgeState.synced:

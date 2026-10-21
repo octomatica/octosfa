@@ -76,6 +76,7 @@ void main() {
         'outlet_assortment',
         'plans',
         'tasks',
+        'team',
       });
       // The second page of products only; the other streams reached their end.
       expect(server.asked.skip(1), [

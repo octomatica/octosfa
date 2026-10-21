@@ -109,7 +109,7 @@ void main() {
     expect(await db.select(db.outbox).get(), isEmpty);
     expect(await db.select(db.visits).get(), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 7);
+    expect(version.read<int>('user_version'), 8);
     await db.close();
   });
 
@@ -167,7 +167,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 7);
+    expect(version.read<int>('user_version'), 8);
     // The snapshot goes with its visit.
     await migrated.deleteVisits((v) => v.id.equals('v1'));
     expect(await migrated.select(migrated.visitProducts).get(), isEmpty);
@@ -212,7 +212,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 7);
+    expect(version.read<int>('user_version'), 8);
     await migrated.close();
   });
 
@@ -267,7 +267,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 7);
+    expect(version.read<int>('user_version'), 8);
     await migrated.close();
   });
 
@@ -348,7 +348,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 7);
+    expect(version.read<int>('user_version'), 8);
     await migrated.close();
   });
 
@@ -384,7 +384,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 7);
+    expect(version.read<int>('user_version'), 8);
     await migrated.close();
   });
 
@@ -452,8 +452,72 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 7);
+    expect(version.read<int>('user_version'), 8);
     await migrated.close();
+  });
+
+  test('migrates a database of schema 7 (4.10): outlets and plans on the phone are the '
+      'user\'s own, the team and task tables appear (ADR-0059 p. 2)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    // Schema 7: no `outlets.own`, no `visit_plans.user_id`, no team and task tables.
+    for (final table in ['team_members', 'task_uploads', 'task_changes']) {
+      old.execute('DROP TABLE $table');
+    }
+    old.execute('ALTER TABLE outlets DROP COLUMN own');
+    old.execute('ALTER TABLE visit_plans DROP COLUMN user_id');
+    old.execute(
+      "INSERT INTO outlets (id, external_code, name, timezone, attributes, active) "
+      "VALUES ('o1', 'E1', 'Shop', 'Europe/Warsaw', '{}', 1)",
+    );
+    old.execute(
+      "INSERT INTO visit_plans (id, outlet_id, date) VALUES ('pl1', 'o1', '2026-10-21')",
+    );
+    old.execute('PRAGMA user_version = 7');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    expect((await migrated.select(migrated.outlets).getSingle()).own, isTrue);
+    expect(
+      (await migrated.select(migrated.visitPlans).getSingle()).userId,
+      user.id,
+    );
+    expect(await migrated.select(migrated.teamMembers).get(), isEmpty);
+    expect(await migrated.select(migrated.taskUploads).get(), isEmpty);
+    expect(await migrated.select(migrated.taskChanges).get(), isEmpty);
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 8);
+    await migrated.close();
+  });
+
+  test('a wipe deletes the example photos of tasks set on the phone', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    await db
+        .into(db.taskUploads)
+        .insert(
+          TaskUploadsCompanion.insert(
+            id: 't1',
+            userId: user.id,
+            projectId: project.id,
+            assigneeId: 'u2',
+            outletId: 'o1',
+            dueDate: '2026-10-21',
+            description: 'x',
+            photoRequired: false,
+            examplePath: const Value('/examples/t1.jpg'),
+            status: TaskUploadStatus.pending,
+            createdAt: DateTime.utc(2026),
+          ),
+        );
+    expect(await db.wipe(), contains('/examples/t1.jpg'));
+    expect(await db.select(db.taskUploads).get(), isEmpty);
+    await db.close();
   });
 
   test('a new database has every column of schemas 5 and 6', () async {

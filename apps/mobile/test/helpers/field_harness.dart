@@ -9,6 +9,7 @@ import 'package:image/image.dart' as img;
 import 'package:sfa/app/field_work.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/field_data.dart';
+import 'package:sfa/data/team.dart';
 import 'package:sfa/data/visits.dart';
 import 'package:sfa/device/storage.dart';
 import 'package:sfa/location/geolocation.dart';
@@ -200,6 +201,7 @@ FieldWork fieldWork(
   String? appVersion,
   MapsLauncher? maps,
   MapTiles? tiles,
+  bool team = false,
 }) {
   var n = 0;
   return FieldWork(
@@ -219,6 +221,7 @@ FieldWork fieldWork(
     deleteDatabaseKey: deleteDatabaseKey,
     maps: maps ?? FakeMaps(),
     tiles: tiles,
+    team: team ? TeamData(db, clock: clock) : null,
     newId: () => '00000000-0000-4000-8000-${(++n).toString().padLeft(12, '0')}',
   );
 }
