@@ -119,6 +119,32 @@ class AuthRepository {
     return session;
   }
 
+  /// How long sign-out waits for the server to revoke the session; offline it signs out anyway.
+  static const logoutTimeout = Duration(seconds: 5);
+
+  /// The user signs out (ADR-0060): the tokens go, the local data stays, unsent visits and photos
+  /// too, and they go once this user signs in again (ADR-0021 p. 8). With network the server revokes
+  /// the session of this device; without it the refresh token just expires there. Waits for a sync
+  /// session holding the process lock, so it cannot store a refreshed token after this.
+  Future<void> logout() => _lock?.run(_logout) ?? _logout();
+
+  Future<void> _logout() async {
+    final token = await _store.readRefreshToken();
+    _accessToken = null;
+    _accessValidUntil = null;
+    await _store.deleteRefreshToken();
+    if (token == null) return;
+    try {
+      await _api
+          .postApiMobileV1AuthLogout(
+            body: MobileRefreshRequestInput(refreshToken: token),
+          )
+          .timeout(logoutTimeout);
+    } catch (_) {
+      // No network or the API is down: signed out on the phone all the same.
+    }
+  }
+
   /// A valid access token: the one in memory or a refreshed one.
   ///
   /// Throws [SessionExpiredException] if the refresh token is rejected, [DioException] on network

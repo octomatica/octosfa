@@ -141,6 +141,38 @@ class _FallbackClient implements FallbackClient {
   }
 
   @override
+  Future<PostApiMobileV1AuthLogoutResponseEnum1?> postApiMobileV1AuthLogout({
+    required MobileRefreshRequestInput body,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = <String, dynamic>{};
+    _data.addAll(body.toJson());
+    final _options = _setStreamType<PostApiMobileV1AuthLogoutResponseEnum1?>(
+      Options(method: 'POST', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/auth/logout',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<String?>(_options);
+    late PostApiMobileV1AuthLogoutResponseEnum1? _value;
+    try {
+      _value = _result.data == null
+          ? null
+          : PostApiMobileV1AuthLogoutResponseEnum1.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
   Future<SyncPullResponse> postApiMobileV1ProjectsProjectIdSyncPull({
     required String projectId,
     required SyncPullRequestInput body,

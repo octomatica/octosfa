@@ -133,6 +133,24 @@ void main() {
   );
 
   blocTest<SessionBloc, SessionState>(
+    'ADR-0060: sign-out -> the sign-in screen without «session ended»; data stays',
+    setUp: () async {
+      await signIn();
+      h.api.routes[logoutPath] = (_, _) => const FakeReply(204);
+    },
+    build: () => SessionBloc(h.auth),
+    seed: () => SessionSignedIn(signedIn),
+    act: (bloc) => bloc.add(const SessionLoggedOut()),
+    wait: const Duration(milliseconds: 200),
+    expect: () => [const SessionSignedOut()],
+    verify: (_) async {
+      expect(h.api.count(logoutPath), 1);
+      expect(await h.auth.restore(), isNull);
+      expect(await h.database.loadSession(), isNotNull);
+    },
+  );
+
+  blocTest<SessionBloc, SessionState>(
     'sign-in opens the project',
     setUp: signIn,
     build: () => SessionBloc(h.auth),

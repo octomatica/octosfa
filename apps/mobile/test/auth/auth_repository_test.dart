@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/auth/auth_errors.dart';
+import 'package:sfa/auth/auth_repository.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/sync/process_ports.dart';
 
@@ -257,6 +258,90 @@ void main() {
       expect(await h.store.readRefreshToken(), 'refresh-1');
     });
   });
+
+  group('logout (ADR-0060)', () {
+    setUp(() async {
+      loginReplies(FakeReply(200, loginBody()));
+      await h.auth.login('field@example.test', 'secret');
+    });
+
+    test(
+      'the server revokes the session; tokens go, local data stays',
+      () async {
+        h.api.routes[logoutPath] = (_, _) => const FakeReply(204);
+
+        await h.auth.logout();
+
+        expect(h.api.bodies.last, {'refresh_token': 'refresh-1'});
+        expect(await h.store.readRefreshToken(), isNull);
+        expect(h.auth.currentAccessToken, isNull);
+        expect(await h.auth.restore(), isNull);
+        expect(await h.database.loadSession(), isNotNull);
+      },
+    );
+
+    test('without network: signed out on the phone all the same', () async {
+      h.api.routes[logoutPath] = (_, _) => const FakeReply.offline();
+
+      await h.auth.logout();
+
+      expect(h.api.count(logoutPath), 1);
+      expect(await h.store.readRefreshToken(), isNull);
+      expect(await h.auth.restore(), isNull);
+    });
+
+    test(
+      'a server that does not answer is not waited for longer than the timeout',
+      () async {
+        final never = Completer<FakeReply>();
+        h.api.routes[logoutPath] = (_, _) => never.future;
+
+        await h.auth.logout().timeout(
+          AuthRepository.logoutTimeout + const Duration(seconds: 2),
+        );
+
+        expect(await h.store.readRefreshToken(), isNull);
+      },
+    );
+
+    test('a second logout sends nothing', () async {
+      h.api.routes[logoutPath] = (_, _) => const FakeReply(204);
+      await h.auth.logout();
+      await h.auth.logout();
+      expect(h.api.count(logoutPath), 1);
+    });
+  });
+
+  test(
+    'ADR-0060: logout waits while a sync session holds the process lock',
+    () async {
+      final ports = FakePorts();
+      final other = Directory.systemTemp.createTempSync('sfa_auth_logout_lock');
+      final locked = await AuthHarness.create(
+        directory: other,
+        lock: SessionLock(ports),
+      );
+      locked.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
+      locked.api.routes[logoutPath] = (_, _) => const FakeReply(204);
+      await locked.auth.login('field@example.test', 'secret');
+
+      final release = Completer<void>();
+      final background = SessionLock(ports).run(() => release.future);
+      await pumpEventQueue();
+
+      final logout = locked.auth.logout();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      expect(await locked.store.readRefreshToken(), 'refresh-1');
+
+      release.complete();
+      await background;
+      await logout;
+      expect(await locked.store.readRefreshToken(), isNull);
+      expect(locked.api.count(logoutPath), 1);
+      await locked.dispose();
+      other.deleteSync(recursive: true);
+    },
+  );
 
   test('refresh without a stored refresh token -> session expired', () async {
     await expectLater(

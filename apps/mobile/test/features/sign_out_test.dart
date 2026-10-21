@@ -1,0 +1,176 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sfa/app/field_work.dart';
+import 'package:sfa/auth/session.dart';
+import 'package:sfa/data/db/database.dart';
+import 'package:sfa/features/home/home_screen.dart';
+import 'package:sfa/features/home/sign_out.dart';
+import 'package:sfa/sync/sync_status.dart';
+import 'package:sfa/ui/tokens/tokens.dart';
+
+import '../helpers/fake_api.dart' show projectId, userId;
+import '../helpers/field_harness.dart';
+
+/// ADR-0060: «Sign out» in the menu of the main screen; a warning when something is unsent.
+void main() {
+  late Directory dir;
+  late AppDatabase db;
+  late FieldWork work;
+  late StreamController<SyncStatus> status;
+  late int syncs;
+  late int signOuts;
+  const session = Session(
+    user: UserRow(id: userId, name: 'Field Worker', email: 'f@example.test'),
+    project: ProjectRow(id: projectId, name: 'Demo Merch'),
+  );
+
+  setUp(() async {
+    dir = Directory.systemTemp.createTempSync('sfa_sign_out_test');
+    db = await AppDatabase.open(File('${dir.path}/sfa.db'), 'c7' * 32);
+    work = fieldWork(db, dir);
+    status = StreamController<SyncStatus>.broadcast();
+    syncs = 0;
+    signOuts = 0;
+  });
+
+  tearDown(() async {
+    await status.close();
+    await db.close();
+    dir.deleteSync(recursive: true);
+  });
+
+  Future<void> show(WidgetTester tester, SyncStatus s) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SfaTheme.light(),
+        home: HomeScreen(
+          session: session,
+          work: work,
+          sync: SyncControls(
+            watchStatus: () => status.stream,
+            syncNow: () async => syncs++,
+            visitCompleted: () async {},
+          ),
+          onSignOut: () => signOuts++,
+        ),
+      ),
+    );
+    await tester.pump();
+    status.add(s);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapKey(WidgetTester tester, String key) async {
+    await tester.tap(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openSignOut(WidgetTester tester) async {
+    await tapKey(tester, 'account.menu');
+    expect(find.text('Field Worker'), findsOneWidget);
+    expect(find.text('f@example.test'), findsOneWidget);
+    await tapKey(tester, 'account.signOut');
+  }
+
+  testScreens('everything sent: a short confirmation, then signs out', (
+    tester,
+  ) async {
+    await show(tester, const SyncStatus());
+    await openSignOut(tester);
+
+    expect(find.text('Sign out?'), findsOneWidget);
+    expect(
+      find.text('You will need the internet to sign in again.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const Key('signOut.sync')), findsNothing);
+    // The progress indicator never settles: pump the dialog's exit only.
+    await tester.tap(find.byKey(const Key('signOut.confirm')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(signOuts, 1);
+    expect(find.byKey(const Key('signOut.progress')), findsOneWidget);
+  });
+
+  testScreens('cancel keeps the user signed in', (tester) async {
+    await show(tester, const SyncStatus());
+    await openSignOut(tester);
+    await tapKey(tester, 'signOut.cancel');
+
+    expect(signOuts, 0);
+    expect(find.byKey(const Key('signOut.dialog')), findsNothing);
+  });
+
+  testScreens('unsent visits and photos: the warning offers «Sync now»', (
+    tester,
+  ) async {
+    await show(tester, const SyncStatus(pendingVisits: 3, pendingPhotos: 12));
+    await openSignOut(tester);
+
+    expect(find.text('Not everything is sent'), findsOneWidget);
+    expect(
+      find.textContaining('3 visits and 12 photos are not sent yet.'),
+      findsOneWidget,
+    );
+    await tapKey(tester, 'signOut.sync');
+
+    expect(syncs, 1);
+    expect(signOuts, 0);
+  });
+
+  testScreens('«Sign out anyway» signs out with unsent data', (tester) async {
+    await show(tester, const SyncStatus(pendingVisits: 1));
+    await openSignOut(tester);
+
+    expect(find.text('Sign out anyway'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('signOut.confirm')));
+    await tester.pump();
+
+    expect(signOuts, 1);
+  });
+
+  testScreens('no menu without a sign-out callback', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SfaTheme.light(),
+        home: HomeScreen(session: session, work: work),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('account.menu')), findsNothing);
+  });
+
+  group('signOutWarning', () {
+    test('nothing unsent -> no warning', () {
+      expect(signOutWarning(const SyncStatus()), isNull);
+    });
+
+    test('one visit', () {
+      expect(
+        signOutWarning(const SyncStatus(pendingVisits: 1)),
+        '1 visit is not sent yet. They stay on this phone and will be sent '
+        'after you sign in again with this account.',
+      );
+    });
+
+    test('photos only', () {
+      expect(
+        signOutWarning(const SyncStatus(pendingPhotos: 2)),
+        startsWith('2 photos are not sent yet.'),
+      );
+    });
+
+    test('an unfinished visit is deleted if another person signs in', () {
+      expect(
+        signOutWarning(const SyncStatus(visitInProgress: true)),
+        'You have an unfinished visit. If another person signs in on this '
+        'phone, it will be deleted.',
+      );
+    });
+  });
+}
