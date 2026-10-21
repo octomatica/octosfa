@@ -231,7 +231,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
         await admin.register(cors, {
           origin: [options.adminOrigin],
           credentials: true,
-          methods: ["GET", "HEAD", "POST", "PUT", "PATCH"],
+          methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
         });
       }
       await admin.register(deps.auth.adminRoutes);

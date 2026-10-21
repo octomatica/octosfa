@@ -345,6 +345,16 @@ export async function setPasswordHash(tx: Transaction, userId: string, passwordH
   await tx.update(user).set({ passwordHash, updatedAt: sql`now()` }).where(eq(user.id, userId));
 }
 
+/** ADR-0051 п. 9: the user screens rename an account; returns whether such an account exists. */
+export async function setAccountName(tx: Transaction, userId: string, name: string) {
+  const rows = await tx
+    .update(user)
+    .set({ name, updatedAt: sql`now()` })
+    .where(eq(user.id, userId))
+    .returning({ id: user.id });
+  return rows.length > 0;
+}
+
 export interface StoredKeyCopy {
   nonce: Buffer;
   ciphertext: Buffer;
