@@ -100,6 +100,12 @@ const AdminTaskCardBody = AdminTaskBody.extend({
    * result without «done»; the one that closed the task is `done_visit_id`.
    */
   results: z.array(AdminTaskResult),
+  /**
+   * The user may change and cancel the task by right (ADR-0054 п. 1): admins, its author, a
+   * supervisor of its assignee — not the assignee. Its status decides too: done and cancelled
+   * tasks stay as they are.
+   */
+  can_change: z.boolean(),
 }).meta({ id: "AdminTaskCard" });
 
 const TaskAssignee = z
@@ -204,6 +210,7 @@ const cardBody = (t: AdminTaskCard) => ({
     comment: r.comment,
     photos: r.photos.map((p) => taskPhotoBody(p, p.link)),
   })),
+  can_change: t.canChange,
 });
 
 const refusals = {

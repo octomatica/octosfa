@@ -198,6 +198,9 @@ describe("taskFormErrors", () => {
     expect(taskFormErrors(new ApiError(403, "No access"))).toEqual({
       form: "You may set tasks only to your team.",
     });
+    expect(taskFormErrors(new ApiError(403, "No access"), "change")).toEqual({
+      form: "You may change only the tasks you set and those of your team.",
+    });
     expect(taskFormErrors(new ApiError(409, "The task is done or cancelled"))).toEqual({
       form: "The task is done or cancelled: it cannot be changed.",
     });

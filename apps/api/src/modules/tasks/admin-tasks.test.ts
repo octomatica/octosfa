@@ -223,6 +223,36 @@ describe("task-outlets", () => {
     ]);
   });
 
+  test("a supervisor: an outlet of both teams — only their person; a deactivated one's — not theirs", async () => {
+    const extra: [string, string][] = [
+      [OUT.second, USERS.fieldWorker.id],
+      [OUT.free, PEOPLE.gone.id],
+    ];
+    for (const [outlet, user] of extra) {
+      await query(
+        h.db.ownerUrl,
+        `INSERT INTO assignment (tenant_id, project_id, user_id, outlet_id) VALUES ($1, $2, $3, $4)`,
+        [IDS.tenant, P, user, outlet],
+      );
+    }
+    try {
+      const res = await get(tokens.supervisor, url);
+      expect(res.json()).toEqual([
+        expect.objectContaining({ external_code: "O-1", assignee_ids: [USERS.fieldWorker.id] }),
+        expect.objectContaining({ external_code: "O-2", assignee_ids: [USERS.fieldWorker.id] }),
+      ]);
+      expect(codes(await get(tokens.supervisor, `${url}?search=second`))).toEqual(["O-2"]);
+      expect(codes(await get(tokens.supervisor, `${url}?search=free`))).toEqual([]);
+    } finally {
+      for (const [outlet, user] of extra) {
+        await query(h.db.ownerUrl, "DELETE FROM assignment WHERE outlet_id = $1 AND user_id = $2", [
+          outlet,
+          user,
+        ]);
+      }
+    }
+  });
+
   test("the observer — 403", async () => {
     expect((await get(tokens.observer, url)).statusCode).toBe(403);
   });
@@ -402,5 +432,108 @@ describe("the result of a task", () => {
 
   test("a supervisor of another team does not see the task", async () => {
     expect((await get(tokens.sup2, `${ADMIN}/projects/${P}/tasks/${task}`)).statusCode).toBe(404);
+  });
+
+  test("a photo removed by a correction leaves the result", async () => {
+    await query(h.db.ownerUrl, "UPDATE photo SET removed_at = now() WHERE id = $1", [taskPhoto]);
+    try {
+      const card = await get(tokens.admin, `${ADMIN}/projects/${P}/tasks/${task}`);
+      expect(card.json().results[0].photos).toEqual([]);
+      const visit = await get(tokens.admin, `${ADMIN}/projects/${P}/visits/${visits.done}`);
+      expect(visit.json().task_results[0].photos).toEqual([]);
+    } finally {
+      await query(h.db.ownerUrl, "UPDATE photo SET removed_at = NULL WHERE id = $1", [taskPhoto]);
+    }
+  });
+});
+
+describe("who changes a task, and its author after a transfer", () => {
+  const card = async (token: string, id: string) => {
+    const res = await get(token, `${ADMIN}/projects/${P}/tasks/${id}`);
+    expect(res.statusCode, res.body).toBe(200);
+    return res.json();
+  };
+  const create = async (token: string, item: { outlet_id: string; assignee_id: string }) => {
+    const res = await h.app.inject({
+      method: "POST",
+      url: `${ADMIN}/projects/${P}/tasks`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        items: [item],
+        due_date: "2026-10-17",
+        description: "Check the price tags",
+        photo_required: false,
+      },
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    return res.json().tasks[0].id as string;
+  };
+
+  test("can_change: admins and the supervisor of the assignee — yes; the assignee — no", async () => {
+    const theirs = await create(tokens.admin, {
+      outlet_id: OUTLET.a,
+      assignee_id: USERS.fieldWorker.id,
+    });
+    expect((await card(tokens.admin, theirs)).can_change).toBe(true);
+    expect((await card(tokens.supervisor, theirs)).can_change).toBe(true);
+    const own = await create(tokens.admin, {
+      outlet_id: OUT.free,
+      assignee_id: USERS.supervisor.id,
+    });
+    expect((await card(tokens.supervisor, own)).can_change).toBe(false);
+  });
+
+  test("the author sees the result after the assignee moves to another team, not the visit", async () => {
+    const task = await create(tokens.supervisor, {
+      outlet_id: OUTLET.a,
+      assignee_id: USERS.fieldWorker.id,
+    });
+    const before = randomUUID();
+    const after = randomUUID();
+    const visit = randomUUID();
+    const res = await h.app.inject({
+      method: "PUT",
+      url: `${MOBILE}/projects/${P}/visits/${visit}`,
+      headers: { authorization: `Bearer ${tokens.worker}`, "x-device-time": START.toISOString() },
+      payload: {
+        outlet_id: OUTLET.a,
+        config_version: CONFIG,
+        template_key: "slice1_visit",
+        revision: 1,
+        started_at: "2026-10-17T11:30:00Z",
+        finished_at: "2026-10-17T11:45:00Z",
+        answers: [
+          { key: "shelf_photo_before", value: [before] },
+          { key: "display_ok", value: true },
+          { key: "shelf_photo_after", value: [after] },
+        ],
+        photos: [before, after].map((id, n) => ({
+          id,
+          question_key: n === 0 ? "shelf_photo_before" : "shelf_photo_after",
+          taken_at: "2026-10-17T11:35:00Z",
+          source: "camera",
+        })),
+        task_results: [{ task_id: task, done: true, comment: "Tags fixed" }],
+      },
+    });
+    expect(res.statusCode, res.body).toBe(201);
+    const move = (supervisor: string) =>
+      query(h.db.ownerUrl, "UPDATE project_membership SET supervisor_id = $1 WHERE user_id = $2", [
+        supervisor,
+        USERS.fieldWorker.id,
+      ]);
+    await move(PEOPLE.sup2.id);
+    try {
+      const after = await card(tokens.supervisor, task);
+      expect(after.results).toEqual([
+        expect.objectContaining({ visit_id: visit, done: true, comment: "Tags fixed" }),
+      ]);
+      expect(after.can_change).toBe(true);
+      expect(
+        (await get(tokens.supervisor, `${ADMIN}/projects/${P}/visits/${visit}`)).statusCode,
+      ).toBe(404);
+    } finally {
+      await move(USERS.supervisor.id);
+    }
   });
 });

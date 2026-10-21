@@ -30,7 +30,8 @@ import { LoadState, PageTitle } from "./app-layout";
  * The card of a task (task 4.9, В2, S4-1, S4-6): what to do, where, by whom and until when, the
  * example photo, and the results the visits sent — «done», the comment and the photos, the visit
  * that closed the task first. An open or overdue task can get another text or due date, or be
- * cancelled; a done or cancelled one stays as it is (ADR-0054 п. 3).
+ * cancelled by whoever may change it (`can_change`: not a supervisor it is set to); a done or
+ * cancelled one stays as it is (ADR-0054 п. 1, 3).
  */
 export function TaskPage() {
   const { projectId, taskId } = useParams({ from: "/app/projects/$projectId/tasks/$taskId" });
@@ -114,7 +115,10 @@ function TaskCard({
       await update.mutateAsync({ status: "cancelled" });
       setNotice({ error: false, text: "Cancelled: the task leaves the phone with the next sync." });
     } catch (err) {
-      setNotice({ error: true, text: taskFormErrors(err).form ?? "Could not cancel the task." });
+      setNotice({
+        error: true,
+        text: taskFormErrors(err, "change").form ?? "Could not cancel the task.",
+      });
     }
   }
 
@@ -162,7 +166,7 @@ function TaskCard({
               <figcaption className="text-xs">Example photo</figcaption>
             </figure>
           )}
-          {isChangeable(task) && !editing && (
+          {isChangeable(task) && task.can_change && !editing && (
             <div className="flex flex-wrap items-start gap-2">
               <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
                 Edit
@@ -198,7 +202,7 @@ function TaskCard({
               });
               return undefined;
             } catch (err) {
-              return taskFormErrors(err);
+              return taskFormErrors(err, "change");
             }
           }}
         />

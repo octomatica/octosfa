@@ -2783,6 +2783,8 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AdminTaskResult"
+        can_change:
+          type: boolean
       required:
         - id
         - outlet
@@ -2799,6 +2801,7 @@ components:
         - created_at
         - example_photo_url
         - results
+        - can_change
       additionalProperties: false
     TaskAssignee:
       type: object

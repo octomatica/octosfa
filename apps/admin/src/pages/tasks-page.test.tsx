@@ -2,7 +2,7 @@
 // form of new tasks, the card with the result, change and cancellation, the tasks of a visit.
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import { App } from "@/app";
@@ -80,6 +80,7 @@ const card = (overrides: Partial<AdminTaskCard> = {}): AdminTaskCard => ({
   ...task(1),
   example_photo_url: null,
   results: [],
+  can_change: true,
   ...overrides,
 });
 
@@ -219,6 +220,26 @@ describe("new task", () => {
       photo_required: true,
       example_photo: null,
     });
+  });
+
+  test("the default assignee comes from a fresh answer, not the cache of an earlier visit", async () => {
+    let assignees = [ANNA.id];
+    const fake = server().on(`GET ${P}/task-outlets`, () =>
+      json(200, [targetOutlet(1, assignees)]),
+    );
+    fake.on(`GET ${P}/tasks`, () => json(200, { tasks: [], next_cursor: null }));
+    const path = `/projects/${IDS.project}/tasks/new?outlet=${targetOutlet(1).id}`;
+    const history = await open(fake, path);
+    const label = "Assignee at SHOP-1 · Shop 1";
+    expect(((await screen.findByLabelText(label)) as HTMLSelectElement).value).toBe(ANNA.id);
+    act(() => history.push(`/projects/${IDS.project}/tasks`));
+    await screen.findByText("No tasks yet.");
+    // The outlet is assigned to Bob meanwhile: the form asks again and takes him.
+    assignees = [BOB.id];
+    act(() => history.push(path));
+    await waitFor(async () =>
+      expect(((await screen.findByLabelText(label)) as HTMLSelectElement).value).toBe(BOB.id),
+    );
   });
 
   test("checks before sending; a refused item shows at its outlet", async () => {
@@ -404,6 +425,16 @@ describe("task card", () => {
     expect(await screen.findByText(/Cancelled: the task leaves the phone/)).toBeTruthy();
     expect(patches.at(-1)).toEqual({ status: "cancelled" });
     await waitFor(() => expect(screen.queryByRole("button", { name: "Edit" })).toBeNull());
+  });
+
+  test("an open task set to the user themselves: no Edit or Cancel (ADR-0054 п. 1)", async () => {
+    const fake = server().on(`GET ${P}/tasks/${task(1).id}`, () =>
+      json(200, card({ can_change: false })),
+    );
+    await open(fake, `/projects/${IDS.project}/tasks/${task(1).id}`);
+    expect(await screen.findByText(/No visit has sent a result yet/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancel task" })).toBeNull();
   });
 
   test("a task the user does not see", async () => {

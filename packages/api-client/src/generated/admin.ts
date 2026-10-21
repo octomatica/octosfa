@@ -5193,6 +5193,7 @@ export interface components {
             /** Format: uri */
             example_photo_url: string | null;
             results: components["schemas"]["AdminTaskResult"][];
+            can_change: boolean;
         };
         TaskAssignee: {
             /** Format: uuid */

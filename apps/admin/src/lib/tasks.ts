@@ -147,11 +147,18 @@ export function editRequest(
 
 /**
  * A refused request next to its field: the API names it in its message (`body/items/N/…`,
- * `body/due_date …`); 403 — an assignee outside the supervisor's team.
+ * `body/due_date …`); 403 — setting: an assignee outside the supervisor's team; changing: a task
+ * the user neither set nor is a supervisor of its assignee for (ADR-0054 п. 1).
  */
-export function taskFormErrors(err: unknown): TaskFormErrors {
+export function taskFormErrors(err: unknown, action: "set" | "change" = "set"): TaskFormErrors {
   if (!(err instanceof ApiError)) return { form: CANNOT_REACH };
-  if (err.status === 403) return { form: "You may set tasks only to your team." };
+  if (err.status === 403)
+    return {
+      form:
+        action === "set"
+          ? "You may set tasks only to your team."
+          : "You may change only the tasks you set and those of your team.",
+    };
   if (err.status === 400) {
     const item = /body\/items\/(\d+)\//.exec(err.message);
     if (item) return { items: { [Number(item[1])]: itemMessage(err.message) } };

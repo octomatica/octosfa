@@ -96,6 +96,8 @@ export interface AdminTaskCard extends AdminTask {
   examplePhotoLink: DownloadUrl | undefined;
   /** Every visit with a result of the task, first received first (ADR-0057 п. 3). */
   results: AdminTaskResult[];
+  /** The user may change or cancel it by right (ADR-0054 п. 1), whatever its status. */
+  canChange: boolean;
 }
 
 /** A result of a task as its card shows it: the visit, who sent it, the photos with their links. */
@@ -829,11 +831,17 @@ export class TasksService {
     const actor = scoped.value;
     const found = await this.deps.appDb.withContext(actor, async (tx) => {
       const row = await findTask(tx, taskId.toLowerCase(), await this.timezone(tx, projectId));
-      if (!row || !TasksService.sees(row, actor, await this.team(tx, actor))) return undefined;
+      if (!row) return undefined;
+      const team = await this.team(tx, actor);
+      if (!TasksService.sees(row, actor, team)) return undefined;
       const [described] = await this.describe(tx, projectId, [row]);
       if (!described) return undefined;
       // The result is a part of the task: whoever sees the task sees it (ADR-0057 п. 3).
-      return { task: described, results: await this.deps.results.forTask(tx, row.id) };
+      return {
+        task: described,
+        results: await this.deps.results.forTask(tx, row.id),
+        canChange: TasksService.manages(row, actor, team),
+      };
     });
     if (!found) return fail("not_found");
     const { task } = found;
@@ -856,7 +864,10 @@ export class TasksService {
         photos: await Promise.all(r.photos.map(async (p) => ({ ...p, link: await link(p) }))),
       })),
     );
-    return { ok: true, value: { ...task, examplePhotoLink, results } };
+    return {
+      ok: true,
+      value: { ...task, examplePhotoLink, results, canChange: found.canChange },
+    };
   }
 
   /**
@@ -884,7 +895,7 @@ export class TasksService {
 
   /**
    * `GET /projects/{projectId}/task-outlets` (ADR-0057 п. 2): active outlets with their assignees;
-   * a supervisor — only those assigned to their subtree, with only its people.
+   * a supervisor — only those assigned to the active people of their subtree, with only them.
    */
   async adminOutlets(
     user: CurrentUser,
@@ -896,10 +907,17 @@ export class TasksService {
     const actor = scoped.value;
     return this.deps.appDb.withContext(actor, async (tx) => {
       const team = await this.team(tx, actor);
+      // Tasks go only to active people (`task-assignees`): a deactivated one's outlets are not
+      // the team's.
+      const active =
+        team &&
+        (await this.deps.org.members(tx, projectId))
+          .filter((m) => !m.deactivated && team.includes(m.id))
+          .map((m) => m.id);
       const value = await this.deps.targets.page(tx, {
         search: query.search,
         outletId: query.outletId?.toLowerCase(),
-        assignedTo: team,
+        assignedTo: active,
         limit: query.limit,
       });
       return { ok: true, value } as const;

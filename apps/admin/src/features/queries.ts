@@ -219,6 +219,9 @@ export interface OutletQuery {
 
 const outletKeys = {
   all: (projectId: string) => ["projects", projectId, "outlets"] as const,
+  /** Outlets and assignees of the task form (ADR-0057): assignments and members change them. */
+  taskChoices: (projectId: string) => ["projects", projectId, "task-outlets"] as const,
+  taskAssignees: (projectId: string) => ["projects", projectId, "task-assignees"] as const,
   page: (projectId: string, q: OutletQuery) => ["projects", projectId, "outlets", q] as const,
   fieldWorkers: (projectId: string) => ["projects", projectId, "field-workers"] as const,
 };
@@ -272,7 +275,7 @@ export function useImportOutlets(projectId: string) {
     // Outlet cards too: their fields, field workers and the assortment of matrices change.
     onSuccess: () =>
       Promise.all(
-        [outletKeys.all, productKeys.outlets].map((key) =>
+        [outletKeys.all, outletKeys.taskChoices, productKeys.outlets].map((key) =>
           queryClient.invalidateQueries({ queryKey: key(projectId) }),
         ),
       ),
@@ -320,7 +323,7 @@ export function useUpdateOutlet(projectId: string, outletId: string) {
 /** Fields, attributes and activity of an outlet change the list and the assortment of matrices. */
 const outletChanged = (queryClient: QueryClient, projectId: string) =>
   Promise.all(
-    [outletKeys.all, productKeys.outlets].map((key) =>
+    [outletKeys.all, outletKeys.taskChoices, productKeys.outlets].map((key) =>
       queryClient.invalidateQueries({ queryKey: key(projectId) }),
     ),
   );
@@ -345,7 +348,7 @@ export function useAssignment(projectId: string) {
     // Outlet cards too: their fields, field workers and the assortment of matrices change.
     onSuccess: () =>
       Promise.all(
-        [outletKeys.all, productKeys.outlets].map((key) =>
+        [outletKeys.all, outletKeys.taskChoices, productKeys.outlets].map((key) =>
           queryClient.invalidateQueries({ queryKey: key(projectId) }),
         ),
       ),
@@ -830,7 +833,7 @@ export function usePlanDay(projectId: string, date: string, userId: string) {
  */
 const planChanged = (queryClient: QueryClient, projectId: string) =>
   Promise.all(
-    [planKeys.all, outletKeys.all, productKeys.outlets].map((key) =>
+    [planKeys.all, outletKeys.all, outletKeys.taskChoices, productKeys.outlets].map((key) =>
       queryClient.invalidateQueries({ queryKey: key(projectId) }),
     ),
   );
@@ -910,8 +913,8 @@ export function useProjectUsers(projectId: string) {
 /** Members, roles and supervisors change the field workers of outlets and of the plan too. */
 const usersChanged = (queryClient: QueryClient, projectId: string) =>
   Promise.all(
-    [userKeys.all, outletKeys.fieldWorkers].map((key) =>
-      queryClient.invalidateQueries({ queryKey: key(projectId) }),
+    [userKeys.all, outletKeys.fieldWorkers, outletKeys.taskChoices, outletKeys.taskAssignees].map(
+      (key) => queryClient.invalidateQueries({ queryKey: key(projectId) }),
     ),
   );
 

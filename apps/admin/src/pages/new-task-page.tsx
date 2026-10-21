@@ -25,7 +25,13 @@ export function NewTaskPage() {
   const create = useCreateTasks(projectId);
   const timezone = project?.data?.timezone;
   const today = useMemo(() => localDate(new Date(), timezone), [timezone]);
-  const ready = project?.data && assignees.data && (outletId === undefined || initial.data);
+  // The form takes its default assignees once: from answers read on this visit of the screen, not
+  // from a cache an assignment made since may have outdated.
+  const ready =
+    project?.data &&
+    assignees.data &&
+    assignees.isFetchedAfterMount &&
+    (outletId === undefined || (initial.data && initial.isFetchedAfterMount));
 
   return (
     <>
