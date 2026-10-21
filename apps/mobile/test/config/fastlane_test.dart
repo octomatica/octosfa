@@ -35,6 +35,12 @@ void main() {
     expect(fastfile, contains('"signingCertificate" => certificate'));
   });
 
+  test('tool/testflight.sh runs the staging lane through bundler', () {
+    final script = File('tool/testflight.sh').readAsStringSync();
+    expect(script, contains('exec bundle exec fastlane ios staging "\$@"'));
+    expect(script, contains('read -rsp'));
+  });
+
   test('builds go to internal testers only', () {
     expect(fastfile, contains('distribute_external: false'));
   });

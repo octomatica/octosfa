@@ -36,6 +36,7 @@
 | `integration_test/` | Интеграционные тесты на эмуляторе/устройстве против API и MinIO в контейнерах (`stack.sh`): вход (`app_test.dart`), визит от списка точек до сервера через перезапуск, с поддельными камерой и геолокацией (`visit_test.dart`), визит по плану из «Моего дня» до сервера под вторым сотрудником стенда (`plan_test.dart`), отмена с причиной и ревизия 2 до сервера (`closing_test.dart`, S3-4, S3-5), задача из админки → результат и фото задачи с визитом → задача закрыта этим визитом (`task_test.dart`, S4-1), синхронизация с обрывами на каждом шаге (`sync_test.dart`), приложение убито на каждом шаге сессии (pull, конфиг, визит, upload-url, PUT файла, complete; новый визит, исправление, отмена) и день в авиарежиме с перезагрузкой — на сервере ровно визиты теста с последней ревизией и всеми фото (`resilience_test.dart`, 3.14, S3-R1, S3-1; ручной прогон на телефонах — [slice-3-offline-day.md](../../docs/scenarios/slice-3-offline-day.md)), фоновые задачи WorkManager при закрытом и свёрнутом приложении: отправка и pull, периодическая задача (`background_test.dart`); блок на 100 SKU открывается не дольше 1 с, без сервера (`product_block_test.dart`, S2-UI1; эмулятор — слабый профиль: 2 ядра, 3 ГБ); `all_test.dart` запускает все одной сборкой приложения; `sync_stack.dart` — общий стек синхронизации этих тестов: сеть, которая обрывается или «убивает» приложение посреди запроса, перезапуск над теми же файлами, чтение сервера через admin API под Project admin стенда |
 | `tool/generate.sh` | Перегенерация клиента API и `*.g.dart` |
 | `tool/staging.sh` | Команда Flutter для сборки staging: `--flavor staging`, `config/staging.json`, `SENTRY_DSN` и `STADIA_MAPS_API_KEY` из окружения |
+| `tool/testflight.sh` | Выгрузка staging в TestFlight одной командой: проверяет ключ App Store Connect, спрашивает `SENTRY_DSN` и `STADIA_MAPS_API_KEY` без эха, если их нет, `bundle install` при необходимости, затем `bundle exec fastlane ios staging` |
 | `Gemfile`, `fastlane/` | fastlane: сценарий `ios staging` — сборка staging через `tool/staging.sh` и загрузка в TestFlight с Mac владельца ([ADR-0029](../../docs/adr/0029-testflight-from-owner-mac.md)); `test/config/fastlane_test.dart` сверяет его с проектом Xcode |
 
 Flutter SDK закреплён через fvm в `.fvmrc`. Все команды — через `fvm flutter` / `fvm dart`; смена версии — `fvm use <версия>` отдельным PR.
@@ -118,9 +119,9 @@ tool/staging.sh run --release -d <iPhone>  # собрать, подписать,
 bundle install
 # каждый раз (переменные — в окружении, файл ключа .p8 — вне репозитория):
 export APP_STORE_CONNECT_API_KEY_ID=… APP_STORE_CONNECT_API_ISSUER_ID=… APP_STORE_CONNECT_API_KEY_PATH=~/…/AuthKey_….p8
-read -rs SENTRY_DSN && export SENTRY_DSN
-read -rs STADIA_MAPS_API_KEY && export STADIA_MAPS_API_KEY   # без него карта дня без подложки
-bundle exec fastlane ios staging           # номер сборки — последний в TestFlight + 1; свой — BUILD_NUMBER=<N>
+tool/testflight.sh                         # номер сборки — последний в TestFlight + 1; свой — BUILD_NUMBER=<N>
+# скрипт спросит SENTRY_DSN и STADIA_MAPS_API_KEY без эха, если их нет в окружении;
+# то же руками: bundle exec fastlane ios staging
 ```
 
 Сборка уходит только внутренним тестерам и появляется в TestFlight после обработки Apple. Нужны: запись приложения `io.octomatica.sfa.staging` в App Store Connect, ключ App Store Connect API с ролью App Manager, сертификат дистрибуции в связке ключей Mac (как для Xcode). Профиль App Store fastlane скачивает или создаёт сам. Без `SENTRY_DSN` сценарий не собирает.
