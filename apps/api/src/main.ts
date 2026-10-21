@@ -12,6 +12,7 @@ import {
   planOutlets,
   syncOutlets,
   syncProducts,
+  taskOutlets,
   visitOutlets,
   visitProducts,
 } from "./modules/catalog/index.ts";
@@ -30,6 +31,7 @@ import {
   createS3PhotoStorage,
   createVisits,
   planLinks,
+  taskResults,
   teamVisits,
 } from "./modules/visits/index.ts";
 
@@ -120,6 +122,8 @@ export async function start(
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     org: orgStructure,
     outlets: visitOutlets,
+    targets: taskOutlets,
+    results: taskResults,
     settings: projectSettings,
     storage: photoStorage,
   });

@@ -1,6 +1,7 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useVisit } from "@/features/queries";
+import { TaskPhotos } from "@/features/task-photos";
 import { ApiError } from "@/lib/errors";
 import {
   answerText,
@@ -10,6 +11,7 @@ import {
   type CardQuestion,
   cardContent,
   clockSkewText,
+  dateText,
   durationWithFlag,
   geofenceDetail,
   localDateTime,
@@ -49,6 +51,9 @@ export function VisitPage() {
         <LoadState isPending={visit.isPending} error={visit.error} />
       )}
       {visit.data && <VisitCard visit={visit.data} />}
+      {visit.data && visit.data.task_results.length > 0 && (
+        <TaskResults projectId={projectId} visit={visit.data} />
+      )}
     </>
   );
 }
@@ -310,5 +315,50 @@ function Photo({ photo, name, timeZone }: { photo: VisitPhoto; name: string; tim
         )}
       </figcaption>
     </figure>
+  );
+}
+
+/**
+ * Results of the outlet's tasks the visit sent (task 4.9, ADR-0057 п. 4): the task, «done», the
+ * comment and the photos of the task.
+ */
+function TaskResults({ projectId, visit }: { projectId: string; visit: VisitDetail }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Tasks</h2>
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        <ul aria-label="Task results" className="grid gap-4">
+          {visit.task_results.map((r) => (
+            <li key={r.task_id} className="grid gap-2 text-sm">
+              <div className="flex flex-wrap gap-x-4">
+                <Link
+                  to="/projects/$projectId/tasks/$taskId"
+                  params={{ projectId, taskId: r.task_id }}
+                  className="font-medium underline"
+                >
+                  {r.task?.description ?? "Task"}
+                </Link>
+                {r.task && (
+                  <span className="text-muted-foreground">due {dateText(r.task.due_date)}</span>
+                )}
+                <span className={r.done ? "text-green-700 dark:text-green-400" : undefined}>
+                  {r.done ? "Done" : "Not marked done"}
+                </span>
+              </div>
+              {r.comment && <p className="whitespace-pre-wrap">{r.comment}</p>}
+              <TaskPhotos
+                photos={r.photos}
+                name={r.task?.description ?? r.task_id}
+                timeZone={visit.outlet.timezone}
+              />
+            </li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   );
 }

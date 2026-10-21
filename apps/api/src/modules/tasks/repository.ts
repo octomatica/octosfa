@@ -305,6 +305,28 @@ export function findForVisit(tx: Transaction, ids: readonly string[]): Promise<V
     .where(inArray(visitTask.id, [...ids]));
 }
 
+/** What the admin card of a visit shows of a task of its results (task 4.9, ADR-0057 п. 4). */
+export interface TaskSummary {
+  id: string;
+  description: string;
+  dueDate: string;
+  photoRequired: boolean;
+}
+
+/** Tasks of the project among `ids`. */
+export function describeTasks(tx: Transaction, ids: readonly string[]): Promise<TaskSummary[]> {
+  if (ids.length === 0) return Promise.resolve([]);
+  return tx
+    .select({
+      id: visitTask.id,
+      description: visitTask.description,
+      dueDate: visitTask.dueDate,
+      photoRequired: visitTask.photoRequired,
+    })
+    .from(visitTask)
+    .where(inArray(visitTask.id, [...ids]));
+}
+
 /** The visit that closes a task, and when it started by the server clock (ADR-0055 п. 4). */
 export interface ClosingVisit {
   id: string;

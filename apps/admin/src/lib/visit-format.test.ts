@@ -128,6 +128,7 @@ function visit(): VisitDetail {
     cancel_reason: null,
     cancel_comment: null,
     cancelled_at: null,
+    task_results: [],
     config_version: 2,
     currency: "PLN",
     context: null,

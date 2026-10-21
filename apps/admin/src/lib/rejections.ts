@@ -17,6 +17,8 @@ const REASONS: Record<string, string> = {
   edit_window_closed: "Correction came after the edit window",
   invalid_cancellation: "Cancelled visit carries answers or a finish",
   unknown_cancel_reason: "Cancellation reason is not in the project",
+  unknown_task: "Task is not in the project or not the employee's at this outlet",
+  invalid_task_results: "Task results do not pass the checks (photos, duplicates)",
   bad_request: "Upload is not readable (app error)",
 };
 
