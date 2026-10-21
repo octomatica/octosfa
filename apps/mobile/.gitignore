@@ -47,3 +47,14 @@ app.*.map.json
 # FVM Version Cache
 .fvm/
 integration_test/stack.json
+
+# fastlane (ADR-0029): run output; the App Store Connect key (*.p8) never goes into git
+/.bundle/
+/vendor/bundle/
+/fastlane/report.xml
+/fastlane/Preview.html
+/fastlane/README.md
+/fastlane/test_output/
+*.p8
+*.mobileprovision
+*.cer
