@@ -1,0 +1,36 @@
+{
+  "name": "the promo period is a dimension and the active_on filter",
+  "template": "report-templates/promo.json",
+  "bindings": {
+    "promo": "promo_period"
+  },
+  "expect": {
+    "views": [
+      {
+        "schema_version": 1,
+        "title": "Outlets with an active promo",
+        "view": "table",
+        "rows": ["sys.outlet", "attr.outlet.chain", "q.promo_period"],
+        "metrics": [
+          {
+            "field": "sys.photos"
+          }
+        ],
+        "sort": [
+          {
+            "field": "sys.outlet",
+            "dir": "asc"
+          }
+        ],
+        "limit": 1000,
+        "filters": {
+          "field": "q.promo_period",
+          "op": "active_on",
+          "value": {
+            "relative": "today"
+          }
+        }
+      }
+    ]
+  }
+}

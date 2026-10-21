@@ -1,0 +1,20 @@
+{
+  "name": "relative periods are today, last_7_days, last_30_days, this_month, prev_month",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "table",
+    "rows": ["sys.user"],
+    "filters": {
+      "field": "sys.date",
+      "op": "between",
+      "value": {
+        "relative": "yesterday"
+      }
+    }
+  },
+  "expect": {
+    "valid": false,
+    "path": "filters.value"
+  }
+}

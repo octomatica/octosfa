@@ -20,7 +20,7 @@ export type ParseResult =
   | { ok: true; config: VisitConfig }
   | { ok: false; issues: { path: string; message: string }[] };
 
-type Issue = { path: string; message: string };
+export type Issue = { path: string; message: string };
 type ZodIssue = z.core.$ZodIssue;
 
 /** A mismatch of a literal such as `"type": "boolean"`: the branch of a union is not this one. */
@@ -34,8 +34,9 @@ const pathOf = (prefix: string, path: readonly PropertyKey[]): string =>
  * Issues of a failed union (`anyOf` in the contract) said for the branch the author meant, not
  * for every branch: the one whose literals (`type`, `mode`) match, else the closest one. When no
  * branch has its literal, the literal is reported with all allowed values ("expected one of").
+ * Also used for report definitions (`reports.ts`), whose views are a union by `view`.
  */
-function readable(issue: ZodIssue, prefix: string): Issue[] {
+export function readable(issue: ZodIssue, prefix: string): Issue[] {
   if (issue.code !== "invalid_union" || issue.errors.length === 0) {
     return [{ path: pathOf(prefix, issue.path), message: issue.message }];
   }

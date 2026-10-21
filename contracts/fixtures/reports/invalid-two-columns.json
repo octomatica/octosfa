@@ -1,0 +1,19 @@
+{
+  "name": "at most 1 dimension in columns",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "pivot",
+    "rows": ["sys.user"],
+    "columns": ["sys.outlet", "sys.product"],
+    "metrics": [
+      {
+        "field": "sys.visits"
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "path": "columns"
+  }
+}

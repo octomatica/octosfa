@@ -1,0 +1,23 @@
+{
+  "name": "a KPI is one metric",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "kpi",
+    "metrics": [
+      {
+        "field": "sys.plan_completion"
+      }
+    ],
+    "filters": {
+      "field": "sys.date",
+      "op": "between",
+      "value": {
+        "relative": "last_30_days"
+      }
+    }
+  },
+  "expect": {
+    "valid": true
+  }
+}

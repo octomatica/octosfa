@@ -1,0 +1,47 @@
+{
+  "name": "the example of RFC-5 with the date field sys.date",
+  "definition": {
+    "schema_version": 1,
+    "title": "OOS by chain and brand",
+    "view": "pivot",
+    "rows": ["attr.outlet.chain"],
+    "columns": ["attr.product.brand"],
+    "metrics": [
+      {
+        "field": "q.on_shelf",
+        "agg": "share_false",
+        "label": "OOS, %"
+      },
+      {
+        "field": "q.shelf_price",
+        "agg": "avg"
+      }
+    ],
+    "filters": {
+      "all": [
+        {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "relative": "last_30_days"
+          }
+        },
+        {
+          "field": "attr.outlet.format",
+          "op": "in",
+          "value": ["hyper", "super"]
+        }
+      ]
+    },
+    "sort": [
+      {
+        "metric": 0,
+        "dir": "desc"
+      }
+    ],
+    "limit": 500
+  },
+  "expect": {
+    "valid": true
+  }
+}

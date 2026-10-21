@@ -1,6 +1,7 @@
 // Generates src/generated/ from the JSON Schemas in contracts/ (RFC-2, RFC-3 gate 2):
 //   - visit-config.ts from visit-config.schema.json,
 //   - visit-answers.ts from visit-answers.schema.json (ADR-0017),
+//   - report-definition.ts from report-definition.schema.json (RFC-5, ADR-0063),
 // each with TypeScript types (json-schema-to-typescript) and the schema itself as a constant, so
 // the package builds Zod schemas without reading files (works in the browser).
 // The result is committed; CI regenerates it and fails on any diff (scripts/ci/contracts-check.sh).
@@ -33,6 +34,11 @@ function anyAsUnknown(node) {
 const SCHEMAS = [
   { file: "visit-config", type: "VisitConfig", constant: "visitConfigJsonSchema" },
   { file: "visit-answers", type: "VisitAnswers", constant: "visitAnswersJsonSchema" },
+  {
+    file: "report-definition",
+    type: "ReportContract",
+    constant: "reportDefinitionJsonSchema",
+  },
 ];
 
 for (const { file, type, constant } of SCHEMAS) {

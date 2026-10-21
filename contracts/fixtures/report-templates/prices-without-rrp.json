@@ -1,0 +1,49 @@
+{
+  "name": "without an RRP attribute the deviation metric is left out",
+  "template": "report-templates/prices.json",
+  "bindings": {
+    "price": "shelf_price",
+    "rrp": null
+  },
+  "expect": {
+    "views": [
+      {
+        "schema_version": 1,
+        "title": "Shelf prices by SKU and chain",
+        "view": "pivot",
+        "rows": ["sys.product", "attr.outlet.chain"],
+        "metrics": [
+          {
+            "field": "q.shelf_price",
+            "agg": "min",
+            "label": "Min"
+          },
+          {
+            "field": "q.shelf_price",
+            "agg": "avg",
+            "label": "Average"
+          },
+          {
+            "field": "q.shelf_price",
+            "agg": "max",
+            "label": "Max"
+          }
+        ],
+        "sort": [
+          {
+            "field": "sys.product",
+            "dir": "asc"
+          }
+        ],
+        "limit": 1000,
+        "filters": {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "relative": "last_30_days"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "name": "sort by metric points to an existing metric",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "pivot",
+    "rows": ["sys.product"],
+    "metrics": [
+      {
+        "field": "sys.visits"
+      }
+    ],
+    "sort": [
+      {
+        "metric": 1,
+        "dir": "desc"
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "path": "sort.0.metric"
+  }
+}

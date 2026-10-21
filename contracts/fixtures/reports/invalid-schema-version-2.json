@@ -1,0 +1,12 @@
+{
+  "name": "schema_version above the one the package knows",
+  "definition": {
+    "schema_version": 2,
+    "title": "R",
+    "view": "photos"
+  },
+  "expect": {
+    "valid": false,
+    "path": "schema_version"
+  }
+}

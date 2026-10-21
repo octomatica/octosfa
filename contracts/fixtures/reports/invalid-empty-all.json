@@ -1,0 +1,16 @@
+{
+  "name": "a group has at least one condition",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "table",
+    "rows": ["sys.user"],
+    "filters": {
+      "all": []
+    }
+  },
+  "expect": {
+    "valid": false,
+    "path": "filters.all"
+  }
+}

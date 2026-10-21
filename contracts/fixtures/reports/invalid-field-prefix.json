@@ -1,0 +1,13 @@
+{
+  "name": "a field starts with sys., attr.outlet., attr.product. or q.",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "table",
+    "rows": ["outlet.chain"]
+  },
+  "expect": {
+    "valid": false,
+    "path": "rows.0"
+  }
+}

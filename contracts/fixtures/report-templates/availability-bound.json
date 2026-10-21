@@ -1,0 +1,70 @@
+{
+  "name": "the availability question goes into every view",
+  "template": "report-templates/availability.json",
+  "bindings": {
+    "availability": "on_shelf",
+    "price": "shelf_price"
+  },
+  "expect": {
+    "views": [
+      {
+        "schema_version": 1,
+        "title": "OOS by SKU, chain and region",
+        "view": "pivot",
+        "rows": ["sys.product", "attr.outlet.chain", "attr.outlet.region"],
+        "metrics": [
+          {
+            "field": "q.on_shelf",
+            "agg": "share_false",
+            "label": "OOS, %"
+          },
+          {
+            "field": "q.on_shelf",
+            "agg": "count",
+            "label": "Checks"
+          }
+        ],
+        "sort": [
+          {
+            "metric": 0,
+            "dir": "desc"
+          }
+        ],
+        "limit": 1000,
+        "filters": {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "relative": "last_30_days"
+          }
+        }
+      },
+      {
+        "schema_version": 1,
+        "title": "OOS by week",
+        "view": "chart",
+        "chart": "line",
+        "rows": [
+          {
+            "field": "sys.date",
+            "grain": "week"
+          }
+        ],
+        "metrics": [
+          {
+            "field": "q.on_shelf",
+            "agg": "share_false",
+            "label": "OOS, %"
+          }
+        ],
+        "filters": {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "relative": "last_30_days"
+          }
+        }
+      }
+    ]
+  }
+}
