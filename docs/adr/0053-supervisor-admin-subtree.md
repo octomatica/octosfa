@@ -1,6 +1,6 @@
 # ADR-0053: Супервайзер в админке — визиты и журнал отказов поддерева, текущая структура, чужое — 404
 
-Статус: утверждён (архитектор) · 2026-10-21 · затрагивает RFC-0 §«Тенантность и доступ»; RFC-1 §«Ошибки» (отклонённые «видны супервайзеру в админке»); [ADR-0008](0008-membership-tenant-level.md), [ADR-0040](0040-visit-upload-v2.md) п. 9, [ADR-0043](0043-admin-visits-and-cancel-reasons.md), [ADR-0049](0049-slice-4-scope.md) п. 4, [ADR-0051](0051-users-api-passwords-subtree.md) п. 1; задача 4.5 ([slice-4.md](../scenarios/slice-4.md#45-видимость-супервайзера-в-админке)), [В4](../scenarios/slice-4.md#q4), [Г1](../scenarios/slice-4.md#g1), сценарий [S4-3](../scenarios/slice-4.md#s4-subtree)
+Статус: утверждён (архитектор; п. 1 и экран п. 5 — утверждены владельцем 2026-10-21) · 2026-10-21 · затрагивает RFC-0 §«Тенантность и доступ»; RFC-1 §«Ошибки» (отклонённые «видны супервайзеру в админке»); [ADR-0008](0008-membership-tenant-level.md), [ADR-0040](0040-visit-upload-v2.md) п. 9, [ADR-0043](0043-admin-visits-and-cancel-reasons.md), [ADR-0049](0049-slice-4-scope.md) п. 4, [ADR-0051](0051-users-api-passwords-subtree.md) п. 1; задача 4.5 ([slice-4.md](../scenarios/slice-4.md#45-видимость-супервайзера-в-админке)), [В4](../scenarios/slice-4.md#q4), [Г1](../scenarios/slice-4.md#g1), сценарий [S4-3](../scenarios/slice-4.md#s4-subtree)
 
 ## Контекст
 
