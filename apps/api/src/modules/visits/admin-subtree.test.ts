@@ -376,6 +376,26 @@ describe("refused uploads (ADR-0040 п. 9)", () => {
     expect(new Set(seen).size).toBe(4);
   });
 
+  test("a conflict on another author's visit id is not «accepted»: no link to their card", async () => {
+    const id = "0e200000-0000-4000-8000-000000000001";
+    await query(
+      h.db.ownerUrl,
+      `INSERT INTO visit_rejection (id, visit_id, tenant_id, project_id, user_id, revision,
+                                    status_code, code, received_at)
+       VALUES ($1, $2, $3, $4, $5, 1, 409, 'conflict', '2026-10-10T08:00:00Z')`,
+      [id, TEAM_VISIT.sub, IDS.tenant, IDS.project, OTHER_WORKER.id],
+    );
+    try {
+      const rows = (await get(tokens.pa, "/visit-rejections")).json().rejections;
+      expect(rows.find((r: { id: string }) => r.id === id)).toMatchObject({
+        visit_id: TEAM_VISIT.sub,
+        visit_accepted: false,
+      });
+    } finally {
+      await query(h.db.ownerUrl, "DELETE FROM visit_rejection WHERE id = $1", [id]);
+    }
+  });
+
   test("a cursor not made by the API: 400", async () => {
     const res = await get(tokens.pa, "/visit-rejections?cursor=bm90LWEtY3Vyc29y");
     expect(res.statusCode).toBe(400);

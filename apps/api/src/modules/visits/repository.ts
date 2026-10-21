@@ -391,8 +391,8 @@ export class VisitRepository {
 
   /**
    * Refused uploads of the project (ADR-0040 п. 9), newest reception first, for the admin journal
-   * (task 4.5, ADR-0053 п. 3); `visitAccepted` — the project has a visit with that id (a refused
-   * correction, or a later upload that passed).
+   * (task 4.5, ADR-0053 п. 3); `visitAccepted` — the project has a visit with that id by the same
+   * author (a refused correction, or a later upload that passed).
    */
   listRejections(ctx: ProjectContext, filter: RejectionFilter): Promise<RejectionRow[]> {
     const conditions: (SQL | undefined)[] = [
@@ -420,7 +420,10 @@ export class VisitRepository {
           receivedAt: visitRejection.receivedAt,
           // Microseconds kept: a cursor through a JS Date would lose them and skip or repeat rows.
           receivedAtExact: sql<string>`to_json(${visitRejection.receivedAt}) #>> '{}'`,
-          visitAccepted: sql<boolean>`EXISTS (SELECT 1 FROM ${visit} WHERE ${visit.id} = ${visitRejection.visitId})`,
+          // Only a visit of the same author: a `conflict` may be a visit id taken by someone else.
+          // Qualified by hand: drizzle prints bare column names here, and `user_id` of both tables would
+          // read as the inner one.
+          visitAccepted: sql<boolean>`EXISTS (SELECT 1 FROM visit v WHERE v.id = visit_rejection.visit_id AND v.user_id = visit_rejection.user_id)`,
         })
         .from(visitRejection)
         .where(and(...conditions))

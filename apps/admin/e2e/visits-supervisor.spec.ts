@@ -5,6 +5,7 @@
 // structure come from the screens of task 4.4, visits — from the mobile API (visits.spec.ts).
 // Runs after visit-builder.spec.ts, which publishes a version of «Acme Audit», and touches no
 // other project.
+// Fixed emails: like the other specs, it expects a fresh stack (global-setup.ts, `retries: 0`).
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
