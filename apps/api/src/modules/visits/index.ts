@@ -148,10 +148,6 @@ export function createVisits(options: VisitsOptions): Visits {
 }
 
 /**
- * Links of visits to the plan for `plans` (task 3.2, ADR-0036 п. 1), inside the transaction of the
- * plan change with the project context.
- */
-/**
  * What the mobile pull (`sync`) needs from visits for `team_status` (ADR-0056 п. 5), inside its
  * snapshot transaction with project context.
  */
@@ -166,6 +162,10 @@ export interface TeamVisits {
 
 export const teamVisits: TeamVisits = { day: teamVisitDay };
 
+/**
+ * Links of visits to the plan for `plans` (task 3.2, ADR-0036 п. 1), inside the transaction of the
+ * plan change with the project context.
+ */
 export interface PlanLinks {
   /** Visits of the days get the planned visit given for their day (`null` — none). */
   relink(tx: Transaction, days: readonly PlanDay[]): Promise<void>;

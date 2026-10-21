@@ -12,8 +12,9 @@ SyncPullRequestInput _$SyncPullRequestInputFromJson(
   streams: SyncPullStreamsInput.fromJson(
     json['streams'] as Map<String, dynamic>,
   ),
+  team: json['team'] as bool?,
 );
 
 Map<String, dynamic> _$SyncPullRequestInputToJson(
   SyncPullRequestInput instance,
-) => <String, dynamic>{'streams': instance.streams};
+) => <String, dynamic>{'streams': instance.streams, 'team': instance.team};

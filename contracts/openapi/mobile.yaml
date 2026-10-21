@@ -107,6 +107,9 @@ components:
       properties:
         streams:
           $ref: "#/components/schemas/SyncPullStreamsInput"
+        team:
+          nullable: true
+          type: boolean
       required:
         - streams
     PhotoUploadCompleteInput:

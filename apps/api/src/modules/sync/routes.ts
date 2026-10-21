@@ -53,10 +53,17 @@ const SyncPullRequest = z
         outlet_assortment: StreamCursor.nullish(),
         plans: StreamCursor.nullish(),
         tasks: StreamCursor.nullish(),
-        /** A supervisor's team (ADR-0056 п. 2); a field worker gets it empty. */
+        /** A supervisor's team (ADR-0056 п. 2) with `team: true`; otherwise it comes empty. */
         team: StreamCursor.nullish(),
       })
       .meta({ id: "SyncPullStreams" }),
+    /**
+     * true — the app shows a supervisor's team (ADR-0056 п. 1): a supervisor's `outlets`, `plans`
+     * and `tasks` then cover the team, stream `team` is filled and `team_status` comes. Send it on
+     * every pull, whatever streams it asks for: a pull without it has the scope of the user alone,
+     * and switching between the two gives `scope_changed`. Ignored for a field worker.
+     */
+    team: z.boolean().nullish(),
   })
   .meta({ id: "SyncPullRequest" });
 
@@ -241,7 +248,10 @@ const SyncTeamMember = z
     id: z.uuid(),
     name: z.string(),
     role: z.enum(["field_worker", "supervisor"]),
-    /** Whom the member reports to: the user or a supervisor of the team below them. */
+    /**
+     * Whom the member reports to: the user, a supervisor of the team, or a deactivated supervisor
+     * in between, who is not in the stream — then attach the member to the user.
+     */
     supervisor_id: z.uuid().nullable(),
   })
   .meta({ id: "SyncTeamMember" });
@@ -353,10 +363,10 @@ const SyncPullResponse = z
     settings: SyncProjectSettings,
     /**
      * A supervisor's team today (RFC-1 `team_status`, ADR-0056 п. 5), from the same snapshot; sent
-     * to a supervisor on every pull, never to a field worker. Not a stream: no cursor, replace the
+     * to a supervisor on every pull with `team: true`, never to a field worker. Not a stream: no cursor, replace the
      * stored one.
      */
-    // Nullish for the Dart generator, as `streams`: missing — not a supervisor.
+    // Nullish for the Dart generator, as `streams`: missing — not a supervisor or no `team: true`.
     team_status: SyncTeamStatus.nullish(),
     /** Only the requested streams. */
     // Missing — not requested (the server never sends `null`); nullable for the Dart generator.

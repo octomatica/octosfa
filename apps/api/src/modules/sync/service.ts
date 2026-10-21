@@ -58,6 +58,8 @@ export interface StreamRequest {
 
 export interface PullRequest {
   streams: { [S in StreamName]?: StreamRequest | null | undefined };
+  /** The app shows a supervisor's team (ADR-0056 п. 1): without it the scope is the user alone. */
+  team?: boolean | null | undefined;
 }
 
 export interface StreamPage<R> {
@@ -269,11 +271,12 @@ export class SyncService {
   ): Promise<Result<PullResult>> {
     const ctx = mobileContext(user, projectId);
     if (!ctx) return forbidden;
-    // RFC-0: a supervisor's scope is their subtree. A role change revokes the sessions (ADR-0051
-    // п. 4), so the role of the token is the current one.
-    const supervisor = user.memberships.some(
-      (m) => m.projectId === projectId && m.role === "supervisor",
-    );
+    // RFC-0: a supervisor's scope is their subtree — for an app that shows the team (ADR-0056
+    // п. 1): an older one would take the team's plan for its own. A role change revokes the
+    // sessions (ADR-0051 п. 4), so the role of the token is the current one.
+    const supervisor =
+      request.team === true &&
+      user.memberships.some((m) => m.projectId === projectId && m.role === "supervisor");
     const value = await this.deps.appDb.withContext(
       ctx,
       (tx) => this.snapshot(tx, ctx, projectId, supervisor, request),
@@ -281,7 +284,12 @@ export class SyncService {
     );
     // ADR-0056 п. 6: after the snapshot, in a short transaction of its own — the snapshot is read
     // only, and a pull that failed is not a sync.
-    await this.deps.appDb.withContext(ctx, (tx) => notePull(tx, ctx, this.deps.now()));
+    // A failed note costs one «last sync» of `team_status`, not the pull already read.
+    try {
+      await this.deps.appDb.withContext(ctx, (tx) => notePull(tx, ctx, this.deps.now()));
+    } catch (err) {
+      log.warn({ err }, "sync.pull: last pull time not saved");
+    }
     const counts: Record<string, number | boolean> = {};
     for (const [name, page] of Object.entries(value.streams)) {
       counts[name] = page.records.length;

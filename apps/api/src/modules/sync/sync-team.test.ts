@@ -35,6 +35,8 @@ const OUT = {
 };
 
 const RULE = "0f100000-0000-4000-8000-0000000000c1";
+const PRODUCT = "1b000000-0000-4000-8000-0000000000c1";
+const LIST = "1c000000-0000-4000-8000-0000000000c1";
 const TASK = {
   w2: "1a000000-0000-4000-8000-0000000000c2",
   other: "1a000000-0000-4000-8000-0000000000c4",
@@ -136,6 +138,41 @@ async function seed(db: TestDatabase) {
        FROM cancel_reason WHERE project_id = $3 LIMIT 1`,
     [V.cancelled, IDS.tenant, P, USERS.fieldWorker.id, OUTLET.a],
   );
+  // A matrix list in the current config version, with assortment rows at the worker's, w2's and the
+  // supervisor's own outlets.
+  await owner(
+    `INSERT INTO config_version (tenant_id, project_id, version, document, published_by)
+     VALUES ($1, $2, 2, $3, $4)`,
+    [
+      IDS.tenant,
+      P,
+      JSON.stringify({
+        templates: [{ blocks: [{ repeat: { mode: "per_product", product_list: "core" } }] }],
+      }),
+      USERS.projectAdmin.id,
+    ],
+  );
+  await owner(
+    `UPDATE project SET current_config_version_id =
+       (SELECT id FROM config_version WHERE project_id = $1 AND version = 2) WHERE id = $1`,
+    [P],
+  );
+  await owner(
+    `INSERT INTO product (id, tenant_id, project_id, external_code, name) VALUES ($1, $2, $3, 'P-1', 'Juice')`,
+    [PRODUCT, IDS.tenant, P],
+  );
+  await owner(
+    `INSERT INTO product_list (id, tenant_id, project_id, key, name, kind)
+     VALUES ($1, $2, $3, 'core', 'Core', 'matrix')`,
+    [LIST, IDS.tenant, P],
+  );
+  for (const outlet of [OUTLET.a, OUT.w2, OUT.own]) {
+    await owner(
+      `INSERT INTO outlet_assortment (tenant_id, project_id, list_id, outlet_id, product_id)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [IDS.tenant, P, LIST, outlet, PRODUCT],
+    );
+  }
   // Tasks set by the Project admin: to w2 (the supervisor's team) and to `other` (not the team).
   for (const [id, assignee, outlet] of [
     [TASK.w2, PEOPLE.w2.id, OUT.w2],
@@ -182,12 +219,13 @@ interface Page<R = Record<string, unknown>> {
   scope_changed: boolean;
 }
 
-async function pull(token: string, streams: object = {}, project = P) {
+/** A pull of an app that shows the team (`team: true`, ADR-0056 п. 1) unless `team` says otherwise. */
+async function pull(token: string, streams: object = {}, project = P, team: boolean | null = true) {
   const res = await h.app.inject({
     method: "POST",
     url: `${MOBILE}/projects/${project}/sync/pull`,
     headers: { authorization: `Bearer ${token}` },
-    payload: { streams },
+    payload: team === null ? { streams } : { streams, team },
   });
   expect(res.statusCode).toBe(200);
   return res.json();
@@ -275,6 +313,46 @@ describe("S4-S1: the supervisor's scope", () => {
     expect(ids(await page(tokens.sub, "tasks"))).toEqual([TASK.w2]);
     expect(ids(await page(tokens.w2, "tasks"))).toEqual([TASK.w2]);
     expect(ids(await page(tokens.worker, "tasks"))).toEqual([]);
+  });
+
+  test("`outlet_assortment` holds only the supervisor's own outlets", async () => {
+    const rows = await page<{ outlet_id: string }>(tokens.supervisor, "outlet_assortment");
+    expect(rows.records.map((r) => r.outlet_id)).toEqual([OUT.own]);
+    const worker = await page<{ outlet_id: string }>(tokens.worker, "outlet_assortment");
+    expect(worker.records.map((r) => r.outlet_id)).toEqual([OUTLET.a]);
+  });
+
+  test("an outlet of the team becoming the supervisor's own gives `scope_changed`", async () => {
+    const before = await page(tokens.supervisor, "outlets");
+    await owner(
+      `INSERT INTO assignment (tenant_id, project_id, user_id, outlet_id) VALUES ($1, $2, $3, $4)`,
+      [IDS.tenant, P, USERS.supervisor.id, OUTLET.a],
+    );
+    expect((await page(tokens.supervisor, "outlets", before.next_cursor)).scope_changed).toBe(true);
+    const after = await page<{ id: string; own: boolean }>(tokens.supervisor, "outlets");
+    expect(after.records.find((o) => o.id === OUTLET.a)?.own).toBe(true);
+    await owner("UPDATE assignment SET active = false WHERE user_id = $1 AND outlet_id = $2", [
+      USERS.supervisor.id,
+      OUTLET.a,
+    ]);
+    expect((await page(tokens.supervisor, "outlets", after.next_cursor)).scope_changed).toBe(true);
+    const back = await page<{ id: string; own: boolean }>(tokens.supervisor, "outlets");
+    expect(back.records.find((o) => o.id === OUTLET.a)?.own).toBe(false);
+  });
+
+  test("an app without `team: true` keeps the supervisor's own scope", async () => {
+    const own = async (stream: Stream) =>
+      (await pull(tokens.supervisor, { [stream]: { cursor: null } }, P, null)).streams[stream];
+    expect(ids(await own("outlets"))).toEqual([OUT.own]);
+    expect((await own("plans")).records).toEqual([]);
+    expect((await own("tasks")).records).toEqual([]);
+    expect((await own("team")).records).toEqual([]);
+    expect(await pull(tokens.supervisor, {}, P, null)).not.toHaveProperty("team_status");
+    expect(await pull(tokens.supervisor, {}, P, false)).not.toHaveProperty("team_status");
+    // A cursor of the team scope does not fit the own scope.
+    const teamCursor = (await page(tokens.supervisor, "outlets")).next_cursor;
+    const res = await pull(tokens.supervisor, { outlets: { cursor: teamCursor } }, P, null);
+    expect(res.streams.outlets.scope_changed).toBe(true);
   });
 
   test("a transfer, a role change and a deactivation change the scope; a field worker's pull does not change", async () => {
