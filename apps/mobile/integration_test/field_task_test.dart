@@ -131,7 +131,8 @@ void main() {
     await lead.sync.sync(manual: true);
     expect(await lead.outboxSize(), 0);
     var card = await server.task(projectId, taskId);
-    expect((card['status'], card['has_example_photo']), ('open', true));
+    expect(card['status'], 'open');
+    expect(card['example_photo_url'], isNotNull);
 
     // The worker's pull brings the task with its example; the visit shows both.
     await worker.sync.sync();
@@ -194,13 +195,14 @@ void main() {
   test(
     'S4-6: the moved due date and then the cancel reach the worker',
     () async {
+      final today = _day();
       final taskId = await setTask(
-        dueDate: _day(),
+        dueDate: today,
         description: 'Check the promo stand (integration)',
       );
       await lead.sync.sync();
       await worker.sync.sync();
-      expect((await taskOn(worker, taskId))!.dueDate, _day());
+      expect((await taskOn(worker, taskId))!.dueDate, today);
 
       final tomorrow = _day(plus: 1);
       await team.changeTask(
