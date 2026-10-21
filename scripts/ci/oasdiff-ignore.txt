@@ -19,3 +19,7 @@ PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `invalid_
 PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `invalid_cancellation` enum value to the `code` response property for the response status `422`
 PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `unknown_cancel_reason` enum value to the `code` response property for the response status `409`
 PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `unknown_cancel_reason` enum value to the `code` response property for the response status `422`
+PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `unknown_task` enum value to the `code` response property for the response status `409`
+PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `unknown_task` enum value to the `code` response property for the response status `422`
+PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `invalid_task_results` enum value to the `code` response property for the response status `409`
+PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `invalid_task_results` enum value to the `code` response property for the response status `422`

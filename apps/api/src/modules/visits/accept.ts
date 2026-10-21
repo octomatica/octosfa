@@ -41,8 +41,9 @@ export function lowerIds<
   T extends {
     outlet_id: string;
     answers: readonly Answer[];
-    photos: readonly { id: string }[];
+    photos: readonly { id: string; task_id?: string | null | undefined }[];
     context?: VisitContextInput | null | undefined;
+    task_results?: readonly { task_id: string }[] | null | undefined;
   },
 >(body: T): T {
   const photoIds = new Set(body.photos.map((p) => p.id.toLowerCase()));
@@ -50,7 +51,7 @@ export function lowerIds<
   // string (a choice, a text) is not an identifier.
   const lowerPhotoId = (v: unknown) =>
     typeof v === "string" && photoIds.has(v.toLowerCase()) ? v.toLowerCase() : v;
-  const { context, ...all } = body;
+  const { context, task_results: results, ...all } = body;
   // ADR-0040 п. 1: a null of the fields added in slice 3 is the same as their absence.
   const rest = Object.fromEntries(
     Object.entries(all).filter(([k, v]) => v !== null || !NULL_AS_ABSENT.has(k)),
@@ -66,7 +67,21 @@ export function lowerIds<
       const sku = a.product == null ? a : { ...a, product: lowerUuid(a.product) };
       return Array.isArray(a.value) ? { ...sku, value: a.value.map(lowerPhotoId) } : sku;
     }),
-    photos: body.photos.map((p) => ({ ...p, id: p.id.toLowerCase() })),
+    // ADR-0055 п. 1: a null `question_key` or `task_id` of a photo is the same as its absence.
+    photos: body.photos.map((p) => {
+      const photo = Object.fromEntries(
+        Object.entries(p).filter(([k, v]) => v !== null || !PHOTO_NULL_AS_ABSENT.has(k)),
+      ) as typeof p;
+      return {
+        ...photo,
+        id: p.id.toLowerCase(),
+        ...(p.task_id == null ? {} : { task_id: p.task_id.toLowerCase() }),
+      };
+    }),
+    // ADR-0055 п. 1: no results (`null` or `[]`) — the body of a build before slice 4.
+    ...(results == null || results.length === 0
+      ? {}
+      : { task_results: results.map((r) => ({ ...r, task_id: r.task_id.toLowerCase() })) }),
     ...(context == null
       ? {}
       : { context: snapshots === undefined ? context : { ...context, snapshots } }),
@@ -83,6 +98,9 @@ const NULL_AS_ABSENT = new Set([
   "corrected_at",
   "duration_seconds",
 ]);
+
+/** Fields of a photo whose `null` is dropped before hashing (ADR-0055 п. 1). */
+const PHOTO_NULL_AS_ABSENT = new Set(["question_key", "task_id"]);
 
 /** JSON with object keys sorted at every level; arrays keep their order. */
 export function canonicalJson(value: unknown): string {
@@ -309,7 +327,7 @@ export const correctionTime = (correctedAt: Date, deviceTime: Date, receivedAt: 
 
 /**
  * ADR-0040 п. 2: a cancelled visit carries the header only — revision 1, no answers, photos,
- * context, finish or correction time.
+ * context, finish or correction time; no task results either (ADR-0055 п. 2).
  */
 export function isHeaderOnly(body: {
   revision: number;
@@ -319,9 +337,11 @@ export function isHeaderOnly(body: {
   finished_at?: string | null | undefined;
   finish?: unknown;
   corrected_at?: string | null | undefined;
+  task_results?: readonly unknown[] | null | undefined;
 }): boolean {
   return (
     body.revision === 1 &&
+    (body.task_results ?? []).length === 0 &&
     body.answers.length === 0 &&
     body.photos.length === 0 &&
     body.context == null &&
@@ -330,3 +350,62 @@ export function isHeaderOnly(body: {
     body.corrected_at == null
   );
 }
+
+/** A task result of the visit body (ADR-0055 п. 1). */
+export interface TaskResultInput {
+  task_id: string;
+  done: boolean;
+  comment?: string | null | undefined;
+}
+
+/** At most this many photos of one task (В2). */
+export const TASK_PHOTOS_LIMIT = 3;
+
+/** What a result is checked against: the task as stored (`visitTasks.find` of `tasks`). */
+export interface ResultTask {
+  id: string;
+  assigneeId: string;
+  outletId: string;
+  photoRequired: boolean;
+}
+
+/**
+ * ADR-0055 п. 2: the task results of a visit by `userId` to `outletId` against the tasks found
+ * among their ids and the photos of tasks (`task_id` of the photo metadata, camera only). Returns the refusal
+ * code, or `undefined` when they pass. The status and the due date of a task are not checked.
+ */
+export function checkTaskResults(
+  results: readonly TaskResultInput[],
+  taskPhotos: readonly { task_id: string; source: "camera" | "gallery" }[],
+  tasks: readonly ResultTask[],
+  userId: string,
+  outletId: string,
+): "unknown_task" | "invalid_task_results" | undefined {
+  const byId = new Map(tasks.map((t) => [t.id, t] as const));
+  for (const r of results) {
+    const task = byId.get(r.task_id);
+    if (!task || task.assigneeId !== userId || task.outletId !== outletId) return "unknown_task";
+  }
+  // RFC-4 «Фото»: by default the camera of the app only; a task has no `allow_gallery`.
+  if (taskPhotos.some((p) => p.source !== "camera")) return "invalid_task_results";
+  const photos = new Map<string, number>();
+  for (const p of taskPhotos) photos.set(p.task_id, (photos.get(p.task_id) ?? 0) + 1);
+  const seen = new Set<string>();
+  for (const r of results) {
+    if (seen.has(r.task_id)) return "invalid_task_results";
+    seen.add(r.task_id);
+    const count = photos.get(r.task_id) ?? 0;
+    if (count > TASK_PHOTOS_LIMIT) return "invalid_task_results";
+    if (r.done && byId.get(r.task_id)?.photoRequired && count === 0) return "invalid_task_results";
+  }
+  // A photo of a task the body has no result of.
+  for (const id of photos.keys()) if (!seen.has(id)) return "invalid_task_results";
+  return undefined;
+}
+
+/**
+ * ADR-0055 п. 4: when the visit started by the server clock — its device start moved by the skew
+ * of the device clock at sending, as the correction time (ADR-0040 п. 3).
+ */
+export const serverStart = (startedAt: Date, deviceTime: Date, receivedAt: Date): Date =>
+  correctionTime(startedAt, deviceTime, receivedAt);

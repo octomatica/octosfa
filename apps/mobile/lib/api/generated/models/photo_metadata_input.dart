@@ -13,9 +13,10 @@ part 'photo_metadata_input.g.dart';
 class PhotoMetadataInput {
   const PhotoMetadataInput({
     required this.id,
-    required this.questionKey,
     required this.takenAt,
     required this.source,
+    this.questionKey,
+    this.taskId,
     this.location,
   });
 
@@ -24,7 +25,9 @@ class PhotoMetadataInput {
 
   final String id;
   @JsonKey(name: 'question_key')
-  final String questionKey;
+  final String? questionKey;
+  @JsonKey(name: 'task_id')
+  final String? taskId;
   @JsonKey(name: 'taken_at')
   final DateTime takenAt;
   final LocationInput? location;
