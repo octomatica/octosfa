@@ -9,6 +9,7 @@ import 'sync_outlets_page.dart';
 import 'sync_plans_page.dart';
 import 'sync_product_lists_page.dart';
 import 'sync_products_page.dart';
+import 'sync_tasks_page.dart';
 
 part 'sync_pulled_streams.g.dart';
 
@@ -20,6 +21,7 @@ class SyncPulledStreams {
     required this.productLists,
     required this.outletAssortment,
     required this.plans,
+    required this.tasks,
   });
 
   factory SyncPulledStreams.fromJson(Map<String, Object?> json) =>
@@ -32,6 +34,7 @@ class SyncPulledStreams {
   @JsonKey(name: 'outlet_assortment')
   final SyncOutletAssortmentPage? outletAssortment;
   final SyncPlansPage? plans;
+  final SyncTasksPage? tasks;
 
   Map<String, Object?> toJson() => _$SyncPulledStreamsToJson(this);
 }

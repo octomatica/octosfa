@@ -27,6 +27,9 @@ SyncPulledStreams _$SyncPulledStreamsFromJson(Map<String, dynamic> json) =>
       plans: json['plans'] == null
           ? null
           : SyncPlansPage.fromJson(json['plans'] as Map<String, dynamic>),
+      tasks: json['tasks'] == null
+          ? null
+          : SyncTasksPage.fromJson(json['tasks'] as Map<String, dynamic>),
     );
 
 Map<String, dynamic> _$SyncPulledStreamsToJson(SyncPulledStreams instance) =>
@@ -36,4 +39,5 @@ Map<String, dynamic> _$SyncPulledStreamsToJson(SyncPulledStreams instance) =>
       'product_lists': instance.productLists,
       'outlet_assortment': instance.outletAssortment,
       'plans': instance.plans,
+      'tasks': instance.tasks,
     };

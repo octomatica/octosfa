@@ -44,6 +44,7 @@ import {
   projectSettings,
 } from "../src/modules/projects/index.ts";
 import { createSync } from "../src/modules/sync/index.ts";
+import { createTasks, syncTasks } from "../src/modules/tasks/index.ts";
 import {
   createVisits,
   type PhotoStorage,
@@ -236,6 +237,16 @@ export async function harness(
     storage: options.storage,
     now: () => now,
   });
+  const tasks = createTasks({
+    appDb: appDb,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    org: orgStructure,
+    outlets: visitOutlets,
+    settings: projectSettings,
+    storage: options.storage,
+    now: () => now,
+  });
   const sync = createSync({
     appDb,
     auth,
@@ -243,6 +254,7 @@ export async function harness(
     products: syncProducts,
     configs: configDocuments,
     plans: syncPlans,
+    tasks: syncTasks,
     settings: projectSettings,
     minAppVersion: options.minAppVersion,
     now: () => now,
@@ -259,6 +271,7 @@ export async function harness(
       visits,
       sync,
       plans,
+      tasks,
       errors: options.errors,
     },
     { adminOrigin: "https://admin.example.test", minAppVersion: options.minAppVersion },

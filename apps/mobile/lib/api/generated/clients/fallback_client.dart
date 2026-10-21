@@ -18,6 +18,10 @@ import '../models/put_api_mobile_v1_db_keys_db_id_response_enum0.dart';
 import '../models/sync_pull_request_input.dart';
 import '../models/sync_pull_response.dart';
 import '../models/sync_status_response.dart';
+import '../models/sync_task.dart';
+import '../models/task_edit_input.dart';
+import '../models/task_example_photo_link.dart';
+import '../models/task_upload_input.dart';
 import '../models/visit_accepted.dart';
 import '../models/visit_upload_input.dart';
 
@@ -132,5 +136,53 @@ abstract class FallbackClient {
     @Path('projectId') required String projectId,
     @Path('photoId') required String photoId,
     @Body() required PhotoUploadCompleteInput body,
+  });
+
+  /// Set a task (supervisor, RFC-1); repeating it with the same body is safe. 201 — set, 200 — already set (the task as it is now)
+  @PUT('/api/mobile/v1/projects/{projectId}/tasks/{taskId}')
+  Future<SyncTask> putApiMobileV1ProjectsProjectIdTasksTaskId({
+    @Path('projectId') required String projectId,
+    @Path('taskId') required String taskId,
+    @Body() required TaskUploadInput body,
+  });
+
+  /// Change the text or due date of a task, or cancel it (supervisor); the last change by server time wins.
+  ///
+  /// A done task — 409 task_closed; a cancelled one too, except cancelling it again (200). A task of another team — 404.
+  @PATCH('/api/mobile/v1/projects/{projectId}/tasks/{taskId}')
+  Future<SyncTask> patchApiMobileV1ProjectsProjectIdTasksTaskId({
+    @Path('projectId') required String projectId,
+    @Path('taskId') required String taskId,
+    @Body() required TaskEditInput body,
+  });
+
+  /// Presigned upload link (15 minutes) for the example photo of your task; uploaded: true — already uploaded
+  @POST(
+    '/api/mobile/v1/projects/{projectId}/tasks/{taskId}/example-photo/upload-url',
+  )
+  Future<PhotoUploadUrl>
+  postApiMobileV1ProjectsProjectIdTasksTaskIdExamplePhotoUploadUrl({
+    @Path('projectId') required String projectId,
+    @Path('taskId') required String taskId,
+    @Body() required PhotoUploadCompleteInput body,
+  });
+
+  /// Confirm the uploaded example photo of your task: checks the stored object; repeating it is safe
+  @POST(
+    '/api/mobile/v1/projects/{projectId}/tasks/{taskId}/example-photo/complete',
+  )
+  Future<PhotoUploaded>
+  postApiMobileV1ProjectsProjectIdTasksTaskIdExamplePhotoComplete({
+    @Path('projectId') required String projectId,
+    @Path('taskId') required String taskId,
+    @Body() required PhotoUploadCompleteInput body,
+  });
+
+  /// Download link (15 minutes) of the uploaded example photo of a task you do, set or supervise
+  @GET('/api/mobile/v1/projects/{projectId}/tasks/{taskId}/example-photo')
+  Future<TaskExamplePhotoLink>
+  getApiMobileV1ProjectsProjectIdTasksTaskIdExamplePhoto({
+    @Path('projectId') required String projectId,
+    @Path('taskId') required String taskId,
   });
 }

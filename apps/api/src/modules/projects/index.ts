@@ -6,6 +6,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { APP_ROLES, type Auth, type CurrentUser, type MembershipRole } from "../auth/index.ts";
 import { type ProjectAccess, projectAccess } from "./access.ts";
 import { type CancelReason, listCancelReasons } from "./cancel-reasons.ts";
+import { getMember, listMembers, type MemberRow } from "./members.ts";
 import { subtree } from "./org.ts";
 import {
   findProject,
@@ -35,6 +36,7 @@ import {
   type MobileSettings,
   mobileSettings,
   photoRetentionMonths,
+  projectTimezone,
 } from "./settings.ts";
 import { UsersService } from "./users.ts";
 import { type ImportFiles, UsersImport } from "./users-import.ts";
@@ -66,9 +68,37 @@ export const currentConfigVersion = {
  */
 export interface OrgStructure {
   subtree(tx: AppTransaction, projectId: string, userId: string): Promise<string[]>;
+  /** One member of the project; `undefined` — not a member. */
+  member(tx: AppTransaction, projectId: string, userId: string): Promise<OrgMember | undefined>;
+  /** Every member of the project, by name (names of task authors and assignees, ADR-0054). */
+  members(tx: AppTransaction, projectId: string): Promise<OrgMember[]>;
 }
 
-export const orgStructure: OrgStructure = { subtree };
+/** A member of a project as other modules see it: no email. */
+export interface OrgMember {
+  id: string;
+  name: string;
+  role: MembershipRole;
+  supervisorId: string | null;
+  deactivated: boolean;
+}
+
+const orgMember = (m: MemberRow): OrgMember => ({
+  id: m.id,
+  name: m.name,
+  role: m.role,
+  supervisorId: m.supervisorId,
+  deactivated: m.deactivatedAt !== null,
+});
+
+export const orgStructure: OrgStructure = {
+  subtree,
+  member: async (tx, projectId, userId) => {
+    const m = await getMember(tx, projectId, userId);
+    return m && orgMember(m);
+  },
+  members: async (tx, projectId) => (await listMembers(tx, projectId)).map(orgMember),
+};
 
 /**
  * What `auth` needs from `projects` at mobile sign-in: the project name for the response
@@ -87,6 +117,8 @@ export const projectDirectory: ProjectDirectory = { projectName };
 export interface ProjectSettings {
   /** Photo retention in months (`expires_at` of an uploaded photo, RFC-1 «Фото»). */
   photoRetentionMonths(tx: AppTransaction, projectId: string): Promise<number | undefined>;
+  /** IANA time zone of the project: «today» and the end of a task's due date (ADR-0054 п. 4). */
+  timezone(tx: AppTransaction, projectId: string): Promise<string | undefined>;
   /** Settings for devices, sent in the mobile pull (ADR-0031 п. 8). */
   deviceSettings(tx: AppTransaction, projectId: string): Promise<DeviceSettings | undefined>;
   /** Device settings, cancellation reasons and time zone for the mobile pull (ADR-0041 п. 4). */
@@ -101,6 +133,7 @@ export interface ProjectSettings {
 
 export const projectSettings: ProjectSettings = {
   photoRetentionMonths,
+  timezone: projectTimezone,
   deviceSettings,
   mobileSettings,
   editWindowHours,

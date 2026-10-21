@@ -30,6 +30,9 @@ SyncPullStreamsInput _$SyncPullStreamsInputFromJson(
   plans: json['plans'] == null
       ? null
       : SyncStreamCursorInput.fromJson(json['plans'] as Map<String, dynamic>),
+  tasks: json['tasks'] == null
+      ? null
+      : SyncStreamCursorInput.fromJson(json['tasks'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$SyncPullStreamsInputToJson(
@@ -40,4 +43,5 @@ Map<String, dynamic> _$SyncPullStreamsInputToJson(
   'product_lists': instance.productLists,
   'outlet_assortment': instance.outletAssortment,
   'plans': instance.plans,
+  'tasks': instance.tasks,
 };

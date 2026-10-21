@@ -25,6 +25,7 @@ import {
   projectSettings,
 } from "./modules/projects/index.ts";
 import { createSync } from "./modules/sync/index.ts";
+import { createTasks, syncTasks } from "./modules/tasks/index.ts";
 import { createS3PhotoStorage, createVisits, planLinks } from "./modules/visits/index.ts";
 
 export interface Running {
@@ -93,6 +94,7 @@ export async function start(
     configs: configDocuments,
     links: planLinks,
   });
+  const photoStorage = config.photoStorage ? createS3PhotoStorage(config.photoStorage) : undefined;
   const visits = createVisits({
     appDb: db,
     auth,
@@ -104,8 +106,18 @@ export async function start(
     people: lookup,
     org: orgStructure,
     configs: configDocuments,
-    storage: config.photoStorage ? createS3PhotoStorage(config.photoStorage) : undefined,
+    storage: photoStorage,
   });
+  const tasks = createTasks({
+    appDb: db,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    org: orgStructure,
+    outlets: visitOutlets,
+    settings: projectSettings,
+    storage: photoStorage,
+  });
+
   const sync = createSync({
     appDb: db,
     auth,
@@ -113,6 +125,7 @@ export async function start(
     products: syncProducts,
     configs: configDocuments,
     plans: syncPlans,
+    tasks: syncTasks,
     settings: projectSettings,
     minAppVersion: config.minAppVersion,
   });
@@ -121,7 +134,19 @@ export async function start(
     logger.warn("DB_KEY_SECRET is not set: database key copy routes answer 503");
   }
   const app = await buildApp(
-    { db, logger, auth, projects, catalog, config: visitConfig, visits, sync, plans, errors },
+    {
+      db,
+      logger,
+      auth,
+      projects,
+      catalog,
+      config: visitConfig,
+      visits,
+      sync,
+      plans,
+      tasks,
+      errors,
+    },
     {
       adminOrigin: config.adminOrigin,
       trustProxy: config.trustProxy,

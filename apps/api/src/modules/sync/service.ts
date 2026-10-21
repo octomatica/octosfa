@@ -15,6 +15,7 @@ import type {
 import type { ConfigDocuments } from "../config/index.ts";
 import type { SyncPlanRow, SyncPlans } from "../plans/index.ts";
 import type { MobileSettings, ProjectSettings } from "../projects/index.ts";
+import type { SyncTaskRow, SyncTasks } from "../tasks/index.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
 
 /** ADR-0019 п. 6: records per stream and page; a server constant, not a request parameter. */
@@ -31,6 +32,7 @@ export const STREAM_VERSIONS = {
   product_lists: 1,
   outlet_assortment: 1,
   plans: 1,
+  tasks: 1,
 } as const;
 
 /** Stream `outlets` (ADR-0019); kept by name for the tests of slice 1. */
@@ -66,6 +68,7 @@ export interface PullResult {
     product_lists?: StreamPage<SyncProductListRow>;
     outlet_assortment?: StreamPage<SyncAssortmentRow>;
     plans?: StreamPage<SyncPlanRow>;
+    tasks?: StreamPage<SyncTaskRow>;
   };
 }
 
@@ -79,6 +82,7 @@ export interface SyncServiceDeps {
   products: SyncProducts;
   configs: ConfigDocuments;
   plans: SyncPlans;
+  tasks: SyncTasks;
   settings: Pick<ProjectSettings, "mobileSettings">;
   /** Clock of the plan window; tests move it. */
   now: () => Date;
@@ -118,6 +122,12 @@ export const outletsScope = (assignments: number, planned: readonly string[]) =>
  */
 export const plansScope = (inactiveOutlets: readonly string[]) =>
   inactiveOutlets.length === 0 ? 0 : fingerprint([...inactiveOutlets].sort().join(","));
+
+/**
+ * Fingerprint of stream `tasks` (ADR-0054 п. 6): the project's time zone, which gives `expires_at`
+ * of every record — another zone sends the stream again.
+ */
+export const tasksScope = (timezone: string) => fingerprint(`tasks:${timezone}`);
 
 /** Fingerprint of stream `product_lists`: the sorted ids of the needed lists. */
 export const listsScope = (listIds: readonly string[]) =>
@@ -287,6 +297,15 @@ export class SyncService {
         plansScope(inactive),
         wanted.plans.cursor,
         (after, limit) => plans.page(tx, ctx.userId, from, inactive, after, limit),
+      );
+    }
+    if (wanted.tasks) {
+      result.streams.tasks = await streamPage(
+        STREAM_VERSIONS.tasks,
+        tasksScope(settings.timezone),
+        wanted.tasks.cursor,
+        (after, limit) =>
+          this.deps.tasks.page(tx, ctx.userId, from, settings.timezone, after, limit),
       );
     }
     return result;

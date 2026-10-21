@@ -14,6 +14,18 @@ export async function photoRetentionMonths(
   return row?.months;
 }
 
+/** IANA time zone of the project (ADR-0003); `undefined` — no such project. */
+export async function projectTimezone(
+  tx: Transaction,
+  projectId: string,
+): Promise<string | undefined> {
+  const [row] = await tx
+    .select({ timezone: project.timezone })
+    .from(project)
+    .where(eq(project.id, projectId));
+  return row?.timezone;
+}
+
 /**
  * Project settings for devices (ADR-0031 п. 8), sent in every pull and edited in the admin app.
  * New settings of the device (RFC-4: correction window, reminder time) become new fields here.

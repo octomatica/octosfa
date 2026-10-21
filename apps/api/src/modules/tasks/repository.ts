@@ -1,0 +1,282 @@
+// `visit_task` under the sfa_app pool, inside the caller's transaction with the project context:
+// RLS hides other projects' rows (ADR-0050 п. 6). Writers take `lockChangeSeq` first (ADR-0019 п. 1).
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNull,
+  lte,
+  or,
+  type SQL,
+  sql,
+  type Transaction,
+  visitTask,
+} from "@sfa/db";
+
+export type StoredStatus = "open" | "done" | "cancelled";
+
+/** A task as stored, with the end of its due date in the project's time zone. */
+export interface TaskRow {
+  id: string;
+  authorId: string;
+  assigneeId: string;
+  outletId: string;
+  /** `YYYY-MM-DD`, the last day of the task in the project's time zone. */
+  dueDate: string;
+  /** Start of the day after `dueDate` in the project's time zone (ADR-0054 п. 4). */
+  expiresAt: Date;
+  description: string;
+  photoRequired: boolean;
+  status: StoredStatus;
+  doneAt: Date | null;
+  doneVisitId: string | null;
+  cancelledAt: Date | null;
+  examplePhotoId: string | null;
+  examplePhotoStorageKey: string | null;
+  examplePhotoSizeBytes: number | null;
+  examplePhotoSha256: string | null;
+  examplePhotoUploadedAt: Date | null;
+  contentHash: string | null;
+  createdAt: Date;
+  changeSeq: number;
+}
+
+/** End of the due date: `(due_date + 1)` at midnight in `timezone`. */
+const expiresAtSql = (timezone: string) =>
+  sql`((${visitTask.dueDate} + 1)::timestamp AT TIME ZONE ${timezone})`;
+
+const expiresAt = (timezone: string) =>
+  sql<Date>`to_char(${expiresAtSql(timezone)} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`.mapWith(
+    (v: string) => new Date(v),
+  );
+
+const columns = (timezone: string) => ({
+  id: visitTask.id,
+  authorId: visitTask.authorId,
+  assigneeId: visitTask.assigneeId,
+  outletId: visitTask.outletId,
+  dueDate: visitTask.dueDate,
+  expiresAt: expiresAt(timezone),
+  description: visitTask.description,
+  photoRequired: visitTask.photoRequired,
+  status: visitTask.status,
+  doneAt: visitTask.doneAt,
+  doneVisitId: visitTask.doneVisitId,
+  cancelledAt: visitTask.cancelledAt,
+  examplePhotoId: visitTask.examplePhotoId,
+  examplePhotoStorageKey: visitTask.examplePhotoStorageKey,
+  examplePhotoSizeBytes: visitTask.examplePhotoSizeBytes,
+  examplePhotoSha256: visitTask.examplePhotoSha256,
+  examplePhotoUploadedAt: visitTask.examplePhotoUploadedAt,
+  contentHash: visitTask.contentHash,
+  createdAt: visitTask.createdAt,
+  changeSeq: visitTask.changeSeq,
+});
+
+/** The task of the project; with `lock`, its row stays locked until the end of `tx`. */
+export async function findTask(
+  tx: Transaction,
+  id: string,
+  timezone: string,
+  options: { lock?: boolean } = {},
+): Promise<TaskRow | undefined> {
+  const query = tx.select(columns(timezone)).from(visitTask).where(eq(visitTask.id, id));
+  const [row] = options.lock ? await query.for("update") : await query;
+  return row;
+}
+
+export interface NewTask {
+  id: string;
+  tenantId: string;
+  projectId: string;
+  authorId: string;
+  assigneeId: string;
+  outletId: string;
+  dueDate: string;
+  description: string;
+  photoRequired: boolean;
+  contentHash: string | null;
+  examplePhoto:
+    | {
+        id: string;
+        storageKey: string;
+        /** Known when the server stored the file itself (admin app). */
+        uploaded?: { sizeBytes: number; sha256: string; at: Date } | undefined;
+      }
+    | undefined;
+}
+
+/**
+ * Inserts the task; `false` — the id is taken (in this project or, invisible under RLS, in
+ * another one): nothing is written.
+ */
+export async function insertTask(tx: Transaction, task: NewTask): Promise<boolean> {
+  const photo = task.examplePhoto;
+  const rows = await tx
+    .insert(visitTask)
+    .values({
+      id: task.id,
+      tenantId: task.tenantId,
+      projectId: task.projectId,
+      authorId: task.authorId,
+      assigneeId: task.assigneeId,
+      outletId: task.outletId,
+      dueDate: task.dueDate,
+      description: task.description,
+      photoRequired: task.photoRequired,
+      contentHash: task.contentHash,
+      examplePhotoId: photo?.id ?? null,
+      examplePhotoStorageKey: photo?.storageKey ?? null,
+      examplePhotoSizeBytes: photo?.uploaded?.sizeBytes ?? null,
+      examplePhotoSha256: photo?.uploaded?.sha256 ?? null,
+      examplePhotoUploadedAt: photo?.uploaded?.at ?? null,
+    })
+    .onConflictDoNothing({ target: visitTask.id })
+    .returning({ id: visitTask.id });
+  return rows.length > 0;
+}
+
+/** A change of a task: a field left out keeps its value. */
+export interface TaskUpdate {
+  description?: string | undefined;
+  dueDate?: string | undefined;
+  cancelledAt?: Date | undefined;
+}
+
+export async function updateTask(tx: Transaction, id: string, change: TaskUpdate): Promise<void> {
+  await tx
+    .update(visitTask)
+    .set({
+      ...(change.description === undefined ? {} : { description: change.description }),
+      ...(change.dueDate === undefined ? {} : { dueDate: change.dueDate }),
+      ...(change.cancelledAt === undefined
+        ? {}
+        : { status: "cancelled" as const, cancelledAt: change.cancelledAt }),
+      updatedAt: sql`now()`,
+    })
+    .where(eq(visitTask.id, id));
+}
+
+/**
+ * Marks the example photo uploaded; `false` — it already was (a concurrent `complete` won).
+ * `expires_at` of the answer: the upload time plus the photo retention of the project.
+ */
+export async function markExampleUploaded(
+  tx: Transaction,
+  id: string,
+  file: { sizeBytes: number; sha256: string; at: Date },
+): Promise<boolean> {
+  const rows = await tx
+    .update(visitTask)
+    .set({
+      examplePhotoSizeBytes: file.sizeBytes,
+      examplePhotoSha256: file.sha256,
+      examplePhotoUploadedAt: file.at,
+      updatedAt: sql`now()`,
+    })
+    .where(and(eq(visitTask.id, id), isNull(visitTask.examplePhotoUploadedAt)))
+    .returning({ id: visitTask.id });
+  return rows.length > 0;
+}
+
+/** `at` plus `months` by the calendar rules of Postgres, as `expires_at` of a visit photo. */
+export async function plusMonths(tx: Transaction, at: Date, months: number): Promise<Date> {
+  const { rows } = await tx.execute<{ t: string }>(
+    sql`SELECT to_char((${at.toISOString()}::timestamptz + make_interval(months => ${months}))
+                 AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS t`,
+  );
+  const [row] = rows;
+  if (!row) throw new Error("no result of the date arithmetic");
+  return new Date(row.t);
+}
+
+/** Effective status filter of the admin list (ADR-0054 п. 4). */
+export type StatusFilter = StoredStatus | "expired";
+
+export interface TaskFilter {
+  status?: StatusFilter | undefined;
+  assigneeId?: string | undefined;
+  outletId?: string | undefined;
+  dueFrom?: string | undefined;
+  dueTo?: string | undefined;
+  /** A supervisor: only tasks they set or of these assignees. `undefined` — every task. */
+  visibleTo?: { userId: string; assignees: readonly string[] } | undefined;
+  /** After this task of the order «due date, id» descending. */
+  after?: { dueDate: string; id: string } | undefined;
+  limit: number;
+}
+
+/** Tasks of the project, latest due date first. */
+export function listTasks(
+  tx: Transaction,
+  timezone: string,
+  now: Date,
+  filter: TaskFilter,
+): Promise<TaskRow[]> {
+  const ended = sql`${expiresAtSql(timezone)} <= ${now.toISOString()}::timestamptz`;
+  const status: SQL | undefined =
+    filter.status === "expired"
+      ? and(eq(visitTask.status, "open"), ended)
+      : filter.status === "open"
+        ? and(eq(visitTask.status, "open"), sql`NOT (${ended})`)
+        : filter.status
+          ? eq(visitTask.status, filter.status)
+          : undefined;
+  const visible = filter.visibleTo
+    ? filter.visibleTo.assignees.length === 0
+      ? eq(visitTask.authorId, filter.visibleTo.userId)
+      : or(
+          eq(visitTask.authorId, filter.visibleTo.userId),
+          inArray(visitTask.assigneeId, [...filter.visibleTo.assignees]),
+        )
+    : undefined;
+  const after = filter.after
+    ? sql`(${visitTask.dueDate}, ${visitTask.id}) < (${filter.after.dueDate}::date, ${filter.after.id}::uuid)`
+    : undefined;
+  return tx
+    .select(columns(timezone))
+    .from(visitTask)
+    .where(
+      and(
+        status,
+        filter.assigneeId ? eq(visitTask.assigneeId, filter.assigneeId) : undefined,
+        filter.outletId ? eq(visitTask.outletId, filter.outletId) : undefined,
+        filter.dueFrom ? gte(visitTask.dueDate, filter.dueFrom) : undefined,
+        filter.dueTo ? lte(visitTask.dueDate, filter.dueTo) : undefined,
+        visible,
+        after,
+      ),
+    )
+    .orderBy(desc(visitTask.dueDate), desc(visitTask.id))
+    .limit(filter.limit);
+}
+
+/**
+ * Stream `tasks` (ADR-0054 п. 6): up to `limit` tasks the user does or set, due on `from` or
+ * later, with `change_seq` above `afterSeq`, in `change_seq` order, any status.
+ */
+export function syncTaskPage(
+  tx: Transaction,
+  userId: string,
+  from: string,
+  timezone: string,
+  afterSeq: number,
+  limit: number,
+): Promise<TaskRow[]> {
+  return tx
+    .select(columns(timezone))
+    .from(visitTask)
+    .where(
+      and(
+        or(eq(visitTask.assigneeId, userId), eq(visitTask.authorId, userId)),
+        gte(visitTask.dueDate, from),
+        gt(visitTask.changeSeq, afterSeq),
+      ),
+    )
+    .orderBy(asc(visitTask.changeSeq))
+    .limit(limit);
+}

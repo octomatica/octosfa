@@ -381,6 +381,7 @@ describe("concurrent complete of the same photo", () => {
       objectSize: (key) => sizeOf(key),
       downloadUrl: () => Promise.reject(new Error("not used")),
       deleteObject: () => Promise.reject(new Error("not used")),
+      putObject: () => Promise.reject(new Error("not used")),
     };
     raced = await harness(undefined, { seed: seedVisits, storage });
   });

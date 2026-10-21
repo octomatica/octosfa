@@ -306,7 +306,7 @@ describe("request and response shape", () => {
   test("an unknown stream or a body off the contract is 400", async () => {
     for (const body of [
       { streams: { team_status: { cursor: null } } },
-      { streams: { outlets: { cursor: null }, tasks: {} } },
+      { streams: { outlets: { cursor: null }, team: {} } },
       {},
       { streams: { outlets: { cursor: 5 } } },
     ]) {
