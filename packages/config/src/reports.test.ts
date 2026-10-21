@@ -316,3 +316,83 @@ function reportDefinitionSchemaParams(): string[] {
   };
   return schema.$defs.TemplateParam.enum;
 }
+
+describe("review fixes", () => {
+  test("the main view of every template is a table, a pivot or photos (exported to Excel)", () => {
+    for (const [file] of templates) {
+      expect(["table", "pivot", "photos"]).toContain(
+        template(`report-templates/${file}`).views[0]?.view,
+      );
+    }
+  });
+
+  test("a sort by a field with an unbound optional parameter goes away without metrics", () => {
+    const t: ReportTemplate = {
+      key: "t",
+      title: "T",
+      order: 1,
+      visible_to_client: false,
+      optional_params: ["promo"],
+      views: [
+        {
+          schema_version: 1,
+          title: "V",
+          view: "table",
+          rows: ["sys.outlet", "q.{{promo}}"],
+          sort: [{ field: "q.{{promo}}", dir: "asc" }],
+        },
+      ],
+    };
+    expect(instantiateReportTemplate(t, {})).toEqual({
+      ok: true,
+      views: [{ schema_version: 1, title: "V", view: "table", rows: ["sys.outlet"], sort: [] }],
+    });
+  });
+
+  test("a view invalid without its optional parameters is caught by parseReportTemplate", () => {
+    const result = parseReportTemplate({
+      key: "t",
+      title: "T",
+      order: 1,
+      visible_to_client: false,
+      optional_params: ["rrp"],
+      views: [
+        {
+          schema_version: 1,
+          title: "V",
+          view: "kpi",
+          metrics: [{ field: "q.p", agg: "deviation_pct", baseline: "attr.product.{{rrp}}" }],
+        },
+      ],
+    });
+    expect(result.ok ? [] : result.issues.map((i) => i.path)).toEqual(["views.0.metrics"]);
+  });
+
+  test("an issue of the whole view has the path of the view, without a trailing dot", () => {
+    const t: ReportTemplate = {
+      key: "t",
+      title: "T",
+      order: 1,
+      visible_to_client: false,
+      required_params: ["price"],
+      views: [{ schema_version: 1, title: "V", view: "photos" }],
+    };
+    const result = instantiateReportTemplate(t, { price: "p" });
+    expect(result.ok).toBe(true);
+    const bad = instantiateReportTemplate(
+      { ...t, views: [{ ...t.views[0], title: "{{price}}" } as ReportDefinition] },
+      { price: "{{rrp}}" },
+    );
+    expect(bad.ok ? [] : bad.issues.map((i) => i.path)).toEqual(["views.0"]);
+  });
+
+  test("baseline is a SKU attribute", () => {
+    const result = parseReportDefinition({
+      schema_version: 1,
+      title: "R",
+      view: "kpi",
+      metrics: [{ field: "q.p", agg: "deviation_pct", baseline: "q.other" }],
+    });
+    expect(result.ok ? [] : result.issues.map((i) => i.path)).toEqual(["metrics.0.baseline"]);
+  });
+});

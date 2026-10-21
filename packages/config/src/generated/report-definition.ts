@@ -108,7 +108,7 @@ export interface Metric {
     | "median"
     | "deviation_pct";
   /**
-   * Catalog field (RFC-5 «Семантический слой»): `sys.<name>`, `attr.outlet.<key>`, `attr.product.<key>`, `q.<question_key>`. In report templates a key may be a parameter `{{name}}`.
+   * `deviation_pct` only: SKU attribute to compare each answer with, in percent (answer / baseline - 1, averaged).
    */
   baseline?: string;
   label?: Label;
@@ -280,7 +280,7 @@ export interface ReportTemplate {
    */
   optional_params?: TemplateParam[];
   /**
-   * The first is the main one (table or pivot, exported to Excel); the others are shown with it.
+   * The first is the main one (table, pivot or photos; exported to Excel); the others are shown with it.
    *
    * @minItems 1
    * @maxItems 3
@@ -645,8 +645,10 @@ export const reportDefinitionJsonSchema = {
           "$ref": "#/$defs/Agg"
         },
         "baseline": {
-          "description": "`deviation_pct` only: SKU attribute to compare with, in percent (avg / baseline - 1).",
-          "$ref": "#/$defs/FieldId"
+          "description": "`deviation_pct` only: SKU attribute to compare each answer with, in percent (answer / baseline - 1, averaged).",
+          "type": "string",
+          "maxLength": 200,
+          "pattern": "^attr\\.product\\..+$"
         },
         "label": {
           "$ref": "#/$defs/Label"
@@ -955,7 +957,7 @@ export const reportDefinitionJsonSchema = {
           }
         },
         "views": {
-          "description": "The first is the main one (table or pivot, exported to Excel); the others are shown with it.",
+          "description": "The first is the main one (table, pivot or photos; exported to Excel); the others are shown with it.",
           "type": "array",
           "minItems": 1,
           "maxItems": 3,

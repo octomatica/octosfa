@@ -62,7 +62,7 @@ type SystemField = { kind: "dimension" | "metric"; label: string };
 
 /**
  * System fields, the same in every project (RFC-5 «Семантический слой», ADR-0063 p. 2). `sys.date`
- * is the day of the fact: of the visit, the planned visit or the task deadline.
+ * is the day of the fact: of the visit, of the planned visit, the day a task was set.
  */
 export const REPORT_SYSTEM_FIELDS = {
   "sys.date": { kind: "dimension", label: "Date" },
@@ -76,6 +76,7 @@ export const REPORT_SYSTEM_FIELDS = {
   "sys.visits": { kind: "metric", label: "Visits" },
   "sys.planned_visits": { kind: "metric", label: "Plan" },
   "sys.plan_done_visits": { kind: "metric", label: "Done" },
+  "sys.plan_missed_visits": { kind: "metric", label: "Missed" },
   "sys.plan_completion": { kind: "metric", label: "Plan completion, %" },
   "sys.cancelled_visits": { kind: "metric", label: "Cancelled" },
   "sys.corrected_visits": { kind: "metric", label: "Corrected" },
@@ -124,8 +125,10 @@ export function parseReportDefinition(document: unknown): ReportParseResult<Repo
   return issues.length === 0 ? result : { ok: false, issues };
 }
 
+const joinPath = (...parts: string[]) => parts.filter((p) => p !== "").join(".");
+
 function definitionIssues(view: ReportDefinition, prefix: string): Issue[] {
-  const at = (path: string) => [prefix, path].filter((p) => p !== "").join(".");
+  const at = (path: string) => joinPath(prefix, path);
   const issues: Issue[] = [];
   if (view.schema_version > MAX_REPORT_SCHEMA_VERSION) {
     issues.push({
@@ -153,7 +156,8 @@ function definitionIssues(view: ReportDefinition, prefix: string): Issue[] {
 
 /**
  * Checks a standard report template: the schema, every view as a definition, and parameters —
- * each placeholder is declared, each declared parameter is used, none is both required and optional.
+ * each placeholder is declared, each declared parameter is used, none is both required and optional,
+ * and the views stay valid without the optional ones.
  */
 export function parseReportTemplate(document: unknown): ReportParseResult<ReportTemplate> {
   const result = parse(reportTemplateSchema, document);
@@ -183,6 +187,14 @@ export function parseReportTemplate(document: unknown): ReportParseResult<Report
       issues.push({ path: `optional_params.${i}`, message: `Parameter ${name} is also required` });
     }
   });
+  if (issues.length === 0) {
+    const bindings = Object.fromEntries(required.map((p) => [p, "x"]));
+    const trial = instantiateReportTemplate(template, bindings);
+    if (!trial.ok) {
+      const message = "Not a valid definition without the optional parameters";
+      issues.push(...trial.issues.map((s) => ({ ...s, message: `${message}: ${s.message}` })));
+    }
+  }
   return issues.length === 0 ? result : { ok: false, issues };
 }
 
@@ -216,7 +228,7 @@ export function instantiateReportTemplate(
   views.forEach((view, i) => {
     const result = parseReportDefinition(view);
     if (result.ok) parsed.push(result.value);
-    else issues.push(...result.issues.map((s) => ({ ...s, path: `views.${i}.${s.path}` })));
+    else issues.push(...result.issues.map((s) => ({ ...s, path: joinPath(`views.${i}`, s.path) })));
   });
   return issues.length === 0 ? { ok: true, views: parsed } : { ok: false, missing: [], issues };
 }
@@ -241,21 +253,19 @@ function withoutParams(view: ReportDefinition, params: readonly TemplateParam[])
     const dims = out[key] as Dimension[] | undefined;
     if (dims !== undefined) out[key] = dims.filter((d) => !uses(d));
   }
-  const metrics = out.metrics as Metric[] | undefined;
-  if (metrics !== undefined) {
-    const kept = metrics.map((m, i) => [m, i] as const).filter(([m]) => !uses(m));
-    out.metrics = kept.map(([m]) => m);
-    const index = new Map(kept.map(([, old], now) => [old, now]));
-    const sort = out.sort as (SortByMetric | SortByField)[] | undefined;
-    if (sort !== undefined) {
-      out.sort = sort.flatMap<SortByMetric | SortByField>((s) => {
-        if ("metric" in s) {
-          const now = index.get(s.metric);
-          return now === undefined ? [] : [{ ...s, metric: now }];
-        }
-        return uses(s) ? [] : [s];
-      });
-    }
+  const metrics = (out.metrics ?? []) as Metric[];
+  const kept = metrics.map((m, i) => [m, i] as const).filter(([m]) => !uses(m));
+  if (out.metrics !== undefined) out.metrics = kept.map(([m]) => m);
+  const index = new Map(kept.map(([, old], now) => [old, now]));
+  const sort = out.sort as (SortByMetric | SortByField)[] | undefined;
+  if (sort !== undefined) {
+    out.sort = sort.flatMap<SortByMetric | SortByField>((s) => {
+      if ("metric" in s) {
+        const now = index.get(s.metric);
+        return now === undefined ? [] : [{ ...s, metric: now }];
+      }
+      return uses(s) ? [] : [s];
+    });
   }
   if (out.filters !== undefined) {
     const filters = pruned(out.filters as Filter, uses);
