@@ -9,6 +9,8 @@
 | `answers/` | ответы визита и ожидаемые ошибки валидатора ([ADR-0016](../../docs/adr/0016-answer-validation-codes.md), [ADR-0025](../../docs/adr/0025-answer-validation-all-types.md)) |
 | `conditions/` | условия: применимость шаблона, снимок SKU по `product_filter`, видимость блоков и вопросов ([RFC-2 §«Язык условий»](../../docs/rfc/0002-visit-config.md#язык-условий)) |
 | `attributes/` | какие атрибуты точки и SKU читают условия видимости шаблона — их телефон кладёт в контекст визита ([ADR-0027](../../docs/adr/0027-visit-snapshot-and-context.md) п. 1) |
+| `reports/` | определения отчётов: проходят ли проверку `parseReportDefinition` ([ADR-0063](../../docs/adr/0063-report-definition-contract.md)); только `@sfa/config` |
+| `report-templates/` | шаблоны стандартных отчётов с привязками проекта и ожидаемые определения (`instantiateReportTemplate`); только `@sfa/config` |
 | `publish/` | невалидные и валидные конфиги для проверки публикации ([ADR-0026](../../docs/adr/0026-publication-checks.md)); только `@sfa/config`: мобилка не публикует |
 
 ## `schema/*.json`
@@ -119,3 +121,30 @@
 - `issues` — результат `checkPublication` без прошлых версий: пути и коды целиком и по порядку. Коды и правила — [ADR-0026](../../docs/adr/0026-publication-checks.md).
 
 Новый случай — новый файл; имя начинается с `valid-` (ошибок нет) или `invalid-`.
+
+## `reports/*.json`
+
+```json
+{
+  "name": "at most 3 dimensions in rows",
+  "definition": { "schema_version": 1, "title": "R", "view": "pivot", "rows": ["..."] },
+  "expect": { "valid": false, "path": "rows" }
+}
+```
+
+- `definition` — определение целиком; `valid` — результат `parseReportDefinition`; `path` (необязательно) — путь, который есть среди ошибок.
+- Имя файла начинается с `valid-` или `invalid-`.
+
+## `report-templates/*.json`
+
+```json
+{
+  "name": "without an RRP attribute the deviation metric is left out",
+  "template": "report-templates/prices.json",
+  "bindings": { "price": "shelf_price", "rrp": null },
+  "expect": { "views": ["..."] }
+}
+```
+
+- `template` — путь к шаблону от `contracts/`; `bindings` — ключи, выбранные в настройках проекта.
+- `expect` — одно из: `views` — определения целиком; `missing` — непривязанные обязательные параметры; `invalid` — пути ошибок определений.

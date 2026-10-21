@@ -1,0 +1,19 @@
+{
+  "name": "deviation_pct needs a baseline",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "pivot",
+    "rows": ["sys.product"],
+    "metrics": [
+      {
+        "field": "q.shelf_price",
+        "agg": "deviation_pct"
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "path": "metrics.0.baseline"
+  }
+}

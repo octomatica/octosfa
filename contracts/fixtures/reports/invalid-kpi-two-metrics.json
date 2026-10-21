@@ -1,0 +1,20 @@
+{
+  "name": "a KPI is exactly one metric",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "kpi",
+    "metrics": [
+      {
+        "field": "sys.visits"
+      },
+      {
+        "field": "sys.photos"
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "path": "metrics"
+  }
+}

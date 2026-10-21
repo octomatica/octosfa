@@ -1,0 +1,25 @@
+{
+  "name": "a chart has one axis dimension and may have series",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "chart",
+    "chart": "stacked_bar",
+    "rows": [
+      {
+        "field": "sys.date",
+        "grain": "week",
+        "label": "Week"
+      }
+    ],
+    "columns": ["attr.outlet.chain"],
+    "metrics": [
+      {
+        "field": "sys.visits"
+      }
+    ]
+  },
+  "expect": {
+    "valid": true
+  }
+}

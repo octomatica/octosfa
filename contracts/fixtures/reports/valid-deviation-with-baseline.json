@@ -1,0 +1,19 @@
+{
+  "name": "deviation_pct compares with a SKU attribute",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "pivot",
+    "rows": ["sys.product"],
+    "metrics": [
+      {
+        "field": "q.shelf_price",
+        "agg": "deviation_pct",
+        "baseline": "attr.product.rrp"
+      }
+    ]
+  },
+  "expect": {
+    "valid": true
+  }
+}

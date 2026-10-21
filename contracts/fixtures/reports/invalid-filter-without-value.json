@@ -1,0 +1,17 @@
+{
+  "name": "every operator takes a value",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "table",
+    "rows": ["sys.user"],
+    "filters": {
+      "field": "sys.user",
+      "op": "eq"
+    }
+  },
+  "expect": {
+    "valid": false,
+    "path": "filters.value"
+  }
+}

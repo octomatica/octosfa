@@ -1,0 +1,55 @@
+{
+  "name": "a bound RRP attribute adds the deviation metric",
+  "template": "report-templates/prices.json",
+  "bindings": {
+    "price": "shelf_price",
+    "rrp": "rrp"
+  },
+  "expect": {
+    "views": [
+      {
+        "schema_version": 1,
+        "title": "Shelf prices by SKU and chain",
+        "view": "pivot",
+        "rows": ["sys.product", "attr.outlet.chain"],
+        "metrics": [
+          {
+            "field": "q.shelf_price",
+            "agg": "min",
+            "label": "Min"
+          },
+          {
+            "field": "q.shelf_price",
+            "agg": "avg",
+            "label": "Average"
+          },
+          {
+            "field": "q.shelf_price",
+            "agg": "max",
+            "label": "Max"
+          },
+          {
+            "field": "q.shelf_price",
+            "agg": "deviation_pct",
+            "baseline": "attr.product.rrp",
+            "label": "Deviation from RRP, %"
+          }
+        ],
+        "sort": [
+          {
+            "field": "sys.product",
+            "dir": "asc"
+          }
+        ],
+        "limit": 1000,
+        "filters": {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "relative": "last_30_days"
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "name": "at most 6 metrics",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "pivot",
+    "rows": ["sys.user"],
+    "metrics": [
+      {
+        "field": "sys.visits"
+      },
+      {
+        "field": "sys.visits"
+      },
+      {
+        "field": "sys.visits"
+      },
+      {
+        "field": "sys.visits"
+      },
+      {
+        "field": "sys.visits"
+      },
+      {
+        "field": "sys.visits"
+      },
+      {
+        "field": "sys.visits"
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "path": "metrics"
+  }
+}

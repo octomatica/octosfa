@@ -19,6 +19,31 @@ export {
   visibilityKey,
 } from "./conditions.ts";
 export { type Decimal, decimal } from "./decimal.ts";
+export type {
+  ChartReport,
+  Dimension as ReportDimension,
+  DimensionRef,
+  FieldId,
+  Filter as ReportFilter,
+  FilterAll as ReportFilterAll,
+  FilterAny as ReportFilterAny,
+  FilterCompare as ReportFilterCompare,
+  FilterNot as ReportFilterNot,
+  FilterOp as ReportFilterOp,
+  FilterValue as ReportFilterValue,
+  KpiReport,
+  Metric as ReportMetric,
+  PhotosReport,
+  PivotReport,
+  Range as ReportRange,
+  RelativeDate,
+  ReportDefinition,
+  ReportTemplate,
+  SortByField as ReportSortByField,
+  SortByMetric as ReportSortByMetric,
+  TableReport,
+  TemplateParam,
+} from "./generated/report-definition.ts";
 export * from "./generated/visit-answers.ts";
 export * from "./generated/visit-config.ts";
 export {
@@ -36,6 +61,24 @@ export {
   STANDARD_OUTLET_ATTRIBUTES,
   STANDARD_PRODUCT_ATTRIBUTES,
 } from "./publish-conditions.ts";
+export {
+  type InstantiateResult,
+  instantiateReportTemplate,
+  MAX_REPORT_SCHEMA_VERSION,
+  parseReportDefinition,
+  parseReportTemplate,
+  placeholders as reportPlaceholders,
+  REPORT_AGGS,
+  REPORT_PARAMS,
+  REPORT_SYSTEM_FIELDS,
+  REPORT_TEMPLATE_PARAMS,
+  type ReportAgg,
+  type ReportBindings,
+  type ReportParseResult,
+  type ReportSystemField,
+  reportDefinitionSchema,
+  reportTemplateSchema,
+} from "./reports.ts";
 export { ANSWER_ERROR_CODES, answerErrorSchema, answerSchema } from "./visit-answers.ts";
 export {
   MAX_SCHEMA_VERSION,

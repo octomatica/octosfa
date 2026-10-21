@@ -1,0 +1,17 @@
+{
+  "name": "a photo feed has no metrics",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "photos",
+    "metrics": [
+      {
+        "field": "sys.photos"
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "path": ""
+  }
+}

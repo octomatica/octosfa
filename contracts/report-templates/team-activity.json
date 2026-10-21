@@ -1,0 +1,47 @@
+{
+  "key": "team_activity",
+  "title": "Team activity",
+  "order": 2,
+  "visible_to_client": false,
+  "views": [
+    {
+      "schema_version": 1,
+      "title": "Team activity",
+      "view": "table",
+      "rows": ["sys.user"],
+      "metrics": [
+        {
+          "field": "sys.visits"
+        },
+        {
+          "field": "sys.first_visit_at"
+        },
+        {
+          "field": "sys.last_visit_at"
+        },
+        {
+          "field": "sys.avg_duration"
+        },
+        {
+          "field": "sys.out_of_geofence_share"
+        },
+        {
+          "field": "sys.last_sync_at"
+        }
+      ],
+      "filters": {
+        "field": "sys.date",
+        "op": "between",
+        "value": {
+          "relative": "today"
+        }
+      },
+      "sort": [
+        {
+          "field": "sys.user",
+          "dir": "asc"
+        }
+      ]
+    }
+  ]
+}

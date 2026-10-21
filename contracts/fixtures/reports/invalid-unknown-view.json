@@ -1,0 +1,13 @@
+{
+  "name": "the view is one of table, pivot, chart, kpi, photos",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "map",
+    "rows": ["sys.outlet"]
+  },
+  "expect": {
+    "valid": false,
+    "path": "view"
+  }
+}
