@@ -152,6 +152,13 @@ describe("rejection texts", () => {
   test("reason by code; an unknown code as it is", () => {
     expect(reasonText("bad_request")).toBe("Upload is not readable (app error)");
     expect(reasonText("something_new")).toBe("something_new");
+    // Task results (ADR-0055, labels — task 4.9).
+    expect(reasonText("unknown_task")).toBe(
+      "Task is not in the project or not the employee's at this outlet",
+    );
+    expect(reasonText("invalid_task_results")).toBe(
+      "Task results do not pass the checks (photos, duplicates)",
+    );
   });
 
   test("details: answer errors with SKU, a message, or nothing", () => {
