@@ -22,7 +22,7 @@ import {
   sendUpdateRequired,
 } from "./app-version.ts";
 import { DEVICE_TIME_HEADER, noteDeviceTime, optionalDeviceTime } from "./device-time.ts";
-import type { StreamPage, SyncService } from "./service.ts";
+import type { StreamPage, SyncService, SyncTeamRow, TeamStatus } from "./service.ts";
 
 const ProjectParams = z.object({ projectId: z.uuid() });
 const ConfigParams = z.object({
@@ -53,8 +53,17 @@ const SyncPullRequest = z
         outlet_assortment: StreamCursor.nullish(),
         plans: StreamCursor.nullish(),
         tasks: StreamCursor.nullish(),
+        /** A supervisor's team (ADR-0056 п. 2) with `team: true`; otherwise it comes empty. */
+        team: StreamCursor.nullish(),
       })
       .meta({ id: "SyncPullStreams" }),
+    /**
+     * true — the app shows a supervisor's team (ADR-0056 п. 1): a supervisor's `outlets`, `plans`
+     * and `tasks` then cover the team, stream `team` is filled and `team_status` comes. Send it on
+     * every pull, whatever streams it asks for: a pull without it has the scope of the user alone,
+     * and switching between the two gives `scope_changed`. Ignored for a field worker.
+     */
+    team: z.boolean().nullish(),
   })
   .meta({ id: "SyncPullRequest" });
 
@@ -78,6 +87,11 @@ const SyncOutlet = z
     attributes: z.record(z.string(), z.string()),
     /** false — deactivated: keep it for visits already made, offer no new ones. */
     active: z.boolean(),
+    /**
+     * true — the user's own outlet (their assignment or planned visit): a visit can start only
+     * here. false — only a supervisor's team outlet: for tasks and the team's plan (ADR-0056 п. 3).
+     */
+    own: z.boolean(),
   })
   .meta({ id: "SyncOutlet" });
 
@@ -97,7 +111,7 @@ const streamPageSchema = <T extends z.ZodType>(records: T, id: string, scope: st
 const SyncOutletsPage = streamPageSchema(
   SyncOutlet,
   "SyncOutletsPage",
-  "true — the cursor no longer fits (assignments changed, or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local outlets that did not come (ADR-0019 п. 4).",
+  "true — the cursor no longer fits (assignments changed, the plan or, for a supervisor, the team; or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local outlets that did not come (ADR-0019 п. 4, ADR-0056 п. 3).",
 );
 
 const SyncProduct = z
@@ -162,6 +176,8 @@ const SyncOutletAssortmentPage = streamPageSchema(
 const SyncPlannedVisit = z
   .object({
     id: z.uuid(),
+    /** Whose planned visit: the user, or for a supervisor a member of the team (ADR-0056 п. 4). */
+    user_id: z.uuid(),
     outlet_id: z.uuid(),
     /**
      * Calendar day `YYYY-MM-DD` of the visit in the outlet's time zone (ADR-0036 п. 1). A plain
@@ -180,7 +196,7 @@ const SyncPlannedVisit = z
 const SyncPlansPage = streamPageSchema(
   SyncPlannedVisit,
   "SyncPlansPage",
-  "true — the cursor no longer fits (an outlet of the plan was deactivated or returned, or the stream format changed): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local planned visits that did not come (ADR-0041 п. 2).",
+  "true — the cursor no longer fits (an outlet of the plan was deactivated or returned, a supervisor's team changed, or the stream format changed): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local planned visits that did not come (ADR-0041 п. 2).",
 );
 
 /** A task as the phone keeps it: the record of stream `tasks` and the answer of `PUT`/`PATCH`. */
@@ -224,8 +240,91 @@ export const syncTaskRecord = (t: SyncTaskRow) => ({
 const SyncTasksPage = streamPageSchema(
   SyncTask,
   "SyncTasksPage",
-  "true — the cursor no longer fits (the project's time zone changed, or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local tasks that did not come (ADR-0054 п. 6). Tasks due before yesterday of the project are not sent; hide an open task from its `expires_at` on.",
+  "true — the cursor no longer fits (the project's time zone changed, a supervisor's team changed, or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local tasks that did not come (ADR-0054 п. 6). Tasks due before yesterday of the project are not sent; hide an open task from its `expires_at` on. A supervisor also gets the tasks of the team, set by anyone (ADR-0056 п. 4).",
 );
+
+const SyncTeamMember = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    role: z.enum(["field_worker", "supervisor"]),
+    /**
+     * Whom the member reports to: the user, a supervisor of the team, or a deactivated supervisor
+     * in between, who is not in the stream — then attach the member to the user.
+     */
+    supervisor_id: z.uuid().nullable(),
+  })
+  .meta({ id: "SyncTeamMember" });
+
+const SyncTeamPage = streamPageSchema(
+  SyncTeamMember,
+  "SyncTeamPage",
+  "true — the team changed (a member joined, left, was deactivated, renamed, got another role or supervisor) or the stream format: `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local members that did not come (ADR-0056 п. 2).",
+);
+
+const teamRecord = (m: SyncTeamRow) => ({
+  id: m.id,
+  name: m.name,
+  role: m.role,
+  supervisor_id: m.supervisorId,
+});
+
+const SyncTeamMemberStatus = z
+  .object({
+    user_id: z.uuid(),
+    /** Planned visits today, without those at deactivated outlets. */
+    planned: z.number().int(),
+    /** Completed visits today linked to a planned one. */
+    planned_done: z.number().int(),
+    /** Completed visits today, planned or not; cancelled ones are not counted. */
+    completed: z.number().int(),
+    /** Completed visits today started outside the outlet's geofence. */
+    outside_geofence: z.number().int(),
+    /** The completed visit started last today; `null` — none yet. */
+    last_visit: z
+      .object({
+        outlet_id: z.uuid(),
+        /** `null` — the outlet is gone from the project (not expected). */
+        outlet_name: z.string().nullable(),
+        started_at: z.iso.datetime(),
+        finished_at: z.iso.datetime().nullable(),
+      })
+      .nullable()
+      .meta({ id: "SyncTeamLastVisit" }),
+    /** Server time of the member's last pull; `null` — never synced in this project. */
+    last_sync_at: z.iso.datetime().nullable(),
+  })
+  .meta({ id: "SyncTeamMemberStatus" });
+
+const SyncTeamStatus = z
+  .object({
+    /** Server time the summary was computed at: «данные на ЧЧ:ММ». */
+    computed_at: z.iso.datetime(),
+    /** Today `YYYY-MM-DD` in the project's time zone: the day of the counts. */
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    /** Every member of the team (stream `team`), in its order. */
+    members: z.array(SyncTeamMemberStatus),
+  })
+  .meta({ id: "SyncTeamStatus" });
+
+const teamStatusRecord = (t: TeamStatus) => ({
+  computed_at: t.computedAt.toISOString(),
+  date: t.date,
+  members: t.members.map((m) => ({
+    user_id: m.userId,
+    planned: m.planned,
+    planned_done: m.plannedDone,
+    completed: m.completed,
+    outside_geofence: m.outsideGeofence,
+    last_visit: m.lastVisit && {
+      outlet_id: m.lastVisit.outletId,
+      outlet_name: m.lastVisit.outletName,
+      started_at: m.lastVisit.startedAt.toISOString(),
+      finished_at: m.lastVisit.finishedAt?.toISOString() ?? null,
+    },
+    last_sync_at: m.lastSyncAt?.toISOString() ?? null,
+  })),
+});
 
 const SyncCancelReason = z
   .object({
@@ -262,6 +361,13 @@ const SyncPullResponse = z
     config_version: z.number().int().nullable(),
     /** Project settings for the device, from the same snapshot as the streams (ADR-0031 п. 8). */
     settings: SyncProjectSettings,
+    /**
+     * A supervisor's team today (RFC-1 `team_status`, ADR-0056 п. 5), from the same snapshot; sent
+     * to a supervisor on every pull with `team: true`, never to a field worker. Not a stream: no cursor, replace the
+     * stored one.
+     */
+    // Nullish for the Dart generator, as `streams`: missing — not a supervisor or no `team: true`.
+    team_status: SyncTeamStatus.nullish(),
     /** Only the requested streams. */
     // Missing — not requested (the server never sends `null`); nullable for the Dart generator.
     streams: z
@@ -272,6 +378,7 @@ const SyncPullResponse = z
         outlet_assortment: SyncOutletAssortmentPage.nullish(),
         plans: SyncPlansPage.nullish(),
         tasks: SyncTasksPage.nullish(),
+        team: SyncTeamPage.nullish(),
       })
       .meta({ id: "SyncPulledStreams" }),
   })
@@ -333,6 +440,7 @@ const outletRecord = (r: SyncOutletRow) => ({
   timezone: r.timezone,
   attributes: r.attributes,
   active: r.active,
+  own: r.own,
 });
 
 const productRecord = (r: SyncProductRow) => ({
@@ -364,6 +472,7 @@ const assortmentRecord = (r: SyncAssortmentRow) => ({
 
 const planRecord = (r: SyncPlanRow) => ({
   id: r.id,
+  user_id: r.userId,
   outlet_id: r.outletId,
   date: r.date,
   template_key: r.templateKey,
@@ -451,7 +560,7 @@ export function mobileRoutes(
           request.log,
         );
         if (!result.ok) return forbidden(reply);
-        const { configVersion, settings, streams } = result.value;
+        const { configVersion, settings, teamStatus, streams } = result.value;
         return {
           config_version: configVersion,
           settings: {
@@ -460,6 +569,7 @@ export function mobileRoutes(
             sync_reminder_time: settings.syncReminderTime,
             cancel_reasons: settings.cancelReasons,
           },
+          ...(teamStatus && { team_status: teamStatusRecord(teamStatus) }),
           streams: {
             ...(streams.outlets && { outlets: page(streams.outlets, outletRecord) }),
             ...(streams.products && { products: page(streams.products, productRecord) }),
@@ -471,6 +581,7 @@ export function mobileRoutes(
             }),
             ...(streams.plans && { plans: page(streams.plans, planRecord) }),
             ...(streams.tasks && { tasks: page(streams.tasks, syncTaskRecord) }),
+            ...(streams.team && { team: page(streams.team, teamRecord) }),
           },
         };
       },

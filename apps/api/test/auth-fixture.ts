@@ -49,6 +49,7 @@ import {
   createVisits,
   type PhotoStorage,
   planLinks,
+  teamVisits,
   type Visits,
 } from "../src/modules/visits/index.ts";
 import { migratedDatabase, query, type TestDatabase } from "./db.ts";
@@ -256,6 +257,9 @@ export async function harness(
     configs: configDocuments,
     plans: syncPlans,
     tasks: syncTasks,
+    org: orgStructure,
+    visits: teamVisits,
+    outletNames: visitOutlets,
     settings: projectSettings,
     minAppVersion: options.minAppVersion,
     now: () => now,

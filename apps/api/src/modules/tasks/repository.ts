@@ -256,12 +256,14 @@ export function listTasks(
 }
 
 /**
- * Stream `tasks` (ADR-0054 п. 6): up to `limit` tasks the user does or set, due on `from` or
- * later, with `change_seq` above `afterSeq`, in `change_seq` order, any status.
+ * Stream `tasks` (ADR-0054 п. 6, ADR-0056 п. 4): up to `limit` tasks of an assignee among
+ * `assigneeIds` or set by `authorId`, due on `from` or later, with `change_seq` above `afterSeq`,
+ * in `change_seq` order, any status.
  */
 export function syncTaskPage(
   tx: Transaction,
-  userId: string,
+  assigneeIds: readonly string[],
+  authorId: string,
   from: string,
   timezone: string,
   afterSeq: number,
@@ -272,7 +274,7 @@ export function syncTaskPage(
     .from(visitTask)
     .where(
       and(
-        or(eq(visitTask.assigneeId, userId), eq(visitTask.authorId, userId)),
+        or(inArray(visitTask.assigneeId, [...assigneeIds]), eq(visitTask.authorId, authorId)),
         gte(visitTask.dueDate, from),
         gt(visitTask.changeSeq, afterSeq),
       ),

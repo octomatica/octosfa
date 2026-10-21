@@ -23,6 +23,7 @@ class SyncOutlet {
     required this.timezone,
     required this.attributes,
     required this.active,
+    required this.own,
   });
 
   factory SyncOutlet.fromJson(Map<String, Object?> json) =>
@@ -44,6 +45,7 @@ class SyncOutlet {
   final String timezone;
   final Map<String, String> attributes;
   final bool active;
+  final bool own;
 
   Map<String, Object?> toJson() => _$SyncOutletToJson(this);
 }

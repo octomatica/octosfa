@@ -93,6 +93,7 @@ Map<String, Object?> outletJson(String id, {String name = 'Shop'}) => {
   'timezone': 'Europe/Warsaw',
   'attributes': {'format': 'big'},
   'active': true,
+  'own': true,
 };
 
 /// `settings` of a pull response (ADR-0031 п. 8, ADR-0041 п. 4).

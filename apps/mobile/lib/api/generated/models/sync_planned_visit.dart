@@ -10,6 +10,7 @@ part 'sync_planned_visit.g.dart';
 class SyncPlannedVisit {
   const SyncPlannedVisit({
     required this.id,
+    required this.userId,
     required this.outletId,
     required this.date,
     required this.templateKey,
@@ -21,6 +22,8 @@ class SyncPlannedVisit {
       _$SyncPlannedVisitFromJson(json);
 
   final String id;
+  @JsonKey(name: 'user_id')
+  final String userId;
   @JsonKey(name: 'outlet_id')
   final String outletId;
   final String date;

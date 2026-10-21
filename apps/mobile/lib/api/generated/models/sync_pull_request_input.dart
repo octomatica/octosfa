@@ -10,12 +10,13 @@ part 'sync_pull_request_input.g.dart';
 
 @JsonSerializable()
 class SyncPullRequestInput {
-  const SyncPullRequestInput({required this.streams});
+  const SyncPullRequestInput({required this.streams, this.team});
 
   factory SyncPullRequestInput.fromJson(Map<String, Object?> json) =>
       _$SyncPullRequestInputFromJson(json);
 
   final SyncPullStreamsInput streams;
+  final bool? team;
 
   Map<String, Object?> toJson() => _$SyncPullRequestInputToJson(this);
 }
