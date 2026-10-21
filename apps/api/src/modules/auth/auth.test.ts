@@ -439,8 +439,9 @@ describe("S0-U10 admin session", () => {
     const ok = await preflight(`${ADMIN}/login`, "https://admin.example.test");
     expect(ok.headers["access-control-allow-origin"]).toBe("https://admin.example.test");
     expect(ok.headers["access-control-allow-credentials"]).toBe("true");
-    // Saving the visit-config draft is a PUT (ADR-0028), project settings a PATCH (ADR-0031).
-    expect(ok.headers["access-control-allow-methods"]).toBe("GET, HEAD, POST, PUT, PATCH");
+    // Saving the visit-config draft is a PUT (ADR-0028), project settings a PATCH (ADR-0031),
+    // removing a project member a DELETE (ADR-0051).
+    expect(ok.headers["access-control-allow-methods"]).toBe("GET, HEAD, POST, PUT, PATCH, DELETE");
     const evil = await preflight(`${ADMIN}/login`, "https://evil.example");
     expect(evil.headers["access-control-allow-origin"]).toBeUndefined();
     const mobile = await preflight(`${MOBILE}/login`, "https://admin.example.test");

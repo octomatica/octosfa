@@ -321,6 +321,20 @@ describe("S0-T1 operator command", () => {
     ]);
     expect(await userCount("x@example.test")).toBe(0);
 
+    // ADR-0051 п. 3: a new user's password has at least 10 characters.
+    const short = io({ NEW_PASSWORD: "123456789" });
+    expect(
+      await runAddProjectMember(
+        args("x@example.test", "observer", IDS.project),
+        short.io,
+        projectMembers,
+      ),
+    ).toBe(1);
+    expect(short.out).toEqual([
+      "error: the password must be at least 10 characters, nothing changed",
+    ]);
+    expect(await userCount("x@example.test")).toBe(0);
+
     const noEnv = io({ DATABASE_URL_APP: "", DATABASE_URL_PLATFORM: "" });
     expect(
       await runAddProjectMember(

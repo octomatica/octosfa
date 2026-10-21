@@ -63,8 +63,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
 /**
  * Column-level grants on top of EXPECTED (privilege → columns). ADR-0002 operator commands create
  * accounts and set passwords; sessions are revoked and tokens marked used or voided (ADR-0014);
- * accounts are deactivated and devices revoked (ADR-0038); a key copy is re-saved (ADR-0042), nothing
- * else changes.
+ * accounts are deactivated and devices revoked (ADR-0038); a key copy is re-saved (ADR-0042); the user
+ * screens rename an account (ADR-0051 п. 9); nothing else changes.
  */
 const EXPECTED_COLUMNS: Record<
   "sfa_app" | "sfa_platform",
@@ -127,7 +127,7 @@ const EXPECTED_COLUMNS: Record<
   sfa_platform: {
     user: {
       INSERT: ["email", "is_platform_admin", "name", "password_hash"],
-      UPDATE: ["deactivated_at", "password_hash", "updated_at"],
+      UPDATE: ["deactivated_at", "name", "password_hash", "updated_at"],
     },
     device: {
       UPDATE: [

@@ -17,15 +17,19 @@ import { AccessTokens } from "./tokens.ts";
 
 export {
   AccountAccess,
+  type AccountSummary,
+  type CreateAccountResult,
   type DeactivateResult,
   type OutdatedDevice,
   type ReactivateResult,
   type RevokeDeviceResult,
   type SecurityLog,
+  type SessionsRevokedReason,
   UPLOAD_WINDOW_SECONDS,
   type UserDevice,
 } from "./accounts.ts";
 export {
+  membershipConflict,
   runAddProjectMember,
   runCreatePlatformAdmin,
   runDeactivateUser,
@@ -35,7 +39,7 @@ export {
   runRevokeDevice,
 } from "./commands.ts";
 export { KEY_COPY_TTL_SECONDS } from "./db-keys.ts";
-export { hashPassword } from "./password.ts";
+export { GENERATED_PASSWORD_LENGTH, hashPassword } from "./password.ts";
 export type { LoginLimits } from "./rate-limit.ts";
 export type { KeyCopyRetentionDeps } from "./retention.ts";
 export {
@@ -95,7 +99,10 @@ export interface Auth {
    * is not an `outbox` one. Then `currentUser(request)` works.
    */
   guard(app: App, options?: GuardOptions): preHandlerAsyncHookHandler;
-  /** Deactivation and device revocation for the user screens (slice 4). */
+  /**
+   * Accounts for the user screens (slice 4, ADR-0038, ADR-0051): lookup, creation with a generated
+   * password, reset, rename, session revocation, deactivation, devices and their revocation.
+   */
   accounts: AccountAccess;
   /** Copies of local database keys (ADR-0042); `deleteExpired` is the hourly retention. */
   dbKeys: DbKeys;

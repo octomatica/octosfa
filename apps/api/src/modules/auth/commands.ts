@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { type AppDatabase, createAppDatabase } from "@sfa/db";
 import type { ProjectMembers, ProjectRef } from "../projects/index.ts";
 import { AccountAccess, type SecurityLog, UPLOAD_WINDOW_SECONDS } from "./accounts.ts";
-import { hashPassword } from "./password.ts";
+import { hashPassword, MIN_PASSWORD_LENGTH } from "./password.ts";
 import type { Membership, MembershipRole } from "./roles.ts";
 import {
   type AuthDatabase,
@@ -33,6 +33,13 @@ export interface CommandIO {
 
 const EMAIL = /^[^\s@]+@[^\s@]+$/;
 
+/** ADR-0051 п. 3: the error line for a password shorter than the minimum, else `undefined`. */
+function shortPassword(password: string): string | undefined {
+  return password.length < MIN_PASSWORD_LENGTH
+    ? `error: the password must be at least ${MIN_PASSWORD_LENGTH} characters, nothing changed`
+    : undefined;
+}
+
 function required(io: CommandIO, names: string[]): string[] | undefined {
   const missing = names.filter((n) => !io.env[n]);
   if (missing.length === 0) return names.map((n) => io.env[n] as string);
@@ -41,8 +48,8 @@ function required(io: CommandIO, names: string[]): string[] | undefined {
 }
 
 /**
- * Creates the first Platform admin from PLATFORM_ADMIN_EMAIL / PLATFORM_ADMIN_PASSWORD (and
- * optional PLATFORM_ADMIN_NAME). Idempotent: an existing Platform admin with that email is left
+ * Creates the first Platform admin from PLATFORM_ADMIN_EMAIL / PLATFORM_ADMIN_PASSWORD (at least
+ * MIN_PASSWORD_LENGTH characters) and optional PLATFORM_ADMIN_NAME. Idempotent: an existing Platform admin with that email is left
  * as is (the password is not changed — use the reset command). Exit code: 0 created or exists.
  */
 export async function runCreatePlatformAdmin(io: CommandIO): Promise<number> {
@@ -59,6 +66,11 @@ export async function runCreatePlatformAdmin(io: CommandIO): Promise<number> {
     return 1;
   }
   const name = io.env.PLATFORM_ADMIN_NAME?.trim() || "Platform admin";
+  const short = shortPassword(password);
+  if (short) {
+    io.print(short);
+    return 1;
+  }
 
   const db = openAuthDatabase(url);
   try {
@@ -100,6 +112,11 @@ export async function runResetPassword(args: string[], io: CommandIO): Promise<n
   const password = io.env.NEW_PASSWORD || (await io.readStdin?.())?.replace(/\r?\n$/, "");
   if (!password) {
     io.print("error: no password: set NEW_PASSWORD or pass it on stdin");
+    return 1;
+  }
+  const short = shortPassword(password);
+  if (short) {
+    io.print(short);
     return 1;
   }
 
@@ -265,6 +282,11 @@ export async function runAddProjectMember(
         io.print(
           `error: no user ${email} yet and no password: set NEW_PASSWORD or pass it on stdin`,
         );
+        return 1;
+      }
+      const short = shortPassword(password);
+      if (short) {
+        io.print(short);
         return 1;
       }
       const passwordHash = await hashPassword(password);

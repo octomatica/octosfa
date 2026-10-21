@@ -6,6 +6,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { APP_ROLES, type Auth, type CurrentUser, type MembershipRole } from "../auth/index.ts";
 import { type ProjectAccess, projectAccess } from "./access.ts";
 import { type CancelReason, listCancelReasons } from "./cancel-reasons.ts";
+import { subtree } from "./org.ts";
 import {
   findProject,
   liveProjects,
@@ -35,6 +36,8 @@ import {
   mobileSettings,
   photoRetentionMonths,
 } from "./settings.ts";
+import { UsersService } from "./users.ts";
+import { usersRoutes } from "./users-routes.ts";
 
 export { ADMIN_PROJECT_ROLES, type ProjectAccess, type ProjectFilter } from "./access.ts";
 export type { CancelReason } from "./cancel-reasons.ts";
@@ -52,6 +55,19 @@ export const currentConfigVersion = {
   get: currentConfigVersionId,
   set: setCurrentConfigVersion,
 };
+
+/**
+ * The org structure of a project for other modules (Г1, ADR-0051 п. 1): `subtree` — the user and
+ * everyone reporting to them at any depth, deactivated included; empty if not a member. Runs in the
+ * caller's transaction of the sfa_app pool with the project's context (RLS hides other tenants;
+ * visibility inside a tenant is this rule, not RLS — ADR-0008). `visits`, `tasks`, `sync` and the
+ * reports of slice 5 use it.
+ */
+export interface OrgStructure {
+  subtree(tx: AppTransaction, projectId: string, userId: string): Promise<string[]>;
+}
+
+export const orgStructure: OrgStructure = { subtree };
 
 /**
  * What `auth` needs from `projects` at mobile sign-in: the project name for the response
@@ -180,7 +196,7 @@ export interface ProjectsOptions {
 export interface Projects {
   /**
    * `/tenants`, `/tenants/{tenantId}/projects`, `/projects/{projectId}`,
-   * `/projects/{projectId}/settings` under the admin prefix.
+   * `/projects/{projectId}/settings`, `/projects/{projectId}/users…` under the admin prefix.
    */
   adminRoutes: FastifyPluginAsyncZod;
   /**
@@ -196,8 +212,18 @@ export function createProjects(options: ProjectsOptions): Projects {
     platformDb: options.platformDb,
     access: options.access ?? projectAccess,
   });
+  const users = new UsersService({
+    appDb: options.appDb,
+    accounts: options.auth.accounts,
+    adminScope: (user, projectId) => service.adminScope(user, projectId),
+  });
+  const projectRoutes = adminRoutes(service, options.auth);
+  const userRoutes = usersRoutes(users, options.auth);
   return {
-    adminRoutes: adminRoutes(service, options.auth),
+    adminRoutes: async (app, opts) => {
+      await projectRoutes(app, opts);
+      await userRoutes(app, opts);
+    },
     adminScope: (user, projectId) => service.adminScope(user, projectId),
   };
 }

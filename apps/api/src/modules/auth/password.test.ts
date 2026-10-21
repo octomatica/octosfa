@@ -1,6 +1,15 @@
 // Password hashing: argon2id in PHC format (ADR-0002, S0-U1).
 import { expect, test } from "vitest";
-import { ARGON2_PARAMS, dummyHash, hashPassword, verifyPassword } from "./password.ts";
+import {
+  ARGON2_PARAMS,
+  dummyHash,
+  GENERATED_PASSWORD_LENGTH,
+  generatePassword,
+  hashPassword,
+  MIN_PASSWORD_LENGTH,
+  PASSWORD_ALPHABET,
+  verifyPassword,
+} from "./password.ts";
 
 // Cheap parameters keep the suite fast; the format and the check are the same.
 const FAST = { memory: 1024, passes: 1, parallelism: 1 };
@@ -49,4 +58,19 @@ test("dummy hash is a valid hash of an unknown password, computed once", async (
   expect(dummyHash()).toBe(first);
   expect(await first).toMatch(/^\$argon2id\$/);
   expect(await verifyPassword("", await first)).toBe(false);
+});
+
+test("ADR-0051 п. 3: generated password — 12 characters without look-alikes, different each time", () => {
+  const passwords = Array.from({ length: 200 }, generatePassword);
+  for (const password of passwords) {
+    expect(password).toHaveLength(GENERATED_PASSWORD_LENGTH);
+    expect(password).toMatch(/^[A-HJ-NP-Za-km-np-z2-9]{12}$/);
+    expect(password).not.toMatch(/[0Oo1lI]/);
+  }
+  expect(new Set(passwords).size).toBe(passwords.length);
+  expect(PASSWORD_ALPHABET).toHaveLength(56);
+  expect(new Set(PASSWORD_ALPHABET).size).toBe(56);
+  // Every character of the alphabet turns up: the generator is not stuck on a part of it.
+  expect(new Set(passwords.join("")).size).toBe(56);
+  expect(MIN_PASSWORD_LENGTH).toBe(10);
 });

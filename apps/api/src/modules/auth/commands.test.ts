@@ -61,7 +61,7 @@ describe("S0-U6 first Platform admin", () => {
     const second = io({
       ...env,
       PLATFORM_ADMIN_EMAIL: "OPS@octomatica.test",
-      PLATFORM_ADMIN_PASSWORD: "other",
+      PLATFORM_ADMIN_PASSWORD: testSecret("other"),
     });
     expect(await runCreatePlatformAdmin(second.io)).toBe(0);
     expect(second.out).toEqual([
@@ -79,7 +79,7 @@ describe("S0-U6 first Platform admin", () => {
   });
 
   test("an existing non-admin with that email is reported, not promoted", async () => {
-    const run = io({ PLATFORM_ADMIN_EMAIL: USERS.observer.email, PLATFORM_ADMIN_PASSWORD: "x" });
+    const run = io({ PLATFORM_ADMIN_EMAIL: USERS.observer.email, PLATFORM_ADMIN_PASSWORD: SECRET });
     expect(await runCreatePlatformAdmin(run.io)).toBe(1);
     expect(run.out[0]).toMatch(/exists and is not a Platform admin/);
     const [row] = await query(h.db.ownerUrl, `SELECT is_platform_admin FROM "user" WHERE id = $1`, [
@@ -97,6 +97,14 @@ describe("S0-U6 first Platform admin", () => {
     const invalid = io({ PLATFORM_ADMIN_EMAIL: "not-an-email", PLATFORM_ADMIN_PASSWORD: SECRET });
     expect(await runCreatePlatformAdmin(invalid.io)).toBe(1);
     expect(invalid.out.join("\n")).not.toContain(SECRET);
+    const short = io({
+      PLATFORM_ADMIN_EMAIL: "short@octomatica.test",
+      PLATFORM_ADMIN_PASSWORD: "123456789",
+    });
+    expect(await runCreatePlatformAdmin(short.io)).toBe(1);
+    expect(short.out).toEqual([
+      "error: the password must be at least 10 characters, nothing changed",
+    ]);
   });
 });
 
@@ -145,6 +153,21 @@ describe("S0-U11 password reset by an operator", () => {
     const empty = io({}, "\n");
     expect(await runResetPassword([USERS.observer.email], empty.io)).toBe(1);
     expect(empty.out).toEqual(["error: no password: set NEW_PASSWORD or pass it on stdin"]);
+
+    // ADR-0051 п. 3: at least 10 characters; the stored hash is not touched.
+    const hashOf = async () =>
+      (
+        await query(h.db.ownerUrl, `SELECT password_hash FROM "user" WHERE id = $1`, [
+          USERS.observer.id,
+        ])
+      )[0]?.password_hash;
+    const before = await hashOf();
+    const short = io({ NEW_PASSWORD: "123456789" });
+    expect(await runResetPassword([USERS.observer.email], short.io)).toBe(1);
+    expect(short.out).toEqual([
+      "error: the password must be at least 10 characters, nothing changed",
+    ]);
+    expect(await hashOf()).toBe(before);
 
     expect(
       await runResetPassword([USERS.observer.email], io({ DATABASE_URL_PLATFORM: "" }).io),
