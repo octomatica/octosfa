@@ -1,0 +1,62 @@
+{
+  "name": "all, any and not nest; between takes absolute and relative bounds; active_on takes a date",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "table",
+    "rows": ["sys.outlet"],
+    "filters": {
+      "all": [
+        {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "from": "2026-10-01",
+            "to": {
+              "relative": "today"
+            }
+          }
+        },
+        {
+          "any": [
+            {
+              "field": "attr.outlet.region",
+              "op": "eq",
+              "value": "Pomorskie"
+            },
+            {
+              "not": {
+                "field": "attr.outlet.chain",
+                "op": "nin",
+                "value": ["FreshWay", "Family Market"]
+              }
+            }
+          ]
+        },
+        {
+          "field": "q.promo_period",
+          "op": "active_on",
+          "value": "2026-10-21"
+        },
+        {
+          "field": "q.shelf_price",
+          "op": "gte",
+          "value": "4.99"
+        },
+        {
+          "field": "q.facings",
+          "op": "lt",
+          "value": 3
+        },
+        {
+          "field": "q.on_shelf",
+          "op": "neq",
+          "value": true
+        }
+      ]
+    }
+  },
+  "expect": {
+    "valid": true
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "a chart has one axis dimension",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "chart",
+    "chart": "line",
+    "rows": ["sys.date", "sys.user"],
+    "metrics": [
+      {
+        "field": "sys.visits"
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "path": "rows"
+  }
+}

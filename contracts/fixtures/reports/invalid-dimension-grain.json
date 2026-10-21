@@ -1,0 +1,24 @@
+{
+  "name": "grain is day, week or month",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "chart",
+    "chart": "bar",
+    "rows": [
+      {
+        "field": "sys.date",
+        "grain": "year"
+      }
+    ],
+    "metrics": [
+      {
+        "field": "sys.visits"
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "path": "rows.0"
+  }
+}

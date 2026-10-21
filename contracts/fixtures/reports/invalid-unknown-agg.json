@@ -1,0 +1,19 @@
+{
+  "name": "count_distinct is not an aggregate of v1",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "pivot",
+    "rows": ["sys.user"],
+    "metrics": [
+      {
+        "field": "sys.outlet",
+        "agg": "count_distinct"
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "path": "metrics.0.agg"
+  }
+}

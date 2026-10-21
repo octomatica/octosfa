@@ -1,0 +1,11 @@
+{
+  "name": "a definition has a title",
+  "definition": {
+    "schema_version": 1,
+    "view": "photos"
+  },
+  "expect": {
+    "valid": false,
+    "path": "title"
+  }
+}

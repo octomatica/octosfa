@@ -1,0 +1,103 @@
+{
+  "name": "a report without parameters is the template as is",
+  "template": "report-templates/plan-completion.json",
+  "bindings": {
+    "availability": "on_shelf"
+  },
+  "expect": {
+    "views": [
+      {
+        "schema_version": 1,
+        "title": "Plan and fact by staff and day",
+        "view": "pivot",
+        "rows": ["sys.user"],
+        "columns": [
+          {
+            "field": "sys.date",
+            "grain": "day"
+          }
+        ],
+        "metrics": [
+          {
+            "field": "sys.planned_visits"
+          },
+          {
+            "field": "sys.plan_done_visits"
+          },
+          {
+            "field": "sys.plan_missed_visits"
+          },
+          {
+            "field": "sys.plan_completion"
+          },
+          {
+            "field": "sys.cancelled_visits"
+          }
+        ],
+        "filters": {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "relative": "last_7_days"
+          }
+        },
+        "sort": [
+          {
+            "field": "sys.user",
+            "dir": "asc"
+          }
+        ]
+      },
+      {
+        "schema_version": 1,
+        "title": "Plan completion",
+        "view": "kpi",
+        "metrics": [
+          {
+            "field": "sys.plan_completion"
+          }
+        ],
+        "filters": {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "relative": "last_7_days"
+          }
+        }
+      },
+      {
+        "schema_version": 1,
+        "title": "Cancelled visits by reason",
+        "view": "table",
+        "rows": ["sys.cancel_reason"],
+        "metrics": [
+          {
+            "field": "sys.cancelled_visits"
+          }
+        ],
+        "filters": {
+          "all": [
+            {
+              "field": "sys.date",
+              "op": "between",
+              "value": {
+                "relative": "last_7_days"
+              }
+            },
+            {
+              "field": "sys.visit_status",
+              "op": "eq",
+              "value": "cancelled"
+            }
+          ]
+        },
+        "sort": [
+          {
+            "metric": 0,
+            "dir": "desc"
+          }
+        ]
+      }
+    ]
+  }
+}

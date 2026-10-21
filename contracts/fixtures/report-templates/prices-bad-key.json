@@ -1,0 +1,10 @@
+{
+  "name": "a bound key that is not a question key is refused",
+  "template": "report-templates/prices.json",
+  "bindings": {
+    "price": "Shelf price"
+  },
+  "expect": {
+    "invalid": ["views.0.metrics.0.field", "views.0.metrics.1.field", "views.0.metrics.2.field"]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "unknown properties are refused",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "table",
+    "rows": ["sys.user"],
+    "visibility": "client"
+  },
+  "expect": {
+    "valid": false,
+    "path": ""
+  }
+}

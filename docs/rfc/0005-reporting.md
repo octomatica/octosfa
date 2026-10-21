@@ -90,7 +90,7 @@
 
 ## ReportDefinition
 
-`ReportDefinition` — JSON, описывающий отчёт целиком: что показать, как сгруппировать, какие фильтры. Схема — `contracts/report-definition.schema.json` (JSON Schema 2020-12), модели генерируются в `@sfa/config`, как для конфига визита (RFC-2). Поля ссылаются на каталог семантического слоя по стабильным идентификаторам: `sys.visit_date`, `attr.outlet.chain`, `attr.product.brand`, `q.on_shelf`.
+`ReportDefinition` — JSON, описывающий отчёт целиком: что показать, как сгруппировать, какие фильтры. Схема — `contracts/report-definition.schema.json` (JSON Schema 2020-12), модели генерируются в `@sfa/config`, как для конфига визита (RFC-2). Поля ссылаются на каталог семантического слоя по стабильным идентификаторам: `sys.date`, `attr.outlet.chain`, `attr.product.brand`, `q.on_shelf`.
 
 ```json
 {
@@ -105,7 +105,7 @@
   ],
   "filters": {
     "all": [
-      { "field": "sys.visit_date", "op": "between", "value": { "relative": "last_30_days" } },
+      { "field": "sys.date", "op": "between", "value": { "relative": "last_30_days" } },
       { "field": "attr.outlet.format", "op": "in", "value": ["hyper", "super"] }
     ]
   },
@@ -119,8 +119,10 @@
 | `view` | `table` (детальные строки), `pivot` (сводная), `chart` (`line`, `bar`, `stacked_bar`), `kpi` (одно число), `photos` (лента фото) |
 | `rows`, `columns` | до 3 измерений в строках и 1 в колонках; дата — с гранулярностью `day` / `week` / `month` |
 | `metrics` | до 6; `agg` из списка, допустимого для типа поля (раздел «Семантический слой») |
-| `filters` | тот же язык `all` / `any` / `not`, что в условиях RFC-2, с операторами `eq`, `neq`, `in`, `nin`, `gt`, `gte`, `lt`, `lte`, `between`; даты — абсолютные или относительные (`today`, `last_7_days`, `last_30_days`, `this_month`, `prev_month`) |
+| `filters` | тот же язык `all` / `any` / `not`, что в условиях RFC-2, с операторами `eq`, `neq`, `in`, `nin`, `gt`, `gte`, `lt`, `lte`, `between` и `active_on` (период `daterange` содержит дату, [ADR-0063](../adr/0063-report-definition-contract.md)); даты — абсолютные или относительные (`today`, `last_7_days`, `last_30_days`, `this_month`, `prev_month`) |
 | `limit` | до 10 000 строк на экране; выгрузка в Excel — до 1 млн |
+
+Лимиты по видам, дата `sys.date`, агрегат `deviation_pct` и шаблоны стандартных отчётов с несколькими видами — [ADR-0063](../adr/0063-report-definition-contract.md).
 
 Определение проверяется при сохранении: все поля существуют в каталоге проекта, `agg` подходит типу, лимиты соблюдены. Неизвестное поле в старом отчёте (вопрос удалён) не ломает отчёт — оно показывается в архивном виде.
 

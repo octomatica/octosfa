@@ -1,0 +1,52 @@
+{
+  "name": "3 rows, 1 column, 6 metrics, 4 sorts and 10 000 rows are allowed",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "pivot",
+    "rows": ["sys.user", "sys.outlet", "sys.product"],
+    "columns": ["attr.outlet.chain"],
+    "metrics": [
+      {
+        "field": "sys.visits"
+      },
+      {
+        "field": "sys.visits"
+      },
+      {
+        "field": "sys.visits"
+      },
+      {
+        "field": "sys.visits"
+      },
+      {
+        "field": "sys.visits"
+      },
+      {
+        "field": "sys.visits"
+      }
+    ],
+    "sort": [
+      {
+        "metric": 5,
+        "dir": "asc"
+      },
+      {
+        "metric": 5,
+        "dir": "asc"
+      },
+      {
+        "metric": 5,
+        "dir": "asc"
+      },
+      {
+        "metric": 5,
+        "dir": "asc"
+      }
+    ],
+    "limit": 10000
+  },
+  "expect": {
+    "valid": true
+  }
+}

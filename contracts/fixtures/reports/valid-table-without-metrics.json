@@ -1,0 +1,12 @@
+{
+  "name": "a table may list distinct groups without metrics",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "table",
+    "rows": ["sys.outlet", "attr.outlet.chain", "q.promo_period"]
+  },
+  "expect": {
+    "valid": true
+  }
+}

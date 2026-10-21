@@ -1,0 +1,11 @@
+{
+  "name": "a photo feed needs nothing but a title",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "photos"
+  },
+  "expect": {
+    "valid": true
+  }
+}

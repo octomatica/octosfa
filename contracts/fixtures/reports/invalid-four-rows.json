@@ -1,0 +1,18 @@
+{
+  "name": "at most 3 dimensions in rows",
+  "definition": {
+    "schema_version": 1,
+    "title": "R",
+    "view": "pivot",
+    "rows": ["sys.user", "sys.outlet", "sys.product", "sys.date"],
+    "metrics": [
+      {
+        "field": "sys.visits"
+      }
+    ]
+  },
+  "expect": {
+    "valid": false,
+    "path": "rows"
+  }
+}

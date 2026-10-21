@@ -1,8 +1,8 @@
 # packages/config — @sfa/config
 
-Zod-схемы конфигурации визита, вычислитель условий, валидатор ответов ([RFC-2](../../docs/rfc/0002-visit-config.md)). Используется API и админкой. Dart-аналог — `apps/mobile/packages/sfa_config`.
+Zod-схемы конфигурации визита, вычислитель условий, валидатор ответов ([RFC-2](../../docs/rfc/0002-visit-config.md)); контракт отчётов ([RFC-5](../../docs/rfc/0005-reporting.md)). Используется API и админкой. Dart-аналог — `apps/mobile/packages/sfa_config`.
 
-**Статус:** схема конфигурации (1.1): `parseVisitConfig` — проверка документа по JSON Schema с заполнением значений по умолчанию, типы `VisitConfig`, `MAX_SCHEMA_VERSION`. Валидатор ответов (1.2, 2.2): `validateAnswers` — все типы, условия видимости и блоки `per_product`, `withoutHidden` — ответы без скрытых вопросов ([ADR-0016](../../docs/adr/0016-answer-validation-codes.md), [ADR-0025](../../docs/adr/0025-answer-validation-all-types.md)). Проверки публикации (1.4, 2.3, [ADR-0026](../../docs/adr/0026-publication-checks.md)): `checkPublication` — схема, `schema_version`, уникальность ключей, тип ключа против прошлых версий, условия и ссылки по справочникам проекта; ограничение среза 1 снято в 2.15. Вычислитель условий (2.1, [ADR-0024](../../docs/adr/0024-condition-evaluation.md)): `templateApplies`, `productSnapshot`, `computeVisibility`. Атрибуты контекста визита (2.7, [ADR-0027](../../docs/adr/0027-visit-snapshot-and-context.md) п. 1): `conditionAttributes`.
+**Статус:** схема конфигурации (1.1): `parseVisitConfig` — проверка документа по JSON Schema с заполнением значений по умолчанию, типы `VisitConfig`, `MAX_SCHEMA_VERSION`. Валидатор ответов (1.2, 2.2): `validateAnswers` — все типы, условия видимости и блоки `per_product`, `withoutHidden` — ответы без скрытых вопросов ([ADR-0016](../../docs/adr/0016-answer-validation-codes.md), [ADR-0025](../../docs/adr/0025-answer-validation-all-types.md)). Проверки публикации (1.4, 2.3, [ADR-0026](../../docs/adr/0026-publication-checks.md)): `checkPublication` — схема, `schema_version`, уникальность ключей, тип ключа против прошлых версий, условия и ссылки по справочникам проекта; ограничение среза 1 снято в 2.15. Вычислитель условий (2.1, [ADR-0024](../../docs/adr/0024-condition-evaluation.md)): `templateApplies`, `productSnapshot`, `computeVisibility`. Атрибуты контекста визита (2.7, [ADR-0027](../../docs/adr/0027-visit-snapshot-and-context.md) п. 1): `conditionAttributes`. Контракт отчётов (5.3, [ADR-0063](../../docs/adr/0063-report-definition-contract.md)): `parseReportDefinition`, `parseReportTemplate`, `instantiateReportTemplate`, таблицы `REPORT_SYSTEM_FIELDS`, `REPORT_AGGS`, `REPORT_PARAMS`.
 
 | Путь | Что |
 |---|---|
@@ -16,13 +16,15 @@ Zod-схемы конфигурации визита, вычислитель у�
 | `src/publish.ts` | `checkPublication(document, previous, { catalog })` — проверки RFC-2 «при публикации», ошибки `{path, code, message}`, коды `PUBLISH_ISSUE_CODES`; публикуются все типы вопросов, блоки `per_product` и условия (ограничение среза 1, ADR-0015, снято в 2.15). Только сервер: мобилка не публикует, поэтому фикстуры `contracts/fixtures/publish/` проходит только этот пакет |
 | `src/publish-conditions.ts` | условия и ссылки (ADR-0024, ADR-0026): где какой источник, `q` только назад и не в чужой блок `per_product`, оператор и литерал по типу, имена атрибутов и списков по `Catalog` (стандартные поля — `STANDARD_OUTLET_ATTRIBUTES`, `STANDARD_PRODUCT_ATTRIBUTES`), существующие даты в границах; `conditionIssues` и таблица операторов (`CONDITION_OPERATORS`) экспортируются для редактора условий админки (2.10) |
 | `src/changes.ts` | `configChanges(previous, next)` — сводка изменений между версиями (2.8, [ADR-0028](../../docs/adr/0028-config-draft.md) п. 8): шаблоны, блоки и вопросы по ключу, `added`/`removed`/`changed` с изменёнными полями (`order`, `block` — перенос вопроса) и условиями отдельно. Только сервер и админка |
+| `src/generated/report-definition.ts` | **Сгенерировано** из `contracts/report-definition.schema.json`: `ReportDefinition` (ветки по `view`), `ReportTemplate` и схема константой. Руками не правится; из `index.ts` экспортируется поимённо (часть имён — с префиксом `Report`, чтобы не столкнуться с типами конфига) |
+| `src/reports.ts` | Zod-схемы `reportDefinitionSchema`, `reportTemplateSchema`; `parseReportDefinition` (схема + `schema_version`, `sort` по существующей метрике, `baseline` только с `deviation_pct`, без плейсхолдеров), `parseReportTemplate` (плюс объявленные и использованные параметры), `instantiateReportTemplate` (подстановка привязок проекта, необязательные без привязки выбрасываются); системные поля, агрегаты по типу вопроса, смысл параметров. Фикстуры `contracts/fixtures/reports/`, `contracts/fixtures/report-templates/` и шаблоны `contracts/report-templates/` — только этот пакет |
 | `scripts/generate.mjs` | генератор |
 
 ## Правила
 
-- Схемы генерируются из `contracts/visit-config.schema.json` и `contracts/visit-answers.schema.json`, не пишутся руками (значение без типа в схеме — `unknown`, см. `anyAsUnknown` в генераторе): `pnpm --filter @sfa/config generate` и коммит результата (CI: `scripts/ci/contracts-check.sh`).
+- Схемы генерируются из `contracts/visit-config.schema.json`, `contracts/visit-answers.schema.json` и `contracts/report-definition.schema.json`, не пишутся руками (значение без типа в схеме — `unknown`, см. `anyAsUnknown` в генераторе): `pnpm --filter @sfa/config generate` и коммит результата (CI: `scripts/ci/contracts-check.sh`).
 - `z.fromJSONSchema` в Zod помечен как «semi-experimental»: Zod закреплён точной версией, обновлять его — только вместе с прогоном фикстур `contracts/fixtures/schema`.
-- Поведение обязано совпадать с `sfa_config`: любое изменение логики сопровождается фикстурами в `contracts/fixtures/`, которые проходят и в TS, и в Dart.
+- Поведение конфигурации визита обязано совпадать с `sfa_config` (отчёты — только TS): любое изменение логики сопровождается фикстурами в `contracts/fixtures/`, которые проходят и в TS, и в Dart.
 - Покрытие не ниже 95%.
 - Чистая логика: без БД, сети и Node-специфичных API — пакет работает и в браузере.
 - Импорты внутри пакета — с расширением `.ts`: API запускает исходники Node напрямую (type stripping), без сборщика.
@@ -31,7 +33,7 @@ Zod-схемы конфигурации визита, вычислитель у�
 ## Команды
 
 ```sh
-pnpm --filter @sfa/config generate    # типы и схемы из contracts/visit-{config,answers}.schema.json
+pnpm --filter @sfa/config generate    # типы и схемы из contracts/{visit-config,visit-answers,report-definition}.schema.json
 pnpm --filter @sfa/config lint        # Biome: форматирование + линтер (без записи)
 pnpm --filter @sfa/config format      # применить форматирование
 pnpm --filter @sfa/config typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)

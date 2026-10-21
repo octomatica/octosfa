@@ -1,0 +1,44 @@
+{
+  "key": "tasks",
+  "title": "Tasks",
+  "order": 7,
+  "visible_to_client": false,
+  "views": [
+    {
+      "schema_version": 1,
+      "title": "Tasks by assignee",
+      "view": "table",
+      "rows": ["sys.user"],
+      "metrics": [
+        {
+          "field": "sys.tasks"
+        },
+        {
+          "field": "sys.tasks_done"
+        },
+        {
+          "field": "sys.tasks_overdue"
+        },
+        {
+          "field": "sys.tasks_cancelled"
+        },
+        {
+          "field": "sys.task_completion"
+        }
+      ],
+      "filters": {
+        "field": "sys.date",
+        "op": "between",
+        "value": {
+          "relative": "last_30_days"
+        }
+      },
+      "sort": [
+        {
+          "metric": 2,
+          "dir": "desc"
+        }
+      ]
+    }
+  ]
+}
