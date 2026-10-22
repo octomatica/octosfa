@@ -4308,10 +4308,314 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/report-fields": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The field catalog of reports: system fields, attributes, questions
+         * @description Questions of every published version, the label from the latest one that has the key (RFC-5 «Семантический слой»). Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReportFields"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/reports/{reportId}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run one view of a report of the project with the filters of the screen
+         * @description A refused definition or filter — 400 with the path; over 15 s — 422 report_too_heavy; no place for a heavy query within 15 s — 429 report_busy. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    reportId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReportRunInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReportResult"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReportRefusal"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReportRefusal"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/report-runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a report definition from the request with the filters of the screen
+         * @description For standard report templates and the builder of slice 6; nothing is saved. Refusals as for a stored report. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ReportDefinitionRunInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReportResult"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReportRefusal"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReportRefusal"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description In the project's time zone (ADR-0064 п. 5) */
+        ReportRelativeDateInput: {
+            /** @enum {string} */
+            relative: "today" | "last_7_days" | "last_30_days" | "this_month" | "prev_month";
+        };
+        ReportRunInput: {
+            /** @default 0 */
+            view: number;
+            /** @description Replaces every condition on sys.date; added if there is none */
+            period?: {
+                from: string | components["schemas"]["ReportRelativeDateInput"];
+                to: string | components["schemas"]["ReportRelativeDateInput"];
+            };
+            /** @description Replaces the value of every active_on */
+            date?: string | components["schemas"]["ReportRelativeDateInput"];
+            /** @description A ReportDefinition filter (all / any / not / compare), joined by all */
+            filters?: {
+                [key: string]: unknown;
+            };
+        };
+        ReportDefinitionRunInput: {
+            /** @description A ReportDefinition (contracts/report-definition.schema.json) */
+            definition: {
+                [key: string]: unknown;
+            };
+            /** @description Replaces every condition on sys.date; added if there is none */
+            period?: {
+                from: string | components["schemas"]["ReportRelativeDateInput"];
+                to: string | components["schemas"]["ReportRelativeDateInput"];
+            };
+            /** @description Replaces the value of every active_on */
+            date?: string | components["schemas"]["ReportRelativeDateInput"];
+            /** @description A ReportDefinition filter (all / any / not / compare), joined by all */
+            filters?: {
+                [key: string]: unknown;
+            };
+        };
         AdminLoginRequestInput: {
             email: string;
             password: string;
@@ -4491,6 +4795,54 @@ export interface components {
             due_date?: string;
             /** @enum {string} */
             status?: "cancelled";
+        };
+        ReportField: {
+            id: string;
+            label: string;
+            /** @enum {string} */
+            type: "boolean" | "number" | "money" | "text" | "select" | "multiselect" | "photo" | "date" | "daterange" | "user" | "outlet" | "product" | "visit_status" | "cancel_reason" | "integer" | "percent" | "seconds" | "datetime";
+            dimension: boolean;
+            metric: boolean;
+            aggs: string[];
+            per_product: boolean;
+            archived: boolean;
+            options: {
+                [key: string]: string;
+            } | null;
+        };
+        ReportFields: {
+            fields: components["schemas"]["ReportField"][];
+            currency: string | null;
+        };
+        ReportColumn: {
+            field: string;
+            /** @enum {string} */
+            kind: "dimension" | "metric";
+            label: string;
+            /** @enum {string} */
+            type: "boolean" | "number" | "money" | "text" | "select" | "multiselect" | "photo" | "date" | "daterange" | "user" | "outlet" | "product" | "visit_status" | "cancel_reason" | "integer" | "percent" | "seconds" | "datetime";
+            /** @enum {string|null} */
+            grain: "day" | "week" | "month" | null;
+            agg: string | null;
+            currency: string | null;
+            options: {
+                [key: string]: string;
+            } | null;
+        };
+        ReportResult: {
+            columns: components["schemas"]["ReportColumn"][];
+            rows: ((string | number | boolean) | null)[][];
+            labels: {
+                [key: string]: string;
+            };
+            truncated: boolean;
+        };
+        ReportRefusal: {
+            statusCode: number;
+            error: string;
+            message: string;
+            /** @enum {string} */
+            code: "report_too_heavy" | "report_busy";
         };
         ErrorResponse: {
             statusCode: number;

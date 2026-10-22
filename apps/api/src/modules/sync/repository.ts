@@ -1,6 +1,6 @@
 // `user_sync_state` (ADR-0050 п. 5): the time of each user's last pull, owned by `sync`. Runs in
 // the caller's transaction of the sfa_app pool with the project context (RLS of the project level).
-import { inArray, sql, type Transaction, userSyncState } from "@sfa/db";
+import { inArray, type SQL, sql, type Transaction, userSyncState } from "@sfa/db";
 import type { MobileContext } from "../auth/index.ts";
 
 /**
@@ -34,4 +34,12 @@ export async function lastPulls(
     .from(userSyncState)
     .where(inArray(userSyncState.userId, [...userIds]));
   return new Map(rows.map((r) => [r.userId, r.lastPullAt]));
+}
+
+/**
+ * The last pull of the user in the column `userId` of the caller's query, as a correlated
+ * subquery (reports, ADR-0064 п. 3): the caller's query runs with the project context.
+ */
+export function lastPullAtOf(userId: SQL): SQL {
+  return sql`(SELECT ${userSyncState.lastPullAt} FROM ${userSyncState} WHERE ${userSyncState.projectId} = sfa_current_project_id() AND ${userSyncState.userId} = ${userId})`;
 }

@@ -22,6 +22,7 @@ import {
   createCatalog,
   importFiles,
   planOutlets,
+  reportAttributes,
   syncOutlets,
   syncProducts,
   taskOutlets,
@@ -44,7 +45,8 @@ import {
   projectLookup,
   projectSettings,
 } from "../src/modules/projects/index.ts";
-import { createSync } from "../src/modules/sync/index.ts";
+import { createReports, type ReportsOptions } from "../src/modules/reports/index.ts";
+import { createSync, syncState } from "../src/modules/sync/index.ts";
 import { createTasks, syncTasks, visitTasks } from "../src/modules/tasks/index.ts";
 import {
   createVisits,
@@ -169,6 +171,8 @@ export async function harness(
     minAppVersion?: string;
     /** Replaces the outdated devices of a publication (ADR-0044 п. 6), e.g. with a failure. */
     outdatedDevices?: AccountAccess["outdatedDevices"];
+    /** RFC-5 limits of `reports` (ADR-0064 п. 8); production values unless a test sets them. */
+    reportLimits?: ReportsOptions["limits"];
   } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
@@ -268,6 +272,18 @@ export async function harness(
     minAppVersion: options.minAppVersion,
     now: () => now,
   });
+  const reports = createReports({
+    appDb,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    org: orgStructure,
+    configs: configDocuments,
+    attributes: reportAttributes,
+    settings: projectSettings,
+    sync: syncState,
+    now: () => now,
+    ...(options.reportLimits === undefined ? {} : { limits: options.reportLimits }),
+  });
   const sink = new LogSink();
   const app = await buildApp(
     {
@@ -281,6 +297,7 @@ export async function harness(
       sync,
       plans,
       tasks,
+      reports,
       errors: options.errors,
     },
     { adminOrigin: "https://admin.example.test", minAppVersion: options.minAppVersion },
