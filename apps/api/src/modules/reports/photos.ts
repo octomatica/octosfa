@@ -46,7 +46,14 @@ export interface PhotoReportVisit {
   visitDate: string;
   startedAt: Date;
   status: "completed" | "cancelled";
-  outlet: { id: string; name: string | null; address: string | null; chain: string | null };
+  outlet: {
+    id: string;
+    name: string | null;
+    address: string | null;
+    chain: string | null;
+    /** IANA zone of the outlet: times of the card read as in the visit card (task 5.8). */
+    timezone: string | null;
+  };
   user: { id: string; name: string | null };
   photos: PhotoReportPhoto[];
 }
@@ -98,6 +105,7 @@ interface Row extends Record<string, unknown> {
   outlet_name: string | null;
   outlet_address: string | null;
   outlet_chain: string | null;
+  outlet_timezone: string | null;
   question_key: string | null;
   task_id: string | null;
   product_id: string | null;
@@ -187,7 +195,7 @@ export class PhotoReport {
             SELECT fp.photo_id, fp.visit_id, fp.visit_date::text AS visit_date, fv.started_at,
                    fv.started_at::text AS started_text, fv.status, fp.user_id, u.name AS user_name,
                    fp.outlet_id, o.name AS outlet_name, o.address AS outlet_address,
-                   o.chain AS outlet_chain, fp.question_key, fp.task_id, fp.product_id,
+                   o.chain AS outlet_chain, o.timezone AS outlet_timezone, fp.question_key, fp.task_id, fp.product_id,
                    pr.name AS product_name, fp.taken_at, fp.taken_at::text AS taken_text, fp.source,
                    fp.old_photo, fp.storage_key, fp.thumb_at IS NOT NULL AS has_thumb
               FROM rpt.fact_photo fp
@@ -219,6 +227,7 @@ export class PhotoReport {
             name: r.outlet_name,
             address: r.outlet_address,
             chain: r.outlet_chain,
+            timezone: r.outlet_timezone,
           },
           user: { id: r.user_id, name: hideNames ? HIDDEN_STAFF_NAME : r.user_name },
           photos: [],

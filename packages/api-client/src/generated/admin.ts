@@ -5327,6 +5327,7 @@ export interface components {
                 name: string | null;
                 address: string | null;
                 chain: string | null;
+                timezone: string | null;
             };
             user: {
                 /** Format: uuid */

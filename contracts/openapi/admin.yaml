@@ -1100,11 +1100,15 @@ components:
             chain:
               nullable: true
               type: string
+            timezone:
+              nullable: true
+              type: string
           required:
             - id
             - name
             - address
             - chain
+            - timezone
           additionalProperties: false
         user:
           type: object

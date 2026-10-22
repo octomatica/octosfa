@@ -230,7 +230,13 @@ describe("the feed", () => {
       started_at: "2026-10-14T09:00:00.000Z",
       status: "completed",
       user: { id: X, name: "Boris" },
-      outlet: { id: O2, name: "Shop Two", address: null, chain: "Biedronka" },
+      outlet: {
+        id: O2,
+        name: "Shop Two",
+        address: null,
+        chain: "Biedronka",
+        timezone: "Europe/Warsaw",
+      },
     });
     expect(v2?.photos[0]).toEqual({
       id: F(3),

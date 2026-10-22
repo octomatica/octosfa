@@ -412,7 +412,7 @@ describe("navigation and the list", () => {
     expect(await screen.findByRole("heading", { name: "Plan completion" })).toBeTruthy();
   });
 
-  test("a supervisor gets the reports, an observer not yet (5.11)", async () => {
+  test("a supervisor gets the reports", async () => {
     await open(server(), "/projects", member("supervisor"));
     expect(await screen.findByRole("link", { name: "Reports of Demo Merch" })).toBeTruthy();
   });
@@ -713,10 +713,5 @@ describe("report screen", () => {
   test("a report not in the project", async () => {
     await open(withRuns(server()), `/projects/${IDS.project}/reports/${rid(9)}`);
     expect(await screen.findByText("This report is not in the project.")).toBeTruthy();
-  });
-
-  test("the photo report view waits for its screen", async () => {
-    await open(withRuns(server()), reportPath(PHOTOS));
-    expect(await screen.findByText("The photo feed of this report comes next.")).toBeTruthy();
   });
 });

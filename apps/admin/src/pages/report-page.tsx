@@ -10,14 +10,34 @@ import {
   themeQuartz,
 } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useProjects, useReportDefinitionRuns, useReportRun, useReports } from "@/features/queries";
+import { PhotoFeed } from "@/features/photo-feed";
+import {
+  useProjects,
+  useReportDefinitionRuns,
+  useReportFields,
+  useReportRun,
+  useReports,
+} from "@/features/queries";
 import { ReportChart } from "@/features/report-chart";
-import { canManageReportSettings, staffNamesHidden } from "@/lib/access";
+import { canManageReportSettings, canViewVisits, staffNamesHidden } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
+import {
+  PHOTO_SCREEN_FIELDS,
+  type PhotoQuery,
+  photoChoicesDefinition,
+  photoQuery,
+} from "@/lib/photo-report";
 import {
   applicableSearch,
   BUSY,
@@ -75,9 +95,9 @@ type RunFilters = ReturnType<typeof runFilters>;
 
 /**
  * Platform admin, Project admin, supervisor, observer: one report with its filters (task 5.7, RFC-5
- * «Стандартные отчёты», ADR-0063 п. 4): KPI on top, the main table or pivot, charts below. The
- * filters live in the URL, so a link opens the report as it is on the screen. The API narrows the
- * rows of a supervisor to their team.
+ * «Стандартные отчёты», ADR-0063 п. 4): KPI on top, the main table or pivot, charts below; the
+ * photo report — its feed (task 5.8). The filters live in the URL, so a link opens the report as
+ * it is on the screen. The API narrows the rows of a supervisor to their team.
  */
 export function ReportPage() {
   const { projectId, reportId } = useParams({ from: ROUTE });
@@ -129,9 +149,27 @@ function ReportScreen({
   const search = useSearch({ from: ROUTE });
   const navigate = useNavigate();
   const views = reportViews(report);
-  const options = screenOptions(views, staffHidden);
-  const applied = applicableSearch(search, options);
-  const filters = runFilters(applied);
+  // The photo report (task 5.8) filters by what its feed API takes: no region and no supervisor,
+  // but the question and the SKU of the photos.
+  const photos = views[0]?.view === "photos";
+  const options = photos
+    ? {
+        period: true,
+        date: false,
+        fields: PHOTO_SCREEN_FIELDS.filter((f) => !staffHidden || f !== "user"),
+      }
+    : screenOptions(views, staffHidden);
+  const applied = photos
+    ? {
+        ...applicableSearch(search, options),
+        ...(search.question ? { question: search.question } : {}),
+      }
+    : applicableSearch(search, options);
+  // The feed's query; its dates also give the choices of the filters, so they are of the same days.
+  const feed = photos ? photoQuery(applied, defaultPeriod(views), todayIn(timeZone)) : undefined;
+  const filters = feed
+    ? { ...runFilters(applied), period: { from: feed.from, to: feed.to } }
+    : runFilters(applied);
   const setSearch = (next: ReportSearch) =>
     void navigate({
       to: "/projects/$projectId/reports/$reportId",
@@ -151,9 +189,19 @@ function ReportScreen({
           filters={filters}
           timeZone={timeZone}
           onChange={setSearch}
+          {...(photos
+            ? {
+                choiceDefinition: photoChoicesDefinition,
+                extra: (set: SetSearch) => (
+                  <PhotoFilters projectId={projectId} search={applied} set={set} />
+                ),
+              }
+            : {})}
         />
       )}
-      {notConfigured ? (
+      {feed && !notConfigured ? (
+        <PhotoReportFeed projectId={projectId} query={feed} timeZone={timeZone} />
+      ) : notConfigured ? (
         <NotConfigured projectId={projectId} missing={report.missing_params} />
       ) : (
         screenOrder(views).map((i) => (
@@ -177,6 +225,15 @@ function ReportScreen({
 
 // --- Filters -----------------------------------------------------------------------------------
 
+type SetSearch = (patch: Partial<ReportSearch>) => void;
+
+/** The choices of a filter: values met in the visits of the period (the last 30 days without one). */
+const choicesPeriod = (filters: RunFilters) =>
+  filters.period ?? {
+    from: { relative: "last_30_days" as const },
+    to: { relative: "last_30_days" as const },
+  };
+
 function ReportFilters({
   projectId,
   views,
@@ -185,27 +242,32 @@ function ReportFilters({
   filters,
   timeZone,
   onChange,
+  choiceDefinition,
+  extra,
 }: {
   projectId: string;
   views: ReportDefinition[];
-  options: ReturnType<typeof screenOptions>;
+  options: { period: boolean; date: boolean; fields: ScreenField[] };
   search: ReportSearch;
   filters: RunFilters;
   timeZone: string;
   onChange: (next: ReportSearch) => void;
+  /** The definition listing the choices of a field (the photo report counts photos). */
+  choiceDefinition?: (field: ScreenField) => ReportDefinition;
+  /** Filters of one report after the common ones. */
+  extra?: (set: SetSearch) => ReactNode;
 }) {
   const preset = search.period ?? defaultPeriod(views) ?? "";
-  // The choices of a filter: values met in the visits of the period (the last 30 days without one).
-  const period = filters.period ?? {
-    from: { relative: "last_30_days" as const },
-    to: { relative: "last_30_days" as const },
-  };
+  const period = choicesPeriod(filters);
   const choices = useReportDefinitionRuns(
     projectId,
-    options.fields.map((f) => ({ definition: choicesDefinition(f, views), period })),
+    options.fields.map((f) => ({
+      definition: choiceDefinition ? choiceDefinition(f) : choicesDefinition(f, views),
+      period,
+    })),
     CHOICES_STALE_MS,
   );
-  const set = (patch: Partial<ReportSearch>) => {
+  const set: SetSearch = (patch) => {
     const next: ReportSearch = { ...search, ...patch };
     for (const key of Object.keys(next) as (keyof ReportSearch)[]) {
       if (next[key] === undefined || next[key] === "") delete next[key];
@@ -301,6 +363,7 @@ function ReportFilters({
           onChange={(value) => set({ [field]: value })}
         />
       ))}
+      {extra?.(set)}
       {Object.keys(search).length > 0 && (
         <Button variant="outline" size="sm" onClick={() => onChange({})}>
           Reset filters
@@ -325,14 +388,40 @@ function FieldFilter({
   const values = (result?.rows ?? [])
     .map((r) => r[0] ?? null)
     .filter((v): v is string => typeof v === "string" && v !== "");
-  // A value from a link that the period no longer has stays selectable.
-  if (value !== undefined && !values.includes(value)) values.unshift(value);
   const text = (v: string) =>
     column ? dimensionText(column, v, result?.labels ?? {}) : (result?.labels[v] ?? v);
-  const id = `report-filter-${field}`;
+  return (
+    <ChoiceFilter
+      id={`report-filter-${field}`}
+      label={SCREEN_FIELDS[field].label}
+      value={value}
+      choices={values.map((v) => ({ value: v, text: text(v) }))}
+      onChange={onChange}
+    />
+  );
+}
+
+function ChoiceFilter({
+  id,
+  label,
+  value,
+  choices,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string | undefined;
+  choices: { value: string; text: string }[];
+  onChange: (value: string | undefined) => void;
+}) {
+  // A value from a link that the period no longer has stays selectable.
+  const all =
+    value !== undefined && !choices.some((c) => c.value === value)
+      ? [{ value, text: value }, ...choices]
+      : choices;
   return (
     <div className="grid gap-1">
-      <Label htmlFor={id}>{SCREEN_FIELDS[field].label}</Label>
+      <Label htmlFor={id}>{label}</Label>
       <select
         id={id}
         className={`${SELECT} max-w-56`}
@@ -340,13 +429,73 @@ function FieldFilter({
         onChange={(e) => onChange(e.target.value || undefined)}
       >
         <option value="">All</option>
-        {values.map((v) => (
-          <option key={v} value={v}>
-            {text(v)}
+        {all.map((c) => (
+          <option key={c.value} value={c.value}>
+            {c.text}
           </option>
         ))}
       </select>
     </div>
+  );
+}
+
+// --- Photo report ------------------------------------------------------------------------------
+
+/**
+ * The question of the photo report (S5-5): photo questions of every published version (an old one
+ * is marked).
+ */
+function PhotoFilters({
+  projectId,
+  search,
+  set,
+}: {
+  projectId: string;
+  search: ReportSearch;
+  set: SetSearch;
+}) {
+  const fields = useReportFields(projectId);
+  const questions = (fields.data?.fields ?? [])
+    .filter((f) => f.type === "photo" && f.id.startsWith("q."))
+    .map((f) => ({
+      value: f.id.slice("q.".length),
+      text: f.archived ? `${f.label} (not in the template)` : f.label,
+    }));
+  return (
+    <ChoiceFilter
+      id="report-filter-question"
+      label="Question"
+      value={search.question}
+      choices={questions}
+      onChange={(question) => set({ question })}
+    />
+  );
+}
+
+/** The feed of the photo report with the screen's filters. */
+function PhotoReportFeed({
+  projectId,
+  query,
+  timeZone,
+}: {
+  projectId: string;
+  query: PhotoQuery;
+  timeZone: string;
+}) {
+  const api = useApi();
+  const user = useSyncExternalStore(
+    (listener) => api.session.subscribe(listener),
+    () => api.session.get()?.user,
+  );
+  return (
+    <PhotoFeed
+      // New filters — a new feed from its first page.
+      key={JSON.stringify(query)}
+      projectId={projectId}
+      query={query}
+      timeZone={timeZone}
+      canOpenVisit={user ? canViewVisits(user, projectId) : false}
+    />
   );
 }
 
@@ -446,14 +595,6 @@ interface ViewProps {
 
 function ReportView(props: ViewProps) {
   const { view } = props;
-  if (view.view === "photos") {
-    return (
-      <section aria-label={view.title} className="grid gap-2">
-        <h2 className="text-lg font-semibold">{view.title}</h2>
-        <p className="text-sm text-muted-foreground">The photo feed of this report comes next.</p>
-      </section>
-    );
-  }
   if (expandable(view)) return <PivotTreeView {...props} view={view} />;
   return <StoredView {...props} />;
 }
