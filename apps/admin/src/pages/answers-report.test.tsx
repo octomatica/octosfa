@@ -193,12 +193,16 @@ async function runs(fake: FakeServer): Promise<RunBody[]> {
 const observer = () =>
   user({ memberships: [{ tenant_id: IDS.tenant, project_id: IDS.project, role: "observer" }] });
 
+// The first render loads the app, its routes and AG Grid: under a loaded CI runner that takes
+// longer than the default second of `findBy*`.
+const TABLE_TIMEOUT = 5_000;
+const findTable = () =>
+  screen.findByRole("region", { name: "Answers: table" }, { timeout: TABLE_TIMEOUT });
+
 describe("«Answers» (S7-10)", () => {
   test("a row per answer: names, the question label, values as in the visit card", async () => {
     await open(server());
-    // The first test of the file loads the report screen and AG Grid cold: on a busy CI runner that
-    // takes longer than the default second.
-    const table = await screen.findByRole("region", { name: "Answers: table" }, { timeout: 5000 });
+    const table = await findTable();
     expect(await within(table).findByText("On shelf?")).toBeTruthy();
     expect(within(table).getAllByText("Shop One").length).toBeGreaterThan(0);
     expect(within(table).getAllByText("Anna Field").length).toBeGreaterThan(0);
@@ -216,7 +220,7 @@ describe("«Answers» (S7-10)", () => {
   test("more rows load page by page with the cursor of the last", async () => {
     const fake = server();
     await open(fake);
-    await screen.findByRole("region", { name: "Answers: table" });
+    await findTable();
     await userEvent.click(await screen.findByRole("button", { name: "Load more" }));
     await screen.findByText("4 rows");
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
@@ -227,7 +231,7 @@ describe("«Answers» (S7-10)", () => {
   test("the question and other filters go to the run; the custom period is up to 93 days", async () => {
     const fake = server();
     const history = await open(fake);
-    await screen.findByRole("region", { name: "Answers: table" });
+    await findTable();
     const question = screen.getByLabelText("Question");
     await within(question).findByRole("option", { name: "Old question (not in the template)" });
     await userEvent.selectOptions(question, "on_shelf");
@@ -285,7 +289,7 @@ describe("«Answers» (S7-10)", () => {
     );
     fake.on(`GET ${P}/exports`, () => json(200, []));
     await open(fake, "?question=on_shelf");
-    await screen.findByRole("region", { name: "Answers: table" });
+    await findTable();
     await userEvent.click(screen.getByRole("button", { name: "Excel" }));
     await waitFor(() => expect(fake.calls()).toContain(`POST ${P}/exports`));
     const request = fake.requests.find(
@@ -310,7 +314,7 @@ describe("«Answers» (S7-10)", () => {
       json(200, { ...PROJECT, hide_staff_names: true }),
     );
     await open(fake, "", observer());
-    const table = await screen.findByRole("region", { name: "Answers: table" });
+    const table = await findTable();
     expect(
       await within(table).findByText("Staff member", {
         selector: "[role=gridcell] *, [role=gridcell]",
