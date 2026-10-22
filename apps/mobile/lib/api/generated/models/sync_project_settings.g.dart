@@ -14,6 +14,7 @@ SyncProjectSettings _$SyncProjectSettingsFromJson(Map<String, dynamic> json) =>
       cancelReasons: (json['cancel_reasons'] as List<dynamic>)
           .map((e) => SyncCancelReason.fromJson(e as Map<String, dynamic>))
           .toList(),
+      priceHint: json['price_hint'] as bool,
     );
 
 Map<String, dynamic> _$SyncProjectSettingsToJson(
@@ -23,4 +24,5 @@ Map<String, dynamic> _$SyncProjectSettingsToJson(
   'edit_window_hours': instance.editWindowHours,
   'sync_reminder_time': instance.syncReminderTime,
   'cancel_reasons': instance.cancelReasons,
+  'price_hint': instance.priceHint,
 };

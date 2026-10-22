@@ -40,7 +40,12 @@ const reason = (n: number, key: string, name: string, active = true): Reason => 
 });
 
 function server(initial = false) {
-  let settings = { mark_rest_on_shelf: initial, edit_window_hours: 0, sync_reminder_time: "19:00" };
+  let settings = {
+    mark_rest_on_shelf: initial,
+    edit_window_hours: 0,
+    sync_reminder_time: "19:00",
+    price_hint: false,
+  };
   const reasons: Reason[] = [
     reason(1, "no_access", "No access"),
     reason(2, "outlet_closed", "Outlet closed"),
