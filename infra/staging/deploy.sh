@@ -4,12 +4,13 @@
 #   .env                 secrets and ports, mode 600 (written by the workflow, ADR-0006)
 #   releases/<release>/  this script, compose.yaml, owner.sql of a release (<release> = commit sha)
 #   current, previous    the running release and the one before it
-# Images are octosfa-api:<release> and octosfa-admin:<release>, loaded with `load`.
+# Images are octosfa-api:<release> and octosfa-admin:<release>, loaded with `load`. The API image
+# also runs the mart worker (service `worker`, task 5.2, ADR-0064).
 #
 #   deploy.sh load             load images from stdin (output of `docker save`, gzip is fine)
 #   deploy.sh up <release>     photo bucket reachable from the server (before anything changes);
 #                              migrations; the new API must start in a throwaway container;
-#                              then API and admin of <release> and the checks of S0-S4; on a failed
+#                              then API, worker and admin of <release> and the checks of S0-S4; on a failed
 #                              rollout or check the previous release is started again
 #   deploy.sh rollback         `up` of the previous release
 #   deploy.sh verify           checks of S0-S4 on the running release
@@ -74,9 +75,21 @@ healthy() {
   return 1
 }
 
+# Releases before task 5.2 have no worker: rollback to them must still work, and stops ours.
+has_worker() { grep -q '^  worker:' "$DEPLOY_DIR/releases/$1/compose.yaml"; }
+# Valkey comes with task 5.2 too; an older release leaves it running, like Postgres.
+has_valkey() { grep -q '^  valkey:' "$DEPLOY_DIR/releases/$1/compose.yaml"; }
+
 rollout() {
-  local release="$1"
-  dc "$release" up --detach --wait --wait-timeout "$WAIT_SECONDS" api admin && healthy
+  local release="$1" services=(api admin)
+  if has_worker "$release"; then
+    services+=(worker)
+  else
+    # Not in that compose file, so `up` would leave the worker of a newer release running.
+    docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" \
+      --filter "label=com.docker.compose.service=worker" | xargs -r docker rm -f >/dev/null
+  fi
+  dc "$release" up --detach --wait --wait-timeout "$WAIT_SECONDS" "${services[@]}" && healthy
 }
 
 # The new API in a throwaway container (same env and network, no published port) must answer
@@ -167,8 +180,10 @@ cmd_up() {
   prune "$release"
 
   log "database"
-  dc "$release" up --detach --wait --wait-timeout "$WAIT_SECONDS" postgres ||
-    die "postgres is not healthy; API and admin were not touched"
+  local stores=(postgres)
+  if has_valkey "$release"; then stores+=(valkey); fi
+  dc "$release" up --detach --wait --wait-timeout "$WAIT_SECONDS" "${stores[@]}" ||
+    die "${stores[*]} not healthy; API and admin were not touched"
   dc "$release" run --rm --no-TTY db-owner || die "schema owner step failed; API and admin were not touched"
 
   log "migrations"
@@ -178,10 +193,11 @@ cmd_up() {
   log "new API starts and answers /health (the running one is not touched yet)"
   precheck "$release" || die "release $release does not start; API and admin of ${current:-none} keep running"
 
-  log "rollout of API and admin"
+  log "rollout of API, worker and admin"
   if ! rollout "$release" || ! verify_release "$release"; then
-    printf '[deploy] rollout of %s failed, last API log lines:\n' "$release" >&2
+    printf '[deploy] rollout of %s failed, last API and worker log lines:\n' "$release" >&2
     dc "$release" logs --no-color --tail 30 api >&2 || true
+    if has_worker "$release"; then dc "$release" logs --no-color --tail 30 worker >&2 || true; fi
     if [ -n "$current" ] && [ "$current" != "$release" ] && [ -d "$DEPLOY_DIR/releases/$current" ]; then
       log "rolling back to $current"
       { rollout "$current" && verify_release "$current"; } || die "rollout failed and rollback to $current failed too"
@@ -194,7 +210,7 @@ cmd_up() {
     [ -z "$current" ] || printf '%s\n' "$current" >"$DEPLOY_DIR/previous"
     printf '%s\n' "$release" >"$DEPLOY_DIR/current"
   fi
-  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform (no superuser, no BYPASSRLS), photo key only at API, env file 600"
+  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform and worker as sfa_app (no superuser, no BYPASSRLS), photo key only at API, env file 600"
 
   create_platform_admin "$release"
   log "release $release is running"
@@ -209,7 +225,7 @@ cmd_rollback() {
 
 # S0-S4 on the running containers of <release>; prints problems, returns 1 if any.
 verify_release() {
-  local release="$1" problems=() line mapping usernames count env_names name
+  local release="$1" problems=() line mapping usernames count env_names worker_env name
   check_env_file
 
   # Published ports of this project: only 127.0.0.1 (Postgres: none at all).
@@ -220,10 +236,12 @@ verify_release() {
       esac
     done
   done < <(docker ps --filter "label=com.docker.compose.project=$PROJECT" --format '{{.Names}} {{.Ports}}')
-  if docker ps --filter "label=com.docker.compose.project=$PROJECT" \
-    --filter "label=com.docker.compose.service=postgres" --format '{{.Ports}}' | grep -q -- '->'; then
-    problems+=("postgres publishes a port")
-  fi
+  for name in postgres valkey; do
+    if docker ps --filter "label=com.docker.compose.project=$PROJECT" \
+      --filter "label=com.docker.compose.service=$name" --format '{{.Ports}}' | grep -q -- '->'; then
+      problems+=("$name publishes a port")
+    fi
+  done
 
   # The API connects as sfa_app and sfa_platform only, never as the owner or the superuser.
   usernames="$(dc "$release" exec -T api node -e \
@@ -239,6 +257,18 @@ verify_release() {
     SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD PLATFORM_ADMIN_PASSWORD; do
     [[ " $env_names " != *" $name "* ]] || problems+=("API container has $name")
   done
+  # The worker (task 5.2) connects as sfa_app and has no secret but that connection string.
+  if has_worker "$release"; then
+    usernames="$(dc "$release" exec -T worker node -e \
+      'console.log(new URL(process.env.DATABASE_URL_APP).username)')"
+    [ "$usernames" = sfa_app ] || problems+=("worker connects as '$usernames'")
+    worker_env="$(dc "$release" exec -T worker node -e 'console.log(Object.keys(process.env).join(" "))')"
+    for name in POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD DATABASE_URL_OWNER DATABASE_URL \
+      SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD PLATFORM_ADMIN_PASSWORD DATABASE_URL_PLATFORM \
+      JWT_SECRET; do
+      [[ " $worker_env " != *" $name "* ]] || problems+=("worker container has $name")
+    done
+  fi
   # The photo storage key (task 1.13) and the key of the database key copies (ADR-0042): the API
   # has them, no other running service does.
   if has_photo_storage "$release"; then
@@ -271,7 +301,7 @@ cmd_verify() {
   release="$(cat "$DEPLOY_DIR/current" 2>/dev/null || true)"
   [ -n "$release" ] || die "no release is running"
   verify_release "$release" || exit 1
-  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform (no superuser, no BYPASSRLS), photo key only at API, env file 600"
+  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform and worker as sfa_app (no superuser, no BYPASSRLS), photo key only at API, env file 600"
 }
 
 case "${1-}" in

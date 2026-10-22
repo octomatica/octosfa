@@ -15,7 +15,13 @@ export {
   type SQL,
   sql,
 } from "drizzle-orm";
-export { type AppDatabase, createAppDatabase, type TransactionOptions } from "./app.ts";
+export {
+  type AppDatabase,
+  createAppDatabase,
+  type Listener,
+  type ListenHandlers,
+  type TransactionOptions,
+} from "./app.ts";
 export { changeSeqLockKey, lockChangeSeq, lockChangeSeqShared } from "./change-seq.ts";
 export type { SessionContext } from "./context.ts";
 export type { ConnectionConfig, PoolOptions, Transaction } from "./pool.ts";

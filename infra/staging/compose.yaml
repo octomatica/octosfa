@@ -35,6 +35,26 @@ services:
       timeout: 5s
       retries: 30
 
+  # Queue of BullMQ jobs (thumbnails 5.6, exports 5.9; ADR-0064 п. 5). The worker does not use it
+  # yet: marts go through rpt_outbox in Postgres. No ports, no password: only the containers of this
+  # project reach it, and every job can be recreated from the database (RFC-3).
+  valkey:
+    image: valkey/valkey:8.1.10-alpine
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "yes"]
+    volumes:
+      - valkey-data:/data
+    read_only: true
+    cap_drop: [ALL]
+    # The entrypoint hands /data to the valkey user and drops root.
+    cap_add: [CHOWN, SETUID, SETGID]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   # One-off (deploy.sh): schema owner sfa_owner without superuser (ADR-0007), idempotent.
   db-owner:
     profiles: [ops]
@@ -134,6 +154,35 @@ services:
       retries: 6
       start_period: 10s
 
+  # Mart worker (task 5.2, ADR-0064): rpt_outbox -> schema rpt. Same image as the API; connects as
+  # sfa_app only, no other secret; no port, the health-check asks it from inside the container.
+  worker:
+    image: ${API_IMAGE:?is not set}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL_APP: ${DATABASE_URL_APP:?is not set}
+      # The Sentry project of the API; events of the worker carry the tag service=worker.
+      SENTRY_DSN: ${SENTRY_DSN_API:?is not set}
+      SENTRY_ENVIRONMENT: staging
+      HEALTH_PORT: "3001"
+    command: ["node", "apps/worker/bin/worker.ts"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3001/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+
   admin:
     image: ${ADMIN_IMAGE:?is not set}
     restart: unless-stopped
@@ -149,3 +198,4 @@ services:
 
 volumes:
   postgres-data:
+  valkey-data:
