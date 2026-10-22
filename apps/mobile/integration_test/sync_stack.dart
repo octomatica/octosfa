@@ -520,6 +520,14 @@ class Server {
     return ((response.data!['tasks'] as List).single as Map)['id'] as String;
   }
 
+  /// Turns the project flag «last price as a hint» on or off (admin API, ADR-0068 p. 4).
+  Future<void> setPriceHint(String projectId, bool on) async {
+    await _dio.patch<Map<String, dynamic>>(
+      '/api/admin/v1/projects/$projectId/settings',
+      data: {'price_hint': on},
+    );
+  }
+
   /// The card of task [taskId]: status, the visit that did it.
   Future<Map<String, dynamic>> task(String projectId, String taskId) async =>
       (await _get('/api/admin/v1/projects/$projectId/tasks/$taskId')).data!;

@@ -11,6 +11,7 @@ import '../../data/field_data.dart';
 import '../../data/visits.dart';
 import '../../location/geolocation.dart';
 import '../../photos/gallery.dart';
+import '../../ui/widgets/date_fields.dart' show isoDay;
 import 'visit_context.dart';
 
 sealed class VisitEvent {
@@ -221,6 +222,7 @@ class VisitState extends Equatable {
     this.cancelReasons = const [],
     this.cancelFailed = 0,
     this.taskPhotoNeeded = 0,
+    this.lastPrices = const {},
   });
 
   final VisitStage stage;
@@ -279,6 +281,11 @@ class VisitState extends Equatable {
   /// Grows each time «Done» of a task that needs a photo was refused: no photo of it yet.
   final int taskPhotoNeeded;
 
+  /// Last prices in the outlet by [lastPriceKey] while the project flag `price_hint` is on, read
+  /// when the visit opens and again when «Edit» makes it a correction (ADR-0072): hints under
+  /// `money` fields of SKU, never answers.
+  final Map<String, LastPriceRow> lastPrices;
+
   bool get isProcessing => processing.values.any((n) => n > 0);
 
   /// Answers and photos can change: the visit is a draft open in the editor.
@@ -325,6 +332,7 @@ class VisitState extends Equatable {
     List<SyncCancelReason>? cancelReasons,
     int? cancelFailed,
     int? taskPhotoNeeded,
+    Map<String, LastPriceRow>? lastPrices,
   }) => VisitState(
     stage: stage ?? this.stage,
     content: content ?? this.content,
@@ -345,6 +353,7 @@ class VisitState extends Equatable {
     cancelReasons: cancelReasons ?? this.cancelReasons,
     cancelFailed: cancelFailed ?? this.cancelFailed,
     taskPhotoNeeded: taskPhotoNeeded ?? this.taskPhotoNeeded,
+    lastPrices: lastPrices ?? this.lastPrices,
   );
 
   @override
@@ -367,6 +376,7 @@ class VisitState extends Equatable {
     cancelReasons,
     cancelFailed,
     taskPhotoNeeded,
+    lastPrices,
   ];
 }
 
@@ -407,6 +417,9 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
   /// `settings.edit_window_hours` of the project, read with the template.
   int _editHours = 0;
 
+  /// `settings.price_hint` of the project, read with the template.
+  bool _priceHint = false;
+
   /// How long a processed photo waits for its own position.
   static const photoFixWait = Duration(seconds: 2);
 
@@ -436,6 +449,7 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     var reasons = state.cancelReasons;
     if (template == null) {
       markRest = await _work.data.markRestOnShelf();
+      _priceHint = await _work.data.priceHint();
       _editHours = await _work.data.editWindowHours();
       reasons = await _work.data.cancelReasons();
       final config = await _work.data.config(
@@ -461,6 +475,15 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
       _ => opening ? VisitStage.viewing : VisitStage.finished,
     };
     final context = answerContextOf(template, content);
+    // A correction does not hint its own accepted answer: «Edit» reads them again.
+    final lastPrices =
+        _priceHint && state.content?.visit.revision != content.visit.revision
+        ? await _work.data.lastPrices(
+            content.visit.outletId,
+            context.date ?? isoDay(_work.clock()),
+            correction: content.visit.revision > 1,
+          )
+        : null;
     final answers = answersOf(content);
     final errors = validateAnswers(template, answers, context);
     emit(
@@ -471,6 +494,7 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
         currency: currency,
         markRest: markRest,
         cancelReasons: reasons,
+        lastPrices: lastPrices,
         editUntil: editWindowEnd(
           content.visit.startedAt,
           content.outlet?.timezone,

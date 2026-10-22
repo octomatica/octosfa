@@ -77,6 +77,7 @@ void main() {
         'plans',
         'tasks',
         'team',
+        'last_prices',
       });
       // The second page of products only; the other streams reached their end.
       expect(server.asked.skip(1), [

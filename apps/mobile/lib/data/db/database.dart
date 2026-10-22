@@ -56,6 +56,7 @@ class DatabaseKeyException implements Exception {
     ProductLists,
     OutletAssortment,
     VisitPlans,
+    LastPrices,
     VisitTasks,
     TeamMembers,
     TaskUploads,
@@ -120,10 +121,10 @@ class AppDatabase extends _$AppDatabase {
   /// rejection (3.13, ADR-0046). 6: cancel, correction and duration of a visit, photos the server
   /// awaits (3.11, ADR-0047 p. 4). 7: tasks, their results in a visit and task photos (4.10,
   /// ADR-0058 p. 7). 8: the supervisor's team, own outlets, whose plan, tasks set and changed on
-  /// the phone (4.11, ADR-0059 p. 2). Only additions: schema 7 makes `photos.question_key`
-  /// nullable, which SQLite does only by copying the table.
+  /// the phone (4.11, ADR-0059 p. 2). 9: last prices (5.13, ADR-0072). Only additions: schema 7
+  /// makes `photos.question_key` nullable, which SQLite does only by copying the table.
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -198,6 +199,7 @@ class AppDatabase extends _$AppDatabase {
           );
         }
       }
+      if (from < 9) await m.createTable(lastPrices);
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );
@@ -273,6 +275,7 @@ class AppDatabase extends _$AppDatabase {
         await delete(productLists).go();
         await delete(outletAssortment).go();
         await delete(visitPlans).go();
+        await delete(lastPrices).go();
         await delete(teamMembers).go();
         files = await deleteTasks(const Constant(true));
         await delete(configVersions).go();
