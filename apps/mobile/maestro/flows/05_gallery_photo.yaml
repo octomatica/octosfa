@@ -22,12 +22,11 @@ tags:
 - tapOn:
     id: photo.source.gallery
 # The system picker (DocumentsUI on Android 10) opens on «Recent», which stays empty on the
-# emulator although the picture is in the media index. The picture is taken where a worker would
-# find it: roots → «Images» → album «Pictures». The owner's emulator keeps the copies of earlier
-# runs: the same file each time, so the first thumbnail is right either way.
+# emulator although the picture is in the media index; its roots are «Recent», «Downloads» and the
+# Gallery app. run.sh puts the picture in Downloads. The owner's emulator keeps the copies of
+# earlier runs: the same file each time, so the first thumbnail is right either way.
 - tapOn: "Show roots"
-- tapOn: "Images"
-- tapOn: "Pictures"
+- tapOn: "Downloads"
 - extendedWaitUntil:
     visible:
       id: com.android.documentsui:id/icon_thumb
