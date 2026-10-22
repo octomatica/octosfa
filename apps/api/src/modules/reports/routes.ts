@@ -1,12 +1,19 @@
 // HTTP of `reports` under the admin prefix (`/api/admin/v1`): the field catalog of a project and
-// running a report (task 5.4, ADR-0065 п. 10).
-import type { ReportFilter, ReportRange } from "@sfa/config";
+// running a report (task 5.4, ADR-0065 п. 10); the list of reports and the settings «Reports»
+// (task 5.5, ADR-0066).
+import { REPORT_TEMPLATE_PARAMS, type ReportFilter, type ReportRange } from "@sfa/config";
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import type { ProjectCatalog } from "./catalog.ts";
-import type { ReportFailure, ReportResult, ReportsService } from "./service.ts";
+import type {
+  ReportEntry,
+  ReportFailure,
+  ReportResult,
+  ReportSettings,
+  ReportsService,
+} from "./service.ts";
 
 const ProjectParams = z.object({ projectId: z.uuid() });
 const ReportParams = ProjectParams.extend({ reportId: z.uuid() });
@@ -132,6 +139,61 @@ const ReportResultBody = z
   })
   .meta({ id: "ReportResult" });
 
+const TemplateParam = z.enum(REPORT_TEMPLATE_PARAMS as ["availability", "price", "rrp", "promo"]);
+
+const ReportListEntry = z
+  .object({
+    id: z.uuid(),
+    /** Key of the standard template; `null` — an own report (slice 6). */
+    template_key: z.string().nullable(),
+    title: z.string(),
+    /** The observer will see it (task 5.11). */
+    visible_to_client: z.boolean(),
+    /**
+     * Parameters chosen in the settings «Reports» that the report still waits for; not empty —
+     * the screen says «choose the question in the settings», running it is 409.
+     */
+    missing_params: z.array(TemplateParam),
+    /** The ReportDefinitions, the main one first; with `{{param}}` placeholders while not configured. */
+    views: z.array(z.record(z.string(), z.unknown())),
+  })
+  .meta({ id: "ReportListEntry" });
+
+const ReportParamSetting = z
+  .object({
+    /** The chosen question key or SKU attribute key; `null` — none. */
+    key: z.string().nullable(),
+    /** Label of the question or name of the attribute; `null` — none chosen. */
+    label: z.string().nullable(),
+    /** What can be chosen: fitting questions of the current version, or own SKU attributes. */
+    candidates: z.array(z.object({ key: z.string(), label: z.string() })),
+  })
+  .meta({ id: "ReportParamSetting" });
+
+const ReportSettingsBody = z
+  .object({
+    availability: ReportParamSetting,
+    price: ReportParamSetting,
+    rrp: ReportParamSetting,
+    promo: ReportParamSetting,
+  })
+  .meta({ id: "ReportSettings" });
+
+const paramKey = z.string().min(1).max(200).nullable().optional();
+
+const UpdateReportSettingsRequest = z
+  .strictObject({
+    /** A yes/no question of a per-SKU block. */
+    availability: paramKey,
+    /** A money question of a per-SKU block. */
+    price: paramKey,
+    /** An own SKU attribute with the recommended price; `null` — prices without the deviation. */
+    rrp: paramKey,
+    /** A date range question outside per-SKU blocks. */
+    promo: paramKey,
+  })
+  .meta({ id: "UpdateReportSettingsRequest" });
+
 // `auth` imports this module (account events, ADR-0062 п. 9), so its schemas are read only when
 // the routes are built, not at import.
 const ReportRefusal = z
@@ -139,13 +201,16 @@ const ReportRefusal = z
     statusCode: z.number().int(),
     error: z.string(),
     message: z.string(),
-    code: z.enum(["report_too_heavy", "report_busy"]),
+    code: z.enum(["report_too_heavy", "report_busy", "report_not_configured"]),
+    /** `report_not_configured`: parameters to choose in the settings «Reports». */
+    missing_params: z.array(TemplateParam).optional(),
   })
   .meta({ id: "ReportRefusal" });
 
 const MESSAGES: Record<ReportFailure, [number, string, string]> = {
   not_found: [404, "Not Found", "Not found"],
   forbidden: [403, "Forbidden", "Reports are not available to this role"],
+  not_configured: [409, "Conflict", "Choose the question of the report in the project settings"],
   invalid: [400, "Bad Request", "Invalid report"],
   too_heavy: [
     422,
@@ -155,15 +220,24 @@ const MESSAGES: Record<ReportFailure, [number, string, string]> = {
   busy: [429, "Too Many Requests", "Too many heavy reports of the project at once: try again"],
 };
 
-function sendFailure(reply: FastifyReply, reason: ReportFailure, message?: string) {
-  const [status, error, standard] = MESSAGES[reason];
-  const code =
-    reason === "too_heavy" ? "report_too_heavy" : reason === "busy" ? "report_busy" : undefined;
+const CODES: Partial<Record<ReportFailure, string>> = {
+  too_heavy: "report_too_heavy",
+  busy: "report_busy",
+  not_configured: "report_not_configured",
+};
+
+function sendFailure(
+  reply: FastifyReply,
+  failure: { reason: ReportFailure; message?: string | undefined; missing?: string[] | undefined },
+) {
+  const [status, error, standard] = MESSAGES[failure.reason];
+  const code = CODES[failure.reason];
   return reply.code(status).send({
     statusCode: status,
     error,
-    message: message ?? standard,
+    message: failure.message ?? standard,
     ...(code === undefined ? {} : { code }),
+    ...(failure.missing === undefined ? {} : { missing_params: failure.missing }),
   });
 }
 
@@ -197,6 +271,23 @@ const resultBody = (r: ReportResult) => ({
   labels: r.labels,
   truncated: r.truncated,
 });
+
+const entryBody = (e: ReportEntry) => ({
+  id: e.id,
+  template_key: e.templateKey,
+  title: e.title,
+  visible_to_client: e.visibleToClient,
+  missing_params: e.missing,
+  views: e.views as Record<string, unknown>[],
+});
+
+const settingsBody = (s: ReportSettings) =>
+  Object.fromEntries(
+    REPORT_TEMPLATE_PARAMS.map((p) => [
+      p,
+      { key: s[p].key, label: s[p].label, candidates: s[p].candidates },
+    ]),
+  ) as z.infer<typeof ReportSettingsBody>;
 
 const screenOf = (b: z.infer<typeof ReportRun> | z.infer<typeof ReportDefinitionRun>) => ({
   period: b.period as ReportRange | undefined,
@@ -237,8 +328,81 @@ export function adminRoutes(service: ReportsService, auth: Auth): FastifyPluginA
       },
       async (request, reply) => {
         const result = await service.catalog(currentUser(request), request.params.projectId);
-        if (!result.ok) return sendFailure(reply, result.reason, result.message);
+        if (!result.ok) return sendFailure(reply, result);
         return fieldsBody(result.value);
+      },
+    );
+
+    app.get(
+      "/projects/:projectId/reports",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Reports of the project: the 7 standard ones by their order",
+          description: `Standard reports appear in a project at its first list and follow the templates of the repository and the questions chosen in the settings «Reports» (ADR-0066). ${RIGHTS}`,
+          params: ProjectParams,
+          response: {
+            200: z.array(ReportListEntry),
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.listReports(currentUser(request), request.params.projectId);
+        if (!result.ok) return sendFailure(reply, result);
+        return result.value.map(entryBody);
+      },
+    );
+
+    const settingsResponse = {
+      200: ReportSettingsBody,
+      401: ErrorResponse,
+      403: ErrorResponse,
+      404: ErrorResponse,
+    };
+    const SETTINGS_RIGHTS =
+      "Platform admin and the Project admin; anyone else who sees the project — 403.";
+
+    app.get(
+      "/projects/:projectId/report-settings",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "The settings «Reports»: questions of availability, price, promo and the RRP",
+          description: `A parameter never chosen gets the single fitting question automatically (not the RRP). ${SETTINGS_RIGHTS}`,
+          params: ProjectParams,
+          response: settingsResponse,
+        },
+      },
+      async (request, reply) => {
+        const result = await service.reportSettings(currentUser(request), request.params.projectId);
+        if (!result.ok) return sendFailure(reply, result);
+        return settingsBody(result.value);
+      },
+    );
+
+    app.patch(
+      "/projects/:projectId/report-settings",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Choose questions of standard reports; a field left out keeps its value",
+          description: `\`null\` clears a choice, and it is not made automatically again. A key that does not fit the parameter — 400 with the field. ${SETTINGS_RIGHTS}`,
+          params: ProjectParams,
+          body: UpdateReportSettingsRequest,
+          response: { ...settingsResponse, 400: ErrorResponse },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.reportSettings(
+          currentUser(request),
+          request.params.projectId,
+          request.body,
+        );
+        if (!result.ok) return sendFailure(reply, result);
+        return settingsBody(result.value);
       },
     );
 
@@ -248,10 +412,10 @@ export function adminRoutes(service: ReportsService, auth: Auth): FastifyPluginA
         preHandler: signedIn,
         schema: {
           summary: "Run one view of a report of the project with the filters of the screen",
-          description: `A refused definition or filter — 400 with the path; over 15 s — 422 report_too_heavy; no place for a heavy query within 15 s — 429 report_busy. ${RIGHTS}`,
+          description: `A refused definition or filter — 400 with the path; a standard report whose question is not chosen — 409 report_not_configured with missing_params; over 15 s — 422 report_too_heavy; no place for a heavy query within 15 s — 429 report_busy. ${RIGHTS}`,
           params: ReportParams,
           body: ReportRun,
-          response: { 200: ReportResultBody, ...refusals },
+          response: { 200: ReportResultBody, ...refusals, 409: ReportRefusal },
         },
       },
       async (request, reply) => {
@@ -264,7 +428,7 @@ export function adminRoutes(service: ReportsService, auth: Auth): FastifyPluginA
           screenOf(request.body),
           request.log,
         );
-        if (!result.ok) return sendFailure(reply, result.reason, result.message);
+        if (!result.ok) return sendFailure(reply, result);
         return resultBody(result.value);
       },
     );
@@ -289,7 +453,7 @@ export function adminRoutes(service: ReportsService, auth: Auth): FastifyPluginA
           screenOf(request.body),
           request.log,
         );
-        if (!result.ok) return sendFailure(reply, result.reason, result.message);
+        if (!result.ok) return sendFailure(reply, result);
         return resultBody(result.value);
       },
     );

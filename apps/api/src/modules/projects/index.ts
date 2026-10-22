@@ -37,6 +37,8 @@ import {
   mobileSettings,
   photoRetentionMonths,
   projectTimezone,
+  reportParams,
+  setReportParams,
 } from "./settings.ts";
 import { UsersService } from "./users.ts";
 import { type ImportFiles, UsersImport } from "./users-import.ts";
@@ -129,6 +131,19 @@ export interface ProjectSettings {
   hasCancelReason(tx: AppTransaction, projectId: string, key: string): Promise<boolean>;
   /** All cancellation reasons of the project with their names, deactivated ones included. */
   cancelReasons(tx: AppTransaction, projectId: string): Promise<CancelReason[]>;
+  /**
+   * Keys of the parameters of standard reports, chosen in the settings «Reports» (ADR-0066 п. 2);
+   * read and written by `reports`, which checks them against its field catalog.
+   */
+  reportParams(
+    tx: AppTransaction,
+    projectId: string,
+  ): Promise<Record<string, string | null> | undefined>;
+  setReportParams(
+    tx: AppTransaction,
+    projectId: string,
+    params: Record<string, string | null>,
+  ): Promise<void>;
 }
 
 export const projectSettings: ProjectSettings = {
@@ -139,6 +154,8 @@ export const projectSettings: ProjectSettings = {
   editWindowHours,
   hasCancelReason,
   cancelReasons: listCancelReasons,
+  reportParams,
+  setReportParams,
 };
 
 /**
