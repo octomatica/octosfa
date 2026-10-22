@@ -1,0 +1,27 @@
+# Starts a visit with form ${TEMPLATE} at outlet ${OUTLET_ID} from the outlet list. No `gps` in the
+# stand's forms: without a fix the visit starts after 3 s without location (ADR-0045).
+appId: ${APP_ID}
+---
+- tapOn:
+    id: tab.outlets
+# The outlet arrives with the first sync after sign-in.
+- extendedWaitUntil:
+    visible:
+      id: outlet.${OUTLET_ID}
+    timeout: 30000
+- tapOn:
+    id: outlet.${OUTLET_ID}
+- tapOn:
+    id: outlet.start.${TEMPLATE}
+# A small disk on the emulator: the warning before the visit, then the visit (RFC-4 «Нехватка места»).
+- runFlow:
+    when:
+      visible:
+        id: visit.low_storage.ok
+    commands:
+      - tapOn:
+          id: visit.low_storage.ok
+- extendedWaitUntil:
+    visible:
+      id: visit.blocks
+    timeout: 15000

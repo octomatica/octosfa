@@ -1,0 +1,24 @@
+# A fresh install signed in as the field worker: no data, no secrets, every permission granted up
+# front (no system dialog midway), then the first sync brings the project.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- extendedWaitUntil:
+    visible:
+      id: login.email
+    timeout: 30000
+- tapOn:
+    id: login.email
+- inputText: ${FIELD_EMAIL}
+- tapOn:
+    id: login.password
+- inputText: ${PASSWORD}
+# «Done» on the keyboard signs in: the button sits under the keyboard.
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: project.name
+    timeout: 30000

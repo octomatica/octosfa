@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../tokens/tokens.dart';
+import 'test_id.dart';
 
 /// Answer to a `boolean` question: two large segments «Yes» / «No», nothing selected until the
 /// worker picks one (RFC-4 «Поля по типам вопросов»).
@@ -21,7 +22,7 @@ class YesNoToggle extends StatelessWidget {
 
   Widget _segment(BuildContext context, bool option, String label) {
     final selected = value == option;
-    final key = Key('answer.${option ? 'yes' : 'no'}');
+    final key = Key(option ? 'answer.yes' : 'answer.no');
     final child = Row(
       mainAxisAlignment: MainAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
@@ -33,7 +34,7 @@ class YesNoToggle extends StatelessWidget {
         Text(label),
       ],
     );
-    return Semantics(
+    final segment = Semantics(
       selected: selected,
       inMutuallyExclusiveGroup: true,
       child: selected
@@ -48,5 +49,9 @@ class YesNoToggle extends StatelessWidget {
               child: child,
             ),
     );
+    // Not unique on a screen of several questions: a flow picks it inside `question.<key>`.
+    return option
+        ? TestId('answer.yes', child: segment)
+        : TestId('answer.no', child: segment);
   }
 }

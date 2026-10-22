@@ -1,0 +1,52 @@
+# S2-9: a photo question with `allow_gallery` offers «Camera / Gallery»; a picture from the gallery
+# reaches the server marked «from the gallery» with its shooting date (EXIF of media/maestro-shelf.jpg:
+# 2026-10-01 09:30).
+appId: ${APP_ID}
+name: S2-9 photo from the gallery
+tags:
+  - slice-2
+---
+- runScript:
+    file: ../scripts/now.js
+- addMedia:
+    - ../media/maestro-shelf.jpg
+- runFlow: ../common/login.yaml
+- runFlow:
+    file: ../common/start_visit.yaml
+    env:
+      TEMPLATE: gallery_visit
+- tapOn:
+    id: block.gallery_shelf
+- tapOn:
+    id: photo.add.shelf_gallery
+- assertVisible:
+    id: photo.source.camera
+- tapOn:
+    id: photo.source.gallery
+# The system picker (DocumentsUI on Android 10): the picture is among the recent ones.
+- extendedWaitUntil:
+    visible: "maestro-shelf.*"
+    timeout: 15000
+- tapOn: "maestro-shelf.*"
+- extendedWaitUntil:
+    notVisible:
+      id: photo.add.shelf_gallery
+    timeout: 15000
+- back
+- tapOn:
+    id: visit.finish
+- tapOn:
+    id: confirm.finish
+# The first finished visit explains the evening reminder (ADR-0046 p. 4).
+- runFlow:
+    when:
+      visible:
+        id: reminder.later
+    commands:
+      - tapOn:
+          id: reminder.later
+- runScript:
+    file: ../scripts/server_check.js
+    env:
+      CHECK: gallery
+      SINCE: ${output.since}

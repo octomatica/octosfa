@@ -1,0 +1,45 @@
+# S1-8: an answer given, the app killed (process death, as Android does in the background) and
+# opened again: the visit is first on «My day» and opens with the same answer.
+appId: ${APP_ID}
+name: S1-8 killed app keeps the visit
+tags:
+  - slice-1
+---
+- runFlow: ../common/login.yaml
+- runFlow:
+    file: ../common/start_visit.yaml
+    env:
+      TEMPLATE: slice1_visit
+- tapOn:
+    id: block.checks
+- tapOn:
+    id: answer.yes
+    childOf:
+      id: question.display_ok
+- assertVisible:
+    id: answer.yes
+    childOf:
+      id: question.display_ok
+    selected: true
+- back
+
+- killApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: day.continue
+    timeout: 30000
+- tapOn:
+    id: day.continue
+- tapOn:
+    id: block.checks
+- assertVisible:
+    id: answer.yes
+    childOf:
+      id: question.display_ok
+    selected: true
+- assertVisible:
+    id: answer.no
+    childOf:
+      id: question.display_ok
+    selected: false

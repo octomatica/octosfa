@@ -16,6 +16,7 @@ import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
 import '../../ui/widgets/photo_slot.dart';
 import '../../ui/widgets/date_fields.dart' show isoDay;
+import '../../ui/widgets/test_id.dart';
 import 'answer_errors.dart';
 import 'answer_field.dart';
 import 'camera_screen.dart';
@@ -227,39 +228,42 @@ class _QuestionCard extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final hint = question.hint;
     final error = this.error;
-    return Card(
-      shape: error != null
-          ? RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(SfaRadius.card),
-              side: BorderSide(color: c.warning, width: SfaSize.border),
-            )
-          : null,
-      child: Padding(
-        padding: const EdgeInsets.all(SfaSpacing.l),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(question.label, style: text.titleMedium),
-            if (question.required) Text('Required', style: text.bodyMedium),
-            if (hint != null) Text(hint, style: text.bodyMedium),
-            if (error != null)
-              Row(
-                key: const Key('question.error'),
-                children: [
-                  Icon(
-                    SfaStatus.warning.icon,
-                    color: c.warning,
-                    size: SfaSize.iconSmall,
-                  ),
-                  const SizedBox(width: SfaSpacing.xs),
-                  Flexible(
-                    child: Text(error, style: TextStyle(color: c.warning)),
-                  ),
-                ],
-              ),
-            const SizedBox(height: SfaSpacing.m),
-            child,
-          ],
+    return TestId(
+      'question.${question.key}',
+      child: Card(
+        shape: error != null
+            ? RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(SfaRadius.card),
+                side: BorderSide(color: c.warning, width: SfaSize.border),
+              )
+            : null,
+        child: Padding(
+          padding: const EdgeInsets.all(SfaSpacing.l),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(question.label, style: text.titleMedium),
+              if (question.required) Text('Required', style: text.bodyMedium),
+              if (hint != null) Text(hint, style: text.bodyMedium),
+              if (error != null)
+                Row(
+                  key: const Key('question.error'),
+                  children: [
+                    Icon(
+                      SfaStatus.warning.icon,
+                      color: c.warning,
+                      size: SfaSize.iconSmall,
+                    ),
+                    const SizedBox(width: SfaSpacing.xs),
+                    Flexible(
+                      child: Text(error, style: TextStyle(color: c.warning)),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: SfaSpacing.m),
+              child,
+            ],
+          ),
         ),
       ),
     );
@@ -312,9 +316,12 @@ class PhotoAnswer extends StatelessWidget {
                 child: Center(child: CircularProgressIndicator.adaptive()),
               ),
             if (!readOnly && (left == null || left > 0))
-              EmptyPhotoSlot(
-                key: Key('photo.add.${visibilityKey(question.key, product)}'),
-                onTap: () => _add(context, left),
+              TestId(
+                'photo.add.${visibilityKey(question.key, product)}',
+                child: EmptyPhotoSlot(
+                  key: Key('photo.add.${visibilityKey(question.key, product)}'),
+                  onTap: () => _add(context, left),
+                ),
               ),
           ],
         ),
@@ -409,10 +416,13 @@ Future<PhotoSource?> choosePhotoSource(BuildContext context) =>
         builder: (sheet) => CupertinoActionSheet(
           actions: [
             for (final (source, label) in _sources)
-              CupertinoActionSheetAction(
-                key: Key('photo.source.${source.name}'),
-                onPressed: () => Navigator.of(sheet).pop(source),
-                child: Text(label),
+              TestId(
+                'photo.source.${source.name}',
+                child: CupertinoActionSheetAction(
+                  key: Key('photo.source.${source.name}'),
+                  onPressed: () => Navigator.of(sheet).pop(source),
+                  child: Text(label),
+                ),
               ),
           ],
           cancelButton: CupertinoActionSheetAction(
@@ -429,16 +439,19 @@ Future<PhotoSource?> choosePhotoSource(BuildContext context) =>
             mainAxisSize: MainAxisSize.min,
             children: [
               for (final (source, label) in _sources)
-                ListTile(
-                  key: Key('photo.source.${source.name}'),
-                  minTileHeight: SfaSize.listRow,
-                  leading: Icon(
-                    source == PhotoSource.camera
-                        ? Icons.photo_camera_outlined
-                        : Icons.photo_library_outlined,
+                TestId(
+                  'photo.source.${source.name}',
+                  child: ListTile(
+                    key: Key('photo.source.${source.name}'),
+                    minTileHeight: SfaSize.listRow,
+                    leading: Icon(
+                      source == PhotoSource.camera
+                          ? Icons.photo_camera_outlined
+                          : Icons.photo_library_outlined,
+                    ),
+                    title: Text(label),
+                    onTap: () => Navigator.of(sheet).pop(source),
                   ),
-                  title: Text(label),
-                  onTap: () => Navigator.of(sheet).pop(source),
                 ),
             ],
           ),
