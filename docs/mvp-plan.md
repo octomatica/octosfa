@@ -1,6 +1,6 @@
 # План MVP OctoSFA
 
-> Статус: утверждён · 2026-10-14 · актуализирован 2026-10-22 (состояние срезов, объём по ADR о срезах 1–5, срез 6 вне MVP — [ADR-0078](adr/0078-report-builder-out-of-mvp.md)) · Владелец: Aleh · Импортирован из [Claude Docs](https://claude.ai/code/artifact/5be6b205-d39d-41bf-a8a2-aa6c0a4eda86). С этого момента источник правды — этот файл; изменения только через PR или ADR.
+> Статус: утверждён · 2026-10-14 · актуализирован 2026-10-22 (состояние срезов, объём по ADR о срезах 1–5, срез 6 вне MVP — [ADR-0078](adr/0078-report-builder-out-of-mvp.md), план среза 7 — [ADR-0079](adr/0079-slice-7-scope.md)) · Владелец: Aleh · Импортирован из [Claude Docs](https://claude.ai/code/artifact/5be6b205-d39d-41bf-a8a2-aa6c0a4eda86). С этого момента источник правды — этот файл; изменения только через PR или ADR.
 
 ## Принцип
 
@@ -50,9 +50,9 @@ RFC-4 (UX конструктора и мобильного визита) и RFC-
 | 2 | закрыт 2026-10-20 | [slice-2.md](scenarios/slice-2.md), [ADR-0023](adr/0023-slice-2-scope.md) | — |
 | 3 | все 15 задач слиты 2026-10-20, ждёт приёмки | [slice-3.md](scenarios/slice-3.md), [ADR-0034](adr/0034-slice-3-scope.md) | ручной прогон «день в авиарежиме» на телефонах — [#191](https://github.com/champion-automatica/octosfa/issues/191) |
 | 4 | все 13 задач слиты 2026-10-21 (последняя — PR #225), ждёт приёмки на staging | [slice-4.md](scenarios/slice-4.md), [ADR-0049](adr/0049-slice-4-scope.md) | приёмка волн 1 и 2 по [demo/README.md](../demo/README.md#срез-4-команда-задачи-и-супервайзер); [#226](https://github.com/champion-automatica/octosfa/issues/226) — без правки сейчас |
-| 5 | в работе: волна 1 | [slice-5.md](scenarios/slice-5.md), [ADR-0061](adr/0061-slice-5-scope.md) | слиты 5.1–5.6 и 5.12; 5.7 в работе; 5.8–5.11, 5.13–5.15 не начаты; добавлена 5.16 — пилот Maestro, приёмочные flows мобилки ([#251](https://github.com/champion-automatica/octosfa/issues/251)) |
+| 5 | все 16 задач слиты 2026-10-22 (последняя — PR #264), ждёт приёмки на staging | [slice-5.md](scenarios/slice-5.md), [ADR-0061](adr/0061-slice-5-scope.md) | приёмка по [demo/README.md](../demo/README.md#срез-5-отчёты-наблюдатели-и-визиты-за-2-недели) после среза 4; правило B2 на `exports/` и превью старых фото на staging — [slice-5.md §«Приёмка и хвосты»](scenarios/slice-5.md#приёмка-и-хвосты) |
 | 6 | вынесен из MVP 2026-10-22 | [ADR-0078](adr/0078-report-builder-out-of-mvp.md) | конструктор — [#267](https://github.com/champion-automatica/octosfa/issues/267) с меткой «после MVP» |
-| 7 | не начат, план после приёмки среза 5 | — | объём дополнен: тёмная тема и цвета админки ([#145](https://github.com/champion-automatica/octosfa/issues/145)), справка и FAQ в админке ([#258](https://github.com/champion-automatica/octosfa/issues/258)), отчёт «Ответы» ([#268](https://github.com/champion-automatica/octosfa/issues/268)) |
+| 7 | план предложен 2026-10-22, ждёт ответов владельца | [slice-7.md](scenarios/slice-7.md), [ADR-0079](adr/0079-slice-7-scope.md) (предложен) | объём дополнен: тёмная тема и цвета админки ([#145](https://github.com/champion-automatica/octosfa/issues/145)), справка и FAQ в админке ([#258](https://github.com/champion-automatica/octosfa/issues/258)), отчёт «Ответы» ([#268](https://github.com/champion-automatica/octosfa/issues/268)) |
 
 ## После MVP
 
