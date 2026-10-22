@@ -1,0 +1,7 @@
+# Maestro workspace (ADR-0071): `maestro test maestro/` from apps/mobile runs the flows of flows/, in
+# no promised order: each starts from a clean app (clearState) and server_check.js takes only the
+# visits after the flow's start. common/ holds the subflows they share and is not run on its own.
+flows:
+  - "flows/*"
+executionOrder:
+  continueOnFailure: true

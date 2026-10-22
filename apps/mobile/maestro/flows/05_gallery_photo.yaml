@@ -1,0 +1,52 @@
+# S2-9: a photo question with `allow_gallery` offers «Camera / Gallery»; a picture from the gallery
+# reaches the server marked «from the gallery» with its shooting date (EXIF of media/maestro-shelf.jpg:
+# 2026-10-01 09:30). run.sh puts the picture on the emulator before the flows. Not checked here:
+# a question without `allow_gallery` opening the camera at once (the pilot does not drive the camera).
+appId: ${APP_ID}
+name: S2-9 photo from the gallery
+tags:
+  - slice-2
+---
+- runScript:
+    file: ../scripts/now.js
+- runFlow: ../common/login.yaml
+- runFlow:
+    file: ../common/start_visit.yaml
+    env:
+      TEMPLATE: gallery_visit
+- tapOn:
+    id: block.gallery_shelf
+- tapOn:
+    id: photo.add.shelf_gallery
+- assertVisible:
+    id: photo.source.camera
+- tapOn:
+    id: photo.source.gallery
+# The system picker (DocumentsUI on Android 10) opens on «Recent», which stays empty on the
+# emulator although the picture is in the media index; its roots are «Recent», «Downloads» and the
+# Gallery app. run.sh puts the picture in Downloads. The owner's emulator keeps the copies of
+# earlier runs: the same file each time, so the first thumbnail is right either way.
+- tapOn: "Show roots"
+- tapOn: "Downloads"
+- extendedWaitUntil:
+    visible:
+      id: com.android.documentsui:id/icon_thumb
+    timeout: 20000
+- tapOn:
+    id: com.android.documentsui:id/icon_thumb
+    index: 0
+- extendedWaitUntil:
+    notVisible:
+      id: photo.add.shelf_gallery
+    timeout: 15000
+- back
+- tapOn:
+    id: visit.finish
+- tapOn:
+    id: confirm.finish
+- runFlow: ../common/reminder_later.yaml
+- runScript:
+    file: ../scripts/server_check.js
+    env:
+      CHECK: gallery
+      SINCE: ${output.since}

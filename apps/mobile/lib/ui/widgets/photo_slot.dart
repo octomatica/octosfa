@@ -22,7 +22,10 @@ class PhotoSlot extends StatelessWidget {
       PhotoStatus.uploaded => (Icons.check_circle, 'Uploaded', c.success),
       PhotoStatus.rejected => (Icons.error_outline, 'Not accepted', c.warning),
     };
+    // A node of its own: next to a slot that carries a test id (TestId) it would otherwise merge
+    // into the question card.
     return Semantics(
+      container: true,
       button: true,
       label: 'Photo, $label',
       child: InkWell(
