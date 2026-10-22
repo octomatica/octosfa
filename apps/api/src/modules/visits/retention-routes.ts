@@ -52,7 +52,10 @@ const PhotoRetentionBody = z
      * deletion (3 months, 1 month, 2 weeks) is over.
      */
     deletion_started: z.boolean(),
-    /** The earliest day photos not deleted yet are due, and how many; `null` — none uploaded. */
+    /**
+     * The earliest day photos not deleted yet are due (today, if already due), and how many;
+     * `null` — none uploaded.
+     */
     next_deletion: DeletionDayBody.nullable(),
   })
   .meta({ id: "PhotoRetention" });
@@ -66,6 +69,8 @@ const RetentionPreviewBody = z
      * Photos the new term makes due within 14 days, all deleted on that day; `null` — none.
      */
     soon: DeletionDayBody.nullable(),
+    /** The first day of deletion under the new term, as `PhotoRetention.next_deletion`. */
+    next_deletion: DeletionDayBody.nullable(),
   })
   .meta({ id: "PhotoRetentionPreview" });
 
@@ -126,7 +131,8 @@ export function retentionRoutes(service: PhotoRetentionService, auth: Auth): Fas
           request.query.months,
         );
         if (!result.ok) return sendFailure(reply, result.reason);
-        return { ...result.value, soon: dayBody(result.value.soon) };
+        const { months, shorter, soon, nextDeletion } = result.value;
+        return { months, shorter, soon: dayBody(soon), next_deletion: dayBody(nextDeletion) };
       },
     );
 

@@ -6602,6 +6602,7 @@ export interface components {
             months: number;
             shorter: boolean;
             soon: components["schemas"]["PhotoDeletionDay"] | null;
+            next_deletion: components["schemas"]["PhotoDeletionDay"] | null;
         };
         /**
          * @description `expired` is not stored: an open task after the end of its due date in the project's time zone (ADR-0054 п. 4)

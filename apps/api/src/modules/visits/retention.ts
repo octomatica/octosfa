@@ -3,7 +3,7 @@
 // its upload time; a shorter term deletes nothing earlier than 14 days from now. The worker deletes
 // the files (apps/worker/src/retention). Only Platform admin and the Project admin see and change
 // it: the term is part of the agency's contract with the client, not the observer's business.
-import { lockChangeSeq, sql, type Transaction } from "@sfa/db";
+import { lockChangeSeq, type SQL, sql, type Transaction } from "@sfa/db";
 import type { CurrentUser } from "../auth/index.ts";
 import type { AdminProjectScope, AdminRole, ProjectSettings } from "../projects/index.ts";
 import type { VisitTasks } from "../tasks/index.ts";
@@ -43,6 +43,8 @@ export interface RetentionPreview {
    * from now); `null` — none.
    */
   soon: DeletionDay | null;
+  /** The first day of deletion under the new term (as `PhotoRetention.nextDeletion`). */
+  nextDeletion: DeletionDay | null;
 }
 
 export interface RetentionDeps {
@@ -121,6 +123,13 @@ export class PhotoRetentionService {
           months,
           shorter: months < current,
           soon: count > 0 ? { date: localDay(earliest, timezone), count } : null,
+          nextDeletion: await nextDeletion(
+            tx,
+            projectId,
+            timezone,
+            this.deps.now(),
+            photoTerm(months, earliest),
+          ),
         };
       }),
     };
@@ -159,26 +168,42 @@ export class PhotoRetentionService {
     if (months === undefined || timezone === undefined) {
       throw new Error(`project ${projectId} not visible in its context`);
     }
-    // Both by `photo_retention_idx` and `photo_deleted_idx`: no scan of the photos of the project.
-    const { rows } = await tx.execute<{ day: string | null; count: number; started: boolean }>(sql`
-      WITH next AS (
-        SELECT (min(expires_at) AT TIME ZONE ${timezone})::date AS day FROM photo
-         WHERE project_id = ${projectId} AND expires_at IS NOT NULL AND deleted_at IS NULL
-      )
-      SELECT next.day::text AS day,
-             (SELECT count(*)::int FROM photo
-               WHERE project_id = ${projectId} AND expires_at IS NOT NULL AND deleted_at IS NULL
-                 AND expires_at < (next.day + 1)::timestamp AT TIME ZONE ${timezone}) AS count,
-             EXISTS (SELECT 1 FROM photo
-                      WHERE project_id = ${projectId} AND deleted_at IS NOT NULL) AS started
-        FROM next`);
-    const row = rows[0];
+    // By `photo_deleted_idx`: no scan of the photos of the project.
+    const { rows } = await tx.execute<{ started: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM photo
+                      WHERE project_id = ${projectId} AND deleted_at IS NOT NULL) AS started`);
     return {
       months,
-      deletionStarted: row?.started ?? false,
-      nextDeletion: row?.day ? { date: row.day, count: row.count } : null,
+      deletionStarted: rows[0]?.started ?? false,
+      nextDeletion: await nextDeletion(tx, projectId, timezone, this.deps.now(), sql`expires_at`),
     };
   }
+}
+
+/**
+ * The first day of deletion by `term` (an expression over the photo row) and the photos deleted up
+ * to its end, in the time zone of the project; a term already past (the worker has not reached it
+ * yet) counts as `now`.
+ */
+async function nextDeletion(
+  tx: Transaction,
+  projectId: string,
+  timezone: string,
+  now: Date,
+  term: SQL,
+): Promise<DeletionDay | null> {
+  // Over `photo_retention_idx` when `term` is `expires_at`: no scan of the photos of the project.
+  const { rows } = await tx.execute<{ day: string; count: number }>(sql`
+    SELECT next.day::text AS day,
+           (SELECT count(*)::int FROM photo
+             WHERE project_id = ${projectId} AND expires_at IS NOT NULL AND deleted_at IS NULL
+               AND ${term} < (next.day + 1)::timestamp AT TIME ZONE ${timezone}) AS count
+      FROM (SELECT min(${term}) AS at FROM photo
+             WHERE project_id = ${projectId} AND expires_at IS NOT NULL AND deleted_at IS NULL) first,
+           LATERAL (SELECT (greatest(first.at, ${now.toISOString()}::timestamptz) AT TIME ZONE ${timezone})::date AS day
+                     WHERE first.at IS NOT NULL) next`);
+  const row = rows[0];
+  return row ? { date: row.day, count: row.count } : null;
 }
 
 /** `YYYY-MM-DD` of `at` in `timezone`. */

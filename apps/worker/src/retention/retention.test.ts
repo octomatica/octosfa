@@ -131,12 +131,17 @@ describe("photos past their term", () => {
     expect((await runRetention({ db: app, files, logger, now: () => NOW })).photos).toBe(0);
   });
 
-  test("a storage failure leaves the rows due; the repeat deletes them", async () => {
+  test("a storage failure leaves the rows due; the repeat deletes them; others go on", async () => {
     const [due] = await visitWithPhotos(a, [PAST]);
-    if (!due) throw new Error("no photo");
+    const [otherDue] = await visitWithPhotos(b, [PAST]);
+    if (!due || !otherDue) throw new Error("no photo");
+    // Only the files of project A fail.
     const broken: PhotoFiles = {
       ...files,
-      remove: () => Promise.reject(Object.assign(new Error("storage down"), { code: "EAI_AGAIN" })),
+      remove: (keys) =>
+        keys.includes(due.key)
+          ? Promise.reject(Object.assign(new Error("storage down"), { code: "EAI_AGAIN" }))
+          : files.remove(keys),
     };
     const captured: string[] = [];
     const failed = await runRetention({
@@ -156,6 +161,10 @@ describe("photos past their term", () => {
     );
     expect((await photoRow(due.id))?.deleted_at).toBeNull();
     expect(await stored(due.key)).toBe(true);
+    // Project B is not held up by the failure of A.
+    expect(failed.photos).toBe(1);
+    expect((await photoRow(otherDue.id))?.deleted_at).toEqual(NOW);
+    expect(await stored(otherDue.key)).toBe(false);
 
     const repeat = await runRetention({ db: app, files, logger, now: () => NOW });
     expect(repeat).toMatchObject({ photos: 1, failed: 0 });

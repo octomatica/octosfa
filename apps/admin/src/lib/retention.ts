@@ -57,9 +57,13 @@ export function nextDeletionText(retention: PhotoRetention): string {
 /** What a confirmation of a shorter term says (В3), or the plain «Save» of a longer one. */
 export function shorterText(preview: PhotoRetentionPreview): string {
   const soon = preview.soon;
+  const next = preview.next_deletion;
   const base = `Photos will be kept ${preview.months} ${preview.months === 1 ? "month" : "months"} after upload.`;
-  if (!soon) return `${base} No photo is deleted earlier than 14 days from now.`;
-  return `${base} ${countText(soon.count)} will be deleted on ${dateText(soon.date)}. Deleted photos cannot be restored.`;
+  if (soon) {
+    return `${base} ${countText(soon.count)} will be deleted on ${dateText(soon.date)}. Deleted photos cannot be restored.`;
+  }
+  const first = next ? ` Next deletion: ${dateText(next.date)} — ${countText(next.count)}.` : "";
+  return `${base} No photo is deleted earlier than 14 days from now.${first}`;
 }
 
 /** «1 photo», «1 240 photos». */

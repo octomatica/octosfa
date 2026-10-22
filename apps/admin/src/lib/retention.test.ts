@@ -44,8 +44,28 @@ describe("the reminder before the first deletion (В3)", () => {
     );
     expect(nextDeletionText(retention(null))).toBe("No photos to delete yet");
     expect(countText(1)).toBe("1 photo");
-    expect(shorterText({ months: 1, shorter: true, soon: null })).toBe(
+    expect(shorterText({ months: 1, shorter: true, soon: null, next_deletion: null })).toBe(
       "Photos will be kept 1 month after upload. No photo is deleted earlier than 14 days from now.",
+    );
+    expect(
+      shorterText({
+        months: 6,
+        shorter: true,
+        soon: null,
+        next_deletion: { date: "2026-12-01", count: 30 },
+      }),
+    ).toBe(
+      "Photos will be kept 6 months after upload. No photo is deleted earlier than 14 days from now. Next deletion: 1 Dec 2026 — 30 photos.",
+    );
+    expect(
+      shorterText({
+        months: 3,
+        shorter: true,
+        soon: { date: "2026-11-05", count: 2 },
+        next_deletion: { date: "2026-11-05", count: 2 },
+      }),
+    ).toBe(
+      "Photos will be kept 3 months after upload. 2 photos will be deleted on 5 Nov 2026. Deleted photos cannot be restored.",
     );
     expect(deletedText("2027-01-14T23:30:00Z", "Europe/Warsaw")).toBe(
       "Deleted by retention policy, 15 Jan 2027",

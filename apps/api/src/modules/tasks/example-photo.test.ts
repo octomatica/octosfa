@@ -337,6 +337,14 @@ describe("from the admin app", () => {
       `${MOBILE}/projects/${P}/tasks/${second.id}/example-photo`,
     );
     expect(none.statusCode).toBe(404);
+    // The stream tells the phone the example is gone, so it stops asking for the file.
+    const after = await inject(tokens.supervisor, "POST", `${MOBILE}/projects/${P}/sync/pull`, {
+      streams: { tasks: {} },
+    });
+    const records = after.json().streams.tasks.records as { id: string }[];
+    expect(records.find((r) => r.id === second.id)).toMatchObject({
+      example_photo_uploaded: false,
+    });
   });
 
   test("not a JPEG — 400; larger than the limit — 400 (body/example_photo)", async () => {

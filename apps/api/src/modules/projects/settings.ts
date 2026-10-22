@@ -2,15 +2,21 @@
 // context): they never read the `project` table themselves.
 import { and, asc, cancelReason, eq, project, sql, type Transaction } from "@sfa/db";
 
-/** Photo retention of the project in months (RFC-0 «Масштаб»); `undefined` — no such project. */
+/**
+ * Photo retention of the project in months (RFC-0 «Масштаб»); `undefined` — no such project.
+ * `share` holds the row until commit: a term written from it is not overtaken by a concurrent
+ * change of the term, which waits (ADR-0086 п. 5).
+ */
 export async function photoRetentionMonths(
   tx: Transaction,
   projectId: string,
+  options: { share?: boolean } = {},
 ): Promise<number | undefined> {
-  const [row] = await tx
+  const query = tx
     .select({ months: project.photoRetentionMonths })
     .from(project)
     .where(eq(project.id, projectId));
+  const [row] = options.share ? await query.for("share") : await query;
   return row?.months;
 }
 

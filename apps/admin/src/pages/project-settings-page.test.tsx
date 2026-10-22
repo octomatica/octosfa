@@ -95,6 +95,7 @@ function server(initial = false) {
         months,
         shorter: months < retention.months,
         soon: months < retention.months ? { date: "2026-11-05", count: 1240 } : null,
+        next_deletion: { date: "2026-11-05", count: 1240 },
       });
     })
     .on(`PUT ${RETENTION}`, async (request) => {

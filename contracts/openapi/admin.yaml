@@ -3502,10 +3502,15 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/PhotoDeletionDay"
+        next_deletion:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/PhotoDeletionDay"
       required:
         - months
         - shorter
         - soon
+        - next_deletion
       additionalProperties: false
     TaskStatus:
       type: string

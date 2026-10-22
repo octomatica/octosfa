@@ -122,7 +122,11 @@ export const projectDirectory: ProjectDirectory = { projectName };
  */
 export interface ProjectSettings {
   /** Photo retention in months (`expires_at` of an uploaded photo, RFC-1 «Фото»). */
-  photoRetentionMonths(tx: AppTransaction, projectId: string): Promise<number | undefined>;
+  photoRetentionMonths(
+    tx: AppTransaction,
+    projectId: string,
+    options?: { share?: boolean },
+  ): Promise<number | undefined>;
   /**
    * Sets the photo retention, returns the previous one (`undefined` — no such project); written by
    * `visits`, which moves the terms of the photos with it (task 7.4, ADR-0086).

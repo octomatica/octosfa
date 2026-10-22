@@ -152,6 +152,7 @@ describe("the retention of a project", () => {
       shorter: true,
       // PHOTO.first would be due on 2026-08-01: it goes 14 days from now instead.
       soon: { date: "2026-10-29", count: 1 },
+      next_deletion: { date: "2026-10-29", count: 1 },
     });
     expect(await terms()).toEqual(before);
 
@@ -175,7 +176,12 @@ describe("the retention of a project", () => {
 
   test("a longer term moves every photo not deleted from its upload", async () => {
     const preview = await call("GET", "/photo-retention/preview?months=24");
-    expect(preview.json()).toEqual({ months: 24, shorter: false, soon: null });
+    expect(preview.json()).toEqual({
+      months: 24,
+      shorter: false,
+      soon: null,
+      next_deletion: { date: "2028-05-01", count: 1 },
+    });
     const res = await call("PUT", "/photo-retention", "platformAdmin", { months: 24 });
     expect(res.json()).toMatchObject({
       months: 24,
@@ -203,6 +209,39 @@ describe("the retention of a project", () => {
     );
     expect(await terms()).toEqual(before);
   });
+
+  test("a shorter term keeps a term already closer than 14 days; one past due counts as today", async () => {
+    await query(h.db.ownerUrl, "UPDATE photo SET expires_at = $2 WHERE id = $1", [
+      PHOTO.shared,
+      "2026-10-20T10:00:00Z",
+    ]);
+    const preview = await call("GET", "/photo-retention/preview?months=1");
+    expect(preview.json()).toEqual({
+      months: 1,
+      shorter: true,
+      // Only PHOTO.first is brought forward; PHOTO.shared was due sooner anyway.
+      soon: { date: "2026-10-29", count: 1 },
+      next_deletion: { date: "2026-10-20", count: 1 },
+    });
+    expect((await call("PUT", "/photo-retention", "projectAdmin", { months: 1 })).statusCode).toBe(
+      200,
+    );
+    expect(await terms()).toMatchObject({
+      [PHOTO.first]: "2026-10-29T08:00:00.000Z",
+      [PHOTO.shared]: "2026-10-20T10:00:00.000Z",
+    });
+    expect(await termB()).toBe("2026-11-01T10:00:00.000Z");
+
+    // Past due, not deleted yet (the worker has not run): the next deletion is today, not the past.
+    await query(h.db.ownerUrl, "UPDATE photo SET expires_at = $2 WHERE id = $1", [
+      PHOTO.shared,
+      "2026-10-10T10:00:00Z",
+    ]);
+    expect((await call("GET", "/photo-retention")).json().next_deletion).toEqual({
+      date: "2026-10-15",
+      count: 1,
+    });
+  });
 });
 
 test("a deleted photo in the visit card: no link, when it was deleted", async () => {
@@ -225,7 +264,7 @@ test("a project without uploaded photos has no next deletion", async () => {
     [P],
   );
   expect((await call("GET", "/photo-retention")).json()).toEqual({
-    months: 24,
+    months: 1,
     deletion_started: true,
     next_deletion: null,
   });
