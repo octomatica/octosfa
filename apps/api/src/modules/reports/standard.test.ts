@@ -292,6 +292,55 @@ describe("a new project", () => {
   });
 });
 
+describe("writes at once", () => {
+  const params = async () =>
+    (
+      await query<{ report_params: Record<string, unknown> }>(
+        h.db.ownerUrl,
+        "SELECT report_params FROM project WHERE id = $1",
+        [P],
+      )
+    )[0]?.report_params;
+
+  test("a cleared question survives a list running at the same time", async () => {
+    await query(h.db.ownerUrl, "UPDATE project SET report_params = '{}' WHERE id = $1", [P]);
+    const [patch] = await Promise.all([
+      call("PATCH", `/projects/${P}/report-settings`, tokens.admin, { availability: null }),
+      list(),
+    ]);
+    expect(patch.statusCode).toBe(200);
+    expect((await params())?.availability).toBeNull();
+    expect(byKey(await list(), "availability").missing_params).toEqual(["availability"]);
+  });
+
+  test("two changes at once both stay", async () => {
+    const [a, b] = await Promise.all([
+      call("PATCH", `/projects/${P}/report-settings`, tokens.admin, { rrp: "rrp" }),
+      call("PATCH", `/projects/${P}/report-settings`, tokens.admin, { promo: null }),
+    ]);
+    expect([a.statusCode, b.statusCode]).toEqual([200, 200]);
+    expect(await params()).toMatchObject({ rrp: "rrp", promo: null, availability: null });
+  });
+
+  test("a chosen key no longer in the config can be sent again unchanged", async () => {
+    await query(
+      h.db.ownerUrl,
+      `UPDATE project SET report_params = report_params || '{"price": "old_price_q"}' WHERE id = $1`,
+      [P],
+    );
+    const res = await call("PATCH", `/projects/${P}/report-settings`, tokens.admin, {
+      price: "old_price_q",
+      availability: "on_shelf",
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().price).toMatchObject({ key: "old_price_q", label: null });
+    const other = await call("PATCH", `/projects/${P}/report-settings`, tokens.admin, {
+      promo: "old_price_q",
+    });
+    expect(other.statusCode).toBe(400);
+  });
+});
+
 describe("rights", () => {
   test("a supervisor sees the reports, not the settings; the observer sees neither", async () => {
     expect((await list(P, tokens.supervisor)).length).toBe(8);
@@ -345,6 +394,11 @@ describe("units", () => {
     expect(withAutoPicks(catalog, {})).toEqual({ params: { promo: "d" }, changed: true });
     expect(withAutoPicks(catalog, { promo: null })).toEqual({
       params: { promo: null },
+      changed: false,
+    });
+    // A chosen key stays, whatever the candidates now.
+    expect(withAutoPicks(catalog, { availability: "x", promo: "y" })).toEqual({
+      params: { availability: "x", promo: "y" },
       changed: false,
     });
     expect(bindingProblem(catalog, "price", "c")).toContain("c does not fit");

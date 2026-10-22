@@ -1,7 +1,12 @@
 // HTTP of `reports` under the admin prefix (`/api/admin/v1`): the field catalog of a project and
 // running a report (task 5.4, ADR-0065 п. 10); the list of reports and the settings «Reports»
 // (task 5.5, ADR-0066).
-import { REPORT_TEMPLATE_PARAMS, type ReportFilter, type ReportRange } from "@sfa/config";
+import {
+  REPORT_TEMPLATE_PARAMS,
+  type ReportFilter,
+  type ReportRange,
+  type TemplateParam as TemplateParamKey,
+} from "@sfa/config";
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -139,7 +144,7 @@ const ReportResultBody = z
   })
   .meta({ id: "ReportResult" });
 
-const TemplateParam = z.enum(REPORT_TEMPLATE_PARAMS as ["availability", "price", "rrp", "promo"]);
+const TemplateParam = z.enum(REPORT_TEMPLATE_PARAMS as [TemplateParamKey, ...TemplateParamKey[]]);
 
 const ReportListEntry = z
   .object({

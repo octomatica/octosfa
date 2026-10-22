@@ -132,6 +132,8 @@ export async function updateDeviceSettings(
 /**
  * Keys chosen for the parameters of standard reports (ADR-0066 п. 2): parameter → question or SKU
  * attribute key; `null` — cleared by the Project admin. `undefined` — no such project in the context.
+ * Locks the project row until the end of the transaction: the caller writes them back changed, and
+ * two such transactions at once would lose one change.
  */
 export async function reportParams(
   tx: Transaction,
@@ -140,7 +142,8 @@ export async function reportParams(
   const [row] = await tx
     .select({ params: project.reportParams })
     .from(project)
-    .where(eq(project.id, projectId));
+    .where(eq(project.id, projectId))
+    .for("update");
   return row && (row.params as Record<string, string | null>);
 }
 

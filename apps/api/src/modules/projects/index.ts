@@ -133,7 +133,8 @@ export interface ProjectSettings {
   cancelReasons(tx: AppTransaction, projectId: string): Promise<CancelReason[]>;
   /**
    * Keys of the parameters of standard reports, chosen in the settings «Reports» (ADR-0066 п. 2);
-   * read and written by `reports`, which checks them against its field catalog.
+   * read and written by `reports`, which checks them against its field catalog. Reading locks the
+   * project row until the end of the transaction.
    */
   reportParams(
     tx: AppTransaction,

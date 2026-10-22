@@ -299,13 +299,14 @@ export class ReportsService {
       async (tx): Promise<ReportsResult<ReportSettings>> => {
         const catalog = await this.loadCatalog(tx, projectId);
         if (change !== undefined) {
+          const stored = (await this.deps.settings.reportParams(tx, projectId)) ?? {};
+          // A key already chosen stays valid after its question left the config (ADR-0066 п. 2).
           const problems = Object.entries(change).flatMap(([param, key]) => {
-            if (key === null || key === undefined) return [];
+            if (key === null || key === undefined || stored[param] === key) return [];
             const problem = bindingProblem(catalog, param as TemplateParam, key);
             return problem === undefined ? [] : [`body/${param}: ${problem}`];
           });
           if (problems.length > 0) return fail("invalid", problems.join("; "));
-          const stored = (await this.deps.settings.reportParams(tx, projectId)) ?? {};
           const merged = { ...stored };
           for (const [param, key] of Object.entries(change)) {
             if (key !== undefined) merged[param] = key;
