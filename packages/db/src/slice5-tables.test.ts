@@ -168,6 +168,21 @@ describe("report", () => {
   });
 });
 
+describe("project.report_params", () => {
+  test("starts empty for every project; only an object is stored (task 5.5)", async () => {
+    const [row] = await q<{ report_params: unknown }>(
+      "SELECT report_params FROM project WHERE id = $1",
+      [A.project],
+    );
+    expect(row?.report_params).toEqual({});
+    await inA(sql`UPDATE project SET report_params = '{"availability": "on_shelf", "rrp": null}'
+      WHERE id = ${A.project}`);
+    const set = inA(sql`UPDATE project SET report_params = '[]' WHERE id = ${A.project}`);
+    expect(await rejectionCode(set)).toBe("23514");
+    await inA(sql`UPDATE project SET report_params = '{}' WHERE id = ${A.project}`);
+  });
+});
+
 describe("marts", () => {
   const visit = (id: string, extra: ReturnType<typeof sql>) =>
     inA(sql`INSERT INTO rpt.fact_visit (visit_id, tenant_id, project_id, visit_date, user_id,

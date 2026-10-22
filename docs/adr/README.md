@@ -86,4 +86,6 @@
 | [ADR-0063](0063-report-definition-contract.md) | Контракт `ReportDefinition` v1 — ветки по виду, `sys.date`, `active_on` и `deviation_pct`, шаблоны стандартных отчётов с параметрами | утверждён |
 | [ADR-0064](0064-mart-worker.md) | Воркер витрин — очередь в Postgres, обработчики событий, `rebuild-reports`, воркер в образе API и Valkey на staging | утверждён |
 | [ADR-0065](0065-report-compiler.md) | Компилятор отчётов — каталог полей, источник на метрику и их слияние, область супервайзера, лимиты 15 с и 2 тяжёлых запроса, журнал `reports.query` | утверждён |
+| [ADR-0066](0066-standard-reports-and-question-binding.md) | Стандартные отчёты проекта и привязка вопросов — шаблоны в коде, `project.report_params`, автовыбор, отчёты появляются при первом списке | утверждён |
+| [ADR-0067](0067-photo-thumbnails-and-photo-report-api.md) | Превью фото и API фотоотчёта — задачу BullMQ ставит воркер витрин, отметки в `fact_photo`, проверка SHA-256, лента по курсору с группировкой по визиту, ключ фото у воркера staging | утверждён |
 | [ADR-0068](0068-last-prices-stream.md) | Поток `last_prices` — витрина последних цен с `change_seq`, область собственных точек, флаг `price_hint` | утверждён |

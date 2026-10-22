@@ -1,7 +1,16 @@
 // Running reports for the admin app (task 5.4, ADR-0065 п. 7–10): who may run what, the field
 // catalog with its cache, the screen's filters, the limits and the journal `reports.query`.
-import { parseReportDefinition, type ReportDefinition, type ReportParseResult } from "@sfa/config";
-import { type AppDatabase, and, eq, report, sql, type Transaction } from "@sfa/db";
+import {
+  parseReportDefinition,
+  REPORT_PARAMS,
+  REPORT_TEMPLATE_PARAMS,
+  type ReportDefinition,
+  type ReportParseResult,
+  type ReportTemplate,
+  standardReportTemplates,
+  type TemplateParam,
+} from "@sfa/config";
+import { type AppDatabase, and, eq, isNotNull, report, sql, type Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
 import type { CurrentUser } from "../auth/index.ts";
 import type { ReportAttributes } from "../catalog/index.ts";
@@ -18,6 +27,17 @@ import { type CompiledReport, CompileError, compileReport, type ReportColumn } f
 import { localDate } from "./dates.ts";
 import { type ScreenFilters, withScreen } from "./screen.ts";
 import { Semaphore } from "./semaphore.ts";
+import {
+  bindingProblem,
+  candidates,
+  missingParams,
+  type ParamCandidate,
+  type ReportParams,
+  type ReportParamsChange,
+  sameJson,
+  standardViews,
+  withAutoPicks,
+} from "./standard.ts";
 
 /**
  * Who runs reports in slice 5: Platform admin and the Project admin — the whole project, a
@@ -28,6 +48,9 @@ export const REPORT_RUNNER_ROLES: readonly AdminRole[] = [
   "project_admin",
   "supervisor",
 ];
+
+/** Who chooses the questions of standard reports: those who manage the project settings. */
+export const REPORT_SETTINGS_ROLES: readonly AdminRole[] = ["platform_admin", "project_admin"];
 
 export interface ReportLimits {
   /** `statement_timeout` of one view (RFC-5: 15 s). */
@@ -50,7 +73,10 @@ export interface ReportsDeps {
   org: Pick<OrgStructure, "subtree">;
   configs: Pick<ConfigDocuments, "currentVersion" | "find">;
   attributes: ReportAttributes;
-  settings: Pick<ProjectSettings, "timezone" | "cancelReasons">;
+  settings: Pick<
+    ProjectSettings,
+    "timezone" | "cancelReasons" | "reportParams" | "setReportParams"
+  >;
   sync: SyncState;
   now: () => Date;
   limits: ReportLimits;
@@ -61,6 +87,8 @@ export type ReportFailure =
   | "not_found"
   /** The user sees the project but not its reports (the observer before 5.11). */
   | "forbidden"
+  /** A standard report whose required question is not chosen yet: `missing` names it. */
+  | "not_configured"
   /** The definition or the screen's filters are refused: `message` says where and why. */
   | "invalid"
   /** `statement_timeout` (RFC-5 «Отчёт слишком тяжёлый»). */
@@ -70,7 +98,12 @@ export type ReportFailure =
 
 export type ReportsResult<T> =
   | { ok: true; value: T }
-  | { ok: false; reason: ReportFailure; message?: string | undefined };
+  | {
+      ok: false;
+      reason: ReportFailure;
+      message?: string | undefined;
+      missing?: TemplateParam[] | undefined;
+    };
 
 export type Cell = string | number | boolean | null;
 
@@ -82,6 +115,40 @@ export interface ReportResult {
   /** There are more rows than the limit of the view. */
   truncated: boolean;
 }
+
+/** What the photo report may show to a user (ADR-0067 п. 5). */
+export interface PhotoScope {
+  scope: AdminProjectScope;
+  /** A supervisor's subtree; `undefined` — the whole project. */
+  team: string[] | undefined;
+  /** Question labels by key: the latest published version that has the key. */
+  questions: Map<string, string>;
+}
+
+/** A report of the project as the list shows it. */
+export interface ReportEntry {
+  id: string;
+  /** Key of the standard template; `null` — an own report (slice 6). */
+  templateKey: string | null;
+  title: string;
+  visibleToClient: boolean;
+  /** Required parameters not chosen: the report says «choose the question in the settings». */
+  missing: TemplateParam[];
+  /** The views; while `missing` is not empty — the template's, with placeholders. */
+  views: unknown[];
+}
+
+/** One parameter of the settings «Reports». */
+export interface ReportParamSetting {
+  /** The chosen key; `null` — none. */
+  key: string | null;
+  /** Its label: the question label or attribute name; `null` — none or no longer in the catalog. */
+  label: string | null;
+  /** What can be chosen. */
+  candidates: ParamCandidate[];
+}
+
+export type ReportSettings = Record<TemplateParam, ReportParamSetting>;
 
 /** What a run is, for the journal: a stored report or a definition from the request. */
 interface RunSubject {
@@ -97,6 +164,14 @@ interface RunContext {
   catalog: ProjectCatalog;
   cancelReasons: Map<string, string>;
 }
+
+let templates: Map<string, ReportTemplate> | undefined;
+
+/** The standard templates by key. */
+const TEMPLATES = () => {
+  templates ??= new Map(standardReportTemplates().map((t) => [t.key, t]));
+  return templates;
+};
 
 const fail = (reason: ReportFailure, message?: string) => ({ ok: false, reason, message }) as const;
 
@@ -157,6 +232,16 @@ export class ReportsService {
       { accessMode: "read only" },
     );
     if (loaded === undefined) return fail("not_found");
+    const template = TEMPLATES().get(loaded.row.templateKey ?? "");
+    const missing = template === undefined ? [] : missingParams(template, loaded.row.views);
+    if (missing.length > 0) {
+      return {
+        ok: false,
+        reason: "not_configured",
+        message: `Choose the question of the report in the project settings: ${missing.join(", ")}`,
+        missing,
+      };
+    }
     const views = Array.isArray(loaded.row.views) ? loaded.row.views : [];
     if (view >= views.length) return fail("invalid", `body/view: the report has ${views.length}`);
     const parsed = parseReportDefinition(views[view]);
@@ -183,6 +268,156 @@ export class ReportsService {
       { accessMode: "read only" },
     );
     return this.run(user, ctx, parsed.value, screen, { view: 0 }, log);
+  }
+
+  /**
+   * Who sees which photos (ADR-0067 п. 5): the rights of reports, the supervisor's subtree and the
+   * question labels of the catalog.
+   */
+  async photoScope(user: CurrentUser, projectId: string): Promise<ReportsResult<PhotoScope>> {
+    const allowed = await this.allowed(user, projectId);
+    if (!allowed.ok) return allowed;
+    const scope = allowed.value;
+    const value = await this.deps.appDb.withContext(
+      { tenantId: scope.tenantId, projectId, userId: user.id },
+      async (tx) => {
+        const team =
+          scope.role === "supervisor"
+            ? await this.deps.org.subtree(tx, projectId, user.id)
+            : undefined;
+        const catalog = await this.loadCatalog(tx, projectId);
+        const questions = new Map<string, string>();
+        for (const f of catalog.fields.values()) {
+          if (f.id.startsWith("q.")) questions.set(f.id.slice(2), f.label);
+        }
+        return { scope, team, questions };
+      },
+      { accessMode: "read only" },
+    );
+    return { ok: true, value };
+  }
+
+  /**
+   * Reports of the project (ADR-0066 п. 3): the standard ones by their order, created and brought
+   * up to the templates and the chosen questions first, then own reports (slice 6).
+   */
+  async listReports(user: CurrentUser, projectId: string): Promise<ReportsResult<ReportEntry[]>> {
+    const scope = await this.allowed(user, projectId);
+    if (!scope.ok) return scope;
+    const entries = await this.deps.appDb.withContext(
+      { tenantId: scope.value.tenantId, projectId, userId: user.id },
+      async (tx) => {
+        await this.syncStandard(tx, scope.value, await this.loadCatalog(tx, projectId));
+        const rows = await tx
+          .select({ id: report.id, templateKey: report.templateKey, views: report.views })
+          .from(report)
+          .where(eq(report.projectId, projectId))
+          .orderBy(report.createdAt, report.id);
+        return rows.flatMap((r) => this.entry(r));
+      },
+    );
+    const order = (e: ReportEntry) =>
+      TEMPLATES().get(e.templateKey ?? "")?.order ?? Number.MAX_SAFE_INTEGER;
+    return { ok: true, value: entries.sort((a, b) => order(a) - order(b)) };
+  }
+
+  /** The settings «Reports» (В4); with `change`, checks and saves it first. */
+  async reportSettings(
+    user: CurrentUser,
+    projectId: string,
+    change?: ReportParamsChange,
+  ): Promise<ReportsResult<ReportSettings>> {
+    const scope = await this.deps.adminScope(user, projectId);
+    if (scope === undefined) return fail("not_found");
+    if (!REPORT_SETTINGS_ROLES.includes(scope.role)) return fail("forbidden");
+    return this.deps.appDb.withContext(
+      { tenantId: scope.tenantId, projectId, userId: user.id },
+      async (tx): Promise<ReportsResult<ReportSettings>> => {
+        const catalog = await this.loadCatalog(tx, projectId);
+        if (change !== undefined) {
+          const stored = (await this.deps.settings.reportParams(tx, projectId)) ?? {};
+          // A key already chosen stays valid after its question left the config (ADR-0066 п. 2).
+          const problems = Object.entries(change).flatMap(([param, key]) => {
+            if (key === null || key === undefined || stored[param] === key) return [];
+            const problem = bindingProblem(catalog, param as TemplateParam, key);
+            return problem === undefined ? [] : [`body/${param}: ${problem}`];
+          });
+          if (problems.length > 0) return fail("invalid", problems.join("; "));
+          const merged = { ...stored };
+          for (const [param, key] of Object.entries(change)) {
+            if (key !== undefined) merged[param] = key;
+          }
+          await this.deps.settings.setReportParams(tx, projectId, merged);
+        }
+        const params = await this.syncStandard(tx, scope, catalog);
+        const settings = Object.fromEntries(
+          REPORT_TEMPLATE_PARAMS.map((param) => {
+            const key = params[param] ?? null;
+            const found = candidates(catalog, param);
+            const prefix = REPORT_PARAMS[param].kind === "question" ? "q." : "attr.product.";
+            const field = key === null ? undefined : catalog.fields.get(`${prefix}${key}`);
+            return [param, { key, label: field?.label ?? null, candidates: found }];
+          }),
+        ) as ReportSettings;
+        return { ok: true, value: settings };
+      },
+    );
+  }
+
+  /**
+   * Brings the standard reports of the project up to the templates and the chosen parameters,
+   * choosing single fitting questions first (ADR-0066 п. 2–3). Writes only what differs; two
+   * requests at once write the same rows. Returns the parameters.
+   */
+  private async syncStandard(
+    tx: Transaction,
+    scope: AdminProjectScope,
+    catalog: ProjectCatalog,
+  ): Promise<ReportParams> {
+    const projectId = scope.projectId;
+    const stored = ((await this.deps.settings.reportParams(tx, projectId)) ?? {}) as ReportParams;
+    const { params, changed } = withAutoPicks(catalog, stored);
+    if (changed) await this.deps.settings.setReportParams(tx, projectId, params);
+    const rows = await tx
+      .select({ id: report.id, templateKey: report.templateKey, views: report.views })
+      .from(report)
+      .where(and(eq(report.projectId, projectId), isNotNull(report.templateKey)));
+    const existing = new Map(rows.map((r) => [r.templateKey, r]));
+    for (const template of standardReportTemplates()) {
+      const views = standardViews(template, params);
+      const row = existing.get(template.key);
+      if (row === undefined) {
+        await tx
+          .insert(report)
+          .values({ tenantId: scope.tenantId, projectId, templateKey: template.key, views })
+          .onConflictDoNothing({ target: [report.projectId, report.templateKey] });
+      } else if (!sameJson(row.views, views)) {
+        await tx.update(report).set({ views, updatedAt: sql`now()` }).where(eq(report.id, row.id));
+      }
+    }
+    return params;
+  }
+
+  /** A row of the list; a report of a template removed from the repository is not listed. */
+  private entry(r: { id: string; templateKey: string | null; views: unknown }): ReportEntry[] {
+    const views = Array.isArray(r.views) ? (r.views as unknown[]) : [];
+    if (r.templateKey === null) {
+      const first = views[0] as { title?: unknown } | undefined;
+      const title = typeof first?.title === "string" ? first.title : "";
+      return [{ id: r.id, templateKey: null, title, visibleToClient: false, missing: [], views }];
+    }
+    const template = TEMPLATES().get(r.templateKey);
+    if (template === undefined) return [];
+    return [
+      {
+        id: r.id,
+        templateKey: r.templateKey,
+        title: template.title,
+        visibleToClient: template.visible_to_client,
+        missing: missingParams(template, views),
+        views,
+      },
+    ];
   }
 
   private async allowed(

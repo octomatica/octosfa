@@ -286,6 +286,7 @@ export async function harness(
     attributes: reportAttributes,
     settings: projectSettings,
     sync: syncState,
+    storage: options.storage,
     now: () => now,
     ...(options.reportLimits === undefined ? {} : { limits: options.reportLimits }),
   });

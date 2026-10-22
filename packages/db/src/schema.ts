@@ -105,6 +105,12 @@ export const project = pgTable(
     editWindowHours: integer("edit_window_hours").notNull().default(0),
     /** Local time of the evening «not sent» reminder on devices (ADR-0036 п. 7, Г9). */
     syncReminderTime: time("sync_reminder_time").notNull().default("19:00"),
+    /**
+     * Questions and the SKU attribute of standard reports (ADR-0061 п. 4, ADR-0066 п. 2): template
+     * parameter → question or attribute key. An absent parameter may still be chosen automatically;
+     * `null` — cleared by the Project admin, never chosen automatically.
+     */
+    reportParams: jsonb("report_params").notNull().default({}),
     ...timestamps,
   },
   (t) => [
@@ -114,6 +120,7 @@ export const project = pgTable(
     unique("project_tenant_id_id_unique").on(t.tenantId, t.id),
     check("project_photo_retention_positive", sql`${t.photoRetentionMonths} > 0`),
     check("project_edit_window_hours_range", sql`${t.editWindowHours} BETWEEN 0 AND 23`),
+    check("project_report_params_object", sql`jsonb_typeof(${t.reportParams}) = 'object'`),
   ],
 );
 
@@ -1568,6 +1575,13 @@ export const factPhoto = rpt.table(
     storageKey: text("storage_key").notNull(),
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /**
+     * When the worker stored the 400 px thumbnail (ADR-0067 п. 2–3); empty — none, the photo report
+     * shows the original. Kept when the worker deletes and inserts the row again.
+     */
+    thumbAt: timestamp("thumb_at", { withTimezone: true }),
+    /** The stored file differs from the SHA-256 checked at `complete` (ADR-0020, ADR-0067 п. 2). */
+    sha256Mismatch: boolean("sha256_mismatch").notNull().default(false),
   },
   (t) => [
     primaryKey({ name: "fact_photo_pk", columns: [t.visitDate, t.photoId] }),

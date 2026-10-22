@@ -10,6 +10,7 @@ import {
   type SortByMetric,
   type TemplateParam,
 } from "./generated/report-definition.ts";
+import { reportTemplatesJson } from "./generated/report-templates.ts";
 import type { Question } from "./generated/visit-config.ts";
 import { type Issue, readable } from "./visit-config.ts";
 
@@ -196,6 +197,28 @@ export function parseReportTemplate(document: unknown): ReportParseResult<Report
     }
   }
   return issues.length === 0 ? result : { ok: false, issues };
+}
+
+/** Templates parsed and sorted by `order`; an invalid one throws. */
+export function sortedTemplates(documents: readonly unknown[]): ReportTemplate[] {
+  return documents
+    .map((document) => {
+      const parsed = parseReportTemplate(document);
+      if (!parsed.ok) throw new Error(`Invalid report template: ${JSON.stringify(parsed.issues)}`);
+      return parsed.value;
+    })
+    .sort((a, b) => a.order - b.order);
+}
+
+let standard: readonly ReportTemplate[] | undefined;
+
+/**
+ * The standard report templates of contracts/report-templates/ (ADR-0066 п. 1), by `order`. Each
+ * passes {@link parseReportTemplate}; one that does not is a bug of the repository and throws.
+ */
+export function standardReportTemplates(): readonly ReportTemplate[] {
+  standard ??= sortedTemplates(reportTemplatesJson);
+  return standard;
 }
 
 /** Keys the project bound to template parameters; `null` or absent — not bound. */

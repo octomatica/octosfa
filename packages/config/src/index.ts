@@ -78,6 +78,7 @@ export {
   type ReportSystemField,
   reportDefinitionSchema,
   reportTemplateSchema,
+  standardReportTemplates,
 } from "./reports.ts";
 export { ANSWER_ERROR_CODES, answerErrorSchema, answerSchema } from "./visit-answers.ts";
 export {

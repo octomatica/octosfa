@@ -4376,6 +4376,207 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reports of the project: the 7 standard ones by their order
+         * @description Standard reports appear in a project at its first list and follow the templates of the repository and the questions chosen in the settings «Reports» (ADR-0066). Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReportListEntry"][];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/report-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The settings «Reports»: questions of availability, price, promo and the RRP
+         * @description A parameter never chosen gets the single fitting question automatically (not the RRP). Platform admin and the Project admin; anyone else who sees the project — 403.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReportSettings"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Choose questions of standard reports; a field left out keeps its value
+         * @description `null` clears a choice, and it is not made automatically again. A key that does not fit the parameter — 400 with the field. Platform admin and the Project admin; anyone else who sees the project — 403.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateReportSettingsRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReportSettings"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/admin/v1/projects/{projectId}/reports/{reportId}/run": {
         parameters: {
             query?: never;
@@ -4387,7 +4588,7 @@ export interface paths {
         put?: never;
         /**
          * Run one view of a report of the project with the filters of the screen
-         * @description A refused definition or filter — 400 with the path; over 15 s — 422 report_too_heavy; no place for a heavy query within 15 s — 429 report_busy. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         * @description A refused definition or filter — 400 with the path; a standard report whose question is not chosen — 409 report_not_configured with missing_params; over 15 s — 422 report_too_heavy; no place for a heavy query within 15 s — 429 report_busy. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
          */
         post: {
             parameters: {
@@ -4448,6 +4649,15 @@ export interface paths {
                     };
                     content: {
                         "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ReportRefusal"];
                     };
                 };
                 /** @description Default Response */
@@ -4575,6 +4785,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/photo-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The photo report: photos of visits with filters, by pages of up to 60
+         * @description From the marts (RFC-5 «Фотоотчёт», ADR-0067 п. 5); photos deleted by retention are not shown. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         */
+        get: {
+            parameters: {
+                query: {
+                    from: string;
+                    to: string;
+                    chain?: string;
+                    outlet_id?: string;
+                    user_id?: string;
+                    question_key?: string;
+                    product_id?: string;
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PhotoReportPage"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -4615,6 +4912,12 @@ export interface components {
             filters?: {
                 [key: string]: unknown;
             };
+        };
+        UpdateReportSettingsRequestInput: {
+            availability?: string | null;
+            price?: string | null;
+            rrp?: string | null;
+            promo?: string | null;
         };
         AdminLoginRequestInput: {
             email: string;
@@ -4797,6 +5100,55 @@ export interface components {
             /** @enum {string} */
             status?: "cancelled";
         };
+        PhotoReportItem: {
+            /** Format: uuid */
+            id: string;
+            question_key: string | null;
+            question_label: string | null;
+            /** Format: uuid */
+            task_id: string | null;
+            product: {
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+            } | null;
+            /** Format: date-time */
+            taken_at: string;
+            /** @enum {string} */
+            source: "camera" | "gallery";
+            old_photo: boolean;
+            thumb_url: string | null;
+            url: string | null;
+            /** Format: date-time */
+            url_expires_at: string | null;
+        };
+        PhotoReportVisit: {
+            /** Format: uuid */
+            visit_id: string;
+            /** Format: date */
+            visit_date: string;
+            /** Format: date-time */
+            started_at: string;
+            /** @enum {string} */
+            status: "completed" | "cancelled";
+            outlet: {
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+                address: string | null;
+                chain: string | null;
+            };
+            user: {
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+            };
+            photos: components["schemas"]["PhotoReportItem"][];
+        };
+        PhotoReportPage: {
+            visits: components["schemas"]["PhotoReportVisit"][];
+            next_cursor: string | null;
+        };
         ReportField: {
             id: string;
             label: string;
@@ -4838,12 +5190,38 @@ export interface components {
             };
             truncated: boolean;
         };
+        ReportListEntry: {
+            /** Format: uuid */
+            id: string;
+            template_key: string | null;
+            title: string;
+            visible_to_client: boolean;
+            missing_params: ("availability" | "price" | "rrp" | "promo")[];
+            views: {
+                [key: string]: unknown;
+            }[];
+        };
+        ReportParamSetting: {
+            key: string | null;
+            label: string | null;
+            candidates: {
+                key: string;
+                label: string;
+            }[];
+        };
+        ReportSettings: {
+            availability: components["schemas"]["ReportParamSetting"];
+            price: components["schemas"]["ReportParamSetting"];
+            rrp: components["schemas"]["ReportParamSetting"];
+            promo: components["schemas"]["ReportParamSetting"];
+        };
         ReportRefusal: {
             statusCode: number;
             error: string;
             message: string;
             /** @enum {string} */
-            code: "report_too_heavy" | "report_busy";
+            code: "report_too_heavy" | "report_busy" | "report_not_configured";
+            missing_params?: ("availability" | "price" | "rrp" | "promo")[];
         };
         ErrorResponse: {
             statusCode: number;

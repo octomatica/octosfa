@@ -14,7 +14,9 @@ import {
   type ReportTemplate,
   reportDefinitionSchema,
   reportPlaceholders,
+  standardReportTemplates,
 } from "./index.ts";
+import { sortedTemplates } from "./reports.ts";
 
 // Shared fixtures of report definitions and templates (ADR-0063); only this package reads them:
 // the phone has no reports.
@@ -112,6 +114,29 @@ describe("standard report templates (contracts/report-templates)", () => {
       Object.entries(bindings).filter(([k]) => !(t.optional_params ?? []).includes(k as never)),
     );
     expect(instantiateReportTemplate(t, withoutOptional).ok).toBe(true);
+  });
+});
+
+describe("standardReportTemplates", () => {
+  test("are the generated templates of contracts/report-templates, by order, parsed once", () => {
+    const list = standardReportTemplates();
+    expect(list.map((t) => t.key)).toEqual([
+      "plan_completion",
+      "team_activity",
+      "availability",
+      "prices",
+      "promo",
+      "photos",
+      "tasks",
+    ]);
+    expect(list).toEqual(
+      templates.map(([f]) => template(`report-templates/${f}`)).sort((a, b) => a.order - b.order),
+    );
+    expect(standardReportTemplates()).toBe(list);
+  });
+
+  test("an invalid template throws", () => {
+    expect(() => sortedTemplates([{ key: "x" }])).toThrow("Invalid report template");
   });
 });
 

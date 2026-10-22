@@ -210,7 +210,7 @@ cmd_up() {
     [ -z "$current" ] || printf '%s\n' "$current" >"$DEPLOY_DIR/previous"
     printf '%s\n' "$release" >"$DEPLOY_DIR/current"
   fi
-  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform and worker as sfa_app (no superuser, no BYPASSRLS), photo key only at API, env file 600"
+  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform and worker as sfa_app (no superuser, no BYPASSRLS), photo key only at API and worker, env file 600"
 
   create_platform_admin "$release"
   log "release $release is running"
@@ -268,9 +268,15 @@ verify_release() {
       JWT_SECRET; do
       [[ " $worker_env " != *" $name "* ]] || problems+=("worker container has $name")
     done
+    # Thumbnails (task 5.6, ADR-0067 п. 6): Valkey and the photo storage, in releases that have them.
+    if grep -q '^      REDIS_URL: ' "$DEPLOY_DIR/releases/$release/compose.yaml"; then
+      for name in REDIS_URL S3_BUCKET_PHOTOS S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
+        [[ " $worker_env " == *" $name "* ]] || problems+=("worker container has no $name")
+      done
+    fi
   fi
-  # The photo storage key (task 1.13) and the key of the database key copies (ADR-0042): the API
-  # has them, no other running service does.
+  # The photo storage key (task 1.13): the API and the worker (thumbnails, ADR-0067 п. 6) have it;
+  # the key of the database key copies (ADR-0042): only the API. No other running service has them.
   if has_photo_storage "$release"; then
     for name in S3_BUCKET_PHOTOS S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
       [[ " $env_names " == *" $name "* ]] || problems+=("API container has no $name")
@@ -279,7 +285,8 @@ verify_release() {
   while read -r container service; do
     [ "$service" != api ] || continue
     # Names only: values stay inside the pipe (no grep -q: with pipefail an early exit fails it).
-    if docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
+    if [ "$service" != worker ] &&
+      docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
       cut -d= -f1 | grep -xE 'S3_ACCESS_KEY_ID|S3_SECRET_ACCESS_KEY' >/dev/null; then
       problems+=("${service:-$container} container has the photo storage key")
     fi
@@ -301,7 +308,7 @@ cmd_verify() {
   release="$(cat "$DEPLOY_DIR/current" 2>/dev/null || true)"
   [ -n "$release" ] || die "no release is running"
   verify_release "$release" || exit 1
-  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform and worker as sfa_app (no superuser, no BYPASSRLS), photo key only at API, env file 600"
+  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform and worker as sfa_app (no superuser, no BYPASSRLS), photo key only at API and worker, env file 600"
 }
 
 case "${1-}" in

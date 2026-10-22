@@ -1,8 +1,8 @@
 # apps/worker — @sfa/worker
 
-Фоновые задачи ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)): витрины отчётов ([RFC-5](../../docs/rfc/0005-reporting.md), [ADR-0062](../../docs/adr/0062-report-marts-and-outbox.md), [ADR-0064](../../docs/adr/0064-mart-worker.md)); дальше — превью фото (5.6) и выгрузки (5.9) на BullMQ + Valkey, сроки хранения.
+Фоновые задачи ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)): витрины отчётов ([RFC-5](../../docs/rfc/0005-reporting.md), [ADR-0062](../../docs/adr/0062-report-marts-and-outbox.md), [ADR-0064](../../docs/adr/0064-mart-worker.md)), превью фото на BullMQ + Valkey ([ADR-0067](../../docs/adr/0067-photo-thumbnails-and-photo-report-api.md)); дальше — выгрузки (5.9), сроки хранения.
 
-**Статус:** витрины из `rpt_outbox` (5.2). BullMQ и Valkey воркер пока не использует.
+**Статус:** витрины из `rpt_outbox` (5.2), превью 400 px (5.6).
 
 ## Что внутри
 
@@ -13,8 +13,9 @@
 | `src/marts/outbox.ts` | пачка событий проекта: блокировка проекта, `FOR UPDATE SKIP LOCKED`, слияние по виду, точка сохранения на группу, повтор сломанного события с паузой |
 | `src/marts/refresh.ts` | SQL обработчиков: что каждое событие перечитывает из рабочих таблиц и пишет в `rpt` (ADR-0064 п. 3); последние цены точек `refreshLastPrices` (ADR-0068) |
 | `src/marts/rebuild.ts`, `src/rebuild-cli.ts`, `bin/rebuild-reports.ts` | `rebuild-reports` по дням; контексты проектов; признак «витрины не наполнялись» |
+| `src/thumbs/` | превью (ADR-0067): `queue.ts` — очередь `thumbs` (BullMQ, `jobId` = фото) и её обработчик, `job.ts` — задача (строка `fact_photo`, оригинал, SHA-256, sharp, отметка `thumb_at` под `projectLock`), `image.ts` — ключ `_400` и sharp, `files.ts` — хранилище S3 |
 | `src/errors.ts`, `src/logger.ts` | Sentry (теги `job`, `tenant`, `project`, `service=worker`), pino |
-| `test/` | Testcontainers: один Postgres на прогон, своя база на файл; `createWorld` и `add*` пишут рабочие строки владельцем, как их оставил бы API |
+| `test/` | Testcontainers: один Postgres на прогон, своя база на файл; `createWorld` и `add*` пишут рабочие строки владельцем, как их оставил бы API; `storage.ts` — MinIO и Valkey для тестов превью |
 
 ## Правила
 
@@ -25,7 +26,8 @@
 - `rpt.last_price` — синхронизируемая витрина (`change_seq`, поток `last_prices`, [ADR-0068](../../docs/adr/0068-last-prices-stream.md)): пишется только при изменении строки, под блокировкой `change_seq` проекта, взятой после блокировки витрин (писатели API блокировку витрин не берут). При старте воркер наполняет её у проектов, где её ещё нет.
 - Новый вид события — обработчик в `apply` (`outbox.ts`), строка в таблице ADR-0064 п. 3, тест в `outbox.test.ts`; изменение формата витрины — миграция + `rebuild-reports --all` после выкатки.
 - В лог — идентификаторы, счётчики и SQLSTATE; никаких значений ответов, имён и строк подключения.
-- Задачи идемпотентны и могут быть пересозданы из БД: у Valkey нет восстановления на момент времени.
+- Задачи идемпотентны и могут быть пересозданы из БД: у Valkey нет восстановления на момент времени. Превью ставит в очередь воркер витрин после фиксации пачки с `photo_completed`; потерянные — `rebuild-reports --thumbs`.
+- Отметки превью (`thumb_at`, `sha256_mismatch`) — знание о хранилище, а не о рабочих таблицах: удаление и вставка строк `fact_photo` переносят их (`replacePhotos`). Новый писатель `fact_photo` — так же.
 - Удаление данных и сроки хранения — чувствительные изменения.
 
 ## Переменные
@@ -36,6 +38,8 @@
 | `HEALTH_PORT` | порт health-check на `127.0.0.1`, по умолчанию 3001 |
 | `POLL_SECONDS` | опрос очереди без `NOTIFY`, по умолчанию 5 |
 | `LOG_LEVEL` | по умолчанию `info` |
+| `REDIS_URL` | Valkey очереди превью; без него (или без хранилища) превью выключены, витрины работают |
+| `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET_PHOTOS`, `S3_FORCE_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | хранилище фото, как у API (ключ — секрет); бакет и ключи — все или ничего |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` | как у API; без DSN Sentry выключен |
 
 ## Команды
@@ -43,8 +47,9 @@
 ```sh
 pnpm --filter @sfa/worker start            # воркер (env из корневого .env)
 pnpm --filter @sfa/worker rebuild-reports -- --project <id> [--from YYYY-MM-DD]   # или --all
+pnpm --filter @sfa/worker rebuild-reports -- --thumbs --all   # поставить недостающие превью (нужен REDIS_URL)
 pnpm --filter @sfa/worker lint        # Biome: форматирование + линтер (без записи)
 pnpm --filter @sfa/worker format      # применить форматирование
 pnpm --filter @sfa/worker typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)
-pnpm --filter @sfa/worker test        # Vitest + Testcontainers (нужен Docker) + coverage/lcov.info
+pnpm --filter @sfa/worker test        # Vitest + Testcontainers: Postgres, MinIO, Valkey (нужен Docker) + coverage/lcov.info
 ```

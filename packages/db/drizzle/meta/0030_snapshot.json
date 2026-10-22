@@ -1,5 +1,5 @@
 {
-  "id": "eeac1e21-de0c-420b-ab5b-738580aef393",
+  "id": "3c7be32f-3016-4019-a132-9d13ffa49df9",
   "prevId": "289fa451-be17-4129-9339-12b37ec44334",
   "version": "7",
   "dialect": "postgresql",
@@ -1577,27 +1577,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "fact_answer_outlet_date_idx": {
-          "name": "fact_answer_outlet_date_idx",
-          "columns": [
-            {
-              "expression": "outlet_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "visit_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -2418,130 +2397,6 @@
           "value": "(\"rpt\".\"fact_visit\".\"status\" = 'cancelled') = (\"rpt\".\"fact_visit\".\"cancel_reason_key\" IS NOT NULL)"
         }
       },
-      "isRLSEnabled": false
-    },
-    "rpt.last_price": {
-      "name": "last_price",
-      "schema": "rpt",
-      "columns": {
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "refreshed_at": {
-          "name": "refreshed_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "outlet_id": {
-          "name": "outlet_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "product_id": {
-          "name": "product_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "question_key": {
-          "name": "question_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "value": {
-          "name": "value",
-          "type": "numeric",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "visit_date": {
-          "name": "visit_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "active": {
-          "name": "active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "change_seq": {
-          "name": "change_seq",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "nextval('change_seq')"
-        }
-      },
-      "indexes": {
-        "last_price_project_change_seq_idx": {
-          "name": "last_price_project_change_seq_idx",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "change_seq",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "last_price_project_fk": {
-          "name": "last_price_project_fk",
-          "tableFrom": "last_price",
-          "tableTo": "project",
-          "columnsFrom": [
-            "tenant_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {
-        "last_price_pk": {
-          "name": "last_price_pk",
-          "columns": [
-            "project_id",
-            "outlet_id",
-            "product_id",
-            "question_key"
-          ]
-        }
-      },
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.outlet": {
@@ -4026,13 +3881,6 @@
           "notNull": true,
           "default": false
         },
-        "price_hint": {
-          "name": "price_hint",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
         "edit_window_hours": {
           "name": "edit_window_hours",
           "type": "integer",
@@ -4046,6 +3894,13 @@
           "primaryKey": false,
           "notNull": true,
           "default": "'19:00'"
+        },
+        "report_params": {
+          "name": "report_params",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
         },
         "created_at": {
           "name": "created_at",
@@ -4120,6 +3975,10 @@
         "project_edit_window_hours_range": {
           "name": "project_edit_window_hours_range",
           "value": "\"project\".\"edit_window_hours\" BETWEEN 0 AND 23"
+        },
+        "project_report_params_object": {
+          "name": "project_report_params_object",
+          "value": "jsonb_typeof(\"project\".\"report_params\") = 'object'"
         }
       },
       "isRLSEnabled": false

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Integration test of the staging deploy (task 0.9) against the local Docker, as CI runs it:
 # make-env.sh → env file 600 → deploy.sh up / verify, then the failure cases of S0-S3. The mart
-# worker (task 5.2) runs from the API image and is checked end to end: an event reaches the marts.
+# worker (task 5.2) runs from the API image and is checked end to end: an event reaches the marts; it
+# gets Valkey and the photo storage for thumbnails (task 5.6).
 # Photo storage (task 1.13): MinIO in the network of the project stands in for Backblaze B2, with a
 # key limited to the photo bucket like the B2 key of staging (ADR-0006).
 # Usage (repository root): infra/staging/test.sh <api-image> <admin-image>
@@ -288,6 +289,14 @@ step "worker: healthy, as sfa_app, Sentry as staging; a committed event reaches 
 sentry="$(docker exec "$PROJECT-worker-1" node -e \
   'const e = process.env; console.log(Boolean(e.SENTRY_DSN), e.SENTRY_ENVIRONMENT, e.SENTRY_RELEASE ?? "")')"
 [ "$sentry" = "true staging $release" ] || fail "worker Sentry settings: got '$sentry'"
+# Thumbnails (task 5.6, ADR-0067 п. 6): Valkey of the project and the photo bucket of the API.
+thumbs="$(docker exec "$PROJECT-worker-1" node -e 'const e = process.env;
+  console.log(e.REDIS_URL, e.S3_BUCKET_PHOTOS, e.S3_ACCESS_KEY_ID === process.argv[1], Boolean(e.S3_SECRET_ACCESS_KEY))' "$B2_KEY_ID")"
+[ "$thumbs" = "redis://valkey:6379 $B2_BUCKET_PHOTOS true true" ] || fail "worker thumbnail settings: got '$thumbs'"
+# No grep -q: with pipefail its early exit would fail the pipe and hide a match.
+if docker logs "$PROJECT-worker-1" 2>&1 | grep "no thumbnails" >/dev/null; then
+  fail "worker says thumbnails are off"
+fi
 tenant=0e000000-0000-4000-8000-000000000001
 project=0e000000-0000-4000-8000-000000000002
 psql_su "INSERT INTO tenant (id, name) VALUES ('$tenant', 'Staging test');
@@ -307,7 +316,8 @@ step "S0-S4: verify (127.0.0.1 ports, API roles, env file)"
 deploy good verify || fail "verify failed"
 
 step "S0-S4: verify catches a port outside 127.0.0.1 and a role with BYPASSRLS"
-# It also carries the photo storage key and DB_KEY_SECRET, which only the API may have.
+# It also carries the photo storage key (only the API and the worker may have it) and DB_KEY_SECRET
+# (only the API).
 docker run -d --rm --name "$PROJECT-stray" --label "com.docker.compose.project=$PROJECT" \
   --label com.docker.compose.service=stray -e S3_SECRET_ACCESS_KEY=stray -e DB_KEY_SECRET=stray \
   -p "0.0.0.0:$STRAY_PORT:8080" "$ADMIN_SRC" >/dev/null
