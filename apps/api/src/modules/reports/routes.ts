@@ -12,6 +12,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import type { ProjectCatalog } from "./catalog.ts";
+import { type AttentionItem, HOME_TILES, type HomeChart, type ProjectHome } from "./home.ts";
 import type {
   ReportEntry,
   ReportFailure,
@@ -198,6 +199,143 @@ const UpdateReportSettingsRequest = z
     promo: paramKey,
   })
   .meta({ id: "UpdateReportSettingsRequest" });
+
+const HomePeriod = z.object({ from: z.iso.date(), to: z.iso.date() });
+const HomeState = z.enum(["ok", "not_configured", "unavailable"]);
+
+const HomeTile = z
+  .object({
+    key: z.enum(HOME_TILES),
+    /** The standard report the tile opens with the period `this_month`. */
+    report_id: z.uuid().nullable(),
+    /** Current month up to today: a percent 0–100 or a count; `null` — no data or not available. */
+    value: z.number().nullable(),
+    /** The same days of the previous month. */
+    previous: z.number().nullable(),
+    /** `not_configured` — the question of the report is not chosen; `unavailable` — refused (busy). */
+    state: HomeState,
+  })
+  .meta({ id: "HomeTile" });
+
+const HomeChartBody = z
+  .object({
+    report_id: z.uuid().nullable(),
+    period: HomePeriod,
+    /** Days (every day of the period) or weeks (their Monday). */
+    points: z.array(z.object({ date: z.iso.date(), value: z.number().nullable() })),
+    state: HomeState,
+  })
+  .meta({ id: "HomeChart" });
+
+const AttentionItemBody = z
+  .discriminatedUnion("kind", [
+    z.object({
+      kind: z.literal("no_sync"),
+      user_id: z.uuid(),
+      name: z.string(),
+      /** `null` — never synchronised. */
+      last_sync_at: z.iso.datetime().nullable(),
+    }),
+    z.object({
+      kind: z.literal("task_overdue"),
+      task_id: z.uuid(),
+      assignee_id: z.uuid(),
+      assignee_name: z.string(),
+      outlet_id: z.uuid(),
+      outlet_name: z.string(),
+      due_date: z.iso.date(),
+    }),
+    z.object({
+      kind: z.literal("oos_growth"),
+      product_id: z.uuid(),
+      name: z.string(),
+      /** OOS of the last 7 days, 0–100. */
+      share: z.number(),
+      /** OOS of the 7 days before, 0–100. */
+      previous: z.number(),
+    }),
+  ])
+  .meta({ id: "AttentionItem" });
+
+const ProjectHomeBody = z
+  .object({
+    /** Today in the project's time zone. */
+    today: z.iso.date(),
+    /** From the 1st of the month to today. */
+    period: HomePeriod,
+    /** The same days of the previous month. */
+    previous_period: HomePeriod,
+    /** Plan completion, OOS, visits, photos — in this order. */
+    tiles: z.array(HomeTile),
+    visits_by_day: HomeChartBody,
+    oos_by_week: HomeChartBody,
+    attention: z.object({
+      /** Staff without a sync, overdue tasks, SKU with OOS growth — in this order, up to 100 each. */
+      items: z.array(AttentionItemBody),
+      /** The OOS rule: `not_configured` — no availability question; `unavailable` — refused. */
+      oos_state: HomeState,
+      /** «Availability (OOS)»: an OOS row opens it for `oos_period`. */
+      oos_report_id: z.uuid().nullable(),
+      oos_period: HomePeriod,
+      /** «Team activity»: a sync row opens it for the user, today. */
+      activity_report_id: z.uuid().nullable(),
+    }),
+  })
+  .meta({ id: "ProjectHome" });
+
+const chartBody = (c: HomeChart) => ({
+  report_id: c.reportId,
+  period: c.period,
+  points: c.points,
+  state: c.state,
+});
+
+function attentionBody(i: AttentionItem): z.infer<typeof AttentionItemBody> {
+  switch (i.kind) {
+    case "no_sync":
+      return { kind: i.kind, user_id: i.userId, name: i.name, last_sync_at: i.lastSyncAt };
+    case "task_overdue":
+      return {
+        kind: i.kind,
+        task_id: i.taskId,
+        assignee_id: i.assigneeId,
+        assignee_name: i.assigneeName,
+        outlet_id: i.outletId,
+        outlet_name: i.outletName,
+        due_date: i.dueDate,
+      };
+    case "oos_growth":
+      return {
+        kind: i.kind,
+        product_id: i.productId,
+        name: i.name,
+        share: i.share,
+        previous: i.previous,
+      };
+  }
+}
+
+const homeBody = (h: ProjectHome): z.infer<typeof ProjectHomeBody> => ({
+  today: h.today,
+  period: h.period,
+  previous_period: h.previousPeriod,
+  tiles: h.tiles.map((t) => ({
+    key: t.key,
+    report_id: t.reportId,
+    value: t.value,
+    previous: t.previous,
+    state: t.state,
+  })),
+  visits_by_day: chartBody(h.visitsByDay),
+  oos_by_week: chartBody(h.oosByWeek),
+  attention: {
+    items: h.attention.items.map(attentionBody),
+    oos_state: h.attention.oosState,
+    oos_report_id: h.attention.oosReportId,
+    oos_period: h.attention.oosPeriod,
+    activity_report_id: h.attention.activityReportId,
+  },
+});
 
 // `auth` imports this module (account events, ADR-0062 п. 9), so its schemas are read only when
 // the routes are built, not at import.
@@ -408,6 +546,33 @@ export function adminRoutes(service: ReportsService, auth: Auth): FastifyPluginA
         );
         if (!result.ok) return sendFailure(reply, result);
         return settingsBody(result.value);
+      },
+    );
+
+    app.get(
+      "/projects/:projectId/home",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Home page of the project: tiles, charts and «Needs attention»",
+          description: `Tiles of the current month up to today against the same days of the previous one; every number is a view of a standard report run by the compiler, so the report opened with the same period shows it (ADR-0073). A tile or chart refused by the limits has state \`unavailable\`. ${RIGHTS}`,
+          params: ProjectParams,
+          response: {
+            200: ProjectHomeBody,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.home(
+          currentUser(request),
+          request.params.projectId,
+          request.log,
+        );
+        if (!result.ok) return sendFailure(reply, result);
+        return homeBody(result.value);
       },
     );
 

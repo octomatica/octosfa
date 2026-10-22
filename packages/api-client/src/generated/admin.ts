@@ -4577,6 +4577,74 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Home page of the project: tiles, charts and «Needs attention»
+         * @description Tiles of the current month up to today against the same days of the previous one; every number is a view of a standard report run by the compiler, so the report opened with the same period shows it (ADR-0073). A tile or chart refused by the limits has state `unavailable`. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectHome"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/projects/{projectId}/reports/{reportId}/run": {
         parameters: {
             query?: never;
@@ -5215,6 +5283,97 @@ export interface components {
             price: components["schemas"]["ReportParamSetting"];
             rrp: components["schemas"]["ReportParamSetting"];
             promo: components["schemas"]["ReportParamSetting"];
+        };
+        HomeTile: {
+            /** @enum {string} */
+            key: "plan_completion" | "oos" | "visits" | "photos";
+            /** Format: uuid */
+            report_id: string | null;
+            value: number | null;
+            previous: number | null;
+            /** @enum {string} */
+            state: "ok" | "not_configured" | "unavailable";
+        };
+        HomeChart: {
+            /** Format: uuid */
+            report_id: string | null;
+            period: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+            };
+            points: {
+                /** Format: date */
+                date: string;
+                value: number | null;
+            }[];
+            /** @enum {string} */
+            state: "ok" | "not_configured" | "unavailable";
+        };
+        AttentionItem: {
+            /** @enum {string} */
+            kind: "no_sync";
+            /** Format: uuid */
+            user_id: string;
+            name: string;
+            /** Format: date-time */
+            last_sync_at: string | null;
+        } | {
+            /** @enum {string} */
+            kind: "task_overdue";
+            /** Format: uuid */
+            task_id: string;
+            /** Format: uuid */
+            assignee_id: string;
+            assignee_name: string;
+            /** Format: uuid */
+            outlet_id: string;
+            outlet_name: string;
+            /** Format: date */
+            due_date: string;
+        } | {
+            /** @enum {string} */
+            kind: "oos_growth";
+            /** Format: uuid */
+            product_id: string;
+            name: string;
+            share: number;
+            previous: number;
+        };
+        ProjectHome: {
+            /** Format: date */
+            today: string;
+            period: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+            };
+            previous_period: {
+                /** Format: date */
+                from: string;
+                /** Format: date */
+                to: string;
+            };
+            tiles: components["schemas"]["HomeTile"][];
+            visits_by_day: components["schemas"]["HomeChart"];
+            oos_by_week: components["schemas"]["HomeChart"];
+            attention: {
+                items: components["schemas"]["AttentionItem"][];
+                /** @enum {string} */
+                oos_state: "ok" | "not_configured" | "unavailable";
+                /** Format: uuid */
+                oos_report_id: string | null;
+                oos_period: {
+                    /** Format: date */
+                    from: string;
+                    /** Format: date */
+                    to: string;
+                };
+                /** Format: uuid */
+                activity_report_id: string | null;
+            };
         };
         ReportRefusal: {
             statusCode: number;

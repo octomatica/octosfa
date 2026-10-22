@@ -14,7 +14,7 @@ export type PhotoReportItem = Schemas["PhotoReportItem"];
 export const PHOTO_PAGE_SIZE = 60;
 
 /** The screen fields of the report the feed API filters by (no region, no supervisor). */
-export const PHOTO_SCREEN_FIELDS = ["chain", "outlet", "user"] as const;
+export const PHOTO_SCREEN_FIELDS = ["chain", "outlet", "product", "user"] as const;
 
 /** Query of `GET …/photo-report` without the cursor. */
 export interface PhotoQuery {
@@ -99,20 +99,16 @@ export function photoQuery(
   };
 }
 
-/** A filter with choices: a screen field or the SKU of the photo report. */
-export type PhotoChoiceField = ScreenField | "product";
-
 /**
  * The values of a filter met in the photos of the period (counted by `sys.photos`, so a chain or
  * a SKU without photos is not offered).
  */
-export function photoChoicesDefinition(field: PhotoChoiceField): ReportDefinition {
-  const catalog = field === "product" ? "sys.product" : SCREEN_FIELDS[field].field;
+export function photoChoicesDefinition(field: ScreenField): ReportDefinition {
   return {
     schema_version: 1,
-    title: field === "product" ? "SKU" : SCREEN_FIELDS[field].label,
+    title: SCREEN_FIELDS[field].label,
     view: "table",
-    rows: [catalog],
+    rows: [SCREEN_FIELDS[field].field],
     metrics: [{ field: "sys.photos" }],
     limit: 1000,
   };

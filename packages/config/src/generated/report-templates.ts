@@ -73,6 +73,25 @@ export const reportTemplatesJson: unknown[] = [
             "relative": "last_30_days"
           }
         }
+      },
+      {
+        "schema_version": 1,
+        "title": "OOS",
+        "view": "kpi",
+        "metrics": [
+          {
+            "field": "q.{{availability}}",
+            "agg": "share_false",
+            "label": "OOS, %"
+          }
+        ],
+        "filters": {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "relative": "last_30_days"
+          }
+        }
       }
     ]
   },

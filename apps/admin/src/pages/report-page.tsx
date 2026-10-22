@@ -154,7 +154,6 @@ function ReportScreen({
     ? {
         ...applicableSearch(search, options),
         ...(search.question ? { question: search.question } : {}),
-        ...(search.product ? { product: search.product } : {}),
       }
     : applicableSearch(search, options);
   // The feed's query; its dates also give the choices of the filters, so they are of the same days.
@@ -185,12 +184,7 @@ function ReportScreen({
             ? {
                 choiceDefinition: photoChoicesDefinition,
                 extra: (set: SetSearch) => (
-                  <PhotoFilters
-                    projectId={projectId}
-                    search={applied}
-                    filters={filters}
-                    set={set}
-                  />
+                  <PhotoFilters projectId={projectId} search={applied} set={set} />
                 ),
               }
             : {})}
@@ -239,7 +233,7 @@ function ReportFilters({
   filters,
   timeZone,
   onChange,
-  choiceDefinition = choicesDefinition,
+  choiceDefinition,
   extra,
 }: {
   projectId: string;
@@ -258,7 +252,10 @@ function ReportFilters({
   const period = choicesPeriod(filters);
   const choices = useReportDefinitionRuns(
     projectId,
-    options.fields.map((f) => ({ definition: choiceDefinition(f), period })),
+    options.fields.map((f) => ({
+      definition: choiceDefinition ? choiceDefinition(f) : choicesDefinition(f, views),
+      period,
+    })),
     CHOICES_STALE_MS,
   );
   const set: SetSearch = (patch) => {
@@ -373,7 +370,7 @@ function FieldFilter({
   result,
   onChange,
 }: {
-  field: ScreenField | "product";
+  field: ScreenField;
   value: string | undefined;
   result: ReportResult | undefined;
   onChange: (value: string | undefined) => void;
@@ -387,7 +384,7 @@ function FieldFilter({
   return (
     <ChoiceFilter
       id={`report-filter-${field}`}
-      label={field === "product" ? "SKU" : SCREEN_FIELDS[field].label}
+      label={SCREEN_FIELDS[field].label}
       value={value}
       choices={values.map((v) => ({ value: v, text: text(v) }))}
       onChange={onChange}
@@ -436,18 +433,16 @@ function ChoiceFilter({
 // --- Photo report ------------------------------------------------------------------------------
 
 /**
- * The question and the SKU of the photo report (S5-5): photo questions of every published version
- * (an old one is marked), SKUs that have photos in the period.
+ * The question of the photo report (S5-5): photo questions of every published version (an old one
+ * is marked).
  */
 function PhotoFilters({
   projectId,
   search,
-  filters,
   set,
 }: {
   projectId: string;
   search: ReportSearch;
-  filters: RunFilters;
   set: SetSearch;
 }) {
   const fields = useReportFields(projectId);
@@ -457,27 +452,14 @@ function PhotoFilters({
       value: f.id.slice("q.".length),
       text: f.archived ? `${f.label} (not in the template)` : f.label,
     }));
-  const [products] = useReportDefinitionRuns(
-    projectId,
-    [{ definition: photoChoicesDefinition("product"), period: choicesPeriod(filters) }],
-    CHOICES_STALE_MS,
-  );
   return (
-    <>
-      <ChoiceFilter
-        id="report-filter-question"
-        label="Question"
-        value={search.question}
-        choices={questions}
-        onChange={(question) => set({ question })}
-      />
-      <FieldFilter
-        field="product"
-        value={search.product}
-        result={products?.data}
-        onChange={(product) => set({ product })}
-      />
-    </>
+    <ChoiceFilter
+      id="report-filter-question"
+      label="Question"
+      value={search.question}
+      choices={questions}
+      onChange={(question) => set({ question })}
+    />
   );
 }
 
