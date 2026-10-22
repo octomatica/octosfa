@@ -77,7 +77,7 @@ sfa/
 | local | разработка агентов | `docker compose up`: Postgres, Valkey, MinIO вместо B2 |
 | preview | проверка PR админки | автоматически на каждый PR, удаляется после слияния; в MVP не делается — после MVP ([ADR-0015](../adr/0015-slice-1-scope.md), [#63](https://github.com/champion-automatica/octosfa/issues/63)) |
 | staging | приёмка среза владельцем, демо | автоматически из `main` |
-| production | клиенты | вручную по тегу релиза после приёмки на staging |
+| production | клиенты | по тегу `server/vYYYY.MM.DD` после приёмки на staging: workflow `deploy-production.yml` с подтверждением владельца (Environment `production`, [ADR-0069](../adr/0069-mobile-versioning-and-releases.md)) |
 
 **Имена:** продукт **OctoSFA**, базовый домен `sfa.octomatica.io`.
 
@@ -90,7 +90,7 @@ sfa/
 
 Приложения публикуются через существующие аккаунты Apple Developer и Google Play.
 
-**Мобилка:** тестовая сборка — вариант staging (`io.octomatica.sfa.staging`), смотрит на staging. До среза 7 её собирает локально владелец, CI только проверяет сборку Android-варианта ([ADR-0013](../adr/0013-manual-test-builds.md)); вариант для iPhone владелец выкладывает в TestFlight через fastlane со своего Mac ([ADR-0029](../adr/0029-testflight-from-owner-mac.md)); доставка тестерам из `main` (Firebase App Distribution или внутренний трек Google Play, TestFlight) — в срезе 7. В production — через сторы по тегу релиза.
+**Мобилка:** тестовая сборка — вариант staging (`io.octomatica.sfa.staging`), смотрит на staging. До среза 7 её собирает локально владелец, CI только проверяет сборку Android-варианта ([ADR-0013](../adr/0013-manual-test-builds.md)); вариант для iPhone владелец выкладывает в TestFlight через fastlane со своего Mac ([ADR-0029](../adr/0029-testflight-from-owner-mac.md)); доставка тестерам из `main` (Firebase App Distribution или внутренний трек Google Play, TestFlight) — в срезе 7. Релизы ([ADR-0069](../adr/0069-mobile-versioning-and-releases.md)): версия `X.Y.Z+BUILD` в `pubspec.yaml` (SemVer, один растущий номер сборки на обе платформы), PR «Release X.Y.Z» с `apps/mobile/CHANGELOG.md` (английский, для пользователей), тег `mobile/vX.Y.Z` и GitHub Release с автозаметками из заголовков PR; Android по тегу собирает и подписывает CI и выкладывает в трек Internal Google Play, дальше владелец вручную до production с поэтапной выкаткой; iOS — `fastlane ios production` с Mac владельца в TestFlight, выпуск в App Store вручную; минимальная и последняя версия — в таблице `app_release` и разделе «App versions» админки.
 
 **Инфраструктура:** всё в EU. API и воркер — контейнеры, Postgres — управляемый сервис с бэкапами и point-in-time recovery, Valkey — управляемый или в контейнере. Провайдер — Vultr, Франкфурт: контейнеры на его инстансах. В production — Managed PostgreSQL (бэкапы, восстановление на момент времени, отказоустойчивость) и Managed Valkey (совместим с Redis) в той же сети. В staging и preview Postgres и Valkey работают в контейнерах на обычном инстансе: дешевле, а данные там тестовые. Суперпользователя в управляемом Postgres нет, поэтому приложение подключается отдельной ролью, а RLS включается с FORCE. У Valkey нет восстановления на момент времени, поэтому задачи очереди идемпотентны и могут быть пересозданы из БД. Инфраструктура описывается кодом в `infra/`, ручных настроек нет.
 
