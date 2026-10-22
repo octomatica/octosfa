@@ -1,0 +1,45 @@
+# S3-4: a visit cancelled with «Outlet closed» is «Cancelled» on «My day», and the server has it as
+# cancelled with that reason, without answers and photos. The photos of the scenario are left out:
+# the pilot does not drive the camera (ADR-0071); integration_test/closing_test.dart covers them.
+appId: ${APP_ID}
+name: S3-4 cancel a visit with a reason
+tags:
+  - slice-3
+---
+- runScript:
+    file: ../scripts/now.js
+- runFlow: ../common/login.yaml
+- runFlow:
+    file: ../common/start_visit.yaml
+    env:
+      TEMPLATE: slice1_visit
+- tapOn:
+    id: visit.menu
+- tapOn:
+    id: visit.cancel
+- tapOn:
+    id: cancel.reason.outlet_closed
+- tapOn:
+    id: cancel.confirm
+- runFlow: ../common/reminder_later.yaml
+- tapOn:
+    id: tab.day
+# The visit row is one node: outlet, times and reason, status.
+- extendedWaitUntil:
+    visible: ".*Cancelled"
+    timeout: 15000
+# The visit is no longer the current one.
+- assertNotVisible:
+    id: day.continue
+- runScript:
+    file: ../scripts/server_check.js
+    env:
+      CHECK: cancelled
+      SINCE: ${output.since}
+# The outlet offers a new visit.
+- tapOn:
+    id: tab.outlets
+- tapOn:
+    id: outlet.${OUTLET_ID}
+- assertVisible:
+    id: outlet.start.slice1_visit

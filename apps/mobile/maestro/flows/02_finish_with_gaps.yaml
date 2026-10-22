@@ -1,0 +1,39 @@
+# S1-7: «Finish visit» with a required photo and a required Yes/No left empty shows «block →
+# question» with a jump to each, and the visit stays open.
+appId: ${APP_ID}
+name: S1-7 cannot finish with gaps
+tags:
+  - slice-1
+---
+- runFlow: ../common/login.yaml
+- runFlow:
+    file: ../common/start_visit.yaml
+    env:
+      TEMPLATE: slice1_visit
+# A block counts as started with its first answer: «Price tags in place?» (optional) starts «Checks»,
+# and its gap names the question. «Before work» (a photo, which the pilot does not take) stays a
+# block not started.
+- tapOn:
+    id: block.checks
+- tapOn:
+    id: answer.yes
+    childOf:
+      id: question.price_tags_ok
+- back
+- tapOn:
+    id: visit.finish
+- extendedWaitUntil:
+    visible:
+      id: visit.gaps
+    timeout: 10000
+# A row of the sheet is one node: the gap and the reason under it.
+- assertVisible: "Before work\nThe block is not started"
+- assertVisible: "Checks → Display in place\\?\n.*"
+- tapOn: "Checks → Display in place\\?\n.*"
+- assertVisible:
+    id: question.display_ok
+- back
+- assertVisible:
+    id: visit.finish
+- assertNotVisible:
+    id: confirm.finish

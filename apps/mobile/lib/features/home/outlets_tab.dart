@@ -7,6 +7,7 @@ import '../../data/db/database.dart';
 import '../../data/field_data.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/task_badge.dart';
+import '../../ui/widgets/test_id.dart';
 import '../team/task_form_screen.dart';
 import '../visit/start_visit.dart';
 import '../visit/visit_screen.dart';
@@ -119,27 +120,30 @@ class _OutletsTabState extends State<OutletsTab> {
             const Text('No outlet matches the search.'),
           for (final o in shown ?? const <OutletRow>[])
             Card(
-              child: ListTile(
-                key: Key('outlet.${o.id}'),
-                minTileHeight: SfaSize.listRow,
-                title: Text(o.name),
-                subtitle: _subtitle(
-                  [
-                    o.address,
-                    o.city,
-                  ].whereType<String>().join(', ').ifEmpty(o.externalCode),
-                  openTaskCount(tasks?[o.id], now),
-                  Key('outlet.${o.id}.tasks'),
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => openOutlet(
-                  context,
-                  session: widget.session,
-                  work: widget.work,
-                  outlet: o,
-                  onCompleted: widget.onCompleted,
-                  onVisitClosed: widget.onVisitClosed,
-                  onTaskSaved: widget.supervisor ? widget.onTaskSaved : null,
+              child: TestId(
+                'outlet.${o.id}',
+                child: ListTile(
+                  key: Key('outlet.${o.id}'),
+                  minTileHeight: SfaSize.listRow,
+                  title: Text(o.name),
+                  subtitle: _subtitle(
+                    [
+                      o.address,
+                      o.city,
+                    ].whereType<String>().join(', ').ifEmpty(o.externalCode),
+                    openTaskCount(tasks?[o.id], now),
+                    Key('outlet.${o.id}.tasks'),
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => openOutlet(
+                    context,
+                    session: widget.session,
+                    work: widget.work,
+                    outlet: o,
+                    onCompleted: widget.onCompleted,
+                    onVisitClosed: widget.onVisitClosed,
+                    onTaskSaved: widget.supervisor ? widget.onTaskSaved : null,
+                  ),
                 ),
               ),
             ),
@@ -458,10 +462,13 @@ class _OutletSheetState extends State<OutletSheet> {
           if (!single || !_notReady.contains(t.key))
             Padding(
               padding: const EdgeInsets.only(bottom: SfaSpacing.s),
-              child: FilledButton(
-                key: Key('outlet.start.${t.key}'),
-                onPressed: _notReady.contains(t.key) ? null : () => _start(t),
-                child: Text(single ? 'Start visit' : t.title),
+              child: TestId(
+                'outlet.start.${t.key}',
+                child: FilledButton(
+                  key: Key('outlet.start.${t.key}'),
+                  onPressed: _notReady.contains(t.key) ? null : () => _start(t),
+                  child: Text(single ? 'Start visit' : t.title),
+                ),
               ),
             ),
         if (_notReady.isNotEmpty)
@@ -538,10 +545,13 @@ Future<void> showLowStorageWarning(
       '${unsentPhotos == 0 ? 'Free some space on the phone.' : '$unsentPhotos photo${unsentPhotos == 1 ? ' is' : 's are'} not uploaded yet: connect to the network to send them and free the space.'}',
     ),
     actions: [
-      TextButton(
-        key: const Key('visit.low_storage.ok'),
-        onPressed: () => Navigator.of(context).pop(),
-        child: const Text('Start visit'),
+      TestId(
+        'visit.low_storage.ok',
+        child: TextButton(
+          key: const Key('visit.low_storage.ok'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Start visit'),
+        ),
       ),
     ],
   ),
