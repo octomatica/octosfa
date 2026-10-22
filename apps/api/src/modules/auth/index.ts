@@ -39,6 +39,11 @@ export {
   runRevokeDevice,
 } from "./commands.ts";
 export { KEY_COPY_TTL_SECONDS } from "./db-keys.ts";
+export {
+  type OperatorTokenOptions,
+  type OperatorTokens,
+  operatorTokens,
+} from "./operator.ts";
 export { GENERATED_PASSWORD_LENGTH, hashPassword } from "./password.ts";
 export type { LoginLimits } from "./rate-limit.ts";
 export type { KeyCopyRetentionDeps } from "./retention.ts";

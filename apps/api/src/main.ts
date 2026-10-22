@@ -1,41 +1,9 @@
-import { createAppDatabase } from "@sfa/db";
 import type { DestinationStream } from "pino";
 import { type App, buildApp } from "./app.ts";
 import { ConfigError, loadConfig } from "./config.ts";
 import { createErrorReporter } from "./errors.ts";
 import { createLogger } from "./logger.ts";
-import { createAuth, openAuthDatabase } from "./modules/auth/index.ts";
-import {
-  configCatalog,
-  createCatalog,
-  importFiles,
-  planOutlets,
-  reportAttributes,
-  syncOutlets,
-  syncProducts,
-  taskOutlets,
-  visitOutlets,
-  visitProducts,
-} from "./modules/catalog/index.ts";
-import { configDocuments, createConfig } from "./modules/config/index.ts";
-import { createPlans, planTemplates, syncPlans, visitPlans } from "./modules/plans/index.ts";
-import {
-  createProjects,
-  orgStructure,
-  projectDirectory,
-  projectLookup,
-  projectSettings,
-} from "./modules/projects/index.ts";
-import { createReports, syncLastPrices } from "./modules/reports/index.ts";
-import { createSync, syncState } from "./modules/sync/index.ts";
-import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
-import {
-  createS3PhotoStorage,
-  createVisits,
-  planLinks,
-  taskResults,
-  teamVisits,
-} from "./modules/visits/index.ts";
+import { createServices } from "./services.ts";
 
 export interface Running {
   app: App;
@@ -63,119 +31,14 @@ export async function start(
 
   const logger = createLogger(config.logLevel, destination);
   const errors = config.sentry ? createErrorReporter(config.sentry) : undefined;
-  const db = createAppDatabase(
-    {
-      connectionString: config.databaseUrlApp,
-      // A health-check must answer quickly when Postgres is gone.
-      connectionTimeoutMillis: 3_000,
-    },
-    { onError: (err) => logger.warn({ err }, "database connection lost") },
-  );
-  const authDb = openAuthDatabase(
-    { connectionString: config.databaseUrlPlatform, connectionTimeoutMillis: 3_000 },
-    { onError: (err) => logger.warn({ err }, "database connection lost (sfa_platform)") },
-  );
-  const auth = createAuth({
-    db: authDb,
-    jwtSecret: config.jwtSecret,
-    loginLimits: config.loginLimits,
-    refreshRetryWindowSeconds: config.refreshRetryWindowSeconds,
-    projects: projectDirectory,
-    dbKeySecret: config.dbKeySecret,
-  });
-  // The sfa_platform pool of `auth` also serves the platform part of `projects` (ADR-0001).
-  const projects = createProjects({ appDb: db, platformDb: authDb, auth, files: importFiles });
-  const lookup = projectLookup(db, authDb);
-  const catalog = createCatalog({ appDb: db, projects: lookup, auth });
-  const visitConfig = createConfig({
-    appDb: db,
-    auth,
-    projects,
-    catalog: configCatalog,
-    plans: planTemplates,
-  });
-  const plans = createPlans({
-    appDb: db,
-    auth,
-    adminScope: (user, projectId) => projects.adminScope(user, projectId),
-    people: lookup,
-    outlets: planOutlets,
-    configs: configDocuments,
-    links: planLinks,
-  });
-  const photoStorage = config.photoStorage ? createS3PhotoStorage(config.photoStorage) : undefined;
-  const visits = createVisits({
-    appDb: db,
-    auth,
-    projects: projectSettings,
-    outlets: visitOutlets,
-    plans: visitPlans,
-    products: visitProducts,
-    tasks: visitTasks,
-    adminScope: (user, projectId) => projects.adminScope(user, projectId),
-    people: lookup,
-    org: orgStructure,
-    configs: configDocuments,
-    storage: photoStorage,
-  });
-  const tasks = createTasks({
-    appDb: db,
-    auth,
-    adminScope: (user, projectId) => projects.adminScope(user, projectId),
-    org: orgStructure,
-    outlets: visitOutlets,
-    targets: taskOutlets,
-    results: taskResults,
-    settings: projectSettings,
-    storage: photoStorage,
-  });
-
-  const reports = createReports({
-    appDb: db,
-    auth,
-    adminScope: (user, projectId) => projects.adminScope(user, projectId),
-    org: orgStructure,
-    configs: configDocuments,
-    attributes: reportAttributes,
-    settings: projectSettings,
-    sync: syncState,
-    storage: photoStorage,
-  });
-
-  const sync = createSync({
-    appDb: db,
-    auth,
-    outlets: syncOutlets,
-    products: syncProducts,
-    configs: configDocuments,
-    plans: syncPlans,
-    tasks: syncTasks,
-    org: orgStructure,
-    visits: teamVisits,
-    outletNames: visitOutlets,
-    settings: projectSettings,
-    lastPrices: syncLastPrices,
-    minAppVersion: config.minAppVersion,
-  });
+  const services = createServices(config, logger);
+  const { auth, plans } = services;
   if (!config.photoStorage) logger.warn("photo storage is not configured: photo routes answer 503");
   if (!config.dbKeySecret) {
     logger.warn("DB_KEY_SECRET is not set: database key copy routes answer 503");
   }
   const app = await buildApp(
-    {
-      db,
-      logger,
-      auth,
-      projects,
-      catalog,
-      config: visitConfig,
-      visits,
-      sync,
-      plans,
-      tasks,
-      reports,
-      errors,
-    },
+    { ...services, logger, errors },
     {
       adminOrigin: config.adminOrigin,
       trustProxy: config.trustProxy,
@@ -187,7 +50,7 @@ export async function start(
   const stop = async () => {
     await Promise.all([stopScheduler?.(), stopRetention?.()]);
     await app.close();
-    await Promise.all([db.close(), authDb.close(), errors?.close()]);
+    await Promise.all([services.close(), errors?.close()]);
   };
   try {
     await app.listen({ host: config.host, port: config.port });
