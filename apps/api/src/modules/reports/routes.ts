@@ -82,7 +82,7 @@ const RelativeDate = z
 
 const DateOrRelative = z.union([z.iso.date(), RelativeDate]);
 
-const ScreenFields = {
+export const ScreenFields = {
   /** Replaces the value of every condition on `sys.date`; added if there is none. */
   period: z
     .strictObject({ from: DateOrRelative, to: DateOrRelative })

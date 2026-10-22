@@ -1,5 +1,5 @@
-// The worker process (RFC-3, ADR-0064, ADR-0067): marts from rpt_outbox and, with Valkey and the
-// photo storage configured, thumbnails of photos. Like the API, `start` loads the
+// The worker process (RFC-3, ADR-0064, ADR-0067, ADR-0076): marts from rpt_outbox and, with Valkey
+// and the photo storage configured, thumbnails of photos and exports to Excel and ZIP. Like the API, `start` loads the
 // configuration, connects as sfa_app and returns `undefined` after a `fatal` line when it cannot
 // start; bin/worker.ts turns that into the exit code.
 import type { Server } from "node:http";
@@ -7,6 +7,7 @@ import { createAppDatabase } from "@sfa/db";
 import type { DestinationStream } from "pino";
 import { ConfigError, loadConfig, type WorkerConfig } from "./config.ts";
 import { createErrorReporter } from "./errors.ts";
+import { createExportQueue, startExportDispatcher, startExportWorker } from "./exports/queue.ts";
 import { startHealthServer } from "./health.ts";
 import { createLogger } from "./logger.ts";
 import { errorCode } from "./marts/outbox.ts";
@@ -39,10 +40,11 @@ export async function start(
     { connectionString: config.databaseUrlApp, connectionTimeoutMillis: 3_000, max: 5 },
     { onError: (err) => logger.warn({ code: errorCode(err) }, "database connection lost") },
   );
-  const files = config.thumbs ? createPhotoFiles(config.thumbs.storage) : undefined;
-  const thumbQueue = config.thumbs ? createThumbQueue(config.thumbs.redisUrl) : undefined;
-  if (!config.thumbs) {
-    logger.warn("REDIS_URL or the photo storage is not set: no thumbnails, marts only");
+  const jobs = config.jobs;
+  const files = jobs ? createPhotoFiles(jobs.storage) : undefined;
+  const thumbQueue = jobs ? createThumbQueue(jobs.redisUrl) : undefined;
+  if (!jobs) {
+    logger.warn("REDIS_URL or the photo storage is not set: no thumbnails or exports, marts only");
   }
   const worker = createMartWorker({
     db,
@@ -53,9 +55,9 @@ export async function start(
     thumbs: thumbQueue,
   });
   const thumbWorker =
-    config.thumbs && files
+    jobs && files
       ? startThumbWorker({
-          redisUrl: config.thumbs.redisUrl,
+          redisUrl: jobs.redisUrl,
           db,
           files,
           logger,
@@ -63,8 +65,30 @@ export async function start(
           onBeat: worker.beat,
         })
       : undefined;
+  // Exports (ADR-0076 п. 3): the dispatcher queues what the table says, the export worker runs it.
+  const exportQueue = jobs ? createExportQueue(jobs.redisUrl) : undefined;
+  const exportWorker =
+    jobs && files
+      ? startExportWorker({
+          redisUrl: jobs.redisUrl,
+          db,
+          files,
+          logger,
+          errors,
+          onBeat: worker.beat,
+        })
+      : undefined;
+  const dispatcher = exportQueue
+    ? startExportDispatcher({ db, queue: exportQueue, logger })
+    : undefined;
   const closeThumbs = async () => {
-    await Promise.all([thumbWorker?.close(), thumbQueue?.close()]);
+    await dispatcher?.stop();
+    await Promise.all([
+      thumbWorker?.close(),
+      thumbQueue?.close(),
+      exportWorker?.close(),
+      exportQueue?.close(),
+    ]);
     files?.close();
   };
   let health: Server;

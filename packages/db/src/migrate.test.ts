@@ -46,6 +46,7 @@ describe("migrations on an empty database (S0-D1)", () => {
         "user_sync_state",
         "rpt_outbox",
         "report",
+        "report_export",
         "rpt.dim_outlet",
         "rpt.dim_product",
         "rpt.dim_user",
