@@ -1,11 +1,15 @@
 // Task 7.3 (ADR-0085, slice 7 S7-5): the journal of Platform admin access to client data over the
 // admin API against a migrated Postgres — what is written and when, who reads it, the CSV statement,
 // a request that cannot write its row fails, the 24-month cleanup.
+import { createAppDatabase, sql } from "@sfa/db";
+import type { FastifyRequest } from "fastify";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
 import { query, type TestDatabase } from "../../../test/db.ts";
 import { B, seedVisits } from "../../../test/visits-fixture.ts";
 import { SURFACES } from "../../app.ts";
+import type { CurrentUser } from "../auth/index.ts";
+import { createRecorder } from "./recorder.ts";
 
 const API = SURFACES.admin.prefix;
 const P = IDS.project;
@@ -128,6 +132,19 @@ describe("S7-5: writing", () => {
     );
     expect(missing.statusCode).toBe(404);
     expect(await rowsOf("missing")).toEqual([expect.objectContaining({ status: 404 })]);
+  });
+
+  test("adding an existing member is refused after the row is written (accounts are looked up through sfa_platform)", async () => {
+    const res = await h.app.inject({
+      method: "POST",
+      url: `${API}/projects/${P}/users`,
+      headers: { authorization: `Bearer ${tokens.platformAdmin}`, "x-request-id": "add-member" },
+      payload: { email: USERS.observer.email, name: "Observer", role: "observer" },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(await rowsOf("add-member")).toEqual([
+      expect.objectContaining({ method: "POST", project_id: P, status: 409 }),
+    ]);
   });
 
   test("the same X-Request-Id on two requests gives two rows: the key is the server's", async () => {
@@ -306,6 +323,21 @@ describe("the journal cannot be skipped", () => {
     expect(read.json().items).toBeUndefined();
   });
 
+  test("a new user is not created when the row cannot be written", async () => {
+    const res = await broken.app.inject({
+      method: "POST",
+      url: `${API}/projects/${P}/users`,
+      headers: { authorization: `Bearer ${token}` },
+      payload: { email: "new.person@example.test", name: "New Person", role: "observer" },
+    });
+    expect(res.statusCode).toBe(500);
+    const [row] = await query<{ n: number }>(
+      broken.db.ownerUrl,
+      `SELECT count(*)::int AS n FROM "user" WHERE email = 'new.person@example.test'`,
+    );
+    expect(row?.n).toBe(0);
+  });
+
   test("other users do not need the journal", async () => {
     const pa = await adminToken(broken.app, USERS.projectAdmin.email);
     const res = await broken.app.inject({
@@ -329,4 +361,49 @@ test("the cleanup deletes rows older than 24 months only", async () => {
   expect(await h.accessLog.deleteExpired()).toBe(1);
   expect(await rowsOf("old")).toEqual([]);
   expect(await rowsOf("young")).toHaveLength(1);
+});
+
+test("a read-only transaction stays read-only after its row; one row for two contexts of a request", async () => {
+  const appDb = createAppDatabase(h.db.appUrl);
+  const admin = { id: USERS.platformAdmin.id, isPlatformAdmin: true } as CurrentUser;
+  const recorder = createRecorder(appDb, () => admin);
+  const request = {
+    id: "recorder-direct",
+    method: "GET",
+    routeOptions: { url: `${API}/probe` },
+  } as unknown as FastifyRequest;
+  try {
+    const ctx = { tenantId: IDS.tenant, projectId: P, userId: admin.id };
+    const outcome = await new Promise<unknown>((resolve) =>
+      recorder.bind(request, {} as never, () => {
+        const readOnly = recorder.db.withContext(
+          ctx,
+          (tx) => tx.execute(sql`UPDATE project SET name = name WHERE id = ${P}`),
+          { accessMode: "read only" },
+        );
+        readOnly.then(resolve, resolve);
+      }),
+    );
+    expect(
+      (outcome as { cause?: { code?: string } }).cause?.code ?? (outcome as { code?: string }).code,
+    ).toBe("25006");
+    await new Promise<void>((resolve, reject) =>
+      recorder.bind(request, {} as never, () => {
+        (async () => {
+          await recorder.db.withContext(ctx, async () => {});
+          await recorder.db.withContext(ctx, async () => {});
+          await recorder.db.withContext({ tenantId: IDS.tenant, userId: admin.id }, async () => {});
+        })().then(resolve, reject);
+      }),
+    );
+    // The read-only attempt was rolled back with its row; the second request has two rows.
+    const rows = await query<{ project_id: string | null }>(
+      h.db.ownerUrl,
+      `SELECT project_id FROM platform_access_log WHERE request_id = 'recorder-direct'
+        ORDER BY project_id NULLS FIRST`,
+    );
+    expect(rows).toEqual([{ project_id: null }, { project_id: P }]);
+  } finally {
+    await appDb.close();
+  }
 });

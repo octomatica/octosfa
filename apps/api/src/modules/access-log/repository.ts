@@ -1,7 +1,12 @@
 // SQL of the access log (ADR-0085). Appending runs as sfa_app inside the transaction of the access;
 // reading, the status of a response and the cleanup run as sfa_platform, which alone may read the
 // journal (migration 0035). Names come from `user`, `tenant` and `project`, which sfa_platform reads.
-import { type Transaction as AppTransaction, type SQL, sql } from "@sfa/db";
+import {
+  ACCESS_LOG_RETENTION_MONTHS,
+  type Transaction as AppTransaction,
+  type SQL,
+  sql,
+} from "@sfa/db";
 import type { PlatformDatabase } from "@sfa/db/platform";
 
 export interface NewEntry {
@@ -102,6 +107,8 @@ export async function listEntries(
   if (filter.tenantId) where.push(sql`l.tenant_id = ${filter.tenantId}`);
   if (filter.from) where.push(sql`l.at >= ${filter.from.toISOString()}`);
   if (filter.to) where.push(sql`l.at < ${filter.to.toISOString()}`);
+  // A cursor row deleted by the cleanup meanwhile compares to NULL: the page is empty, as if the
+  // journal ended there.
   if (page.after) {
     where.push(
       sql`(l.at, l.id) < (SELECT c.at, c.id FROM platform_access_log c WHERE c.id = ${page.after})`,
@@ -148,7 +155,8 @@ export async function deleteExpired(db: PlatformDatabase): Promise<number> {
     async (tx) =>
       (
         await tx.execute(
-          sql`DELETE FROM platform_access_log WHERE at < now() - interval '24 months'`,
+          sql`DELETE FROM platform_access_log
+              WHERE at < now() - make_interval(months => ${ACCESS_LOG_RETENTION_MONTHS})`,
         )
       ).rowCount ?? 0,
   );

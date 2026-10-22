@@ -73,6 +73,12 @@ describe("sfa_app", () => {
   test.each([
     ["read", sql`SELECT 1 FROM platform_access_log`],
     ["change", sql`UPDATE platform_access_log SET status = 200`],
+    [
+      "choose the time",
+      sql`INSERT INTO platform_access_log
+            (at, request_key, request_id, user_id, tenant_id, project_id, method, route)
+          VALUES ('2020-01-01', gen_random_uuid(), 'r', ${ADMIN_USER}, ${A.tenant}, ${A.project}, 'GET', '/x')`,
+    ],
     ["delete", sql`DELETE FROM platform_access_log`],
   ])("cannot %s the journal", async (_, statement) => {
     expect(await rejectionCode(app.withContext(ctxA, (tx) => tx.execute(statement)))).toBe("42501");

@@ -1,7 +1,7 @@
 // A migrated database with one user per role, the API built on it with a movable clock, and a
 // log sink (integration tests of `auth` and `projects`).
 import { randomBytes } from "node:crypto";
-import { type AppDatabase, createAppDatabase } from "@sfa/db";
+import { createAppDatabase } from "@sfa/db";
 import { z } from "zod";
 import { type App, buildApp, SURFACES } from "../src/app.ts";
 import type { ErrorReporter } from "../src/errors.ts";
@@ -184,8 +184,6 @@ export async function harness(
     outdatedDevices?: AccountAccess["outdatedDevices"];
     /** RFC-5 limits of `reports` (ADR-0065 п. 8); production values unless a test sets them. */
     reportLimits?: ReportsOptions["limits"];
-    /** Wraps the sfa_app pool under the access log, e.g. to break the journal (ADR-0085). */
-    wrapAppDb?: (db: AppDatabase) => AppDatabase;
   } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
@@ -206,7 +204,7 @@ export async function harness(
       options.dbKeySecret === null ? undefined : (options.dbKeySecret ?? randomBytes(32)),
   });
   const accessLog = createAccessLog({
-    appDb: options.wrapAppDb ? options.wrapAppDb(rawAppDb) : rawAppDb,
+    appDb: rawAppDb,
     platformDb: authDb,
     auth,
   });

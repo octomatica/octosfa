@@ -32,7 +32,10 @@ CREATE INDEX "platform_access_log_user_at_idx" ON "platform_access_log" USING bt
 -- Nothing else changes a row.
 ALTER TABLE "platform_access_log" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "platform_access_log" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
-GRANT INSERT ON "platform_access_log" TO sfa_app;--> statement-breakpoint
+-- Column grant: the time and the status are not the API's to choose (a row «from the past» would be
+-- cleaned up at once, a status set in advance would never be corrected).
+GRANT INSERT ("request_key", "request_id", "user_id", "tenant_id", "project_id", "method", "route")
+  ON "platform_access_log" TO sfa_app;--> statement-breakpoint
 CREATE POLICY platform_access_log_app_insert ON "platform_access_log" FOR INSERT TO sfa_app
   WITH CHECK (tenant_id = sfa_current_tenant_id()
               AND project_id IS NOT DISTINCT FROM sfa_current_project_id());--> statement-breakpoint

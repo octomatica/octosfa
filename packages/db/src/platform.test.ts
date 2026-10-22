@@ -68,8 +68,6 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     "rpt.last_price": ["SELECT", "INSERT", "UPDATE"],
     // Task 5.9 (ADR-0076): exports are created and never deleted; their state is column grants.
     report_export: ["SELECT", "INSERT"],
-    // Task 7.3 (ADR-0085): the API appends to the access journal and never reads it.
-    platform_access_log: ["INSERT"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
   // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.
@@ -153,6 +151,18 @@ const EXPECTED_COLUMNS: Record<
     },
     // ADR-0062 п. 7: the worker locks events (FOR UPDATE SKIP LOCKED) and puts off a failed one.
     rpt_outbox: { UPDATE: ["attempts", "available_at", "last_error"] },
+    // ADR-0085: the API appends to the access journal (never its time or status) and never reads it.
+    platform_access_log: {
+      INSERT: [
+        "method",
+        "project_id",
+        "request_id",
+        "request_key",
+        "route",
+        "tenant_id",
+        "user_id",
+      ],
+    },
     // ADR-0076 п. 1: the worker writes the state and the file, the API the first download; never
     // who asked, what or the query.
     report_export: {
