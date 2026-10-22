@@ -7,7 +7,6 @@ import {
   type ColGroupDef,
   type ICellRendererParams,
   ModuleRegistry,
-  themeQuartz,
 } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
 import {
@@ -82,6 +81,7 @@ import {
   screenOrder,
   TOO_HEAVY,
 } from "@/lib/reports";
+import { gridTheme } from "@/theme/ag-grid";
 import { LoadState, PageTitle } from "./app-layout";
 
 // Rows held in the browser: the server groups and sorts them (RFC-5, AG Grid Community); metric
@@ -775,7 +775,7 @@ function StoredView({
   }, [projectId, photosReportId, layout, searchKey]);
   return (
     <section aria-label={view.title} className="grid gap-2">
-      {view.view !== "kpi" && <h2 className="text-lg font-semibold">{view.title}</h2>}
+      {view.view !== "kpi" && <h2 className="text-xl font-semibold">{view.title}</h2>}
       <RunState
         projectId={projectId}
         isPending={run.isPending}
@@ -822,7 +822,7 @@ function Kpi({
   return (
     <div className="grid gap-1 rounded-md border p-4">
       <span className="text-sm text-muted-foreground">{title}</span>
-      <output className="text-3xl font-semibold" aria-label={title}>
+      <output className="text-2xl font-semibold" aria-label={title}>
         {column ? metricText(column, value, timeZone) : "—"}
       </output>
     </div>
@@ -932,7 +932,7 @@ function PivotTreeView({
   const header = levelLabels.filter(Boolean).join(" › ");
   return (
     <section aria-label={view.title} className="grid gap-2">
-      <h2 className="text-lg font-semibold">{view.title}</h2>
+      <h2 className="text-xl font-semibold">{view.title}</h2>
       <RunState
         projectId={projectId}
         isPending={top?.isPending ?? true}
@@ -1102,7 +1102,7 @@ function ResultGrid({
   return (
     <section aria-label={`${title}: rows`}>
       <AgGridReact<GridLine>
-        theme={themeQuartz}
+        theme={gridTheme}
         rowData={lines}
         columnDefs={columns}
         defaultColDef={DEFAULT_COL_DEF}

@@ -69,6 +69,8 @@ test("S0-W2: the session survives a reload; the tokens stay out of page storage;
   const refresh = (await page.context().cookies()).find((c) => c.name === "sfa_admin_refresh");
   expect(refresh).toMatchObject({ httpOnly: true, secure: true, sameSite: "Strict" });
 
+  await page.getByRole("button", { name: /^User menu/ }).click();
+
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
   await page.reload();

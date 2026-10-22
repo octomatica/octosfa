@@ -95,14 +95,14 @@ export function ExportDialog({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-overlay p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className="grid w-full max-w-md gap-4 rounded-lg border bg-background p-6 text-left shadow-lg"
       >
-        <h2 id={titleId} className="text-lg font-semibold">
+        <h2 id={titleId} className="text-xl font-semibold">
           {title}
         </h2>
         {e && <p className="text-sm font-medium">{e.file_name}</p>}

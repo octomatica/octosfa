@@ -744,11 +744,11 @@ describe("slice 3: plan, duration, geofence, cancellation, correction (task 3.6)
     expect(value("Status").textContent).toBe("Completed, corrected");
     expect(value("Revision").textContent).toBe("2, corrected 17 Oct 2026, 11:30 (Europe/Warsaw)");
     expect(value("Duration").textContent).toBe("2 min, shorter than 5 min");
-    expect(value("Duration").className).toContain("text-amber");
+    expect(value("Duration").className).toContain("text-warning");
     expect(value("Distance").textContent).toBe("1.3 km from the outlet, outside the geofence");
-    expect(value("Distance").className).toContain("text-amber");
+    expect(value("Distance").className).toContain("text-warning");
     expect(value("Device clock").textContent).toBe("15 min ahead, check the times");
-    expect(value("Device clock").className).toContain("text-amber");
+    expect(value("Device clock").className).toContain("text-warning");
     expect(within(facts).queryByText("Cancellation reason")).toBeNull();
     // Answers are shown as usual.
     expect(await screen.findByRole("list", { name: "Checks" })).toBeTruthy();

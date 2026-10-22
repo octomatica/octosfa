@@ -167,7 +167,7 @@ function VisitPhotos({
           <Link
             to="/projects/$projectId/visits/$visitId"
             params={{ projectId, visitId: visit.visit_id }}
-            className="text-primary hover:underline"
+            className="text-link hover:underline"
           >
             Open visit
           </Link>
@@ -189,11 +189,11 @@ function Marks({ photo, timeZone }: { photo: PhotoReportItem; timeZone: string }
     <>
       {/* RFC-4 «Фото»: a gallery photo is marked with the date it was taken (from EXIF). */}
       {photo.source === "gallery" && (
-        <span className="text-amber-700 dark:text-amber-400">
+        <span className="text-warning">
           From gallery, taken {localDateTime(photo.taken_at, timeZone)}
         </span>
       )}
-      {photo.old_photo && <span className="text-amber-700 dark:text-amber-400">Old photo</span>}
+      {photo.old_photo && <span className="text-warning">Old photo</span>}
     </>
   );
 }
@@ -289,7 +289,7 @@ function PhotoViewer({
     // biome-ignore lint/a11y/noStaticElementInteractions: a click on the dimmed backdrop closes, as Escape does
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape is handled on the window
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4"
+      className="fixed inset-0 z-50 grid place-items-center bg-overlay p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -302,7 +302,7 @@ function PhotoViewer({
         className="grid max-h-full w-full max-w-5xl gap-3 overflow-auto rounded-lg border bg-background p-4 shadow-lg"
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
-          <h2 id={titleId} className="text-lg font-semibold">
+          <h2 id={titleId} className="text-xl font-semibold">
             {name}
           </h2>
           <div className="flex gap-2">
@@ -351,7 +351,7 @@ function PhotoViewer({
             <Link
               to="/projects/$projectId/visits/$visitId"
               params={{ projectId, visitId: visit.visit_id }}
-              className="text-primary hover:underline"
+              className="text-link hover:underline"
             >
               Open visit
             </Link>

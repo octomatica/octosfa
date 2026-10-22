@@ -129,7 +129,8 @@ describe("screens", () => {
   test("sign-out: back to the sign-in screen", async () => {
     const api = await signedIn(server());
     const history = await open("/tenants", api);
-    await userEvent.click(await screen.findByRole("button", { name: "Sign out" }));
+    await userEvent.click(await screen.findByRole("button", { name: /^User menu/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
     expect(await screen.findByRole("button", { name: "Sign in" })).toBeTruthy();
     expect(history.location.pathname).toBe("/login");
     expect(api.session.get()).toBeUndefined();
