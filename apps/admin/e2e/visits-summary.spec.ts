@@ -17,7 +17,8 @@ const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString
 /**
  * Two field workers of «Acme Audit» who never synchronised, one in the seeded supervisor's team,
  * each with planned visits today and yesterday (UTC; one of them is today or yesterday of the
- * project) and an overdue task.
+ * project) and an overdue task set by their supervisor (the other one — by themselves: a task the
+ * supervisor set would be theirs to see).
  */
 async function seed(): Promise<void> {
   const client = new pg.Client({ connectionString: process.env.E2E_OWNER_DATABASE_URL });
@@ -69,7 +70,7 @@ async function seed(): Promise<void> {
         `INSERT INTO rpt.fact_task (tenant_id, project_id, task_id, author_id, assignee_id, outlet_id,
            created_at, created_date, due_date, status, photo_required)
          VALUES ($1, $2, $3, $4, $5, $6, now() - interval '10 days', $7, $8, 'open', false)`,
-        [T, P, randomUUID(), supervisor ?? userId, userId, outlet, daysAgo(10), daysAgo(5)],
+        [T, P, randomUUID(), boss ?? userId, userId, outlet, daysAgo(10), daysAgo(5)],
       );
     }
   } finally {
@@ -115,7 +116,7 @@ test("5.10: the home page of a project and of a supervisor's team", async ({ pag
   await attention(page)
     .getByRole("link", { name: /Home Team\s*Never synced/ })
     .click();
-  await expect(page.getByRole("heading", { name: /Team activity/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Team activity", level: 1 })).toBeVisible();
   await expect(page).toHaveURL(/period=today&user=/);
   await expect(
     page.getByRole("region", { name: "Team activity: rows" }).getByText("Home Team"),
