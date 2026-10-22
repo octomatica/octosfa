@@ -166,7 +166,10 @@ export class VisitsService {
       ...file,
       uploadedAt: this.deps.now(),
       retentionMonths: async (tx) => {
-        const months = await this.deps.projects.photoRetentionMonths(tx, projectId);
+        // Under a share lock: a term change at the same moment waits for this upload (ADR-0086 п. 5).
+        const months = await this.deps.projects.photoRetentionMonths(tx, projectId, {
+          share: true,
+        });
         if (months === undefined)
           throw new Error(`project ${projectId} not visible in its context`);
         return months;

@@ -1,8 +1,8 @@
 import { Link, Outlet, useMatches, useParams } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { Brand } from "@/components/brand";
-import { Button } from "@/components/ui/button";
 import { ExportsMenu } from "@/features/exports";
+import { UserMenu } from "@/features/user-menu";
 import { canViewReports } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 
@@ -26,12 +26,12 @@ export function AppLayout() {
           </span>
           <nav className="flex gap-4 text-sm">
             {user?.is_platform_admin && (
-              <Link to="/tenants" className="[&.active]:font-semibold">
+              <Link to="/tenants" className="[&.active]:font-semibold [&.active]:text-link">
                 Clients
               </Link>
             )}
             {!user?.is_platform_admin && (
-              <Link to="/projects" className="[&.active]:font-semibold">
+              <Link to="/projects" className="[&.active]:font-semibold [&.active]:text-link">
                 Projects
               </Link>
             )}
@@ -40,10 +40,7 @@ export function AppLayout() {
             {projectId && user && canViewReports(user, projectId) && (
               <ExportsMenu projectId={projectId} />
             )}
-            <span className="text-muted-foreground">{user?.email}</span>
-            <Button variant="outline" size="sm" onClick={() => void api.signOut()}>
-              Sign out
-            </Button>
+            {user && <UserMenu email={user.email} onSignOut={() => void api.signOut()} />}
           </div>
         </div>
       </header>

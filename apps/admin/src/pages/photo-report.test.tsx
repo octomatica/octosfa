@@ -77,6 +77,7 @@ const photo = (n: number, over: Partial<PhotoReportItem> = {}): PhotoReportItem 
   thumb_url: `https://b2.example.test/p${n}_400.jpg?sig`,
   url: `https://b2.example.test/p${n}.jpg?sig`,
   url_expires_at: "2026-10-20T08:20:00.000Z",
+  deleted_at: null,
   ...over,
 });
 
@@ -109,7 +110,15 @@ const AFTER = photo(2, {
   old_photo: true,
 });
 const TASK = photo(3, { question_key: null, question_label: null, task_id: SHOP, thumb_url: null });
-const OTHER = photo(4, { question_key: "fridge", question_label: "Fridge" });
+/** Deleted by retention (task 7.4): no links, a plate. */
+const OTHER = photo(4, {
+  question_key: "fridge",
+  question_label: "Fridge",
+  deleted_at: "2027-01-14T23:30:00.000Z",
+  thumb_url: null,
+  url: null,
+  url_expires_at: null,
+});
 
 const FIRST: PhotoReportPage = { visits: [visit(V1, [BEFORE])], next_cursor: "c1" };
 const SECOND: PhotoReportPage = {
@@ -127,7 +136,15 @@ const SECOND: PhotoReportPage = {
 };
 
 const col = (c: Partial<ReportColumn> & Pick<ReportColumn, "field" | "kind" | "type">) =>
-  ({ label: c.field, grain: null, agg: null, currency: null, options: null, ...c }) as ReportColumn;
+  ({
+    label: c.field,
+    grain: null,
+    agg: null,
+    currency: null,
+    options: null,
+    hidden: false,
+    ...c,
+  }) as ReportColumn;
 const choices = (field: string, type: ReportColumn["type"], values: string[], labels = {}) =>
   ({
     columns: [
@@ -137,6 +154,7 @@ const choices = (field: string, type: ReportColumn["type"], values: string[], la
     rows: values.map((v) => [v, 1]),
     labels,
     truncated: false,
+    next_cursor: null,
   }) satisfies ReportResult;
 
 const FIELDS = {
@@ -242,6 +260,9 @@ describe("the feed", () => {
     expect(second.textContent).toContain("Cancelled");
     const task = within(second).getByRole("figure", { name: "Photo Task photo" });
     expect(task.textContent).toContain("No preview");
+    const deleted = within(second).getByRole("figure", { name: "Photo Fridge" });
+    expect(deleted.textContent).toContain("Deleted by retention policy, 15 Jan 2027");
+    expect(within(deleted).queryByRole("img")).toBeNull();
     expect(screen.queryByRole("button", { name: "Load more photos" })).toBeNull();
   });
 

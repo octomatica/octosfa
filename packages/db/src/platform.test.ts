@@ -47,7 +47,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     // Task 3.4 (ADR-0040): a correction replaces the answers of a visit; the journal of refused
     // uploads is written and read.
     answer: ["SELECT", "INSERT", "DELETE"],
-    visit_rejection: ["SELECT", "INSERT"],
+    // Task 7.4 (ADR-0086): the worker deletes rejections older than 12 months.
+    visit_rejection: ["SELECT", "INSERT", "DELETE"],
     // Task 4.1 (ADR-0050): tasks are never deleted, their changes are column grants; the sync
     // state is upserted by every pull.
     visit_task: ["SELECT", "INSERT"],
@@ -67,7 +68,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     "rpt.fact_visit": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.last_price": ["SELECT", "INSERT", "UPDATE"],
     // Task 5.9 (ADR-0076): exports are created and never deleted; their state is column grants.
-    report_export: ["SELECT", "INSERT"],
+    // Task 7.4 (ADR-0086): the worker deletes rows 30 days after the file expired.
+    report_export: ["SELECT", "INSERT", "DELETE"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
   // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.
@@ -98,9 +100,11 @@ const EXPECTED_COLUMNS: Record<
 > = {
   sfa_app: {
     // RFC-1 «Фото»: `complete` marks the upload; a correction (ADR-0040 п. 3) moves a photo to
-    // another answer, also a task result (ADR-0050 п. 4), or marks it removed.
+    // another answer, also a task result (ADR-0050 п. 4), or marks it removed. Retention (ADR-0086):
+    // a change of the term moves `expires_at`, the worker marks a deleted file.
     photo: {
       UPDATE: [
+        "deleted_at",
         "expires_at",
         "product_id",
         "question_key",
@@ -112,8 +116,8 @@ const EXPECTED_COLUMNS: Record<
         "uploaded_at",
       ],
     },
-    // ADR-0050 п. 3: text, due date, photo flag, status with its fields and the example photo;
-    // never the author, the assignee or the outlet.
+    // ADR-0050 п. 3: text, due date, photo flag, status with its fields and the example photo (its
+    // retention — ADR-0086); never the author, the assignee or the outlet.
     visit_task: {
       UPDATE: [
         "cancelled_at",
@@ -122,6 +126,8 @@ const EXPECTED_COLUMNS: Record<
         "done_visit_id",
         "done_visit_local_date",
         "due_date",
+        "example_photo_deleted_at",
+        "example_photo_expires_at",
         "example_photo_id",
         "example_photo_sha256",
         "example_photo_size_bytes",

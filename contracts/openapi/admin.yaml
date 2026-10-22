@@ -168,6 +168,11 @@ components:
           description: A ReportDefinition filter (all / any / not / compare), joined by all
           type: object
           additionalProperties: {}
+        cursor:
+          description: "«Answers» only: next_cursor of the previous page"
+          type: string
+          minLength: 1
+          maxLength: 1000
       additionalProperties: false
     ReportDefinitionRunInput:
       type: object
@@ -207,6 +212,11 @@ components:
           description: A ReportDefinition filter (all / any / not / compare), joined by all
           type: object
           additionalProperties: {}
+        cursor:
+          description: "«Answers» only: next_cursor of the previous page"
+          type: string
+          minLength: 1
+          maxLength: 1000
       required:
         - definition
       additionalProperties: false
@@ -717,6 +727,17 @@ components:
         and outlet replace the active rules of that pair; a pair with a row in
         error keeps its rules, and its good rows are added. Other columns are
         ignored."
+    UpdatePhotoRetentionRequestInput:
+      type: object
+      properties:
+        months:
+          type: integer
+          minimum: 1
+          maximum: 120
+          description: Photo retention in months from the upload of a photo
+      required:
+        - months
+      additionalProperties: false
     TaskStatusInput:
       type: string
       enum:
@@ -1121,6 +1142,7 @@ components:
             - product
             - visit_status
             - cancel_reason
+            - question
             - integer
             - percent
             - seconds
@@ -1211,10 +1233,12 @@ components:
             - product
             - visit_status
             - cancel_reason
+            - question
             - integer
             - percent
             - seconds
             - datetime
+            - answer
         grain:
           nullable: true
           type: string
@@ -1233,6 +1257,8 @@ components:
           type: object
           additionalProperties:
             type: string
+        hidden:
+          type: boolean
       required:
         - field
         - kind
@@ -1242,6 +1268,7 @@ components:
         - agg
         - currency
         - options
+        - hidden
       additionalProperties: false
     ReportResult:
       type: object
@@ -1266,11 +1293,15 @@ components:
             type: string
         truncated:
           type: boolean
+        next_cursor:
+          nullable: true
+          type: string
       required:
         - columns
         - rows
         - labels
         - truncated
+        - next_cursor
       additionalProperties: false
     ReportListEntry:
       type: object
@@ -1698,6 +1729,11 @@ components:
             - gallery
         old_photo:
           type: boolean
+        deleted_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
         thumb_url:
           nullable: true
           type: string
@@ -1718,6 +1754,7 @@ components:
         - taken_at
         - source
         - old_photo
+        - deleted_at
         - thumb_url
         - url
         - url_expires_at
@@ -3363,6 +3400,11 @@ components:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        deleted_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
       required:
         - id
         - question_key
@@ -3375,6 +3417,7 @@ components:
         - size_bytes
         - url
         - url_expires_at
+        - deleted_at
       additionalProperties: false
     TaskResultPhoto:
       type: object
@@ -3419,6 +3462,11 @@ components:
           type: string
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        deleted_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
       required:
         - id
         - taken_at
@@ -3429,6 +3477,7 @@ components:
         - size_bytes
         - url
         - url_expires_at
+        - deleted_at
       additionalProperties: false
     AdminVisitTaskResultTask:
       type: object
@@ -3728,6 +3777,62 @@ components:
         - rejections
         - next_cursor
       additionalProperties: false
+    PhotoDeletionDay:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - date
+        - count
+      additionalProperties: false
+    PhotoRetention:
+      type: object
+      properties:
+        months:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        deletion_started:
+          type: boolean
+        next_deletion:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/PhotoDeletionDay"
+      required:
+        - months
+        - deletion_started
+        - next_deletion
+      additionalProperties: false
+    PhotoRetentionPreview:
+      type: object
+      properties:
+        months:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        shorter:
+          type: boolean
+        soon:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/PhotoDeletionDay"
+        next_deletion:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/PhotoDeletionDay"
+      required:
+        - months
+        - shorter
+        - soon
+        - next_deletion
+      additionalProperties: false
     TaskStatus:
       type: string
       enum:
@@ -3922,6 +4027,11 @@ components:
           nullable: true
           type: string
           format: uri
+        example_photo_deleted_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
         results:
           type: array
           items:
@@ -3943,6 +4053,7 @@ components:
         - has_example_photo
         - created_at
         - example_photo_url
+        - example_photo_deleted_at
         - results
         - can_change
       additionalProperties: false
@@ -6688,6 +6799,145 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/photo-retention:
+    get:
+      summary: Photo retention of a project and its next deletion (Platform admin,
+        Project admin)
+      description: The home page shows a reminder 3 months, 1 month and 2 weeks before
+        the first deletion; the observer and supervisors get 403 (В3, ADR-0086).
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoRetention"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      summary: Change the photo retention of a project (Platform admin, Project admin)
+      description: Moves the term of every photo not deleted yet to its upload time
+        plus the new retention, example photos of tasks too; a shorter term
+        deletes nothing earlier than 14 days from now. Deleted photos do not
+        come back.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdatePhotoRetentionRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoRetention"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/photo-retention/preview:
+    get:
+      summary: What a new photo retention would delete, before it is saved
+      description: "Nothing is changed. A shorter term deletes nothing earlier than 14
+        days from now: `soon` counts the photos deleted then."
+      parameters:
+        - schema:
+            type: number
+          in: query
+          name: months
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PhotoRetentionPreview"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/admin/v1/projects/{projectId}/plan-rules:
     get:
       summary: Rules of the visit plan, active first, newest first (Platform admin,
@@ -7404,7 +7654,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/admin/v1/projects/{projectId}/reports:
     get:
-      summary: "Reports of the project: the 7 standard ones by their order"
+      summary: "Reports of the project: the 8 standard ones by their order"
       description: Standard reports appear in a project at its first list and follow
         the templates of the repository and the questions chosen in the settings
         «Reports» (ADR-0066). Platform admin and the Project admin — the whole
@@ -7587,11 +7837,13 @@ paths:
       description: A refused definition or filter — 400 with the path; a standard
         report whose question is not chosen — 409 report_not_configured with
         missing_params; over 15 s — 422 report_too_heavy; no place for a heavy
-        query within 15 s — 429 report_busy. Platform admin and the Project
-        admin — the whole project; a supervisor — their subtree, whatever the
-        filters; the observer — the whole project, reports for the client only,
-        without task and sync fields and, if the project hides staff names,
-        without staff and supervisor fields (ADR-0074).
+        query within 15 s — 429 report_busy. «Answers» comes in pages of 500
+        rows (`cursor` ← `next_cursor`) over at most 93 days, a longer period —
+        400 (ADR-0087). Platform admin and the Project admin — the whole
+        project; a supervisor — their subtree, whatever the filters; the
+        observer — the whole project, reports for the client only, without task
+        and sync fields and, if the project hides staff names, without staff and
+        supervisor fields (ADR-0074).
       requestBody:
         required: true
         content:
@@ -7732,10 +7984,11 @@ paths:
     get:
       summary: "The photo report: photos of visits with filters, by pages of up to 60"
       description: From the marts (RFC-5 «Фотоотчёт», ADR-0067 п. 5); photos deleted
-        by retention are not shown. Platform admin and the Project admin — the
-        whole project; a supervisor — their subtree, whatever the filters; the
-        observer — the whole project, with «Staff member» instead of names and
-        no `user_id` filter if the project hides staff names (ADR-0074).
+        by retention come without links, with `deleted_at` (ADR-0086). Platform
+        admin and the Project admin — the whole project; a supervisor — their
+        subtree, whatever the filters; the observer — the whole project, with
+        «Staff member» instead of names and no `user_id` filter if the project
+        hides staff names (ADR-0074).
       parameters:
         - schema:
             type: string

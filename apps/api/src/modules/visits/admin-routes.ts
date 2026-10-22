@@ -219,9 +219,14 @@ const VisitPhoto = z
     status: z.enum(["uploaded", "pending"]),
     uploaded_at: z.iso.datetime().nullable(),
     size_bytes: z.number().int().nullable(),
-    /** Presigned GET of an uploaded photo; `null` while pending or when storage is not configured. */
+    /**
+     * Presigned GET of an uploaded photo; `null` while pending, after deletion by retention or when
+     * storage is not configured.
+     */
     url: z.string().nullable(),
     url_expires_at: z.iso.datetime().nullable(),
+    /** The file was deleted by the project's photo retention (ADR-0086); `null` — not deleted. */
+    deleted_at: z.iso.datetime().nullable(),
   })
   .meta({ id: "VisitPhoto" });
 
@@ -236,9 +241,14 @@ export const TaskResultPhoto = z
     status: z.enum(["uploaded", "pending"]),
     uploaded_at: z.iso.datetime().nullable(),
     size_bytes: z.number().int().nullable(),
-    /** Presigned GET of an uploaded photo; `null` while pending or when storage is not configured. */
+    /**
+     * Presigned GET of an uploaded photo; `null` while pending, after deletion by retention or when
+     * storage is not configured.
+     */
     url: z.string().nullable(),
     url_expires_at: z.iso.datetime().nullable(),
+    /** The file was deleted by the project's photo retention (ADR-0086); `null` — not deleted. */
+    deleted_at: z.iso.datetime().nullable(),
   })
   .meta({ id: "TaskResultPhoto" });
 
@@ -393,6 +403,7 @@ const photoBody = (p: CardPhoto) => ({
   size_bytes: p.sizeBytes,
   url: p.link?.url ?? null,
   url_expires_at: p.link?.expiresAt.toISOString() ?? null,
+  deleted_at: p.deletedAt?.toISOString() ?? null,
 });
 
 /** A task photo with its presigned GET (`undefined` — pending or no storage). */
@@ -406,6 +417,7 @@ export const taskPhotoBody = (p: TaskPhoto, link: DownloadUrl | undefined) => ({
   size_bytes: p.sizeBytes,
   url: link?.url ?? null,
   url_expires_at: link?.expiresAt.toISOString() ?? null,
+  deleted_at: p.deletedAt?.toISOString() ?? null,
 });
 
 const detailBody = (v: VisitCard) => ({

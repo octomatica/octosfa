@@ -251,6 +251,11 @@ for r in good broken-health broken-migration bad-port; do upload "$r"; done
 sed -i 's/"127.0.0.1:${API_LOCAL_PORT/"0.0.0.0:${API_LOCAL_PORT/' "$DEPLOY_DIR/releases/bad-port/compose.yaml"
 grep -qF '"0.0.0.0:$' "$DEPLOY_DIR/releases/bad-port/compose.yaml" || fail "bad-port release not prepared"
 
+step "#38: the admin image serves no source maps (they go to Sentry only)"
+maps="$(docker run --rm --entrypoint find "$ADMIN_SRC" /usr/share/nginx/html -name '*.map')" ||
+  fail "cannot list the files of the admin image"
+[ -z "$maps" ] || fail "source maps in the admin image: $maps"
+
 step "S0-S1: first deploy (migrations, API, admin, first Platform admin)"
 deploy good up || fail "deploy of a good release failed"
 api_ok || fail "API health is not 200 after deploy"

@@ -250,8 +250,15 @@
     {
       "idx": 35,
       "version": "7",
-      "when": 1792682167156,
-      "tag": "0035_app_release",
+      "when": 1792681409678,
+      "tag": "0035_photo_retention",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1792693372703,
+      "tag": "0036_app_release",
       "breakpoints": true
     }
   ]

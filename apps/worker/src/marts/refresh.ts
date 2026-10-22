@@ -88,7 +88,8 @@ export async function refreshVisits(tx: Transaction, scope: VisitScope): Promise
 /**
  * Deletes the `fact_photo` rows of `rows` and inserts the photos of `filter` (over `visit v` and
  * `photo p`): uploaded, in the latest revision of the visit. «Old photo» (RFC-4): taken before the
- * visit day in the outlet's zone. The thumbnail marks of a deleted row move to the new one
+ * visit day in the outlet's zone; a photo deleted by retention keeps its row with `deleted_at`
+ * (RFC-5 «Хранение», ADR-0086). The thumbnail marks of a deleted row move to the new one
  * (ADR-0067 п. 3): they say what storage holds, the working tables do not know it.
  */
 async function replacePhotos(
@@ -102,11 +103,11 @@ async function replacePhotos(
     )
     INSERT INTO rpt.fact_photo (photo_id, tenant_id, project_id, visit_id, visit_date, user_id,
       outlet_id, question_key, task_id, product_id, source, taken_at, old_photo, storage_key,
-      uploaded_at, thumb_at, sha256_mismatch)
+      uploaded_at, deleted_at, thumb_at, sha256_mismatch)
     SELECT p.id, p.tenant_id, p.project_id, v.id, v.local_date, v.user_id, v.outlet_id,
            p.question_key, p.task_id, p.product_id, p.source, p.taken_at,
            (p.taken_at AT TIME ZONE o.timezone)::date < v.local_date, p.storage_key, p.uploaded_at,
-           g.thumb_at, coalesce(g.sha256_mismatch, false)
+           p.deleted_at, g.thumb_at, coalesce(g.sha256_mismatch, false)
       FROM visit v
       JOIN photo p ON p.visit_id = v.id AND p.local_date = v.local_date
       JOIN outlet o ON o.id = v.outlet_id
@@ -115,7 +116,10 @@ async function replacePhotos(
        AND p.upload_status = 'uploaded' AND p.removed_at IS NULL`);
 }
 
-/** `photo_completed`: the photo's row, written independently of its visit (RFC-5). */
+/**
+ * `photo_completed`: the photo's row, written independently of its visit (RFC-5). Retention calls it
+ * too, after marking deleted files (ADR-0086).
+ */
 export async function refreshPhotos(tx: Transaction, photoIds: readonly string[]): Promise<void> {
   const ids = uuids(photoIds);
   await replacePhotos(tx, sql`photo_id = ANY(${ids})`, sql`p.id = ANY(${ids})`);

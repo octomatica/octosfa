@@ -24,8 +24,14 @@ import type {
 import type { SyncState } from "../sync/index.ts";
 import { type ProjectCatalog, projectCatalog, type QuestionPart, questionPart } from "./catalog.ts";
 import { clientCatalog, clientView, hiddenFields } from "./client.ts";
-import { type CompiledReport, CompileError, compileReport, type ReportColumn } from "./compiler.ts";
-import { localDate } from "./dates.ts";
+import {
+  type AnswersKey,
+  type CompiledReport,
+  CompileError,
+  compileReport,
+  type ReportColumn,
+} from "./compiler.ts";
+import { isCalendarDate, localDate } from "./dates.ts";
 import {
   type HomeReport,
   type HomeRun,
@@ -131,6 +137,8 @@ export interface ReportResult {
   labels: Record<string, string>;
   /** There are more rows than the limit of the view. */
   truncated: boolean;
+  /** «Answers»: the cursor of the next page (ADR-0087 п. 5); `null` — none. */
+  nextCursor: string | null;
 }
 
 /** A view compiled for an export (ADR-0076 п. 2). */
@@ -282,11 +290,12 @@ export class ReportsService {
     view: number,
     screen: ScreenFilters,
     log: FastifyBaseLogger,
+    cursor?: string,
   ): Promise<ReportsResult<ReportResult>> {
     const stored = await this.storedView(user, projectId, reportId, view);
     if (!stored.ok) return stored;
     const { ctx, definition, subject } = stored.value;
-    return this.run(user, ctx, definition, screen, subject, log);
+    return this.run(user, ctx, definition, screen, subject, log, cursor);
   }
 
   /**
@@ -440,6 +449,7 @@ export class ReportsService {
     definition: unknown,
     screen: ScreenFilters,
     log: FastifyBaseLogger,
+    cursor?: string,
   ): Promise<ReportsResult<ReportResult>> {
     const allowed = await this.allowed(user, projectId);
     if (!allowed.ok) return allowed;
@@ -450,7 +460,7 @@ export class ReportsService {
       (tx) => this.context(tx, user, allowed.value),
       { accessMode: "read only" },
     );
-    return this.run(user, ctx, parsed.value, screen, { view: 0 }, log);
+    return this.run(user, ctx, parsed.value, screen, { view: 0 }, log, cursor);
   }
 
   /**
@@ -763,11 +773,20 @@ export class ReportsService {
     screen: ScreenFilters,
     subject: RunSubject,
     log: FastifyBaseLogger,
+    cursor?: string,
   ): Promise<ReportsResult<ReportResult>> {
     const projectId = ctx.scope.projectId;
     const definition = withScreen(base, screen);
     const checked = parseReportDefinition(definition);
     if (!checked.ok) return fail("invalid", `Screen filters: ${issuesMessage(checked)}`);
+    let after: AnswersKey | undefined;
+    if (cursor !== undefined) {
+      if (checked.value.view !== "answers") {
+        return fail("invalid", "body/cursor: only the report «Answers» has pages");
+      }
+      after = decodeCursor(cursor);
+      if (after === undefined) return fail("invalid", "body/cursor: not a cursor of «Answers»");
+    }
     const now = this.deps.now();
     let compiled: CompiledReport;
     try {
@@ -778,6 +797,7 @@ export class ReportsService {
         timezone: ctx.timezone,
         team: ctx.team,
         lastPullAt: this.deps.sync.lastPullAt,
+        after,
       });
     } catch (err) {
       if (err instanceof CompileError) {
@@ -855,7 +875,17 @@ export class ReportsService {
       }
       return compiled.columns.map((_, i) => (r[`c${i}`] ?? null) as Cell);
     });
-    return { columns: this.withOptions(compiled.columns, ctx), rows, labels, truncated };
+    const last = rows.at(-1);
+    const keys = compiled.keyColumns;
+    const nextCursor =
+      truncated && keys !== undefined && last !== undefined ? encodeCursor(last, keys) : null;
+    return {
+      columns: this.withOptions(compiled.columns, ctx),
+      rows,
+      labels,
+      truncated,
+      nextCursor,
+    };
   }
 
   /** Names of the cancellation reasons on their column. */
@@ -864,6 +894,31 @@ export class ReportsService {
       c.type === "cancel_reason" ? { ...c, options: Object.fromEntries(ctx.cancelReasons) } : c,
     );
   }
+}
+
+/** The cursor of the page after `row` of «Answers»: its key, base64url of a JSON array. */
+export function encodeCursor(row: Cell[], keys: readonly [number, number, number, number]): string {
+  const key = keys.map((i) => row[i] ?? "");
+  return Buffer.from(JSON.stringify(key)).toString("base64url");
+}
+
+const CURSOR_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The key of a cursor from {@link encodeCursor}; anything else — `undefined`. */
+export function decodeCursor(cursor: string): AnswersKey | undefined {
+  let key: unknown;
+  try {
+    key = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(key) || key.length !== 4 || !key.every((v) => typeof v === "string")) {
+    return undefined;
+  }
+  const [date, visitId, question, product] = key as [string, string, string, string];
+  if (!isCalendarDate(date) || !CURSOR_UUID.test(visitId) || question === "") return undefined;
+  if (product !== "" && !CURSOR_UUID.test(product)) return undefined;
+  return { date, visitId, question, product };
 }
 
 /**

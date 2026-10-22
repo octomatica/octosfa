@@ -18,6 +18,8 @@ import { VisitsAdmin } from "./admin.ts";
 import { adminRoutes } from "./admin-routes.ts";
 import { type PlanDay, relinkPlanDays } from "./plan-links.ts";
 import { type ProjectContext, taskResultsOf, type VisitTaskResult } from "./repository.ts";
+import { PhotoRetentionService } from "./retention.ts";
+import { retentionRoutes } from "./retention-routes.ts";
 import { mobileRoutes } from "./routes.ts";
 import { type VisitDetail, type VisitFilter, type VisitRow, VisitsService } from "./service.ts";
 import type { PhotoStorage } from "./storage.ts";
@@ -113,8 +115,8 @@ export interface Visits {
    */
   mobileRoutes: FastifyPluginAsyncZod;
   /**
-   * `/projects/{projectId}/visits`, `/visits/{visitId}`, `/visit-authors` (task 1.11) and
-   * `/visit-rejections` (task 4.5) under the admin prefix.
+   * `/projects/{projectId}/visits`, `/visits/{visitId}`, `/visit-authors` (task 1.11),
+   * `/visit-rejections` (task 4.5) and `/photo-retention` (task 7.4) under the admin prefix.
    */
   adminRoutes: FastifyPluginAsyncZod;
   reader: VisitReader;
@@ -156,9 +158,21 @@ export function createVisits(options: VisitsOptions): Visits {
     storage: options.storage,
     now,
   });
+  const retention = new PhotoRetentionService({
+    appDb: options.appDb,
+    settings: options.projects,
+    tasks: options.tasks,
+    adminScope: options.adminScope,
+    now,
+  });
+  const visitRoutes = adminRoutes(admin, options.auth);
+  const photoRetention = retentionRoutes(retention, options.auth);
   return {
     mobileRoutes: mobileRoutes(service, uploads, options.auth),
-    adminRoutes: adminRoutes(admin, options.auth),
+    adminRoutes: async (app, opts) => {
+      await visitRoutes(app, opts);
+      await photoRetention(app, opts);
+    },
     reader,
   };
 }

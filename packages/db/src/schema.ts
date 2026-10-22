@@ -858,6 +858,11 @@ export const photo = pgTable(
      * an uploaded one stays until `expires_at`. Empty — the photo is in the visit.
      */
     removedAt: timestamp("removed_at", { withTimezone: true }),
+    /**
+     * When the worker deleted the file and its thumbnail by retention (task 7.4, ADR-0086): the row
+     * stays, so visits and reports keep counting it. Only an uploaded photo is deleted.
+     */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -880,12 +885,19 @@ export const photo = pgTable(
     index("photo_visit_idx").on(t.visitId),
     index("photo_id_idx").on(t.id),
     index("photo_task_idx").on(t.taskId).where(sql`${t.taskId} IS NOT NULL`),
+    // Photos still to be deleted by retention: the worker's batches and the «next deletion» summary.
+    index("photo_retention_idx")
+      .on(t.projectId, t.expiresAt)
+      .where(sql`${t.expiresAt} IS NOT NULL AND ${t.deletedAt} IS NULL`),
+    // «Has the project's deletion started» without scanning its photos (the reminder of В3).
+    index("photo_deleted_idx").on(t.projectId).where(sql`${t.deletedAt} IS NOT NULL`),
     ...questionOrTaskChecks("photo", t.questionKey, t.taskId, t.productId),
     check(
       "photo_uploaded_complete",
       sql`${t.uploadStatus} <> 'uploaded' OR (${t.sizeBytes} IS NOT NULL AND ${t.sha256} IS NOT NULL
         AND ${t.uploadedAt} IS NOT NULL AND ${t.expiresAt} IS NOT NULL)`,
     ),
+    check("photo_deleted_uploaded", sql`${t.deletedAt} IS NULL OR ${t.uploadStatus} = 'uploaded'`),
     check("photo_size_positive", sql`${t.sizeBytes} > 0`),
     check("photo_sha256_hex", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
     ...coordinatesChecks("photo", t.latitude, t.longitude),
@@ -1233,6 +1245,13 @@ export const visitTask = pgTable(
     examplePhotoSha256: text("example_photo_sha256"),
     examplePhotoUploadedAt: timestamp("example_photo_uploaded_at", { withTimezone: true }),
     /**
+     * Upload time + the project's photo retention, moved by a change of the retention like that of a
+     * visit photo; the worker deletes the file after it and sets `example_photo_deleted_at`
+     * (task 7.4, ADR-0086).
+     */
+    examplePhotoExpiresAt: timestamp("example_photo_expires_at", { withTimezone: true }),
+    examplePhotoDeletedAt: timestamp("example_photo_deleted_at", { withTimezone: true }),
+    /**
      * SHA-256 of the canonical body of `PUT /tasks/{uuid}` (ADR-0054 п. 2): a repeat with the same
      * body is accepted, another body is 409. Empty for tasks set in the admin app.
      */
@@ -1287,6 +1306,11 @@ export const visitTask = pgTable(
       sql`(${t.examplePhotoUploadedAt} IS NULL) = (${t.examplePhotoSizeBytes} IS NULL)
         AND (${t.examplePhotoUploadedAt} IS NULL) = (${t.examplePhotoSha256} IS NULL)
         AND (${t.examplePhotoUploadedAt} IS NULL OR ${t.examplePhotoId} IS NOT NULL)`,
+    ),
+    check(
+      "visit_task_example_photo_retention",
+      sql`(${t.examplePhotoExpiresAt} IS NULL OR ${t.examplePhotoUploadedAt} IS NOT NULL)
+        AND (${t.examplePhotoDeletedAt} IS NULL OR ${t.examplePhotoExpiresAt} IS NOT NULL)`,
     ),
     check("visit_task_example_photo_size_positive", sql`${t.examplePhotoSizeBytes} > 0`),
     check("visit_task_example_photo_sha256_hex", sql`${t.examplePhotoSha256} ~ '^[0-9a-f]{64}$'`),
@@ -1417,6 +1441,11 @@ export interface ExportColumn {
   currency?: string | undefined;
   /** Labels of values by key: options of a question, names of cancellation reasons. */
   options?: Record<string, string> | undefined;
+  /**
+   * Data of the row, not written as a column (ADR-0087 п. 4): `answer.type` of «Answers» tells how
+   * to read the `answer` value of the same row.
+   */
+  hidden?: boolean | undefined;
 }
 
 /**

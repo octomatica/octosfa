@@ -24,6 +24,7 @@ const ORDER = [
   "promo",
   "photos",
   "tasks",
+  "answers",
 ];
 
 async function seed(db: TestDatabase) {
@@ -123,7 +124,7 @@ const reportRows = (project: string) =>
   );
 
 describe("an existing project", () => {
-  test("gets the 7 standard reports with its single fitting questions chosen", async () => {
+  test("gets the 8 standard reports with its single fitting questions chosen", async () => {
     const entries = await list();
     expect(entries.map((e) => e.template_key)).toEqual([...ORDER, null]);
     expect(entries.every((e) => e.missing_params.length === 0)).toBe(true);
@@ -296,9 +297,10 @@ describe("a new project", () => {
       promo: ["promo"],
       photos: [],
       tasks: [],
+      answers: [],
     });
     expect((await reportRows(project)).every((r) => r.n === "1")).toBe(true);
-    expect(await reportRows(project)).toHaveLength(7);
+    expect(await reportRows(project)).toHaveLength(8);
 
     const plan = byKey(entries ?? [], "plan_completion");
     const run = await call(
@@ -366,7 +368,7 @@ describe("writes at once", () => {
 
 describe("rights", () => {
   test("a supervisor sees the reports, not the settings; the observer — only reports for the client", async () => {
-    expect((await list(P, tokens.supervisor)).length).toBe(8);
+    expect((await list(P, tokens.supervisor)).length).toBe(9);
     for (const token of [tokens.supervisor, tokens.observer]) {
       for (const method of ["GET", "PATCH"] as const) {
         const res = await call(method, `/projects/${P}/report-settings`, token, {});
@@ -380,6 +382,7 @@ describe("rights", () => {
       "prices",
       "promo",
       "photos",
+      "answers",
     ]);
     // Names are not hidden: the views are those of the Project admin.
     const admin = await list();

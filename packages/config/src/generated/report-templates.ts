@@ -4,6 +4,26 @@
 /** The standard report templates, verbatim, by file name. */
 export const reportTemplatesJson: unknown[] = [
   {
+    "key": "answers",
+    "title": "Answers",
+    "order": 8,
+    "visible_to_client": true,
+    "views": [
+      {
+        "schema_version": 1,
+        "title": "Answers",
+        "view": "answers",
+        "filters": {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "relative": "last_7_days"
+          }
+        }
+      }
+    ]
+  },
+  {
     "key": "availability",
     "title": "Availability (OOS)",
     "order": 3,

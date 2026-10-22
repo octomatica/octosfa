@@ -6,7 +6,14 @@ import type { ExportColumn } from "@sfa/db";
 import ExcelJS from "exceljs";
 import { describe, expect, test } from "vitest";
 import { readZip } from "../../test/zip.ts";
-import { cellOf, moneyFormat, TooManyRowsError, wallClock, writeExcel } from "./excel.ts";
+import {
+  answerCell,
+  cellOf,
+  moneyFormat,
+  TooManyRowsError,
+  wallClock,
+  writeExcel,
+} from "./excel.ts";
 import { exportKey } from "./job.ts";
 import { namePart, photoNames, writeZip } from "./zip.ts";
 
@@ -16,6 +23,22 @@ describe("cells of the sheet «Data»", () => {
     label: "F",
     type,
     ...extra,
+  });
+
+  test("the value of «Answers» by the type of its row", () => {
+    const value = col("answer", { currency: "EUR" });
+    expect(answerCell(value, "3", "number")).toEqual({ value: 3, numFmt: "#,##0.##" });
+    expect(answerCell(value, "4.50", "money")).toEqual({ value: 4.5, numFmt: '#,##0.00 "EUR"' });
+    expect(answerCell(value, "false", "boolean")).toEqual({ value: false });
+    expect(answerCell(value, "2026-10-10/2026-10-20", "daterange")).toEqual({
+      value: "2026-10-10 – 2026-10-20",
+    });
+    expect(answerCell(value, "1", "photo")).toEqual({ value: "1 photo" });
+    expect(answerCell(value, "Poster, Wobbler", "multiselect")).toEqual({
+      value: "Poster, Wobbler",
+    });
+    expect(answerCell(value, null, "text")).toEqual({ value: null });
+    expect(cellOf(value, "5", "number", "UTC")).toEqual({ value: 5, numFmt: "#,##0.##" });
   });
 
   test("numbers, money, percents, dates and times, names and labels", () => {
@@ -148,6 +171,64 @@ describe("the workbook", () => {
       [undefined, "Period", "2026-10-01 – 2026-10-15"],
       [undefined, "Rows", "4"],
     ]);
+  });
+
+  test("«Answers»: hidden columns are not written, values typed by their row (ADR-0087)", async () => {
+    const out = new PassThrough();
+    const file = buffer(out);
+    const columns: ExportColumn[] = [
+      { field: "sys.question", label: "Question", type: "question", options: { q: "Price?" } },
+      { field: "answer.value", label: "Value", type: "answer", currency: "PLN" },
+      { field: "answer.type", label: "Type", type: "text", hidden: true },
+      { field: "answer.visit", label: "Visit", type: "text", hidden: true },
+      { field: "sys.product", label: "SKU", type: "product" },
+    ];
+    const row = (value: string, type: string) => ({
+      c0: "q",
+      c1: value,
+      c2: type,
+      c3: "v1",
+      c4: "p1",
+      l4: "Cola",
+    });
+    await writeExcel(
+      {
+        sheets: [
+          {
+            name: "Answers",
+            columns,
+            labelled: [4],
+            read: (write) =>
+              write(
+                batches(
+                  [
+                    row("12.50", "money"),
+                    row("true", "boolean"),
+                    row("2026-11-30", "date"),
+                    row("2", "photo"),
+                  ],
+                  10,
+                ),
+              ),
+          },
+        ],
+        maxRows: 10,
+        timezone: "UTC",
+        parameters: [],
+      },
+      out,
+    );
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load((await file) as unknown as ExcelJS.Buffer);
+    const data = workbook.getWorksheet("Answers") as ExcelJS.Worksheet;
+    expect(data.getSheetValues().slice(1)).toEqual([
+      [undefined, "Question", "Value", "SKU"],
+      [undefined, "Price?", 12.5, "Cola"],
+      [undefined, "Price?", true, "Cola"],
+      [undefined, "Price?", new Date("2026-11-30T00:00:00Z"), "Cola"],
+      [undefined, "Price?", "2 photos", "Cola"],
+    ]);
+    expect(data.getRow(2).getCell(2).numFmt).toBe('#,##0.00 "PLN"');
   });
 
   test("more rows than the limit — refused", async () => {
