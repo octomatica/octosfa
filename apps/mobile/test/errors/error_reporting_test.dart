@@ -117,6 +117,94 @@ void main() {
     });
   });
 
+  group('#38: contexts, extra data, tags, names and refresh tokens', () {
+    test(
+      'a name under `name` is filtered; the typed contexts of the SDK stay',
+      () {
+        final event = SentryEvent(
+          contexts: Contexts(
+            operatingSystem: SentryOperatingSystem(name: 'Android'),
+            device: SentryDevice(name: "Anna's phone", model: 'Pixel'),
+          ),
+          // ignore: deprecated_member_use
+          extra: {
+            'name': 'Anna Field',
+            'user': {'id': 'u1', 'name': 'Anna Field', 'email': 'a@b.test'},
+            'members': [
+              {'name': 'Ivan Petrov', 'display_name': 'Ivan'},
+            ],
+            'note': 'for anna@example.test',
+            'count': 2,
+          },
+          tags: {
+            'project': 'p1',
+            'note': 'for anna@example.test',
+            'name': 'Anna',
+            'refreshToken': 'r',
+          },
+        );
+        event.contexts['member'] = {'id': 'u1', 'name': 'Anna Field'};
+        event.contexts['os_info'] = {
+          'os': {'name': 'Android'},
+        };
+        event.contexts['session'] = {'id': 's1'};
+        event.contexts['label'] = 'mail anna@example.test';
+        final out = scrubEvent(event, Hint());
+        expect(out.contexts.operatingSystem?.name, 'Android');
+        expect(out.contexts.device?.name, isNull);
+        expect(out.contexts.device?.model, 'Pixel');
+        expect(out.contexts['member'], {'id': 'u1', 'name': filtered});
+        expect(out.contexts['os_info'], {
+          'os': {'name': 'Android'},
+        });
+        expect(out.contexts['session'], filtered);
+        expect(out.contexts['label'], 'mail $filtered');
+        // ignore: deprecated_member_use
+        expect(out.extra, {
+          'name': filtered,
+          'user': {'id': 'u1', 'name': filtered, 'email': filtered},
+          'members': [
+            {'name': filtered, 'display_name': filtered},
+          ],
+          'note': 'for $filtered',
+          'count': 2,
+        });
+        expect(out.tags, {
+          'project': 'p1',
+          'note': 'for $filtered',
+          'name': filtered,
+          'refreshToken': filtered,
+        });
+      },
+    );
+
+    test('a refresh token is cut out of text; UUIDs and other words stay', () {
+      final token = '${'Ab1_-' * 8}Ab1';
+      expect(token, hasLength(43));
+      expect(scrubText('refresh $token failed'), 'refresh $filtered failed');
+      expect(scrubText('"$token"'), '"$filtered"');
+      const constraint =
+          'constraint "project_membership_project_user_role_unique"';
+      expect(scrubText(constraint), constraint);
+      const id = '0b9f3c1e-7d2a-4c55-9e0b-3f1a2b4c5d6e';
+      final near = '${'a' * 42} ${'b' * 44}';
+      expect(scrubText('no session $id $near'), 'no session $id $near');
+    });
+
+    test('the template of a message is scrubbed too', () {
+      final out = scrubEvent(
+        SentryEvent(
+          message: SentryMessage(
+            'failed for anna@example.test',
+            template: 'failed for anna@example.test',
+          ),
+        ),
+        Hint(),
+      );
+      expect(out.message?.template, 'failed for $filtered');
+    });
+  });
+
   test('without a DSN the app runs without Sentry', () async {
     var ran = false;
     await ErrorReporting.run(
@@ -175,6 +263,28 @@ void main() {
         final text = jsonEncode(event);
         expect(text, isNot(contains('anna@example.test')));
         expect(text, isNot(contains('Anna Field')));
+      },
+    );
+
+    test(
+      '#38: a name in a context of the scope does not reach Sentry',
+      () async {
+        // Built, not written: nothing in this file's source can then match.
+        final person = ['Anna', 'Field'].join(' ');
+        await Sentry.configureScope(
+          (scope) => scope.setContexts('member', {'id': 'u1', 'name': person}),
+        );
+        final event = await reported(StateError('x'));
+        expect(jsonEncode(event), isNot(contains(person)));
+        expect((event['contexts'] as Map)['member'], {
+          'id': 'u1',
+          'name': filtered,
+        });
+        // The typed contexts of the SDK keep their names.
+        expect(
+          (event['contexts'] as Map)['os'],
+          containsPair('name', isNotNull),
+        );
       },
     );
 

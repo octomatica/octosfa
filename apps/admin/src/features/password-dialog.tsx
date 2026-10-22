@@ -51,14 +51,14 @@ export function PasswordDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+    <div className="fixed inset-0 z-50 grid place-items-center bg-overlay p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className="grid w-full max-w-md gap-4 rounded-lg border bg-background p-6 shadow-lg"
       >
-        <h2 id={titleId} className="text-lg font-semibold">
+        <h2 id={titleId} className="text-xl font-semibold">
           {title}
         </h2>
         <div className="text-sm">{children}</div>
@@ -68,7 +68,7 @@ export function PasswordDialog({
             aria-label="Password"
             value={password}
             onFocus={(e) => e.target.select()}
-            className="h-11 flex-1 bg-muted font-mono text-lg tracking-wider"
+            className="h-11 flex-1 bg-muted font-mono text-xl tracking-wider"
           />
           <Button variant="outline" onClick={() => void copy()}>
             Copy

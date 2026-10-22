@@ -33,7 +33,8 @@ const UUID =
 
 const parts = (date: string) => date.split("-").map(Number) as [number, number, number];
 const iso = (d: Date) => d.toISOString().slice(0, 10);
-const addDays = (date: string, days: number) => {
+/** `date` moved by `days` days, `YYYY-MM-DD`. */
+export const addDays = (date: string, days: number) => {
   const [y, m, d] = parts(date);
   return iso(new Date(Date.UTC(y, m - 1, d + days)));
 };

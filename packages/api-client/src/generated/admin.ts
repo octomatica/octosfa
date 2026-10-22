@@ -4620,7 +4620,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Reports of the project: the 7 standard ones by their order
+         * Reports of the project: the 8 standard ones by their order
          * @description Standard reports appear in a project at its first list and follow the templates of the repository and the questions chosen in the settings «Reports» (ADR-0066). Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — the whole project, reports for the client only, without task and sync fields and, if the project hides staff names, without staff and supervisor fields (ADR-0074).
          */
         get: {
@@ -4892,7 +4892,7 @@ export interface paths {
         put?: never;
         /**
          * Run one view of a report of the project with the filters of the screen
-         * @description A refused definition or filter — 400 with the path; a standard report whose question is not chosen — 409 report_not_configured with missing_params; over 15 s — 422 report_too_heavy; no place for a heavy query within 15 s — 429 report_busy. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — the whole project, reports for the client only, without task and sync fields and, if the project hides staff names, without staff and supervisor fields (ADR-0074).
+         * @description A refused definition or filter — 400 with the path; a standard report whose question is not chosen — 409 report_not_configured with missing_params; over 15 s — 422 report_too_heavy; no place for a heavy query within 15 s — 429 report_busy. «Answers» comes in pages of 500 rows (`cursor` ← `next_cursor`) over at most 93 days, a longer period — 400 (ADR-0087). Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — the whole project, reports for the client only, without task and sync fields and, if the project hides staff names, without staff and supervisor fields (ADR-0074).
          */
         post: {
             parameters: {
@@ -5561,6 +5561,8 @@ export interface components {
             filters?: {
                 [key: string]: unknown;
             };
+            /** @description «Answers» only: next_cursor of the previous page */
+            cursor?: string;
         };
         ReportDefinitionRunInput: {
             /** @description A ReportDefinition (contracts/report-definition.schema.json) */
@@ -5578,6 +5580,8 @@ export interface components {
             filters?: {
                 [key: string]: unknown;
             };
+            /** @description «Answers» only: next_cursor of the previous page */
+            cursor?: string;
         };
         UpdateReportSettingsRequestInput: {
             availability?: string | null;
@@ -5835,7 +5839,7 @@ export interface components {
             id: string;
             label: string;
             /** @enum {string} */
-            type: "boolean" | "number" | "money" | "text" | "select" | "multiselect" | "photo" | "date" | "daterange" | "user" | "outlet" | "product" | "visit_status" | "cancel_reason" | "integer" | "percent" | "seconds" | "datetime";
+            type: "boolean" | "number" | "money" | "text" | "select" | "multiselect" | "photo" | "date" | "daterange" | "user" | "outlet" | "product" | "visit_status" | "cancel_reason" | "question" | "integer" | "percent" | "seconds" | "datetime";
             dimension: boolean;
             metric: boolean;
             aggs: string[];
@@ -5860,7 +5864,7 @@ export interface components {
             kind: "dimension" | "metric";
             label: string;
             /** @enum {string} */
-            type: "boolean" | "number" | "money" | "text" | "select" | "multiselect" | "photo" | "date" | "daterange" | "user" | "outlet" | "product" | "visit_status" | "cancel_reason" | "integer" | "percent" | "seconds" | "datetime";
+            type: "boolean" | "number" | "money" | "text" | "select" | "multiselect" | "photo" | "date" | "daterange" | "user" | "outlet" | "product" | "visit_status" | "cancel_reason" | "question" | "integer" | "percent" | "seconds" | "datetime" | "answer";
             /** @enum {string|null} */
             grain: "day" | "week" | "month" | null;
             agg: string | null;
@@ -5868,6 +5872,7 @@ export interface components {
             options: {
                 [key: string]: string;
             } | null;
+            hidden: boolean;
         };
         ReportResult: {
             columns: components["schemas"]["ReportColumn"][];
@@ -5876,6 +5881,7 @@ export interface components {
                 [key: string]: string;
             };
             truncated: boolean;
+            next_cursor: string | null;
         };
         ReportListEntry: {
             /** Format: uuid */

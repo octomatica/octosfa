@@ -31,6 +31,11 @@ export const reportTemplateSchema = definition("ReportTemplate") as z.ZodType<Re
 /** Highest `schema_version` of a definition this package understands. */
 export const MAX_REPORT_SCHEMA_VERSION = 1;
 
+/** Rows of the report «Answers» per page (ADR-0087 п. 5). */
+export const ANSWERS_PAGE_SIZE = 500;
+/** The longest period of the report «Answers», days (RFC-5 «Генерация SQL, права и лимиты»). */
+export const ANSWERS_MAX_DAYS = 93;
+
 export type ReportAgg = NonNullable<Metric["agg"]>;
 
 /**
@@ -63,7 +68,8 @@ type SystemField = { kind: "dimension" | "metric"; label: string };
 
 /**
  * System fields, the same in every project (RFC-5 «Семантический слой», ADR-0063 p. 2). `sys.date`
- * is the day of the fact: of the visit, of the planned visit, the day a task was set.
+ * is the day of the fact: of the visit, of the planned visit, the day a task was set; `sys.question`
+ * — the key of the question of an answer or photo (ADR-0087 п. 2).
  */
 export const REPORT_SYSTEM_FIELDS = {
   "sys.date": { kind: "dimension", label: "Date" },
@@ -74,6 +80,7 @@ export const REPORT_SYSTEM_FIELDS = {
   "sys.planned": { kind: "dimension", label: "Planned" },
   "sys.visit_status": { kind: "dimension", label: "Visit status" },
   "sys.cancel_reason": { kind: "dimension", label: "Cancellation reason" },
+  "sys.question": { kind: "dimension", label: "Question" },
   "sys.visits": { kind: "metric", label: "Visits" },
   "sys.planned_visits": { kind: "metric", label: "Plan" },
   "sys.plan_done_visits": { kind: "metric", label: "Done" },

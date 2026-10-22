@@ -1,0 +1,21 @@
+{
+  "name": "answers need no question: the template as is",
+  "template": "report-templates/answers.json",
+  "bindings": {},
+  "expect": {
+    "views": [
+      {
+        "schema_version": 1,
+        "title": "Answers",
+        "view": "answers",
+        "filters": {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "relative": "last_7_days"
+          }
+        }
+      }
+    ]
+  }
+}

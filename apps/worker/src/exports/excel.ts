@@ -62,13 +62,47 @@ const asNumber = (raw: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
+/** The date `YYYY-MM-DD` as an Excel date; anything else — the text. */
+function dateCell(text: string): Cell {
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T00:00:00Z`) : undefined;
+  return date ? { value: date, numFmt: "yyyy-mm-dd" } : { value: text };
+}
+
+/**
+ * The value of «Answers» (ADR-0087 п. 4, 8) by the question type of its row: yes/no — a boolean,
+ * numbers and money — numbers, a date — a date, a period — `from – to`, photos — «N photos».
+ */
+export function answerCell(column: ExportColumn, raw: unknown, type: unknown): Cell {
+  if (raw === null || raw === undefined) return { value: null };
+  const text = String(raw);
+  switch (type) {
+    case "boolean":
+      return { value: text === "true" };
+    case "number":
+      return { value: asNumber(raw), numFmt: "#,##0.##" };
+    case "money":
+      return { value: asNumber(raw), numFmt: moneyFormat(column.currency) };
+    case "date":
+      return dateCell(text);
+    case "daterange":
+      return { value: text.replace("/", " – ") };
+    case "photo":
+      return { value: text === "1" ? "1 photo" : `${text} photos` };
+    default:
+      return { value: text };
+  }
+}
+
 /**
  * One value of the query as a cell of the column: `label` is the name of an id (user, outlet,
- * SKU). Numbers come from Postgres as text when they are `numeric`.
+ * SKU), or the question type of the row for an `answer` value. Numbers come from Postgres as text
+ * when they are `numeric`.
  */
 export function cellOf(column: ExportColumn, raw: unknown, label: unknown, timezone: string): Cell {
   if (raw === null || raw === undefined) return { value: null };
   switch (column.type) {
+    case "answer":
+      return answerCell(column, raw, label);
     case "integer":
       return { value: asNumber(raw), numFmt: "#,##0" };
     case "number":
@@ -85,11 +119,8 @@ export function cellOf(column: ExportColumn, raw: unknown, label: unknown, timez
       return { value: asNumber(raw), numFmt: moneyFormat(column.currency) };
     case "boolean":
       return { value: raw === true || raw === "true" };
-    case "date": {
-      const text = String(raw);
-      const date = /^\d{4}-\d{2}-\d{2}$/.test(text) ? new Date(`${text}T00:00:00Z`) : undefined;
-      return date ? { value: date, numFmt: "yyyy-mm-dd" } : { value: text };
-    }
+    case "date":
+      return dateCell(String(raw));
     case "datetime": {
       const at = new Date(String(raw));
       return Number.isNaN(at.getTime())
@@ -146,7 +177,10 @@ export async function writeExcel(input: ExcelInput, out: Writable): Promise<numb
   let rows = 0;
   for (const sheet of input.sheets) {
     const data = workbook.addWorksheet(sheet.name, { views: [{ state: "frozen", ySplit: 1 }] });
-    data.columns = sheet.columns.map((c) => ({
+    // Hidden columns are data of the row, not columns of the sheet (ADR-0087 п. 4).
+    const shown = sheet.columns.flatMap((column, i) => (column.hidden ? [] : [{ column, i }]));
+    const typeAt = sheet.columns.findIndex((c) => c.field === "answer.type");
+    data.columns = shown.map(({ column: c }) => ({
       header: c.label,
       width: WIDTH[c.type] ?? Math.min(40, Math.max(10, c.label.length + 2)),
     }));
@@ -163,10 +197,15 @@ export async function writeExcel(input: ExcelInput, out: Writable): Promise<numb
           if (rows > input.maxRows) throw new TooManyRowsError(input.maxRows);
           line += 1;
           const row = data.getRow(line);
-          sheet.columns.forEach((column, i) => {
-            const label = labelled.has(i) ? raw[`l${i}`] : undefined;
+          shown.forEach(({ column, i }, n) => {
+            const label =
+              column.type === "answer"
+                ? raw[`c${typeAt}`]
+                : labelled.has(i)
+                  ? raw[`l${i}`]
+                  : undefined;
             const cell = cellOf(column, raw[`c${i}`], label, input.timezone);
-            const target = row.getCell(i + 1);
+            const target = row.getCell(n + 1);
             target.value = cell.value;
             if (cell.numFmt !== undefined) target.numFmt = cell.numFmt;
           });

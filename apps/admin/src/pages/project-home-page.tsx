@@ -130,7 +130,7 @@ function Tile({
     <Card className="h-full gap-2 py-4">
       <CardHeader className="px-4">
         <CardDescription>{label}</CardDescription>
-        <CardTitle className="text-3xl">{tileValue(tile)}</CardTitle>
+        <CardTitle className="text-2xl">{tileValue(tile)}</CardTitle>
       </CardHeader>
       <CardContent className="px-4 text-sm text-muted-foreground">
         {tile.state === "not_configured" ? (

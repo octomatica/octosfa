@@ -138,9 +138,7 @@ function TaskCard({
                 <dt className="text-muted-foreground">{term}</dt>
                 <dd
                   className={
-                    term === "Status" && task.status === "expired"
-                      ? "text-amber-700 dark:text-amber-400"
-                      : undefined
+                    term === "Status" && task.status === "expired" ? "text-warning" : undefined
                   }
                 >
                   {value}
@@ -353,7 +351,7 @@ function Result({
       aria-label={`Result of ${personText(r.author)}`}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span className={r.done ? "font-medium text-green-700 dark:text-green-400" : "font-medium"}>
+        <span className={r.done ? "font-medium text-success" : "font-medium"}>
           {r.done ? "Done" : "Not marked done"}
         </span>
         <span>{personText(r.author)}</span>

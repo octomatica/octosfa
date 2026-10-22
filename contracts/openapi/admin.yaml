@@ -168,6 +168,11 @@ components:
           description: A ReportDefinition filter (all / any / not / compare), joined by all
           type: object
           additionalProperties: {}
+        cursor:
+          description: "«Answers» only: next_cursor of the previous page"
+          type: string
+          minLength: 1
+          maxLength: 1000
       additionalProperties: false
     ReportDefinitionRunInput:
       type: object
@@ -207,6 +212,11 @@ components:
           description: A ReportDefinition filter (all / any / not / compare), joined by all
           type: object
           additionalProperties: {}
+        cursor:
+          description: "«Answers» only: next_cursor of the previous page"
+          type: string
+          minLength: 1
+          maxLength: 1000
       required:
         - definition
       additionalProperties: false
@@ -1031,6 +1041,7 @@ components:
             - product
             - visit_status
             - cancel_reason
+            - question
             - integer
             - percent
             - seconds
@@ -1121,10 +1132,12 @@ components:
             - product
             - visit_status
             - cancel_reason
+            - question
             - integer
             - percent
             - seconds
             - datetime
+            - answer
         grain:
           nullable: true
           type: string
@@ -1143,6 +1156,8 @@ components:
           type: object
           additionalProperties:
             type: string
+        hidden:
+          type: boolean
       required:
         - field
         - kind
@@ -1152,6 +1167,7 @@ components:
         - agg
         - currency
         - options
+        - hidden
       additionalProperties: false
     ReportResult:
       type: object
@@ -1176,11 +1192,15 @@ components:
             type: string
         truncated:
           type: boolean
+        next_cursor:
+          nullable: true
+          type: string
       required:
         - columns
         - rows
         - labels
         - truncated
+        - next_cursor
       additionalProperties: false
     ReportListEntry:
       type: object
@@ -7333,7 +7353,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/admin/v1/projects/{projectId}/reports:
     get:
-      summary: "Reports of the project: the 7 standard ones by their order"
+      summary: "Reports of the project: the 8 standard ones by their order"
       description: Standard reports appear in a project at its first list and follow
         the templates of the repository and the questions chosen in the settings
         «Reports» (ADR-0066). Platform admin and the Project admin — the whole
@@ -7516,11 +7536,13 @@ paths:
       description: A refused definition or filter — 400 with the path; a standard
         report whose question is not chosen — 409 report_not_configured with
         missing_params; over 15 s — 422 report_too_heavy; no place for a heavy
-        query within 15 s — 429 report_busy. Platform admin and the Project
-        admin — the whole project; a supervisor — their subtree, whatever the
-        filters; the observer — the whole project, reports for the client only,
-        without task and sync fields and, if the project hides staff names,
-        without staff and supervisor fields (ADR-0074).
+        query within 15 s — 429 report_busy. «Answers» comes in pages of 500
+        rows (`cursor` ← `next_cursor`) over at most 93 days, a longer period —
+        400 (ADR-0087). Platform admin and the Project admin — the whole
+        project; a supervisor — their subtree, whatever the filters; the
+        observer — the whole project, reports for the client only, without task
+        and sync fields and, if the project hides staff names, without staff and
+        supervisor fields (ADR-0074).
       requestBody:
         required: true
         content:

@@ -136,7 +136,15 @@ const SECOND: PhotoReportPage = {
 };
 
 const col = (c: Partial<ReportColumn> & Pick<ReportColumn, "field" | "kind" | "type">) =>
-  ({ label: c.field, grain: null, agg: null, currency: null, options: null, ...c }) as ReportColumn;
+  ({
+    label: c.field,
+    grain: null,
+    agg: null,
+    currency: null,
+    options: null,
+    hidden: false,
+    ...c,
+  }) as ReportColumn;
 const choices = (field: string, type: ReportColumn["type"], values: string[], labels = {}) =>
   ({
     columns: [
@@ -146,6 +154,7 @@ const choices = (field: string, type: ReportColumn["type"], values: string[], la
     rows: values.map((v) => [v, 1]),
     labels,
     truncated: false,
+    next_cursor: null,
   }) satisfies ReportResult;
 
 const FIELDS = {

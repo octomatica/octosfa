@@ -39,6 +39,7 @@ const FIELD_TYPES = [
   "product",
   "visit_status",
   "cancel_reason",
+  "question",
   "integer",
   "percent",
   "seconds",
@@ -97,11 +98,20 @@ export const ScreenFields = {
     .meta({ description: "A ReportDefinition filter (all / any / not / compare), joined by all" }),
 };
 
+/** «Answers» only (ADR-0087 п. 5): the page after the one whose `next_cursor` this is. */
+const cursor = z
+  .string()
+  .min(1)
+  .max(1000)
+  .optional()
+  .meta({ description: "«Answers» only: next_cursor of the previous page" });
+
 const ReportRun = z
   .strictObject({
     /** Index of the view of the report: 0 is the main one. */
     view: z.number().int().min(0).max(2).default(0),
     ...ScreenFields,
+    cursor,
   })
   .meta({ id: "ReportRun" });
 
@@ -112,6 +122,7 @@ const ReportDefinitionRun = z
       .record(z.string(), z.unknown())
       .meta({ description: "A ReportDefinition (contracts/report-definition.schema.json)" }),
     ...ScreenFields,
+    cursor,
   })
   .meta({ id: "ReportDefinitionRun" });
 
@@ -120,7 +131,8 @@ const ReportColumn = z
     field: z.string(),
     kind: z.enum(["dimension", "metric"]),
     label: z.string(),
-    type: z.enum(FIELD_TYPES),
+    /** `answer` — the value of «Answers»: text read by the type of its row (ADR-0087 п. 4). */
+    type: z.enum([...FIELD_TYPES, "answer"]),
     /** A date dimension: `day`, `week` (Monday), `month` (the 1st). */
     grain: z.enum(["day", "week", "month"]).nullable(),
     agg: z.string().nullable(),
@@ -128,6 +140,8 @@ const ReportColumn = z
     currency: z.string().nullable(),
     /** Labels of the values: options of a question, names of the cancellation reasons. */
     options: z.record(z.string(), z.string()).nullable(),
+    /** Data of the row, not a column to show (`answer.type`, `answer.visit` of «Answers»). */
+    hidden: z.boolean(),
   })
   .meta({ id: "ReportColumn" });
 
@@ -140,8 +154,10 @@ const ReportResultBody = z
      */
     rows: z.array(z.array(z.union([z.string(), z.number(), z.boolean(), z.null()]))),
     labels: z.record(z.string(), z.string()),
-    /** More rows than the limit of the view. */
+    /** More rows than the limit of the view (of the page, for «Answers»). */
     truncated: z.boolean(),
+    /** «Answers»: the cursor of the next page; `null` — no more rows, or a view without pages. */
+    next_cursor: z.string().nullable(),
   })
   .meta({ id: "ReportResult" });
 
@@ -416,10 +432,12 @@ const resultBody = (r: ReportResult) => ({
     agg: c.agg ?? null,
     currency: c.currency ?? null,
     options: c.options ?? null,
+    hidden: c.hidden === true,
   })),
   rows: r.rows,
   labels: r.labels,
   truncated: r.truncated,
+  next_cursor: r.nextCursor,
 });
 
 const entryBody = (e: ReportEntry) => ({
@@ -490,7 +508,7 @@ export function adminRoutes(service: ReportsService, auth: Auth): FastifyPluginA
       {
         preHandler: signedIn,
         schema: {
-          summary: "Reports of the project: the 7 standard ones by their order",
+          summary: "Reports of the project: the 8 standard ones by their order",
           description: `Standard reports appear in a project at its first list and follow the templates of the repository and the questions chosen in the settings «Reports» (ADR-0066). ${RIGHTS}`,
           params: ProjectParams,
           response: {
@@ -593,7 +611,7 @@ export function adminRoutes(service: ReportsService, auth: Auth): FastifyPluginA
         preHandler: signedIn,
         schema: {
           summary: "Run one view of a report of the project with the filters of the screen",
-          description: `A refused definition or filter — 400 with the path; a standard report whose question is not chosen — 409 report_not_configured with missing_params; over 15 s — 422 report_too_heavy; no place for a heavy query within 15 s — 429 report_busy. ${RIGHTS}`,
+          description: `A refused definition or filter — 400 with the path; a standard report whose question is not chosen — 409 report_not_configured with missing_params; over 15 s — 422 report_too_heavy; no place for a heavy query within 15 s — 429 report_busy. «Answers» comes in pages of 500 rows (\`cursor\` ← \`next_cursor\`) over at most 93 days, a longer period — 400 (ADR-0087). ${RIGHTS}`,
           params: ReportParams,
           body: ReportRun,
           response: { 200: ReportResultBody, ...refusals, 409: ReportRefusal },
@@ -608,6 +626,7 @@ export function adminRoutes(service: ReportsService, auth: Auth): FastifyPluginA
           request.body.view,
           screenOf(request.body),
           request.log,
+          request.body.cursor,
         );
         if (!result.ok) return sendFailure(reply, result);
         return resultBody(result.value);
@@ -633,6 +652,7 @@ export function adminRoutes(service: ReportsService, auth: Auth): FastifyPluginA
           request.body.definition,
           screenOf(request.body),
           request.log,
+          request.body.cursor,
         );
         if (!result.ok) return sendFailure(reply, result);
         return resultBody(result.value);

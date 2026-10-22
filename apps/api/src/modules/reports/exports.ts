@@ -353,6 +353,7 @@ export class ReportExports {
           ...(c.grain === undefined ? {} : { grain: c.grain }),
           ...(c.currency === undefined ? {} : { currency: c.currency }),
           ...(c.options === undefined ? {} : { options: c.options }),
+          ...(c.hidden === true ? { hidden: true } : {}),
         })),
         labelled: v.compiled.labelled,
       })),

@@ -1308,6 +1308,31 @@ export function useReportRun(
   });
 }
 
+/**
+ * «Answers» page by page (task 7.13, ADR-0087 п. 5): 500 rows each, the next one from the cursor of
+ * the last.
+ */
+export function useReportPages(
+  projectId: string,
+  reportId: string,
+  body: Omit<components["schemas"]["ReportRunInput"], "cursor">,
+) {
+  const { client } = useApi();
+  return useInfiniteQuery({
+    queryKey: ["projects", projectId, "reports", reportId, "pages", body],
+    initialPageParam: undefined as string | undefined,
+    retry: false,
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/reports/{reportId}/run", {
+          params: { path: { projectId, reportId } },
+          body: { ...body, ...(pageParam ? { cursor: pageParam } : {}) },
+        }),
+      ),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+  });
+}
+
 /** Runs definitions from the screen (a level of a pivot, choices of a filter); nothing is saved. */
 export function useReportDefinitionRuns(
   projectId: string,

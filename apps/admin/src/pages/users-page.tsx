@@ -166,7 +166,7 @@ function PasswordsFile({
   return (
     <section
       aria-label="Passwords of the import"
-      className="grid gap-3 rounded-lg border border-amber-500 bg-amber-50 p-4 text-sm dark:bg-amber-950"
+      className="grid gap-3 rounded-lg border border-warning bg-warning-surface p-4 text-sm"
     >
       <p className="font-medium">
         Passwords of {count} are saved to {fileName} in your downloads.

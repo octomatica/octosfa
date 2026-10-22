@@ -79,7 +79,7 @@ export function RetentionReminder({
   return (
     <section
       aria-label="Photo retention"
-      className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-amber-500 bg-amber-50 px-4 py-3 text-sm dark:bg-amber-950"
+      className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-warning bg-warning-surface px-4 py-3 text-sm"
     >
       <span>
         {reminderText(data)} ·{" "}
@@ -175,7 +175,7 @@ export function PhotoRetentionCard({ projectId }: { projectId: string }) {
               <div
                 role="alertdialog"
                 aria-label="Shorten photo retention"
-                className="grid gap-3 rounded-lg border border-amber-500 bg-amber-50 p-4 text-sm dark:bg-amber-950"
+                className="grid gap-3 rounded-lg border border-warning bg-warning-surface p-4 text-sm"
               >
                 <p>{shorterText(confirming)}</p>
                 <div className="flex gap-2">

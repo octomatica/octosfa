@@ -108,7 +108,7 @@ test("S5-1, S5-9: the observer signs in to the home page, reads client reports, 
 
   await sections.getByRole("link", { name: /Reports/ }).click();
   const list = page.getByRole("table", { name: "Reports" });
-  await expect(list.getByRole("link")).toHaveCount(5);
+  await expect(list.getByRole("link")).toHaveCount(6);
   await expect(list.getByRole("link", { name: "Team activity" })).toHaveCount(0);
 
   await list.getByRole("link", { name: "Plan completion" }).click();

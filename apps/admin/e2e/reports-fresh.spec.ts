@@ -349,6 +349,7 @@ test("S5-2, S5-6, S5-1, S5-8: visits sent through the API reach the reports, the
   expect(visitsOf(TEAM)).toBe(1);
   expect(visitsOf(OTHER)).toBe(1);
   await dialog.getByRole("button", { name: "Close" }).click();
+  await page.getByRole("button", { name: /^User menu/ }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
 
   // S5-1: the client observer lands on its project; the numbers are those of the worker.
@@ -387,6 +388,7 @@ test("S5-2, S5-6, S5-1, S5-8: visits sent through the API reach the reports, the
     expect(await status(`/projects/${zeta.project}${path}`, acme.access_token)).toBe(404);
   }
   await page.goto(`/projects/${zeta.project}`);
+  await page.getByRole("button", { name: /^User menu/ }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
 
   // S5-8: the supervisor sees the visit and the photo of the team and not the other ones.
