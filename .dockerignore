@@ -13,4 +13,6 @@
 .env.*
 apps/mobile
 docs
+# …except the admin help, which the admin build puts into its bundle (ADR-0084).
+!docs/help
 infra

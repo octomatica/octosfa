@@ -25,6 +25,7 @@ CLAUDE.md                  этот файл
 docs/rfc/                  RFC — источник решений
 docs/adr/                  записи об изменённых решениях
 docs/scenarios/            приёмочные сценарии по срезам
+docs/help/                 справка и FAQ админки (Markdown в бандле админки, ADR-0084)
 contracts/                 JSON Schema, OpenAPI, общие фикстуры (TS и Dart)
 demo/                      демо-набор: точки (CSV, XLSX) и шаблон визита для staging и тестов
 packages/config/           @sfa/config: Zod-схемы, вычислитель условий, валидатор ответов

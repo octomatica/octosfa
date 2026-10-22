@@ -1,0 +1,125 @@
+// «An article together with the feature» (ADR-0084 п. 5): every route of the admin has an article
+// for every role it is open to. A new route fails here until it gets its roles and an article.
+import { QueryClient } from "@tanstack/react-query";
+import { describe, expect, test } from "vitest";
+import { createAppRouter } from "../router";
+import { FakeServer, fakeApi } from "../testing/fake-api";
+import { articleForRoute, type HelpRole, linkedArticle, visibleArticles } from "./help";
+import { HELP_ARTICLES } from "./help-content";
+
+const ALL: HelpRole[] = ["platform_admin", "project_admin", "supervisor", "observer"];
+const PROJECT_TEAM: HelpRole[] = ["platform_admin", "project_admin", "supervisor"];
+const PROJECT_SETUP: HelpRole[] = ["platform_admin", "project_admin"];
+
+/**
+ * Who each route is open to (`lib/access.ts`, the links of `projects-table.tsx`). Not screens:
+ * `/login`, `/` (a redirect) and `/help` itself.
+ */
+const ROUTE_ROLES: Record<string, HelpRole[]> = {
+  "/tenants": ["platform_admin"],
+  "/tenants/$tenantId": ["platform_admin"],
+  "/access-log": ["platform_admin"],
+  "/projects": ["project_admin", "supervisor", "observer"],
+  "/projects/$projectId": ALL,
+  "/projects/$projectId/outlets": PROJECT_SETUP,
+  "/projects/$projectId/outlets/new": PROJECT_SETUP,
+  "/projects/$projectId/outlets/$outletId": PROJECT_SETUP,
+  "/projects/$projectId/products": PROJECT_SETUP,
+  "/projects/$projectId/product-lists": PROJECT_SETUP,
+  "/projects/$projectId/settings": PROJECT_SETUP,
+  "/projects/$projectId/plan": PROJECT_SETUP,
+  "/projects/$projectId/users": PROJECT_SETUP,
+  "/projects/$projectId/users/$userId": PROJECT_SETUP,
+  "/projects/$projectId/tasks": PROJECT_TEAM,
+  "/projects/$projectId/tasks/new": PROJECT_TEAM,
+  "/projects/$projectId/tasks/$taskId": PROJECT_TEAM,
+  "/projects/$projectId/template": PROJECT_TEAM,
+  "/projects/$projectId/builder": PROJECT_SETUP,
+  "/projects/$projectId/visits": ALL,
+  "/projects/$projectId/visits/$visitId": ALL,
+  "/projects/$projectId/rejections": PROJECT_TEAM,
+  "/projects/$projectId/reports": ALL,
+  "/projects/$projectId/reports/$reportId": ALL,
+};
+const NOT_SCREENS = ["/login", "/", "/help"];
+
+/**
+ * Routes without articles yet: task 7.12 writes them and empties this list. A route that gets its
+ * articles must leave the list (the stale-list test checks it).
+ */
+const WITHOUT_ARTICLE = new Set([
+  "/access-log",
+  "/projects",
+  "/projects/$projectId",
+  "/projects/$projectId/products",
+  "/projects/$projectId/product-lists",
+  "/projects/$projectId/settings",
+  "/projects/$projectId/plan",
+  "/projects/$projectId/users",
+  "/projects/$projectId/users/$userId",
+  "/projects/$projectId/tasks",
+  "/projects/$projectId/tasks/new",
+  "/projects/$projectId/tasks/$taskId",
+  "/projects/$projectId/template",
+  "/projects/$projectId/builder",
+  "/projects/$projectId/visits",
+  "/projects/$projectId/visits/$visitId",
+  "/projects/$projectId/rejections",
+  "/projects/$projectId/reports",
+  "/projects/$projectId/reports/$reportId",
+]);
+
+const routes = Object.keys(
+  createAppRouter({ api: fakeApi(new FakeServer()), queryClient: new QueryClient() }).routesByPath,
+);
+const hasArticle = (route: string, role: HelpRole) =>
+  articleForRoute(visibleArticles(HELP_ARTICLES, new Set([role])), route) !== undefined;
+
+describe("help coverage", () => {
+  test("every route of the router has its roles here, and only routes of the router", () => {
+    expect(routes.filter((r) => !NOT_SCREENS.includes(r)).sort()).toEqual(
+      Object.keys(ROUTE_ROLES).sort(),
+    );
+  });
+
+  test.each(
+    Object.entries(ROUTE_ROLES).flatMap(([route, roles]) => roles.map((role) => [route, role])),
+  )("%s has an article for %s", (route, role) => {
+    if (WITHOUT_ARTICLE.has(route)) return;
+    expect(hasArticle(route, role as HelpRole)).toBe(true);
+  });
+
+  test("the list of missing articles is not stale", () => {
+    const stale = [...WITHOUT_ARTICLE].filter(
+      (route) =>
+        !(route in ROUTE_ROLES) || ROUTE_ROLES[route]?.some((role) => hasArticle(route, role)),
+    );
+    expect(stale).toEqual([]);
+  });
+
+  test("an article names routes of the router, open to one of its roles", () => {
+    for (const article of HELP_ARTICLES)
+      for (const route of article.routes) {
+        expect(routes, `${article.id}: ${route}`).toContain(route);
+        const open = ROUTE_ROLES[route] ?? ALL;
+        expect(
+          article.roles.some((r) => open.includes(r)),
+          `${article.id}: ${route}`,
+        ).toBe(true);
+      }
+  });
+
+  test("links between articles lead to articles", () => {
+    const ids = new Set(HELP_ARTICLES.map((a) => a.id));
+    for (const article of HELP_ARTICLES)
+      for (const [, href = ""] of article.body.matchAll(/\]\(([^)\s]+)\)/g)) {
+        const id = linkedArticle(article.id, href);
+        if (id !== undefined) expect(ids, `${article.id}: ${href}`).toContain(id);
+      }
+  });
+
+  test("the FAQ is there for every role", () => {
+    for (const role of ALL)
+      expect(visibleArticles(HELP_ARTICLES, new Set([role])).map((a) => a.id)).toContain("faq");
+  });
+});

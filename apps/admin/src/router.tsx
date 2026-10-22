@@ -274,6 +274,18 @@ const reportRoute = createRoute({
   component: lazyRouteComponent(() => import("./pages/report-page"), "ReportPage"),
 });
 
+/**
+ * Help and FAQ (task 7.11): everyone signed in, the articles of their roles; `?article=` — the open
+ * one. Loaded on demand with react-markdown.
+ */
+const helpRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/help",
+  validateSearch: (search: Record<string, unknown>): { article?: string } =>
+    typeof search.article === "string" ? { article: search.article } : {},
+  component: lazyRouteComponent(() => import("./pages/help-page"), "HelpPage"),
+});
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   appRoute.addChildren([
@@ -302,6 +314,7 @@ const routeTree = rootRoute.addChildren([
     visitRejectionsRoute,
     reportsRoute,
     reportRoute,
+    helpRoute,
   ]),
 ]);
 

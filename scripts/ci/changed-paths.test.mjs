@@ -50,6 +50,7 @@ const none = {
   mobile_it: "false",
   mobile_flows: "false",
   staging: "false",
+  help: "false",
 };
 
 test("markdown only (CLAUDE.md of a package, docs) triggers no job", () => {
@@ -57,6 +58,15 @@ test("markdown only (CLAUDE.md of a package, docs) triggers no job", () => {
     filters(["apps/api/CLAUDE.md", "docs/rfc/0001-offline-sync.md", "README.md"]),
     none,
   );
+});
+
+test("an article of the admin help triggers ts and staging: it is built into the admin", () => {
+  assert.deepEqual(filters(["docs/help/project-admin/outlets.md"]), {
+    ...none,
+    ts: "true",
+    staging: "true",
+    help: "true",
+  });
 });
 
 test("API code triggers the jobs that run against the API", () => {

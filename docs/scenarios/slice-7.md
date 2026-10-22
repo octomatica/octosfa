@@ -144,7 +144,7 @@
 
 ### <a id="s7-help"></a>S7-9 (доп.). Справка и FAQ
 
-Основание: [#258](https://github.com/champion-automatica/octosfa/issues/258), [Г6](#g6). **Тогда** «Help» внизу бокового меню; «?» в шапке открывает статью текущего экрана в боковой панели; на странице справки дерево разделов своей роли, поиск находит статью по слову из текста, FAQ — пункт дерева. Наблюдатель не видит статей Project admin.
+Основание: [#258](https://github.com/champion-automatica/octosfa/issues/258), [Г6](#g6). **Тогда** «Help» в верхней полосе (бокового меню нет, решение владельца 2026-10-22, [ADR-0084](../adr/0084-admin-help.md) п. 7); «?» в шапке открывает статью текущего экрана в боковой панели; на странице справки дерево разделов своей роли, поиск находит статью по слову из текста, FAQ — пункт дерева. Наблюдатель не видит статей Project admin.
 
 ### <a id="s7-answers"></a>S7-10 (доп.). Отчёт «Ответы»
 
@@ -174,7 +174,7 @@
 | 7.8 | Мобилка: полоса «Update available» | 7.6 | нет | ADR-0069 п. 6, В11 | 1 | [#280](https://github.com/champion-automatica/octosfa/issues/280) |
 | 7.9 | Релизный процесс мобилки без сторов: `CHANGELOG.md`, теги, GitHub Release, App Distribution | 7.8 | да | В9, В11, Г8 | 2 | [#282](https://github.com/champion-automatica/octosfa/issues/282) |
 | 7.10 | Админка: палитра из иконки и тёмная тема | — | нет | В7, Г7 | 1 | [#283](https://github.com/champion-automatica/octosfa/issues/283) |
-| 7.11 | Админка: справка и FAQ — каркас, поиск, «?», правило для агентов | — | нет | Г6 | 1 | [#284](https://github.com/champion-automatica/octosfa/issues/284) |
+| 7.11 | Админка: справка и FAQ — каркас, поиск, «?», правило для агентов | — | нет | Г6, [ADR-0084](../adr/0084-admin-help.md) | 1 | [#284](https://github.com/champion-automatica/octosfa/issues/284) |
 | 7.12 | Справка: статьи по срезам 0–5 и 7 для всех ролей, FAQ | 7.3, 7.4, 7.7, 7.10, 7.11, 7.13 | нет | — | 2 | [#285](https://github.com/champion-automatica/octosfa/issues/285) |
 | 7.13 | Отчёт «Ответы»: детальные строки в компиляторе, шаблон, экран, Excel | — | да | В8, Г4 | 1 | [#286](https://github.com/champion-automatica/octosfa/issues/286) |
 | 7.14 | Нагрузочный тест на объёмах RFC-0 | 7.13 | нет | Г5 | 2 | [#287](https://github.com/champion-automatica/octosfa/issues/287) |
