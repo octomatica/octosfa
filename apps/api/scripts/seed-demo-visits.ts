@@ -11,7 +11,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { buildApp } from "../src/app.ts";
 import { ConfigError, loadConfig } from "../src/config.ts";
-import { type DemoPhotos, seedDemoVisits } from "../src/demo-visits.ts";
+import { DEMO_ENVIRONMENTS, type DemoPhotos, seedDemoVisits } from "../src/demo-visits.ts";
 import { createLogger } from "../src/logger.ts";
 import { operatorTokens } from "../src/modules/auth/index.ts";
 import { projectMembers } from "../src/modules/projects/index.ts";
@@ -32,6 +32,13 @@ async function main(): Promise<number> {
   const count = Number(days);
   if (!project || !admin || !Number.isInteger(count) || count < 1 || count > 60) {
     console.log(USAGE);
+    return 1;
+  }
+  const environment = process.env.SENTRY_ENVIRONMENT || "local";
+  if (!DEMO_ENVIRONMENTS.includes(environment)) {
+    console.log(
+      `error: demo visits are for ${DEMO_ENVIRONMENTS.join(" and ")}, not "${environment}"`,
+    );
     return 1;
   }
   let config: ReturnType<typeof loadConfig>;
@@ -70,6 +77,7 @@ async function main(): Promise<number> {
       db: services.authDb,
       jwtSecret: config.jwtSecret,
       now: clock.now,
+      logger,
     });
     if (!config.photoStorage)
       console.log("warning: no photo storage (S3_*): photos are not uploaded");

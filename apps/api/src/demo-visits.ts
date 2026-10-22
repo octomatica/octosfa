@@ -26,6 +26,12 @@ import {
 import type { App } from "./app.ts";
 import { SURFACES } from "./app.ts";
 
+/**
+ * Environments the tool runs in (`SENTRY_ENVIRONMENT`, unset — `local`): demo visits in a project
+ * of a real client are removed only by deleting data (ADR-0077 п. 7).
+ */
+export const DEMO_ENVIRONMENTS: readonly string[] = ["local", "staging"];
+
 export interface DemoClock {
   now(): Date;
   set(at: Date): void;
@@ -72,6 +78,8 @@ export interface DemoVisitSummary {
   workers: string[];
   /** Plan rules whose `valid_from` moved back to the first day. */
   rulesMoved: number;
+  /** One-off rules and rules starting after today: not moved. */
+  rulesKept: number;
   completed: number;
   cancelled: number;
   unplanned: number;
@@ -216,6 +224,13 @@ interface SyncAssortment {
   active: boolean;
 }
 
+/** A plan rule as the admin API lists it; `weekdays: null` — a one-off visit on `valid_from`. */
+interface PlanRule {
+  id: string;
+  valid_from: string;
+  weekdays: number[] | null;
+}
+
 interface SyncPlannedVisit {
   id: string;
   user_id: string;
@@ -258,6 +273,8 @@ interface PendingPhoto {
   id: string;
   questionKey: string;
   worker: string;
+  /** Of a visit accepted in an earlier run, whose photos may have been other ones. */
+  known: boolean;
 }
 
 class Run {
@@ -275,6 +292,7 @@ class Run {
       days: [],
       workers: [],
       rulesMoved: 0,
+      rulesKept: 0,
       completed: 0,
       cancelled: 0,
       unplanned: 0,
@@ -364,10 +382,10 @@ class Run {
     return chosen.sort((a, b) => a.email.localeCompare(b.email));
   }
 
-  private async rules(userId: string): Promise<{ id: string; valid_from: string }[]> {
-    const rules: { id: string; valid_from: string }[] = [];
+  private async rules(userId: string): Promise<PlanRule[]> {
+    const rules: PlanRule[] = [];
     for (let offset = 0; ; offset += 200) {
-      const page = await this.ok<{ total: number; rules: { id: string; valid_from: string }[] }>(
+      const page = await this.ok<{ total: number; rules: PlanRule[] }>(
         this.admin(
           "GET",
           `/projects/${this.options.projectId}/plan-rules?user_id=${userId}&active=true&limit=200&offset=${offset}`,
@@ -379,11 +397,19 @@ class Run {
     }
   }
 
-  /** Rules valid only from a later day start on `first`: the past days get their plan. */
-  async movePlanBack(workers: { id: string }[], first: string): Promise<void> {
+  /**
+   * Repeating rules that started within the days start on `first`: the past days get their plan.
+   * A one-off rule (its `valid_from` is the day of the visit, ADR-0039) and a rule that starts
+   * after today stay as they are.
+   */
+  async movePlanBack(workers: { id: string }[], first: string, today: string): Promise<void> {
     for (const w of workers) {
       for (const rule of await this.rules(w.id)) {
         if (rule.valid_from <= first) continue;
+        if (rule.weekdays === null || rule.valid_from > today) {
+          this.summary.rulesKept++;
+          continue;
+        }
         await this.ok(
           this.admin("PATCH", `/projects/${this.options.projectId}/plan-rules/${rule.id}`, {
             valid_from: first,
@@ -397,7 +423,7 @@ class Run {
 
   /**
    * Visits of the worker on the day by outlet: an outlet with a visit made on a phone gets no
-   * second one; the tool's own visits from an earlier run are sent again (and repeat).
+   * second one; the tool's own visits from an earlier run are not sent again (`repeated`).
    */
   async visited(worker: { id: string }, date: string): Promise<Map<string, Set<string>>> {
     const page = await this.ok<{ visits: { id: string; outlet: { id: string } }[] }>(
@@ -504,7 +530,14 @@ class Run {
     visitId: string,
     body: Record<string, unknown>,
     what: string,
+    known: boolean,
   ): Promise<boolean> {
+    // Accepted in an earlier run: not sent again. On another day of the run or after a new version
+    // of the template the body differs, and the server would journal a rejection the phone never had.
+    if (known) {
+      this.summary.repeated++;
+      return true;
+    }
     const res = await this.call(
       { email: worker, app: "mobile" },
       "PUT",
@@ -537,11 +570,15 @@ class Run {
       const as = { email: p.worker, app: "mobile" as const };
       const base = `/projects/${this.options.projectId}/photos/${p.id}`;
       try {
+        const asked = await this.call(as, "POST", `${base}/upload-url`, file);
+        // The visit was made on another day of the run or by another version of the tool: this
+        // photo is not one of it. Its own went up then, or wait for the phone that has them.
+        if (p.known && asked.statusCode === 404) continue;
         const link = await this.ok<{
           uploaded: boolean;
           url?: string;
           headers?: Record<string, string>;
-        }>(this.call(as, "POST", `${base}/upload-url`, file), `upload link of photo ${p.id}`);
+        }>(Promise.resolve(asked), `upload link of photo ${p.id}`);
         if (!link.uploaded) {
           await upload(link.url ?? "", link.headers ?? {}, bytes);
           await this.ok(this.call(as, "POST", `${base}/complete`, file), `photo ${p.id}`);
@@ -829,7 +866,7 @@ export async function seedDemoVisits(
   const workers = await run.workers();
   run.summary.workers = workers.map((w) => w.email);
   deps.log(`${workers.length} field workers, ${days[0]} … ${days.at(-1)}`);
-  await run.movePlanBack(workers, first);
+  await run.movePlanBack(workers, first, today);
 
   for (const date of days) {
     deps.clock.set(zonedTime(date, 6 * 60, timezone));
@@ -884,10 +921,12 @@ async function workDay(
     const outlet = phone.outlets.get(stop.outletId);
     if (!outlet) continue;
     const visitId = stableUuid(`${options.seed}|visit|${worker.email}|${date}|${outlet.id}`);
-    if ([...(already.get(outlet.id) ?? [])].some((id) => id !== visitId)) {
+    const made = already.get(outlet.id) ?? new Set<string>();
+    if ([...made].some((id) => id !== visitId)) {
       run.summary.existing++;
       continue;
     }
+    const known = made.has(visitId);
     const visit = random(`${options.seed}|${worker.email}|${date}|${outlet.id}`);
     const fate = visit();
     if (stop.planned && fate < 0.07) {
@@ -897,7 +936,8 @@ async function workDay(
     position = arrive(outlet, position, visit);
     const scene: VisitScene = {
       date,
-      lastWeek: date >= addDays(today, -7),
+      // The last week of the home page (ADR-0073): today − 6 … today.
+      lastWeek: date >= addDays(today, -6),
       outlet,
       rnd: visit,
     };
@@ -927,6 +967,7 @@ async function workDay(
           photos: [],
         },
         `${date} ${worker.email} ${outlet.external_code} (cancelled)`,
+        known,
       );
       if (sent) run.summary.cancelled++;
       at = minutesLater(cancelledAt, int(visit, 8, 20));
@@ -1001,6 +1042,7 @@ async function workDay(
         },
       },
       `${date} ${worker.email} ${outlet.external_code}`,
+      known,
     );
     if (sent) {
       if (stop.planned) run.summary.completed++;
@@ -1010,6 +1052,7 @@ async function workDay(
           id: p.id as string,
           questionKey: p.question_key as string,
           worker: worker.email,
+          known,
         });
       }
     }

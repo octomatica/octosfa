@@ -588,7 +588,12 @@ describe("slice 5: report questions and two weeks of demo visits", () => {
   /** The tool on the API of the harness: its clock, its expansion, tokens of its key. */
   const seed = () => {
     platformDb ??= openAuthDatabase(h.db.platformUrl);
-    const tokens = operatorTokens({ db: platformDb, jwtSecret: h.jwtSecret, now: h.now });
+    const tokens = operatorTokens({
+      db: platformDb,
+      jwtSecret: h.jwtSecret,
+      now: h.now,
+      logger: { warn: () => {} },
+    });
     const realNow = h.now();
     return seedDemoVisits(
       {
@@ -633,7 +638,75 @@ describe("slice 5: report questions and two weeks of demo visits", () => {
     );
 
   let first: DemoVisitSummary;
+  test("operator tokens: only active accounts, only an app they may sign in to, logged once", async () => {
+    platformDb ??= openAuthDatabase(h.db.platformUrl);
+    const logged: object[] = [];
+    const tokens = operatorTokens({
+      db: platformDb,
+      jwtSecret: h.jwtSecret,
+      now: h.now,
+      logger: { warn: (obj: object) => logged.push(obj) },
+    });
+    const anna = await tokens.issue(USERS.fieldWorker.email, "mobile");
+    expect(anna).toBeDefined();
+    await tokens.issue(USERS.fieldWorker.email, "mobile");
+    // As at sign-in: a project admin has no mobile app, nobody has an unknown email.
+    expect(await tokens.issue(USERS.projectAdmin.email, "mobile")).toBeUndefined();
+    expect(await tokens.issue("nobody@example.test", "admin")).toBeUndefined();
+    await query(h.db.ownerUrl, `UPDATE "user" SET deactivated_at = now() WHERE id = $1`, [
+      USERS.observer.id,
+    ]);
+    try {
+      expect(await tokens.issue(USERS.observer.email, "admin")).toBeUndefined();
+    } finally {
+      await query(h.db.ownerUrl, `UPDATE "user" SET deactivated_at = NULL WHERE id = $1`, [
+        USERS.observer.id,
+      ]);
+    }
+    expect(logged).toEqual([
+      { event: "auth.operator_token", user_id: USERS.fieldWorker.id, app: "mobile" },
+    ]);
+  });
+
+  /** Rules of Anna on outlets without a rule: they keep their days. */
+  const otherRules = async () => {
+    const outlets = await query<{ id: string }>(
+      h.db.ownerUrl,
+      `SELECT id FROM outlet WHERE project_id = $1
+         AND id NOT IN (SELECT outlet_id FROM visit_plan_rule) ORDER BY external_code LIMIT 2`,
+      [IDS.project],
+    );
+    const create = async (outlet: string, body: object) => {
+      const res = await call("POST", `/projects/${IDS.project}/plan-rules`, {
+        user_id: USERS.fieldWorker.id,
+        outlet_id: outlet,
+        ...body,
+      });
+      expect(res.statusCode, res.body).toBe(201);
+      return res.json().id as string;
+    };
+    // A one-off visit of last Thursday (its valid_from is the day) and a route from next month.
+    const once = await create(outlets[0]?.id ?? "", { weekdays: null, valid_from: "2026-10-20" });
+    await query(
+      h.db.ownerUrl,
+      "UPDATE visit_plan_rule SET valid_from = '2026-10-08', valid_to = '2026-10-08' WHERE id = $1",
+      [once],
+    );
+    const later = await create(outlets[1]?.id ?? "", { weekdays: [1], valid_from: "2026-11-02" });
+    await h.plans.expandAll();
+    return { once, later, outlet: outlets[0]?.id };
+  };
+  const validFrom = async (ids: string[]) =>
+    (
+      await query<{ d: string }>(
+        h.db.ownerUrl,
+        "SELECT valid_from::text AS d FROM visit_plan_rule WHERE id = ANY($1) ORDER BY id = $2 DESC",
+        [ids, ids[0]],
+      )
+    ).map((r) => r.d);
+
   test("ADR-0077: the plan of the past two weeks is made, missed and cancelled through the API", async () => {
+    const kept = await otherRules();
     const windowBefore = await window();
     const start = h.now();
     first = await seed();
@@ -644,8 +717,17 @@ describe("slice 5: report questions and two weeks of demo visits", () => {
     expect(first.workers.sort()).toEqual(
       [USERS.fieldWorker.email, "merch2@example.com", "merch3@example.com"].sort(),
     );
-    // Every rule of the three now starts on the first day.
+    // Every repeating rule of the three now starts on the first day; the one-off and the later
+    // route keep theirs, and the one-off is in the plan of its day.
     expect(first.rulesMoved).toBe(15 + 12);
+    expect(first.rulesKept).toBe(2);
+    expect(await validFrom([kept.once, kept.later])).toEqual(["2026-10-08", "2026-11-02"]);
+    const onceRows = await query(
+      h.db.ownerUrl,
+      "SELECT 1 FROM visit_plan WHERE outlet_id = $1 AND plan_date = '2026-10-08' AND active",
+      [kept.outlet],
+    );
+    expect(onceRows).toHaveLength(1);
     expect(first.completed).toBeGreaterThan(100);
     expect(first.cancelled).toBeGreaterThan(0);
     expect(first.missed).toBeGreaterThan(0);
@@ -727,7 +809,7 @@ describe("slice 5: report questions and two weeks of demo visits", () => {
     expect(await window()).toEqual(windowBefore);
   }, 120_000);
 
-  test("a rerun sends the same visits: the server answers «already accepted»", async () => {
+  test("a rerun does not send the visits it made: the same day and the next one", async () => {
     const count = await visitCount();
     const again = await seed();
     expect(again.failures).toEqual([]);
@@ -738,5 +820,24 @@ describe("slice 5: report questions and two weeks of demo visits", () => {
     // Already uploaded: the API says so, nothing goes up again.
     expect(again.photos).toBe(first.photos);
     expect(await visitCount()).toBe(count);
-  }, 120_000);
+
+    // A day later the window moves by a day: the visits made stay as they are (no 409 in the
+    // journal of the staff), only the new last day gets its visits.
+    const stay = await query<{ n: number }>(
+      h.db.ownerUrl,
+      "SELECT count(*)::int AS n FROM visit WHERE project_id = $1 AND local_date >= '2026-10-02'",
+      [IDS.project],
+    );
+    h.advance(24 * 60 * 60);
+    const next = await seed();
+    expect(next.failures).toEqual([]);
+    expect(next.days[0]).toBe("2026-10-02");
+    expect(next.rulesMoved).toBe(0);
+    expect(next.kept).toBe(0);
+    expect(next.existing).toBe(0);
+    expect(next.repeated).toBe(stay[0]?.n);
+    expect(await visitCount()).toBe(
+      (count ?? 0) + next.completed + next.cancelled + next.unplanned - next.repeated,
+    );
+  }, 180_000);
 });
