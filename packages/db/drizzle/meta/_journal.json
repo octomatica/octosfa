@@ -211,6 +211,13 @@
       "when": 1792628151042,
       "tag": "0029_rpt_worker",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1792645303724,
+      "tag": "0030_photo_thumbs",
+      "breakpoints": true
     }
   ]
 }

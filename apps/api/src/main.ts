@@ -139,6 +139,7 @@ export async function start(
     attributes: reportAttributes,
     settings: projectSettings,
     sync: syncState,
+    storage: photoStorage,
   });
 
   const sync = createSync({

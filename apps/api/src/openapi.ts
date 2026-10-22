@@ -127,6 +127,7 @@ export function offlineModules() {
       attributes: reportAttributes,
       settings: projectSettings,
       sync: syncState,
+      storage: undefined,
     }),
   };
 }

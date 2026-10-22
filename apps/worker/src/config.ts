@@ -11,9 +11,29 @@ export interface WorkerConfig {
   /** Seconds between polls of `rpt_outbox` when no NOTIFY came (Г2: 5 s). */
   pollSeconds: number;
   logLevel: LogLevel;
+  /**
+   * Thumbnails of photos (ADR-0066): the BullMQ queue in Valkey and the photo storage of the API.
+   * Unset (no `REDIS_URL` or no storage): the worker keeps the marts only.
+   */
+  thumbs: { redisUrl: string; storage: PhotoStorageConfig } | undefined;
   /** Unset: error reporting is off (local, tests). */
   sentry: { dsn: string; environment: string; release: string | undefined } | undefined;
 }
+
+/** S3-compatible photo storage, the variables of the API (RFC-1 «Фото»): MinIO locally, B2 on staging. */
+export interface PhotoStorageConfig {
+  /** Unset: the AWS endpoint of the region. */
+  endpoint: string | undefined;
+  region: string;
+  bucket: string;
+  forcePathStyle: boolean;
+  accessKeyId: string;
+  /** Secret: never printed. */
+  secretAccessKey: string;
+}
+
+/** Variables that configure the photo storage together: all of them or none (as in the API). */
+const STORAGE_VARIABLES = ["S3_BUCKET_PHOTOS", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY"] as const;
 
 export class ConfigError extends Error {
   readonly problems: string[];
@@ -58,12 +78,42 @@ export function loadConfig(env: Record<string, string | undefined>): WorkerConfi
   if (dsn !== undefined && !isUrl(dsn, ["http:", "https:"])) {
     problems.push("SENTRY_DSN must be a Sentry DSN URL");
   }
+  const redisUrl = get("REDIS_URL");
+  if (redisUrl !== undefined && !isUrl(redisUrl, ["redis:", "rediss:"])) {
+    problems.push("REDIS_URL must be a redis:// URL");
+  }
+  const endpoint = get("S3_ENDPOINT");
+  if (endpoint !== undefined && !isUrl(endpoint, ["http:", "https:"])) {
+    problems.push("S3_ENDPOINT must be an http(s) URL");
+  }
+  const forcePathStyle = get("S3_FORCE_PATH_STYLE") ?? "false";
+  if (forcePathStyle !== "true" && forcePathStyle !== "false") {
+    problems.push("S3_FORCE_PATH_STYLE must be true or false");
+  }
+  const storageSet = STORAGE_VARIABLES.filter((name) => get(name) !== undefined);
+  if (storageSet.length > 0 && storageSet.length < STORAGE_VARIABLES.length) {
+    for (const name of STORAGE_VARIABLES.filter((n) => get(n) === undefined)) {
+      problems.push(`${name} is not set (photo storage needs ${STORAGE_VARIABLES.join(", ")})`);
+    }
+  }
   if (problems.length > 0) throw new ConfigError(problems);
+  const storage: PhotoStorageConfig | undefined =
+    storageSet.length === STORAGE_VARIABLES.length
+      ? {
+          endpoint,
+          region: get("S3_REGION") ?? "us-east-1",
+          bucket: get("S3_BUCKET_PHOTOS") as string,
+          forcePathStyle: forcePathStyle === "true",
+          accessKeyId: get("S3_ACCESS_KEY_ID") as string,
+          secretAccessKey: get("S3_SECRET_ACCESS_KEY") as string,
+        }
+      : undefined;
   return {
     databaseUrlApp: databaseUrlApp as string,
     healthPort,
     pollSeconds,
     logLevel,
+    thumbs: redisUrl && storage ? { redisUrl, storage } : undefined,
     sentry:
       dsn === undefined
         ? undefined

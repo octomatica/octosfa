@@ -1,4 +1,5 @@
-// The worker process (RFC-3, ADR-0064): marts from rpt_outbox. Like the API, `start` loads the
+// The worker process (RFC-3, ADR-0064, ADR-0066): marts from rpt_outbox and, with Valkey and the
+// photo storage configured, thumbnails of photos. Like the API, `start` loads the
 // configuration, connects as sfa_app and returns `undefined` after a `fatal` line when it cannot
 // start; bin/worker.ts turns that into the exit code.
 import type { Server } from "node:http";
@@ -10,6 +11,8 @@ import { startHealthServer } from "./health.ts";
 import { createLogger } from "./logger.ts";
 import { errorCode } from "./marts/outbox.ts";
 import { createMartWorker, type MartWorker } from "./marts/worker.ts";
+import { createPhotoFiles } from "./thumbs/files.ts";
+import { createThumbQueue, startThumbWorker } from "./thumbs/queue.ts";
 
 export interface Running {
   worker: MartWorker;
@@ -36,13 +39,34 @@ export async function start(
     { connectionString: config.databaseUrlApp, connectionTimeoutMillis: 3_000, max: 5 },
     { onError: (err) => logger.warn({ code: errorCode(err) }, "database connection lost") },
   );
+  const files = config.thumbs ? createPhotoFiles(config.thumbs.storage) : undefined;
+  const thumbQueue = config.thumbs ? createThumbQueue(config.thumbs.redisUrl) : undefined;
+  if (!config.thumbs) {
+    logger.warn("REDIS_URL or the photo storage is not set: no thumbnails, marts only");
+  }
   const worker = createMartWorker({
     db,
     logger,
     errors,
     pollSeconds: config.pollSeconds,
     firstFill: true,
+    thumbs: thumbQueue,
   });
+  const thumbWorker =
+    config.thumbs && files
+      ? startThumbWorker({
+          redisUrl: config.thumbs.redisUrl,
+          db,
+          files,
+          logger,
+          errors,
+          onBeat: worker.beat,
+        })
+      : undefined;
+  const closeThumbs = async () => {
+    await Promise.all([thumbWorker?.close(), thumbQueue?.close()]);
+    files?.close();
+  };
   let health: Server;
   try {
     health = await startHealthServer(
@@ -55,6 +79,7 @@ export async function start(
     );
   } catch (err) {
     logger.fatal({ err }, "failed to start");
+    await closeThumbs();
     await Promise.all([db.close(), errors?.close()]);
     return undefined;
   }
@@ -64,6 +89,7 @@ export async function start(
   worker.start();
   const stop = async () => {
     await worker.stop();
+    await closeThumbs();
     await new Promise((resolve) => health.close(resolve));
     await Promise.all([db.close(), errors?.close()]);
   };
