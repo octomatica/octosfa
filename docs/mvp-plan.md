@@ -50,7 +50,7 @@ RFC-4 (UX конструктора и мобильного визита) и RFC-
 | 2 | закрыт 2026-10-20 | [slice-2.md](scenarios/slice-2.md), [ADR-0023](adr/0023-slice-2-scope.md) | — |
 | 3 | все 15 задач слиты 2026-10-20, ждёт приёмки | [slice-3.md](scenarios/slice-3.md), [ADR-0034](adr/0034-slice-3-scope.md) | ручной прогон «день в авиарежиме» на телефонах — [#191](https://github.com/champion-automatica/octosfa/issues/191) |
 | 4 | все 13 задач слиты 2026-10-21 (последняя — PR #225), ждёт приёмки на staging | [slice-4.md](scenarios/slice-4.md), [ADR-0049](adr/0049-slice-4-scope.md) | приёмка волн 1 и 2 по [demo/README.md](../demo/README.md#срез-4-команда-задачи-и-супервайзер); [#226](https://github.com/champion-automatica/octosfa/issues/226) — без правки сейчас |
-| 5 | в работе: волна 1 | [slice-5.md](scenarios/slice-5.md), [ADR-0061](adr/0061-slice-5-scope.md) | слиты 5.1–5.6; 5.7 в работе; 5.12 — PR #249; 5.8–5.11, 5.13–5.15 не начаты; добавлена 5.16 — пилот Maestro, приёмочные flows мобилки ([#251](https://github.com/champion-automatica/octosfa/issues/251)) |
+| 5 | в работе: волна 1 | [slice-5.md](scenarios/slice-5.md), [ADR-0061](adr/0061-slice-5-scope.md) | слиты 5.1–5.6 и 5.12; 5.7 в работе; 5.8–5.11, 5.13–5.15 не начаты; добавлена 5.16 — пилот Maestro, приёмочные flows мобилки ([#251](https://github.com/champion-automatica/octosfa/issues/251)) |
 | 6 | не начат | — | план среза после приёмки среза 5 |
 | 7 | не начат | — | объём дополнен: тёмная тема и цвета админки ([#145](https://github.com/champion-automatica/octosfa/issues/145)) |
 
