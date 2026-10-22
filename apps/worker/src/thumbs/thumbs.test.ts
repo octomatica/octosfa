@@ -282,6 +282,7 @@ describe("the queue", () => {
       put: files.put,
       stream: files.stream,
       upload: files.upload,
+      remove: files.remove,
       close: () => {},
     };
     const queue = createThumbQueue(valkey.url);

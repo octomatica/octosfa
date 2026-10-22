@@ -14,6 +14,31 @@ export async function photoRetentionMonths(
   return row?.months;
 }
 
+/**
+ * Sets the photo retention (task 7.4, ADR-0086) and returns the one it replaces, read under the
+ * row lock: two changes at once are applied one after the other. `undefined` — no such project.
+ * `visits` moves the terms of the photos in the same transaction.
+ */
+export async function setPhotoRetentionMonths(
+  tx: Transaction,
+  projectId: string,
+  months: number,
+): Promise<number | undefined> {
+  const [row] = await tx
+    .select({ months: project.photoRetentionMonths })
+    .from(project)
+    .where(eq(project.id, projectId))
+    .for("update");
+  if (!row) return undefined;
+  if (row.months !== months) {
+    await tx
+      .update(project)
+      .set({ photoRetentionMonths: months, updatedAt: sql`now()` })
+      .where(eq(project.id, projectId));
+  }
+  return row.months;
+}
+
 /** IANA time zone of the project (ADR-0003); `undefined` — no such project. */
 export async function projectTimezone(
   tx: Transaction,

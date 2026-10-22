@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useProjectHome, useProjects } from "@/features/queries";
 import { ReportChart } from "@/features/report-chart";
-import { canManageReportSettings } from "@/lib/access";
+import { RetentionReminder } from "@/features/retention";
+import { canManagePhotoRetention, canManageReportSettings } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import {
   ATTENTION_ROWS,
@@ -42,6 +43,13 @@ export function ProjectHomePage() {
         ← Projects
       </Link>
       <PageTitle>{project?.name ?? "Project"}</PageTitle>
+      {project && (
+        <RetentionReminder
+          projectId={projectId}
+          timeZone={timeZone}
+          enabled={user ? canManagePhotoRetention(user, projectId) : false}
+        />
+      )}
       <LoadState isPending={home.isPending} error={home.error} />
       {home.data && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">

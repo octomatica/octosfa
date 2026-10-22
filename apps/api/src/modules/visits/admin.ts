@@ -588,8 +588,9 @@ export class VisitsAdmin {
           );
     const now = this.deps.now();
     const { storage } = this.deps;
-    const link = async (p: { uploadStatus: string; storageKey: string }) =>
-      p.uploadStatus === "uploaded" && storage
+    // A photo deleted by retention (ADR-0086) has no link: the card shows when it was deleted.
+    const link = async (p: { uploadStatus: string; storageKey: string; deletedAt: Date | null }) =>
+      p.uploadStatus === "uploaded" && !p.deletedAt && storage
         ? await storage.downloadUrl(p.storageKey, now)
         : undefined;
     const photos = await Promise.all(

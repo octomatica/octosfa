@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { ConfirmAction } from "@/features/confirm-action";
 import { FormError } from "@/features/field";
 import { useProjects, useTask, useUpdateTask } from "@/features/queries";
+import { DeletedPhoto } from "@/features/retention";
 import { TaskPhotos } from "@/features/task-photos";
 import { ApiError } from "@/lib/errors";
 import { localDate } from "@/lib/plan";
@@ -149,7 +150,9 @@ function TaskCard({
           </dl>
           {task.has_example_photo && (
             <figure className="grid w-40 gap-1" aria-label="Example photo">
-              {task.example_photo_url ? (
+              {task.example_photo_deleted_at ? (
+                <DeletedPhoto deletedAt={task.example_photo_deleted_at} timeZone={timeZone} />
+              ) : task.example_photo_url ? (
                 <a href={task.example_photo_url} target="_blank" rel="noreferrer">
                   <img
                     src={task.example_photo_url}

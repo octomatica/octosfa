@@ -1,10 +1,12 @@
 // The feed of the photo report (task 5.8, RFC-5 «Фотоотчёт», S5-5): thumbnails by visit, so «before»
 // and «after» of one outlet are side by side; the next 60 come with scrolling; a click opens the
 // full-size photo with its card and the link to the visit.
+
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { usePhotoReport } from "@/features/queries";
+import { DeletedPhoto } from "@/features/retention";
 import {
   feedVisits,
   outletText,
@@ -216,7 +218,9 @@ function PhotoCard({
         aria-label={`Open photo ${name}`}
         className="rounded-md focus-visible:outline-2 focus-visible:outline-ring"
       >
-        {photo.thumb_url ? (
+        {photo.deleted_at ? (
+          <DeletedPhoto deletedAt={photo.deleted_at} timeZone={timeZone} className="h-44 w-44" />
+        ) : photo.thumb_url ? (
           <img
             src={photo.thumb_url}
             alt={name}
@@ -324,6 +328,8 @@ function PhotoViewer({
             className="mx-auto max-h-[70vh] w-auto rounded-md object-contain"
             referrerPolicy="no-referrer"
           />
+        ) : photo.deleted_at ? (
+          <DeletedPhoto deletedAt={photo.deleted_at} timeZone={timeZone} className="h-44 w-full" />
         ) : (
           <p className="text-sm text-muted-foreground">The photo file is not available.</p>
         )}

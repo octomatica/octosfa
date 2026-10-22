@@ -3494,6 +3494,218 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/photo-retention": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Photo retention of a project and its next deletion (Platform admin, Project admin)
+         * @description The home page shows a reminder 3 months, 1 month and 2 weeks before the first deletion; the observer and supervisors get 403 (В3, ADR-0086).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PhotoRetention"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /**
+         * Change the photo retention of a project (Platform admin, Project admin)
+         * @description Moves the term of every photo not deleted yet to its upload time plus the new retention, example photos of tasks too; a shorter term deletes nothing earlier than 14 days from now. Deleted photos do not come back.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdatePhotoRetentionRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PhotoRetention"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/photo-retention/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What a new photo retention would delete, before it is saved
+         * @description Nothing is changed. A shorter term deletes nothing earlier than 14 days from now: `soon` counts the photos deleted then.
+         */
+        get: {
+            parameters: {
+                query: {
+                    months: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PhotoRetentionPreview"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/projects/{projectId}/plan-rules": {
         parameters: {
             query?: never;
@@ -4886,7 +5098,7 @@ export interface paths {
         };
         /**
          * The photo report: photos of visits with filters, by pages of up to 60
-         * @description From the marts (RFC-5 «Фотоотчёт», ADR-0067 п. 5); photos deleted by retention are not shown. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — the whole project, with «Staff member» instead of names and no `user_id` filter if the project hides staff names (ADR-0074).
+         * @description From the marts (RFC-5 «Фотоотчёт», ADR-0067 п. 5); photos deleted by retention come without links, with `deleted_at` (ADR-0086). Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — the whole project, with «Staff member» instead of names and no `user_id` filter if the project hides staff names (ADR-0074).
          */
         get: {
             parameters: {
@@ -5490,6 +5702,10 @@ export interface components {
             format: "csv" | "xlsx";
             content_base64: string;
         };
+        UpdatePhotoRetentionRequestInput: {
+            /** @description Photo retention in months from the upload of a photo */
+            months: number;
+        };
         /**
          * @description `expired` is not stored: an open task after the end of its due date in the project's time zone (ADR-0054 п. 4)
          * @enum {string}
@@ -5803,6 +6019,8 @@ export interface components {
             /** @enum {string} */
             source: "camera" | "gallery";
             old_photo: boolean;
+            /** Format: date-time */
+            deleted_at: string | null;
             thumb_url: string | null;
             url: string | null;
             /** Format: date-time */
@@ -6260,6 +6478,8 @@ export interface components {
             url: string | null;
             /** Format: date-time */
             url_expires_at: string | null;
+            /** Format: date-time */
+            deleted_at: string | null;
         };
         TaskResultPhoto: {
             /** Format: uuid */
@@ -6277,6 +6497,8 @@ export interface components {
             url: string | null;
             /** Format: date-time */
             url_expires_at: string | null;
+            /** Format: date-time */
+            deleted_at: string | null;
         };
         AdminVisitTaskResultTask: {
             /** Format: uuid */
@@ -6366,6 +6588,21 @@ export interface components {
             rejections: components["schemas"]["VisitRejection"][];
             next_cursor: string | null;
         };
+        PhotoDeletionDay: {
+            /** Format: date */
+            date: string;
+            count: number;
+        };
+        PhotoRetention: {
+            months: number;
+            deletion_started: boolean;
+            next_deletion: components["schemas"]["PhotoDeletionDay"] | null;
+        };
+        PhotoRetentionPreview: {
+            months: number;
+            shorter: boolean;
+            soon: components["schemas"]["PhotoDeletionDay"] | null;
+        };
         /**
          * @description `expired` is not stored: an open task after the end of its due date in the project's time zone (ADR-0054 п. 4)
          * @enum {string}
@@ -6441,6 +6678,8 @@ export interface components {
             created_at: string;
             /** Format: uri */
             example_photo_url: string | null;
+            /** Format: date-time */
+            example_photo_deleted_at: string | null;
             results: components["schemas"]["AdminTaskResult"][];
             can_change: boolean;
         };

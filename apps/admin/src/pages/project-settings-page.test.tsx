@@ -32,6 +32,7 @@ const PROJECT = {
 const SETTINGS = `${API}/projects/${IDS.project}/settings`;
 const REASONS = `${API}/projects/${IDS.project}/cancel-reasons`;
 const REPORT_SETTINGS = `${API}/projects/${IDS.project}/report-settings`;
+const RETENTION = `${API}/projects/${IDS.project}/photo-retention`;
 
 type Param = {
   key: string | null;
@@ -81,7 +82,26 @@ function server(initial = false) {
     reason(2, "outlet_closed", "Outlet closed"),
     reason(3, "old_reason", "Old reason", false),
   ];
+  let retention = {
+    months: 12,
+    deletion_started: true,
+    next_deletion: { date: "2027-01-15", count: 120 },
+  };
   const fake = new FakeServer()
+    .on(`GET ${RETENTION}`, () => json(200, retention))
+    .on(`GET ${RETENTION}/preview`, (request) => {
+      const months = Number(new URL(request.url).searchParams.get("months"));
+      return json(200, {
+        months,
+        shorter: months < retention.months,
+        soon: months < retention.months ? { date: "2026-11-05", count: 1240 } : null,
+      });
+    })
+    .on(`PUT ${RETENTION}`, async (request) => {
+      const { months } = (await request.json()) as { months: number };
+      retention = { ...retention, months };
+      return json(200, retention);
+    })
     .on(`GET ${API}/projects/${IDS.project}`, () => json(200, PROJECT))
     .on(`GET ${API}/tenants/${IDS.tenant}/projects`, () => json(200, [PROJECT]))
     .on(`GET ${SETTINGS}`, () => json(200, settings))
@@ -419,5 +439,66 @@ describe("reports block (5.7)", () => {
     const fake = server().on(`GET ${REPORT_SETTINGS}`, () => refused(500, "boom"));
     await open(fake);
     expect(await screen.findByText("Could not load: boom")).toBeTruthy();
+  });
+});
+
+describe("photo retention (task 7.4, В3)", () => {
+  const puts = (fake: FakeServer) =>
+    Promise.all(
+      fake.requests
+        .filter((r) => r.method === "PUT" && new URL(r.url).pathname === RETENTION)
+        .map((r) => r.json()),
+    );
+
+  test("shows the term and the next deletion; a longer term is saved at once", async () => {
+    const fake = server();
+    await open(fake);
+    const months = (await screen.findByLabelText("Photo retention, months")) as HTMLInputElement;
+    expect(months.value).toBe("12");
+    expect(screen.getByText("Next deletion: 15 Jan 2027 — 120 photos")).toBeTruthy();
+    const form = screen.getByRole("form", { name: "Photo retention" });
+    expect(within(form).getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+    await userEvent.clear(months);
+    await userEvent.type(months, "24");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect(await puts(fake)).toEqual([{ months: 24 }]));
+    expect(await within(form).findByText("Saved")).toBeTruthy();
+    expect(fake.calls()).not.toContain(`GET ${RETENTION}/preview`);
+  });
+
+  test("a shorter term asks to confirm with the photos and the day; Cancel keeps it", async () => {
+    const fake = server();
+    await open(fake);
+    const months = (await screen.findByLabelText("Photo retention, months")) as HTMLInputElement;
+    await userEvent.clear(months);
+    await userEvent.type(months, "6");
+    const form = screen.getByRole("form", { name: "Photo retention" });
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Shorten photo retention" });
+    expect(confirm.textContent).toContain(
+      "Photos will be kept 6 months after upload. 1 240 photos will be deleted on 5 Nov 2026. Deleted photos cannot be restored.",
+    );
+    await userEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(await puts(fake)).toEqual([]);
+
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Shorten retention",
+      }),
+    );
+    await waitFor(async () => expect(await puts(fake)).toEqual([{ months: 6 }]));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  test("a term out of bounds cannot be saved", async () => {
+    await open(server());
+    const months = (await screen.findByLabelText("Photo retention, months")) as HTMLInputElement;
+    await userEvent.clear(months);
+    await userEvent.type(months, "121");
+    expect(screen.getByText("From 1 to 120 months")).toBeTruthy();
+    const form = screen.getByRole("form", { name: "Photo retention" });
+    expect(within(form).getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
   });
 });

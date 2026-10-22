@@ -125,6 +125,7 @@ const detail = (overrides: Partial<VisitDetail> = {}): VisitDetail => ({
       size_bytes: 1000,
       url: PHOTO_URL,
       url_expires_at: "2026-10-17T08:15:00.000Z",
+      deleted_at: null,
     },
     {
       id: "0f000000-0000-4000-8000-000000000002",
@@ -138,6 +139,7 @@ const detail = (overrides: Partial<VisitDetail> = {}): VisitDetail => ({
       size_bytes: null,
       url: null,
       url_expires_at: null,
+      deleted_at: null,
     },
     {
       id: "0f000000-0000-4000-8000-000000000003",
@@ -152,6 +154,7 @@ const detail = (overrides: Partial<VisitDetail> = {}): VisitDetail => ({
       // Storage not configured: uploaded, but no link.
       url: null,
       url_expires_at: null,
+      deleted_at: null,
     },
   ],
   ...overrides,
@@ -426,6 +429,24 @@ describe("card", () => {
     expect(within(orphan).getByText("Uploaded")).toBeTruthy();
   });
 
+  test("a photo deleted by retention: the plate with the day (task 7.4, S7-3)", async () => {
+    const [first, ...rest] = detail().photos;
+    const deleted = {
+      ...(first as VisitDetail["photos"][number]),
+      url: null,
+      url_expires_at: null,
+      deleted_at: "2027-01-14T23:30:00.000Z",
+    };
+    const fake = server().on(card(summary(1).id), () =>
+      json(200, detail({ photos: [deleted, ...rest] })),
+    );
+    await open(fake, cardPath);
+    const before = await screen.findByRole("list", { name: "Before work" });
+    const shot = within(before).getByRole("figure", { name: "Photo Shelf before 1" });
+    expect(within(shot).getByText("Deleted by retention policy, 15 Jan 2027")).toBeTruthy();
+    expect(within(shot).queryByRole("img")).toBeNull();
+  });
+
   test("S1-6: a visit without coordinates says so; an unknown template keeps the answers", async () => {
     const fake = server().on(card(summary(1).id), () =>
       json(
@@ -478,6 +499,7 @@ describe("card", () => {
                   size_bytes: 1000,
                   url: PHOTO_URL,
                   url_expires_at: "2026-10-17T08:15:00.000Z",
+                  deleted_at: null,
                 },
               ],
             },

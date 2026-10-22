@@ -8,6 +8,7 @@ import {
   gt,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lte,
   or,
@@ -41,6 +42,10 @@ export interface TaskRow {
   examplePhotoSizeBytes: number | null;
   examplePhotoSha256: string | null;
   examplePhotoUploadedAt: Date | null;
+  /** Upload time + the project's retention, moved when it changes (ADR-0086). */
+  examplePhotoExpiresAt: Date | null;
+  /** The worker deleted the file by retention (ADR-0086): no link any more. */
+  examplePhotoDeletedAt: Date | null;
   contentHash: string | null;
   createdAt: Date;
   changeSeq: number;
@@ -73,6 +78,8 @@ const columns = (timezone: string) => ({
   examplePhotoSizeBytes: visitTask.examplePhotoSizeBytes,
   examplePhotoSha256: visitTask.examplePhotoSha256,
   examplePhotoUploadedAt: visitTask.examplePhotoUploadedAt,
+  examplePhotoExpiresAt: visitTask.examplePhotoExpiresAt,
+  examplePhotoDeletedAt: visitTask.examplePhotoDeletedAt,
   contentHash: visitTask.contentHash,
   createdAt: visitTask.createdAt,
   changeSeq: visitTask.changeSeq,
@@ -106,7 +113,7 @@ export interface NewTask {
         id: string;
         storageKey: string;
         /** Known when the server stored the file itself (admin app). */
-        uploaded?: { sizeBytes: number; sha256: string; at: Date } | undefined;
+        uploaded?: { sizeBytes: number; sha256: string; at: Date; expiresAt: Date } | undefined;
       }
     | undefined;
 }
@@ -135,6 +142,7 @@ export async function insertTask(tx: Transaction, task: NewTask): Promise<boolea
       examplePhotoSizeBytes: photo?.uploaded?.sizeBytes ?? null,
       examplePhotoSha256: photo?.uploaded?.sha256 ?? null,
       examplePhotoUploadedAt: photo?.uploaded?.at ?? null,
+      examplePhotoExpiresAt: photo?.uploaded?.expiresAt ?? null,
     })
     .onConflictDoNothing({ target: visitTask.id })
     .returning({ id: visitTask.id });
@@ -166,12 +174,12 @@ export async function updateTask(tx: Transaction, id: string, change: TaskUpdate
 
 /**
  * Marks the example photo uploaded; `false` — it already was (a concurrent `complete` won).
- * `expires_at` of the answer: the upload time plus the photo retention of the project.
+ * `expiresAt`: the upload time plus the photo retention of the project (ADR-0086).
  */
 export async function markExampleUploaded(
   tx: Transaction,
   id: string,
-  file: { sizeBytes: number; sha256: string; at: Date },
+  file: { sizeBytes: number; sha256: string; at: Date; expiresAt: Date },
 ): Promise<boolean> {
   const rows = await tx
     .update(visitTask)
@@ -179,11 +187,34 @@ export async function markExampleUploaded(
       examplePhotoSizeBytes: file.sizeBytes,
       examplePhotoSha256: file.sha256,
       examplePhotoUploadedAt: file.at,
+      examplePhotoExpiresAt: file.expiresAt,
       updatedAt: sql`now()`,
     })
     .where(and(eq(visitTask.id, id), isNull(visitTask.examplePhotoUploadedAt)))
     .returning({ id: visitTask.id });
   return rows.length > 0;
+}
+
+/** See `VisitTasks.moveExampleExpiry` (ADR-0086): the tasks of the transaction's project. */
+export async function moveExampleExpiry(
+  tx: Transaction,
+  months: number,
+  earliest: Date,
+): Promise<void> {
+  await tx
+    .update(visitTask)
+    .set({
+      examplePhotoExpiresAt: sql`GREATEST(
+        ${visitTask.examplePhotoUploadedAt} + make_interval(months => ${months}::int),
+        LEAST(${visitTask.examplePhotoExpiresAt}, ${earliest.toISOString()}::timestamptz))`,
+    })
+    .where(
+      and(
+        eq(visitTask.projectId, sql`sfa_current_project_id()`),
+        isNotNull(visitTask.examplePhotoExpiresAt),
+        isNull(visitTask.examplePhotoDeletedAt),
+      ),
+    );
 }
 
 /** `at` plus `months` by the calendar rules of Postgres, as `expires_at` of a visit photo. */

@@ -95,6 +95,8 @@ const AdminTaskResult = z
 const AdminTaskCardBody = AdminTaskBody.extend({
   /** Presigned GET (15 minutes) of the uploaded example photo; `null` — none, or no storage. */
   example_photo_url: z.url().nullable(),
+  /** The example photo was deleted by the project's photo retention (ADR-0086); `null` — not. */
+  example_photo_deleted_at: z.iso.datetime().nullable(),
   /**
    * Every visit with a result of the task, first received first (ADR-0057 п. 3): two phones, or a
    * result without «done»; the one that closed the task is `done_visit_id`.
@@ -200,6 +202,7 @@ const taskBody = (t: AdminTask) => ({
 const cardBody = (t: AdminTaskCard) => ({
   ...taskBody(t),
   example_photo_url: t.examplePhotoLink?.url ?? null,
+  example_photo_deleted_at: t.examplePhotoDeletedAt?.toISOString() ?? null,
   results: t.results.map((r) => ({
     visit_id: r.visit.id,
     local_date: r.visit.localDate,
