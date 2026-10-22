@@ -24,9 +24,9 @@ adb reverse "tcp:$s3_port" "tcp:$s3_port"
 "${flutter[@]}" build apk --debug --dart-define="API_BASE_URL=http://10.0.2.2:$port"
 adb install -r build/app/outputs/flutter-apk/app-production-debug.apk
 
-# The picture of S2-9 (flows/05_gallery_photo.yaml) goes to the shared storage and the media index.
-# Maestro's addMedia did not reach the picker's «Recent» on Android 10. The owner's emulator keeps
-# the copies of earlier runs: the same file each time.
+# The picture of S2-9 (flows/05_gallery_photo.yaml) goes to the shared storage and the media index
+# by adb, and its row of the index goes to the log: a failed flow shows whether the picture was
+# there. The owner's emulator keeps the copies of earlier runs: the same file each time.
 shelf=/sdcard/Pictures/maestro-shelf.jpg
 adb push maestro/media/maestro-shelf.jpg "$shelf" >/dev/null
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d "file://$shelf" >/dev/null
