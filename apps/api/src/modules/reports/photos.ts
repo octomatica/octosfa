@@ -4,6 +4,7 @@
 import { type AppDatabase, type SQL, sql } from "@sfa/db";
 import { z } from "zod";
 import type { CurrentUser } from "../auth/index.ts";
+import { HIDDEN_STAFF_NAME } from "../projects/index.ts";
 import type { PhotoStorage } from "../visits/index.ts";
 import type { ReportsResult, ReportsService } from "./service.ts";
 
@@ -130,12 +131,14 @@ export type PhotoFilter = Omit<PhotoReportQuery, "cursor" | "limit">;
 /**
  * Conditions of the feed's filters over `rpt.fact_photo fp` joined with `rpt.dim_outlet o`:
  * the period, the filters, the supervisor's team; photos deleted by retention are left out. The
- * ZIP export packs the same photos (ADR-0074 п. 5).
+ * ZIP export packs the same photos (ADR-0076 п. 5).
  */
 export function photoConditions(
   projectId: string,
   query: PhotoFilter,
   team: readonly string[] | undefined,
+  /** The client's observer: photos of tasks are not shown (ADR-0074 п. 1). */
+  observer = false,
 ): SQL[] {
   const conditions = [
     sql`fp.project_id = ${projectId}`,
@@ -147,6 +150,8 @@ export function photoConditions(
   if (query.userId !== undefined) conditions.push(sql`fp.user_id = ${query.userId}`);
   if (query.questionKey !== undefined) conditions.push(sql`fp.question_key = ${query.questionKey}`);
   if (query.productId !== undefined) conditions.push(sql`fp.product_id = ${query.productId}`);
+  // Photos of tasks are the agency's own work: not in the observer's feed (ADR-0074 п. 1).
+  if (observer) conditions.push(sql`fp.task_id IS NULL`);
   if (team !== undefined) {
     conditions.push(sql`fp.user_id = ANY(${`{${team.join(",")}}`}::uuid[])`);
   }
@@ -185,11 +190,19 @@ export class PhotoReport {
     }
     const allowed = await this.deps.service.photoScope(user, projectId);
     if (!allowed.ok) return allowed;
-    const { scope, team, questions } = allowed.value;
+    const { scope, team, hideNames, questions } = allowed.value;
+    if (hideNames && query.userId !== undefined) {
+      // Names are hidden from the observer: no filter by a person either (ADR-0074 п. 4).
+      return {
+        ok: false,
+        reason: "invalid",
+        message: "querystring/user_id: Staff names are hidden from the client",
+      };
+    }
     if (team !== undefined && team.length === 0)
       return { ok: true, value: { visits: [], nextCursor: null } };
 
-    const conditions = photoConditions(projectId, query, team);
+    const conditions = photoConditions(projectId, query, team, scope.role === "observer");
     if (after !== undefined) {
       const [d, s, v, t, p] = after;
       // Visits newest first, the photos of a visit by the time they were taken.
@@ -240,7 +253,7 @@ export class PhotoReport {
             chain: r.outlet_chain,
             timezone: r.outlet_timezone,
           },
-          user: { id: r.user_id, name: r.user_name },
+          user: { id: r.user_id, name: hideNames ? HIDDEN_STAFF_NAME : r.user_name },
           photos: [],
         };
         visits.push(visit);

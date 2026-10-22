@@ -1,5 +1,5 @@
 {
-  "id": "d1071445-3b6b-409e-8ebb-769eddb7bbb4",
+  "id": "130e44ae-9f7e-427a-b242-ef55d1a3cb6e",
   "prevId": "a8b71745-02f3-4054-9565-d44fcea04dc6",
   "version": "7",
   "dialect": "postgresql",
@@ -4046,6 +4046,13 @@
           "notNull": true,
           "default": false
         },
+        "hide_staff_names": {
+          "name": "hide_staff_names",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
         "edit_window_hours": {
           "name": "edit_window_hours",
           "type": "integer",
@@ -4536,277 +4543,6 @@
         "report_template_key_format": {
           "name": "report_template_key_format",
           "value": "\"report\".\"template_key\" ~ '^[a-z][a-z0-9_]*$'"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.report_export": {
-      "name": "report_export",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "kind": {
-          "name": "kind",
-          "type": "report_export_kind",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "report_id": {
-          "name": "report_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "title": {
-          "name": "title",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "params": {
-          "name": "params",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::jsonb"
-        },
-        "job": {
-          "name": "job",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "report_export_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'queued'"
-        },
-        "done_count": {
-          "name": "done_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "total_count": {
-          "name": "total_count",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "storage_key": {
-          "name": "storage_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "size_bytes": {
-          "name": "size_bytes",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "started_at": {
-          "name": "started_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "downloaded_at": {
-          "name": "downloaded_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "expires_at": {
-          "name": "expires_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true
-        }
-      },
-      "indexes": {
-        "report_export_owner_idx": {
-          "name": "report_export_owner_idx",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_by",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "report_export_pending_idx": {
-          "name": "report_export_pending_idx",
-          "columns": [
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "updated_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"report_export\".\"status\" IN ('queued', 'running')",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "report_export_created_by_user_id_fk": {
-          "name": "report_export_created_by_user_id_fk",
-          "tableFrom": "report_export",
-          "tableTo": "user",
-          "columnsFrom": [
-            "created_by"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "report_export_report_id_report_id_fk": {
-          "name": "report_export_report_id_report_id_fk",
-          "tableFrom": "report_export",
-          "tableTo": "report",
-          "columnsFrom": [
-            "report_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "report_export_project_fk": {
-          "name": "report_export_project_fk",
-          "tableFrom": "report_export",
-          "tableTo": "project",
-          "columnsFrom": [
-            "tenant_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "report_export_excel_report": {
-          "name": "report_export_excel_report",
-          "value": "(\"report_export\".\"kind\" = 'excel') = (\"report_export\".\"report_id\" IS NOT NULL)"
-        },
-        "report_export_done_file": {
-          "name": "report_export_done_file",
-          "value": "(\"report_export\".\"status\" = 'done') = (\"report_export\".\"storage_key\" IS NOT NULL AND \"report_export\".\"size_bytes\" IS NOT NULL)"
-        },
-        "report_export_failed_error": {
-          "name": "report_export_failed_error",
-          "value": "(\"report_export\".\"status\" = 'failed') = (\"report_export\".\"error\" IS NOT NULL)"
-        },
-        "report_export_counts": {
-          "name": "report_export_counts",
-          "value": "\"report_export\".\"done_count\" >= 0 AND \"report_export\".\"attempts\" >= 0"
-        },
-        "report_export_job_object": {
-          "name": "report_export_job_object",
-          "value": "jsonb_typeof(\"report_export\".\"job\") = 'object'"
-        },
-        "report_export_expires": {
-          "name": "report_export_expires",
-          "value": "\"report_export\".\"expires_at\" > \"report_export\".\"created_at\""
         }
       },
       "isRLSEnabled": false
@@ -6595,24 +6331,6 @@
         "draft",
         "active",
         "archived"
-      ]
-    },
-    "public.report_export_kind": {
-      "name": "report_export_kind",
-      "schema": "public",
-      "values": [
-        "excel",
-        "zip"
-      ]
-    },
-    "public.report_export_status": {
-      "name": "report_export_status",
-      "schema": "public",
-      "values": [
-        "queued",
-        "running",
-        "done",
-        "failed"
       ]
     },
     "public.rpt_event_kind": {

@@ -1,4 +1,4 @@
--- Task 5.9 (ADR-0074): exports of reports to Excel and of photos to ZIP — table `report_export`,
+-- Task 5.9 (ADR-0076): exports of reports to Excel and of photos to ZIP — table `report_export`,
 -- its RLS and grants, and the function the worker finds its jobs with. Sensitive: RLS policy,
 -- grants and a SECURITY DEFINER function. New objects only, no data is changed. Rolling back is
 -- dropping `report_export_pending`, `report_export` and the types `report_export_kind`,

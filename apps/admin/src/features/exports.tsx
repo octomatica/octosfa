@@ -1,4 +1,4 @@
-// Exports in the admin app (task 5.9, ADR-0074, decision В3 of the owner): «Excel» on a report and
+// Exports in the admin app (task 5.9, ADR-0076, decision В3 of the owner): «Excel» on a report and
 // «Download photos» on the photo report start an export in the background; a window shows its
 // progress and «Download» when it is ready, and can be closed — the file stays in «Exports» of the
 // header for 7 days.

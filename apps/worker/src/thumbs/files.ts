@@ -1,6 +1,6 @@
 // Photo files in S3-compatible storage (RFC-1 «Фото»): MinIO locally and in CI, Backblaze B2 on
 // staging. The worker reads originals and writes thumbnails next to them (ADR-0067 п. 2); exports
-// stream originals into a ZIP and write their files under `exports/…` (ADR-0074 п. 5).
+// stream originals into a ZIP and write their files under `exports/…` (ADR-0076 п. 5).
 import type { Readable } from "node:stream";
 import {
   AbortMultipartUploadCommand,

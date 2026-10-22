@@ -14,7 +14,7 @@ export function AppLayout() {
     () => api.session.get()?.user,
   );
   // «Exports» of the header live in a project (an export belongs to one), for whoever opens its
-  // reports (ADR-0074 п. 10); the observer gets them with task 5.11.
+  // reports (ADR-0076 п. 10), the client observer too (task 5.11, ADR-0074).
   const projectId = useParams({ strict: false, select: (p) => p.projectId });
   const wide = useMatches({ select: (matches) => matches.some((m) => m.staticData?.wide) });
   return (

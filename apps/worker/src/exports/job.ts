@@ -1,4 +1,4 @@
-// One export (ADR-0074 п. 3): read the row, mark it running, write the file to the photo bucket
+// One export (ADR-0076 п. 3): read the row, mark it running, write the file to the photo bucket
 // under `exports/{project}/{yyyy}/{mm}/{export}.xlsx|.zip`, mark it done with the key and size.
 // Idempotent: a done, failed or expired export is left alone, and a repeated run writes the same
 // key again. The row is the source of truth; the Valkey job only carries ids.

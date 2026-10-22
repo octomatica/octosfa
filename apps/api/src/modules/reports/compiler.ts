@@ -53,7 +53,7 @@ export interface CompileContext {
   /** Correlated subquery: the last pull of the user in `userId` (`sync`, ADR-0056 п. 6). */
   lastPullAt(userId: SQL): SQL;
   /**
-   * Rows of an export to Excel (ADR-0074 п. 2): replaces the limit of the view and of the photo
+   * Rows of an export to Excel (ADR-0076 п. 2): replaces the limit of the view and of the photo
    * feed; unset — the screen's limits.
    */
   rowLimit?: number | undefined;

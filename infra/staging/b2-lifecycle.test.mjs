@@ -1,4 +1,4 @@
-// Task 5.9 (ADR-0074 п. 9): the lifecycle rule of `exports/` on the B2 bucket — against a fake of the
+// Task 5.9 (ADR-0076 п. 9): the lifecycle rule of `exports/` on the B2 bucket — against a fake of the
 // native B2 API: dry run, apply keeping the other rules, nothing to do the second time, errors.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

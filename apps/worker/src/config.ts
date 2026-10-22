@@ -12,7 +12,7 @@ export interface WorkerConfig {
   pollSeconds: number;
   logLevel: LogLevel;
   /**
-   * BullMQ jobs: thumbnails of photos (ADR-0067) and exports (ADR-0074) — the queues in Valkey and
+   * BullMQ jobs: thumbnails of photos (ADR-0067) and exports (ADR-0076) — the queues in Valkey and
    * the photo storage of the API. Unset (no `REDIS_URL` or no storage): the worker keeps the marts
    * only.
    */

@@ -1,4 +1,4 @@
-// Exports (task 5.9, S5-6, ADR-0074): creating an Excel export of a report and a ZIP of photos,
+// Exports (task 5.9, S5-6, ADR-0076): creating an Excel export of a report and a ZIP of photos,
 // the stored query the worker runs, rights, «only own and only 7 days», another user's, project's
 // or client's export — 404, the download link of 24 hours.
 import { randomUUID } from "node:crypto";
@@ -118,7 +118,7 @@ interface Reply {
 }
 
 const call = (
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PATCH",
   url: string,
   token: string,
   payload?: object,
@@ -287,8 +287,7 @@ describe("an Excel export", () => {
     expect(await params(res.json().id)).toContain(W);
   });
 
-  test("refusals: observer 403, unknown report 404, bad filter 400, not configured 409", async () => {
-    expect((await excel(tokens.observer)).statusCode).toBe(403);
+  test("refusals: unknown report 404, bad filter 400, not configured 409", async () => {
     const unknown = await excel(tokens.admin, { report_id: randomUUID() });
     expect(unknown.statusCode).toBe(404);
     const bad = await excel(tokens.admin, { filters: { field: "sys.nope", op: "eq", value: 1 } });
@@ -400,7 +399,97 @@ describe("own exports of 7 days", () => {
     expect(ids).not.toContain(theirs);
     expect(ids).not.toContain(old);
     expect(ids).not.toContain(foreign);
-    expect((await call("GET", `/projects/${P}/exports`, tokens.observer)).statusCode).toBe(403);
+    // The observer has a list of their own: none of the others' exports.
+    const observers = await call("GET", `/projects/${P}/exports`, tokens.observer);
+    expect(observers.statusCode).toBe(200);
+    expect(observers.json()).toEqual([]);
+  });
+});
+
+describe("the client observer (task 5.11, ADR-0074)", () => {
+  const hide = async (on: boolean) => {
+    const res = await call("PATCH", `/projects/${P}/report-settings`, tokens.admin, {
+      hide_staff_names: on,
+    });
+    expect(res.statusCode, res.body).toBe(200);
+  };
+  const reportId = async (key: string) =>
+    (
+      (await call("GET", `/projects/${P}/reports`, tokens.admin)).json() as {
+        id: string;
+        template_key: string;
+      }[]
+    ).find((r) => r.template_key === key)?.id;
+
+  test("exports the reports for the client; a report not for the client is 403", async () => {
+    const res = await excel(tokens.observer, { filters: undefined });
+    expect(res.statusCode, res.body).toBe(202);
+    const activity = await excel(tokens.observer, {
+      report_id: await reportId("team_activity"),
+      filters: undefined,
+    });
+    expect(activity.statusCode).toBe(403);
+  });
+
+  test("with staff names hidden the file has none: no staff column, no name, no filter by one", async () => {
+    await hide(true);
+    try {
+      const res = await excel(tokens.observer, { filters: undefined });
+      expect(res.statusCode, res.body).toBe(202);
+      const job = await jobOf(res.json().id);
+      if (job.kind !== "excel") throw new Error("not excel");
+      for (const sheet of job.sheets) {
+        // The view as the observer sees it: without `sys.user` and `sys.supervisor`.
+        expect(sheet.columns.map((c) => c.field)).not.toContain("sys.user");
+        expect(sheet.columns.map((c) => c.type)).not.toContain("user");
+        // What the worker writes to the sheet: the rows of the stored query.
+        const rows = await runAsWorker(sheet.query);
+        expect(JSON.stringify(rows)).not.toContain("Anna");
+      }
+      expect(JSON.stringify(job.parameters)).not.toContain("Anna");
+      // A filter by a person is refused, in Excel and in a ZIP.
+      const byUser = await excel(tokens.observer, {
+        filters: { field: "sys.user", op: "in", value: [W] },
+      });
+      expect(byUser.statusCode).toBe(400);
+      const zipByUser = await call("POST", `/projects/${P}/exports`, tokens.observer, {
+        kind: "zip",
+        from: "2026-10-01",
+        to: "2026-10-15",
+        user_id: W,
+      });
+      expect(zipByUser.statusCode).toBe(400);
+      // The Project admin: as before.
+      const admin = await excel(tokens.admin, { filters: undefined });
+      const adminJob = await jobOf(admin.json().id);
+      if (adminJob.kind !== "excel") throw new Error("not excel");
+      expect(adminJob.sheets[1]?.columns[0]?.field).toBe("sys.user");
+    } finally {
+      await hide(false);
+    }
+  });
+
+  test("a ZIP of the observer has no photos of tasks", async () => {
+    const res = await call("POST", `/projects/${P}/exports`, tokens.observer, {
+      kind: "zip",
+      from: "2026-10-14",
+      to: "2026-10-14",
+    });
+    expect(res.statusCode, res.body).toBe(202);
+    const job = await jobOf(res.json().id);
+    if (job.kind !== "zip") throw new Error("not zip");
+    expect(job.query.text).toContain("fp.task_id IS NULL");
+    // Two photos of questions; the photo of a task is not packed for the client.
+    expect(res.json().total).toBe(2);
+    const admin = await call("POST", `/projects/${P}/exports`, tokens.admin, {
+      kind: "zip",
+      from: "2026-10-14",
+      to: "2026-10-14",
+    });
+    const adminJob = await jobOf(admin.json().id);
+    if (adminJob.kind !== "zip") throw new Error("not zip");
+    expect(adminJob.query.text).not.toContain("task_id IS NULL");
+    expect(admin.json().total).toBe(3);
   });
 });
 

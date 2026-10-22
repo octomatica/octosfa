@@ -1,4 +1,4 @@
-// Exports (task 5.9, S5-6, ADR-0074) against Postgres, MinIO and Valkey in containers: the stored
+// Exports (task 5.9, S5-6, ADR-0076) against Postgres, MinIO and Valkey in containers: the stored
 // query runs as sfa_app with the project context through a cursor; the Excel file opens with typed
 // cells and the sheet «Parameters»; the ZIP has its photos named `date_outlet_question_N.jpg`; too
 // many rows and a too heavy query fail the export at once; the dispatcher queues queued and

@@ -2710,7 +2710,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Published visit-config versions of a project and the current one */
+        /**
+         * Published visit-config versions of a project and the current one
+         * @description The client observer — 403 (ADR-0074).
+         */
         get: {
             parameters: {
                 query?: never;
@@ -2733,6 +2736,15 @@ export interface paths {
                 };
                 /** @description Default Response */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -2766,7 +2778,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A published version with its document (export) */
+        /**
+         * A published version with its document (export)
+         * @description The client observer — 403 (ADR-0074).
+         */
         get: {
             parameters: {
                 query?: never;
@@ -2790,6 +2805,15 @@ export interface paths {
                 };
                 /** @description Default Response */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -3155,8 +3179,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Visits of a project, page by page (Platform admin, Project admin, supervisor)
-         * @description Filters by the local date of the outlet (ADR-0003), author, status and plan. Newest first; `next_cursor` continues the list with the same filters. A supervisor sees the visits of their subtree (ADR-0053); an author outside it — an empty list.
+         * Visits of a project, page by page
+         * @description Filters by the local date of the outlet (ADR-0003), author, status and plan. Newest first; `next_cursor` continues the list with the same filters. A supervisor sees the visits of their subtree (ADR-0053); an author outside it — an empty list. The observer sees every visit; if the project hides staff names, authors are «Staff member» and `user_id` is refused with 400 (ADR-0074).
          */
         get: {
             parameters: {
@@ -3243,7 +3267,7 @@ export interface paths {
         };
         /**
          * A visit with its answers by blocks and photos (presigned GET links)
-         * @description A visit outside the subtree of a supervisor — 404 (ADR-0053).
+         * @description A visit outside the subtree of a supervisor — 404 (ADR-0053). The observer sees every visit, the author as «Staff member» if the project hides staff names (ADR-0074).
          */
         get: {
             parameters: {
@@ -3321,7 +3345,7 @@ export interface paths {
         };
         /**
          * Field workers and supervisors of a project: the author filter of the visits
-         * @description For a supervisor — those of their subtree (ADR-0053).
+         * @description For a supervisor — those of their subtree (ADR-0053); the observer of a project that hides staff names — 403 (ADR-0074).
          */
         get: {
             parameters: {
@@ -3398,7 +3422,7 @@ export interface paths {
         };
         /**
          * Refused visit uploads of a project, page by page (ADR-0040 п. 9)
-         * @description Platform admin and Project admin — the whole project, a supervisor — their subtree (ADR-0053). Newest reception first; `next_cursor` continues the list with the same filter.
+         * @description Platform admin and Project admin — the whole project, a supervisor — their subtree (ADR-0053), the observer — 403 (ADR-0074). Newest reception first; `next_cursor` continues the list with the same filter.
          */
         get: {
             parameters: {
@@ -4317,7 +4341,7 @@ export interface paths {
         };
         /**
          * The field catalog of reports: system fields, attributes, questions
-         * @description Questions of every published version, the label from the latest one that has the key (RFC-5 «Семантический слой»). Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         * @description Questions of every published version, the label from the latest one that has the key (RFC-5 «Семантический слой»). Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — the whole project, reports for the client only, without task and sync fields and, if the project hides staff names, without staff and supervisor fields (ADR-0074).
          */
         get: {
             parameters: {
@@ -4385,7 +4409,7 @@ export interface paths {
         };
         /**
          * Reports of the project: the 7 standard ones by their order
-         * @description Standard reports appear in a project at its first list and follow the templates of the repository and the questions chosen in the settings «Reports» (ADR-0066). Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         * @description Standard reports appear in a project at its first list and follow the templates of the repository and the questions chosen in the settings «Reports» (ADR-0066). Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — the whole project, reports for the client only, without task and sync fields and, if the project hides staff names, without staff and supervisor fields (ADR-0074).
          */
         get: {
             parameters: {
@@ -4586,7 +4610,7 @@ export interface paths {
         };
         /**
          * Home page of the project: tiles, charts and «Needs attention»
-         * @description Tiles of the current month up to today against the same days of the previous one; every number is a view of a standard report run by the compiler, so the report opened with the same period shows it (ADR-0073). A tile or chart refused by the limits has state `unavailable`. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         * @description Tiles of the current month up to today against the same days of the previous one; every number is a view of a standard report run by the compiler, so the report opened with the same period shows it (ADR-0073). A tile or chart refused by the limits has state `unavailable`. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — the whole project, reports for the client only, without task and sync fields and, if the project hides staff names, without staff and supervisor fields (ADR-0074).
          */
         get: {
             parameters: {
@@ -4656,7 +4680,7 @@ export interface paths {
         put?: never;
         /**
          * Run one view of a report of the project with the filters of the screen
-         * @description A refused definition or filter — 400 with the path; a standard report whose question is not chosen — 409 report_not_configured with missing_params; over 15 s — 422 report_too_heavy; no place for a heavy query within 15 s — 429 report_busy. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         * @description A refused definition or filter — 400 with the path; a standard report whose question is not chosen — 409 report_not_configured with missing_params; over 15 s — 422 report_too_heavy; no place for a heavy query within 15 s — 429 report_busy. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — the whole project, reports for the client only, without task and sync fields and, if the project hides staff names, without staff and supervisor fields (ADR-0074).
          */
         post: {
             parameters: {
@@ -4765,7 +4789,7 @@ export interface paths {
         put?: never;
         /**
          * Run a report definition from the request with the filters of the screen
-         * @description For standard report templates and the builder of slice 6; nothing is saved. Refusals as for a stored report. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         * @description For standard report templates and the builder of slice 6; nothing is saved. Refusals as for a stored report. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — the whole project, reports for the client only, without task and sync fields and, if the project hides staff names, without staff and supervisor fields (ADR-0074).
          */
         post: {
             parameters: {
@@ -4862,7 +4886,7 @@ export interface paths {
         };
         /**
          * The photo report: photos of visits with filters, by pages of up to 60
-         * @description From the marts (RFC-5 «Фотоотчёт», ADR-0067 п. 5); photos deleted by retention are not shown. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         * @description From the marts (RFC-5 «Фотоотчёт», ADR-0067 п. 5); photos deleted by retention are not shown. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — the whole project, with «Staff member» instead of names and no `user_id` filter if the project hides staff names (ADR-0074).
          */
         get: {
             parameters: {
@@ -4949,7 +4973,7 @@ export interface paths {
         };
         /**
          * The user's own exports of the project in the last 7 days, newest first
-         * @description Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the observer — 403 until task 5.11). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.
+         * @description Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the client observer — the reports for the client, as they see them: without hidden fields and, in a ZIP, without photos of tasks, ADR-0074). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.
          */
         get: {
             parameters: {
@@ -5003,7 +5027,7 @@ export interface paths {
         put?: never;
         /**
          * Export a report to Excel or photos to a ZIP archive, in the background
-         * @description Excel: every view of a stored report with the screen's filters, a sheet each in the order of the screen (the photo feed has none), up to 1,000,000 rows in all (RFC-5). ZIP: photos of the photo report's filters, up to 2000 — more is 422 export_too_many_photos, none is 422 export_no_photos. At most 3 exports of the user in the project are queued or running at once — another is 429 export_too_many_active. A refused definition — 400; a report whose question is not chosen — 409 report_not_configured. Without photo storage — 503. Poll `GET …/exports/{exportId}` for progress. Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the observer — 403 until task 5.11). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.
+         * @description Excel: every view of a stored report with the screen's filters, a sheet each in the order of the screen (the photo feed has none), up to 1,000,000 rows in all (RFC-5). ZIP: photos of the photo report's filters, up to 2000 — more is 422 export_too_many_photos, none is 422 export_no_photos. At most 3 exports of the user in the project are queued or running at once — another is 429 export_too_many_active. A refused definition — 400; a report whose question is not chosen — 409 report_not_configured. Without photo storage — 503. Poll `GET …/exports/{exportId}` for progress. Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the client observer — the reports for the client, as they see them: without hidden fields and, in a ZIP, without photos of tasks, ADR-0074). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.
          */
         post: {
             parameters: {
@@ -5118,7 +5142,7 @@ export interface paths {
         };
         /**
          * One own export: its state and progress
-         * @description Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the observer — 403 until task 5.11). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.
+         * @description Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the client observer — the reports for the client, as they see them: without hidden fields and, in a ZIP, without photos of tasks, ADR-0074). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.
          */
         get: {
             parameters: {
@@ -5189,7 +5213,7 @@ export interface paths {
         put?: never;
         /**
          * A download link of a finished export, presigned for 24 hours
-         * @description Not finished yet or failed — 409 export_not_ready. The first link marks the export downloaded. Without photo storage — 503. Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the observer — 403 until task 5.11). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.
+         * @description Not finished yet or failed — 409 export_not_ready. The first link marks the export downloaded. Without photo storage — 503. Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the client observer — the reports for the client, as they see them: without hidden fields and, in a ZIP, without photos of tasks, ADR-0074). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.
          */
         post: {
             parameters: {
@@ -5269,6 +5293,43 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        CreateTenantRequestInput: {
+            name: string;
+        };
+        CreateProjectRequestInput: {
+            name: string;
+            /** @description IANA time zone of the project, e.g. Europe/Warsaw (ADR-0003) */
+            timezone: string;
+        };
+        UpdateProjectSettingsRequestInput: {
+            mark_rest_on_shelf?: boolean;
+            edit_window_hours?: number;
+            sync_reminder_time?: string;
+            price_hint?: boolean;
+        };
+        CreateCancelReasonRequestInput: {
+            key: string;
+            name: string;
+        };
+        UpdateCancelReasonRequestInput: {
+            name?: string;
+            active?: boolean;
+        };
+        CreateUserRequestInput: {
+            email: string;
+            name: string;
+            /** @enum {string} */
+            role: "project_admin" | "observer" | "supervisor" | "field_worker";
+            /** Format: uuid */
+            supervisor_id?: string | null;
+        };
+        UpdateUserRequestInput: {
+            name?: string;
+            /** @enum {string} */
+            role?: "project_admin" | "observer" | "supervisor" | "field_worker";
+            /** Format: uuid */
+            supervisor_id?: string | null;
+        };
         /** @description In the project's time zone (ADR-0065 п. 5) */
         ReportRelativeDateInput: {
             /** @enum {string} */
@@ -5311,47 +5372,11 @@ export interface components {
             price?: string | null;
             rrp?: string | null;
             promo?: string | null;
+            hide_staff_names?: boolean;
         };
         AdminLoginRequestInput: {
             email: string;
             password: string;
-        };
-        CreateTenantRequestInput: {
-            name: string;
-        };
-        CreateProjectRequestInput: {
-            name: string;
-            /** @description IANA time zone of the project, e.g. Europe/Warsaw (ADR-0003) */
-            timezone: string;
-        };
-        UpdateProjectSettingsRequestInput: {
-            mark_rest_on_shelf?: boolean;
-            edit_window_hours?: number;
-            sync_reminder_time?: string;
-            price_hint?: boolean;
-        };
-        CreateCancelReasonRequestInput: {
-            key: string;
-            name: string;
-        };
-        UpdateCancelReasonRequestInput: {
-            name?: string;
-            active?: boolean;
-        };
-        CreateUserRequestInput: {
-            email: string;
-            name: string;
-            /** @enum {string} */
-            role: "project_admin" | "observer" | "supervisor" | "field_worker";
-            /** Format: uuid */
-            supervisor_id?: string | null;
-        };
-        UpdateUserRequestInput: {
-            name?: string;
-            /** @enum {string} */
-            role?: "project_admin" | "observer" | "supervisor" | "field_worker";
-            /** Format: uuid */
-            supervisor_id?: string | null;
         };
         /** @description A new outlet: external_code and name are required; a field left out is empty. timezone left out — by the coordinates, else the project's. */
         CreateOutletRequestInput: {
@@ -5493,6 +5518,103 @@ export interface components {
             /** @enum {string} */
             status?: "cancelled";
         };
+        Tenant: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** @enum {string} */
+            status: "active" | "archived";
+            /** Format: date-time */
+            created_at: string;
+        };
+        Project: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            tenant_id: string;
+            name: string;
+            /** @enum {string} */
+            status: "draft" | "active" | "archived";
+            timezone: string;
+            language: string;
+            photo_retention_months: number;
+            hide_staff_names: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ProjectSettings: {
+            mark_rest_on_shelf: boolean;
+            edit_window_hours: number;
+            sync_reminder_time: string;
+            price_hint: boolean;
+        };
+        CancelReason: {
+            /** Format: uuid */
+            id: string;
+            key: string;
+            name: string;
+            active: boolean;
+        };
+        ProjectUser: {
+            /** Format: uuid */
+            id: string;
+            email: string;
+            name: string;
+            /** @enum {string} */
+            role: "project_admin" | "observer" | "supervisor" | "field_worker";
+            /** Format: uuid */
+            supervisor_id: string | null;
+            /** Format: date-time */
+            deactivated_at: string | null;
+            /** Format: date-time */
+            upload_until: string | null;
+            /** Format: date-time */
+            created_at: string;
+        };
+        CreatedUser: {
+            user: components["schemas"]["ProjectUser"];
+            password: string | null;
+            existing: boolean;
+        };
+        UpdatedUser: {
+            user: components["schemas"]["ProjectUser"];
+            moved_reports: string[];
+        };
+        NewPassword: {
+            /** @description Shown once (ADR-0051 п. 3) */
+            password: string;
+        };
+        ProjectUserDevice: {
+            /** Format: uuid */
+            id: string;
+            model: string;
+            os_version: string;
+            app_version: string;
+            /** Format: date-time */
+            last_sign_in_at: string;
+            /** Format: date-time */
+            revoked_at: string | null;
+        };
+        UserImportRowError: {
+            row: number;
+            column?: string;
+            /** @enum {string} */
+            code: "required" | "too_long" | "invalid_email" | "invalid_role" | "duplicate_email" | "supervisor_not_allowed" | "unknown_supervisor" | "cycle" | "already_member" | "other_client" | "other_project" | "shared_account" | "self" | "conflict";
+            message: string;
+        };
+        ImportedUsers: {
+            created: number;
+            joined: number;
+            updated: number;
+            unchanged: number;
+            errors: components["schemas"]["UserImportRowError"][];
+            credentials: {
+                row: number;
+                email: string;
+                name: string;
+                password: string;
+            }[];
+        };
         ReportField: {
             id: string;
             label: string;
@@ -5563,6 +5685,7 @@ export interface components {
             price: components["schemas"]["ReportParamSetting"];
             rrp: components["schemas"]["ReportParamSetting"];
             promo: components["schemas"]["ReportParamSetting"];
+            hide_staff_names: boolean;
         };
         HomeTile: {
             /** @enum {string} */
@@ -5736,102 +5859,6 @@ export interface components {
                     role: "project_admin" | "observer" | "supervisor" | "field_worker";
                 }[];
             };
-        };
-        Tenant: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            /** @enum {string} */
-            status: "active" | "archived";
-            /** Format: date-time */
-            created_at: string;
-        };
-        Project: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            tenant_id: string;
-            name: string;
-            /** @enum {string} */
-            status: "draft" | "active" | "archived";
-            timezone: string;
-            language: string;
-            photo_retention_months: number;
-            /** Format: date-time */
-            created_at: string;
-        };
-        ProjectSettings: {
-            mark_rest_on_shelf: boolean;
-            edit_window_hours: number;
-            sync_reminder_time: string;
-            price_hint: boolean;
-        };
-        CancelReason: {
-            /** Format: uuid */
-            id: string;
-            key: string;
-            name: string;
-            active: boolean;
-        };
-        ProjectUser: {
-            /** Format: uuid */
-            id: string;
-            email: string;
-            name: string;
-            /** @enum {string} */
-            role: "project_admin" | "observer" | "supervisor" | "field_worker";
-            /** Format: uuid */
-            supervisor_id: string | null;
-            /** Format: date-time */
-            deactivated_at: string | null;
-            /** Format: date-time */
-            upload_until: string | null;
-            /** Format: date-time */
-            created_at: string;
-        };
-        CreatedUser: {
-            user: components["schemas"]["ProjectUser"];
-            password: string | null;
-            existing: boolean;
-        };
-        UpdatedUser: {
-            user: components["schemas"]["ProjectUser"];
-            moved_reports: string[];
-        };
-        NewPassword: {
-            /** @description Shown once (ADR-0051 п. 3) */
-            password: string;
-        };
-        ProjectUserDevice: {
-            /** Format: uuid */
-            id: string;
-            model: string;
-            os_version: string;
-            app_version: string;
-            /** Format: date-time */
-            last_sign_in_at: string;
-            /** Format: date-time */
-            revoked_at: string | null;
-        };
-        UserImportRowError: {
-            row: number;
-            column?: string;
-            /** @enum {string} */
-            code: "required" | "too_long" | "invalid_email" | "invalid_role" | "duplicate_email" | "supervisor_not_allowed" | "unknown_supervisor" | "cycle" | "already_member" | "other_client" | "other_project" | "shared_account" | "self" | "conflict";
-            message: string;
-        };
-        ImportedUsers: {
-            created: number;
-            joined: number;
-            updated: number;
-            unchanged: number;
-            errors: components["schemas"]["UserImportRowError"][];
-            credentials: {
-                row: number;
-                email: string;
-                name: string;
-                password: string;
-            }[];
         };
         FieldWorker: {
             /** Format: uuid */

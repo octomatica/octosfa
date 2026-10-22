@@ -1,4 +1,4 @@
-// The worker process (RFC-3, ADR-0064, ADR-0067, ADR-0074): marts from rpt_outbox and, with Valkey
+// The worker process (RFC-3, ADR-0064, ADR-0067, ADR-0076): marts from rpt_outbox and, with Valkey
 // and the photo storage configured, thumbnails of photos and exports to Excel and ZIP. Like the API, `start` loads the
 // configuration, connects as sfa_app and returns `undefined` after a `fatal` line when it cannot
 // start; bin/worker.ts turns that into the exit code.
@@ -65,7 +65,7 @@ export async function start(
           onBeat: worker.beat,
         })
       : undefined;
-  // Exports (ADR-0074 п. 3): the dispatcher queues what the table says, the export worker runs it.
+  // Exports (ADR-0076 п. 3): the dispatcher queues what the table says, the export worker runs it.
   const exportQueue = jobs ? createExportQueue(jobs.redisUrl) : undefined;
   const exportWorker =
     jobs && files

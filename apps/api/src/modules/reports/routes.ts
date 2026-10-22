@@ -182,6 +182,11 @@ const ReportSettingsBody = z
     price: ReportParamSetting,
     rrp: ReportParamSetting,
     promo: ReportParamSetting,
+    /**
+     * «Hide staff names from the client» (ADR-0074 п. 5): the observer sees no staff and supervisor
+     * fields in reports and «Staff member» instead of a name in photos and visits.
+     */
+    hide_staff_names: z.boolean(),
   })
   .meta({ id: "ReportSettings" });
 
@@ -197,6 +202,8 @@ const UpdateReportSettingsRequest = z
     rrp: paramKey,
     /** A date range question outside per-SKU blocks. */
     promo: paramKey,
+    /** «Hide staff names from the client» (ADR-0074 п. 5). */
+    hide_staff_names: z.boolean().optional(),
   })
   .meta({ id: "UpdateReportSettingsRequest" });
 
@@ -424,13 +431,15 @@ const entryBody = (e: ReportEntry) => ({
   views: e.views as Record<string, unknown>[],
 });
 
-const settingsBody = (s: ReportSettings) =>
-  Object.fromEntries(
+const settingsBody = (s: ReportSettings): z.infer<typeof ReportSettingsBody> => ({
+  ...(Object.fromEntries(
     REPORT_TEMPLATE_PARAMS.map((p) => [
       p,
       { key: s[p].key, label: s[p].label, candidates: s[p].candidates },
     ]),
-  ) as z.infer<typeof ReportSettingsBody>;
+  ) as Omit<z.infer<typeof ReportSettingsBody>, "hide_staff_names">),
+  hide_staff_names: s.hideStaffNames,
+});
 
 const screenOf = (b: z.infer<typeof ReportRun> | z.infer<typeof ReportDefinitionRun>) => ({
   period: b.period as ReportRange | undefined,
@@ -439,7 +448,7 @@ const screenOf = (b: z.infer<typeof ReportRun> | z.infer<typeof ReportDefinition
 });
 
 const RIGHTS =
-  "Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.";
+  "Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — the whole project, reports for the client only, without task and sync fields and, if the project hides staff names, without staff and supervisor fields (ADR-0074).";
 
 export function adminRoutes(service: ReportsService, auth: Auth): FastifyPluginAsyncZod {
   return async (app) => {
@@ -542,7 +551,9 @@ export function adminRoutes(service: ReportsService, auth: Auth): FastifyPluginA
         const result = await service.reportSettings(
           currentUser(request),
           request.params.projectId,
-          request.body,
+          (({ hide_staff_names, ...params }) => ({ ...params, hideStaffNames: hide_staff_names }))(
+            request.body,
+          ),
         );
         if (!result.ok) return sendFailure(reply, result);
         return settingsBody(result.value);

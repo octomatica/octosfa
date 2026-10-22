@@ -415,10 +415,12 @@ export function useVisits(projectId: string, q: VisitQuery) {
   });
 }
 
-export function useVisitAuthors(projectId: string) {
+/** The author filter; `enabled: false` — names are hidden from the observer (ADR-0074 п. 4). */
+export function useVisitAuthors(projectId: string, enabled = true) {
   const { client } = useApi();
   return useQuery({
     queryKey: visitKeys.authors(projectId),
+    enabled,
     queryFn: async () =>
       unwrap(
         await client.GET("/api/admin/v1/projects/{projectId}/visit-authors", {
@@ -1356,7 +1358,7 @@ export function useReportFields(projectId: string) {
   });
 }
 
-// --- Exports (task 5.9, ADR-0074) ---------------------------------------------------------------
+// --- Exports (task 5.9, ADR-0076) ---------------------------------------------------------------
 
 /** Exports of the user in a project: they change by the worker, so the list is polled. */
 const exportsKey = (projectId: string) => ["projects", projectId, "exports"] as const;

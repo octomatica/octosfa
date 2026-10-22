@@ -267,7 +267,7 @@ INSERT INTO "rpt"."last_price" (tenant_id, project_id, outlet_id, product_id, qu
   ('0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000012', '0a000000-0000-4000-8000-000000000031', '0a000000-0000-4000-8000-000000000051', 'price', 5.49, '2026-10-16'),
   ('0b000000-0000-4000-8000-000000000001', '0b000000-0000-4000-8000-000000000002', '0b000000-0000-4000-8000-000000000021', '0b000000-0000-4000-8000-000000000041', 'price', 3.99, '2026-10-16');
 
--- Task 5.9 (ADR-0074): a finished Excel export in project A, a queued ZIP in project A2 and a
+-- Task 5.9 (ADR-0076): a finished Excel export in project A, a queued ZIP in project A2 and a
 -- failed Excel export in project B.
 INSERT INTO "report_export" (id, tenant_id, project_id, created_by, kind, report_id, title, params, job, status, done_count, storage_key, size_bytes, error, created_at, expires_at) VALUES
   ('0a000000-0000-4000-8000-000000000121', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000002', '0a000000-0000-4000-8000-000000000003', 'excel', '0a000000-0000-4000-8000-000000000101', 'Plan completion 2026-10-16', '{}', '{"kind": "excel", "sheets": [{"name": "Data", "query": {"text": "SELECT 1 AS c0", "params": []}, "columns": [], "labelled": []}], "maxRows": 1000000, "timezone": "Europe/Warsaw", "parameters": []}', 'done', 1, 'exports/0a000000-0000-4000-8000-000000000002/2026/10/0a000000-0000-4000-8000-000000000121.xlsx', 4096, NULL, '2026-10-16 09:00+00', '2026-10-23 09:00+00'),

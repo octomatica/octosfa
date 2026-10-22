@@ -1,4 +1,4 @@
-// HTTP of exports under the admin prefix (`/api/admin/v1`, task 5.9, ADR-0074 п. 4): create an
+// HTTP of exports under the admin prefix (`/api/admin/v1`, task 5.9, ADR-0076 п. 4): create an
 // export of a report to Excel or of photos to ZIP, its state, the user's exports of 7 days, and a
 // download link.
 import type { ReportFilter, ReportRange } from "@sfa/config";
@@ -18,7 +18,7 @@ const ProjectParams = z.object({ projectId: z.uuid() });
 const ExportParams = ProjectParams.extend({ exportId: z.uuid() });
 
 const RIGHTS =
-  "Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the observer — 403 until task 5.11). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.";
+  "Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the client observer — the reports for the client, as they see them: without hidden fields and, in a ZIP, without photos of tasks, ADR-0074). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.";
 
 export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginAsyncZod {
   // Built with the routes: `auth` imports this module (see routes.ts).

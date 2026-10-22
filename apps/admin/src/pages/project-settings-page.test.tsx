@@ -38,7 +38,10 @@ type Param = {
   label: string | null;
   candidates: { key: string; label: string }[];
 };
-const reportSettings = (): Record<"availability" | "price" | "rrp" | "promo", Param> => ({
+const reportSettings = (): Record<"availability" | "price" | "rrp" | "promo", Param> & {
+  hide_staff_names: boolean;
+} => ({
+  hide_staff_names: false,
   availability: {
     key: "on_shelf",
     label: "On shelf?",
@@ -89,10 +92,14 @@ function server(initial = false) {
     .on(`GET ${REASONS}`, () => json(200, reasons))
     .on(`GET ${REPORT_SETTINGS}`, () => json(200, report))
     .on(`PATCH ${REPORT_SETTINGS}`, async (request) => {
-      const body = (await request.json()) as Record<string, string | null>;
+      const { hide_staff_names: hide, ...body } = (await request.json()) as Record<
+        string,
+        string | null
+      > & { hide_staff_names?: boolean };
       if (body.rrp === "rrp") return refused(400, "body/rrp is not an SKU attribute");
+      if (hide !== undefined) report.hide_staff_names = hide;
       for (const [param, key] of Object.entries(body)) {
-        const p = report[param as keyof typeof report];
+        const p = report[param as "availability" | "price" | "rrp" | "promo"];
         p.key = key;
         p.label = p.candidates.find((c) => c.key === key)?.label ?? (key === null ? null : p.label);
       }
@@ -389,6 +396,23 @@ describe("reports block (5.7)", () => {
     await userEvent.click(hint);
     await waitFor(() => expect((hint as HTMLInputElement).checked).toBe(true));
     expect(await patches(fake)).toEqual([{ price_hint: true }]);
+  });
+
+  test("«Hide staff names from the client» is switched on and off (5.11)", async () => {
+    const fake = server();
+    await open(fake);
+    const hide = await screen.findByRole("switch", { name: /Hide staff names from the client/ });
+    expect((hide as HTMLInputElement).checked).toBe(false);
+    await userEvent.click(hide);
+    await waitFor(() => expect((hide as HTMLInputElement).checked).toBe(true));
+    await userEvent.click(hide);
+    await waitFor(() => expect((hide as HTMLInputElement).checked).toBe(false));
+    const sent = await Promise.all(
+      fake.requests
+        .filter((r) => r.method === "PATCH" && new URL(r.url).pathname === REPORT_SETTINGS)
+        .map((r) => r.json()),
+    );
+    expect(sent).toEqual([{ hide_staff_names: true }, { hide_staff_names: false }]);
   });
 
   test("settings that fail to load", async () => {

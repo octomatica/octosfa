@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lifecycle rule of the photo bucket for exports (task 5.9, ADR-0074 п. 9): files under `exports/`
+# Lifecycle rule of the photo bucket for exports (task 5.9, ADR-0076 п. 9): files under `exports/`
 # are hidden 7 days after upload and deleted a day later. Native B2 API (b2_update_bucket), not the
 # S3 one: the S3 PutBucketLifecycleConfiguration of B2 refuses overlapping prefixes and would
 # replace the bucket's «Keep only the last version» rule.

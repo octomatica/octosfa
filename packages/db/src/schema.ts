@@ -99,6 +99,11 @@ export const project = pgTable(
      */
     priceHint: boolean("price_hint").notNull().default(false),
     /**
+     * «Скрыть имена сотрудников от клиента» (В2, ADR-0074 п. 5): the observer sees no staff and
+     * supervisor fields in reports and «Staff member» instead of a name. Off by default.
+     */
+    hideStaffNames: boolean("hide_staff_names").notNull().default(false),
+    /**
      * Correction window (ADR-0036 п. 7, Г5): a visit can be corrected until this many hours after
      * the local midnight that ends the visit day.
      */
@@ -1390,10 +1395,10 @@ export const report = pgTable(
   ],
 );
 
-/** What a file of `report_export` is (ADR-0074): a report in Excel or photos in a ZIP archive. */
+/** What a file of `report_export` is (ADR-0076): a report in Excel or photos in a ZIP archive. */
 export const reportExportKind = pgEnum("report_export_kind", ["excel", "zip"]);
 
-/** `queued` → `running` → `done` | `failed`; a stalled `running` is picked up again (ADR-0074 п. 3). */
+/** `queued` → `running` → `done` | `failed`; a stalled `running` is picked up again (ADR-0076 п. 3). */
 export const reportExportStatus = pgEnum("report_export_status", [
   "queued",
   "running",
@@ -1415,10 +1420,10 @@ export interface ExportColumn {
 }
 
 /**
- * What the worker runs (ADR-0074 п. 2), written by the API when the export is created: the query of
+ * What the worker runs (ADR-0076 п. 2), written by the API when the export is created: the query of
  * the compiler (or of the photo report) as parameterised SQL text, never built from user text.
  */
-/** One sheet of an Excel export: a view of the report (ADR-0074 п. 3). */
+/** One sheet of an Excel export: a view of the report (ADR-0076 п. 3). */
 export interface ExportSheet {
   /** Name of the sheet: the view's title, or «Data», «Data 2»… */
   name: string;
@@ -1449,7 +1454,7 @@ export type ReportExportJob =
     };
 
 /**
- * A file a user asked for (task 5.9, ADR-0074, Г10): a report in Excel or photos in a ZIP. The row
+ * A file a user asked for (task 5.9, ADR-0076, Г10): a report in Excel or photos in a ZIP. The row
  * is the source of truth of the job — the worker's queue in Valkey is rebuilt from it. The file
  * lives in the photo bucket under `exports/…` and is removed by the bucket's lifecycle rule after
  * 7 days; the row is not deleted.

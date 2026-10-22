@@ -56,7 +56,7 @@ export interface PhotoStorage {
   deleteObject(key: string): Promise<void>;
   /**
    * Presigned GET of `key`, valid for DOWNLOAD_URL_TTL_SECONDS from `now`, or `ttlSeconds` (an
-   * export file, ADR-0074 п. 4); with `fileName` the browser saves it under that name.
+   * export file, ADR-0076 п. 4); with `fileName` the browser saves it under that name.
    */
   downloadUrl(key: string, now: Date, options?: DownloadOptions): Promise<DownloadUrl>;
 }

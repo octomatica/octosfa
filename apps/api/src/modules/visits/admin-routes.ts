@@ -19,12 +19,13 @@ import type { DownloadUrl } from "./storage.ts";
 
 const FAILURES: Record<AdminFailure, [status: number, error: string, message: string]> = {
   not_found: [404, "Not Found", "Not found"],
-  forbidden: [
-    403,
-    "Forbidden",
-    "Only Platform admin, the Project admin and supervisors see the visits of the project",
-  ],
+  forbidden: [403, "Forbidden", "Not available to this role"],
   invalid_cursor: [400, "Bad Request", "querystring/cursor Not a cursor of this list"],
+  hidden_filter: [
+    400,
+    "Bad Request",
+    "querystring/user_id: Staff names are hidden from the client",
+  ],
 };
 
 function sendFailure(reply: FastifyReply, reason: AdminFailure) {
@@ -476,9 +477,9 @@ export function adminRoutes(admin: VisitsAdmin, auth: Auth): FastifyPluginAsyncZ
       {
         preHandler: signedIn,
         schema: {
-          summary: "Visits of a project, page by page (Platform admin, Project admin, supervisor)",
+          summary: "Visits of a project, page by page",
           description:
-            "Filters by the local date of the outlet (ADR-0003), author, status and plan. Newest first; `next_cursor` continues the list with the same filters. A supervisor sees the visits of their subtree (ADR-0053); an author outside it — an empty list.",
+            "Filters by the local date of the outlet (ADR-0003), author, status and plan. Newest first; `next_cursor` continues the list with the same filters. A supervisor sees the visits of their subtree (ADR-0053); an author outside it — an empty list. The observer sees every visit; if the project hides staff names, authors are «Staff member» and `user_id` is refused with 400 (ADR-0074).",
           params: ProjectParams,
           querystring: VisitListQuery,
           response: { 200: VisitPage, ...refusals },
@@ -509,7 +510,8 @@ export function adminRoutes(admin: VisitsAdmin, auth: Auth): FastifyPluginAsyncZ
         preHandler: signedIn,
         schema: {
           summary: "A visit with its answers by blocks and photos (presigned GET links)",
-          description: "A visit outside the subtree of a supervisor — 404 (ADR-0053).",
+          description:
+            "A visit outside the subtree of a supervisor — 404 (ADR-0053). The observer sees every visit, the author as «Staff member» if the project hides staff names (ADR-0074).",
           params: VisitParams,
           response: { 200: VisitDetailBody, ...refusals },
         },
@@ -528,7 +530,8 @@ export function adminRoutes(admin: VisitsAdmin, auth: Auth): FastifyPluginAsyncZ
         preHandler: signedIn,
         schema: {
           summary: "Field workers and supervisors of a project: the author filter of the visits",
-          description: "For a supervisor — those of their subtree (ADR-0053).",
+          description:
+            "For a supervisor — those of their subtree (ADR-0053); the observer of a project that hides staff names — 403 (ADR-0074).",
           params: ProjectParams,
           response: { 200: z.array(VisitAuthor), ...refusals },
         },
@@ -547,7 +550,7 @@ export function adminRoutes(admin: VisitsAdmin, auth: Auth): FastifyPluginAsyncZ
         schema: {
           summary: "Refused visit uploads of a project, page by page (ADR-0040 п. 9)",
           description:
-            "Platform admin and Project admin — the whole project, a supervisor — their subtree (ADR-0053). Newest reception first; `next_cursor` continues the list with the same filter.",
+            "Platform admin and Project admin — the whole project, a supervisor — their subtree (ADR-0053), the observer — 403 (ADR-0074). Newest reception first; `next_cursor` continues the list with the same filter.",
           params: ProjectParams,
           querystring: RejectionListQuery,
           response: { 200: VisitRejectionPage, ...refusals },

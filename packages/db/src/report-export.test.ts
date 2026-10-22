@@ -1,4 +1,4 @@
-// Exports of reports (task 5.9, ADR-0074, migration 0033): the checks of `report_export`, what
+// Exports of reports (task 5.9, ADR-0076, migration 0034): the checks of `report_export`, what
 // sfa_app may change, and the jobs the worker finds without a context. Isolation and grants are
 // covered table by table in isolation.test.ts and platform.test.ts.
 import { sql } from "drizzle-orm";

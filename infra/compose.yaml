@@ -81,7 +81,7 @@ services:
         done
         echo "MinIO доступен"
         mc mb --ignore-existing "local/$$S3_BUCKET_PHOTOS"
-        # Выгрузки (ADR-0074 п. 9): файлы под exports/ удаляются через 7 дней, как правило B2.
+        # Выгрузки (ADR-0076 п. 9): файлы под exports/ удаляются через 7 дней, как правило B2.
         # import заменяет всю конфигурацию бакета, поэтому повторный запуск ничего не меняет.
         echo '{"Rules":[{"ID":"exports-7-days","Status":"Enabled","Filter":{"Prefix":"exports/"},"Expiration":{"Days":7}}]}' \
           | mc ilm rule import "local/$$S3_BUCKET_PHOTOS"

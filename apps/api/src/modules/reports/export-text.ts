@@ -1,4 +1,4 @@
-// Texts of an export (ADR-0074 п. 2): the lines of the sheet «Parameters» — the period and the
+// Texts of an export (ADR-0076 п. 2): the lines of the sheet «Parameters» — the period and the
 // filters of the view in words, with names instead of ids — and the name of the file.
 import type { RelativeDate, ReportFilter, ReportFilterCompare } from "@sfa/config";
 import type { ProjectCatalog } from "./catalog.ts";
@@ -121,7 +121,7 @@ export function safeFileName(name: string): string {
 const TAKEN_SHEETS = ["history", "parameters"];
 
 /**
- * Names of the sheets of views (ADR-0074 п. 6): the view's title when Excel takes it as a sheet
+ * Names of the sheets of views (ADR-0076 п. 6): the view's title when Excel takes it as a sheet
  * name (up to 31 characters, none of `: \ / ? * [ ]`, no apostrophe at either end, unique without
  * regard to case), otherwise «Data», «Data 2»… by the place of the view on the screen.
  */

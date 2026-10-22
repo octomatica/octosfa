@@ -1,4 +1,4 @@
-// Exports in the admin app (task 5.9, ADR-0074, В3): the window of an export — progress, ready
+// Exports in the admin app (task 5.9, ADR-0076, В3): the window of an export — progress, ready
 // with «Download», failure — and «Exports» of the header with its badge, on a fake API.
 import type { components } from "@sfa/api-client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";

@@ -1,4 +1,4 @@
-// Pieces of an export without a database or storage (ADR-0074): cells of the
+// Pieces of an export without a database or storage (ADR-0076): cells of the
 // sheet «Data», the workbook read back with ExcelJS, names of photos and the archive read back.
 import { PassThrough, Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";

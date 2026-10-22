@@ -1,4 +1,4 @@
-// The stored query of an export (ADR-0074 п. 2): the API compiled it and wrote its SQL text with
+// The stored query of an export (ADR-0076 п. 2): the API compiled it and wrote its SQL text with
 // `$n` placeholders and the parameter values; the worker runs it unchanged, as sfa_app with the
 // context of the export's project, through a cursor so that rows come in batches.
 import { type AppDatabase, sql, type Transaction } from "@sfa/db";

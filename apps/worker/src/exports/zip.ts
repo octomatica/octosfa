@@ -1,4 +1,4 @@
-// The ZIP archive of photos (RFC-5 «Фотоотчёт», ADR-0074 п. 5): originals from the photo bucket,
+// The ZIP archive of photos (RFC-5 «Фотоотчёт», ADR-0076 п. 5): originals from the photo bucket,
 // one at a time, named `date_outlet_question_N.jpg`; JPEG is stored without compression (it does
 // not shrink). yazl writes the archive as a stream, so neither photos nor the archive sit in memory.
 import { once } from "node:events";

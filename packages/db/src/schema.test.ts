@@ -135,7 +135,7 @@ test("slice 4 tables reference rows of their own project", () => {
   ]);
 });
 
-test("an export belongs to its project, its author and its report (ADR-0074)", () => {
+test("an export belongs to its project, its author and its report (ADR-0076)", () => {
   expect(references(reportExport)).toEqual([
     "created_by -> user.id",
     "report_id -> report.id",

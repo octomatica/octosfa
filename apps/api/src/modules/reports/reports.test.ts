@@ -654,9 +654,10 @@ describe("rights and scope (S5-8)", () => {
     expect([...new Set(users)]).toEqual([W]);
   });
 
-  test("the observer — 403 until 5.11; an invisible project — 404", async () => {
+  test("the observer — the whole project; an invisible project — 404", async () => {
     const [kpi] = views("plan-completion").slice(1);
-    expect((await run(kpi, tokens.observer)).statusCode).toBe(403);
+    expect((await ok(kpi, tokens.observer)).rows).toEqual((await ok(kpi)).rows);
+    expect((await run(kpi, tokens.observer, {}, OTHER.project)).statusCode).toBe(404);
     expect((await run(kpi, tokens.admin, {}, OTHER.project)).statusCode).toBe(404);
     expect((await run(kpi, tokens.admin, {}, IDS.otherProject)).statusCode).toBe(404);
   });
@@ -834,6 +835,17 @@ describe("the field catalog", () => {
       url: `${ADMIN}/projects/${P}/report-fields`,
       headers: { authorization: `Bearer ${tokens.observer}` },
     });
-    expect(observer.statusCode).toBe(403);
+    // The observer: without the agency's task and sync fields (ADR-0074 п. 2); names not hidden.
+    expect(observer.statusCode).toBe(200);
+    const seen = new Set(observer.json().fields.map((f: { id: string }) => f.id));
+    expect([...byId.keys()].filter((id) => !seen.has(id)).sort()).toEqual([
+      "sys.last_sync_at",
+      "sys.task_completion",
+      "sys.tasks",
+      "sys.tasks_cancelled",
+      "sys.tasks_done",
+      "sys.tasks_overdue",
+    ]);
+    expect(seen.has("sys.user")).toBe(true);
   });
 });

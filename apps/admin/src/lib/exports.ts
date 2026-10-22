@@ -1,4 +1,4 @@
-// Exports of reports to Excel and of photos to ZIP (task 5.9, ADR-0074, В3): texts of an export's
+// Exports of reports to Excel and of photos to ZIP (task 5.9, ADR-0076, В3): texts of an export's
 // state, its size, the number of the header badge, and starting the download of a file.
 import type { components } from "@sfa/api-client";
 
@@ -45,7 +45,7 @@ export function stateText(e: ReportExport): string {
   }
 }
 
-/** The badge of the header: ready exports nobody has downloaded yet (ADR-0074 п. 7). */
+/** The badge of the header: ready exports nobody has downloaded yet (ADR-0076 п. 7). */
 export function readyCount(exports: readonly ReportExport[]): number {
   return exports.filter((e) => e.status === "done" && !e.downloaded).length;
 }

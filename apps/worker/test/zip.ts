@@ -1,4 +1,4 @@
-// Reading a ZIP back in tests (ADR-0074): stored entries only, as the export writes them.
+// Reading a ZIP back in tests (ADR-0076): stored entries only, as the export writes them.
 /** Names and contents of the entries of a ZIP, from its central directory. */
 export function readZip(bytes: Uint8Array): { name: string; data: Buffer }[] {
   const zip = Buffer.from(bytes);

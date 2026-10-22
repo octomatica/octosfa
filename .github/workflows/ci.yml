@@ -117,6 +117,9 @@ jobs:
     if: needs.changes.outputs.dart == 'true'
     # GitHub's runner or the owner's machine (`changes`, ADR-0037), which has fvm and a warm pub cache.
     runs-on: ${{ fromJSON(needs.changes.outputs.dart_runner) }}
+    # A green run takes about 3 min. On the owner's machine `ts` and `dart` of every PR queue for one
+    # runner (ADR-0075): a hung run must not hold that queue for 6 h.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -11,7 +11,7 @@
 | minio (S3, замена B2) | `bitnamilegacy/minio:2025.7.23-debian-12-r3` | 9000 (API), 9001 (консоль) | `minio-data` |
 | minio-init | тот же образ, одноразовый | нет | нет |
 
-`minio-init` ждёт ответа MinIO (до 60 с: Bitnami MinIO на старте перезапускается, health-check может позеленеть раньше), создаёт бакет `S3_BUCKET_PHOTOS` (по умолчанию `sfa-photos`), ставит правило удаления выгрузок `exports/` через 7 дней (ADR-0074) и завершается; повторный запуск безопасен. У postgres, valkey и minio есть health-check.
+`minio-init` ждёт ответа MinIO (до 60 с: Bitnami MinIO на старте перезапускается, health-check может позеленеть раньше), создаёт бакет `S3_BUCKET_PHOTOS` (по умолчанию `sfa-photos`), ставит правило удаления выгрузок `exports/` через 7 дней (ADR-0076) и завершается; повторный запуск безопасен. У postgres, valkey и minio есть health-check.
 
 Образ MinIO: официальные `minio/minio` и `quay.io/minio/minio` больше не скачиваются без авторизации, поэтому взят архивный `bitnamilegacy/minio` (пин по версии, без обновлений безопасности). Для локали с тестовыми данными допустимо; при смене образа менять только `infra/compose.yaml` (путь данных, health-check).
 
@@ -116,7 +116,7 @@ DSN мобилки в Environment `staging` не нужен: владелец п
 
 ### Выгрузки: правило жизненного цикла `exports/`
 
-Задача 5.9, [ADR-0074](../docs/adr/0074-report-exports.md) п. 9. Выгрузки (Excel, ZIP фото) лежат в бакете фото под `exports/{project}/{yyyy}/{mm}/`. Их удаляет B2 по правилу бакета, а не воркер: файл скрывается через 7 дней после загрузки и удаляется через сутки после этого (B2 применяет правила раз в сутки, поэтому файл живёт 7–9 дней; API перестаёт отдавать ссылку ровно через 7 дней). Без правила файлы останутся в бакете навсегда. Правило ставит владелец, один раз на бакет, до первой выгрузки на staging; ключ API (`B2_KEY_ID`) настроек бакета менять не может и не должен.
+Задача 5.9, [ADR-0076](../docs/adr/0076-report-exports.md) п. 9. Выгрузки (Excel, ZIP фото) лежат в бакете фото под `exports/{project}/{yyyy}/{mm}/`. Их удаляет B2 по правилу бакета, а не воркер: файл скрывается через 7 дней после загрузки и удаляется через сутки после этого (B2 применяет правила раз в сутки, поэтому файл живёт 7–9 дней; API перестаёт отдавать ссылку ровно через 7 дней). Без правила файлы останутся в бакете навсегда. Правило ставит владелец, один раз на бакет, до первой выгрузки на staging; ключ API (`B2_KEY_ID`) настроек бакета менять не может и не должен.
 
 **Вариант 1 — консоль B2.** Buckets → `octosfa-staging-photos` → Lifecycle Settings → «Use custom lifecycle rules». Нужны два правила (первое заменяет пресет «Keep only the last version», без него B2 начнёт хранить старые версии файлов):
 
@@ -261,11 +261,12 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
 
 **Безопасность** — как у раннера `mobile-it` выше: тот же пользователь `octosfa-ci` без `sudo` и групп `docker`/`wheel`/`adbusers`, rootless Docker, закрытый домашний каталог владельца. Новых секретов эти джобы не получают; на машине выполняется тот же код веток, что уже выполняет `mobile-it`.
 
-**Параллельность.** Один раннер — один джоб за раз. Чтобы `ts`, `dart` и `mobile-it` одного PR шли одновременно, на машине работают ещё два экземпляра раннера с меткой `octosfa-ci` (без `octosfa-mobile`: эмулятор — только у первого). Все три делят процессор: эмулятор CI ограничен 2 ядрами, но при 4 ядрах машины и меньше тест скорости S2-UI1 может стать нестабильным — тогда оставь один экземпляр `octosfa-ci`.
+**Параллельность** ([ADR-0075](../docs/adr/0075-one-ci-runner-on-owner-machine.md)). Один раннер — один джоб за раз. На машине один экземпляр с меткой `octosfa-ci`: `ts` и `dart` всех PR ждут его по очереди (в GitHub — «Queued»), рядом с ним идёт только эмуляторный джоб раннера `octosfa-mobile`. Два экземпляра `octosfa-ci` перегружали процессор: тесты админки в `ts` падали по таймауту 15 с, пока рядом шли `dart` и эмулятор. `concurrency` GitHub для очереди не годится: в группе ждёт только один прогон, следующий его отменяет.
 
 **Установка (один раз, после раздела «Установка на Manjaro» выше).**
 1. Токен для проверки, в сети ли машина: GitHub → Settings (твой профиль) → Developer settings → Fine-grained tokens → Generate new token. Resource owner — `champion-automatica`, Repository access — только `octosfa`, Permissions → Repository → **Administration: Read-only**, больше ничего; срок — год (напоминание в календарь). Сохрани в репозитории: Settings → Secrets and variables → Actions → New repository secret `RUNNER_STATUS_TOKEN`. Токен читает настройки репозитория и список раннеров, менять ничего не может; его, как и конфиг Firebase, видит код любой ветки этого репозитория. Истёк — CI пишет предупреждение `cannot read self-hosted runners` и идёт на GitHub.
-2. Под `octosfa-ci` (`sudo machinectl shell octosfa-ci@`) два экземпляра: GitHub → Settings → Actions → Runners → New self-hosted runner → Linux, x64; для каждого — свой каталог `~/actions-runner-ci-1`, `~/actions-runner-ci-2`, в `config.sh` добавь `--name manjaro-ci-1` (`-2`) `--labels octosfa-ci`. `.env` и `.path` — как у раннера `mobile-it` (шаг 6 выше; Android-переменные не мешают). Затем из своего пользователя: `sudo sh -c 'cd /home/octosfa-ci/actions-runner-ci-1 && ./svc.sh install octosfa-ci && ./svc.sh start'`, так же для `-2`.
+2. Под `octosfa-ci` (`sudo machinectl shell octosfa-ci@`) один экземпляр: GitHub → Settings → Actions → Runners → New self-hosted runner → Linux, x64; каталог `~/actions-runner-ci-1`, в `config.sh` добавь `--name manjaro-ci-1 --labels octosfa-ci`. `.env` и `.path` — как у раннера `mobile-it` (шаг 6 выше; Android-переменные не мешают). Затем из своего пользователя: `sudo sh -c 'cd /home/octosfa-ci/actions-runner-ci-1 && ./svc.sh install octosfa-ci && ./svc.sh start'`.
+   Был второй экземпляр (`manjaro-ci-2`, до ADR-0075) — сними его, когда он не выполняет джоб: `sudo sh -c 'cd /home/octosfa-ci/actions-runner-ci-2 && ./svc.sh stop && ./svc.sh uninstall'`, затем GitHub → Settings → Actions → Runners → `manjaro-ci-2` → Remove. Каталог можно оставить для отката.
 3. Проверка под `octosfa-ci`: `docker run --rm hello-world`, `fvm --version`. Node ставит сам джоб (`setup-node`, кэш в `~/actions-runner-ci-*/_work/_tool`), pnpm — corepack.
 4. Задай переменную `CI_RUNNER` (таблица выше) и перезапусти CI любого PR, который меняет TS- и Dart-код. В логе джоба `changes`, шаг «Runners», видно, куда пошёл каждый джоб.
 

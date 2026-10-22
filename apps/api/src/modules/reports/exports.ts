@@ -1,4 +1,4 @@
-// Exports of reports to Excel and of photos to ZIP (task 5.9, ADR-0074): the API checks the rights,
+// Exports of reports to Excel and of photos to ZIP (task 5.9, ADR-0076): the API checks the rights,
 // compiles the query and writes a `report_export` row; the worker runs it into a file under
 // `exports/…` of the photo bucket. Only the user who asked sees an export, for 7 days; the download
 // link is presigned for 24 hours.
@@ -34,11 +34,11 @@ export const EXCEL_MAX_ROWS = 1_000_000;
 /** RFC-5: up to 2000 photos at once. */
 export const ZIP_MAX_PHOTOS = 2000;
 /**
- * Exports of one user in one project queued or running at once (ADR-0074 п. 4): the worker runs
+ * Exports of one user in one project queued or running at once (ADR-0076 п. 4): the worker runs
  * one export at a time, so a series of heavy ones would hold the queue for everyone.
  */
 export const EXPORT_MAX_ACTIVE = 3;
-/** A link shorter than this is not given: the export is about to end (ADR-0074 п. 8). */
+/** A link shorter than this is not given: the export is about to end (ADR-0076 п. 8). */
 export const EXPORT_LINK_MIN_SECONDS = 60;
 
 export type ExportKind = "excel" | "zip";
@@ -99,7 +99,7 @@ export interface ExportsDeps {
 
 const dialect = new PgDialect();
 
-/** Parameterised text of a compiled query, as the worker runs it (ADR-0074 п. 2). */
+/** Parameterised text of a compiled query, as the worker runs it (ADR-0076 п. 2). */
 export function frozenQuery(query: SQL): { text: string; params: unknown[] } {
   const { sql: text, params } = dialect.sqlToQuery(query);
   return { text, params };
@@ -385,8 +385,14 @@ export class ReportExports {
     if (filter.from > filter.to) return fail("invalid", "body/to: before from");
     const allowed = await this.deps.service.photoScope(user, projectId);
     if (!allowed.ok) return allowed;
-    const { scope, team } = allowed.value;
-    const where = sql.join(photoConditions(projectId, filter, team), sql` AND `);
+    const { scope, team, hideNames } = allowed.value;
+    if (hideNames && filter.userId !== undefined) {
+      // As the photo feed: names are hidden from the observer, no filter by a person either.
+      return fail("invalid", "body/user_id: Staff names are hidden from the client");
+    }
+    // The observer's ZIP has the photos of their feed: without photos of tasks (ADR-0074 п. 1).
+    const observer = scope.role === "observer";
+    const where = sql.join(photoConditions(projectId, filter, team, observer), sql` AND `);
     const from = sql`rpt.fact_photo fp LEFT JOIN rpt.dim_outlet o ON o.outlet_id = fp.outlet_id`;
     const [counted] = await this.deps.appDb.withContext(
       { tenantId: scope.tenantId, projectId, userId: user.id },

@@ -20,6 +20,7 @@ import type {
   ProjectMember,
   ProjectSettings,
 } from "../projects/index.ts";
+import { HIDDEN_STAFF_NAME } from "../projects/index.ts";
 import type { TaskSummary, VisitTasks } from "../tasks/index.ts";
 import { clockSkewFlagged, durationFlag } from "./accept.ts";
 import type {
@@ -39,11 +40,18 @@ import type { DownloadUrl, PhotoStorage } from "./storage.ts";
 
 /**
  * Roles that see the visits of a project: Platform admin and the Project admin — every visit, a
- * supervisor — those of their subtree (task 4.5, ADR-0053 п. 1). The client observer gets the
- * visits with reporting in slice 5 (MVP plan; RFC-5 hides fields such as names from the client,
- * which is not built yet); until then 403.
+ * supervisor — those of their subtree (task 4.5, ADR-0053 п. 1), the client observer — every visit,
+ * read only, with «Staff member» for names if the project hides them (ADR-0074 п. 1, 4).
  */
 export const VISIT_VIEWER_ROLES: readonly AdminRole[] = [
+  "platform_admin",
+  "project_admin",
+  "supervisor",
+  "observer",
+];
+
+/** Roles that see the refused uploads: not the observer — the agency's own work (В1). */
+export const REJECTION_VIEWER_ROLES: readonly AdminRole[] = [
   "platform_admin",
   "project_admin",
   "supervisor",
@@ -55,10 +63,12 @@ export const FORMER_MEMBER = "Former member";
 export type AdminFailure =
   /** The project is not visible to the user, or it has no such visit: one answer for both. */
   | "not_found"
-  /** The user sees the project but not its visits (observer before slice 5). */
+  /** The user sees the project but not this list (the observer: refused uploads, hidden authors). */
   | "forbidden"
   /** The `cursor` is not one this API gave out. */
-  | "invalid_cursor";
+  | "invalid_cursor"
+  /** A filter by a person while names are hidden from the observer (ADR-0074 п. 4). */
+  | "hidden_filter";
 
 export type AdminResult<T> = { ok: true; value: T } | { ok: false; reason: AdminFailure };
 
@@ -68,7 +78,13 @@ const fail = (reason: AdminFailure) => ({ ok: false, reason }) as const;
  * Context of an admin request: the project, the user who reads it and, for a supervisor, the
  * authors they see — their subtree (ADR-0053 п. 1); `undefined` — every author of the project.
  */
-type AdminContext = ProjectContext & { userId: string; team: ReadonlySet<string> | undefined };
+type AdminContext = ProjectContext & {
+  userId: string;
+  role: AdminRole;
+  team: ReadonlySet<string> | undefined;
+  /** The observer of a project that hides staff names: authors are «Staff member» (ADR-0074). */
+  hideNames: boolean;
+};
 
 export interface VisitListQuery {
   from?: string | undefined;
@@ -211,8 +227,8 @@ export interface VisitsAdminDeps {
   org: OrgStructure;
   adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
   people: Pick<ProjectLookup, "mobileMembers">;
-  /** Names of the cancellation reasons (`projectSettings` of `projects`). */
-  settings: Pick<ProjectSettings, "cancelReasons">;
+  /** Names of the cancellation reasons, hidden staff names (`projectSettings` of `projects`). */
+  settings: Pick<ProjectSettings, "cancelReasons" | "hideStaffNames">;
   outlets: Pick<VisitOutlets, "describe">;
   products: Pick<VisitProducts, "describe">;
   /** Text and due date of the tasks of the results (`visitTasks` of `tasks`, task 4.9). */
@@ -410,15 +426,16 @@ export class VisitsAdmin {
     const ctx = { tenantId: scope.tenantId, projectId, userId: user.id };
     // The structure as it is now: a member moved to another team leaves the old supervisor's view
     // with all their visits (ADR-0053 п. 1).
-    const team =
-      scope.role === "supervisor"
-        ? new Set(
-            await this.deps.appDb.withContext(ctx, (tx) =>
-              this.deps.org.subtree(tx, projectId, user.id),
-            ),
-          )
-        : undefined;
-    return { ok: true, value: { ...ctx, team } };
+    const { team, hideNames } = await this.deps.appDb.withContext(ctx, async (tx) => ({
+      team:
+        scope.role === "supervisor"
+          ? new Set(await this.deps.org.subtree(tx, projectId, user.id))
+          : undefined,
+      hideNames:
+        scope.role === "observer" &&
+        ((await this.deps.settings.hideStaffNames(tx, projectId)) ?? false),
+    }));
+    return { ok: true, value: { ...ctx, role: scope.role, team, hideNames } };
   }
 
   /** Mobile members of the project the user sees as authors: a supervisor — their subtree. */
@@ -430,7 +447,9 @@ export class VisitsAdmin {
 
   private async authors(ctx: AdminContext): Promise<Map<string, ProjectMember>> {
     const members = await this.deps.people.mobileMembers(ctx, ctx.projectId);
-    return new Map(members.map((m) => [m.id, m]));
+    return new Map(
+      members.map((m) => [m.id, ctx.hideNames ? { id: m.id, name: HIDDEN_STAFF_NAME } : m]),
+    );
   }
 
   private async outlets(ctx: ProjectContext, ids: string[]): Promise<Map<string, OutletSummary>> {
@@ -464,6 +483,7 @@ export class VisitsAdmin {
   async listAuthors(user: CurrentUser, projectId: string): Promise<AdminResult<ProjectMember[]>> {
     const ctx = await this.context(user, projectId);
     if (!ctx.ok) return ctx;
+    if (ctx.value.hideNames) return fail("forbidden");
     return { ok: true, value: await this.members(ctx.value) };
   }
 
@@ -475,6 +495,7 @@ export class VisitsAdmin {
     const scoped = await this.context(user, projectId);
     if (!scoped.ok) return scoped;
     const ctx = scoped.value;
+    if (ctx.hideNames && query.userId !== undefined) return fail("hidden_filter");
     const after = query.cursor === undefined ? undefined : decodeCursor(query.cursor);
     if (query.cursor !== undefined && !after) return fail("invalid_cursor");
     // An author outside the subtree filters down to nothing, like an author with no visits.
@@ -537,14 +558,14 @@ export class VisitsAdmin {
     const visit = await this.deps.visits.get(ctx, visitId);
     // A visit of another team is answered as one that does not exist (S4-3).
     if (!visit || (ctx.team && !ctx.team.has(visit.userId))) return fail("not_found");
+    // Tasks are the agency's own work: the client observer gets no task results (ADR-0074 п. 1).
+    const results = ctx.role === "observer" ? [] : visit.taskResults;
 
     const [authors, { outlets, document, reasons, tasks }] = await Promise.all([
       this.authors(ctx),
       this.deps.appDb.withContext(ctx, async (tx) => ({
         outlets: await this.deps.outlets.describe(tx, [visit.outletId]),
-        tasks: await this.deps.tasks.describe(tx, [
-          ...new Set(visit.taskResults.map((r) => r.taskId)),
-        ]),
+        tasks: await this.deps.tasks.describe(tx, [...new Set(results.map((r) => r.taskId))]),
         document: await this.deps.configs.find(tx, projectId, visit.configVersion),
         reasons:
           visit.cancelReasonKey === null
@@ -575,7 +596,7 @@ export class VisitsAdmin {
       visit.photos.map(async (p) => ({ ...p, link: await link(p) })),
     );
     const taskResults = await Promise.all(
-      visit.taskResults.map(async (r) => ({
+      results.map(async (r) => ({
         ...r,
         task: tasks.find((t) => t.id === r.taskId),
         photos: await Promise.all(r.photos.map(async (p) => ({ ...p, link: await link(p) }))),
@@ -627,6 +648,7 @@ export class VisitsAdmin {
     const scoped = await this.context(user, projectId);
     if (!scoped.ok) return scoped;
     const ctx = scoped.value;
+    if (!REJECTION_VIEWER_ROLES.includes(ctx.role)) return fail("forbidden");
     const after = query.cursor === undefined ? undefined : decodeRejectionCursor(query.cursor);
     if (query.cursor !== undefined && !after) return fail("invalid_cursor");
     if (ctx.team && query.userId !== undefined && !ctx.team.has(query.userId)) {

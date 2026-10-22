@@ -66,7 +66,7 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     "rpt.fact_task": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.fact_visit": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.last_price": ["SELECT", "INSERT", "UPDATE"],
-    // Task 5.9 (ADR-0074): exports are created and never deleted; their state is column grants.
+    // Task 5.9 (ADR-0076): exports are created and never deleted; their state is column grants.
     report_export: ["SELECT", "INSERT"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
@@ -149,7 +149,7 @@ const EXPECTED_COLUMNS: Record<
     },
     // ADR-0062 п. 7: the worker locks events (FOR UPDATE SKIP LOCKED) and puts off a failed one.
     rpt_outbox: { UPDATE: ["attempts", "available_at", "last_error"] },
-    // ADR-0074 п. 1: the worker writes the state and the file, the API the first download; never
+    // ADR-0076 п. 1: the worker writes the state and the file, the API the first download; never
     // who asked, what or the query.
     report_export: {
       UPDATE: [

@@ -1,4 +1,4 @@
-// The BullMQ queue of exports in Valkey (ADR-0074 п. 3). The API writes a `report_export` row and
+// The BullMQ queue of exports in Valkey (ADR-0076 п. 3). The API writes a `report_export` row and
 // knows nothing of Valkey; the dispatcher of the worker finds queued (and stalled running) exports
 // with `report_export_pending` and adds a job per export, `jobId` = the export. A job lost with
 // Valkey is added again from the row. The export worker runs the jobs one at a time.

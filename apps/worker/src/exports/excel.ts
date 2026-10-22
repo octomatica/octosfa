@@ -1,4 +1,4 @@
-// The Excel file of an export (RFC-5 «Выгрузка в Excel», ADR-0074 п. 2): ExcelJS writes it as a
+// The Excel file of an export (RFC-5 «Выгрузка в Excel», ADR-0076 п. 2): ExcelJS writes it as a
 // stream, row by row, without holding the rows in memory. Sheet «Data» — the report with headers by
 // the labels of its fields, numbers as numbers, dates as dates, money in the project's currency;
 // sheet «Parameters» — the report, its filters, period, who and when.
