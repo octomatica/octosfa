@@ -148,7 +148,8 @@ describe("from the phone", () => {
     const [row] = await query(
       h.db.ownerUrl,
       `SELECT example_photo_size_bytes, example_photo_sha256, change_seq,
-              $2::timestamptz = example_photo_uploaded_at + make_interval(months => $3) AS retention
+              $2::timestamptz = example_photo_uploaded_at + make_interval(months => $3) AS retention,
+              $2::timestamptz = example_photo_expires_at AS stored
          FROM visit_task WHERE id = $1`,
       [TASK, body.expires_at, RETENTION_MONTHS_A],
     );
@@ -156,6 +157,8 @@ describe("from the phone", () => {
       example_photo_size_bytes: JPEG.length,
       example_photo_sha256: SHA,
       retention: true,
+      // Kept since task 7.4: the retention moves it, the worker deletes the file after it.
+      stored: true,
     });
     expect(Number(row?.change_seq)).toBeGreaterThan(Number(before?.change_seq));
 
@@ -305,6 +308,43 @@ describe("from the admin app", () => {
       `${MOBILE}/projects/${P}/tasks/${second.id}/example-photo`,
     );
     expect(link.statusCode).toBe(200);
+
+    // Its term is the upload plus the retention (ADR-0086); once the worker deleted the file the
+    // card says so and the phone gets «no photo», like a photo never uploaded.
+    const [term] = await query(
+      h.db.ownerUrl,
+      `SELECT example_photo_expires_at = example_photo_uploaded_at + make_interval(months => $2)
+                AS retention
+         FROM visit_task WHERE id = $1`,
+      [first.id, RETENTION_MONTHS_A],
+    );
+    expect(term?.retention).toBe(true);
+    await query(
+      h.db.ownerUrl,
+      "UPDATE visit_task SET example_photo_deleted_at = '2026-10-15T09:00:00Z' WHERE id = $1",
+      [second.id],
+    );
+    const gone = await inject(tokens.admin, "GET", `${ADMIN}/projects/${P}/tasks/${second.id}`);
+    expect(gone.json()).toMatchObject({
+      has_example_photo: true,
+      example_photo_url: null,
+      example_photo_deleted_at: "2026-10-15T09:00:00.000Z",
+    });
+    expect(card.json().example_photo_deleted_at).toBeNull();
+    const none = await inject(
+      tokens.supervisor,
+      "GET",
+      `${MOBILE}/projects/${P}/tasks/${second.id}/example-photo`,
+    );
+    expect(none.statusCode).toBe(404);
+    // The stream tells the phone the example is gone, so it stops asking for the file.
+    const after = await inject(tokens.supervisor, "POST", `${MOBILE}/projects/${P}/sync/pull`, {
+      streams: { tasks: {} },
+    });
+    const records = after.json().streams.tasks.records as { id: string }[];
+    expect(records.find((r) => r.id === second.id)).toMatchObject({
+      example_photo_uploaded: false,
+    });
   });
 
   test("not a JPEG — 400; larger than the limit — 400 (body/example_photo)", async () => {

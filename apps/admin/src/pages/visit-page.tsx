@@ -1,6 +1,7 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useVisit } from "@/features/queries";
+import { DeletedPhoto } from "@/features/retention";
 import { TaskPhotos } from "@/features/task-photos";
 import { canViewTeamWork } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
@@ -293,7 +294,9 @@ function Photo({ photo, name, timeZone }: { photo: VisitPhoto; name: string; tim
   const uploaded = photo.status === "uploaded";
   return (
     <figure className="grid w-40 gap-1" aria-label={`Photo ${name}`}>
-      {uploaded && photo.url ? (
+      {photo.deleted_at ? (
+        <DeletedPhoto deletedAt={photo.deleted_at} timeZone={timeZone} />
+      ) : uploaded && photo.url ? (
         <a href={photo.url} target="_blank" rel="noreferrer">
           <img
             src={photo.url}

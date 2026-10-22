@@ -237,7 +237,8 @@ export const syncTaskRecord = (t: SyncTaskRow) => ({
   status: t.status,
   done_at: t.doneAt?.toISOString() ?? null,
   example_photo_id: t.examplePhotoId,
-  example_photo_uploaded: t.examplePhotoUploadedAt !== null,
+  // A deleted example (retention, ADR-0086) is gone for the phone too.
+  example_photo_uploaded: t.examplePhotoUploadedAt !== null && t.examplePhotoDeletedAt === null,
 });
 
 const SyncTasksPage = streamPageSchema(

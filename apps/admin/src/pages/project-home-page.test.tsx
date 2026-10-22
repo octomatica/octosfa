@@ -227,3 +227,58 @@ describe("project home page", () => {
     );
   });
 });
+
+describe("photo retention reminder (task 7.4, В3)", () => {
+  const day = (days: number) =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw" }).format(
+      new Date(Date.now() + days * 86_400_000),
+    );
+  const withRetention = (retention: object) =>
+    server().on(`GET ${P}/photo-retention`, () => json(200, retention));
+
+  test("2 weeks before the first deletion: the strip, «Change retention», «Dismiss»", async () => {
+    window.localStorage.clear();
+    const date = day(10);
+    const fake = withRetention({
+      months: 12,
+      deletion_started: false,
+      next_deletion: { date, count: 1240 },
+    });
+    await open(fake, HOME_PATH);
+    const strip = await screen.findByRole("region", { name: "Photo retention" });
+    expect(strip.textContent).toMatch(/^1 240 photos taken before .+ will be deleted on .+ · /);
+    expect(within(strip).getByRole("link", { name: "Change retention" }).getAttribute("href")).toBe(
+      `/projects/${IDS.project}/settings#photo-retention`,
+    );
+    await userEvent.click(within(strip).getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("region", { name: "Photo retention" })).toBeNull();
+    expect(Object.keys(window.localStorage)).toEqual([
+      `sfa.retention-reminder.${IDS.project}.${date}.2w`,
+    ]);
+  });
+
+  test("no strip once deletion has started, far from it, or for the observer", async () => {
+    window.localStorage.clear();
+    for (const retention of [
+      { months: 12, deletion_started: true, next_deletion: { date: day(1), count: 5 } },
+      { months: 12, deletion_started: false, next_deletion: { date: day(200), count: 5 } },
+    ]) {
+      const fake = withRetention(retention);
+      await open(fake, HOME_PATH);
+      await screen.findByText("Visits by day");
+      expect(screen.queryByRole("region", { name: "Photo retention" })).toBeNull();
+      document.body.innerHTML = "";
+    }
+    const observer = user({
+      memberships: [{ tenant_id: IDS.tenant, project_id: IDS.project, role: "observer" }],
+    });
+    const fake = withRetention({
+      months: 12,
+      deletion_started: false,
+      next_deletion: { date: day(3), count: 5 },
+    });
+    await open(fake, HOME_PATH, observer);
+    await screen.findByText("Visits by day");
+    expect(fake.calls()).not.toContain(`GET ${P}/photo-retention`);
+  });
+});

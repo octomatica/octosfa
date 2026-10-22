@@ -21,6 +21,7 @@ export const queryKeys = {
   configDraft: (projectId: string) => ["projects", projectId, "config-draft"] as const,
   settings: (projectId: string) => ["projects", projectId, "settings"] as const,
   cancelReasons: (projectId: string) => ["projects", projectId, "cancel-reasons"] as const,
+  photoRetention: (projectId: string) => ["projects", projectId, "photo-retention"] as const,
 };
 
 export function useTenants() {
@@ -665,6 +666,54 @@ export function useUpdateProjectSettings(projectId: string) {
         }),
       ),
     onSuccess: (settings) => queryClient.setQueryData(queryKeys.settings(projectId), settings),
+  });
+}
+
+/**
+ * Photo retention of a project with its next deletion (task 7.4, ADR-0086): Platform admin and the
+ * Project admin only — others get 403, so `enabled` keeps them from asking.
+ */
+export function usePhotoRetention(projectId: string, enabled = true) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: queryKeys.photoRetention(projectId),
+    enabled,
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/photo-retention", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+/** What a new term would delete; nothing is saved (В3: the confirmation of a shorter term). */
+export function usePreviewPhotoRetention(projectId: string) {
+  const { client } = useApi();
+  return useMutation({
+    mutationFn: async (months: number) =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/photo-retention/preview", {
+          params: { path: { projectId }, query: { months } },
+        }),
+      ),
+  });
+}
+
+/** Sets the term; the answer replaces the cached retention. */
+export function useUpdatePhotoRetention(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (months: number) =>
+      unwrap(
+        await client.PUT("/api/admin/v1/projects/{projectId}/photo-retention", {
+          params: { path: { projectId } },
+          body: { months },
+        }),
+      ),
+    onSuccess: (retention) =>
+      queryClient.setQueryData(queryKeys.photoRetention(projectId), retention),
   });
 }
 

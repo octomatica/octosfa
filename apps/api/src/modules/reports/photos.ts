@@ -35,6 +35,8 @@ export interface PhotoReportPhoto {
   takenAt: Date;
   source: "camera" | "gallery";
   oldPhoto: boolean;
+  /** Deleted by the project's photo retention (ADR-0086): no links, the feed shows a plate. */
+  deletedAt: Date | null;
   /** The thumbnail, or the original when there is none yet. */
   thumbUrl: string | null;
   url: string | null;
@@ -116,6 +118,7 @@ interface Row extends Record<string, unknown> {
   old_photo: boolean;
   storage_key: string;
   has_thumb: boolean;
+  deleted_at: Date | null;
 }
 
 /** Key of the 400 px thumbnail next to the original (ADR-0067 п. 2), as the worker writes it. */
@@ -130,8 +133,8 @@ export type PhotoFilter = Omit<PhotoReportQuery, "cursor" | "limit">;
 
 /**
  * Conditions of the feed's filters over `rpt.fact_photo fp` joined with `rpt.dim_outlet o`:
- * the period, the filters, the supervisor's team; photos deleted by retention are left out. The
- * ZIP export packs the same photos (ADR-0076 п. 5).
+ * the period, the filters, the supervisor's team. The ZIP export packs the same photos (ADR-0076
+ * п. 5) but those deleted by retention; the feed shows them as deleted (ADR-0086).
  */
 export function photoConditions(
   projectId: string,
@@ -139,12 +142,14 @@ export function photoConditions(
   team: readonly string[] | undefined,
   /** The client's observer: photos of tasks are not shown (ADR-0074 п. 1). */
   observer = false,
+  /** Photos deleted by retention too (the feed, ADR-0086); the ZIP has no file to pack. */
+  withDeleted = false,
 ): SQL[] {
   const conditions = [
     sql`fp.project_id = ${projectId}`,
     sql`fp.visit_date BETWEEN ${query.from}::date AND ${query.to}::date`,
-    sql`fp.deleted_at IS NULL`,
   ];
+  if (!withDeleted) conditions.push(sql`fp.deleted_at IS NULL`);
   if (query.chain !== undefined) conditions.push(sql`o.chain = ${query.chain}`);
   if (query.outletId !== undefined) conditions.push(sql`fp.outlet_id = ${query.outletId}`);
   if (query.userId !== undefined) conditions.push(sql`fp.user_id = ${query.userId}`);
@@ -202,7 +207,7 @@ export class PhotoReport {
     if (team !== undefined && team.length === 0)
       return { ok: true, value: { visits: [], nextCursor: null } };
 
-    const conditions = photoConditions(projectId, query, team, scope.role === "observer");
+    const conditions = photoConditions(projectId, query, team, scope.role === "observer", true);
     if (after !== undefined) {
       const [d, s, v, t, p] = after;
       // Visits newest first, the photos of a visit by the time they were taken.
@@ -221,7 +226,8 @@ export class PhotoReport {
                    fp.outlet_id, o.name AS outlet_name, o.address AS outlet_address,
                    o.chain AS outlet_chain, o.timezone AS outlet_timezone, fp.question_key, fp.task_id, fp.product_id,
                    pr.name AS product_name, fp.taken_at, fp.taken_at::text AS taken_text, fp.source,
-                   fp.old_photo, fp.storage_key, fp.thumb_at IS NOT NULL AS has_thumb
+                   fp.old_photo, fp.storage_key, fp.thumb_at IS NOT NULL AS has_thumb,
+                   fp.deleted_at
               FROM rpt.fact_photo fp
               JOIN rpt.fact_visit fv ON fv.visit_id = fp.visit_id
               LEFT JOIN rpt.dim_outlet o ON o.outlet_id = fp.outlet_id
@@ -284,7 +290,8 @@ export class PhotoReport {
     questions: Map<string, string>,
     now: Date,
   ): Promise<PhotoReportPhoto> {
-    const storage = this.deps.storage;
+    const deleted = r.deleted_at !== null;
+    const storage = deleted ? undefined : this.deps.storage;
     const original = storage ? await storage.downloadUrl(r.storage_key, now) : undefined;
     const thumb =
       storage && r.has_thumb ? await storage.downloadUrl(thumbKey(r.storage_key), now) : original;
@@ -297,6 +304,7 @@ export class PhotoReport {
       takenAt: new Date(r.taken_at),
       source: r.source,
       oldPhoto: r.old_photo,
+      deletedAt: r.deleted_at === null ? null : new Date(r.deleted_at),
       thumbUrl: thumb?.url ?? null,
       url: original?.url ?? null,
       urlExpiresAt: original?.expiresAt ?? null,

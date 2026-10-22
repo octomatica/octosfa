@@ -239,9 +239,10 @@ describe("every admin route refuses the observer unless ADR-0074 opens it", () =
     return out;
   }
 
-  /** Query parameters a read requires: the plan of a day. */
+  /** Query parameters a read requires: the plan of a day, the term of a retention preview. */
   const READ_QUERY: Record<string, Record<string, string>> = {
     "/api/admin/v1/projects/{projectId}/plan": { date: "2026-10-15" },
+    "/api/admin/v1/projects/{projectId}/photo-retention/preview": { months: "6" },
   };
 
   const concrete = (path: string) =>
