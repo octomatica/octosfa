@@ -16,9 +16,10 @@ tags:
     visible:
       id: visit.gaps
     timeout: 10000
-- assertVisible: "Before work → Shelf before"
-- assertVisible: "Checks → Display in place\\?"
-- tapOn: "Checks → Display in place\\?"
+# A row of the sheet is one node: «block → question» and the reason under it.
+- assertVisible: "Before work → Shelf before.*"
+- assertVisible: "Checks → Display in place\\?.*"
+- tapOn: "Checks → Display in place\\?.*"
 - assertVisible:
     id: question.display_ok
 - back

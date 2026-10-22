@@ -1,0 +1,11 @@
+# Back from the first closed visit, finished or cancelled, the app explains the evening reminder
+# (ADR-0046 p. 4): every flow starts from a clean app, so the dialog always comes. While it is open,
+# the screen under it is out of the accessibility tree.
+appId: ${APP_ID}
+---
+- extendedWaitUntil:
+    visible:
+      id: reminder.later
+    timeout: 15000
+- tapOn:
+    id: reminder.later

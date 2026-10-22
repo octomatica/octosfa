@@ -21,10 +21,12 @@ tags:
     id: cancel.reason.outlet_closed
 - tapOn:
     id: cancel.confirm
+- runFlow: ../common/reminder_later.yaml
 - tapOn:
     id: tab.day
+# The visit row is one node: outlet, times and reason, status.
 - extendedWaitUntil:
-    visible: "Cancelled"
+    visible: ".*Cancelled"
     timeout: 15000
 - runScript:
     file: ../scripts/server_check.js

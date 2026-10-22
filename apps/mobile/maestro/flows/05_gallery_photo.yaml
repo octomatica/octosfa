@@ -23,11 +23,16 @@ tags:
     id: photo.source.camera
 - tapOn:
     id: photo.source.gallery
-# The system picker (DocumentsUI on Android 10): the picture is among the recent ones.
+# The system picker (DocumentsUI on Android 10) opens on the recent pictures, newest first, as
+# thumbnails without names. The owner's emulator keeps the pictures of earlier runs: all of them
+# are this file, so the first is right either way.
 - extendedWaitUntil:
-    visible: "maestro-shelf.*"
-    timeout: 15000
-- tapOn: "maestro-shelf.*"
+    visible:
+      id: com.android.documentsui:id/icon_thumb
+    timeout: 20000
+- tapOn:
+    id: com.android.documentsui:id/icon_thumb
+    index: 0
 - extendedWaitUntil:
     notVisible:
       id: photo.add.shelf_gallery
@@ -37,14 +42,7 @@ tags:
     id: visit.finish
 - tapOn:
     id: confirm.finish
-# The first finished visit explains the evening reminder (ADR-0046 p. 4).
-- runFlow:
-    when:
-      visible:
-        id: reminder.later
-    commands:
-      - tapOn:
-          id: reminder.later
+- runFlow: ../common/reminder_later.yaml
 - runScript:
     file: ../scripts/server_check.js
     env:

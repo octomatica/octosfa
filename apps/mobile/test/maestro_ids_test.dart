@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Ids the Maestro flows of maestro/ select (`id: …`); `${…}` of a flow's environment stays in.
+/// Ids of Android's own screens (`com.android.documentsui:id/…`) are not the app's.
 Set<String> flowIds() => {
   for (final f in Directory(
     'maestro',
@@ -12,7 +13,7 @@ Set<String> flowIds() => {
         r'''^\s*-?\s*id:\s*["']?([^"'\s#]+)''',
         multiLine: true,
       ).allMatches(f.readAsStringSync()))
-        m[1]!,
+        if (!m[1]!.contains(':id/')) m[1]!,
 };
 
 /// Ids named in lib/ with `TestId('…')`, as patterns: an interpolation matches any text.
