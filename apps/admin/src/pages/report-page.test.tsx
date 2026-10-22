@@ -150,7 +150,28 @@ const TEAM: ReportListEntry = {
   ],
 };
 
-const REPORTS = [PLAN, TEAM, OOS, PRICES, PROMO, PHOTOS];
+/** A pivot with a date on the first level (a builder report of slice 6): date groups do not open. */
+const WEEKLY: ReportListEntry = {
+  id: rid(7),
+  template_key: null,
+  title: "Visits by week",
+  visible_to_client: false,
+  missing_params: [],
+  views: [
+    {
+      schema_version: 1,
+      title: "Visits by week and employee",
+      view: "pivot",
+      rows: [{ field: "sys.date", grain: "week" }, "sys.user"],
+      metrics: [{ field: "sys.visits" }],
+    },
+  ],
+};
+
+const REPORTS = [PLAN, TEAM, OOS, PRICES, PROMO, PHOTOS, WEEKLY];
+
+/** How many next runs of a deeper OOS level are refused as busy. */
+let busyLevels = 0;
 
 const col = (c: Partial<ReportColumn> & Pick<ReportColumn, "field" | "kind" | "type">) =>
   ({
@@ -300,8 +321,29 @@ function definitionRun(body: RunBody): Response {
     if (field === "attr.outlet.chain") return json(200, textChoices(field, ["Lidl", "Aldi"]));
     return json(200, textChoices(field, []));
   }
-  if (def?.title === "OOS by SKU, chain and region")
+  if (def?.title === "OOS by SKU, chain and region") {
+    if (def.rows.length > 1 && busyLevels > 0) {
+      busyLevels--;
+      return json(429, {
+        statusCode: 429,
+        error: "Too Many Requests",
+        message: "busy",
+        code: "report_busy",
+      });
+    }
     return json(200, OOS_LEVEL(def.rows.length - 1));
+  }
+  if (def?.title === "Visits by week and employee")
+    return json(
+      200,
+      result(
+        [
+          col({ field: "sys.date", kind: "dimension", type: "date", grain: "week", label: "Week" }),
+          col({ field: "sys.visits", kind: "metric", type: "integer", label: "Visits" }),
+        ],
+        [["2026-10-12", 9]],
+      ),
+    );
   return json(400, { statusCode: 400, error: "Bad Request", message: "unexpected" });
 }
 
@@ -480,7 +522,10 @@ describe("report screen", () => {
     const history = await open(withRuns(server()), reportPath(PLAN));
     await screen.findByRole("region", { name: "Plan and fact by staff and day: rows" });
     await userEvent.selectOptions(screen.getByLabelText("Period"), "custom");
-    const today = new Date().toISOString().slice(0, 10);
+    // Today in the project's zone (Europe/Warsaw), not in UTC.
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Warsaw" }).format(
+      new Date(),
+    );
     await waitFor(() => {
       const search = new URLSearchParams(history.location.search);
       expect(search.get("period")).toBe("custom");
@@ -530,6 +575,23 @@ describe("report screen", () => {
     expect(await screen.findByRole("img", { name: "OOS by week" })).toBeTruthy();
   });
 
+  test("an opened group refused as busy says so and runs again", async () => {
+    busyLevels = 1;
+    await open(withRuns(server()), reportPath(OOS));
+    const grid = await screen.findByRole("region", { name: "OOS by SKU, chain and region: rows" });
+    await userEvent.click(await within(grid).findByRole("button", { name: "Expand Cola 0.5" }));
+    expect(await within(grid).findByText(/Other reports of the project are running/)).toBeTruthy();
+    await userEvent.click(within(grid).getByRole("button", { name: "Try again" }));
+    expect(await within(grid).findByText("Lidl")).toBeTruthy();
+  });
+
+  test("a date group does not open (ADR-0070 п. 3)", async () => {
+    await open(withRuns(server()), reportPath(WEEKLY));
+    const grid = await screen.findByRole("region", { name: "Visits by week and employee: rows" });
+    expect(await within(grid).findByText("Week of 12 Oct 2026")).toBeTruthy();
+    expect(within(grid).queryByRole("button")).toBeNull();
+  });
+
   test("Promo: a date instead of the period", async () => {
     const fake = withRuns(server());
     await open(fake, reportPath(PROMO));
@@ -553,6 +615,11 @@ describe("report screen", () => {
       within(grid).getByRole("link", { name: "3 photos: open in the photo report" }),
     );
     await waitFor(() => expect(history.location.pathname).toBe(reportPath(PHOTOS)));
+    // The photo report shows the period of the link in its fields.
+    await waitFor(() =>
+      expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2026-10-01"),
+    );
+    expect((screen.getByLabelText("To") as HTMLInputElement).value).toBe("2026-10-31");
     expect(Object.fromEntries(new URLSearchParams(history.location.search))).toEqual({
       outlet: SHOP,
       period: "custom",

@@ -10,7 +10,7 @@ import {
   themeQuartz,
 } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -42,6 +42,7 @@ import {
   type ReportResult,
   type ReportSearch,
   type ReportValue,
+  type RunRefusal,
   reportViews,
   runFilters,
   runRefusal,
@@ -59,6 +60,13 @@ ModuleRegistry.registerModules([ClientSideRowModelModule, CellStyleModule]);
 
 const ROUTE = "/app/projects/$projectId/reports/$reportId" as const;
 const SELECT = "h-9 rounded-md border bg-transparent px-2 text-sm";
+/** The server sorts; one object for every render, so the grid does not rebuild its columns. */
+const DEFAULT_COL_DEF = { sortable: false, suppressMovable: true };
+
+/** Today in the project's time zone, `YYYY-MM-DD`. */
+function todayIn(timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
+}
 
 /** How long the choices of a filter stay fresh: they change only with new visits. */
 const CHOICES_STALE_MS = 5 * 60_000;
@@ -136,6 +144,7 @@ function ReportScreen({
           options={options}
           search={applied}
           filters={filters}
+          timeZone={timeZone}
           onChange={setSearch}
         />
       )}
@@ -144,8 +153,8 @@ function ReportScreen({
       ) : (
         screenOrder(views).map((i) => (
           <ReportView
-            // New filters — a new view: expanded groups of a pivot close.
-            key={`${i}:${JSON.stringify(filters)}`}
+            // Another report or new filters — a new view: expanded groups of a pivot close.
+            key={`${report.id}:${i}:${JSON.stringify(filters)}`}
             projectId={projectId}
             reportId={report.id}
             index={i}
@@ -169,6 +178,7 @@ function ReportFilters({
   options,
   search,
   filters,
+  timeZone,
   onChange,
 }: {
   projectId: string;
@@ -176,6 +186,7 @@ function ReportFilters({
   options: ReturnType<typeof screenOptions>;
   search: ReportSearch;
   filters: RunFilters;
+  timeZone: string;
   onChange: (next: ReportSearch) => void;
 }) {
   const preset = search.period ?? defaultPeriod(views) ?? "";
@@ -196,8 +207,11 @@ function ReportFilters({
     }
     onChange(next);
   };
+  // Own state keeps a date being typed; the URL (a link, back and forward) replaces it.
   const [from, setFrom] = useState(search.from ?? "");
   const [to, setTo] = useState(search.to ?? "");
+  useEffect(() => setFrom(search.from ?? ""), [search.from]);
+  useEffect(() => setTo(search.to ?? ""), [search.to]);
   const custom = search.period === "custom" || preset === "custom";
   return (
     <section aria-label="Filters" className="flex flex-wrap items-end gap-4">
@@ -211,7 +225,7 @@ function ReportFilters({
             onChange={(e) => {
               const value = e.target.value as PeriodPreset | "custom";
               if (value === "custom") {
-                const today = new Date().toISOString().slice(0, 10);
+                const today = todayIn(timeZone);
                 setFrom(from || today);
                 setTo(to || today);
                 set({ period: "custom", from: from || today, to: to || today });
@@ -358,6 +372,20 @@ function NotConfigured({ projectId, missing }: { projectId: string; missing: Rep
   );
 }
 
+/** What a refused run says on the screen. */
+function refusalText(refusal: RunRefusal): string {
+  switch (refusal.kind) {
+    case "not_configured":
+      return "This report is not set up yet.";
+    case "too_heavy":
+      return TOO_HEAVY;
+    case "busy":
+      return BUSY;
+    case "error":
+      return `Could not run the report: ${refusal.message}`;
+  }
+}
+
 /** Loading, a refused run (not set up, too heavy, busy) or an error of one view. */
 function RunState({
   projectId,
@@ -375,12 +403,7 @@ function RunState({
   const refusal = runRefusal(error);
   if (refusal.kind === "not_configured")
     return <NotConfigured projectId={projectId} missing={refusal.missing} />;
-  const message =
-    refusal.kind === "too_heavy"
-      ? TOO_HEAVY
-      : refusal.kind === "busy"
-        ? BUSY
-        : `Could not run the report: ${refusal.message}`;
+  const message = refusalText(refusal);
   return (
     <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
       <span>{message}</span>
@@ -564,8 +587,9 @@ function PivotTreeView({
       lines.push({
         id: `${pathId(path)}:state`,
         level: path.length,
-        label: run?.error ? "Could not load" : "Loading…",
+        label: run?.error ? refusalText(runRefusal(run.error)) : "Loading…",
         placeholder: true,
+        retry: run?.error ? () => void run.refetch() : undefined,
       });
       return;
     }
@@ -574,7 +598,9 @@ function PivotTreeView({
     for (const line of layout.lines) {
       const own = line.path.slice(0, path.length + 1);
       const value = own[path.length] ?? null;
-      const canOpen = path.length < last && expandableValue(value);
+      // A date group does not open: the screen's period replaces every condition on the date
+      // (ADR-0065 п. 6), and a week or a month is not one day (ADR-0070 п. 3).
+      const canOpen = path.length < last && expandableValue(value) && column?.type !== "date";
       const isOpen = canOpen && opened.some((p) => pathId(p) === pathId(own));
       lines.push({
         id: pathId(own),
@@ -586,6 +612,13 @@ function PivotTreeView({
       });
       if (isOpen) add(own);
     }
+    if (path.length > 0 && result.truncated)
+      lines.push({
+        id: `${pathId(path)}:truncated`,
+        level: path.length,
+        label: `Only the first ${layout.lines.length} rows of this group are shown.`,
+        placeholder: true,
+      });
   };
   if (top?.data) add([]);
   const toggle = useCallback((path: ReportValue[]) => {
@@ -644,8 +677,10 @@ interface GridLine {
   labels?: Record<string, string>;
   /** A group of a tree that opens: `true` — open, `false` — closed. */
   open?: boolean | undefined;
-  /** «Loading…» or «Could not load» under an opened group. */
+  /** «Loading…», a refusal or «only the first rows» under an opened group. */
   placeholder?: boolean;
+  /** Runs a refused level again. */
+  retry?: (() => void) | undefined;
 }
 
 function GroupCell({
@@ -659,6 +694,11 @@ function GroupCell({
       <span style={pad} className={data.placeholder ? "text-muted-foreground" : undefined}>
         <span className="inline-block w-6" />
         {data.label}
+        {data.retry && (
+          <button type="button" className="ml-2 underline" onClick={data.retry}>
+            Try again
+          </button>
+        )}
       </span>
     );
   const path = data.line.path.slice(0, data.level + 1);
@@ -777,7 +817,7 @@ function ResultGrid({
         theme={themeQuartz}
         rowData={lines}
         columnDefs={columns}
-        defaultColDef={{ sortable: false, suppressMovable: true }}
+        defaultColDef={DEFAULT_COL_DEF}
         getRowId={({ data }) => data.id}
         domLayout="autoHeight"
         suppressCellFocus
