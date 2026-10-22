@@ -38,7 +38,7 @@ export async function lastPulls(
 
 /**
  * The last pull of the user in the column `userId` of the caller's query, as a correlated
- * subquery (reports, ADR-0064 п. 3): the caller's query runs with the project context.
+ * subquery (reports, ADR-0065 п. 3): the caller's query runs with the project context.
  */
 export function lastPullAtOf(userId: SQL): SQL {
   return sql`(SELECT ${userSyncState.lastPullAt} FROM ${userSyncState} WHERE ${userSyncState.projectId} = sfa_current_project_id() AND ${userSyncState.userId} = ${userId})`;

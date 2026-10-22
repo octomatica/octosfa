@@ -1,4 +1,4 @@
-// Dates of reports (ADR-0064 п. 5): «today» in the project's time zone and the relative periods of
+// Dates of reports (ADR-0065 п. 5): «today» in the project's time zone and the relative periods of
 // RFC-5 (`today`, `last_7_days`, `last_30_days`, `this_month`, `prev_month`).
 import type { RelativeDate } from "@sfa/config";
 
@@ -39,7 +39,7 @@ export function addDays(date: string, days: number): string {
   return iso(new Date(Date.UTC(y, m - 1, d + days)));
 }
 
-/** The period a relative value means on the day `today` (ADR-0064 п. 5). */
+/** The period a relative value means on the day `today` (ADR-0065 п. 5). */
 export function relativePeriod(relative: Relative, today: string): Period {
   const [y, m] = parts(today);
   switch (relative) {

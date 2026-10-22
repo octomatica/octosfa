@@ -1,4 +1,4 @@
-// Filters of the report screen over a definition (ADR-0064 п. 6): the period replaces the value of
+// Filters of the report screen over a definition (ADR-0065 п. 6): the period replaces the value of
 // every condition on `sys.date`, the date — of every `active_on`, extra conditions join by `all`.
 import type {
   RelativeDate,

@@ -231,7 +231,7 @@ export const configCatalog: ConfigCatalog = { get: publicationCatalog };
 export type { ReportAttribute } from "./report-attributes.ts";
 
 /**
- * Extra attributes of outlets and SKU for the field catalog of reports (`reports`, ADR-0064 п. 1),
+ * Extra attributes of outlets and SKU for the field catalog of reports (`reports`, ADR-0065 п. 1),
  * inside the caller's transaction with project context.
  */
 export interface ReportAttributes {

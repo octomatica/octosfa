@@ -1,4 +1,4 @@
-# ADR-0064: Компилятор отчётов — каталог полей, источники и их слияние, область видимости, лимиты, журнал
+# ADR-0065: Компилятор отчётов — каталог полей, источники и их слияние, область видимости, лимиты, журнал
 
 Статус: утверждён (архитектор) · 2026-10-22 · затрагивает RFC-5 §«Семантический слой», §«Генерация SQL, права и лимиты»; [ADR-0053](0053-supervisor-admin-subtree.md), [ADR-0056](0056-supervisor-pull-scope-team-status.md) п. 6, [ADR-0061](0061-slice-5-scope.md), [ADR-0062](0062-report-marts-and-outbox.md), [ADR-0063](0063-report-definition-contract.md); задача 5.4 ([slice-5.md](../scenarios/slice-5.md#54-каталог-полей-и-компилятор)), пробелы [Г6](../scenarios/slice-5.md#g6), [Г8](../scenarios/slice-5.md#g8), [Г11](../scenarios/slice-5.md#g11)
 

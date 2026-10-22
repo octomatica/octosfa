@@ -171,7 +171,7 @@ export async function harness(
     minAppVersion?: string;
     /** Replaces the outdated devices of a publication (ADR-0044 п. 6), e.g. with a failure. */
     outdatedDevices?: AccountAccess["outdatedDevices"];
-    /** RFC-5 limits of `reports` (ADR-0064 п. 8); production values unless a test sets them. */
+    /** RFC-5 limits of `reports` (ADR-0065 п. 8); production values unless a test sets them. */
     reportLimits?: ReportsOptions["limits"];
   } = {},
 ): Promise<Harness> {

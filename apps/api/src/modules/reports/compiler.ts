@@ -1,4 +1,4 @@
-// `reports/compiler` (RFC-5 «Генерация SQL, права и лимиты», ADR-0064): a `ReportDefinition` and
+// `reports/compiler` (RFC-5 «Генерация SQL, права и лимиты», ADR-0065): a `ReportDefinition` and
 // the project's field catalog → one parameterised query over the marts of schema `rpt`. Each metric
 // has its source (п. 2); the sources of a view are grouped by its dimensions and merged by
 // `UNION ALL`. Names of tables and columns come only from the schema objects of @sfa/db and the
@@ -48,7 +48,7 @@ export interface CompileContext {
   now: Date;
   /** The project's time zone: for an outlet the marts do not know yet. */
   timezone: string;
-  /** A supervisor's subtree (ADR-0064 п. 7); `undefined` — the whole project. */
+  /** A supervisor's subtree (ADR-0065 п. 7); `undefined` — the whole project. */
   team: readonly string[] | undefined;
   /** Correlated subquery: the last pull of the user in `userId` (`sync`, ADR-0056 п. 6). */
   lastPullAt(userId: SQL): SQL;
@@ -79,7 +79,7 @@ export interface CompiledReport {
   columns: ReportColumn[];
   /** Indices of columns whose values are ids with a name in `l<i>`. */
   labelled: number[];
-  /** Reads `fact_answer` (ADR-0064 п. 8). */
+  /** Reads `fact_answer` (ADR-0065 п. 8). */
   heavy: boolean;
   /** Sources the query reads, for the journal. */
   sources: string[];
@@ -117,7 +117,7 @@ const BASE: Record<SourceKind, { table: SQL; name: string }> = {
 
 const MOBILE_ROLES = ["field_worker", "supervisor"] as const;
 
-/** Which source a system metric belongs to (ADR-0064 п. 2). */
+/** Which source a system metric belongs to (ADR-0065 п. 2). */
 const SYSTEM_METRIC_SOURCE: Record<string, SourceKind> = {
   "sys.visits": "visit",
   "sys.cancelled_visits": "visit",
@@ -159,7 +159,7 @@ interface SourceSpec {
   kind: SourceKind;
   /** The question of an answer source. */
   question?: CatalogField | undefined;
-  /** An answer source counting the share of options (ADR-0064 п. 4). */
+  /** An answer source counting the share of options (ADR-0065 п. 4). */
   share?: boolean;
   metrics: MetricSpec[];
 }
@@ -335,7 +335,7 @@ class Source {
     return this.kind === "answer" && this.spec.question?.id === q.id;
   }
 
-  /** `fact_answer` of the same visit (and SKU, ADR-0064 п. 4) for question `q`, under `name`. */
+  /** `fact_answer` of the same visit (and SKU, ADR-0065 п. 4) for question `q`, under `name`. */
   private sameVisitAnswer(q: CatalogField, name: string, path: string) {
     const key = this.visitKey(q.id, path);
     const f = answerAlias(name);
@@ -351,7 +351,7 @@ class Source {
     return { f, on: sql.join(conditions, sql` AND `) };
   }
 
-  /** The SQL value of a dimension (ADR-0064 п. 2), cast to its type. */
+  /** The SQL value of a dimension (ADR-0065 п. 2), cast to its type. */
   dimension(dim: DimSpec): SQL {
     return sql`(${this.dimensionValue(dim)})::${dimCast(dim.field.type)}`;
   }
@@ -397,7 +397,7 @@ class Source {
   }
 
   // -------------------------------------------------------------------------------------------
-  // Filters (ADR-0064 п. 4, 5).
+  // Filters (ADR-0065 п. 4, 5).
 
   condition(filter: ReportFilter, path: string): SQL {
     if ("all" in filter) {
@@ -424,7 +424,7 @@ class Source {
     }
     const id = field.id;
     if (id === "sys.date") {
-      // The staff list is not limited by the period of the facts (ADR-0064 п. 5).
+      // The staff list is not limited by the period of the facts (ADR-0065 п. 5).
       if (this.kind === "user") {
         dateCondition(sql`NULL::date`, c, path, this.ctx.today);
         return sql`TRUE`;
@@ -470,7 +470,7 @@ class Source {
   }
 
   // -------------------------------------------------------------------------------------------
-  // Metrics (ADR-0064 п. 3, 4).
+  // Metrics (ADR-0065 п. 3, 4).
 
   metric(m: MetricSpec): SQL {
     const id = m.field.id;
@@ -543,7 +543,7 @@ class Source {
     if (q.type === "photo") {
       const key = questionKey(q);
       if (m.agg === "count") return sql`count(*) FILTER (WHERE ${P.questionKey} = ${key})`;
-      // share_visits: completed visits with a photo of the question (ADR-0064 п. 4).
+      // share_visits: completed visits with a photo of the question (ADR-0065 п. 4).
       const photo = alias(factPhoto, "pq");
       const withPhoto = sql`EXISTS (SELECT 1 FROM ${factPhoto} AS ${ident("pq")} WHERE ${photo.visitId} = ${V.visitId} AND ${photo.visitDate} = ${V.visitDate} AND ${photo.questionKey} = ${key})`;
       return share(
@@ -586,7 +586,7 @@ class Source {
 
   // -------------------------------------------------------------------------------------------
 
-  /** The scope (ADR-0064 п. 7), the source's own conditions and the filter of the view. */
+  /** The scope (ADR-0065 п. 7), the source's own conditions and the filter of the view. */
   where(filter: ReportFilter | undefined): SQL {
     const parts: SQL[] = [];
     if (this.kind === "answer") {
@@ -994,7 +994,7 @@ function sourceSpecs(dims: DimSpec[], metrics: MetricSpec[]): SourceSpec[] {
     }
   }
   // Rows of a view without metrics, or with a question dimension, come from the answers of that
-  // question (ADR-0064 п. 2); a view without either — from visits.
+  // question (ADR-0065 п. 2); a view without either — from visits.
   const questionDim = dims.find((d) => d.field.id.startsWith("q."));
   if (questionDim !== undefined) {
     const key = questionDim.field.id;
@@ -1073,7 +1073,7 @@ function branch(
 }
 
 /**
- * The share of an option (ADR-0064 п. 4): answers with the option among the answers of the group
+ * The share of an option (ADR-0065 п. 4): answers with the option among the answers of the group
  * without the question dimension. Distinct answers per group first, then the first row of each
  * answer in its partition counts it once in the whole.
  */

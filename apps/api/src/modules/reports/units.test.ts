@@ -1,4 +1,4 @@
-// Pure parts of reports (ADR-0064): relative dates, the screen's filters, the semaphore of heavy
+// Pure parts of reports (ADR-0065): relative dates, the screen's filters, the semaphore of heavy
 // queries, the question part of the catalog, and the compiled SQL — values only as parameters.
 import { readFileSync } from "node:fs";
 import type { ReportDefinition } from "@sfa/config";

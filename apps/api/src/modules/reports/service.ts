@@ -1,4 +1,4 @@
-// Running reports for the admin app (task 5.4, ADR-0064 п. 7–10): who may run what, the field
+// Running reports for the admin app (task 5.4, ADR-0065 п. 7–10): who may run what, the field
 // catalog with its cache, the screen's filters, the limits and the journal `reports.query`.
 import { parseReportDefinition, type ReportDefinition, type ReportParseResult } from "@sfa/config";
 import { type AppDatabase, and, eq, report, sql, type Transaction } from "@sfa/db";
@@ -21,7 +21,7 @@ import { Semaphore } from "./semaphore.ts";
 
 /**
  * Who runs reports in slice 5: Platform admin and the Project admin — the whole project, a
- * supervisor — their subtree (ADR-0064 п. 7). The observer comes with task 5.11.
+ * supervisor — their subtree (ADR-0065 п. 7). The observer comes with task 5.11.
  */
 export const REPORT_RUNNER_ROLES: readonly AdminRole[] = [
   "platform_admin",

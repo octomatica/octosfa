@@ -1,5 +1,5 @@
 // Module `reports`: reporting over marts (slice 5, RFC-5). It owns schema `rpt`, `rpt_outbox` and
-// `report` (ADR-0062); the field catalog and the compiler (task 5.4, ADR-0064).
+// `report` (ADR-0062); the field catalog and the compiler (task 5.4, ADR-0065).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase } from "@sfa/db";

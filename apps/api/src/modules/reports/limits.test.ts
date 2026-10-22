@@ -1,4 +1,4 @@
-// RFC-5 limits of reports (S5-11, ADR-0064 п. 8): a query over `statement_timeout` is stopped
+// RFC-5 limits of reports (S5-11, ADR-0065 п. 8): a query over `statement_timeout` is stopped
 // with «too heavy», a heavy query without a place within the wait is refused, both in the journal.
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";

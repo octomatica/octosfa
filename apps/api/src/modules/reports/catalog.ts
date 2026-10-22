@@ -1,4 +1,4 @@
-// The field catalog of a project (RFC-5 «Семантический слой», ADR-0064 п. 1): system fields, the
+// The field catalog of a project (RFC-5 «Семантический слой», ADR-0065 п. 1): system fields, the
 // fields and attributes of outlets and SKU, the questions of every published config version. The
 // compiler checks a definition against it; the admin app shows it.
 import {

@@ -4579,7 +4579,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @description In the project's time zone (ADR-0064 п. 5) */
+        /** @description In the project's time zone (ADR-0065 п. 5) */
         ReportRelativeDateInput: {
             /** @enum {string} */
             relative: "today" | "last_7_days" | "last_30_days" | "this_month" | "prev_month";

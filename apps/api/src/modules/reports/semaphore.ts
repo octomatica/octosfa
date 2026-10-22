@@ -1,4 +1,4 @@
-// Heavy report queries per project (RFC-5 «Лимиты», ADR-0064 п. 8): at most `limit` at once in
+// Heavy report queries per project (RFC-5 «Лимиты», ADR-0065 п. 8): at most `limit` at once in
 // this process; the next one waits for a free place up to `waitMs`, first come first served.
 
 export class Semaphore {

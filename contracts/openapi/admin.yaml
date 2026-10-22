@@ -19,7 +19,7 @@ components:
       required:
         - relative
       additionalProperties: false
-      description: In the project's time zone (ADR-0064 п. 5)
+      description: In the project's time zone (ADR-0065 п. 5)
     ReportRunInput:
       type: object
       properties:

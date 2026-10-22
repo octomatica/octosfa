@@ -1,5 +1,5 @@
 // HTTP of `reports` under the admin prefix (`/api/admin/v1`): the field catalog of a project and
-// running a report (task 5.4, ADR-0064 п. 10).
+// running a report (task 5.4, ADR-0065 п. 10).
 import type { ReportFilter, ReportRange } from "@sfa/config";
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
@@ -65,7 +65,7 @@ const RelativeDate = z
   .strictObject({
     relative: z.enum(["today", "last_7_days", "last_30_days", "this_month", "prev_month"]),
   })
-  .meta({ id: "ReportRelativeDate", description: "In the project's time zone (ADR-0064 п. 5)" });
+  .meta({ id: "ReportRelativeDate", description: "In the project's time zone (ADR-0065 п. 5)" });
 
 const DateOrRelative = z.union([z.iso.date(), RelativeDate]);
 

@@ -1,4 +1,4 @@
-// Attributes of outlets and SKU for the field catalog of reports (`reports`, ADR-0064 п. 1), read
+// Attributes of outlets and SKU for the field catalog of reports (`reports`, ADR-0065 п. 1), read
 // inside its transaction of the sfa_app pool with the project context.
 import { asc, eq, outletAttribute, productAttribute, type Transaction } from "@sfa/db";
 

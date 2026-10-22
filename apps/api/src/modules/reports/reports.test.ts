@@ -1,4 +1,4 @@
-// Running reports over the marts (task 5.4, ADR-0064): the standard templates on known rows, the
+// Running reports over the marts (task 5.4, ADR-0065): the standard templates on known rows, the
 // supervisor's subtree (S5-8), tenant isolation, SQL safety (S5-C1) and refusals.
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";

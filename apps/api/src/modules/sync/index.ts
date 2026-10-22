@@ -102,7 +102,7 @@ export function createSync(options: SyncOptions): Sync {
   };
 }
 
-/** What reports read of the sync state of users (ADR-0064 п. 3). */
+/** What reports read of the sync state of users (ADR-0065 п. 3). */
 export interface SyncState {
   /**
    * The last pull of the user in the column `userId`, a correlated subquery for a query with the
