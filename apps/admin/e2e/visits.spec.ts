@@ -590,8 +590,10 @@ test("S3-4, S3-5: a reason and the correction window from the settings, then the
   await page.getByRole("link", { name: "Settings of Acme Retail" }).click();
   // A window past midnight: the correction below is accepted even if the run straddles it.
   await page.getByLabel("Correction window").selectOption({ label: "Until 03:00 the next day" });
-  await page.getByRole("button", { name: "Save" }).click();
-  await expect(page.getByText("Saved")).toBeVisible();
+  // The settings «Reports» (5.7) have a Save of their own.
+  const times = page.getByRole("form", { name: "Corrections and reminder" });
+  await times.getByRole("button", { name: "Save" }).click();
+  await expect(times.getByText("Saved")).toBeVisible();
   await page.getByLabel("New reason").fill("No stock on shelf");
   await expect(page.getByLabel("Key")).toHaveValue("no_stock_on_shelf");
   await page.getByRole("button", { name: "Add reason" }).click();

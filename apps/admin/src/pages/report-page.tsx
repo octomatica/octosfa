@@ -1,0 +1,831 @@
+import type { ReportDefinition } from "@sfa/config";
+import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router";
+import {
+  CellStyleModule,
+  ClientSideRowModelModule,
+  type ColDef,
+  type ColGroupDef,
+  type ICellRendererParams,
+  ModuleRegistry,
+  themeQuartz,
+} from "ag-grid-community";
+import { AgGridReact } from "ag-grid-react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useProjects, useReportDefinitionRuns, useReportRun, useReports } from "@/features/queries";
+import { ReportChart } from "@/features/report-chart";
+import { canManageReportSettings } from "@/lib/access";
+import { useApi } from "@/lib/api-context";
+import {
+  applicableSearch,
+  BUSY,
+  cellKey,
+  chartData,
+  choicesDefinition,
+  defaultPeriod,
+  dimensionText,
+  expandable,
+  expandableValue,
+  levelDefinition,
+  metricText,
+  PERIOD_PRESETS,
+  type PeriodPreset,
+  type PivotLayout,
+  type PivotLine,
+  photoReportSearch,
+  pivotLayout,
+  REPORT_PARAM_LABELS,
+  type ReportListEntry,
+  type ReportParam,
+  type ReportResult,
+  type ReportSearch,
+  type ReportValue,
+  type RunRefusal,
+  reportViews,
+  runFilters,
+  runRefusal,
+  SCREEN_FIELDS,
+  type ScreenField,
+  screenOptions,
+  screenOrder,
+  TOO_HEAVY,
+} from "@/lib/reports";
+import { LoadState, PageTitle } from "./app-layout";
+
+// Rows held in the browser: the server groups and sorts them (RFC-5, AG Grid Community); metric
+// columns are aligned right.
+ModuleRegistry.registerModules([ClientSideRowModelModule, CellStyleModule]);
+
+const ROUTE = "/app/projects/$projectId/reports/$reportId" as const;
+const SELECT = "h-9 rounded-md border bg-transparent px-2 text-sm";
+/** The server sorts; one object for every render, so the grid does not rebuild its columns. */
+const DEFAULT_COL_DEF = { sortable: false, suppressMovable: true };
+
+/** Today in the project's time zone, `YYYY-MM-DD`. */
+function todayIn(timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone }).format(new Date());
+}
+
+/** How long the choices of a filter stay fresh: they change only with new visits. */
+const CHOICES_STALE_MS = 5 * 60_000;
+
+type RunFilters = ReturnType<typeof runFilters>;
+
+/**
+ * Platform admin, Project admin, supervisor: one report with its filters (task 5.7, RFC-5
+ * «Стандартные отчёты», ADR-0063 п. 4): KPI on top, the main table or pivot, charts below. The
+ * filters live in the URL, so a link opens the report as it is on the screen. The API narrows the
+ * rows of a supervisor to their team.
+ */
+export function ReportPage() {
+  const { projectId, reportId } = useParams({ from: ROUTE });
+  const project = useProjects([projectId])[0]?.data;
+  const reports = useReports(projectId);
+  const report = reports.data?.find((r) => r.id === reportId);
+  return (
+    <>
+      <Link
+        to="/projects/$projectId/reports"
+        params={{ projectId }}
+        className="text-sm text-muted-foreground hover:underline"
+      >
+        ← Reports
+      </Link>
+      <PageTitle>{report?.title ?? "Report"}</PageTitle>
+      <LoadState isPending={reports.isPending} error={reports.error} />
+      {reports.data && !report && (
+        <p className="text-sm text-muted-foreground">This report is not in the project.</p>
+      )}
+      {report && (
+        <ReportScreen
+          projectId={projectId}
+          report={report}
+          photosReportId={reports.data?.find((r) => r.template_key === "photos")?.id}
+          timeZone={project?.timezone ?? "UTC"}
+        />
+      )}
+    </>
+  );
+}
+
+function ReportScreen({
+  projectId,
+  report,
+  photosReportId,
+  timeZone,
+}: {
+  projectId: string;
+  report: ReportListEntry;
+  photosReportId: string | undefined;
+  timeZone: string;
+}) {
+  const search = useSearch({ from: ROUTE });
+  const navigate = useNavigate();
+  const views = reportViews(report);
+  const options = screenOptions(views);
+  const applied = applicableSearch(search, options);
+  const filters = runFilters(applied);
+  const setSearch = (next: ReportSearch) =>
+    void navigate({
+      to: "/projects/$projectId/reports/$reportId",
+      params: { projectId, reportId: report.id },
+      search: next,
+      replace: true,
+    });
+  const notConfigured = report.missing_params.length > 0;
+  return (
+    <>
+      {!notConfigured && (
+        <ReportFilters
+          projectId={projectId}
+          views={views}
+          options={options}
+          search={applied}
+          filters={filters}
+          timeZone={timeZone}
+          onChange={setSearch}
+        />
+      )}
+      {notConfigured ? (
+        <NotConfigured projectId={projectId} missing={report.missing_params} />
+      ) : (
+        screenOrder(views).map((i) => (
+          <ReportView
+            // Another report or new filters — a new view: expanded groups of a pivot close.
+            key={`${report.id}:${i}:${JSON.stringify(filters)}`}
+            projectId={projectId}
+            reportId={report.id}
+            index={i}
+            view={views[i] as ReportDefinition}
+            filters={filters}
+            search={applied}
+            photosReportId={photosReportId}
+            timeZone={timeZone}
+          />
+        ))
+      )}
+    </>
+  );
+}
+
+// --- Filters -----------------------------------------------------------------------------------
+
+function ReportFilters({
+  projectId,
+  views,
+  options,
+  search,
+  filters,
+  timeZone,
+  onChange,
+}: {
+  projectId: string;
+  views: ReportDefinition[];
+  options: ReturnType<typeof screenOptions>;
+  search: ReportSearch;
+  filters: RunFilters;
+  timeZone: string;
+  onChange: (next: ReportSearch) => void;
+}) {
+  const preset = search.period ?? defaultPeriod(views) ?? "";
+  // The choices of a filter: values met in the visits of the period (the last 30 days without one).
+  const period = filters.period ?? {
+    from: { relative: "last_30_days" as const },
+    to: { relative: "last_30_days" as const },
+  };
+  const choices = useReportDefinitionRuns(
+    projectId,
+    options.fields.map((f) => ({ definition: choicesDefinition(f), period })),
+    CHOICES_STALE_MS,
+  );
+  const set = (patch: Partial<ReportSearch>) => {
+    const next: ReportSearch = { ...search, ...patch };
+    for (const key of Object.keys(next) as (keyof ReportSearch)[]) {
+      if (next[key] === undefined || next[key] === "") delete next[key];
+    }
+    onChange(next);
+  };
+  // Own state keeps a date being typed; the URL (a link, back and forward) replaces it.
+  const [from, setFrom] = useState(search.from ?? "");
+  const [to, setTo] = useState(search.to ?? "");
+  useEffect(() => setFrom(search.from ?? ""), [search.from]);
+  useEffect(() => setTo(search.to ?? ""), [search.to]);
+  const custom = search.period === "custom" || preset === "custom";
+  return (
+    <section aria-label="Filters" className="flex flex-wrap items-end gap-4">
+      {options.period && (
+        <div className="grid gap-1">
+          <Label htmlFor="report-period">Period</Label>
+          <select
+            id="report-period"
+            className={SELECT}
+            value={preset}
+            onChange={(e) => {
+              const value = e.target.value as PeriodPreset | "custom";
+              if (value === "custom") {
+                const today = todayIn(timeZone);
+                setFrom(from || today);
+                setTo(to || today);
+                set({ period: "custom", from: from || today, to: to || today });
+              } else set({ period: value, from: undefined, to: undefined });
+            }}
+          >
+            {Object.entries(PERIOD_PRESETS).map(([key, label]) => (
+              <option key={key} value={key}>
+                {label}
+              </option>
+            ))}
+            <option value="custom">Custom dates</option>
+          </select>
+        </div>
+      )}
+      {options.period && custom && (
+        <>
+          <div className="grid gap-1">
+            <Label htmlFor="report-from">From</Label>
+            <Input
+              id="report-from"
+              type="date"
+              className="w-40"
+              value={from}
+              max={to || undefined}
+              onChange={(e) => {
+                setFrom(e.target.value);
+                if (e.target.value && to && e.target.value <= to)
+                  set({ period: "custom", from: e.target.value, to });
+              }}
+            />
+          </div>
+          <div className="grid gap-1">
+            <Label htmlFor="report-to">To</Label>
+            <Input
+              id="report-to"
+              type="date"
+              className="w-40"
+              value={to}
+              min={from || undefined}
+              onChange={(e) => {
+                setTo(e.target.value);
+                if (e.target.value && from && from <= e.target.value)
+                  set({ period: "custom", from, to: e.target.value });
+              }}
+            />
+          </div>
+        </>
+      )}
+      {options.date && (
+        <div className="grid gap-1">
+          <Label htmlFor="report-date">Date</Label>
+          <Input
+            id="report-date"
+            type="date"
+            className="w-40"
+            value={search.date ?? ""}
+            onChange={(e) => set({ date: e.target.value || undefined })}
+          />
+        </div>
+      )}
+      {options.fields.map((field, i) => (
+        <FieldFilter
+          key={field}
+          field={field}
+          value={search[field]}
+          result={choices[i]?.data}
+          onChange={(value) => set({ [field]: value })}
+        />
+      ))}
+      {Object.keys(search).length > 0 && (
+        <Button variant="outline" size="sm" onClick={() => onChange({})}>
+          Reset filters
+        </Button>
+      )}
+    </section>
+  );
+}
+
+function FieldFilter({
+  field,
+  value,
+  result,
+  onChange,
+}: {
+  field: ScreenField;
+  value: string | undefined;
+  result: ReportResult | undefined;
+  onChange: (value: string | undefined) => void;
+}) {
+  const column = result?.columns[0];
+  const values = (result?.rows ?? [])
+    .map((r) => r[0] ?? null)
+    .filter((v): v is string => typeof v === "string" && v !== "");
+  // A value from a link that the period no longer has stays selectable.
+  if (value !== undefined && !values.includes(value)) values.unshift(value);
+  const text = (v: string) =>
+    column ? dimensionText(column, v, result?.labels ?? {}) : (result?.labels[v] ?? v);
+  const id = `report-filter-${field}`;
+  return (
+    <div className="grid gap-1">
+      <Label htmlFor={id}>{SCREEN_FIELDS[field].label}</Label>
+      <select
+        id={id}
+        className={`${SELECT} max-w-56`}
+        value={value ?? ""}
+        onChange={(e) => onChange(e.target.value || undefined)}
+      >
+        <option value="">All</option>
+        {values.map((v) => (
+          <option key={v} value={v}>
+            {text(v)}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+// --- States ------------------------------------------------------------------------------------
+
+function NotConfigured({ projectId, missing }: { projectId: string; missing: ReportParam[] }) {
+  const api = useApi();
+  const user = useSyncExternalStore(
+    (listener) => api.session.subscribe(listener),
+    () => api.session.get()?.user,
+  );
+  const names = missing.map((p) => REPORT_PARAM_LABELS[p].toLowerCase()).join(", ");
+  return (
+    <div role="status" className="grid gap-2 rounded-md border p-4 text-sm">
+      <p className="font-medium">This report is not set up yet.</p>
+      {user && canManageReportSettings(user, projectId) ? (
+        <p>
+          Choose the {names} in the{" "}
+          <Link to="/projects/$projectId/settings" params={{ projectId }} className="underline">
+            project settings
+          </Link>
+          .
+        </p>
+      ) : (
+        <p>The project admin has to choose the {names} in the project settings.</p>
+      )}
+    </div>
+  );
+}
+
+/** What a refused run says on the screen. */
+function refusalText(refusal: RunRefusal): string {
+  switch (refusal.kind) {
+    case "not_configured":
+      return "This report is not set up yet.";
+    case "too_heavy":
+      return TOO_HEAVY;
+    case "busy":
+      return BUSY;
+    case "error":
+      return `Could not run the report: ${refusal.message}`;
+  }
+}
+
+/** Loading, a refused run (not set up, too heavy, busy) or an error of one view. */
+function RunState({
+  projectId,
+  isPending,
+  error,
+  onRetry,
+}: {
+  projectId: string;
+  isPending: boolean;
+  error: Error | null;
+  onRetry: () => void;
+}) {
+  if (isPending) return <p className="text-sm text-muted-foreground">Running the report…</p>;
+  if (!error) return null;
+  const refusal = runRefusal(error);
+  if (refusal.kind === "not_configured")
+    return <NotConfigured projectId={projectId} missing={refusal.missing} />;
+  const message = refusalText(refusal);
+  return (
+    <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
+      <span>{message}</span>
+      {refusal.kind === "busy" && (
+        <Button size="sm" variant="outline" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Truncated({ result }: { result: ReportResult | undefined }) {
+  if (!result?.truncated) return null;
+  return (
+    <p className="text-xs text-muted-foreground">
+      Only the first {result.rows.length} rows are shown. Narrow the filters to see the rest.
+    </p>
+  );
+}
+
+// --- Views -------------------------------------------------------------------------------------
+
+interface ViewProps {
+  projectId: string;
+  reportId: string;
+  index: number;
+  view: ReportDefinition;
+  filters: RunFilters;
+  /** The screen's filters, for links to the photo report. */
+  search: ReportSearch;
+  photosReportId: string | undefined;
+  timeZone: string;
+}
+
+function ReportView(props: ViewProps) {
+  const { view } = props;
+  if (view.view === "photos") {
+    return (
+      <section aria-label={view.title} className="grid gap-2">
+        <h2 className="text-lg font-semibold">{view.title}</h2>
+        <p className="text-sm text-muted-foreground">The photo feed of this report comes next.</p>
+      </section>
+    );
+  }
+  if (expandable(view)) return <PivotTreeView {...props} view={view} />;
+  return <StoredView {...props} />;
+}
+
+/** A view run as stored, with the screen's filters: KPI, table, a one-level pivot, chart. */
+function StoredView({
+  projectId,
+  reportId,
+  index,
+  view,
+  filters,
+  search,
+  photosReportId,
+  timeZone,
+}: ViewProps) {
+  const run = useReportRun(projectId, reportId, { view: index, ...filters });
+  const result = run.data;
+  const layout = useMemo(() => {
+    if (!result || (view.view !== "table" && view.view !== "pivot")) return undefined;
+    const rowDims =
+      view.view === "pivot"
+        ? view.rows.length
+        : result.columns.filter((c) => c.kind === "dimension").length;
+    return pivotLayout(result, rowDims);
+  }, [result, view]);
+  // Stable while the filters are the same, so the grid keeps its columns between renders.
+  const searchKey = JSON.stringify(search);
+  const photos = useMemo((): PhotoLink | undefined => {
+    if (photosReportId === undefined || layout === undefined) return undefined;
+    const screen = JSON.parse(searchKey) as ReportSearch;
+    return {
+      projectId,
+      reportId: photosReportId,
+      search: (line) => photoReportSearch(layout, line, screen),
+    };
+  }, [projectId, photosReportId, layout, searchKey]);
+  return (
+    <section aria-label={view.title} className="grid gap-2">
+      {view.view !== "kpi" && <h2 className="text-lg font-semibold">{view.title}</h2>}
+      <RunState
+        projectId={projectId}
+        isPending={run.isPending}
+        error={run.error}
+        onRetry={() => void run.refetch()}
+      />
+      {result && view.view === "kpi" && (
+        <Kpi title={view.title} result={result} timeZone={timeZone} />
+      )}
+      {result && view.view === "chart" && (
+        <ChartView result={result} kind={view.chart} timeZone={timeZone} title={view.title} />
+      )}
+      {result && layout && (
+        <ResultGrid
+          title={view.title}
+          layout={layout}
+          timeZone={timeZone}
+          photos={photos}
+          lines={layout.lines.map((line) => ({
+            id: JSON.stringify(line.path),
+            level: 0,
+            line,
+            label: "",
+            labels: result.labels,
+          }))}
+        />
+      )}
+      <Truncated result={result} />
+    </section>
+  );
+}
+
+function Kpi({
+  title,
+  result,
+  timeZone,
+}: {
+  title: string;
+  result: ReportResult;
+  timeZone: string;
+}) {
+  const column = result.columns[0];
+  const value = result.rows[0]?.[0] ?? null;
+  return (
+    <div className="grid gap-1 rounded-md border p-4">
+      <span className="text-sm text-muted-foreground">{title}</span>
+      <output className="text-3xl font-semibold" aria-label={title}>
+        {column ? metricText(column, value, timeZone) : "—"}
+      </output>
+    </div>
+  );
+}
+
+function ChartView({
+  result,
+  kind,
+  timeZone,
+  title,
+}: {
+  result: ReportResult;
+  kind: Extract<ReportDefinition, { view: "chart" }>["chart"];
+  timeZone: string;
+  title: string;
+}) {
+  const data = useMemo(() => chartData(result), [result]);
+  if (data.categories.length === 0)
+    return <p className="text-sm text-muted-foreground">No data.</p>;
+  return <ReportChart data={data} kind={kind} timeZone={timeZone} label={title} />;
+}
+
+const pathId = (path: readonly ReportValue[]) => JSON.stringify(path);
+
+/**
+ * A pivot of several row dimensions: the first level, then each opened group asks the server for
+ * the next level inside it (RFC-5: expanding a group is a new query with one more level of rows).
+ */
+function PivotTreeView({
+  projectId,
+  view,
+  filters,
+  timeZone,
+}: ViewProps & { view: Extract<ReportDefinition, { view: "pivot" }> }) {
+  const [opened, setOpened] = useState<ReportValue[][]>([]);
+  const groups: ReportValue[][] = [[], ...opened];
+  const runs = useReportDefinitionRuns(
+    projectId,
+    groups.map((path) => ({ definition: levelDefinition(view, path.length, path), ...filters })),
+  );
+  const byPath = new Map(groups.map((path, i) => [pathId(path), runs[i]]));
+  const top = runs[0];
+  const last = view.rows.length - 1;
+  const lines: GridLine[] = [];
+  const add = (path: ReportValue[]) => {
+    const run = byPath.get(pathId(path));
+    const result = run?.data;
+    if (!result) {
+      lines.push({
+        id: `${pathId(path)}:state`,
+        level: path.length,
+        label: run?.error ? refusalText(runRefusal(run.error)) : "Loading…",
+        placeholder: true,
+        retry: run?.error ? () => void run.refetch() : undefined,
+      });
+      return;
+    }
+    const layout = pivotLayout(result, path.length + 1);
+    const column = layout.dims[path.length];
+    for (const line of layout.lines) {
+      const own = line.path.slice(0, path.length + 1);
+      const value = own[path.length] ?? null;
+      // A date group does not open: the screen's period replaces every condition on the date
+      // (ADR-0065 п. 6), and a week or a month is not one day (ADR-0070 п. 3).
+      const canOpen = path.length < last && expandableValue(value) && column?.type !== "date";
+      const isOpen = canOpen && opened.some((p) => pathId(p) === pathId(own));
+      lines.push({
+        id: pathId(own),
+        level: path.length,
+        line,
+        label: column ? dimensionText(column, value, result.labels) : "",
+        labels: result.labels,
+        open: canOpen ? isOpen : undefined,
+      });
+      if (isOpen) add(own);
+    }
+    if (path.length > 0 && result.truncated)
+      lines.push({
+        id: `${pathId(path)}:truncated`,
+        level: path.length,
+        label: `Only the first ${layout.lines.length} rows of this group are shown.`,
+        placeholder: true,
+      });
+  };
+  if (top?.data) add([]);
+  const toggle = useCallback((path: ReportValue[]) => {
+    const id = pathId(path);
+    // Closing a group closes the groups inside it too.
+    setOpened((now) =>
+      now.some((p) => pathId(p) === id)
+        ? now.filter((p) => pathId(p.slice(0, path.length)) !== id)
+        : [...now, path],
+    );
+  }, []);
+  const layout = useMemo(() => (top?.data ? pivotLayout(top.data, 1) : undefined), [top?.data]);
+  // «SKU › Chain › Region»: a level's label comes from the first query that has it.
+  const levelLabels: string[] = [];
+  runs.forEach((run, n) => {
+    run.data?.columns
+      .filter((c) => c.kind === "dimension")
+      .slice(0, (groups[n]?.length ?? 0) + 1)
+      .forEach((c, i) => {
+        levelLabels[i] ??= c.label;
+      });
+  });
+  const header = levelLabels.filter(Boolean).join(" › ");
+  return (
+    <section aria-label={view.title} className="grid gap-2">
+      <h2 className="text-lg font-semibold">{view.title}</h2>
+      <RunState
+        projectId={projectId}
+        isPending={top?.isPending ?? true}
+        error={top?.error ?? null}
+        onRetry={() => void top?.refetch()}
+      />
+      {layout && (
+        <ResultGrid
+          title={view.title}
+          layout={layout}
+          timeZone={timeZone}
+          lines={lines}
+          tree={{ header, onToggle: toggle }}
+        />
+      )}
+      <Truncated result={top?.data} />
+    </section>
+  );
+}
+
+// --- The grid ----------------------------------------------------------------------------------
+
+interface GridLine {
+  id: string;
+  /** Level of a tree line (0 — the first row dimension). */
+  level: number;
+  line?: PivotLine;
+  /** The value of the line's own level in a tree. */
+  label: string;
+  labels?: Record<string, string>;
+  /** A group of a tree that opens: `true` — open, `false` — closed. */
+  open?: boolean | undefined;
+  /** «Loading…», a refusal or «only the first rows» under an opened group. */
+  placeholder?: boolean;
+  /** Runs a refused level again. */
+  retry?: (() => void) | undefined;
+}
+
+function GroupCell({
+  data,
+  onToggle,
+}: ICellRendererParams<GridLine> & { onToggle: (path: ReportValue[]) => void }) {
+  if (!data) return null;
+  const pad = { paddingLeft: `${data.level * 1.25}rem` };
+  if (data.open === undefined || !data.line)
+    return (
+      <span style={pad} className={data.placeholder ? "text-muted-foreground" : undefined}>
+        <span className="inline-block w-6" />
+        {data.label}
+        {data.retry && (
+          <button type="button" className="ml-2 underline" onClick={data.retry}>
+            Try again
+          </button>
+        )}
+      </span>
+    );
+  const path = data.line.path.slice(0, data.level + 1);
+  return (
+    <span style={pad}>
+      <button
+        type="button"
+        className="inline-block w-6 text-muted-foreground"
+        aria-expanded={data.open}
+        aria-label={`${data.open ? "Collapse" : "Expand"} ${data.label}`}
+        onClick={() => onToggle(path)}
+      >
+        {data.open ? "▾" : "▸"}
+      </button>
+      {data.label}
+    </span>
+  );
+}
+
+interface PhotoLink {
+  projectId: string;
+  reportId: string;
+  search: (line: PivotLine) => ReportSearch | undefined;
+}
+
+function PhotosCell({ data, value, link }: ICellRendererParams<GridLine> & { link: PhotoLink }) {
+  const text = String(value ?? "");
+  const search = data?.line ? link.search(data.line) : undefined;
+  if (!search || text === "0" || text === "—") return text;
+  return (
+    <Link
+      to="/projects/$projectId/reports/$reportId"
+      params={{ projectId: link.projectId, reportId: link.reportId }}
+      search={search}
+      className="underline"
+      aria-label={`${text} photos: open in the photo report`}
+    >
+      {text}
+    </Link>
+  );
+}
+
+/**
+ * Rows of a table or a pivot in AG Grid: dimension columns (or one group column of a tree), metric
+ * columns — under a header per value of the column dimension in a pivot. The server sorts.
+ */
+function ResultGrid({
+  title,
+  layout,
+  timeZone,
+  lines,
+  tree,
+  photos,
+}: {
+  title: string;
+  layout: PivotLayout;
+  timeZone: string;
+  lines: GridLine[];
+  tree?: { header: string; onToggle: (path: ReportValue[]) => void };
+  /** The number of photos of a line opens the photo report filtered to it. */
+  photos?: PhotoLink | undefined;
+}) {
+  const onToggle = tree?.onToggle;
+  const header = tree?.header;
+  const columns = useMemo(() => {
+    const dims: ColDef<GridLine>[] = onToggle
+      ? [
+          {
+            headerName: header ?? "",
+            colId: "group",
+            minWidth: 260,
+            flex: 2,
+            cellRenderer: GroupCell,
+            cellRendererParams: { onToggle },
+          },
+        ]
+      : layout.dims.map((column, i) => ({
+          headerName: column.label,
+          colId: `d${i}`,
+          minWidth: 160,
+          flex: 1,
+          valueGetter: ({ data }) =>
+            data?.line ? dimensionText(column, data.line.path[i] ?? null, data.labels ?? {}) : "",
+        }));
+    const metric = (
+      m: PivotLayout["metrics"][number],
+      n: number,
+      group: string | null,
+    ): ColDef<GridLine> => ({
+      headerName: m.column.label,
+      colId: `m${n}:${group ?? ""}`,
+      minWidth: 110,
+      flex: 1,
+      type: "rightAligned",
+      valueGetter: ({ data }) =>
+        data?.line
+          ? metricText(m.column, data.line.cells[cellKey(group, n)] ?? null, timeZone)
+          : "",
+      ...(photos && m.column.field === "sys.photos"
+        ? { cellRenderer: PhotosCell, cellRendererParams: { link: photos } }
+        : {}),
+    });
+    const metrics: (ColDef<GridLine> | ColGroupDef<GridLine>)[] = layout.across
+      ? layout.groups.map((g) => ({
+          headerName: g.label,
+          groupId: `g:${g.value ?? ""}`,
+          children: layout.metrics.map((m, n) => metric(m, n, g.value)),
+        }))
+      : layout.metrics.map((m, n) => metric(m, n, null));
+    return [...dims, ...metrics];
+  }, [layout, timeZone, header, onToggle, photos]);
+  if (lines.length === 0) return <p className="text-sm text-muted-foreground">No data.</p>;
+  return (
+    <section aria-label={`${title}: rows`}>
+      <AgGridReact<GridLine>
+        theme={themeQuartz}
+        rowData={lines}
+        columnDefs={columns}
+        defaultColDef={DEFAULT_COL_DEF}
+        getRowId={({ data }) => data.id}
+        domLayout="autoHeight"
+        suppressCellFocus
+        // As the visits list: every row and column in the DOM (jsdom has no layout); a level of a
+        // report has at most its `limit` rows.
+        suppressColumnVirtualisation
+        suppressRowVirtualisation
+      />
+    </section>
+  );
+}
