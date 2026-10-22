@@ -109,7 +109,7 @@ void main() {
     expect(await db.select(db.outbox).get(), isEmpty);
     expect(await db.select(db.visits).get(), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 8);
+    expect(version.read<int>('user_version'), 9);
     await db.close();
   });
 
@@ -167,7 +167,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 8);
+    expect(version.read<int>('user_version'), 9);
     // The snapshot goes with its visit.
     await migrated.deleteVisits((v) => v.id.equals('v1'));
     expect(await migrated.select(migrated.visitProducts).get(), isEmpty);
@@ -212,7 +212,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 8);
+    expect(version.read<int>('user_version'), 9);
     await migrated.close();
   });
 
@@ -267,7 +267,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 8);
+    expect(version.read<int>('user_version'), 9);
     await migrated.close();
   });
 
@@ -348,7 +348,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 8);
+    expect(version.read<int>('user_version'), 9);
     await migrated.close();
   });
 
@@ -384,7 +384,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 8);
+    expect(version.read<int>('user_version'), 9);
     await migrated.close();
   });
 
@@ -452,7 +452,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 8);
+    expect(version.read<int>('user_version'), 9);
     await migrated.close();
   });
 
@@ -491,7 +491,43 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 8);
+    expect(version.read<int>('user_version'), 9);
+    await migrated.close();
+  });
+
+  test('migrates a database of schema 8 (4.11): visits stay, the last prices table '
+      'appears (ADR-0072)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    old.execute('DROP TABLE last_prices');
+    old.execute(
+      "INSERT INTO outlets (id, external_code, name, timezone, attributes, active) "
+      "VALUES ('o1', 'E1', 'Shop', 'Europe/Warsaw', '{}', 1)",
+    );
+    old.execute('PRAGMA user_version = 8');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    expect(await migrated.select(migrated.outlets).get(), hasLength(1));
+    await migrated
+        .into(migrated.lastPrices)
+        .insert(
+          LastPricesCompanion.insert(
+            outletId: 'o1',
+            productId: 'p1',
+            questionKey: 'price',
+            value: '4.99',
+            date: '2026-10-14',
+          ),
+        );
+    expect(await migrated.select(migrated.lastPrices).get(), hasLength(1));
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 9);
     await migrated.close();
   });
 
@@ -637,6 +673,17 @@ void main() {
             date: '2026-10-16',
           ),
         );
+    await db
+        .into(db.lastPrices)
+        .insert(
+          LastPricesCompanion.insert(
+            outletId: 'o1',
+            productId: 'p1',
+            questionKey: 'price',
+            value: '4.99',
+            date: '2026-10-14',
+          ),
+        );
 
     // The same user again keeps everything.
     await db.saveSession(user, project);
@@ -647,6 +694,7 @@ void main() {
 
     expect(await db.select(db.outlets).get(), isEmpty);
     expect(await db.select(db.visitPlans).get(), isEmpty);
+    expect(await db.select(db.lastPrices).get(), isEmpty);
     expect(await db.select(db.configVersions).get(), isEmpty);
     expect(await db.select(db.syncState).get(), isEmpty);
     final visits = await db.select(db.visits).get();

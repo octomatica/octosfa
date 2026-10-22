@@ -3555,6 +3555,442 @@ class VisitPlansCompanion extends UpdateCompanion<PlannedVisitRow> {
   }
 }
 
+class $LastPricesTable extends LastPrices
+    with TableInfo<$LastPricesTable, LastPriceRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LastPricesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _outletIdMeta = const VerificationMeta(
+    'outletId',
+  );
+  @override
+  late final GeneratedColumn<String> outletId = GeneratedColumn<String>(
+    'outlet_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _productIdMeta = const VerificationMeta(
+    'productId',
+  );
+  @override
+  late final GeneratedColumn<String> productId = GeneratedColumn<String>(
+    'product_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _questionKeyMeta = const VerificationMeta(
+    'questionKey',
+  );
+  @override
+  late final GeneratedColumn<String> questionKey = GeneratedColumn<String>(
+    'question_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dateMeta = const VerificationMeta('date');
+  @override
+  late final GeneratedColumn<String> date = GeneratedColumn<String>(
+    'date',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _fetchGenerationMeta = const VerificationMeta(
+    'fetchGeneration',
+  );
+  @override
+  late final GeneratedColumn<int> fetchGeneration = GeneratedColumn<int>(
+    'fetch_generation',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    outletId,
+    productId,
+    questionKey,
+    value,
+    date,
+    fetchGeneration,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'last_prices';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LastPriceRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('outlet_id')) {
+      context.handle(
+        _outletIdMeta,
+        outletId.isAcceptableOrUnknown(data['outlet_id']!, _outletIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_outletIdMeta);
+    }
+    if (data.containsKey('product_id')) {
+      context.handle(
+        _productIdMeta,
+        productId.isAcceptableOrUnknown(data['product_id']!, _productIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_productIdMeta);
+    }
+    if (data.containsKey('question_key')) {
+      context.handle(
+        _questionKeyMeta,
+        questionKey.isAcceptableOrUnknown(
+          data['question_key']!,
+          _questionKeyMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_questionKeyMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    if (data.containsKey('date')) {
+      context.handle(
+        _dateMeta,
+        date.isAcceptableOrUnknown(data['date']!, _dateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateMeta);
+    }
+    if (data.containsKey('fetch_generation')) {
+      context.handle(
+        _fetchGenerationMeta,
+        fetchGeneration.isAcceptableOrUnknown(
+          data['fetch_generation']!,
+          _fetchGenerationMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {outletId, productId, questionKey};
+  @override
+  LastPriceRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LastPriceRow(
+      outletId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}outlet_id'],
+      )!,
+      productId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}product_id'],
+      )!,
+      questionKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}question_key'],
+      )!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value'],
+      )!,
+      date: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}date'],
+      )!,
+      fetchGeneration: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fetch_generation'],
+      ),
+    );
+  }
+
+  @override
+  $LastPricesTable createAlias(String alias) {
+    return $LastPricesTable(attachedDatabase, alias);
+  }
+}
+
+class LastPriceRow extends DataClass implements Insertable<LastPriceRow> {
+  final String outletId;
+  final String productId;
+  final String questionKey;
+
+  /// Decimal string as in an answer (`"4.99"`).
+  final String value;
+
+  /// `YYYY-MM-DD`: the day of the visit in the outlet's time zone.
+  final String date;
+
+  /// The full fetch of the stream that last delivered this row (see [SyncState.fullFetch]).
+  final int? fetchGeneration;
+  const LastPriceRow({
+    required this.outletId,
+    required this.productId,
+    required this.questionKey,
+    required this.value,
+    required this.date,
+    this.fetchGeneration,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['outlet_id'] = Variable<String>(outletId);
+    map['product_id'] = Variable<String>(productId);
+    map['question_key'] = Variable<String>(questionKey);
+    map['value'] = Variable<String>(value);
+    map['date'] = Variable<String>(date);
+    if (!nullToAbsent || fetchGeneration != null) {
+      map['fetch_generation'] = Variable<int>(fetchGeneration);
+    }
+    return map;
+  }
+
+  LastPricesCompanion toCompanion(bool nullToAbsent) {
+    return LastPricesCompanion(
+      outletId: Value(outletId),
+      productId: Value(productId),
+      questionKey: Value(questionKey),
+      value: Value(value),
+      date: Value(date),
+      fetchGeneration: fetchGeneration == null && nullToAbsent
+          ? const Value.absent()
+          : Value(fetchGeneration),
+    );
+  }
+
+  factory LastPriceRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LastPriceRow(
+      outletId: serializer.fromJson<String>(json['outletId']),
+      productId: serializer.fromJson<String>(json['productId']),
+      questionKey: serializer.fromJson<String>(json['questionKey']),
+      value: serializer.fromJson<String>(json['value']),
+      date: serializer.fromJson<String>(json['date']),
+      fetchGeneration: serializer.fromJson<int?>(json['fetchGeneration']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'outletId': serializer.toJson<String>(outletId),
+      'productId': serializer.toJson<String>(productId),
+      'questionKey': serializer.toJson<String>(questionKey),
+      'value': serializer.toJson<String>(value),
+      'date': serializer.toJson<String>(date),
+      'fetchGeneration': serializer.toJson<int?>(fetchGeneration),
+    };
+  }
+
+  LastPriceRow copyWith({
+    String? outletId,
+    String? productId,
+    String? questionKey,
+    String? value,
+    String? date,
+    Value<int?> fetchGeneration = const Value.absent(),
+  }) => LastPriceRow(
+    outletId: outletId ?? this.outletId,
+    productId: productId ?? this.productId,
+    questionKey: questionKey ?? this.questionKey,
+    value: value ?? this.value,
+    date: date ?? this.date,
+    fetchGeneration: fetchGeneration.present
+        ? fetchGeneration.value
+        : this.fetchGeneration,
+  );
+  LastPriceRow copyWithCompanion(LastPricesCompanion data) {
+    return LastPriceRow(
+      outletId: data.outletId.present ? data.outletId.value : this.outletId,
+      productId: data.productId.present ? data.productId.value : this.productId,
+      questionKey: data.questionKey.present
+          ? data.questionKey.value
+          : this.questionKey,
+      value: data.value.present ? data.value.value : this.value,
+      date: data.date.present ? data.date.value : this.date,
+      fetchGeneration: data.fetchGeneration.present
+          ? data.fetchGeneration.value
+          : this.fetchGeneration,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LastPriceRow(')
+          ..write('outletId: $outletId, ')
+          ..write('productId: $productId, ')
+          ..write('questionKey: $questionKey, ')
+          ..write('value: $value, ')
+          ..write('date: $date, ')
+          ..write('fetchGeneration: $fetchGeneration')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    outletId,
+    productId,
+    questionKey,
+    value,
+    date,
+    fetchGeneration,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LastPriceRow &&
+          other.outletId == this.outletId &&
+          other.productId == this.productId &&
+          other.questionKey == this.questionKey &&
+          other.value == this.value &&
+          other.date == this.date &&
+          other.fetchGeneration == this.fetchGeneration);
+}
+
+class LastPricesCompanion extends UpdateCompanion<LastPriceRow> {
+  final Value<String> outletId;
+  final Value<String> productId;
+  final Value<String> questionKey;
+  final Value<String> value;
+  final Value<String> date;
+  final Value<int?> fetchGeneration;
+  final Value<int> rowid;
+  const LastPricesCompanion({
+    this.outletId = const Value.absent(),
+    this.productId = const Value.absent(),
+    this.questionKey = const Value.absent(),
+    this.value = const Value.absent(),
+    this.date = const Value.absent(),
+    this.fetchGeneration = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LastPricesCompanion.insert({
+    required String outletId,
+    required String productId,
+    required String questionKey,
+    required String value,
+    required String date,
+    this.fetchGeneration = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : outletId = Value(outletId),
+       productId = Value(productId),
+       questionKey = Value(questionKey),
+       value = Value(value),
+       date = Value(date);
+  static Insertable<LastPriceRow> custom({
+    Expression<String>? outletId,
+    Expression<String>? productId,
+    Expression<String>? questionKey,
+    Expression<String>? value,
+    Expression<String>? date,
+    Expression<int>? fetchGeneration,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (outletId != null) 'outlet_id': outletId,
+      if (productId != null) 'product_id': productId,
+      if (questionKey != null) 'question_key': questionKey,
+      if (value != null) 'value': value,
+      if (date != null) 'date': date,
+      if (fetchGeneration != null) 'fetch_generation': fetchGeneration,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LastPricesCompanion copyWith({
+    Value<String>? outletId,
+    Value<String>? productId,
+    Value<String>? questionKey,
+    Value<String>? value,
+    Value<String>? date,
+    Value<int?>? fetchGeneration,
+    Value<int>? rowid,
+  }) {
+    return LastPricesCompanion(
+      outletId: outletId ?? this.outletId,
+      productId: productId ?? this.productId,
+      questionKey: questionKey ?? this.questionKey,
+      value: value ?? this.value,
+      date: date ?? this.date,
+      fetchGeneration: fetchGeneration ?? this.fetchGeneration,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (outletId.present) {
+      map['outlet_id'] = Variable<String>(outletId.value);
+    }
+    if (productId.present) {
+      map['product_id'] = Variable<String>(productId.value);
+    }
+    if (questionKey.present) {
+      map['question_key'] = Variable<String>(questionKey.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (date.present) {
+      map['date'] = Variable<String>(date.value);
+    }
+    if (fetchGeneration.present) {
+      map['fetch_generation'] = Variable<int>(fetchGeneration.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LastPricesCompanion(')
+          ..write('outletId: $outletId, ')
+          ..write('productId: $productId, ')
+          ..write('questionKey: $questionKey, ')
+          ..write('value: $value, ')
+          ..write('date: $date, ')
+          ..write('fetchGeneration: $fetchGeneration, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $VisitTasksTable extends VisitTasks
     with TableInfo<$VisitTasksTable, TaskRow> {
   @override
@@ -10523,6 +10959,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     this,
   );
   late final $VisitPlansTable visitPlans = $VisitPlansTable(this);
+  late final $LastPricesTable lastPrices = $LastPricesTable(this);
   late final $VisitTasksTable visitTasks = $VisitTasksTable(this);
   late final $TeamMembersTable teamMembers = $TeamMembersTable(this);
   late final $TaskUploadsTable taskUploads = $TaskUploadsTable(this);
@@ -10555,6 +10992,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     productLists,
     outletAssortment,
     visitPlans,
+    lastPrices,
     visitTasks,
     teamMembers,
     taskUploads,
@@ -12491,6 +12929,236 @@ typedef $$VisitPlansTableProcessedTableManager =
         BaseReferences<_$AppDatabase, $VisitPlansTable, PlannedVisitRow>,
       ),
       PlannedVisitRow,
+      PrefetchHooks Function()
+    >;
+typedef $$LastPricesTableCreateCompanionBuilder = LastPricesCompanion Function({
+  required String outletId,
+  required String productId,
+  required String questionKey,
+  required String value,
+  required String date,
+  Value<int?> fetchGeneration,
+  Value<int> rowid,
+});
+typedef $$LastPricesTableUpdateCompanionBuilder = LastPricesCompanion Function({
+  Value<String> outletId,
+  Value<String> productId,
+  Value<String> questionKey,
+  Value<String> value,
+  Value<String> date,
+  Value<int?> fetchGeneration,
+  Value<int> rowid,
+});
+
+class $$LastPricesTableFilterComposer
+    extends Composer<_$AppDatabase, $LastPricesTable> {
+  $$LastPricesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get outletId => $composableBuilder(
+    column: $table.outletId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get productId => $composableBuilder(
+    column: $table.productId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get questionKey => $composableBuilder(
+    column: $table.questionKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fetchGeneration => $composableBuilder(
+    column: $table.fetchGeneration,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LastPricesTableOrderingComposer
+    extends Composer<_$AppDatabase, $LastPricesTable> {
+  $$LastPricesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get outletId => $composableBuilder(
+    column: $table.outletId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get productId => $composableBuilder(
+    column: $table.productId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get questionKey => $composableBuilder(
+    column: $table.questionKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get date => $composableBuilder(
+    column: $table.date,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fetchGeneration => $composableBuilder(
+    column: $table.fetchGeneration,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LastPricesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LastPricesTable> {
+  $$LastPricesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get outletId =>
+      $composableBuilder(column: $table.outletId, builder: (column) => column);
+
+  GeneratedColumn<String> get productId =>
+      $composableBuilder(column: $table.productId, builder: (column) => column);
+
+  GeneratedColumn<String> get questionKey => $composableBuilder(
+    column: $table.questionKey,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+
+  GeneratedColumn<String> get date =>
+      $composableBuilder(column: $table.date, builder: (column) => column);
+
+  GeneratedColumn<int> get fetchGeneration => $composableBuilder(
+    column: $table.fetchGeneration,
+    builder: (column) => column,
+  );
+}
+
+class $$LastPricesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LastPricesTable,
+          LastPriceRow,
+          $$LastPricesTableFilterComposer,
+          $$LastPricesTableOrderingComposer,
+          $$LastPricesTableAnnotationComposer,
+          $$LastPricesTableCreateCompanionBuilder,
+          $$LastPricesTableUpdateCompanionBuilder,
+          (
+            LastPriceRow,
+            BaseReferences<_$AppDatabase, $LastPricesTable, LastPriceRow>,
+          ),
+          LastPriceRow,
+          PrefetchHooks Function()
+        > {
+  $$LastPricesTableTableManager(_$AppDatabase db, $LastPricesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LastPricesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LastPricesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LastPricesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> outletId = const Value.absent(),
+                Value<String> productId = const Value.absent(),
+                Value<String> questionKey = const Value.absent(),
+                Value<String> value = const Value.absent(),
+                Value<String> date = const Value.absent(),
+                Value<int?> fetchGeneration = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LastPricesCompanion(
+                outletId: outletId,
+                productId: productId,
+                questionKey: questionKey,
+                value: value,
+                date: date,
+                fetchGeneration: fetchGeneration,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String outletId,
+                required String productId,
+                required String questionKey,
+                required String value,
+                required String date,
+                Value<int?> fetchGeneration = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LastPricesCompanion.insert(
+                outletId: outletId,
+                productId: productId,
+                questionKey: questionKey,
+                value: value,
+                date: date,
+                fetchGeneration: fetchGeneration,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LastPricesTable, LastPriceRow>(table),
+                  BaseReferences<_$AppDatabase, $LastPricesTable, LastPriceRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LastPricesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LastPricesTable,
+      LastPriceRow,
+      $$LastPricesTableFilterComposer,
+      $$LastPricesTableOrderingComposer,
+      $$LastPricesTableAnnotationComposer,
+      $$LastPricesTableCreateCompanionBuilder,
+      $$LastPricesTableUpdateCompanionBuilder,
+      (
+        LastPriceRow,
+        BaseReferences<_$AppDatabase, $LastPricesTable, LastPriceRow>,
+      ),
+      LastPriceRow,
       PrefetchHooks Function()
     >;
 typedef $$VisitTasksTableCreateCompanionBuilder = VisitTasksCompanion Function({
@@ -16689,6 +17357,8 @@ class $AppDatabaseManager {
       $$OutletAssortmentTableTableManager(_db, _db.outletAssortment);
   $$VisitPlansTableTableManager get visitPlans =>
       $$VisitPlansTableTableManager(_db, _db.visitPlans);
+  $$LastPricesTableTableManager get lastPrices =>
+      $$LastPricesTableTableManager(_db, _db.lastPrices);
   $$VisitTasksTableTableManager get visitTasks =>
       $$VisitTasksTableTableManager(_db, _db.visitTasks);
   $$TeamMembersTableTableManager get teamMembers =>
