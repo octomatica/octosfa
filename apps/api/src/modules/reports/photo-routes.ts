@@ -56,6 +56,8 @@ const PhotoReportVisit = z
       name: z.string().nullable(),
       address: z.string().nullable(),
       chain: z.string().nullable(),
+      /** IANA zone of the outlet; times of the feed are shown in it, as in the visit card. */
+      timezone: z.string().nullable(),
     }),
     user: z.object({ id: z.uuid(), name: z.string().nullable() }),
     /** By the time they were taken: «до» and «после» side by side. */

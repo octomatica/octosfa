@@ -11,6 +11,7 @@ import {
 } from "@tanstack/react-query";
 import { useApi } from "@/lib/api-context";
 import { unwrap } from "@/lib/errors";
+import { PHOTO_PAGE_SIZE, type PhotoQuery } from "@/lib/photo-report";
 
 export const queryKeys = {
   tenants: ["tenants"] as const,
@@ -1198,6 +1199,25 @@ export function useUpdateTask(projectId: string, taskId: string) {
   });
 }
 
+/**
+ * The home page of a project (task 5.10, ADR-0073): one request for the tiles, charts and «Needs
+ * attention». Kept for a minute: the page is opened often, the numbers move with the worker.
+ */
+export function useProjectHome(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ["projects", projectId, "home"],
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/home", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
 /** Reports of a project, the standard ones by their order (task 5.7, ADR-0066). */
 export function useReports(projectId: string) {
   const { client } = useApi();
@@ -1292,5 +1312,46 @@ export function useUpdateReportSettings(projectId: string) {
       queryClient.setQueryData(["projects", projectId, "report-settings"], settings);
       return queryClient.invalidateQueries({ queryKey: ["projects", projectId, "reports"] });
     },
+  });
+}
+
+/**
+ * Pages of the photo report (task 5.8, ADR-0067 п. 5); the next page continues from the cursor.
+ * Links to photos live 15 minutes: the loaded pages are read again every 10.
+ */
+export function usePhotoReport(projectId: string, q: PhotoQuery) {
+  const { client } = useApi();
+  return useInfiniteQuery({
+    queryKey: ["projects", projectId, "photo-report", q] as const,
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/photo-report", {
+          params: {
+            path: { projectId },
+            query: { ...q, ...(pageParam ? { cursor: pageParam } : {}), limit: PHOTO_PAGE_SIZE },
+          },
+        }),
+      ),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+    refetchInterval: VISIT_REFRESH_MS,
+    // The interval does not tick in a hidden tab: back to it, links older than 10 minutes renew.
+    staleTime: VISIT_REFRESH_MS,
+    refetchOnWindowFocus: true,
+  });
+}
+
+/** The field catalog of reports (questions of every published version, ADR-0065). */
+export function useReportFields(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ["projects", projectId, "report-fields"],
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/report-fields", {
+          params: { path: { projectId } },
+        }),
+      ),
+    staleTime: 5 * 60_000,
   });
 }
