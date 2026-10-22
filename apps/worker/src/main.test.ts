@@ -83,9 +83,11 @@ describe("start", () => {
       expect((await fetch(`http://127.0.0.1:${port}/other`)).status).toBe(404);
 
       // First filling: the visit had no event, the marts were empty.
-      await until(async () => (await mart(db.ownerUrl, "fact_visit", w, "visit_id")).length === 1);
-      expect((await mart(db.ownerUrl, "fact_visit", w, "visit_id"))[0]?.visit_id).toBe(early.id);
-      expect(lines.some((l) => l.msg === "marts: first filling done")).toBe(true);
+      // The line comes after the dimensions, which are written after the facts.
+      await until(async () => lines.some((l) => l.msg === "marts: first filling done"));
+      expect((await mart(db.ownerUrl, "fact_visit", w, "visit_id")).map((f) => f.visit_id)).toEqual(
+        [early.id],
+      );
 
       // The poll is an hour away: only NOTIFY can bring this one in.
       await running?.worker.idle();
