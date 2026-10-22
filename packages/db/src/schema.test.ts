@@ -17,6 +17,7 @@ import {
   outletAssortment,
   outletAttribute,
   photo,
+  platformAccessLog,
   product,
   productAttribute,
   productList,
@@ -141,4 +142,8 @@ test("an export belongs to its project, its author and its report (ADR-0076)", (
     "report_id -> report.id",
     "tenant_id,project_id -> project.tenant_id,id",
   ]);
+});
+
+test("an access log row names its Platform admin, not the client's rows it describes (ADR-0085)", () => {
+  expect(references(platformAccessLog)).toEqual(["user_id -> user.id"]);
 });
