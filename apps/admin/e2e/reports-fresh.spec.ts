@@ -118,7 +118,7 @@ interface Zeta {
 
 /**
  * Client «Zeta» with project «Zeta Fresh» and its members, a published template and an outlet;
- * a visit of each field worker sent now through the mobile API, the team's one with a photo.
+ * a visit with a photo of each field worker sent now through the mobile API.
  */
 async function seed(jpeg: Buffer): Promise<Zeta> {
   const { access_token: token } = await adminLogin(USERS.platformAdmin, PASSWORD);
@@ -173,10 +173,13 @@ async function seed(jpeg: Buffer): Promise<Zeta> {
     { token },
   );
   const outletId = outlets.outlets[0]?.id ?? "";
+  expect(outletId).not.toBe("");
 
-  // A visit of a few minutes that has just ended: it is today in the outlet's zone.
+  // A visit of a minute that has just ended: today in the outlet's zone (see `awayFromMidnight`).
   const now = Date.now();
-  const visit = async (email: string, photo: string | null) => {
+  // The minute of S5-2 counts from the first visit accepted.
+  let sentAt: number | undefined;
+  const visit = async (email: string, photo: string) => {
     const mobile = await call<{ access_token: string }>(`${MOBILE_API}/auth/login`, {
       method: "POST",
       body: JSON.stringify({
@@ -199,27 +202,25 @@ async function seed(jpeg: Buffer): Promise<Zeta> {
         config_version: published.version,
         template_key: "zeta_visit",
         revision: 1,
-        started_at: new Date(now - 3 * 60_000).toISOString(),
-        finished_at: new Date(now - 60_000).toISOString(),
+        started_at: new Date(now - 90_000).toISOString(),
+        finished_at: new Date(now - 30_000).toISOString(),
         start: { latitude: 52.2297, longitude: 21.0122, accuracy_m: 5 },
         finish: { latitude: 52.2297, longitude: 21.0122, accuracy_m: 5 },
         answers: [
           { key: "zeta_ok", value: true },
-          ...(photo ? [{ key: "zeta_photo", value: [photo] }] : []),
+          { key: "zeta_photo", value: [photo] },
         ],
-        photos: photo
-          ? [
-              {
-                id: photo,
-                question_key: "zeta_photo",
-                taken_at: new Date(now - 2 * 60_000).toISOString(),
-                source: "camera",
-              },
-            ]
-          : [],
+        photos: [
+          {
+            id: photo,
+            question_key: "zeta_photo",
+            taken_at: new Date(now - 60_000).toISOString(),
+            source: "camera",
+          },
+        ],
       }),
     });
-    if (!photo) return;
+    sentAt ??= Date.now();
     const photoUrl = (step: string) => `${MOBILE_API}/projects/${project}/photos/${photo}/${step}`;
     const link = await call<{ url: string; headers: Record<string, string> }>(
       photoUrl("upload-url"),
@@ -236,8 +237,31 @@ async function seed(jpeg: Buffer): Promise<Zeta> {
     });
   };
   await visit("zeta-team@e2e.test", randomUUID());
-  await visit("zeta-other@e2e.test", null);
-  return { project, passwords, sentAt: Date.now() };
+  await visit("zeta-other@e2e.test", randomUUID());
+  return { project, passwords, sentAt: sentAt ?? Date.now() };
+}
+
+/** Minutes since midnight in Europe/Warsaw, the zone of the outlet and of the project. */
+function warsawMinutes(): number {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/Warsaw",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  return part("hour") * 60 + part("minute");
+}
+
+/**
+ * Milliseconds to wait so that the visits and the minute of checks stay within one day (and one
+ * month) in Warsaw: «today» of the reports and «this month» of the tiles would move otherwise.
+ */
+function awayFromMidnight(): number {
+  const m = warsawMinutes();
+  if (m >= 23 * 60 + 56) return (24 * 60 + 5 - m) * 60_000;
+  if (m < 5) return (5 - m) * 60_000;
+  return 0;
 }
 
 async function signIn(page: Page, email: string, password = PASSWORD) {
@@ -266,30 +290,30 @@ async function homeTiles(project: string, token: string): Promise<Record<string,
 test("S5-2, S5-1, S5-8: visits sent through the API reach the reports of the client and the team", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
+  const wait = awayFromMidnight();
+  test.setTimeout(180_000 + wait);
+  await page.waitForTimeout(wait);
   await page.goto("/login");
   const zeta = await seed(await jpegOf(page));
 
-  // S5-2: within a minute of their arrival the visits are in «Team activity» of today.
+  // S5-2: within a minute of their arrival the visits are counted in «Team activity» of today
+  // (its rows are the staff, so a row alone proves nothing) and the photos on the home page.
   await signIn(page, USERS.platformAdmin);
   await expect(page.getByRole("link", { name: "Zeta", exact: true })).toBeVisible();
   await openReport(page, zeta.project, "Team activity");
   const activity = page.getByRole("region", { name: "Team activity: rows" });
+  const visits = (name: string) =>
+    activity.getByRole("row").filter({ hasText: name }).locator('[col-id="m0:"]');
+  const left = () => Math.max(1_000, FRESHNESS_MS - (Date.now() - zeta.sentAt));
   await expect(async () => {
     await page.reload();
-    await expect(activity.getByText(TEAM)).toBeVisible({ timeout: 2_000 });
-    await expect(activity.getByText(OTHER)).toBeVisible({ timeout: 2_000 });
-  }).toPass({
-    timeout: Math.max(1_000, FRESHNESS_MS - (Date.now() - zeta.sentAt)),
-    intervals: [1_000, 2_000],
-  });
-  // The photo too (`photo_completed`), within the same minute.
+    await expect(visits(TEAM)).toHaveText("1", { timeout: 2_000 });
+    await expect(visits(OTHER)).toHaveText("1", { timeout: 2_000 });
+  }).toPass({ timeout: left(), intervals: [1_000, 2_000] });
   const { access_token: admin } = await adminLogin(USERS.platformAdmin, PASSWORD);
   await expect
-    .poll(async () => (await homeTiles(zeta.project, admin)).photos, {
-      timeout: Math.max(1_000, FRESHNESS_MS - (Date.now() - zeta.sentAt)),
-    })
-    .toBe(1);
+    .poll(async () => (await homeTiles(zeta.project, admin)).photos, { timeout: left() })
+    .toBe(2);
   await page.getByRole("button", { name: "Sign out" }).click();
 
   // S5-1: the client observer lands on its project; the numbers are those of the worker.
@@ -297,43 +321,47 @@ test("S5-2, S5-1, S5-8: visits sent through the API reach the reports of the cli
   const client = await adminLogin(clientEmail, zeta.passwords[clientEmail] ?? "");
   expect(await homeTiles(zeta.project, client.access_token)).toMatchObject({
     visits: 2,
-    photos: 1,
+    photos: 2,
   });
   await signIn(page, clientEmail, zeta.passwords[clientEmail]);
   await expect(page).toHaveURL(new RegExp(`/projects/${zeta.project}$`));
   await expect(page.getByRole("heading", { name: "Zeta Fresh" })).toBeVisible();
-  await page.getByRole("link", { name: /^Photos: 1(,|$)/ }).click();
-  const group = page.getByRole("region", { name: /^Visit at Zeta shop on / });
-  await expect(group).toHaveCount(1);
-  await expect(group).toContainText(TEAM);
-  await expect(group.getByRole("button", { name: /^Open photo / })).toHaveCount(1);
+  await page.getByRole("link", { name: /^Photos: 2(,|$)/ }).click();
+  const groups = page.getByRole("region", { name: /^Visit at Zeta shop on / });
+  await expect(groups).toHaveCount(2);
+  await expect(groups.filter({ hasText: TEAM })).toHaveCount(1);
+  await expect(groups.filter({ hasText: OTHER })).toHaveCount(1);
 
-  // …and not the project of client «Acme», neither on the screen nor in the API; nor Acme's
-  // observer the project of «Zeta».
+  // …and not the project of client «Acme»: not found on the screen and in the API, also by a link
+  // to its report; nor Acme's observer the project of «Zeta».
   const acme = await adminLogin(USERS.observer, PASSWORD);
   const acmeProject = acme.user.memberships[0]?.project_id ?? "";
+  expect(acmeProject).not.toBe("");
+  const acmeReports = await call<{ id: string }[]>(`${ADMIN_API}/projects/${acmeProject}/reports`, {
+    token: acme.access_token,
+  });
+  const acmeReport = acmeReports[0]?.id ?? "";
+  expect(acmeReport).not.toBe("");
   await page.goto(`/projects/${acmeProject}`);
-  await expect(page.getByRole("alert")).toContainText("Could not load");
+  await expect(page.getByRole("alert")).toContainText("Not found");
   await expect(page.getByRole("region", { name: "This month" })).toHaveCount(0);
+  await page.goto(`/projects/${acmeProject}/reports/${acmeReport}`);
+  await expect(page.getByRole("alert").first()).toContainText("Not found");
   for (const path of ["/home", "/reports"]) {
-    expect([403, 404]).toContain(
-      await status(`/projects/${acmeProject}${path}`, client.access_token),
-    );
-    expect([403, 404]).toContain(
-      await status(`/projects/${zeta.project}${path}`, acme.access_token),
-    );
+    expect(await status(`/projects/${acmeProject}${path}`, client.access_token)).toBe(404);
+    expect(await status(`/projects/${zeta.project}${path}`, acme.access_token)).toBe(404);
   }
   await page.goto(`/projects/${zeta.project}`);
   await page.getByRole("button", { name: "Sign out" }).click();
 
-  // S5-8: the supervisor sees the visit of the team and not the other one.
+  // S5-8: the supervisor sees the visit and the photo of the team and not the other ones.
   const supEmail = "zeta-sup@e2e.test";
   const sup = await adminLogin(supEmail, zeta.passwords[supEmail] ?? "");
   expect(await homeTiles(zeta.project, sup.access_token)).toMatchObject({ visits: 1, photos: 1 });
   await signIn(page, supEmail, zeta.passwords[supEmail]);
   await expect(page.getByRole("link", { name: "Reports of Zeta Fresh" })).toBeVisible();
   await openReport(page, zeta.project, "Team activity");
-  await expect(activity.getByText(TEAM)).toBeVisible();
+  await expect(visits(TEAM)).toHaveText("1");
   await expect(activity.getByText(OTHER)).toHaveCount(0);
   await expect(page.getByLabel("Employee").locator("option", { hasText: OTHER })).toHaveCount(0);
 });

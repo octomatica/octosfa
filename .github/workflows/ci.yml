@@ -182,8 +182,8 @@ jobs:
           BASE: ${{ needs.changes.outputs.base }}
         run: scripts/ci/coverage-gate.sh "$BASE"
 
-  # RFC-3 «Качество»: e2e scenarios of the admin before merging. The built admin against the API
-  # (a process) and Postgres (Testcontainers), see apps/admin/e2e/global-setup.ts.
+  # RFC-3 «Качество»: e2e scenarios of the admin before merging. The built admin against the API,
+  # the mart worker and Postgres (Testcontainers), see apps/admin/e2e/global-setup.ts.
   e2e:
     name: Admin e2e (Playwright)
     needs: changes
@@ -205,7 +205,7 @@ jobs:
         env:
           E2E_API_IMAGE: octosfa-api:ci
         run: pnpm --filter @sfa/admin e2e
-      - name: Report, traces and API log of a failed run
+      - name: Report, traces, API and worker logs of a failed run
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
