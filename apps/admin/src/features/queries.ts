@@ -1198,6 +1198,25 @@ export function useUpdateTask(projectId: string, taskId: string) {
   });
 }
 
+/**
+ * The home page of a project (task 5.10, ADR-0073): one request for the tiles, charts and «Needs
+ * attention». Kept for a minute: the page is opened often, the numbers move with the worker.
+ */
+export function useProjectHome(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ["projects", projectId, "home"],
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/home", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
 /** Reports of a project, the standard ones by their order (task 5.7, ADR-0066). */
 export function useReports(projectId: string) {
   const { client } = useApi();
