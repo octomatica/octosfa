@@ -2,6 +2,7 @@
 // rows are written as the owner, events as `reportsOutbox.enqueue` writes them; the worker's batch
 // runs as sfa_app with the project's context — «a visit within a minute» is one call of the handler.
 import { createAppDatabase } from "@sfa/db";
+import pg from "pg";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
   addPlan,
@@ -238,9 +239,21 @@ describe("visit_accepted (S5-2)", () => {
         local_date: "2026-10-16",
       });
     }
-    const results = await Promise.all([processBatch(app, w.ctx, 2), processBatch(app, w.ctx, 2)]);
-    // One of them holds the project; the other sees it busy and claims nothing.
-    expect(results.map((r) => r.busy).sort()).toEqual([false, true]);
+    // While another worker holds the project, a batch claims nothing.
+    const holder = new pg.Client({ connectionString: db.appUrl });
+    await holder.connect();
+    try {
+      await holder.query("BEGIN");
+      await holder.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `rpt:${w.project}`,
+      ]);
+      expect(await processBatch(app, w.ctx, 2)).toEqual({ busy: true, done: 0, failed: [] });
+    } finally {
+      await holder.query("COMMIT");
+      await holder.end();
+    }
+    // Racing batches: whichever order they take the lock in, the rows are written once.
+    await Promise.all([processBatch(app, w.ctx, 2), processBatch(app, w.ctx, 2)]);
     await drain(w);
     expect(await answersOf(visit.id)).toHaveLength(3);
     expect(
@@ -459,8 +472,21 @@ describe("queue", () => {
       [w.project],
     );
     expect(row).toMatchObject({ attempts: 4, waits: true });
-    expect(row?.last_error).toMatch(/^22P02: /);
+    expect(row?.last_error).toMatch(/^22P02: invalid input syntax for type numeric/);
     await q(`DELETE FROM rpt_outbox WHERE project_id = $1`, [w.project]);
     await setAnswers(db.ownerUrl, w, visit.id, "2026-10-19", []);
+  });
+
+  test("an event failing for weeks waits an hour, the wait does not overflow", async () => {
+    await enqueue(db.ownerUrl, w, "task_changed", { task_ids: ["not-a-uuid"] });
+    await q(`UPDATE rpt_outbox SET attempts = 5000 WHERE project_id = $1`, [w.project]);
+    expect((await processBatch(app, w.ctx)).failed).toHaveLength(1);
+    const [row] = await q(
+      `SELECT attempts, available_at - now() BETWEEN interval '3590 s' AND interval '3601 s' AS waits
+         FROM rpt_outbox WHERE project_id = $1`,
+      [w.project],
+    );
+    expect(row).toMatchObject({ attempts: 5001, waits: true });
+    await q(`DELETE FROM rpt_outbox WHERE project_id = $1`, [w.project]);
   });
 });

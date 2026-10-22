@@ -43,14 +43,15 @@ export async function renderOpenApi(app: App): Promise<string> {
  * tests): `auth`, `projects`, `catalog`, `config`, `sync`, `visits`, `plans` and `tasks`.
  */
 export function offlineModules() {
+  const offline = () => Promise.reject(new Error("no database: offline modules"));
   const platformDb: AuthDatabase = {
-    transaction: () => Promise.reject(new Error("no database: offline modules")),
+    transaction: offline,
     close: async () => {},
   };
   const appDb: AppDatabase = {
-    withContext: () => Promise.reject(new Error("no database: offline modules")),
-    ping: () => Promise.reject(new Error("no database: offline modules")),
-    listen: () => Promise.reject(new Error("no database: offline modules")),
+    withContext: offline,
+    ping: offline,
+    listen: offline,
     close: async () => {},
   };
   const auth = createAuth({

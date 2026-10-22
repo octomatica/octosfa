@@ -94,13 +94,14 @@ export async function processBatch(
         sql`DELETE FROM rpt_outbox WHERE id = ANY(${`{${doneIds.join(",")}}`}::bigint[])`,
       );
     }
-    // A retry waits 30 s, 1 min, 2 min … up to an hour (`attempts` before this failure).
+    // A retry waits 30 s, 1 min, 2 min … up to an hour (`attempts` before this failure; the power is
+    // capped so that it never leaves float8 however long the event keeps failing).
     for (const f of failed) {
       await tx.execute(sql`
         UPDATE rpt_outbox
            SET attempts = attempts + 1,
                last_error = ${describe(f.error)},
-               available_at = now() + make_interval(secs => least(30 * 2 ^ attempts, 3600))
+               available_at = now() + make_interval(secs => least(30 * 2 ^ least(attempts, 7), 3600))
          WHERE id = ANY(${`{${f.ids.join(",")}}`}::bigint[])`);
     }
     return { busy: false, done: doneIds.length, failed };
@@ -183,12 +184,15 @@ async function apply(tx: Transaction, events: OutboxEvent[]): Promise<void> {
 }
 
 /**
- * What `last_error` keeps: the SQLSTATE and the message of the driver, cut to 500 characters. It
- * stays in the project's own row of the queue (RLS); logs get only the code (`errorCode`).
+ * What `last_error` keeps: the SQLSTATE and the message of the database (the innermost `cause`, not
+ * drizzle's «Failed query: <SQL>»), cut to 500 characters. It stays in the project's own row of the
+ * queue (RLS); logs get only the code (`errorCode`).
  */
 function describe(err: unknown): string {
   const code = errorCode(err);
-  const message = err instanceof Error ? err.message : String(err);
+  let inner = err;
+  while (inner instanceof Error && inner.cause instanceof Error) inner = inner.cause;
+  const message = inner instanceof Error ? inner.message : String(inner);
   return `${code ? `${code}: ` : ""}${message}`.slice(0, 500);
 }
 

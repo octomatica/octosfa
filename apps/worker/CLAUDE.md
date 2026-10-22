@@ -8,8 +8,8 @@
 
 | Путь | Что |
 |---|---|
-| `bin/worker.ts`, `src/main.ts` | процесс: конфигурация (`src/config.ts`), пул `sfa_app`, health-check (`src/health.ts`, `GET /health` на `127.0.0.1:HEALTH_PORT`), первичное наполнение витрин, цикл |
-| `src/marts/worker.ts` | цикл: `LISTEN rpt_outbox` + опрос раз в `POLL_SECONDS` (5 с); раунды, пока есть что делать; лог и Sentry по сбоям |
+| `bin/worker.ts`, `src/main.ts` | процесс: конфигурация (`src/config.ts`), пул `sfa_app`, health-check (`src/health.ts`, `GET /health` на `127.0.0.1:HEALTH_PORT`), цикл с первичным наполнением |
+| `src/marts/worker.ts` | цикл: `LISTEN rpt_outbox` + опрос раз в `POLL_SECONDS` (5 с); первичное наполнение в первом раунде; раунды, пока есть что делать; сбой проекта не останавливает остальные; лог и Sentry по сбоям |
 | `src/marts/outbox.ts` | пачка событий проекта: блокировка проекта, `FOR UPDATE SKIP LOCKED`, слияние по виду, точка сохранения на группу, повтор сломанного события с паузой |
 | `src/marts/refresh.ts` | SQL обработчиков: что каждое событие перечитывает из рабочих таблиц и пишет в `rpt` (ADR-0064 п. 3) |
 | `src/marts/rebuild.ts`, `src/rebuild-cli.ts`, `bin/rebuild-reports.ts` | `rebuild-reports` по дням; контексты проектов; признак «витрины не наполнялись» |

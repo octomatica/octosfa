@@ -9,7 +9,6 @@ import { createErrorReporter } from "./errors.ts";
 import { startHealthServer } from "./health.ts";
 import { createLogger } from "./logger.ts";
 import { errorCode } from "./marts/outbox.ts";
-import { needsFirstFill, projectContexts, rebuildProject } from "./marts/rebuild.ts";
 import { createMartWorker, type MartWorker } from "./marts/worker.ts";
 
 export interface Running {
@@ -37,7 +36,13 @@ export async function start(
     { connectionString: config.databaseUrlApp, connectionTimeoutMillis: 3_000, max: 5 },
     { onError: (err) => logger.warn({ code: errorCode(err) }, "database connection lost") },
   );
-  const worker = createMartWorker({ db, logger, errors, pollSeconds: config.pollSeconds });
+  const worker = createMartWorker({
+    db,
+    logger,
+    errors,
+    pollSeconds: config.pollSeconds,
+    firstFill: true,
+  });
   let health: Server;
   try {
     health = await startHealthServer(
@@ -55,28 +60,12 @@ export async function start(
   }
   logger.info({ port: (health.address() as { port: number }).port }, "worker started");
 
-  let stopping = false;
+  // The first round fills never-filled projects before their events (ADR-0064 п. 4).
+  worker.start();
   const stop = async () => {
-    stopping = true;
     await worker.stop();
     await new Promise((resolve) => health.close(resolve));
     await Promise.all([db.close(), errors?.close()]);
   };
-  // First filling before the loop (ADR-0064 п. 4): marts of projects that have data but were never
-  // filled — every project of staging when the worker first starts. Events wait meanwhile.
-  void (async () => {
-    try {
-      for (const project of await projectContexts(db)) {
-        if (stopping) return;
-        if (!(await needsFirstFill(db, project))) continue;
-        const { days } = await rebuildProject(db, project, { onProgress: worker.beat });
-        logger.info({ project: project.projectId, days }, "marts: first filling done");
-      }
-    } catch (err) {
-      logger.error({ code: errorCode(err) }, "marts: first filling failed");
-      errors?.captureJobError(err, { job: "marts.first_fill" });
-    }
-    if (!stopping) worker.start();
-  })();
   return { worker, health, stop };
 }
