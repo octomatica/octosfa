@@ -17,7 +17,8 @@ Zod-схемы конфигурации визита, вычислитель у�
 | `src/publish-conditions.ts` | условия и ссылки (ADR-0024, ADR-0026): где какой источник, `q` только назад и не в чужой блок `per_product`, оператор и литерал по типу, имена атрибутов и списков по `Catalog` (стандартные поля — `STANDARD_OUTLET_ATTRIBUTES`, `STANDARD_PRODUCT_ATTRIBUTES`), существующие даты в границах; `conditionIssues` и таблица операторов (`CONDITION_OPERATORS`) экспортируются для редактора условий админки (2.10) |
 | `src/changes.ts` | `configChanges(previous, next)` — сводка изменений между версиями (2.8, [ADR-0028](../../docs/adr/0028-config-draft.md) п. 8): шаблоны, блоки и вопросы по ключу, `added`/`removed`/`changed` с изменёнными полями (`order`, `block` — перенос вопроса) и условиями отдельно. Только сервер и админка |
 | `src/generated/report-definition.ts` | **Сгенерировано** из `contracts/report-definition.schema.json`: `ReportDefinition` (ветки по `view`), `ReportTemplate` и схема константой. Руками не правится; из `index.ts` экспортируется поимённо (часть имён — с префиксом `Report`, чтобы не столкнуться с типами конфига) |
-| `src/reports.ts` | Zod-схемы `reportDefinitionSchema`, `reportTemplateSchema`; `parseReportDefinition` (схема + `schema_version`, `sort` по существующей метрике, `baseline` только с `deviation_pct`, без плейсхолдеров), `parseReportTemplate` (плюс объявленные и использованные параметры), `instantiateReportTemplate` (подстановка привязок проекта, необязательные без привязки выбрасываются); системные поля, агрегаты по типу вопроса, смысл параметров. Фикстуры `contracts/fixtures/reports/`, `contracts/fixtures/report-templates/` и шаблоны `contracts/report-templates/` — только этот пакет |
+| `src/generated/report-templates.ts` | **Сгенерировано** из `contracts/report-templates/*.json` (ADR-0066 п. 1): шаблоны стандартных отчётов дословно, константа `reportTemplatesJson`. Руками не правится |
+| `src/reports.ts` | `standardReportTemplates()` — шаблоны разобранные, по `order` (5.5); Zod-схемы `reportDefinitionSchema`, `reportTemplateSchema`; `parseReportDefinition` (схема + `schema_version`, `sort` по существующей метрике, `baseline` только с `deviation_pct`, без плейсхолдеров), `parseReportTemplate` (плюс объявленные и использованные параметры), `instantiateReportTemplate` (подстановка привязок проекта, необязательные без привязки выбрасываются); системные поля, агрегаты по типу вопроса, смысл параметров. Фикстуры `contracts/fixtures/reports/`, `contracts/fixtures/report-templates/` и шаблоны `contracts/report-templates/` — только этот пакет |
 | `scripts/generate.mjs` | генератор |
 
 ## Правила
@@ -33,7 +34,7 @@ Zod-схемы конфигурации визита, вычислитель у�
 ## Команды
 
 ```sh
-pnpm --filter @sfa/config generate    # типы и схемы из contracts/{visit-config,visit-answers,report-definition}.schema.json
+pnpm --filter @sfa/config generate    # типы и схемы из contracts/{visit-config,visit-answers,report-definition}.schema.json и шаблоны contracts/report-templates/
 pnpm --filter @sfa/config lint        # Biome: форматирование + линтер (без записи)
 pnpm --filter @sfa/config format      # применить форматирование
 pnpm --filter @sfa/config typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)

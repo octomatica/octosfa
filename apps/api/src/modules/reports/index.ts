@@ -1,6 +1,7 @@
 // Module `reports`: reporting over marts (slice 5, RFC-5). It owns schema `rpt`, `rpt_outbox` and
-// `report` (ADR-0062); the field catalog and the compiler (task 5.4, ADR-0065); the photo report
-// (task 5.6, ADR-0067).
+// `report` (ADR-0062); the field catalog and the compiler (task 5.4, ADR-0065); the standard reports
+// of a project and the choice of their questions (task 5.5, ADR-0066); the photo report (task 5.6,
+// ADR-0067).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase } from "@sfa/db";
@@ -37,8 +38,14 @@ export interface ReportsOptions {
   configs: Pick<ConfigDocuments, "currentVersion" | "find">;
   /** Attributes of outlets and SKU (`reportAttributes` of `catalog`). */
   attributes: ReportAttributes;
-  /** Time zone and cancellation reasons (`projectSettings` of `projects`). */
-  settings: Pick<ProjectSettings, "timezone" | "cancelReasons">;
+  /**
+   * Time zone, cancellation reasons and the questions of standard reports (`projectSettings` of
+   * `projects`).
+   */
+  settings: Pick<
+    ProjectSettings,
+    "timezone" | "cancelReasons" | "reportParams" | "setReportParams"
+  >;
   /** The last pull of users (`syncState` of `sync`). */
   sync: SyncState;
   /** Photo storage (the one of `visits`): links of the photo report; unset — the links are empty. */
@@ -51,8 +58,8 @@ export interface ReportsOptions {
 
 export interface Reports {
   /**
-   * `/projects/{projectId}/report-fields`, `…/reports/{reportId}/run`, `…/report-runs`,
-   * `…/photo-report`.
+   * `/projects/{projectId}/report-fields`, `…/reports`, `…/report-settings`,
+   * `…/reports/{reportId}/run`, `…/report-runs`, `…/photo-report`.
    */
   adminRoutes: FastifyPluginAsyncZod;
 }

@@ -130,6 +130,36 @@ export async function updateDeviceSettings(
 }
 
 /**
+ * Keys chosen for the parameters of standard reports (ADR-0066 п. 2): parameter → question or SKU
+ * attribute key; `null` — cleared by the Project admin. `undefined` — no such project in the context.
+ * Locks the project row until the end of the transaction: the caller writes them back changed, and
+ * two such transactions at once would lose one change.
+ */
+export async function reportParams(
+  tx: Transaction,
+  projectId: string,
+): Promise<Record<string, string | null> | undefined> {
+  const [row] = await tx
+    .select({ params: project.reportParams })
+    .from(project)
+    .where(eq(project.id, projectId))
+    .for("update");
+  return row && (row.params as Record<string, string | null>);
+}
+
+/** Replaces the keys of the parameters of standard reports (the caller merges a change). */
+export async function setReportParams(
+  tx: Transaction,
+  projectId: string,
+  params: Record<string, string | null>,
+): Promise<void> {
+  await tx
+    .update(project)
+    .set({ reportParams: params, updatedAt: sql`now()` })
+    .where(eq(project.id, projectId));
+}
+
+/**
  * Hours after the local midnight that follows the day of a visit while it can still be corrected
  * (RFC-4 «Завершение», ADR-0036 п. 7); `undefined` — no such project in the context.
  */

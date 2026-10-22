@@ -1,5 +1,5 @@
 {
-  "id": "0add8b25-5ade-4488-bc32-aa37a2a36266",
+  "id": "3c7be32f-3016-4019-a132-9d13ffa49df9",
   "prevId": "289fa451-be17-4129-9339-12b37ec44334",
   "version": "7",
   "dialect": "postgresql",
@@ -1710,19 +1710,6 @@
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
-        },
-        "thumb_at": {
-          "name": "thumb_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "sha256_mismatch": {
-          "name": "sha256_mismatch",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
         }
       },
       "indexes": {
@@ -3908,6 +3895,13 @@
           "notNull": true,
           "default": "'19:00'"
         },
+        "report_params": {
+          "name": "report_params",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -3981,6 +3975,10 @@
         "project_edit_window_hours_range": {
           "name": "project_edit_window_hours_range",
           "value": "\"project\".\"edit_window_hours\" BETWEEN 0 AND 23"
+        },
+        "project_report_params_object": {
+          "name": "project_report_params_object",
+          "value": "jsonb_typeof(\"project\".\"report_params\") = 'object'"
         }
       },
       "isRLSEnabled": false

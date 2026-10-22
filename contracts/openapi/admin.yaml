@@ -101,6 +101,30 @@ components:
       required:
         - definition
       additionalProperties: false
+    UpdateReportSettingsRequestInput:
+      type: object
+      properties:
+        availability:
+          nullable: true
+          type: string
+          minLength: 1
+          maxLength: 200
+        price:
+          nullable: true
+          type: string
+          minLength: 1
+          maxLength: 200
+        rrp:
+          nullable: true
+          type: string
+          minLength: 1
+          maxLength: 200
+        promo:
+          nullable: true
+          type: string
+          minLength: 1
+          maxLength: 200
+      additionalProperties: false
     AdminLoginRequestInput:
       type: object
       properties:
@@ -972,6 +996,86 @@ components:
         - labels
         - truncated
       additionalProperties: false
+    ReportListEntry:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        template_key:
+          nullable: true
+          type: string
+        title:
+          type: string
+        visible_to_client:
+          type: boolean
+        missing_params:
+          type: array
+          items:
+            type: string
+            enum:
+              - availability
+              - price
+              - rrp
+              - promo
+        views:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+      required:
+        - id
+        - template_key
+        - title
+        - visible_to_client
+        - missing_params
+        - views
+      additionalProperties: false
+    ReportParamSetting:
+      type: object
+      properties:
+        key:
+          nullable: true
+          type: string
+        label:
+          nullable: true
+          type: string
+        candidates:
+          type: array
+          items:
+            type: object
+            properties:
+              key:
+                type: string
+              label:
+                type: string
+            required:
+              - key
+              - label
+            additionalProperties: false
+      required:
+        - key
+        - label
+        - candidates
+      additionalProperties: false
+    ReportSettings:
+      type: object
+      properties:
+        availability:
+          $ref: "#/components/schemas/ReportParamSetting"
+        price:
+          $ref: "#/components/schemas/ReportParamSetting"
+        rrp:
+          $ref: "#/components/schemas/ReportParamSetting"
+        promo:
+          $ref: "#/components/schemas/ReportParamSetting"
+      required:
+        - availability
+        - price
+        - rrp
+        - promo
+      additionalProperties: false
     ReportRefusal:
       type: object
       properties:
@@ -988,6 +1092,16 @@ components:
           enum:
             - report_too_heavy
             - report_busy
+            - report_not_configured
+        missing_params:
+          type: array
+          items:
+            type: string
+            enum:
+              - availability
+              - price
+              - rrp
+              - promo
       required:
         - statusCode
         - error
@@ -6463,14 +6577,148 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/reports:
+    get:
+      summary: "Reports of the project: the 7 standard ones by their order"
+      description: Standard reports appear in a project at its first list and follow
+        the templates of the repository and the questions chosen in the settings
+        «Reports» (ADR-0066). Platform admin and the Project admin — the whole
+        project; a supervisor — their subtree, whatever the filters; the
+        observer — 403 until task 5.11.
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ReportListEntry"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/report-settings:
+    get:
+      summary: "The settings «Reports»: questions of availability, price, promo and
+        the RRP"
+      description: A parameter never chosen gets the single fitting question
+        automatically (not the RRP). Platform admin and the Project admin;
+        anyone else who sees the project — 403.
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportSettings"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      summary: Choose questions of standard reports; a field left out keeps its value
+      description: "`null` clears a choice, and it is not made automatically again. A
+        key that does not fit the parameter — 400 with the field. Platform admin
+        and the Project admin; anyone else who sees the project — 403."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateReportSettingsRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportSettings"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/admin/v1/projects/{projectId}/reports/{reportId}/run:
     post:
       summary: Run one view of a report of the project with the filters of the screen
-      description: A refused definition or filter — 400 with the path; over 15 s — 422
-        report_too_heavy; no place for a heavy query within 15 s — 429
-        report_busy. Platform admin and the Project admin — the whole project; a
-        supervisor — their subtree, whatever the filters; the observer — 403
-        until task 5.11.
+      description: A refused definition or filter — 400 with the path; a standard
+        report whose question is not chosen — 409 report_not_configured with
+        missing_params; over 15 s — 422 report_too_heavy; no place for a heavy
+        query within 15 s — 429 report_busy. Platform admin and the Project
+        admin — the whole project; a supervisor — their subtree, whatever the
+        filters; the observer — 403 until task 5.11.
       requestBody:
         required: true
         content:
@@ -6523,6 +6771,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportRefusal"
         "422":
           description: Default Response
           content:

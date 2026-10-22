@@ -2,10 +2,11 @@
 //   - visit-config.ts from visit-config.schema.json,
 //   - visit-answers.ts from visit-answers.schema.json (ADR-0017),
 //   - report-definition.ts from report-definition.schema.json (RFC-5, ADR-0063),
+//   - report-templates.ts from the standard report templates in report-templates/ (ADR-0066),
 // each with TypeScript types (json-schema-to-typescript) and the schema itself as a constant, so
 // the package builds Zod schemas without reading files (works in the browser).
 // The result is committed; CI regenerates it and fails on any diff (scripts/ci/contracts-check.sh).
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile } from "json-schema-to-typescript";
@@ -61,3 +62,23 @@ for (const { file, type, constant } of SCHEMAS) {
   await mkdir(dirname(outPath), { recursive: true });
   await writeFile(outPath, body);
 }
+
+// Standard report templates (ADR-0066 п. 1): the API instantiates them for every project, so they
+// ship with the code as data, by file name. `parseReportTemplate` checks them (tests).
+const templatesDir = resolve(root, "../../contracts/report-templates");
+const templateFiles = (await readdir(templatesDir)).filter((f) => f.endsWith(".json")).sort();
+const templates = [];
+for (const file of templateFiles) {
+  templates.push(JSON.parse(await readFile(resolve(templatesDir, file), "utf8")));
+}
+await writeFile(
+  resolve(root, "src/generated/report-templates.ts"),
+  [
+    "// GENERATED CODE - DO NOT MODIFY BY HAND",
+    "// Source: contracts/report-templates/*.json. Regenerate: pnpm --filter @sfa/config generate",
+    "",
+    "/** The standard report templates, verbatim, by file name. */",
+    `export const reportTemplatesJson: unknown[] = ${JSON.stringify(templates, null, 2)};`,
+    "",
+  ].join("\n"),
+);
