@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { CancelReasonsCard } from "@/features/cancel-reasons";
 import { useProjectSettings, useProjects, useUpdateProjectSettings } from "@/features/queries";
+import { ReportSettingsCard } from "@/features/report-settings";
 import { LoadState, PageTitle } from "./app-layout";
 
 type ProjectSettings = components["schemas"]["ProjectSettings"];
@@ -23,8 +24,8 @@ export function editWindowText(hours: number): string {
 
 /**
  * Platform admin, Project admin: settings of a project for devices (tasks 2.6 and 3.6, ADR-0031
- * п. 8, ADR-0036 п. 7) and its cancellation reasons. They reach the phones with the next sync, no
- * new config version needed.
+ * п. 8, ADR-0036 п. 7), its cancellation reasons and the questions of its reports (task 5.7).
+ * Device settings reach the phones with the next sync, no new config version needed.
  */
 export function ProjectSettingsPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId/settings" });
@@ -79,6 +80,7 @@ export function ProjectSettingsPage() {
       )}
       {settings.data && <VisitTimesCard projectId={projectId} saved={settings.data} />}
       {settings.data && <CancelReasonsCard projectId={projectId} />}
+      {settings.data && <ReportSettingsCard projectId={projectId} />}
     </>
   );
 }
