@@ -1,5 +1,5 @@
-// S0-D5 (code part, ADR-0001): only `auth` and the platform part of `projects` in apps/api may
-// import the sfa_platform pool. Runs the repository Biome config against probe files laid out
+// S0-D5 (code part, ADR-0001): only `auth`, the platform part of `projects` and `access-log`
+// (ADR-0085) in apps/api may import the sfa_platform pool. Runs the repository Biome config against probe files laid out
 // like the monorepo; `pnpm lint` of each package applies the same rule in CI.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -19,6 +19,7 @@ const MAIN = `import { createAppDatabase } from "@sfa/db";\n\nexport const x = c
 const probes: Record<string, string> = {
   "apps/api/src/modules/auth/service.ts": PLATFORM,
   "apps/api/src/modules/projects/platform/service.ts": PLATFORM,
+  "apps/api/src/modules/access-log/repository.ts": PLATFORM,
   "apps/api/src/modules/projects/service.ts": PLATFORM,
   "apps/api/src/modules/visits/service.ts": PLATFORM,
   "apps/api/src/modules/visits/relative.ts": RELATIVE,
@@ -27,7 +28,7 @@ const probes: Record<string, string> = {
   "apps/admin/src/main.ts": PLATFORM,
 };
 
-test("importing the sfa_platform pool outside auth and projects/platform is a lint error", () => {
+test("importing the sfa_platform pool outside auth, projects/platform and access-log is a lint error", () => {
   const config = JSON.parse(readFileSync(join(repo, "biome.json"), "utf8"));
   delete config.$schema;
   config.vcs = { enabled: false };

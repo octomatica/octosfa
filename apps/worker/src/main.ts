@@ -1,5 +1,6 @@
-// The worker process (RFC-3, ADR-0064, ADR-0067, ADR-0076): marts from rpt_outbox and, with Valkey
-// and the photo storage configured, thumbnails of photos and exports to Excel and ZIP. Like the API, `start` loads the
+// The worker process (RFC-3, ADR-0064, ADR-0067, ADR-0076, ADR-0086): marts from rpt_outbox,
+// retention (with the photo storage — of files too) and, with Valkey and the photo storage
+// configured, thumbnails of photos and exports to Excel and ZIP. Like the API, `start` loads the
 // configuration, connects as sfa_app and returns `undefined` after a `fatal` line when it cannot
 // start; bin/worker.ts turns that into the exit code.
 import type { Server } from "node:http";
@@ -12,6 +13,7 @@ import { startHealthServer } from "./health.ts";
 import { createLogger } from "./logger.ts";
 import { errorCode } from "./marts/outbox.ts";
 import { createMartWorker, type MartWorker } from "./marts/worker.ts";
+import { startRetention } from "./retention/retention.ts";
 import { createPhotoFiles } from "./thumbs/files.ts";
 import { createThumbQueue, startThumbWorker } from "./thumbs/queue.ts";
 
@@ -41,7 +43,7 @@ export async function start(
     { onError: (err) => logger.warn({ code: errorCode(err) }, "database connection lost") },
   );
   const jobs = config.jobs;
-  const files = jobs ? createPhotoFiles(jobs.storage) : undefined;
+  const files = config.storage ? createPhotoFiles(config.storage) : undefined;
   const thumbQueue = jobs ? createThumbQueue(jobs.redisUrl) : undefined;
   if (!jobs) {
     logger.warn("REDIS_URL or the photo storage is not set: no thumbnails or exports, marts only");
@@ -81,8 +83,10 @@ export async function start(
   const dispatcher = exportQueue
     ? startExportDispatcher({ db, queue: exportQueue, logger })
     : undefined;
+  if (!files) logger.warn("the photo storage is not set: retention keeps photo files");
+  const retention = startRetention({ db, files, logger, errors }, config.retentionMinutes * 60_000);
   const closeThumbs = async () => {
-    await dispatcher?.stop();
+    await Promise.all([dispatcher?.stop(), retention.stop()]);
     await Promise.all([
       thumbWorker?.close(),
       thumbQueue?.close(),

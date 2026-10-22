@@ -480,9 +480,16 @@ export class TasksService {
     return this.deps.appDb.withContext(actor, async (tx) => {
       await lockChangeSeq(tx, projectId);
       const timezone = await this.timezone(tx, projectId);
+      const months = await this.deps.settings.photoRetentionMonths(tx, projectId);
+      if (months === undefined) throw new Error(`project ${projectId} not visible in its context`);
+      const at = this.deps.now();
       const marked =
         !own.row.examplePhotoUploadedAt &&
-        (await markExampleUploaded(tx, own.row.id, { ...file, at: this.deps.now() }));
+        (await markExampleUploaded(tx, own.row.id, {
+          ...file,
+          at,
+          expiresAt: await plusMonths(tx, at, months),
+        }));
       const row = await findTask(tx, own.row.id, timezone);
       if (!row?.examplePhotoUploadedAt || !row.examplePhotoId) {
         throw new Error(`task ${own.row.id}: example photo not marked`);
@@ -494,8 +501,6 @@ export class TasksService {
       ) {
         return fail("photo_conflict");
       }
-      const months = await this.deps.settings.photoRetentionMonths(tx, projectId);
-      if (months === undefined) throw new Error(`project ${projectId} not visible in its context`);
       if (marked) {
         log.info(
           { task_id: row.id, project_id: projectId, user_id: user.id },
@@ -507,7 +512,9 @@ export class TasksService {
         value: {
           photoId: row.examplePhotoId,
           uploadedAt: row.examplePhotoUploadedAt,
-          expiresAt: await plusMonths(tx, row.examplePhotoUploadedAt, months),
+          // Stored since task 7.4; a retention changed since the upload has moved it (ADR-0086).
+          expiresAt:
+            row.examplePhotoExpiresAt ?? (await plusMonths(tx, row.examplePhotoUploadedAt, months)),
         },
       } as const;
     });
@@ -533,7 +540,10 @@ export class TasksService {
       const team = await this.deps.org.subtree(tx, projectId, ctx.userId);
       return team.includes(found.assigneeId) ? found : undefined;
     });
-    if (!row?.examplePhotoUploadedAt || !row.examplePhotoStorageKey) return fail("photo_not_found");
+    // Deleted by retention (ADR-0086): gone like a photo never uploaded.
+    if (!row?.examplePhotoUploadedAt || !row.examplePhotoStorageKey || row.examplePhotoDeletedAt) {
+      return fail("photo_not_found");
+    }
     return {
       ok: true,
       value: await storage.downloadUrl(row.examplePhotoStorageKey, this.deps.now()),
@@ -702,19 +712,16 @@ export class TasksService {
     if (!checked.ok) return checked;
 
     const now = this.deps.now();
-    let examplePhoto: Parameters<typeof insertTask>[1]["examplePhoto"];
+    let stored: { id: string; storageKey: string; sizeBytes: number; sha256: string } | undefined;
     if (photo && this.deps.storage) {
       const photoId = randomUUID();
       const storageKey = examplePhotoKey(projectId, photoId, now);
       await this.deps.storage.putObject(storageKey, photo);
-      examplePhoto = {
+      stored = {
         id: photoId,
         storageKey,
-        uploaded: {
-          sizeBytes: photo.length,
-          sha256: createHash("sha256").update(photo).digest("hex"),
-          at: now,
-        },
+        sizeBytes: photo.length,
+        sha256: createHash("sha256").update(photo).digest("hex"),
       };
     }
     const result = await this.deps.appDb.withContext(actor, async (tx) => {
@@ -722,6 +729,18 @@ export class TasksService {
       // Again under the lock: a member or an outlet may have changed while the photo was stored.
       const refused = await this.checkItems(tx, actor, input.items);
       if (refused) return refused;
+      let examplePhoto: Parameters<typeof insertTask>[1]["examplePhoto"];
+      if (stored) {
+        const months = await this.deps.settings.photoRetentionMonths(tx, projectId);
+        if (months === undefined)
+          throw new Error(`project ${projectId} not visible in its context`);
+        const { id, storageKey, sizeBytes, sha256 } = stored;
+        examplePhoto = {
+          id,
+          storageKey,
+          uploaded: { sizeBytes, sha256, at: now, expiresAt: await plusMonths(tx, now, months) },
+        };
+      }
       const ids: string[] = [];
       for (const item of input.items) {
         const id = randomUUID();
@@ -847,12 +866,15 @@ export class TasksService {
     const { task } = found;
     const { storage } = this.deps;
     const now = this.deps.now();
-    const link = async (p: { uploadStatus: string; storageKey: string }) =>
-      p.uploadStatus === "uploaded" && storage
+    const link = async (p: { uploadStatus: string; storageKey: string; deletedAt: Date | null }) =>
+      p.uploadStatus === "uploaded" && !p.deletedAt && storage
         ? await storage.downloadUrl(p.storageKey, now)
         : undefined;
     const examplePhotoLink =
-      storage && task.examplePhotoUploadedAt && task.examplePhotoStorageKey
+      storage &&
+      task.examplePhotoUploadedAt &&
+      task.examplePhotoStorageKey &&
+      !task.examplePhotoDeletedAt
         ? await storage.downloadUrl(task.examplePhotoStorageKey, now)
         : undefined;
     // Results come only from visits of the assignee (ADR-0055 п. 2), whose name the task has.

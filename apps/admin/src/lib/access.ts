@@ -151,6 +151,14 @@ export function canManageUsers(user: SessionUser, projectId: string): boolean {
 export const canViewReports = canViewVisits;
 
 /**
+ * Who sees and changes the photo retention of a project and its reminder on the home page (task 7.4,
+ * В3): Platform admin and its Project admin; the observer and a supervisor get 403 from the API.
+ */
+export function canManagePhotoRetention(user: SessionUser, projectId: string): boolean {
+  return canManagePlan(user, projectId);
+}
+
+/**
  * Who chooses the questions of the standard reports (settings «Reports», ADR-0066 п. 4): Platform
  * admin and its Project admin, as the other project settings.
  */

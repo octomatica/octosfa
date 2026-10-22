@@ -78,10 +78,19 @@ describe("report_export", () => {
       );
       expect(await rejectionCode(update)).toBe("42501");
     }
-    const del = app.withContext(ctxA, (tx) =>
-      tx.execute(sql`DELETE FROM report_export WHERE id = ${id}`),
-    );
-    expect(await rejectionCode(del)).toBe("42501");
+  });
+
+  test("the worker deletes rows by retention, only of its project (ADR-0086)", async () => {
+    const { rows } = await insertA("kind", sql`'zip'`);
+    const id = rows[0]?.id as string;
+    const ctxB: SessionContext = { tenantId: B.tenant, projectId: B.project, userId: B.user };
+    const deleteAs = (ctx: SessionContext) =>
+      app.withContext(
+        ctx,
+        async (tx) => (await tx.execute(sql`DELETE FROM report_export WHERE id = ${id}`)).rowCount,
+      );
+    expect(await deleteAs(ctxB)).toBe(0);
+    expect(await deleteAs(ctxA)).toBe(1);
   });
 });
 

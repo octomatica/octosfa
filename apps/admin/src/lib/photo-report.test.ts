@@ -25,6 +25,7 @@ const photo = (id: string, over: Partial<PhotoReportItem> = {}): PhotoReportItem
   thumb_url: null,
   url: null,
   url_expires_at: null,
+  deleted_at: null,
   ...over,
 });
 

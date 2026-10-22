@@ -6,6 +6,7 @@ import {
   AbortMultipartUploadCommand,
   CompleteMultipartUploadCommand,
   CreateMultipartUploadCommand,
+  DeleteObjectsCommand,
   GetObjectCommand,
   NoSuchKey,
   PutObjectCommand,
@@ -37,8 +38,16 @@ export interface PhotoFiles {
     body: AsyncIterable<Uint8Array | string>,
     partBytes?: number,
   ): Promise<number>;
+  /**
+   * Deletes the objects (retention, ADR-0086); an absent key is not an error, so a repeat after a
+   * crash deletes nothing new. Throws if storage refused any of them.
+   */
+  remove(keys: readonly string[]): Promise<void>;
   close(): void;
 }
+
+/** S3 DeleteObjects takes at most this many keys. */
+const DELETE_BATCH = 1000;
 
 export function createPhotoFiles(config: PhotoStorageConfig): PhotoFiles {
   const client = new S3Client({
@@ -152,6 +161,21 @@ export function createPhotoFiles(config: PhotoStorageConfig): PhotoFiles {
             .catch(() => {});
         }
         throw err;
+      }
+    },
+    async remove(keys) {
+      for (let i = 0; i < keys.length; i += DELETE_BATCH) {
+        const chunk = keys.slice(i, i + DELETE_BATCH);
+        const result = await client.send(
+          new DeleteObjectsCommand({
+            Bucket: config.bucket,
+            Delete: { Objects: chunk.map((Key) => ({ Key })), Quiet: true },
+          }),
+        );
+        const failed = (result.Errors ?? []).filter((e) => e.Code !== "NoSuchKey");
+        if (failed.length > 0) {
+          throw new Error(`storage refused to delete ${failed.length} objects: ${failed[0]?.Code}`);
+        }
       }
     },
     close() {

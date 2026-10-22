@@ -19,8 +19,10 @@ export type ThumbOutcome =
   | "exists"
   /** No row: the photo is not uploaded or no longer in its visit. */
   | "not_in_marts"
-  /** No original in storage (deleted by retention). */
-  | "file_missing";
+  /** No original in storage. */
+  | "file_missing"
+  /** The photo is deleted by retention (ADR-0086): no thumbnail is made after its files are gone. */
+  | "deleted";
 
 export interface ThumbResult {
   outcome: ThumbOutcome;
@@ -38,8 +40,14 @@ export async function makeThumbnail(
     context,
     async (tx) =>
       (
-        await tx.execute<{ storage_key: string; has_thumb: boolean; sha256: string | null }>(sql`
-          SELECT fp.storage_key, fp.thumb_at IS NOT NULL AS has_thumb, p.sha256
+        await tx.execute<{
+          storage_key: string;
+          has_thumb: boolean;
+          deleted: boolean;
+          sha256: string | null;
+        }>(sql`
+          SELECT fp.storage_key, fp.thumb_at IS NOT NULL AS has_thumb,
+                 fp.deleted_at IS NOT NULL AS deleted, p.sha256
             FROM rpt.fact_photo fp
             LEFT JOIN photo p ON p.id = fp.photo_id AND p.local_date = fp.visit_date
            WHERE fp.photo_id = ${job.photoId}`)
@@ -47,6 +55,7 @@ export async function makeThumbnail(
     { accessMode: "read only" },
   );
   if (row === undefined) return { outcome: "not_in_marts", sha256Mismatch: false };
+  if (row.deleted) return { outcome: "deleted", sha256Mismatch: false };
   if (row.has_thumb) return { outcome: "exists", sha256Mismatch: false };
   const original = await files.get(row.storage_key);
   if (original === undefined) return { outcome: "file_missing", sha256Mismatch: false };

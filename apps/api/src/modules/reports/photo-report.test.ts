@@ -189,6 +189,7 @@ type Page = {
       product: { id: string; name: string | null } | null;
       source: string;
       old_photo: boolean;
+      deleted_at: string | null;
       thumb_url: string | null;
       url: string | null;
       url_expires_at: string | null;
@@ -222,7 +223,7 @@ describe("the feed", () => {
   test("newest visits first, photos of a visit by time; the card; thumbnail or original", async () => {
     const p = await page();
     expect(p.visits.map((v) => v.visit_id)).toEqual([V2, V1, V3, V4]);
-    expect(ids(p)).toEqual([F(3), F(2), F(1), F(4), F(6)]);
+    expect(ids(p)).toEqual([F(3), F(2), F(1), F(4), F(5), F(6)]);
     expect(p.next_cursor).toBeNull();
     const [v2, v1, v3] = p.visits;
     expect(v2).toMatchObject({
@@ -247,6 +248,7 @@ describe("the feed", () => {
       taken_at: "2026-10-10T07:05:00.000Z",
       source: "gallery",
       old_photo: true,
+      deleted_at: null,
       thumb_url: `https://files.test/${thumbKey(key(V2, F(3)))}`,
       url: `https://files.test/${key(V2, F(3))}`,
       url_expires_at: "2026-10-15T10:15:00.000Z",
@@ -261,6 +263,14 @@ describe("the feed", () => {
       question_label: null,
       task_id: TASK,
     });
+    // Deleted by retention (ADR-0086): in the feed, without links.
+    expect(v3?.photos[1]).toMatchObject({
+      id: F(5),
+      deleted_at: "2026-10-15T00:00:00.000Z",
+      thumb_url: null,
+      url: null,
+      url_expires_at: null,
+    });
   });
 
   test("pages by cursor: a visit cut by a page goes on with the same visit", async () => {
@@ -274,18 +284,18 @@ describe("the feed", () => {
       if (p.next_cursor === null) break;
       cursor = p.next_cursor;
     }
-    expect(seen).toEqual([F(3), F(2), F(1), F(4), F(6)]);
-    // Page 1: V2, V1 (F2); page 2: V1 (F1), V3; page 3: V4.
-    expect(visits).toEqual([V2, V1, V1, V3, V4]);
+    expect(seen).toEqual([F(3), F(2), F(1), F(4), F(5), F(6)]);
+    // Page 1: V2, V1 (F2); page 2: V1 (F1), V3 (F4); page 3: V3 (F5), V4.
+    expect(visits).toEqual([V2, V1, V1, V3, V3, V4]);
     // The cursor keeps microseconds of the visit start (V1 starts at .123456).
     const first = await page({ limit: 2 });
     expect(decodePhotoCursor(first.next_cursor as string)?.[1]).toMatch(/\.123456\+00$/);
   });
 
   test("filters: period, chain, outlet, user, question, SKU", async () => {
-    expect(ids(await page({ from: "2026-10-12", to: "2026-10-12" }))).toEqual([F(4)]);
+    expect(ids(await page({ from: "2026-10-12", to: "2026-10-12" }))).toEqual([F(4), F(5)]);
     expect(ids(await page({ chain: "Biedronka" }))).toEqual([F(3)]);
-    expect(ids(await page({ outlet_id: O1 }))).toEqual([F(2), F(1), F(4), F(6)]);
+    expect(ids(await page({ outlet_id: O1 }))).toEqual([F(2), F(1), F(4), F(5), F(6)]);
     expect(ids(await page({ user_id: X }))).toEqual([F(3)]);
     expect(ids(await page({ question_key: "shelf_photo_after" }))).toEqual([F(1)]);
     expect(ids(await page({ product_id: P1 }))).toEqual([F(3)]);
@@ -293,13 +303,13 @@ describe("the feed", () => {
   });
 
   test("a supervisor sees their subtree whatever the filters", async () => {
-    expect(ids(await page({}, tokens.supervisor))).toEqual([F(2), F(1), F(4), F(6)]);
+    expect(ids(await page({}, tokens.supervisor))).toEqual([F(2), F(1), F(4), F(5), F(6)]);
     expect(ids(await page({ user_id: X }, tokens.supervisor))).toEqual([]);
-    expect(ids(await page({}, tokens.platform))).toHaveLength(5);
+    expect(ids(await page({}, tokens.platform))).toHaveLength(6);
   });
 
   test("the client observer: no photos of tasks (ADR-0074 п. 1)", async () => {
-    expect(ids(await page({}, tokens.observer))).toEqual([F(3), F(2), F(1), F(6)]);
+    expect(ids(await page({}, tokens.observer))).toEqual([F(3), F(2), F(1), F(5), F(6)]);
   });
 
   test("refusals: another project, a bad cursor or period", async () => {

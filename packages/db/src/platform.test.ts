@@ -47,7 +47,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     // Task 3.4 (ADR-0040): a correction replaces the answers of a visit; the journal of refused
     // uploads is written and read.
     answer: ["SELECT", "INSERT", "DELETE"],
-    visit_rejection: ["SELECT", "INSERT"],
+    // Task 7.4 (ADR-0086): the worker deletes rejections older than 12 months.
+    visit_rejection: ["SELECT", "INSERT", "DELETE"],
     // Task 4.1 (ADR-0050): tasks are never deleted, their changes are column grants; the sync
     // state is upserted by every pull.
     visit_task: ["SELECT", "INSERT"],
@@ -67,7 +68,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     "rpt.fact_visit": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.last_price": ["SELECT", "INSERT", "UPDATE"],
     // Task 5.9 (ADR-0076): exports are created and never deleted; their state is column grants.
-    report_export: ["SELECT", "INSERT"],
+    // Task 7.4 (ADR-0086): the worker deletes rows 30 days after the file expired.
+    report_export: ["SELECT", "INSERT", "DELETE"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
   // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.
@@ -81,6 +83,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     refresh_token: ["SELECT", "INSERT"],
     // Task 3.9 (ADR-0042): copies of local database keys are saved, issued and deleted.
     db_key_copy: ["SELECT", "INSERT", "DELETE"],
+    // Task 7.3 (ADR-0085): the Access log page reads the journal; rows past 24 months are deleted.
+    platform_access_log: ["SELECT", "DELETE"],
   },
 };
 
@@ -96,9 +100,11 @@ const EXPECTED_COLUMNS: Record<
 > = {
   sfa_app: {
     // RFC-1 «Фото»: `complete` marks the upload; a correction (ADR-0040 п. 3) moves a photo to
-    // another answer, also a task result (ADR-0050 п. 4), or marks it removed.
+    // another answer, also a task result (ADR-0050 п. 4), or marks it removed. Retention (ADR-0086):
+    // a change of the term moves `expires_at`, the worker marks a deleted file.
     photo: {
       UPDATE: [
+        "deleted_at",
         "expires_at",
         "product_id",
         "question_key",
@@ -110,8 +116,8 @@ const EXPECTED_COLUMNS: Record<
         "uploaded_at",
       ],
     },
-    // ADR-0050 п. 3: text, due date, photo flag, status with its fields and the example photo;
-    // never the author, the assignee or the outlet.
+    // ADR-0050 п. 3: text, due date, photo flag, status with its fields and the example photo (its
+    // retention — ADR-0086); never the author, the assignee or the outlet.
     visit_task: {
       UPDATE: [
         "cancelled_at",
@@ -120,6 +126,8 @@ const EXPECTED_COLUMNS: Record<
         "done_visit_id",
         "done_visit_local_date",
         "due_date",
+        "example_photo_deleted_at",
+        "example_photo_expires_at",
         "example_photo_id",
         "example_photo_sha256",
         "example_photo_size_bytes",
@@ -149,6 +157,18 @@ const EXPECTED_COLUMNS: Record<
     },
     // ADR-0062 п. 7: the worker locks events (FOR UPDATE SKIP LOCKED) and puts off a failed one.
     rpt_outbox: { UPDATE: ["attempts", "available_at", "last_error"] },
+    // ADR-0085: the API appends to the access journal (never its time or status) and never reads it.
+    platform_access_log: {
+      INSERT: [
+        "method",
+        "project_id",
+        "request_id",
+        "request_key",
+        "route",
+        "tenant_id",
+        "user_id",
+      ],
+    },
     // ADR-0076 п. 1: the worker writes the state and the file, the API the first download; never
     // who asked, what or the query.
     report_export: {
@@ -185,6 +205,8 @@ const EXPECTED_COLUMNS: Record<
     auth_session: { UPDATE: ["revoked_at"] },
     refresh_token: { UPDATE: ["used_at", "voided_at"] },
     db_key_copy: { UPDATE: ["ciphertext", "device_id", "nonce", "seen_at", "updated_at"] },
+    // ADR-0085: the status of the response, once.
+    platform_access_log: { UPDATE: ["status"] },
   },
 };
 

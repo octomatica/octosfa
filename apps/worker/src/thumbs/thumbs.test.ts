@@ -157,6 +157,19 @@ describe("a thumbnail job", () => {
       "not_in_marts",
     );
   });
+
+  test("a photo deleted by retention gets no thumbnail (ADR-0086)", async () => {
+    const { photo, key } = await photoInMarts(await photoFile());
+    await query(db.ownerUrl, "UPDATE rpt.fact_photo SET deleted_at = now() WHERE photo_id = $1", [
+      photo,
+    ]);
+    expect(await makeThumbnail(app, files, { ...w.ctx, photoId: photo })).toEqual({
+      outcome: "deleted",
+      sha256Mismatch: false,
+    });
+    expect(await files.get(thumbKey(key))).toBeUndefined();
+    expect((await marks(photo))?.thumb_at).toBeNull();
+  });
 });
 
 test("storage errors other than a missing object are thrown", async () => {
@@ -282,6 +295,7 @@ describe("the queue", () => {
       put: files.put,
       stream: files.stream,
       upload: files.upload,
+      remove: files.remove,
       close: () => {},
     };
     const queue = createThumbQueue(valkey.url);

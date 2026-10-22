@@ -40,6 +40,7 @@ import {
   projectTimezone,
   reportParams,
   setHideStaffNames,
+  setPhotoRetentionMonths,
   setReportParams,
 } from "./settings.ts";
 import { UsersService } from "./users.ts";
@@ -121,7 +122,20 @@ export const projectDirectory: ProjectDirectory = { projectName };
  */
 export interface ProjectSettings {
   /** Photo retention in months (`expires_at` of an uploaded photo, RFC-1 «Фото»). */
-  photoRetentionMonths(tx: AppTransaction, projectId: string): Promise<number | undefined>;
+  photoRetentionMonths(
+    tx: AppTransaction,
+    projectId: string,
+    options?: { share?: boolean },
+  ): Promise<number | undefined>;
+  /**
+   * Sets the photo retention, returns the previous one (`undefined` — no such project); written by
+   * `visits`, which moves the terms of the photos with it (task 7.4, ADR-0086).
+   */
+  setPhotoRetentionMonths(
+    tx: AppTransaction,
+    projectId: string,
+    months: number,
+  ): Promise<number | undefined>;
   /** IANA time zone of the project: «today» and the end of a task's due date (ADR-0054 п. 4). */
   timezone(tx: AppTransaction, projectId: string): Promise<string | undefined>;
   /** Settings for devices, sent in the mobile pull (ADR-0031 п. 8). */
@@ -155,6 +169,7 @@ export interface ProjectSettings {
 
 export const projectSettings: ProjectSettings = {
   photoRetentionMonths,
+  setPhotoRetentionMonths,
   timezone: projectTimezone,
   deviceSettings,
   mobileSettings,

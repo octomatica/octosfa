@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { ConfirmAction } from "@/features/confirm-action";
 import { FormError } from "@/features/field";
 import { useProjects, useTask, useUpdateTask } from "@/features/queries";
+import { DeletedPhoto } from "@/features/retention";
 import { TaskPhotos } from "@/features/task-photos";
 import { ApiError } from "@/lib/errors";
 import { localDate } from "@/lib/plan";
@@ -137,9 +138,7 @@ function TaskCard({
                 <dt className="text-muted-foreground">{term}</dt>
                 <dd
                   className={
-                    term === "Status" && task.status === "expired"
-                      ? "text-amber-700 dark:text-amber-400"
-                      : undefined
+                    term === "Status" && task.status === "expired" ? "text-warning" : undefined
                   }
                 >
                   {value}
@@ -149,7 +148,9 @@ function TaskCard({
           </dl>
           {task.has_example_photo && (
             <figure className="grid w-40 gap-1" aria-label="Example photo">
-              {task.example_photo_url ? (
+              {task.example_photo_deleted_at ? (
+                <DeletedPhoto deletedAt={task.example_photo_deleted_at} timeZone={timeZone} />
+              ) : task.example_photo_url ? (
                 <a href={task.example_photo_url} target="_blank" rel="noreferrer">
                   <img
                     src={task.example_photo_url}
@@ -350,7 +351,7 @@ function Result({
       aria-label={`Result of ${personText(r.author)}`}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <span className={r.done ? "font-medium text-green-700 dark:text-green-400" : "font-medium"}>
+        <span className={r.done ? "font-medium text-success" : "font-medium"}>
           {r.done ? "Done" : "Not marked done"}
         </span>
         <span>{personText(r.author)}</span>

@@ -15,6 +15,7 @@ import {
   closeByVisit,
   describeTasks,
   findForVisit,
+  moveExampleExpiry,
   releaseByVisit,
   syncTaskPage,
   type TaskRow,
@@ -122,6 +123,12 @@ export interface VisitTasks {
     others: readonly ClosingVisit[],
     timezone: string,
   ): Promise<"moved" | "reopened" | "unchanged">;
+  /**
+   * A change of the photo retention (task 7.4, ADR-0086) moves the term of the example photos not
+   * deleted yet, like that of visit photos: `GREATEST(uploaded + months, LEAST(term, earliest))` —
+   * a shorter retention deletes nothing before `earliest`. The caller holds the `change_seq` lock.
+   */
+  moveExampleExpiry(tx: Transaction, months: number, earliest: Date): Promise<void>;
 }
 
 export const visitTasks: VisitTasks = {
@@ -129,4 +136,5 @@ export const visitTasks: VisitTasks = {
   find: findForVisit,
   close: closeByVisit,
   release: releaseByVisit,
+  moveExampleExpiry,
 };

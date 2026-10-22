@@ -8,7 +8,7 @@ import { HELP_ARTICLES } from "@/lib/help-content";
 import { PageTitle } from "./app-layout";
 
 /**
- * Help and FAQ (task 7.11, #258): search on top, the tree of the user's sections on the left, the
+ * Help and FAQ (task 7.11, issue 258): search on top, the tree of the user's sections on the left, the
  * article on the right; the FAQ is an item of the tree. `?article=` — the open article.
  */
 export function HelpPage() {

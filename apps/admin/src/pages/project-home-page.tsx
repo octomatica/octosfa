@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useProjectHome, useProjects } from "@/features/queries";
 import { ReportChart } from "@/features/report-chart";
-import { canManageReportSettings } from "@/lib/access";
+import { RetentionReminder } from "@/features/retention";
+import { canManagePhotoRetention, canManageReportSettings } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import {
   ATTENTION_ROWS,
@@ -42,6 +43,13 @@ export function ProjectHomePage() {
         ← Projects
       </Link>
       <PageTitle>{project?.name ?? "Project"}</PageTitle>
+      {project && (
+        <RetentionReminder
+          projectId={projectId}
+          timeZone={timeZone}
+          enabled={user ? canManagePhotoRetention(user, projectId) : false}
+        />
+      )}
       <LoadState isPending={home.isPending} error={home.error} />
       {home.data && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -122,7 +130,7 @@ function Tile({
     <Card className="h-full gap-2 py-4">
       <CardHeader className="px-4">
         <CardDescription>{label}</CardDescription>
-        <CardTitle className="text-3xl">{tileValue(tile)}</CardTitle>
+        <CardTitle className="text-2xl">{tileValue(tile)}</CardTitle>
       </CardHeader>
       <CardContent className="px-4 text-sm text-muted-foreground">
         {tile.state === "not_configured" ? (

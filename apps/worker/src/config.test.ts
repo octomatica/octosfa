@@ -8,6 +8,8 @@ test("defaults; Sentry only with a DSN", () => {
     pollSeconds: 5,
     logLevel: "info",
     jobs: undefined,
+    storage: undefined,
+    retentionMinutes: 60,
     sentry: undefined,
   });
   expect(

@@ -385,6 +385,7 @@ export function dimensionText(
       return labels[v] ?? v;
     case "select":
     case "multiselect":
+    case "question":
       return column.options?.[v] ?? v;
     case "date":
       return dateByGrain(v, column.grain);

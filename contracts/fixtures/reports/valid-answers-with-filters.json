@@ -1,0 +1,27 @@
+{
+  "name": "answers take a title and filters, the question of the screen too",
+  "definition": {
+    "schema_version": 1,
+    "title": "Answers",
+    "view": "answers",
+    "filters": {
+      "all": [
+        {
+          "field": "sys.date",
+          "op": "between",
+          "value": {
+            "relative": "last_7_days"
+          }
+        },
+        {
+          "field": "sys.question",
+          "op": "eq",
+          "value": "on_shelf"
+        }
+      ]
+    }
+  },
+  "expect": {
+    "valid": true
+  }
+}

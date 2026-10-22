@@ -1,0 +1,13 @@
+{
+  "name": "answers come in pages of 500: no limit",
+  "definition": {
+    "schema_version": 1,
+    "title": "Answers",
+    "view": "answers",
+    "limit": 100
+  },
+  "expect": {
+    "valid": false,
+    "path": ""
+  }
+}

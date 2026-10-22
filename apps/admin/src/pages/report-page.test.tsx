@@ -192,6 +192,7 @@ const result = (
   rows,
   labels,
   truncated: false,
+  next_cursor: null,
 });
 
 const ANNA = "0c000000-0000-4000-8000-000000000005";

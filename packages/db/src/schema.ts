@@ -858,6 +858,11 @@ export const photo = pgTable(
      * an uploaded one stays until `expires_at`. Empty — the photo is in the visit.
      */
     removedAt: timestamp("removed_at", { withTimezone: true }),
+    /**
+     * When the worker deleted the file and its thumbnail by retention (task 7.4, ADR-0086): the row
+     * stays, so visits and reports keep counting it. Only an uploaded photo is deleted.
+     */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -880,12 +885,19 @@ export const photo = pgTable(
     index("photo_visit_idx").on(t.visitId),
     index("photo_id_idx").on(t.id),
     index("photo_task_idx").on(t.taskId).where(sql`${t.taskId} IS NOT NULL`),
+    // Photos still to be deleted by retention: the worker's batches and the «next deletion» summary.
+    index("photo_retention_idx")
+      .on(t.projectId, t.expiresAt)
+      .where(sql`${t.expiresAt} IS NOT NULL AND ${t.deletedAt} IS NULL`),
+    // «Has the project's deletion started» without scanning its photos (the reminder of В3).
+    index("photo_deleted_idx").on(t.projectId).where(sql`${t.deletedAt} IS NOT NULL`),
     ...questionOrTaskChecks("photo", t.questionKey, t.taskId, t.productId),
     check(
       "photo_uploaded_complete",
       sql`${t.uploadStatus} <> 'uploaded' OR (${t.sizeBytes} IS NOT NULL AND ${t.sha256} IS NOT NULL
         AND ${t.uploadedAt} IS NOT NULL AND ${t.expiresAt} IS NOT NULL)`,
     ),
+    check("photo_deleted_uploaded", sql`${t.deletedAt} IS NULL OR ${t.uploadStatus} = 'uploaded'`),
     check("photo_size_positive", sql`${t.sizeBytes} > 0`),
     check("photo_sha256_hex", sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
     ...coordinatesChecks("photo", t.latitude, t.longitude),
@@ -1233,6 +1245,13 @@ export const visitTask = pgTable(
     examplePhotoSha256: text("example_photo_sha256"),
     examplePhotoUploadedAt: timestamp("example_photo_uploaded_at", { withTimezone: true }),
     /**
+     * Upload time + the project's photo retention, moved by a change of the retention like that of a
+     * visit photo; the worker deletes the file after it and sets `example_photo_deleted_at`
+     * (task 7.4, ADR-0086).
+     */
+    examplePhotoExpiresAt: timestamp("example_photo_expires_at", { withTimezone: true }),
+    examplePhotoDeletedAt: timestamp("example_photo_deleted_at", { withTimezone: true }),
+    /**
      * SHA-256 of the canonical body of `PUT /tasks/{uuid}` (ADR-0054 п. 2): a repeat with the same
      * body is accepted, another body is 409. Empty for tasks set in the admin app.
      */
@@ -1287,6 +1306,11 @@ export const visitTask = pgTable(
       sql`(${t.examplePhotoUploadedAt} IS NULL) = (${t.examplePhotoSizeBytes} IS NULL)
         AND (${t.examplePhotoUploadedAt} IS NULL) = (${t.examplePhotoSha256} IS NULL)
         AND (${t.examplePhotoUploadedAt} IS NULL OR ${t.examplePhotoId} IS NOT NULL)`,
+    ),
+    check(
+      "visit_task_example_photo_retention",
+      sql`(${t.examplePhotoExpiresAt} IS NULL OR ${t.examplePhotoUploadedAt} IS NOT NULL)
+        AND (${t.examplePhotoDeletedAt} IS NULL OR ${t.examplePhotoExpiresAt} IS NOT NULL)`,
     ),
     check("visit_task_example_photo_size_positive", sql`${t.examplePhotoSizeBytes} > 0`),
     check("visit_task_example_photo_sha256_hex", sql`${t.examplePhotoSha256} ~ '^[0-9a-f]{64}$'`),
@@ -1417,6 +1441,11 @@ export interface ExportColumn {
   currency?: string | undefined;
   /** Labels of values by key: options of a question, names of cancellation reasons. */
   options?: Record<string, string> | undefined;
+  /**
+   * Data of the row, not written as a column (ADR-0087 п. 4): `answer.type` of «Answers» tells how
+   * to read the `answer` value of the same row.
+   */
+  hidden?: boolean | undefined;
 }
 
 /**
@@ -1801,5 +1830,48 @@ export const lastPrice = rpt.table(
     }),
     martProject("last_price", t),
     index("last_price_project_change_seq_idx").on(t.projectId, t.changeSeq),
+  ],
+);
+
+/** Months a row of {@link platformAccessLog} is kept (RFC-3 «GDPR», slice 7 В5). */
+export const ACCESS_LOG_RETENTION_MONTHS = 24;
+
+/**
+ * Journal of Platform admin access to client data (task 7.3, ADR-0005, slice 7 В5, Г3): one row per
+ * HTTP request of a Platform admin and client context (tenant, and project when the request has one)
+ * the request read or wrote under. Written by the API as `sfa_app` in the same transaction as the
+ * access — no row, no access; read and cleaned up only through `sfa_platform`. No request bodies.
+ * No keys to `tenant` and `project`: the journal outlives the data it describes (deletion of a
+ * project's data on request, RFC-3 «GDPR»).
+ */
+export const platformAccessLog = pgTable(
+  "platform_access_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    /** Made by the API for each HTTP request: the client's `X-Request-Id` can repeat. */
+    requestKey: uuid("request_key").notNull(),
+    /** `X-Request-Id` of the response: finds the request in the logs. */
+    requestId: text("request_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id),
+    tenantId: uuid("tenant_id").notNull(),
+    /** Empty: the request worked at the level of the client (its projects, its users). */
+    projectId: uuid("project_id"),
+    method: text("method").notNull(),
+    /** Route template, e.g. `/api/admin/v1/projects/:projectId/visits`: no ids, no query. */
+    route: text("route").notNull(),
+    /** HTTP status of the response, set once when it is sent; empty — not known (lost). */
+    status: smallint("status"),
+  },
+  (t) => [
+    unique("platform_access_log_request_unique")
+      .on(t.requestKey, t.tenantId, t.projectId)
+      .nullsNotDistinct(),
+    index("platform_access_log_at_idx").on(t.at, t.id),
+    index("platform_access_log_tenant_at_idx").on(t.tenantId, t.at),
+    index("platform_access_log_user_at_idx").on(t.userId, t.at),
+    check("platform_access_log_status", sql`${t.status} BETWEEN 100 AND 599`),
   ],
 );

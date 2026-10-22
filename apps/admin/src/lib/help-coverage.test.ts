@@ -18,6 +18,7 @@ const PROJECT_SETUP: HelpRole[] = ["platform_admin", "project_admin"];
 const ROUTE_ROLES: Record<string, HelpRole[]> = {
   "/tenants": ["platform_admin"],
   "/tenants/$tenantId": ["platform_admin"],
+  "/access-log": ["platform_admin"],
   "/projects": ["project_admin", "supervisor", "observer"],
   "/projects/$projectId": ALL,
   "/projects/$projectId/outlets": PROJECT_SETUP,
@@ -47,6 +48,7 @@ const NOT_SCREENS = ["/login", "/", "/help"];
  * articles must leave the list (the stale-list test checks it).
  */
 const WITHOUT_ARTICLE = new Set([
+  "/access-log",
   "/projects",
   "/projects/$projectId",
   "/projects/$projectId/products",

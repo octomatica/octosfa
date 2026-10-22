@@ -1,0 +1,304 @@
+// Retention (task 7.4, S7-3, ADR-0086) against Postgres and MinIO in containers: files past their
+// term are deleted with their thumbnails, rows stay marked and the marts keep counting them; a repeat
+// after a failure deletes nothing more; another project is not touched; service rows go by Г2.
+import { randomUUID } from "node:crypto";
+import { HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { createAppDatabase } from "@sfa/db";
+import pino from "pino";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import {
+  addTask,
+  addVisit,
+  createWorld,
+  enqueue,
+  migratedDatabase,
+  query,
+  type TestDatabase,
+  type World,
+} from "../../test/db.ts";
+import { type Minio, startMinio } from "../../test/storage.ts";
+import { processBatch } from "../marts/outbox.ts";
+import { createPhotoFiles, type PhotoFiles } from "../thumbs/files.ts";
+import { thumbKey } from "../thumbs/image.ts";
+import { runRetention, startRetention } from "./retention.ts";
+
+let db: TestDatabase;
+let app: ReturnType<typeof createAppDatabase>;
+let minio: Minio;
+let files: PhotoFiles;
+let a: World;
+let b: World;
+
+const NOW = new Date("2026-11-01T12:00:00Z");
+const PAST = "2026-11-01 11:00+00";
+const FUTURE = "2026-11-15 12:00+00";
+
+const lines: Record<string, unknown>[] = [];
+const logger = pino(
+  { level: "info" },
+  { write: (line: string) => void lines.push(JSON.parse(line)) },
+);
+
+beforeAll(async () => {
+  [db, minio] = await Promise.all([migratedDatabase(), startMinio()]);
+  app = createAppDatabase({ connectionString: db.appUrl, max: 4 });
+  files = createPhotoFiles(minio.config);
+  a = await createWorld(db.ownerUrl, "Retention A");
+  b = await createWorld(db.ownerUrl, "Retention B");
+});
+
+afterAll(async () => {
+  files?.close();
+  await app?.close();
+  await minio?.stop();
+});
+
+const put = (key: string) =>
+  minio.client.send(
+    new PutObjectCommand({ Bucket: minio.config.bucket, Key: key, Body: Buffer.from("jpeg") }),
+  );
+
+const stored = async (key: string) => {
+  try {
+    await minio.client.send(new HeadObjectCommand({ Bucket: minio.config.bucket, Key: key }));
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** A visit of `w` with uploaded photos, their files and thumbnails stored, in the marts. */
+async function visitWithPhotos(w: World, expires: string[]) {
+  const visit = await addVisit(db.ownerUrl, w, {
+    date: "2026-10-20",
+    photos: expires.map(() => ({ key: "shelf_photo" })),
+  });
+  // One statement and parallel uploads: a batch test stores hundreds of files.
+  const rows = await query<{ id: string; storage_key: string }>(
+    db.ownerUrl,
+    `UPDATE photo p SET expires_at = e.expires
+       FROM unnest($1::uuid[], $2::timestamptz[]) AS e(id, expires)
+      WHERE p.id = e.id
+      RETURNING p.id, p.storage_key`,
+    [visit.photos, expires],
+  );
+  const keys = new Map(rows.map((r) => [r.id, r.storage_key]));
+  const photos = visit.photos.map((id) => ({ id, key: keys.get(id) as string }));
+  await Promise.all(photos.flatMap((p) => [put(p.key), put(thumbKey(p.key))]));
+  await enqueue(db.ownerUrl, w, "visit_accepted", { visit_id: visit.id, local_date: "2026-10-20" });
+  await processBatch(app, w.ctx);
+  return photos;
+}
+
+const photoRow = async (id: string) =>
+  (await query(db.ownerUrl, "SELECT deleted_at FROM photo WHERE id = $1", [id]))[0];
+const factRow = async (id: string) =>
+  (await query(db.ownerUrl, "SELECT deleted_at FROM rpt.fact_photo WHERE photo_id = $1", [id]))[0];
+
+describe("photos past their term", () => {
+  test("files and thumbnails go, rows stay marked in the working table and the marts", async () => {
+    const [due, kept] = await visitWithPhotos(a, [PAST, FUTURE]);
+    const [other] = await visitWithPhotos(b, [FUTURE]);
+    if (!due || !kept || !other) throw new Error("no photos");
+
+    const result = await runRetention({ db: app, files, logger, now: () => NOW });
+
+    expect(result.photos).toBe(1);
+    expect(await stored(due.key)).toBe(false);
+    expect(await stored(thumbKey(due.key))).toBe(false);
+    expect((await photoRow(due.id))?.deleted_at).toEqual(NOW);
+    // The fact row stays: counts of reports do not change (RFC-5 «Хранение»).
+    expect((await factRow(due.id))?.deleted_at).toEqual(NOW);
+    for (const p of [kept, other]) {
+      expect(await stored(p.key)).toBe(true);
+      expect(await stored(thumbKey(p.key))).toBe(true);
+      expect((await photoRow(p.id))?.deleted_at).toBeNull();
+      expect((await factRow(p.id))?.deleted_at).toBeNull();
+    }
+    // A later refresh of the visit keeps the mark.
+    const [fact] = await query(
+      db.ownerUrl,
+      "SELECT visit_id FROM rpt.fact_photo WHERE photo_id = $1",
+      [due.id],
+    );
+    await enqueue(db.ownerUrl, a, "visit_accepted", {
+      visit_id: fact?.visit_id,
+      local_date: "2026-10-20",
+    });
+    await processBatch(app, a.ctx);
+    expect((await factRow(due.id))?.deleted_at).toEqual(NOW);
+
+    // Nothing more is due: a repeat changes nothing.
+    expect((await runRetention({ db: app, files, logger, now: () => NOW })).photos).toBe(0);
+  });
+
+  test("a storage failure leaves the rows due; the repeat deletes them; others go on", async () => {
+    const [due] = await visitWithPhotos(a, [PAST]);
+    const [otherDue] = await visitWithPhotos(b, [PAST]);
+    if (!due || !otherDue) throw new Error("no photo");
+    // Only the files of project A fail.
+    const broken: PhotoFiles = {
+      ...files,
+      remove: (keys) =>
+        keys.includes(due.key)
+          ? Promise.reject(Object.assign(new Error("storage down"), { code: "EAI_AGAIN" }))
+          : files.remove(keys),
+    };
+    const captured: string[] = [];
+    const failed = await runRetention({
+      db: app,
+      files: broken,
+      logger,
+      errors: {
+        captureJobError: (_e, tags) => void captured.push(tags.job),
+        close: async () => {},
+      },
+      now: () => NOW,
+    });
+    expect(failed.failed).toBe(1);
+    expect(captured).toEqual(["retention"]);
+    expect(lines).toContainEqual(
+      expect.objectContaining({ msg: "retention: project failed", code: "EAI_AGAIN" }),
+    );
+    expect((await photoRow(due.id))?.deleted_at).toBeNull();
+    expect(await stored(due.key)).toBe(true);
+    // Project B is not held up by the failure of A.
+    expect(failed.photos).toBe(1);
+    expect((await photoRow(otherDue.id))?.deleted_at).toEqual(NOW);
+    expect(await stored(otherDue.key)).toBe(false);
+
+    const repeat = await runRetention({ db: app, files, logger, now: () => NOW });
+    expect(repeat).toMatchObject({ photos: 1, failed: 0 });
+    expect((await photoRow(due.id))?.deleted_at).toEqual(NOW);
+    expect(await stored(due.key)).toBe(false);
+  });
+
+  test("files already gone (a crash after deleting them) are marked without an error", async () => {
+    const [due] = await visitWithPhotos(a, [PAST]);
+    if (!due) throw new Error("no photo");
+    await files.remove([due.key, thumbKey(due.key)]);
+    const result = await runRetention({ db: app, files, logger, now: () => NOW });
+    expect(result).toMatchObject({ photos: 1, failed: 0 });
+    expect((await photoRow(due.id))?.deleted_at).toEqual(NOW);
+  });
+
+  test("more photos than a batch are all deleted", async () => {
+    const expires = Array.from({ length: 205 }, () => PAST);
+    const photos = await visitWithPhotos(b, expires);
+    const result = await runRetention({ db: app, files, logger, now: () => NOW });
+    expect(result.photos).toBe(205);
+    const [left] = await query(
+      db.ownerUrl,
+      "SELECT count(*)::int AS n FROM photo WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL",
+      [photos.map((p) => p.id)],
+    );
+    expect(left?.n).toBe(0);
+    // Hundreds of files and rows: the CI runner needs more than the default 30 s.
+  }, 120_000);
+
+  test("without photo storage nothing is deleted", async () => {
+    const [due] = await visitWithPhotos(a, [PAST]);
+    if (!due) throw new Error("no photo");
+    const result = await runRetention({ db: app, files: undefined, logger, now: () => NOW });
+    expect(result.photos).toBe(0);
+    expect((await photoRow(due.id))?.deleted_at).toBeNull();
+    await runRetention({ db: app, files, logger, now: () => NOW });
+  });
+});
+
+describe("example photos of tasks", () => {
+  test("past their term the file goes and the task is marked and synchronised again", async () => {
+    const task = await addTask(db.ownerUrl, a, "2026-10-01 09:00", "2026-10-30");
+    const kept = await addTask(db.ownerUrl, a, "2026-10-01 09:00", "2026-10-30");
+    const keys: Record<string, string> = {};
+    for (const [id, expires] of [
+      [task, PAST],
+      [kept, FUTURE],
+    ] as const) {
+      keys[id] = `${a.project}/tasks/${id}/example.jpg`;
+      await query(
+        db.ownerUrl,
+        `UPDATE visit_task SET example_photo_id = $2, example_photo_storage_key = $3,
+                example_photo_size_bytes = 10, example_photo_sha256 = $4,
+                example_photo_uploaded_at = '2026-10-01 10:00+00', example_photo_expires_at = $5
+          WHERE id = $1`,
+        [id, randomUUID(), keys[id], "b".repeat(64), expires],
+      );
+      await put(keys[id] as string);
+    }
+    const seq = async (id: string) =>
+      (await query(db.ownerUrl, "SELECT change_seq FROM visit_task WHERE id = $1", [id]))[0]
+        ?.change_seq as string;
+    const before = await seq(task);
+
+    const result = await runRetention({ db: app, files, logger, now: () => NOW });
+
+    expect(result.examples).toBe(1);
+    expect(await stored(keys[task] as string)).toBe(false);
+    expect(await stored(keys[kept] as string)).toBe(true);
+    const [row] = await query(
+      db.ownerUrl,
+      "SELECT example_photo_deleted_at FROM visit_task WHERE id = $1",
+      [task],
+    );
+    expect(row?.example_photo_deleted_at).toEqual(NOW);
+    expect(BigInt(await seq(task))).toBeGreaterThan(BigInt(before));
+  });
+});
+
+describe("service rows (Г2)", () => {
+  test("exports 30 days after their file, rejections after 12 months; others stay", async () => {
+    const exportRow = (w: World, expires: string) =>
+      query(
+        db.ownerUrl,
+        `INSERT INTO report_export (tenant_id, project_id, created_by, kind, title, job, created_at,
+                                    expires_at)
+         VALUES ($1, $2, $3, 'zip', 'Photos', '{}', $4::timestamptz - interval '7 days', $4)
+         RETURNING id`,
+        [w.tenant, w.project, w.admin, expires],
+      );
+    const rejection = (w: World, at: string) =>
+      query(
+        db.ownerUrl,
+        `INSERT INTO visit_rejection (tenant_id, project_id, user_id, visit_id, status_code, code,
+                                      received_at)
+         VALUES ($1, $2, $3, $4, 422, 'invalid_answers', $5) RETURNING id`,
+        [w.tenant, w.project, w.worker, randomUUID(), at],
+      );
+    const [oldExport] = await exportRow(a, "2026-09-30 12:00+00");
+    const [freshExport] = await exportRow(a, "2026-10-03 12:00+00");
+    const [oldRejection] = await rejection(a, "2025-10-31 12:00+00");
+    const [freshRejection] = await rejection(a, "2025-11-02 12:00+00");
+    const [otherExport] = await exportRow(b, "2026-10-03 12:00+00");
+
+    const result = await runRetention({ db: app, files: undefined, logger, now: () => NOW });
+
+    expect(result).toMatchObject({ exports: 1, rejections: 1, failed: 0 });
+    const ids = async (table: string) =>
+      (await query(db.ownerUrl, `SELECT id FROM ${table}`)).map((r) => r.id);
+    const exports = await ids("report_export");
+    expect(exports).not.toContain(oldExport?.id);
+    expect(exports).toEqual(expect.arrayContaining([freshExport?.id, otherExport?.id]));
+    const rejections = await ids("visit_rejection");
+    expect(rejections).not.toContain(oldRejection?.id);
+    expect(rejections).toContain(freshRejection?.id);
+  });
+});
+
+test("the schedule runs at once and stops cleanly", async () => {
+  const runs: string[] = [];
+  const schedule = startRetention(
+    {
+      db: app,
+      files: undefined,
+      logger: pino({ level: "silent" }),
+      now: () => {
+        runs.push("run");
+        return NOW;
+      },
+    },
+    60_000,
+  );
+  await expect.poll(() => runs.length).toBe(1);
+  await schedule.stop();
+});

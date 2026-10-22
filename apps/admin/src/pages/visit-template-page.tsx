@@ -212,7 +212,7 @@ export function VisitTemplatePage() {
       )}
       {versions.data && versions.data.versions.length > 0 && (
         <>
-          <h2 className="text-lg font-semibold">History</h2>
+          <h2 className="text-xl font-semibold">History</h2>
           {downloadError && <Alert variant="destructive">{downloadError}</Alert>}
           <Table aria-label="Versions">
             <TableHeader>

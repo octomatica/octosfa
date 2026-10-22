@@ -1,0 +1,13 @@
+{
+  "name": "answers have fixed columns: no rows",
+  "definition": {
+    "schema_version": 1,
+    "title": "Answers",
+    "view": "answers",
+    "rows": ["sys.outlet"]
+  },
+  "expect": {
+    "valid": false,
+    "path": ""
+  }
+}

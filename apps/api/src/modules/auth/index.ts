@@ -7,7 +7,7 @@ import type { ProjectDirectory } from "../projects/index.ts";
 import { AccountAccess, UPLOAD_WINDOW_SECONDS } from "./accounts.ts";
 import { DbKeys, KeyCipher } from "./db-keys.ts";
 import { LoginLimiter, type LoginLimits } from "./rate-limit.ts";
-import { currentUserOf, setCurrentUser } from "./request-user.ts";
+import { currentUserOf, requestUserOf, setCurrentUser } from "./request-user.ts";
 import { type KeyCopyRetentionDeps, startKeyCopyRetention } from "./retention.ts";
 import type { App, CurrentUser } from "./roles.ts";
 import { adminRoutes, mobileRoutes, sendError } from "./routes.ts";
@@ -128,6 +128,9 @@ export interface Auth {
 
 /** The user of a request that passed `auth.guard`. Throws on an unguarded route (a bug). */
 export const currentUser = currentUserOf;
+
+/** The user of a request if it passed `auth.guard` already, else `undefined`; never throws. */
+export const requestUser = requestUserOf;
 
 const BEARER = /^Bearer ([A-Za-z0-9._~+/-]+=*)$/;
 

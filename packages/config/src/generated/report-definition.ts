@@ -8,7 +8,8 @@ export type ReportContract = ReportDefinition | ReportTemplate;
 /**
  * One report: what to show, how to group, which filters (RFC-5 «ReportDefinition», ADR-0063).
  */
-export type ReportDefinition = TableReport | PivotReport | ChartReport | KpiReport | PhotosReport;
+export type ReportDefinition =
+  TableReport | PivotReport | ChartReport | KpiReport | PhotosReport | AnswersReport;
 export type Dimension = FieldId | DimensionRef;
 /**
  * Catalog field (RFC-5 «Семантический слой»): `sys.<name>`, `attr.outlet.<key>`, `attr.product.<key>`, `q.<question_key>`. In report templates a key may be a parameter `{{name}}`.
@@ -258,6 +259,18 @@ export interface PhotosReport {
   filters?: Filter;
 }
 /**
+ * Answers of visits, a row per answer (per answer × SKU in a per-SKU block); fixed columns, newest first, pages of 500, a period of up to 93 days (RFC-5 «Стандартные отчёты», ADR-0087).
+ */
+export interface AnswersReport {
+  /**
+   * Format version of the definition (RFC-5).
+   */
+  schema_version: number;
+  title: string;
+  view: "answers";
+  filters?: Filter;
+}
+/**
  * Standard report of contracts/report-templates/ (RFC-5 «Стандартные отчёты»); views with `{{param}}` placeholders.
  */
 export interface ReportTemplate {
@@ -280,7 +293,7 @@ export interface ReportTemplate {
    */
   optional_params?: TemplateParam[];
   /**
-   * The first is the main one (table, pivot or photos; exported to Excel); the others are shown with it.
+   * The first is the main one (table, pivot, photos or answers; exported to Excel); the others are shown with it.
    *
    * @minItems 1
    * @maxItems 3
@@ -323,6 +336,9 @@ export const reportDefinitionJsonSchema = {
         },
         {
           "$ref": "#/$defs/PhotosReport"
+        },
+        {
+          "$ref": "#/$defs/AnswersReport"
         }
       ]
     },
@@ -564,6 +580,34 @@ export const reportDefinitionJsonSchema = {
         },
         "view": {
           "const": "photos"
+        },
+        "filters": {
+          "$ref": "#/$defs/Filter"
+        }
+      }
+    },
+    "AnswersReport": {
+      "description": "Answers of visits, a row per answer (per answer × SKU in a per-SKU block); fixed columns, newest first, pages of 500, a period of up to 93 days (RFC-5 «Стандартные отчёты», ADR-0087).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "title",
+        "view"
+      ],
+      "properties": {
+        "schema_version": {
+          "description": "Format version of the definition (RFC-5).",
+          "type": "integer",
+          "minimum": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "view": {
+          "const": "answers"
         },
         "filters": {
           "$ref": "#/$defs/Filter"
@@ -957,7 +1001,7 @@ export const reportDefinitionJsonSchema = {
           }
         },
         "views": {
-          "description": "The first is the main one (table, pivot or photos; exported to Excel); the others are shown with it.",
+          "description": "The first is the main one (table, pivot, photos or answers; exported to Excel); the others are shown with it.",
           "type": "array",
           "minItems": 1,
           "maxItems": 3,

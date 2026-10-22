@@ -9,6 +9,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import type { AccessLogQuery } from "@/lib/access-log";
 import { useApi } from "@/lib/api-context";
 import { unwrap } from "@/lib/errors";
 import { PHOTO_PAGE_SIZE, type PhotoQuery } from "@/lib/photo-report";
@@ -21,6 +22,7 @@ export const queryKeys = {
   configDraft: (projectId: string) => ["projects", projectId, "config-draft"] as const,
   settings: (projectId: string) => ["projects", projectId, "settings"] as const,
   cancelReasons: (projectId: string) => ["projects", projectId, "cancel-reasons"] as const,
+  photoRetention: (projectId: string) => ["projects", projectId, "photo-retention"] as const,
 };
 
 export function useTenants() {
@@ -668,6 +670,54 @@ export function useUpdateProjectSettings(projectId: string) {
   });
 }
 
+/**
+ * Photo retention of a project with its next deletion (task 7.4, ADR-0086): Platform admin and the
+ * Project admin only — others get 403, so `enabled` keeps them from asking.
+ */
+export function usePhotoRetention(projectId: string, enabled = true) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: queryKeys.photoRetention(projectId),
+    enabled,
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/photo-retention", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+/** What a new term would delete; nothing is saved (В3: the confirmation of a shorter term). */
+export function usePreviewPhotoRetention(projectId: string) {
+  const { client } = useApi();
+  return useMutation({
+    mutationFn: async (months: number) =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/photo-retention/preview", {
+          params: { path: { projectId }, query: { months } },
+        }),
+      ),
+  });
+}
+
+/** Sets the term; the answer replaces the cached retention. */
+export function useUpdatePhotoRetention(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (months: number) =>
+      unwrap(
+        await client.PUT("/api/admin/v1/projects/{projectId}/photo-retention", {
+          params: { path: { projectId } },
+          body: { months },
+        }),
+      ),
+    onSuccess: (retention) =>
+      queryClient.setQueryData(queryKeys.photoRetention(projectId), retention),
+  });
+}
+
 /** Cancellation reasons of a project, deactivated ones too (task 3.6, ADR-0043). */
 export function useCancelReasons(projectId: string) {
   const { client } = useApi();
@@ -1259,6 +1309,31 @@ export function useReportRun(
   });
 }
 
+/**
+ * «Answers» page by page (task 7.13, ADR-0087 п. 5): 500 rows each, the next one from the cursor of
+ * the last.
+ */
+export function useReportPages(
+  projectId: string,
+  reportId: string,
+  body: Omit<components["schemas"]["ReportRunInput"], "cursor">,
+) {
+  const { client } = useApi();
+  return useInfiniteQuery({
+    queryKey: ["projects", projectId, "reports", reportId, "pages", body],
+    initialPageParam: undefined as string | undefined,
+    retry: false,
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/reports/{reportId}/run", {
+          params: { path: { projectId, reportId } },
+          body: { ...body, ...(pageParam ? { cursor: pageParam } : {}) },
+        }),
+      ),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+  });
+}
+
 /** Runs definitions from the screen (a level of a pivot, choices of a filter); nothing is saved. */
 export function useReportDefinitionRuns(
   projectId: string,
@@ -1437,5 +1512,52 @@ export function useDownloadExport(projectId: string) {
         }),
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: exportsKey(projectId) }),
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Access log of Platform admin (task 7.3, ADR-0085, slice 7 В5).
+
+const accessLogKeys = {
+  page: (q: AccessLogQuery) => ["access-log", q] as const,
+  admins: ["access-log", "admins"] as const,
+};
+
+/** Pages of the journal, newest first, for the filters. */
+export function useAccessLog(q: AccessLogQuery) {
+  const { client } = useApi();
+  return useInfiniteQuery({
+    queryKey: accessLogKeys.page(q),
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await client.GET("/api/admin/v1/access-log", {
+          params: { query: { ...q, ...(pageParam ? { after: pageParam } : {}) } },
+        }),
+      ),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+  });
+}
+
+/** Platform admins for the filter. */
+export function useAccessLogAdmins() {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: accessLogKeys.admins,
+    queryFn: async () => unwrap(await client.GET("/api/admin/v1/access-log/admins")),
+  });
+}
+
+/** The CSV statement of the filters, as a file. */
+export function useAccessLogCsv() {
+  const { client } = useApi();
+  return useMutation({
+    mutationFn: async (q: AccessLogQuery): Promise<Blob> =>
+      unwrap(
+        await client.GET("/api/admin/v1/access-log/export", {
+          params: { query: q },
+          parseAs: "blob",
+        }),
+      ) as Blob,
   });
 }

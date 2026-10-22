@@ -1,3 +1,4 @@
+import { DeletedPhoto } from "@/features/retention";
 import type { TaskResultPhoto } from "@/lib/tasks";
 import { localDateTime } from "@/lib/visit-format";
 
@@ -20,7 +21,9 @@ export function TaskPhotos({
         const label = `Task photo ${i + 1} ${name}`;
         return (
           <figure key={p.id} className="grid w-40 gap-1" aria-label={label}>
-            {uploaded && p.url ? (
+            {p.deleted_at ? (
+              <DeletedPhoto deletedAt={p.deleted_at} timeZone={timeZone} />
+            ) : uploaded && p.url ? (
               <a href={p.url} target="_blank" rel="noreferrer">
                 <img
                   src={p.url}
