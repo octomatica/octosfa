@@ -1,8 +1,8 @@
 // Mobile pull and config download (RFC-1 «Синхронизация вниз», ADR-0019, ADR-0031, ADR-0041); the
-// supervisor's scope, stream `team` and `team_status` (ADR-0056). Results are plain values;
-// routes.ts turns them into HTTP responses.
+// supervisor's scope, stream `team` and `team_status` (ADR-0056); stream `last_prices` (ADR-0068).
+// Results are plain values; routes.ts turns them into HTTP responses.
 import { createHash } from "node:crypto";
-import type { AppDatabase, Transaction } from "@sfa/db";
+import { type AppDatabase, LAST_PRICE_DAYS, type Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
 import { type CurrentUser, type MobileContext, mobileContext } from "../auth/index.ts";
 import type {
@@ -23,6 +23,7 @@ import type {
   OrgStructure,
   ProjectSettings,
 } from "../projects/index.ts";
+import type { SyncLastPriceRow, SyncLastPrices } from "../reports/index.ts";
 import type { SyncTaskRow, SyncTasks } from "../tasks/index.ts";
 import type { TeamVisits } from "../visits/index.ts";
 import { decodeCursor, encodeCursor } from "./cursor.ts";
@@ -44,6 +45,7 @@ export const STREAM_VERSIONS = {
   plans: 1,
   tasks: 1,
   team: 1,
+  last_prices: 1,
 } as const;
 
 /** Stream `outlets` (ADR-0019); kept by name for the tests of slice 1. */
@@ -119,6 +121,7 @@ export interface PullResult {
     plans?: StreamPage<SyncPlanRow>;
     tasks?: StreamPage<SyncTaskRow>;
     team?: StreamPage<SyncTeamRow>;
+    last_prices?: StreamPage<SyncLastPriceRow>;
   };
 }
 
@@ -137,6 +140,7 @@ export interface SyncServiceDeps {
   visits: TeamVisits;
   outletNames: Pick<VisitOutlets, "describe">;
   settings: Pick<ProjectSettings, "mobileSettings">;
+  lastPrices: SyncLastPrices;
   /** Clock of the plan window and of `team_status`; tests move it. */
   now: () => Date;
 }
@@ -215,6 +219,20 @@ export function teamOf(userId: string, subtree: readonly string[], members: read
         changeSeq: i + 1,
       }),
     );
+}
+
+/**
+ * Fingerprint of stream `last_prices` (ADR-0068 п. 3): the flag and the `outlets` fingerprint of the
+ * user themself — turning the flag either way or a change of the outlets gives `scope_changed`.
+ */
+export const lastPricesScope = (priceHint: boolean, outletScope: number) =>
+  fingerprint(`last_prices:${priceHint}:${outletScope}`);
+
+/** Days of stream `last_prices` (ADR-0068 п. 1): `days` back from `today`, today included. */
+export function lastPricesFrom(today: string, days: number): string {
+  const d = new Date(`${today}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - (days - 1));
+  return d.toISOString().slice(0, 10);
 }
 
 /** Fingerprint of stream `product_lists`: the sorted ids of the needed lists. */
@@ -441,6 +459,26 @@ export class SyncService {
         wanted.tasks.cursor,
         (after, limit) =>
           this.deps.tasks.page(tx, userIds, ctx.userId, from, settings.timezone, after, limit),
+      );
+    }
+    if (wanted.last_prices) {
+      // ADR-0068 п. 3: prices of the user's own outlets — a visit starts only there; none when the
+      // project's flag is off.
+      const from = lastPricesFrom(plans.today(settings.timezone, now), LAST_PRICE_DAYS);
+      result.streams.last_prices = await streamPage(
+        STREAM_VERSIONS.last_prices,
+        lastPricesScope(settings.priceHint, await ownOutletScopeOnce()),
+        wanted.last_prices.cursor,
+        async (after, limit) =>
+          settings.priceHint
+            ? this.deps.lastPrices.page(
+                tx,
+                await outlets.ids(tx, await ownScope()),
+                from,
+                after,
+                limit,
+              )
+            : [],
       );
     }
     if (wanted.team) {

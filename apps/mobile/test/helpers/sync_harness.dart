@@ -122,6 +122,7 @@ Map<String, Object?> pullSettings({bool markRest = false}) => {
   'cancel_reasons': [
     {'key': 'outlet_closed', 'name': 'Outlet closed', 'active': true},
   ],
+  'price_hint': false,
 };
 
 Map<String, Object?> pullBody({

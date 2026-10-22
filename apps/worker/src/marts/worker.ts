@@ -7,7 +7,7 @@ import type { Logger } from "pino";
 import type { ErrorReporter } from "../errors.ts";
 import type { ThumbQueue } from "../thumbs/queue.ts";
 import { errorCode, type ProjectContext, pendingProjects, processBatch } from "./outbox.ts";
-import { needsFirstFill, projectContexts, rebuildProject } from "./rebuild.ts";
+import { fillLastPrices, needsFirstFill, projectContexts, rebuildProject } from "./rebuild.ts";
 
 export interface MartWorkerDeps {
   db: AppDatabase;
@@ -80,6 +80,28 @@ export function createMartWorker({
   }
 
   /**
+   * Last prices of a project filled before they existed (ADR-0068 п. 5). A failure only leaves the
+   * stream empty until the next visit of each outlet: logged, and the events go on.
+   */
+  async function lastPrices(project: ProjectContext) {
+    try {
+      if (await fillLastPrices(db, project)) {
+        logger.info({ project: project.projectId }, "marts: last prices filled");
+      }
+    } catch (err) {
+      logger.error(
+        { project: project.projectId, code: errorCode(err) },
+        "marts: filling last prices failed",
+      );
+      errors?.captureJobError(err, {
+        job: "marts.last_prices",
+        tenant: project.tenantId,
+        project: project.projectId,
+      });
+    }
+  }
+
+  /**
    * First filling of never-filled projects (ADR-0064 п. 4). A failed one is retried later; its
    * project's events wait meanwhile, other projects go on.
    */
@@ -89,6 +111,8 @@ export function createMartWorker({
         if (stopped) return;
         if (await needsFirstFill(db, project)) {
           unfilled.set(project.projectId, { project, failures: 0, retryAt: 0 });
+        } else {
+          await lastPrices(project);
         }
       }
       fillChecked = true;

@@ -40,6 +40,8 @@ export interface DeviceSettings {
   editWindowHours: number;
   /** Local time of the evening «not sent» reminder, `HH:MM` (ADR-0036 п. 7, Г9). */
   syncReminderTime: string;
+  /** «Подсказка прошлой цены» (RFC-4 «Блок по SKU», ADR-0068): stream `last_prices` is filled. */
+  priceHint: boolean;
 }
 
 /** A change of the settings: a field left out (or `undefined`) keeps its value. */
@@ -50,6 +52,7 @@ const deviceColumns = {
   editWindowHours: project.editWindowHours,
   // `time` comes back as `HH:MM:SS`; settings are set to the minute.
   syncReminderTime: sql<string>`to_char(${project.syncReminderTime}, 'HH24:MI')`,
+  priceHint: project.priceHint,
 };
 
 /** Settings of the project for devices; `undefined` — no such project in the context. */
@@ -91,6 +94,7 @@ export async function mobileSettings(
       markRestOnShelf: project.markRestOnShelf,
       editWindowHours: project.editWindowHours,
       syncReminderTime: project.syncReminderTime,
+      priceHint: project.priceHint,
     })
     .from(project)
     .where(eq(project.id, projectId));
@@ -113,17 +117,18 @@ export async function updateDeviceSettings(
   projectId: string,
   change: DeviceSettingsChange,
 ): Promise<DeviceSettings | undefined> {
-  const { markRestOnShelf, editWindowHours, syncReminderTime } = change;
+  const { markRestOnShelf, editWindowHours, syncReminderTime, priceHint } = change;
   if (
     markRestOnShelf === undefined &&
     editWindowHours === undefined &&
-    syncReminderTime === undefined
+    syncReminderTime === undefined &&
+    priceHint === undefined
   ) {
     return deviceSettings(tx, projectId);
   }
   const [row] = await tx
     .update(project)
-    .set({ markRestOnShelf, editWindowHours, syncReminderTime, updatedAt: sql`now()` })
+    .set({ markRestOnShelf, editWindowHours, syncReminderTime, priceHint, updatedAt: sql`now()` })
     .where(eq(project.id, projectId))
     .returning(deviceColumns);
   return row;

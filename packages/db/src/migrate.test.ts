@@ -54,6 +54,7 @@ describe("migrations on an empty database (S0-D1)", () => {
         "rpt.fact_plan",
         "rpt.fact_task",
         "rpt.fact_visit",
+        "rpt.last_price",
       ].sort((x, y) => x.localeCompare(y)),
     );
     for (const t of tables) {
