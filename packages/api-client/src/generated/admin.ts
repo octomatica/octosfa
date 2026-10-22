@@ -4785,6 +4785,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/photo-report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The photo report: photos of visits with filters, by pages of up to 60
+         * @description From the marts (RFC-5 «Фотоотчёт», ADR-0067 п. 5); photos deleted by retention are not shown. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         */
+        get: {
+            parameters: {
+                query: {
+                    from: string;
+                    to: string;
+                    chain?: string;
+                    outlet_id?: string;
+                    user_id?: string;
+                    question_key?: string;
+                    product_id?: string;
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PhotoReportPage"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5011,6 +5098,55 @@ export interface components {
             due_date?: string;
             /** @enum {string} */
             status?: "cancelled";
+        };
+        PhotoReportItem: {
+            /** Format: uuid */
+            id: string;
+            question_key: string | null;
+            question_label: string | null;
+            /** Format: uuid */
+            task_id: string | null;
+            product: {
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+            } | null;
+            /** Format: date-time */
+            taken_at: string;
+            /** @enum {string} */
+            source: "camera" | "gallery";
+            old_photo: boolean;
+            thumb_url: string | null;
+            url: string | null;
+            /** Format: date-time */
+            url_expires_at: string | null;
+        };
+        PhotoReportVisit: {
+            /** Format: uuid */
+            visit_id: string;
+            /** Format: date */
+            visit_date: string;
+            /** Format: date-time */
+            started_at: string;
+            /** @enum {string} */
+            status: "completed" | "cancelled";
+            outlet: {
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+                address: string | null;
+                chain: string | null;
+            };
+            user: {
+                /** Format: uuid */
+                id: string;
+                name: string | null;
+            };
+            photos: components["schemas"]["PhotoReportItem"][];
+        };
+        PhotoReportPage: {
+            visits: components["schemas"]["PhotoReportVisit"][];
+            next_cursor: string | null;
         };
         ReportField: {
             id: string;

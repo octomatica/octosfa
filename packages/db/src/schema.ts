@@ -1568,6 +1568,13 @@ export const factPhoto = rpt.table(
     storageKey: text("storage_key").notNull(),
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /**
+     * When the worker stored the 400 px thumbnail (ADR-0067 п. 2–3); empty — none, the photo report
+     * shows the original. Kept when the worker deletes and inserts the row again.
+     */
+    thumbAt: timestamp("thumb_at", { withTimezone: true }),
+    /** The stored file differs from the SHA-256 checked at `complete` (ADR-0020, ADR-0067 п. 2). */
+    sha256Mismatch: boolean("sha256_mismatch").notNull().default(false),
   },
   (t) => [
     primaryKey({ name: "fact_photo_pk", columns: [t.visitDate, t.photoId] }),

@@ -116,6 +116,15 @@ export interface ReportResult {
   truncated: boolean;
 }
 
+/** What the photo report may show to a user (ADR-0067 п. 5). */
+export interface PhotoScope {
+  scope: AdminProjectScope;
+  /** A supervisor's subtree; `undefined` — the whole project. */
+  team: string[] | undefined;
+  /** Question labels by key: the latest published version that has the key. */
+  questions: Map<string, string>;
+}
+
 /** A report of the project as the list shows it. */
 export interface ReportEntry {
   id: string;
@@ -259,6 +268,33 @@ export class ReportsService {
       { accessMode: "read only" },
     );
     return this.run(user, ctx, parsed.value, screen, { view: 0 }, log);
+  }
+
+  /**
+   * Who sees which photos (ADR-0067 п. 5): the rights of reports, the supervisor's subtree and the
+   * question labels of the catalog.
+   */
+  async photoScope(user: CurrentUser, projectId: string): Promise<ReportsResult<PhotoScope>> {
+    const allowed = await this.allowed(user, projectId);
+    if (!allowed.ok) return allowed;
+    const scope = allowed.value;
+    const value = await this.deps.appDb.withContext(
+      { tenantId: scope.tenantId, projectId, userId: user.id },
+      async (tx) => {
+        const team =
+          scope.role === "supervisor"
+            ? await this.deps.org.subtree(tx, projectId, user.id)
+            : undefined;
+        const catalog = await this.loadCatalog(tx, projectId);
+        const questions = new Map<string, string>();
+        for (const f of catalog.fields.values()) {
+          if (f.id.startsWith("q.")) questions.set(f.id.slice(2), f.label);
+        }
+        return { scope, team, questions };
+      },
+      { accessMode: "read only" },
+    );
+    return { ok: true, value };
   }
 
   /**

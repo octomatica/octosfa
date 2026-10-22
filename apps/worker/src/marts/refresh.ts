@@ -39,7 +39,6 @@ export async function refreshVisits(tx: Transaction, scope: VisitScope): Promise
   const v = visitFilter(scope, sql.raw("v.id"));
   const vDate = "visitIds" in scope ? v : sql`v.local_date = ${scope.date}::date`;
   await tx.execute(sql`DELETE FROM rpt.fact_answer WHERE ${byDate}`);
-  await tx.execute(sql`DELETE FROM rpt.fact_photo WHERE ${byDate}`);
   await tx.execute(sql`DELETE FROM rpt.fact_visit WHERE ${byDate}`);
   // The server stores completed and cancelled visits only; the filter guards the mart's CHECK.
   await tx.execute(sql`
@@ -83,24 +82,35 @@ export async function refreshVisits(tx: Transaction, scope: VisitScope): Promise
      CROSS JOIN LATERAL jsonb_array_elements_text(
              CASE WHEN t.type = 'multiselect' THEN a.value ELSE '[null]'::jsonb END) AS o(option)
      WHERE t.type <> 'photo'`);
-  await insertPhotos(tx, vDate);
+  await replacePhotos(tx, byDate, vDate);
 }
 
 /**
- * `fact_photo` rows of photos of `filter` (over `visit v` and `photo p`): uploaded, in the latest
- * revision of the visit. «Old photo» (RFC-4): taken before the visit day in the outlet's zone.
+ * Deletes the `fact_photo` rows of `rows` and inserts the photos of `filter` (over `visit v` and
+ * `photo p`): uploaded, in the latest revision of the visit. «Old photo» (RFC-4): taken before the
+ * visit day in the outlet's zone. The thumbnail marks of a deleted row move to the new one
+ * (ADR-0067 п. 3): they say what storage holds, the working tables do not know it.
  */
-async function insertPhotos(tx: Transaction, filter: ReturnType<typeof sql>) {
+async function replacePhotos(
+  tx: Transaction,
+  rows: ReturnType<typeof sql>,
+  filter: ReturnType<typeof sql>,
+) {
   await tx.execute(sql`
+    WITH gone AS (
+      DELETE FROM rpt.fact_photo WHERE ${rows} RETURNING photo_id, thumb_at, sha256_mismatch
+    )
     INSERT INTO rpt.fact_photo (photo_id, tenant_id, project_id, visit_id, visit_date, user_id,
       outlet_id, question_key, task_id, product_id, source, taken_at, old_photo, storage_key,
-      uploaded_at)
+      uploaded_at, thumb_at, sha256_mismatch)
     SELECT p.id, p.tenant_id, p.project_id, v.id, v.local_date, v.user_id, v.outlet_id,
            p.question_key, p.task_id, p.product_id, p.source, p.taken_at,
-           (p.taken_at AT TIME ZONE o.timezone)::date < v.local_date, p.storage_key, p.uploaded_at
+           (p.taken_at AT TIME ZONE o.timezone)::date < v.local_date, p.storage_key, p.uploaded_at,
+           g.thumb_at, coalesce(g.sha256_mismatch, false)
       FROM visit v
       JOIN photo p ON p.visit_id = v.id AND p.local_date = v.local_date
       JOIN outlet o ON o.id = v.outlet_id
+      LEFT JOIN gone g ON g.photo_id = p.id
      WHERE ${filter} AND v.status IN ('completed', 'cancelled')
        AND p.upload_status = 'uploaded' AND p.removed_at IS NULL`);
 }
@@ -108,8 +118,7 @@ async function insertPhotos(tx: Transaction, filter: ReturnType<typeof sql>) {
 /** `photo_completed`: the photo's row, written independently of its visit (RFC-5). */
 export async function refreshPhotos(tx: Transaction, photoIds: readonly string[]): Promise<void> {
   const ids = uuids(photoIds);
-  await tx.execute(sql`DELETE FROM rpt.fact_photo WHERE photo_id = ANY(${ids})`);
-  await insertPhotos(tx, sql`p.id = ANY(${ids})`);
+  await replacePhotos(tx, sql`photo_id = ANY(${ids})`, sql`p.id = ANY(${ids})`);
 }
 
 /** Planned visits of a refresh: by id (the plans of accepted visits) or by local date. */

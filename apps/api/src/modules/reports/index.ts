@@ -1,6 +1,7 @@
 // Module `reports`: reporting over marts (slice 5, RFC-5). It owns schema `rpt`, `rpt_outbox` and
 // `report` (ADR-0062); the field catalog and the compiler (task 5.4, ADR-0065); the standard reports
-// of a project and the choice of their questions (task 5.5, ADR-0066).
+// of a project and the choice of their questions (task 5.5, ADR-0066); the photo report (task 5.6,
+// ADR-0067).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase } from "@sfa/db";
@@ -10,7 +11,10 @@ import type { ReportAttributes } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
 import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
 import type { SyncState } from "../sync/index.ts";
+import type { PhotoStorage } from "../visits/index.ts";
 import { enqueue, enqueueAccountChanged } from "./outbox.ts";
+import { photoRoutes } from "./photo-routes.ts";
+import { PhotoReport } from "./photos.ts";
 import { adminRoutes } from "./routes.ts";
 import { REPORT_LIMITS, type ReportLimits, ReportsService } from "./service.ts";
 
@@ -44,6 +48,8 @@ export interface ReportsOptions {
   >;
   /** The last pull of users (`syncState` of `sync`). */
   sync: SyncState;
+  /** Photo storage (the one of `visits`): links of the photo report; unset — the links are empty. */
+  storage: PhotoStorage | undefined;
   /** Clock; tests move it. */
   now?: () => Date;
   /** RFC-5 limits; tests make them small. */
@@ -53,7 +59,7 @@ export interface ReportsOptions {
 export interface Reports {
   /**
    * `/projects/{projectId}/report-fields`, `…/reports`, `…/report-settings`,
-   * `…/reports/{reportId}/run`, `…/report-runs`.
+   * `…/reports/{reportId}/run`, `…/report-runs`, `…/photo-report`.
    */
   adminRoutes: FastifyPluginAsyncZod;
 }
@@ -70,5 +76,18 @@ export function createReports(options: ReportsOptions): Reports {
     now: options.now ?? (() => new Date()),
     limits: options.limits ?? REPORT_LIMITS,
   });
-  return { adminRoutes: adminRoutes(service, options.auth) };
+  const photos = new PhotoReport({
+    service,
+    appDb: options.appDb,
+    storage: options.storage,
+    now: options.now ?? (() => new Date()),
+  });
+  const reports = adminRoutes(service, options.auth);
+  const photoReport = photoRoutes(photos, options.auth);
+  return {
+    adminRoutes: async (app) => {
+      await app.register(reports);
+      await app.register(photoReport);
+    },
+  };
 }

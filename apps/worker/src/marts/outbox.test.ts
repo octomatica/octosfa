@@ -247,7 +247,12 @@ describe("visit_accepted (S5-2)", () => {
       await holder.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
         `rpt:${w.project}`,
       ]);
-      expect(await processBatch(app, w.ctx, 2)).toEqual({ busy: true, done: 0, failed: [] });
+      expect(await processBatch(app, w.ctx, 2)).toEqual({
+        busy: true,
+        done: 0,
+        failed: [],
+        photos: [],
+      });
     } finally {
       await holder.query("COMMIT");
       await holder.end();
