@@ -30,6 +30,11 @@ export function AppLayout() {
                 Clients
               </Link>
             )}
+            {user?.is_platform_admin && (
+              <Link to="/access-log" className="[&.active]:font-semibold">
+                Access log
+              </Link>
+            )}
             {!user?.is_platform_admin && (
               <Link to="/projects" className="[&.active]:font-semibold">
                 Projects

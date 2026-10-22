@@ -5,6 +5,7 @@ import { type AppDatabase, createAppDatabase } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
 import type { AppDeps } from "./app.ts";
 import type { AppConfig } from "./config.ts";
+import { type AccessLog, createAccessLog } from "./modules/access-log/index.ts";
 import { type AuthDatabase, createAuth, openAuthDatabase } from "./modules/auth/index.ts";
 import {
   configCatalog,
@@ -51,8 +52,10 @@ export interface ServiceOptions {
 
 type LiveProject = { id: string; tenantId: string; timezone: string };
 
-export type Services = Omit<AppDeps, "logger" | "errors"> & {
+export type Services = Omit<AppDeps, "logger" | "errors" | "accessLog"> & {
+  /** The sfa_app pool of the modules, with the access log of Platform admin (ADR-0085). */
   db: AppDatabase;
+  accessLog: AccessLog;
   authDb: AuthDatabase;
   photoStorage: PhotoStorage | undefined;
   /** Closes both database pools. */
@@ -65,7 +68,7 @@ export function createServices(
   options: ServiceOptions = {},
 ): Services {
   const now = options.now === undefined ? {} : { now: options.now };
-  const db = createAppDatabase(
+  const appDb = createAppDatabase(
     {
       connectionString: config.databaseUrlApp,
       // A health-check must answer quickly when Postgres is gone.
@@ -86,6 +89,9 @@ export function createServices(
     dbKeySecret: config.dbKeySecret,
     ...now,
   });
+  // Every module gets the pool through the access log: no way around the journal (ADR-0085).
+  const accessLog = createAccessLog({ appDb, platformDb: authDb, auth });
+  const db = accessLog.appDb;
   // The sfa_platform pool of `auth` also serves the platform part of `projects` (ADR-0001).
   const projects = createProjects({ appDb: db, platformDb: authDb, auth, files: importFiles });
   const lookup = projectLookup(db, authDb);
@@ -172,6 +178,7 @@ export function createServices(
     authDb,
     photoStorage,
     auth,
+    accessLog,
     projects,
     catalog,
     config: visitConfig,

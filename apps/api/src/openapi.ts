@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import type { AppDatabase } from "@sfa/db";
 import { pino } from "pino";
 import { type App, buildApp, SURFACES, type Surface } from "./app.ts";
+import { createAccessLog } from "./modules/access-log/index.ts";
 import { type AuthDatabase, createAuth } from "./modules/auth/index.ts";
 import {
   configCatalog,
@@ -42,7 +43,7 @@ export async function renderOpenApi(app: App): Promise<string> {
 
 /**
  * Modules whose routes exist but never reach a database or storage (OpenAPI generation, app
- * tests): `auth`, `projects`, `catalog`, `config`, `sync`, `visits`, `plans` and `tasks`.
+ * tests): `auth`, `access-log`, `projects`, `catalog`, `config`, `sync`, `visits`, `plans` and `tasks`.
  */
 export function offlineModules() {
   const offline = () => Promise.reject(new Error("no database: offline modules"));
@@ -68,6 +69,7 @@ export function offlineModules() {
   const lookup = projectLookup(appDb, platformDb);
   return {
     auth,
+    accessLog: createAccessLog({ appDb, platformDb, auth }),
     projects,
     catalog: createCatalog({ appDb, projects: lookup, auth }),
     config: createConfig({ appDb, auth, projects, catalog: configCatalog, plans: planTemplates }),

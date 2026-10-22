@@ -68,6 +68,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     "rpt.last_price": ["SELECT", "INSERT", "UPDATE"],
     // Task 5.9 (ADR-0076): exports are created and never deleted; their state is column grants.
     report_export: ["SELECT", "INSERT"],
+    // Task 7.3 (ADR-0085): the API appends to the access journal and never reads it.
+    platform_access_log: ["INSERT"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
   // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.
@@ -81,6 +83,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     refresh_token: ["SELECT", "INSERT"],
     // Task 3.9 (ADR-0042): copies of local database keys are saved, issued and deleted.
     db_key_copy: ["SELECT", "INSERT", "DELETE"],
+    // Task 7.3 (ADR-0085): the Access log page reads the journal; rows past 24 months are deleted.
+    platform_access_log: ["SELECT", "DELETE"],
   },
 };
 
@@ -185,6 +189,8 @@ const EXPECTED_COLUMNS: Record<
     auth_session: { UPDATE: ["revoked_at"] },
     refresh_token: { UPDATE: ["used_at", "voided_at"] },
     db_key_copy: { UPDATE: ["ciphertext", "device_id", "nonce", "seen_at", "updated_at"] },
+    // ADR-0085: the status of the response, once.
+    platform_access_log: { UPDATE: ["status"] },
   },
 };
 

@@ -29,6 +29,11 @@ const AUTH_TABLES = ["device", "auth_session", "refresh_token", "db_key_copy"];
  * a tenant must have `project_id` and hide rows of other projects of the same tenant.
  */
 const TENANT_LEVEL_TABLES = ["tenant", "project", "project_membership"];
+/**
+ * Journals over all tenants (ADR-0085): sfa_app only appends rows of its own context and reads
+ * nothing; tested in access-log.test.ts.
+ */
+const JOURNAL_TABLES = ["platform_access_log"];
 
 const db = await migratedDatabase();
 // One connection: proves that a context does not survive its transaction on a pooled connection.
@@ -36,7 +41,9 @@ const app = createAppDatabase({ connectionString: db.appUrl, max: 1 });
 afterAll(() => app.close());
 
 const tables = await publicTables(db.ownerUrl);
-const tenantTables = tables.flatMap((t) => (t.tenantKey ? [{ ...t, key: t.tenantKey }] : []));
+const tenantTables = tables.flatMap((t) =>
+  t.tenantKey && !JOURNAL_TABLES.includes(t.name) ? [{ ...t, key: t.tenantKey }] : [],
+);
 
 const insertableColumns = async (name: string) =>
   (
@@ -55,6 +62,9 @@ const count = async (tx: Transaction, query: SQL) =>
 
 test("every table is tenant-scoped or listed as global", () => {
   const unclassified = tables.filter((t) => !t.tenantKey && !GLOBAL_TABLES.includes(t.name));
+  expect(tables.filter((t) => JOURNAL_TABLES.includes(t.name)).map((t) => t.name)).toEqual(
+    JOURNAL_TABLES,
+  );
   expect(unclassified.map((t) => t.name)).toEqual([]);
   expect(tables.filter((t) => !t.rls || !t.force).map((t) => t.name)).toEqual([]);
 });
