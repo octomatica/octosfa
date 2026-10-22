@@ -15,6 +15,7 @@ import {
 } from "@tanstack/react-router";
 import { type Area, homePath, redirectFor } from "./lib/access";
 import type { Api } from "./lib/api";
+import { parseReportSearch } from "./lib/reports";
 import { AppLayout } from "./pages/app-layout";
 import { LoginPage } from "./pages/login-page";
 import { MyProjectsPage } from "./pages/my-projects-page";
@@ -236,6 +237,24 @@ const visitRoute = createRoute({
   component: lazyRouteComponent(() => import("./pages/visit-page"), "VisitPage"),
 });
 
+/**
+ * Reports of a project (task 5.7): Platform admin, Project admin, a supervisor — of their team; the
+ * API checks access. Loaded on demand with AG Grid and ECharts.
+ */
+const reportsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/reports",
+  component: lazyRouteComponent(() => import("./pages/reports-page"), "ReportsPage"),
+});
+
+/** One report; its filters are in the URL (RFC-5 «Сохранение и доступ»). */
+const reportRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/reports/$reportId",
+  validateSearch: parseReportSearch,
+  component: lazyRouteComponent(() => import("./pages/report-page"), "ReportPage"),
+});
+
 const routeTree = rootRoute.addChildren([
   loginRoute,
   appRoute.addChildren([
@@ -260,6 +279,8 @@ const routeTree = rootRoute.addChildren([
     visitsRoute,
     visitRoute,
     visitRejectionsRoute,
+    reportsRoute,
+    reportRoute,
   ]),
 ]);
 

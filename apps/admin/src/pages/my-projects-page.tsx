@@ -1,5 +1,11 @@
 import { useProjects } from "@/features/queries";
-import { canManagePlan, canManageUsers, canViewVisits, ownProjects } from "@/lib/access";
+import {
+  canManagePlan,
+  canManageUsers,
+  canViewReports,
+  canViewVisits,
+  ownProjects,
+} from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import { LoadState, PageTitle } from "./app-layout";
 import { ProjectsTable } from "./projects-table";
@@ -25,6 +31,7 @@ export function MyProjectsPage() {
         visits: canViewVisits(user, p.projectId),
         plan: canManagePlan(user, p.projectId),
         users: canManageUsers(user, p.projectId),
+        reports: canViewReports(user, p.projectId),
       },
     ];
   });

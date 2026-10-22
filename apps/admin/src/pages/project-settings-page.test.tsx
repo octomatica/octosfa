@@ -1,5 +1,6 @@
 // Project settings screen (tasks 2.6 and 3.6, ADR-0031 п. 8): the switch «Mark the rest: on shelf»,
-// the correction window and the reminder, cancellation reasons — on a fake API.
+// the correction window and the reminder, cancellation reasons, the questions of reports (5.7) — on
+// a fake API.
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor, within } from "@testing-library/react";
@@ -30,6 +31,31 @@ const PROJECT = {
 };
 const SETTINGS = `${API}/projects/${IDS.project}/settings`;
 const REASONS = `${API}/projects/${IDS.project}/cancel-reasons`;
+const REPORT_SETTINGS = `${API}/projects/${IDS.project}/report-settings`;
+
+type Param = {
+  key: string | null;
+  label: string | null;
+  candidates: { key: string; label: string }[];
+};
+const reportSettings = (): Record<"availability" | "price" | "rrp" | "promo", Param> => ({
+  availability: {
+    key: "on_shelf",
+    label: "On shelf?",
+    candidates: [{ key: "on_shelf", label: "On shelf?" }],
+  },
+  price: {
+    key: null,
+    label: null,
+    candidates: [
+      { key: "shelf_price", label: "Shelf price" },
+      { key: "promo_price", label: "Promo price" },
+    ],
+  },
+  rrp: { key: null, label: null, candidates: [{ key: "rrp", label: "RRP" }] },
+  // Chosen earlier, gone from the current template.
+  promo: { key: "old_promo", label: "Old promo", candidates: [] },
+});
 
 type Reason = { id: string; key: string; name: string; active: boolean };
 const reason = (n: number, key: string, name: string, active = true): Reason => ({
@@ -46,6 +72,7 @@ function server(initial = false) {
     sync_reminder_time: "19:00",
     price_hint: false,
   };
+  const report = reportSettings();
   const reasons: Reason[] = [
     reason(1, "no_access", "No access"),
     reason(2, "outlet_closed", "Outlet closed"),
@@ -60,6 +87,17 @@ function server(initial = false) {
       return json(200, settings);
     })
     .on(`GET ${REASONS}`, () => json(200, reasons))
+    .on(`GET ${REPORT_SETTINGS}`, () => json(200, report))
+    .on(`PATCH ${REPORT_SETTINGS}`, async (request) => {
+      const body = (await request.json()) as Record<string, string | null>;
+      if (body.rrp === "rrp") return refused(400, "body/rrp is not an SKU attribute");
+      for (const [param, key] of Object.entries(body)) {
+        const p = report[param as keyof typeof report];
+        p.key = key;
+        p.label = p.candidates.find((c) => c.key === key)?.label ?? (key === null ? null : p.label);
+      }
+      return json(200, report);
+    })
     .on(`POST ${REASONS}`, async (request) => {
       const body = (await request.json()) as { key: string; name: string };
       if (reasons.some((r) => r.key === body.key)) {
@@ -155,7 +193,12 @@ describe("corrections and reminder (task 3.6)", () => {
     const reminder = screen.getByLabelText("Reminder about visits not sent") as HTMLInputElement;
     expect(window.selectedOptions[0]?.textContent).toBe("Until midnight of the visit day");
     expect(reminder.value).toBe("19:00");
-    const save = screen.getByRole("button", { name: "Save" });
+    const save = within(screen.getByRole("form", { name: "Corrections and reminder" })).getByRole(
+      "button",
+      {
+        name: "Save",
+      },
+    );
     expect((save as HTMLButtonElement).disabled).toBe(true);
 
     await userEvent.selectOptions(window, "3");
@@ -171,7 +214,11 @@ describe("corrections and reminder (task 3.6)", () => {
   test("a refused save says why", async () => {
     await open(server().on(`PATCH ${SETTINGS}`, () => refused(400, "body/edit_window_hours Bad")));
     await userEvent.selectOptions(await screen.findByLabelText("Correction window"), "1");
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await userEvent.click(
+      within(screen.getByRole("form", { name: "Corrections and reminder" })).getByRole("button", {
+        name: "Save",
+      }),
+    );
     expect(await screen.findByText("Could not save: body/edit_window_hours Bad")).toBeTruthy();
   });
 });
@@ -275,5 +322,78 @@ describe("cancellation reasons (task 3.6)", () => {
         "At least one reason must stay active, otherwise phones cannot cancel a visit",
       ),
     ).toBeTruthy();
+  });
+});
+
+describe("reports block (5.7)", () => {
+  const form = () => screen.findByRole("form", { name: "Reports" });
+
+  test("shows the chosen questions; a choice gone from the template stays listed", async () => {
+    await open(server());
+    const reports = await form();
+    expect(
+      (within(reports).getByLabelText("Availability question") as HTMLSelectElement).value,
+    ).toBe("on_shelf");
+    expect(
+      (within(reports).getByLabelText("Shelf price question") as HTMLSelectElement).value,
+    ).toBe("");
+    const promo = within(reports).getByLabelText("Promo period question") as HTMLSelectElement;
+    expect(promo.value).toBe("old_promo");
+    expect(
+      within(promo).getByRole("option", { name: "Old promo (not in the current template)" }),
+    ).toBeTruthy();
+    expect(within(reports).getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(
+      true,
+    );
+  });
+
+  test("saves every field; a choice can be cleared", async () => {
+    const fake = server();
+    await open(fake);
+    const reports = await form();
+    await userEvent.selectOptions(
+      within(reports).getByLabelText("Shelf price question"),
+      "shelf_price",
+    );
+    await userEvent.selectOptions(within(reports).getByLabelText("Availability question"), "");
+    await userEvent.click(within(reports).getByRole("button", { name: "Save" }));
+    expect(await within(reports).findByText("Saved")).toBeTruthy();
+    const sent = await Promise.all(
+      fake.requests
+        .filter((r) => r.method === "PATCH" && new URL(r.url).pathname === REPORT_SETTINGS)
+        .map((r) => r.json()),
+    );
+    expect(sent).toEqual([
+      { availability: null, price: "shelf_price", rrp: null, promo: "old_promo" },
+    ]);
+  });
+
+  test("a refused choice shows the API's reason", async () => {
+    await open(server());
+    const reports = await form();
+    await userEvent.selectOptions(
+      within(reports).getByLabelText("Recommended price (SKU attribute)"),
+      "rrp",
+    );
+    await userEvent.click(within(reports).getByRole("button", { name: "Save" }));
+    expect(
+      await within(reports).findByText("Could not save: body/rrp is not an SKU attribute"),
+    ).toBeTruthy();
+  });
+
+  test("the last price hint is switched on and off (5.12)", async () => {
+    const fake = server();
+    await open(fake);
+    const hint = await screen.findByRole("switch", { name: /Last price hint/ });
+    expect((hint as HTMLInputElement).checked).toBe(false);
+    await userEvent.click(hint);
+    await waitFor(() => expect((hint as HTMLInputElement).checked).toBe(true));
+    expect(await patches(fake)).toEqual([{ price_hint: true }]);
+  });
+
+  test("settings that fail to load", async () => {
+    const fake = server().on(`GET ${REPORT_SETTINGS}`, () => refused(500, "boom"));
+    await open(fake);
+    expect(await screen.findByText("Could not load: boom")).toBeTruthy();
   });
 });
