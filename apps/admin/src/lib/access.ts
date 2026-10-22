@@ -16,8 +16,20 @@ export const PATHS = {
   projects: "/projects",
 } as const;
 
-/** First screen after sign-in: clients for a Platform admin, own projects for everyone else. */
+/**
+ * First screen after sign-in: clients for a Platform admin; the home page of the project for an
+ * observer with one project (S5-1, ADR-0074 п. 6); own projects for everyone else.
+ */
 export function homePath(user: SessionUser): string {
+  const own = ownProjects(user);
+  const [only] = own;
+  if (!user.is_platform_admin && own.length === 1 && only?.roles.every((r) => r === "observer"))
+    return `${PATHS.projects}/${only.projectId}`;
+  return listPath(user);
+}
+
+/** The list of projects of «← Projects» (`/`): clients for a Platform admin, own projects else. */
+export function listPath(user: SessionUser): string {
   return user.is_platform_admin ? PATHS.tenants : PATHS.projects;
 }
 
@@ -72,18 +84,41 @@ export function canPublishConfig(user: SessionUser, projectId: string): boolean 
   );
 }
 
+const hasRole = (user: SessionUser, projectId: string, roles: readonly Role[]) =>
+  user.memberships.some((m) => m.project_id === projectId && roles.includes(m.role));
+
 /**
- * Who sees the visits and the refused uploads of a project (tasks 1.11, 4.5): Platform admin and its
- * Project admin — all of them, a supervisor — those of their subtree (the API narrows them). The
- * observer gets them with reporting (slice 5); the API refuses until then.
+ * Who sees the visits of a project (tasks 1.11, 4.5, 5.11): Platform admin and its Project admin —
+ * all of them, a supervisor — those of their subtree (the API narrows them), the client observer —
+ * all of them, read only (ADR-0074 п. 1).
  */
 export function canViewVisits(user: SessionUser, projectId: string): boolean {
-  return (
-    user.is_platform_admin ||
-    user.memberships.some(
-      (m) => m.project_id === projectId && (m.role === "project_admin" || m.role === "supervisor"),
-    )
-  );
+  return user.is_platform_admin || hasRole(user, projectId, ADMIN_ROLES);
+}
+
+/**
+ * Who sees the agency's own work — tasks, refused uploads, the visit template (tasks 1.4, 4.5,
+ * 4.9): Platform admin, the Project admin and a supervisor; not the client observer (В1).
+ */
+export function canViewTeamWork(user: SessionUser, projectId: string): boolean {
+  return user.is_platform_admin || hasRole(user, projectId, ["project_admin", "supervisor"]);
+}
+
+/** The user is only the client observer in the project (not also its admin or supervisor). */
+export function isObserver(user: SessionUser, projectId: string): boolean {
+  return !canViewTeamWork(user, projectId) && hasRole(user, projectId, ["observer"]);
+}
+
+/**
+ * Staff names are hidden from this user (В2, ADR-0074 п. 4–5): the observer of a project with
+ * «Hide staff names from the client» on. The API already sends «Staff member»; the screen drops
+ * the filters by a person.
+ */
+export function staffNamesHidden(
+  user: SessionUser | undefined,
+  project: { id: string; hide_staff_names: boolean } | undefined,
+): boolean {
+  return user !== undefined && project?.hide_staff_names === true && isObserver(user, project.id);
 }
 
 /**
@@ -109,9 +144,9 @@ export function canManageUsers(user: SessionUser, projectId: string): boolean {
 }
 
 /**
- * Who opens the reports of a project (task 5.7, ADR-0066 п. 4): Platform admin and its Project
- * admin — the whole project, a supervisor — their team (the API narrows the rows). The observer
- * gets them with task 5.11; the API refuses until then.
+ * Who opens the reports and the home page of a project (tasks 5.7, 5.10, 5.11): Platform admin and
+ * its Project admin — the whole project, a supervisor — their team (the API narrows the rows), the
+ * observer — the reports for the client (ADR-0074 п. 1).
  */
 export const canViewReports = canViewVisits;
 

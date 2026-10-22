@@ -2,7 +2,13 @@
 // their change against the previous month, chart series, rows of «Needs attention» and where each
 // of them leads, the section tiles of the role.
 import type { components } from "@sfa/api-client";
-import { canManagePlan, canPublishConfig, canViewReports, canViewVisits } from "./access";
+import {
+  canManagePlan,
+  canPublishConfig,
+  canViewReports,
+  canViewTeamWork,
+  canViewVisits,
+} from "./access";
 import type { ChartData, ReportColumn, ReportSearch } from "./reports";
 import { dimensionText } from "./reports";
 import type { SessionUser } from "./session";
@@ -191,7 +197,7 @@ export function sectionTiles(user: SessionUser, projectId: string): SectionTile[
       to: "/projects/$projectId/reports",
       description: "Standard reports of the project",
     });
-  if (canViewVisits(user, projectId))
+  if (canViewTeamWork(user, projectId))
     out.push({
       label: "Tasks",
       to: "/projects/$projectId/tasks",

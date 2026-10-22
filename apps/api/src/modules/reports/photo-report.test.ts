@@ -298,8 +298,12 @@ describe("the feed", () => {
     expect(ids(await page({}, tokens.platform))).toHaveLength(5);
   });
 
-  test("refusals: the observer, another project, a bad cursor or period", async () => {
-    expect((await feed({}, tokens.observer)).statusCode).toBe(403);
+  test("the client observer: no photos of tasks (ADR-0074 п. 1)", async () => {
+    expect(ids(await page({}, tokens.observer))).toEqual([F(3), F(2), F(1), F(6)]);
+  });
+
+  test("refusals: another project, a bad cursor or period", async () => {
+    expect((await feed({}, tokens.observer, IDS.otherProject)).statusCode).toBe(404);
     expect((await feed({}, tokens.admin, IDS.otherProject)).statusCode).toBe(404);
     const bad = await feed({ cursor: "not-a-cursor" });
     expect(bad.statusCode).toBe(400);

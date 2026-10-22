@@ -3,6 +3,7 @@ import {
   canManagePlan,
   canManageUsers,
   canViewReports,
+  canViewTeamWork,
   canViewVisits,
   ownProjects,
 } from "@/lib/access";
@@ -13,7 +14,8 @@ import { ProjectsTable } from "./projects-table";
 /**
  * Project admin, observer, supervisor: the projects they are members of, with the sections of their
  * role (outlets, SKU, SKU lists, visit plan, users, visits and refused uploads — Project admin;
- * visits and refused uploads of the team — supervisor, task 4.5). Observer sections come in slice 5.
+ * visits and refused uploads of the team — supervisor, task 4.5; reports and visits — observer,
+ * task 5.11).
  */
 export function MyProjectsPage() {
   const user = useApi().session.get()?.user;
@@ -29,6 +31,7 @@ export function MyProjectsPage() {
         roles: p.roles,
         manage,
         visits: canViewVisits(user, p.projectId),
+        team: canViewTeamWork(user, p.projectId),
         plan: canManagePlan(user, p.projectId),
         users: canManageUsers(user, p.projectId),
         reports: canViewReports(user, p.projectId),

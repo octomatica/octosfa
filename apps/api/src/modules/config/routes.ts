@@ -194,8 +194,14 @@ export function adminRoutes(service: ConfigService, auth: Auth): FastifyPluginAs
         preHandler: signedIn,
         schema: {
           summary: "Published visit-config versions of a project and the current one",
+          description: "The client observer — 403 (ADR-0074).",
           params: ProjectParams,
-          response: { 200: ConfigVersionList, 401: ErrorResponse, 404: ErrorResponse },
+          response: {
+            200: ConfigVersionList,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
         },
       },
       async (request, reply) => {
@@ -214,8 +220,14 @@ export function adminRoutes(service: ConfigService, auth: Auth): FastifyPluginAs
         preHandler: signedIn,
         schema: {
           summary: "A published version with its document (export)",
+          description: "The client observer — 403 (ADR-0074).",
           params: VersionParams,
-          response: { 200: ConfigVersionDocument, 401: ErrorResponse, 404: ErrorResponse },
+          response: {
+            200: ConfigVersionDocument,
+            401: ErrorResponse,
+            403: ErrorResponse,
+            404: ErrorResponse,
+          },
         },
       },
       async (request, reply) => {

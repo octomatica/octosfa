@@ -30,7 +30,7 @@ import {
   useReports,
 } from "@/features/queries";
 import { ReportChart } from "@/features/report-chart";
-import { canManageReportSettings, canViewVisits } from "@/lib/access";
+import { canManageReportSettings, canViewVisits, isObserver, staffNamesHidden } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import {
   PHOTO_SCREEN_FIELDS,
@@ -94,7 +94,7 @@ const CHOICES_STALE_MS = 5 * 60_000;
 type RunFilters = ReturnType<typeof runFilters>;
 
 /**
- * Platform admin, Project admin, supervisor: one report with its filters (task 5.7, RFC-5
+ * Platform admin, Project admin, supervisor, observer: one report with its filters (task 5.7, RFC-5
  * «Стандартные отчёты», ADR-0063 п. 4): KPI on top, the main table or pivot, charts below; the
  * photo report — its feed (task 5.8). The filters live in the URL, so a link opens the report as
  * it is on the screen. The API narrows the rows of a supervisor to their team.
@@ -102,6 +102,7 @@ type RunFilters = ReturnType<typeof runFilters>;
 export function ReportPage() {
   const { projectId, reportId } = useParams({ from: ROUTE });
   const project = useProjects([projectId])[0]?.data;
+  const user = useApi().session.get()?.user;
   const reports = useReports(projectId);
   const report = reports.data?.find((r) => r.id === reportId);
   return (
@@ -118,12 +119,14 @@ export function ReportPage() {
       {reports.data && !report && (
         <p className="text-sm text-muted-foreground">This report is not in the project.</p>
       )}
-      {report && (
+      {/* The observer waits for the project: it says whether staff names are hidden (S5-9). */}
+      {report && (project || !(user && isObserver(user, projectId))) && (
         <ReportScreen
           projectId={projectId}
           report={report}
           photosReportId={reports.data?.find((r) => r.template_key === "photos")?.id}
           timeZone={project?.timezone ?? "UTC"}
+          staffHidden={staffNamesHidden(user, project)}
         />
       )}
     </>
@@ -135,11 +138,14 @@ function ReportScreen({
   report,
   photosReportId,
   timeZone,
+  staffHidden,
 }: {
   projectId: string;
   report: ReportListEntry;
   photosReportId: string | undefined;
   timeZone: string;
+  /** Names hidden from the observer: no «Employee» and «Supervisor» filters (S5-9). */
+  staffHidden: boolean;
 }) {
   const search = useSearch({ from: ROUTE });
   const navigate = useNavigate();
@@ -148,8 +154,12 @@ function ReportScreen({
   // but the question and the SKU of the photos.
   const photos = views[0]?.view === "photos";
   const options = photos
-    ? { period: true, date: false, fields: [...PHOTO_SCREEN_FIELDS] }
-    : screenOptions(views);
+    ? {
+        period: true,
+        date: false,
+        fields: PHOTO_SCREEN_FIELDS.filter((f) => !staffHidden || f !== "user"),
+      }
+    : screenOptions(views, staffHidden);
   const applied = photos
     ? {
         ...applicableSearch(search, options),

@@ -280,14 +280,50 @@ describe("S4-3: visits of the subtree", () => {
     );
   });
 
-  test("the observer still gets 403 (slice 5)", async () => {
-    for (const path of [
-      "/visits",
-      `/visits/${VISIT.worker}`,
-      "/visit-authors",
-      "/visit-rejections",
-    ]) {
-      expect((await get(tokens.observer, path)).statusCode).toBe(403);
+  test("the observer sees every visit with names, not the refused uploads (ADR-0074 п. 1)", async () => {
+    expect(visitIds((await get(tokens.observer, "/visits")).json())).toEqual(
+      visitIds((await get(tokens.pa, "/visits")).json()),
+    );
+    const card = await get(tokens.observer, `/visits/${VISIT.worker}`);
+    expect(card.statusCode).toBe(200);
+    expect(card.json().author).toEqual({ id: USERS.fieldWorker.id, name: "fieldWorker" });
+    expect((await get(tokens.observer, "/visit-authors")).json()).toEqual(
+      (await get(tokens.pa, "/visit-authors")).json(),
+    );
+    const mine = await get(tokens.observer, `/visits?user_id=${USERS.fieldWorker.id}`);
+    expect(visitIds(mine.json())).toEqual([VISIT.worker, VISIT.workerNextDay].sort());
+    expect((await get(tokens.observer, "/visit-rejections")).statusCode).toBe(403);
+  });
+
+  test("hidden staff names: the observer sees «Staff member», no author filter (S5-9)", async () => {
+    const hide = (on: boolean) =>
+      h.app.inject({
+        method: "PATCH",
+        url: `${API}/projects/${IDS.project}/report-settings`,
+        headers: { authorization: `Bearer ${tokens.pa}` },
+        payload: { hide_staff_names: on },
+      });
+    expect((await hide(true)).statusCode).toBe(200);
+    try {
+      const list = await get(tokens.observer, "/visits");
+      expect(list.statusCode).toBe(200);
+      const names = new Set(
+        list.json().visits.map((v: { author: { name: string } }) => v.author.name),
+      );
+      expect([...names]).toEqual(["Staff member"]);
+      const card = await get(tokens.observer, `/visits/${VISIT.worker}`);
+      expect(card.json().author).toEqual({ id: USERS.fieldWorker.id, name: "Staff member" });
+      expect(card.body).not.toContain("fieldWorker");
+      expect((await get(tokens.observer, "/visit-authors")).statusCode).toBe(403);
+      const filtered = await get(tokens.observer, `/visits?user_id=${USERS.fieldWorker.id}`);
+      expect(filtered.statusCode).toBe(400);
+      // The Project admin and a supervisor see everything as before.
+      expect((await get(tokens.pa, `/visits/${VISIT.worker}`)).json().author.name).toBe(
+        "fieldWorker",
+      );
+      expect((await get(tokens.top, "/visit-authors")).statusCode).toBe(200);
+    } finally {
+      await hide(false);
     }
   });
 });

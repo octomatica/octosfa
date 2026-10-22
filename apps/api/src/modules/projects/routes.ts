@@ -70,6 +70,11 @@ const Project = z
     timezone: z.string(),
     language: z.string(),
     photo_retention_months: z.number().int(),
+    /**
+     * «Hide staff names from the client» (ADR-0074 п. 5): the observer sees «Staff member» and no
+     * staff filters; changed in the settings «Reports».
+     */
+    hide_staff_names: z.boolean(),
     created_at: z.iso.datetime(),
   })
   .meta({ id: "Project" });
@@ -183,6 +188,7 @@ const projectBody = (p: ProjectRow) => ({
   timezone: p.timezone,
   language: p.language,
   photo_retention_months: p.photoRetentionMonths,
+  hide_staff_names: p.hideStaffNames,
   created_at: p.createdAt.toISOString(),
 });
 

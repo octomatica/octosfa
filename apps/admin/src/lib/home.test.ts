@@ -161,7 +161,7 @@ describe("sections by role", () => {
     ]);
   });
 
-  test("supervisor: visits, reports, tasks; observer: nothing until 5.11", () => {
+  test("supervisor: visits, reports, tasks; observer: visits and reports (5.11)", () => {
     const member = (role: "supervisor" | "observer") =>
       user({ memberships: [{ tenant_id: "t", project_id: PROJECT, role }] });
     expect(sectionTiles(member("supervisor"), PROJECT).map((s) => s.label)).toEqual([
@@ -169,6 +169,9 @@ describe("sections by role", () => {
       "Reports",
       "Tasks",
     ]);
-    expect(sectionTiles(member("observer"), PROJECT)).toEqual([]);
+    expect(sectionTiles(member("observer"), PROJECT).map((s) => s.label)).toEqual([
+      "Visits",
+      "Reports",
+    ]);
   });
 });

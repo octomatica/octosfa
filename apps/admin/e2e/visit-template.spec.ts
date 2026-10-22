@@ -150,8 +150,11 @@ test("S2-8: the draft keeps edits over a reload; Revert changes brings back vers
   await expect(versionRow(page, 3)).toHaveCount(0);
 });
 
-test("an observer sees the versions but cannot publish", async ({ page }) => {
-  await openTemplate(page, USERS.observer);
-  await expect(page.getByText(/^Current version: 2, published/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
+test("an observer gets no visit template (ADR-0074)", async ({ page }) => {
+  await signIn(page, USERS.observer);
+  // One project: the home page first (S5-1), «← Projects» — the list.
+  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: "← Projects" }).click();
+  await expect(page.getByRole("row", { name: /Acme Retail/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Visit template of/ })).toHaveCount(0);
 });

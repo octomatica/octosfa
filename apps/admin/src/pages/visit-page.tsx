@@ -2,6 +2,8 @@ import { Link, useParams } from "@tanstack/react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useVisit } from "@/features/queries";
 import { TaskPhotos } from "@/features/task-photos";
+import { canViewTeamWork } from "@/lib/access";
+import { useApi } from "@/lib/api-context";
 import { ApiError } from "@/lib/errors";
 import {
   answerText,
@@ -323,6 +325,9 @@ function Photo({ photo, name, timeZone }: { photo: VisitPhoto; name: string; tim
  * comment and the photos of the task.
  */
 function TaskResults({ projectId, visit }: { projectId: string; visit: VisitDetail }) {
+  const user = useApi().session.get()?.user;
+  // The observer reads the results but has no task screen (ADR-0074 п. 6).
+  const team = user !== undefined && canViewTeamWork(user, projectId);
   return (
     <Card>
       <CardHeader>
@@ -335,13 +340,17 @@ function TaskResults({ projectId, visit }: { projectId: string; visit: VisitDeta
           {visit.task_results.map((r) => (
             <li key={r.task_id} className="grid gap-2 text-sm">
               <div className="flex flex-wrap gap-x-4">
-                <Link
-                  to="/projects/$projectId/tasks/$taskId"
-                  params={{ projectId, taskId: r.task_id }}
-                  className="font-medium underline"
-                >
-                  {r.task?.description ?? "Task"}
-                </Link>
+                {team ? (
+                  <Link
+                    to="/projects/$projectId/tasks/$taskId"
+                    params={{ projectId, taskId: r.task_id }}
+                    className="font-medium underline"
+                  >
+                    {r.task?.description ?? "Task"}
+                  </Link>
+                ) : (
+                  <span className="font-medium">{r.task?.description ?? "Task"}</span>
+                )}
                 {r.task && (
                   <span className="text-muted-foreground">due {dateText(r.task.due_date)}</span>
                 )}

@@ -153,6 +153,9 @@ test("S3-6: an outlet created in the form, changed and deactivated; it stays in 
 
 test("an observer sees the project but not its outlets screen", async ({ page }) => {
   await signIn(page, USERS.observer);
+  // One project: the home page first (S5-1), «← Projects» — the list.
+  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: "← Projects" }).click();
   await expect(page.getByRole("row", { name: /Acme Retail/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /Outlets/ })).toHaveCount(0);
 });
