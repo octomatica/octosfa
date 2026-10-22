@@ -32,7 +32,12 @@ import {
 import { ReportChart } from "@/features/report-chart";
 import { canManageReportSettings, canViewVisits } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
-import { PHOTO_SCREEN_FIELDS, photoChoicesDefinition, photoQuery } from "@/lib/photo-report";
+import {
+  PHOTO_SCREEN_FIELDS,
+  type PhotoQuery,
+  photoChoicesDefinition,
+  photoQuery,
+} from "@/lib/photo-report";
 import {
   applicableSearch,
   BUSY,
@@ -152,7 +157,11 @@ function ReportScreen({
         ...(search.product ? { product: search.product } : {}),
       }
     : applicableSearch(search, options);
-  const filters = runFilters(applied);
+  // The feed's query; its dates also give the choices of the filters, so they are of the same days.
+  const feed = photos ? photoQuery(applied, defaultPeriod(views), todayIn(timeZone)) : undefined;
+  const filters = feed
+    ? { ...runFilters(applied), period: { from: feed.from, to: feed.to } }
+    : runFilters(applied);
   const setSearch = (next: ReportSearch) =>
     void navigate({
       to: "/projects/$projectId/reports/$reportId",
@@ -187,8 +196,8 @@ function ReportScreen({
             : {})}
         />
       )}
-      {photos && !notConfigured ? (
-        <PhotoReportFeed projectId={projectId} views={views} search={applied} timeZone={timeZone} />
+      {feed && !notConfigured ? (
+        <PhotoReportFeed projectId={projectId} query={feed} timeZone={timeZone} />
       ) : notConfigured ? (
         <NotConfigured projectId={projectId} missing={report.missing_params} />
       ) : (
@@ -472,16 +481,14 @@ function PhotoFilters({
   );
 }
 
-/** The feed of the photo report with the screen's filters, in the project's «today». */
+/** The feed of the photo report with the screen's filters. */
 function PhotoReportFeed({
   projectId,
-  views,
-  search,
+  query,
   timeZone,
 }: {
   projectId: string;
-  views: ReportDefinition[];
-  search: ReportSearch;
+  query: PhotoQuery;
   timeZone: string;
 }) {
   const api = useApi();
@@ -489,7 +496,6 @@ function PhotoReportFeed({
     (listener) => api.session.subscribe(listener),
     () => api.session.get()?.user,
   );
-  const query = photoQuery(search, defaultPeriod(views), todayIn(timeZone));
   return (
     <PhotoFeed
       // New filters — a new feed from its first page.

@@ -86,7 +86,14 @@ const visit = (id: string, photos: PhotoReportItem[], over: Partial<PhotoReportV
     visit_date: "2026-10-20",
     started_at: "2026-10-20T08:00:00.000Z",
     status: "completed",
-    outlet: { id: SHOP, name: "Shop 1", address: "Main St 1", chain: "Zabka" },
+    // The outlet's zone (UTC+1 in October), not the project's Warsaw (UTC+2).
+    outlet: {
+      id: SHOP,
+      name: "Shop 1",
+      address: "Main St 1",
+      chain: "Zabka",
+      timezone: "Europe/Lisbon",
+    },
     user: { id: ANNA, name: "Anna Field" },
     photos,
     ...over,
@@ -111,6 +118,8 @@ const SECOND: PhotoReportPage = {
     visit(V2, [TASK, OTHER], {
       visit_date: "2026-10-19",
       status: "cancelled",
+      // No zone in the marts: the project's.
+      outlet: { id: SHOP, name: "Shop 1", address: "Main St 1", chain: "Zabka", timezone: null },
       user: { id: BOB, name: "Bob Field" },
     }),
   ],
@@ -205,7 +214,7 @@ describe("the feed", () => {
     await open(fake);
     const first = await screen.findByRole("region", { name: "Visit at Shop 1 on 20 Oct 2026" });
     expect(first.textContent).toContain("Shop 1 · Zabka · Main St 1");
-    expect(first.textContent).toContain("20 Oct 2026, 10:00 · Anna Field");
+    expect(first.textContent).toContain("20 Oct 2026, 09:00 · Anna Field");
     expect(within(first).getByRole("img", { name: "Shelf before" }).getAttribute("src")).toBe(
       BEFORE.thumb_url,
     );
@@ -225,11 +234,11 @@ describe("the feed", () => {
     );
     expect(feedQueries(fake)[1]).toMatchObject({ cursor: "c1" });
     const after = within(first).getByRole("figure", { name: "Photo Shelf after · Cola 0.5" });
-    expect(after.textContent).toContain("From gallery, taken 20 Oct 2026, 10:15");
+    expect(after.textContent).toContain("From gallery, taken 20 Oct 2026, 09:15");
     expect(after.textContent).toContain("Old photo");
 
     const second = screen.getByRole("region", { name: "Visit at Shop 1 on 19 Oct 2026" });
-    expect(second.textContent).toContain("Bob Field");
+    expect(second.textContent).toContain("19 Oct 2026, 10:00 · Bob Field");
     expect(second.textContent).toContain("Cancelled");
     const task = within(second).getByRole("figure", { name: "Photo Task photo" });
     expect(task.textContent).toContain("No preview");
@@ -262,6 +271,42 @@ describe("the feed", () => {
       expect(observed.length).toBeGreaterThan(0);
       // The last page: nothing more to watch.
       await waitFor(() => expect(disconnected).toBeGreaterThan(0));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  test("a failed next page is not asked again by itself; the button retries", async () => {
+    class Observer {
+      constructor(private readonly callback: IntersectionObserverCallback) {}
+      observe(target: Element) {
+        this.callback(
+          [{ isIntersecting: true, target } as IntersectionObserverEntry],
+          this as unknown as IntersectionObserver,
+        );
+      }
+      disconnect() {}
+    }
+    vi.stubGlobal("IntersectionObserver", Observer);
+    try {
+      let fail = true;
+      const fake = server((url) =>
+        url.searchParams.get("cursor") !== "c1"
+          ? json(200, FIRST)
+          : fail
+            ? refused(500, "Server error")
+            : json(200, SECOND),
+      );
+      await open(fake);
+      expect((await screen.findByRole("alert")).textContent).toBe("Could not load more photos.");
+      // Give a loop the time it would need to ask again.
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const next = () => feedQueries(fake).filter((q) => q.cursor === "c1").length;
+      expect(next()).toBe(1);
+      fail = false;
+      await userEvent.click(screen.getByRole("button", { name: "Load more photos" }));
+      expect(await screen.findByRole("img", { name: "Shelf after · Cola 0.5" })).toBeTruthy();
+      expect(next()).toBe(2);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -335,12 +380,17 @@ describe("filters", () => {
       outlet_id: SHOP,
     });
     expect((screen.getByLabelText("From") as HTMLInputElement).value).toBe("2026-10-01");
-    // The choices of a filter count photos.
+    // The choices of a filter count photos of the same days as the feed.
     const runs = await Promise.all(
       fake.requests
         .filter((r) => new URL(r.url).pathname === `${P}/report-runs`)
-        .map(async (r) => (await r.clone().json()) as { definition: { metrics: unknown } }),
+        .map(
+          async (r) =>
+            (await r.clone().json()) as { definition: { metrics: unknown }; period: unknown },
+        ),
     );
+    expect(runs.length).toBeGreaterThan(0);
+    for (const r of runs) expect(r.period).toEqual({ from: "2026-10-01", to: "2026-10-31" });
     expect(
       runs.every((r) => JSON.stringify(r.definition.metrics) === '[{"field":"sys.photos"}]'),
     ).toBe(true);
@@ -389,6 +439,30 @@ describe("the full-size photo", () => {
     await waitFor(() =>
       expect(history.location.pathname).toBe(`/projects/${IDS.project}/visits/${V1}`),
     );
+  });
+
+  test("«Next» on the last loaded photo loads the next page; focus returns to the photo", async () => {
+    const fake = server();
+    await open(fake);
+    const thumb = await screen.findByRole("button", { name: "Open photo Shelf before" });
+    await userEvent.click(thumb);
+    // Alt+Right is the browser's «forward», not the next photo.
+    await userEvent.keyboard("{Alt>}{ArrowRight}{/Alt}");
+    expect(screen.getByRole("dialog", { name: "Shelf before" })).toBeTruthy();
+    expect(feedQueries(fake)).toHaveLength(1);
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    expect(await screen.findByRole("dialog", { name: "Shelf after · Cola 0.5" })).toBeTruthy();
+    expect(feedQueries(fake)[1]).toMatchObject({ cursor: "c1" });
+    // Tab stays in the window.
+    const dialog = screen.getByRole("dialog");
+    for (let i = 0; i < 6; i++) {
+      await userEvent.tab();
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    }
+    await userEvent.tab({ shift: true });
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    await userEvent.keyboard("{Escape}");
+    expect(document.activeElement).toBe(thumb);
   });
 
   test("a supervisor opens visits too", async () => {

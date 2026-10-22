@@ -1316,6 +1316,9 @@ export function usePhotoReport(projectId: string, q: PhotoQuery) {
       ),
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     refetchInterval: VISIT_REFRESH_MS,
+    // The interval does not tick in a hidden tab: back to it, links older than 10 minutes renew.
+    staleTime: VISIT_REFRESH_MS,
+    refetchOnWindowFocus: true,
   });
 }
 

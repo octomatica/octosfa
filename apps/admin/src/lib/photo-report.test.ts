@@ -33,7 +33,7 @@ const visit = (id: string, photos: PhotoReportItem[]): PhotoReportVisit => ({
   visit_date: "2026-10-20",
   started_at: "2026-10-20T08:00:00.000Z",
   status: "completed",
-  outlet: { id: ID, name: "Shop 1", address: "Main St 1", chain: "Zabka" },
+  outlet: { id: ID, name: "Shop 1", address: "Main St 1", chain: "Zabka", timezone: null },
   user: { id: ID, name: "Anna" },
   photos,
 });
@@ -99,6 +99,17 @@ describe("photoQuery", () => {
       question_key: "shelf",
       product_id: ID,
     });
+    // Dates of a hand-edited link the API would refuse: the report's period instead.
+    expect(
+      photoQuery({ period: "custom", from: "2026-10-31", to: "2026-10-01" }, "today", "2026-10-22"),
+    ).toEqual({ from: "2026-10-22", to: "2026-10-22" });
+    expect(
+      photoQuery({ period: "custom", from: "2026-02-31", to: "2026-03-01" }, "today", "2026-10-22"),
+    ).toEqual({ from: "2026-10-22", to: "2026-10-22" });
+    // Not a UUID of the contract (version 9).
+    expect(
+      photoQuery({ outlet: "0d000000-0000-9000-8000-000000000001" }, undefined, "2026-10-22"),
+    ).toEqual({ from: "2026-10-16", to: "2026-10-22" });
     expect(photoQuery({ outlet: "x", user: "y", product: "z" }, undefined, "2026-10-22")).toEqual({
       from: "2026-10-16",
       to: "2026-10-22",
@@ -145,6 +156,9 @@ test("texts of a card", () => {
   );
   expect(outletText(visit("a", []))).toBe("Shop 1 · Zabka · Main St 1");
   expect(
-    outletText({ ...visit("a", []), outlet: { id: ID, name: null, address: null, chain: null } }),
+    outletText({
+      ...visit("a", []),
+      outlet: { id: ID, name: null, address: null, chain: null, timezone: null },
+    }),
   ).toBe("Unknown outlet");
 });

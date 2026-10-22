@@ -1,7 +1,7 @@
 // The photo report (task 5.8, RFC-5 «Фотоотчёт», ADR-0067 п. 5): the screen's filters as the query
 // of the feed API, the choices of its filters, visits continued across pages, texts of a card.
 import type { components } from "@sfa/api-client";
-import type { ReportDefinition } from "@sfa/config";
+import { isExistingDate, type ReportDefinition } from "@sfa/config";
 import type { PeriodPreset, ReportSearch, ScreenField } from "./reports";
 import { SCREEN_FIELDS } from "./reports";
 
@@ -27,7 +27,9 @@ export interface PhotoQuery {
   product_id?: string;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A UUID as the contract accepts it (`format: uuid` of `admin.yaml`). */
+const UUID =
+  /^([0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|0{8}-0{4}-0{4}-0{4}-0{12}|f{8}-f{4}-f{4}-f{4}-f{12})$/i;
 
 const parts = (date: string) => date.split("-").map(Number) as [number, number, number];
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -61,21 +63,28 @@ export function relativePeriod(
 
 /**
  * The query of the feed: dates of the period (custom dates, a preset, or the report's default —
- * the last 7 days without one) in the project's `today`, the filters of the screen.
+ * the last 7 days without one) in the project's `today`, the filters of the screen. Values of a
+ * hand-edited link the API would refuse (a broken id, dates out of order) are dropped.
  */
 export function photoQuery(
   search: ReportSearch,
   fallback: PeriodPreset | undefined,
   today: string,
 ): PhotoQuery {
+  const custom =
+    search.period === "custom" &&
+    search.from !== undefined &&
+    search.to !== undefined &&
+    isExistingDate(search.from) &&
+    isExistingDate(search.to) &&
+    search.from <= search.to;
   const period =
-    search.period === "custom" && search.from && search.to
+    custom && search.from && search.to
       ? { from: search.from, to: search.to }
       : relativePeriod(
           search.period && search.period !== "custom" ? search.period : (fallback ?? "last_7_days"),
           today,
         );
-  // A broken id from a hand-edited link is dropped rather than refused by the API.
   const id = (v: string | undefined) => (v && UUID.test(v) ? v : undefined);
   const outlet = id(search.outlet);
   const user = id(search.user);

@@ -29,7 +29,7 @@ export function PhotoFeed({
 }: {
   projectId: string;
   query: PhotoQuery;
-  /** The project's: the feed API gives times without the outlet's zone. */
+  /** The project's: times of a visit whose outlet has no zone in the marts. */
   timeZone: string;
   /** Who sees visits in the admin app (the API checks it too). */
   canOpenVisit: boolean;
@@ -45,12 +45,19 @@ export function PhotoFeed({
   const at = all.findIndex((x) => x.photo.id === openedId);
   const opened = at >= 0 ? all[at] : undefined;
 
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = feed;
+  const { hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = feed;
   const more = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const target = more.current;
-    // Without IntersectionObserver (old browsers, tests) the button below loads the next page.
-    if (!target || !hasNextPage || typeof IntersectionObserver === "undefined") return;
+    // Without IntersectionObserver (old browsers, tests) the button below loads the next page;
+    // after a failed page only the button retries, or the end of the feed would ask again at once.
+    if (
+      !target ||
+      !hasNextPage ||
+      isFetchNextPageError ||
+      typeof IntersectionObserver === "undefined"
+    )
+      return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting) && !isFetchingNextPage) void fetchNextPage();
@@ -59,7 +66,15 @@ export function PhotoFeed({
     );
     observer.observe(target);
     return () => observer.disconnect();
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+  }, [hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage]);
+
+  // «Next» on the last loaded photo loads the next page and goes on to its first photo.
+  const nextPhoto = async () => {
+    const loaded = await fetchNextPage();
+    const after = feedVisits(loaded.data?.pages ?? []).flatMap((v) => v.photos);
+    const next = after[at + 1];
+    if (next) setOpenedId(next.id);
+  };
 
   if (feed.isPending) return <p className="text-sm text-muted-foreground">Loading photos…</p>;
   if (feed.error && !feed.data)
@@ -78,7 +93,8 @@ export function PhotoFeed({
             key={visit.visit_id}
             projectId={projectId}
             visit={visit}
-            timeZone={timeZone}
+            // The outlet's zone, as the visit card shows times (ADR-0003).
+            timeZone={visit.outlet.timezone ?? timeZone}
             canOpenVisit={canOpenVisit}
             onOpen={(photo) => setOpenedId(photo.id)}
           />
@@ -104,10 +120,16 @@ export function PhotoFeed({
         <PhotoViewer
           projectId={projectId}
           opened={opened}
-          timeZone={timeZone}
+          timeZone={opened.visit.outlet.timezone ?? timeZone}
           canOpenVisit={canOpenVisit}
           onPrevious={at > 0 ? () => setOpenedId(all[at - 1]?.photo.id) : undefined}
-          onNext={at < all.length - 1 ? () => setOpenedId(all[at + 1]?.photo.id) : undefined}
+          onNext={
+            at < all.length - 1
+              ? () => setOpenedId(all[at + 1]?.photo.id)
+              : hasNextPage && !isFetchingNextPage
+                ? () => void nextPhoto()
+                : undefined
+          }
           onClose={() => setOpenedId(undefined)}
         />
       )}
@@ -243,12 +265,22 @@ function PhotoViewer({
   const close = useRef<HTMLButtonElement>(null);
   const name = photoName(photo);
   const src = photo.url ?? photo.thumb_url;
-  useEffect(() => close.current?.focus(), []);
+  const dialog = useRef<HTMLDivElement>(null);
+  // Focus goes into the window and back to the photo that opened it.
+  useEffect(() => {
+    const opener = document.activeElement;
+    close.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey) return;
       if (e.key === "Escape") onClose();
       else if (e.key === "ArrowLeft") onPrevious?.();
       else if (e.key === "ArrowRight") onNext?.();
+      else if (e.key === "Tab") keepFocusIn(dialog.current, e);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
@@ -263,6 +295,7 @@ function PhotoViewer({
       }}
     >
       <div
+        ref={dialog}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -332,4 +365,21 @@ function PhotoViewer({
       </div>
     </div>
   );
+}
+
+/** Tab and Shift+Tab go round the controls of a modal window instead of the page under it. */
+function keepFocusIn(root: HTMLElement | null, e: KeyboardEvent) {
+  if (!root) return;
+  const controls = [...root.querySelectorAll<HTMLElement>("a[href], button:not([disabled])")];
+  const first = controls[0];
+  const last = controls[controls.length - 1];
+  if (!first || !last) return;
+  const inside = root.contains(document.activeElement);
+  if (e.shiftKey && (document.activeElement === first || !inside)) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && (document.activeElement === last || !inside)) {
+    e.preventDefault();
+    first.focus();
+  }
 }
