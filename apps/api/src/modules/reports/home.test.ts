@@ -217,6 +217,7 @@ type Home = {
     items: Record<string, unknown>[];
     oos_report_id: string;
     oos_period: { from: string; to: string };
+    oos_state: string;
     activity_report_id: string;
   };
 };
@@ -318,6 +319,9 @@ describe("GET /projects/{id}/home", () => {
     const visits = activity.columns.findIndex((c) => c.field === "sys.visits");
     const sum = activity.rows.reduce((s, r) => s + Number(r[visits] ?? 0), 0);
     expect(sum).toBe(tile(res, "visits")?.value);
+    // OOS: the KPI view of «Availability (OOS)».
+    const oos = await report(tokens.admin, tile(res, "oos")?.report_id ?? "", 2, THIS_MONTH);
+    expect(oos.rows[0]?.[0]).toBe(tile(res, "oos")?.value);
   });
 
   test("charts: visits of every day of 30 days, OOS by week (Monday)", async () => {
@@ -367,6 +371,7 @@ describe("GET /projects/{id}/home", () => {
       { kind: "oos_growth", product_id: P1, name: "Cola", share: 60, previous: 0 },
     ]);
     expect(res.attention.oos_period).toEqual({ from: "2026-10-09", to: "2026-10-15" });
+    expect(res.attention.oos_state).toBe("ok");
     expect(res.attention.oos_report_id).toBe(tile(res, "oos")?.report_id);
     expect(res.attention.activity_report_id).toBe(tile(res, "visits")?.report_id);
   });
@@ -408,6 +413,7 @@ describe("GET /projects/{id}/home", () => {
     });
     expect(after.oos_by_week).toMatchObject({ points: [], state: "not_configured" });
     expect(after.attention.items.some((i) => i.kind === "oos_growth")).toBe(false);
+    expect(after.attention.oos_state).toBe("not_configured");
     expect(tile(after, "visits")?.state).toBe("ok");
   });
 });

@@ -100,6 +100,8 @@ export type AttentionItem =
 
 export interface HomeAttention {
   items: AttentionItem[];
+  /** The OOS rule: `not_configured` — no availability question; `unavailable` — refused (busy). */
+  oosState: HomeState;
   /** The availability report: an OOS row opens it for the last 7 days. */
   oosReportId: string | null;
   /** The last 7 days of OOS rows. */
@@ -213,7 +215,7 @@ function tileSource(
     case "plan_completion":
       return pick("plan_completion", 1, byField("sys.plan_completion"));
     case "oos":
-      return pick("availability", 0, (v) => v.metrics?.find((m) => m.agg === "share_false"));
+      return pick("availability", 2, (v) => v.metrics?.find((m) => m.agg === "share_false"));
     case "visits":
       return pick("team_activity", 0, byField("sys.visits"));
     case "photos":
@@ -321,13 +323,14 @@ function chart(
  * before, with at least {@link OOS_MIN_ANSWERS} answers in each (Г13): the metric of «Availability
  * (OOS)» by SKU for both weeks.
  */
-async function oosGrowth(
-  input: HomeInput,
-): Promise<Extract<AttentionItem, { kind: "oos_growth" }>[]> {
+type OosRows = { items: Extract<AttentionItem, { kind: "oos_growth" }>[]; state: HomeState };
+
+async function oosGrowth(input: HomeInput): Promise<OosRows> {
   const report = input.reports.get("availability");
   const view = viewOf(report, 0);
   const share = view?.metrics?.find((m) => m.agg === "share_false");
-  if (report === undefined || share === undefined || report.missing.length > 0) return [];
+  if (report === undefined || share === undefined) return { items: [], state: "ok" };
+  if (report.missing.length > 0) return { items: [], state: "not_configured" };
   const def = {
     schema_version: 1,
     title: "OOS by SKU",
@@ -338,9 +341,9 @@ async function oosGrowth(
   } as ReportDefinition;
   const weeks = oosWeeks(input.today);
   const last = await input.run(def, { period: range(weeks.last) }, report);
-  if (!last.ok) return [];
+  if (!last.ok) return { items: [], state: last.state };
   const before = await input.run(def, { period: range(weeks.previous) }, report);
-  if (!before.ok) return [];
+  if (!before.ok) return { items: [], state: before.state };
   const prev = new Map<string, { share: number; count: number }>();
   for (const [id, s, c] of before.rows) {
     if (typeof id === "string" && typeof s === "number" && typeof c === "number") {
@@ -352,14 +355,15 @@ async function oosGrowth(
     if (typeof id !== "string" || typeof s !== "number" || typeof c !== "number") continue;
     const p = prev.get(id);
     if (p === undefined || c < OOS_MIN_ANSWERS || p.count < OOS_MIN_ANSWERS) continue;
-    // Shares come rounded from the compiler; a hair below the threshold is still below it.
+    // Shares are float8 divisions: 60 − 50 may come out as 9.999…
     if (s - p.share >= OOS_GROWTH_PP - 1e-9) {
       out.push({ kind: "oos_growth", productId: id, name: "", share: s, previous: p.share });
     }
   }
-  return out
+  const items = out
     .sort((a, b) => b.share - b.previous - (a.share - a.previous))
     .slice(0, ATTENTION_LIMIT);
+  return { items, state: "ok" };
 }
 
 /** The whole home page; the runs go one after another (heavy ones share the project's limit). */
@@ -373,8 +377,8 @@ export async function projectHome(
   const byDay = await visitsByDay(input);
   const byWeek = await oosByWeek(input);
   const growth = await oosGrowth(input);
-  const names = await productNames(growth.map((g) => g.productId));
-  for (const g of growth) g.name = names.get(g.productId) ?? "";
+  const names = await productNames(growth.items.map((g) => g.productId));
+  for (const g of growth.items) g.name = names.get(g.productId) ?? "";
   return {
     today: input.today,
     ...periods,
@@ -382,7 +386,8 @@ export async function projectHome(
     visitsByDay: byDay,
     oosByWeek: byWeek,
     attention: {
-      items: [...input.noSync, ...input.overdueTasks, ...growth],
+      items: [...input.noSync, ...input.overdueTasks, ...growth.items],
+      oosState: growth.state,
       oosReportId: input.reports.get("availability")?.id ?? null,
       oosPeriod: oosWeeks(input.today).last,
       activityReportId: input.reports.get("team_activity")?.id ?? null,
@@ -468,7 +473,10 @@ export async function overdueTasks(
       dimUser,
       and(eq(dimUser.projectId, factTask.projectId), eq(dimUser.userId, factTask.assigneeId)),
     )
-    .leftJoin(dimOutlet, eq(dimOutlet.outletId, factTask.outletId))
+    .leftJoin(
+      dimOutlet,
+      and(eq(dimOutlet.projectId, factTask.projectId), eq(dimOutlet.outletId, factTask.outletId)),
+    )
     .where(
       and(
         eq(factTask.projectId, scope.projectId),

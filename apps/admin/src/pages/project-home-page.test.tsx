@@ -81,6 +81,7 @@ const HOME: ProjectHome = {
       ...tasks,
       { kind: "oos_growth", product_id: uid(30), name: "Cola", share: 60, previous: 10 },
     ],
+    oos_state: "ok",
     oos_report_id: rid(3),
     oos_period: { from: "2026-10-09", to: "2026-10-15" },
     activity_report_id: rid(2),
@@ -202,13 +203,14 @@ describe("project home page", () => {
         t.key === "visits" ? { ...t, value: null, previous: null, state: "unavailable" } : t,
       ),
       visits_by_day: { ...HOME.visits_by_day, points: [] },
-      attention: { ...HOME.attention, items: [] },
+      attention: { ...HOME.attention, items: [], oos_state: "unavailable" },
     };
     await open(
       server(() => json(200, quiet)),
       HOME_PATH,
     );
     expect(await screen.findByText("Nothing for now.")).toBeTruthy();
+    expect(screen.getByText("OOS changes are not available now.")).toBeTruthy();
     expect(screen.getByText("Not available now, try again later")).toBeTruthy();
     expect(screen.getByText("No data for the period.")).toBeTruthy();
   });

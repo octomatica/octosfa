@@ -81,6 +81,7 @@ describe("needs attention", () => {
   const home = {
     attention: {
       items: [],
+      oos_state: "ok" as const,
       oos_report_id: "r-oos",
       oos_period: { from: "2026-10-09", to: "2026-10-15" },
       activity_report_id: "r-activity",

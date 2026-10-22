@@ -233,6 +233,9 @@ function Attention({ home, projectId }: { home: ProjectHome; projectId: string }
         Needs attention
       </h2>
       {items.length === 0 && <p className="text-sm text-muted-foreground">Nothing for now.</p>}
+      {home.attention.oos_state === "unavailable" && (
+        <p className="text-sm text-muted-foreground">OOS changes are not available now.</p>
+      )}
       <ul className="grid gap-2">
         {shown.map((item) => (
           <li key={itemKey(item)}>

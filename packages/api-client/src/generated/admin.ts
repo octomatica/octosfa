@@ -5360,6 +5360,8 @@ export interface components {
             oos_by_week: components["schemas"]["HomeChart"];
             attention: {
                 items: components["schemas"]["AttentionItem"][];
+                /** @enum {string} */
+                oos_state: "ok" | "not_configured" | "unavailable";
                 /** Format: uuid */
                 oos_report_id: string | null;
                 oos_period: {

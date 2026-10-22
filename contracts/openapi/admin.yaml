@@ -1298,6 +1298,12 @@ components:
               type: array
               items:
                 $ref: "#/components/schemas/AttentionItem"
+            oos_state:
+              type: string
+              enum:
+                - ok
+                - not_configured
+                - unavailable
             oos_report_id:
               nullable: true
               type: string
@@ -1325,6 +1331,7 @@ components:
               pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
           required:
             - items
+            - oos_state
             - oos_report_id
             - oos_period
             - activity_report_id

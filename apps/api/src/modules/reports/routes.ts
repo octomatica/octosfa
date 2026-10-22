@@ -272,6 +272,8 @@ const ProjectHomeBody = z
     attention: z.object({
       /** Staff without a sync, overdue tasks, SKU with OOS growth — in this order, up to 100 each. */
       items: z.array(AttentionItemBody),
+      /** The OOS rule: `not_configured` — no availability question; `unavailable` — refused. */
+      oos_state: HomeState,
       /** «Availability (OOS)»: an OOS row opens it for `oos_period`. */
       oos_report_id: z.uuid().nullable(),
       oos_period: HomePeriod,
@@ -328,6 +330,7 @@ const homeBody = (h: ProjectHome): z.infer<typeof ProjectHomeBody> => ({
   oos_by_week: chartBody(h.oosByWeek),
   attention: {
     items: h.attention.items.map(attentionBody),
+    oos_state: h.attention.oosState,
     oos_report_id: h.attention.oosReportId,
     oos_period: h.attention.oosPeriod,
     activity_report_id: h.attention.activityReportId,
