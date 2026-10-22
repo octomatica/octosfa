@@ -5,7 +5,7 @@
 // stalled exports and the BullMQ worker runs them.
 import { randomUUID } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
-import { createAppDatabase, type ReportExportJob } from "@sfa/db";
+import { createAppDatabase, type ExportSheet, type ReportExportJob } from "@sfa/db";
 import ExcelJS from "exceljs";
 import pino from "pino";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -63,28 +63,47 @@ const VISITS_QUERY = {
   params: ["2026-10-01", 1001],
 };
 
-const excelJob = (overrides: Partial<Extract<ReportExportJob, { kind: "excel" }>> = {}) =>
-  ({
+/** An Excel job of one sheet «Data» (fields of the sheet and the row limit can be replaced). */
+const excelJob = (
+  overrides: Partial<ExportSheet> & { maxRows?: number; more?: ExportSheet[] } = {},
+): ReportExportJob => {
+  const { maxRows, more, ...sheet } = overrides;
+  return {
     kind: "excel",
-    query: VISITS_QUERY,
-    columns: [
-      { field: "sys.user", label: "Staff", type: "user" },
-      { field: "sys.date", label: "Date", type: "date", grain: "day" },
-      { field: "sys.visits", label: "Visits", type: "integer" },
-      { field: "q.price", label: "Price", type: "money", currency: "PLN" },
-      { field: "sys.plan_completion", label: "Plan completion, %", type: "percent" },
-      { field: "sys.last_visit_at", label: "Last visit", type: "datetime" },
+    sheets: [
+      {
+        name: "Data",
+        query: VISITS_QUERY,
+        columns: [
+          { field: "sys.user", label: "Staff", type: "user" },
+          { field: "sys.date", label: "Date", type: "date", grain: "day" },
+          { field: "sys.visits", label: "Visits", type: "integer" },
+          { field: "q.price", label: "Price", type: "money", currency: "PLN" },
+          { field: "sys.plan_completion", label: "Plan completion, %", type: "percent" },
+          { field: "sys.last_visit_at", label: "Last visit", type: "datetime" },
+        ],
+        labelled: [0],
+        ...sheet,
+      },
+      ...(more ?? []),
     ],
-    labelled: [0],
-    maxRows: 1000,
+    maxRows: maxRows ?? 1000,
     timezone: "Europe/Warsaw",
     parameters: [
       ["Report", "Team activity"],
       ["Period", "2026-10-01 – 2026-10-31"],
       ["Exported by", "Admin Exports"],
     ],
-    ...overrides,
-  }) as ReportExportJob;
+  };
+};
+
+/** A second sheet: numbers 1…n of a series. */
+const seriesSheet = (name: string, n: number): ExportSheet => ({
+  name,
+  query: { text: "SELECT g AS c0 FROM generate_series(1, $1::int) g", params: [n] },
+  columns: [{ field: "n", label: "N", type: "integer" }],
+  labelled: [],
+});
 
 async function insertExport(
   world: World,
@@ -149,7 +168,7 @@ const ids = (world: World, exportId: string) => ({ ...world.ctx, exportId });
 
 describe("an Excel export", () => {
   test("runs the stored query of its project and writes a typed workbook under exports/", async () => {
-    const id = await insertExport(w, excelJob());
+    const id = await insertExport(w, excelJob({ more: [seriesSheet("Series", 2)] }));
     const result = await runExport({ db: app, files }, ids(w, id));
     const [created] = await query(
       db.ownerUrl,
@@ -158,14 +177,21 @@ describe("an Excel export", () => {
     );
     const key = exportKey(w.project, id, new Date(created?.created_at), "xlsx");
     expect(key).toMatch(new RegExp(`^exports/${w.project}/\\d{4}/\\d{2}/${id}\\.xlsx$`));
-    expect(result).toMatchObject({ outcome: "done", key, count: 1 });
+    // Rows of all sheets together.
+    expect(result).toMatchObject({ outcome: "done", key, count: 3 });
     const row = await rowOf(id);
-    expect(row).toMatchObject({ status: "done", done_count: 1, storage_key: key, finished: true });
+    expect(row).toMatchObject({ status: "done", done_count: 3, storage_key: key, finished: true });
     expect(Number(row?.size_bytes)).toBeGreaterThan(0);
 
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load((await object(key)) as unknown as ExcelJS.Buffer);
-    expect(workbook.worksheets.map((s) => s.name)).toEqual(["Data", "Parameters"]);
+    expect(workbook.worksheets.map((s) => s.name)).toEqual(["Data", "Series", "Parameters"]);
+    const series = workbook.getWorksheet("Series") as ExcelJS.Worksheet;
+    expect(series.getSheetValues().slice(1)).toEqual([
+      [undefined, "N"],
+      [undefined, 1],
+      [undefined, 2],
+    ]);
     const data = workbook.getWorksheet("Data") as ExcelJS.Worksheet;
     // Only the visit of this project: RLS and the context of the export's project.
     expect(data.rowCount).toBe(2);
@@ -187,7 +213,7 @@ describe("an Excel export", () => {
       [undefined, "Report", "Team activity"],
       [undefined, "Period", "2026-10-01 – 2026-10-31"],
       [undefined, "Exported by", "Admin Exports"],
-      [undefined, "Rows", "1"],
+      [undefined, "Rows", "3"],
     ]);
   });
 
@@ -238,12 +264,8 @@ describe("an Excel export", () => {
   test("more rows than allowed — refused as too_many_rows; a query over the time — too_heavy", async () => {
     const many = await insertExport(
       w,
-      excelJob({
-        query: { text: "SELECT g AS c0 FROM generate_series(1, $1::int) g", params: [3] },
-        columns: [{ field: "n", label: "N", type: "integer" }],
-        labelled: [],
-        maxRows: 2,
-      }),
+      // 2 + 2 rows: each sheet is within the limit of 3, both together are not.
+      excelJob({ ...seriesSheet("One", 2), maxRows: 3, more: [seriesSheet("Two", 2)] }),
     );
     const refused = await runExport({ db: app, files }, ids(w, many)).catch((e) => e);
     expect(refused).toBeInstanceOf(ExportRefused);

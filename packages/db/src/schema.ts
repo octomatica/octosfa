@@ -1418,19 +1418,27 @@ export interface ExportColumn {
  * What the worker runs (ADR-0074 п. 2), written by the API when the export is created: the query of
  * the compiler (or of the photo report) as parameterised SQL text, never built from user text.
  */
+/** One sheet of an Excel export: a view of the report (ADR-0074 п. 3). */
+export interface ExportSheet {
+  /** Name of the sheet: the view's title, or «Data», «Data 2»… */
+  name: string;
+  /** SQL text with `$n` placeholders and the values of the parameters, in their order. */
+  query: { text: string; params: unknown[] };
+  columns: ExportColumn[];
+  /** Columns whose values are ids with a name in `l<i>`. */
+  labelled: number[];
+}
+
 export type ReportExportJob =
   | {
       kind: "excel";
-      /** SQL text with `$n` placeholders and the values of the parameters, in their order. */
-      query: { text: string; params: unknown[] };
-      columns: ExportColumn[];
-      /** Columns whose values are ids with a name in `l<i>`. */
-      labelled: number[];
-      /** Rows the sheet may take; the query asks for one more. */
+      /** Views of the report in the order of the screen, a sheet each. */
+      sheets: ExportSheet[];
+      /** Rows all sheets may take together; each query asks for one more. */
       maxRows: number;
       /** IANA zone of the project: times of the sheet are its wall clock. */
       timezone: string;
-      /** Lines of the sheet «Parameters»: report, view, period, filters, who and when. */
+      /** Lines of the sheet «Parameters»: report, sheets, period, filters, who and when. */
       parameters: [string, string][];
     }
   | {

@@ -178,28 +178,34 @@ async function excelFile(
     uploadError = err;
   });
   try {
-    const count = await withCursor(
-      deps.db,
-      project,
-      job.query,
-      { batch: limits.batch, timeoutMs: limits.timeoutMs },
-      (next) =>
-        writeExcel(
-          {
-            columns: job.columns,
-            labelled: job.labelled,
-            maxRows: job.maxRows,
-            timezone: job.timezone,
-            parameters: job.parameters,
-            next: async () => {
-              if (uploadError !== undefined) throw uploadError;
-              if (Date.now() - started > limits.timeoutMs) throw new ExportRefused("too_heavy");
-              return next();
-            },
-            onRows: (rows) => progress(rows),
-          },
-          out,
-        ),
+    const count = await writeExcel(
+      {
+        // A sheet per view; each reads its stored query through its own cursor (and transaction).
+        sheets: job.sheets.map((sheet) => ({
+          name: sheet.name,
+          columns: sheet.columns,
+          labelled: sheet.labelled,
+          read: (write) =>
+            withCursor(
+              deps.db,
+              project,
+              sheet.query,
+              { batch: limits.batch, timeoutMs: limits.timeoutMs },
+              (next) =>
+                write(async () => {
+                  if (uploadError !== undefined) throw uploadError;
+                  // RFC-5: 10 minutes for the whole file, whatever the number of sheets.
+                  if (Date.now() - started > limits.timeoutMs) throw new ExportRefused("too_heavy");
+                  return next();
+                }),
+            ),
+        })),
+        maxRows: job.maxRows,
+        timezone: job.timezone,
+        parameters: job.parameters,
+        onRows: (rows) => progress(rows),
+      },
+      out,
     );
     const sizeBytes = await upload;
     return { sizeBytes, count, missing: 0 };

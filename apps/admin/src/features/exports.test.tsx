@@ -76,7 +76,7 @@ describe("the window of an export", () => {
       <ExportButton
         projectId={IDS.project}
         label="Excel"
-        request={() => ({ kind: "excel", report_id: E2, view: 0 })}
+        request={() => ({ kind: "excel", report_id: E2 })}
         download={download}
       />,
     );
@@ -85,7 +85,7 @@ describe("the window of an export", () => {
     expect(within(dialog).getByText("Plan completion 2026-10-22.xlsx")).toBeTruthy();
     expect(within(dialog).getByText("Waiting to start…")).toBeTruthy();
     const sent = fake.requests.find((r) => r.url.endsWith(`${P}/exports`));
-    expect(await sent?.json()).toEqual({ kind: "excel", report_id: E2, view: 0 });
+    expect(await sent?.json()).toEqual({ kind: "excel", report_id: E2 });
 
     state = exp({ kind: "zip", done: 40, total: 120, progress: 33 });
     await waitFor(() => expect(within(dialog).getByText("40 of 120 photos")).toBeTruthy(), {

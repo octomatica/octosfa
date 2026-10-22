@@ -203,8 +203,8 @@ function ReportScreen({
             <ExportButton
               projectId={projectId}
               label="Excel"
-              // The main view (ADR-0074 п. 3) with the filters on the screen.
-              request={() => ({ kind: "excel", report_id: report.id, view: 0, ...filters })}
+              // Every view, a sheet each (ADR-0074 п. 3), with the filters on the screen.
+              request={() => ({ kind: "excel", report_id: report.id, ...filters })}
             />
           )}
         </div>

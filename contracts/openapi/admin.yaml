@@ -3744,10 +3744,6 @@ components:
               type: string
               format: uuid
               pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-            view:
-              type: integer
-              minimum: 0
-              maximum: 2
             period:
               description: Replaces every condition on sys.date; added if there is none
               type: object
@@ -7507,9 +7503,10 @@ paths:
   /api/admin/v1/projects/{projectId}/exports:
     post:
       summary: Export a report to Excel or photos to a ZIP archive, in the background
-      description: "Excel: the view of a stored report with the screen's filters, up
-        to 1,000,000 rows (RFC-5). ZIP: photos of the photo report's filters, up
-        to 2000 — more is 422 export_too_many_photos, none is 422
+      description: "Excel: every view of a stored report with the screen's filters, a
+        sheet each in the order of the screen (the photo feed has none), up to
+        1,000,000 rows in all (RFC-5). ZIP: photos of the photo report's
+        filters, up to 2000 — more is 422 export_too_many_photos, none is 422
         export_no_photos. At most 3 exports of the user in the project are
         queued or running at once — another is 429 export_too_many_active. A
         refused definition — 400; a report whose question is not chosen — 409

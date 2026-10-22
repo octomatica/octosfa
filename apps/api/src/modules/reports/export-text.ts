@@ -116,3 +116,31 @@ export function safeFileName(name: string): string {
     .slice(0, 120);
   return cleaned === "" ? "export" : cleaned;
 }
+
+/** Names Excel refuses for a sheet besides the rules below; «Parameters» is our own sheet. */
+const TAKEN_SHEETS = ["history", "parameters"];
+
+/**
+ * Names of the sheets of views (ADR-0074 п. 6): the view's title when Excel takes it as a sheet
+ * name (up to 31 characters, none of `: \ / ? * [ ]`, no apostrophe at either end, unique without
+ * regard to case), otherwise «Data», «Data 2»… by the place of the view on the screen.
+ */
+export function sheetNames(titles: readonly string[]): string[] {
+  const used = new Set(TAKEN_SHEETS);
+  const fits = (name: string) =>
+    name !== "" &&
+    name.length <= 31 &&
+    !/[:\\/?*[\]\p{Cc}]/u.test(name) &&
+    !name.startsWith("'") &&
+    !name.endsWith("'") &&
+    !used.has(name.toLowerCase());
+  return titles.map((title, i) => {
+    let name = title.replace(/\s+/g, " ").trim();
+    if (!fits(name)) {
+      name = i === 0 ? "Data" : `Data ${i + 1}`;
+      for (let n = i + 2; !fits(name); n++) name = `Data ${n}`;
+    }
+    used.add(name.toLowerCase());
+    return name;
+  });
+}

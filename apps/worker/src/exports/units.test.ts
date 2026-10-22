@@ -81,32 +81,57 @@ describe("the workbook", () => {
     const seen: number[] = [];
     const rows = await writeExcel(
       {
-        columns: COLUMNS,
-        labelled: [0],
+        sheets: [
+          {
+            name: "Plan and fact",
+            columns: COLUMNS,
+            labelled: [0],
+            read: (write) =>
+              write(
+                batches(
+                  [
+                    { c0: "u1", l0: "Anna", c1: "2026-10-14", c2: 2, c3: "12.50" },
+                    { c0: "u2", l0: "Boris", c1: "2026-10-15", c2: 0, c3: null },
+                    { c0: "u3", l0: null, c1: "2026-10-15", c2: 1, c3: "7" },
+                  ],
+                  2,
+                ),
+              ),
+          },
+          {
+            name: "Data 2",
+            columns: [{ field: "n", label: "N", type: "integer" }],
+            labelled: [],
+            read: (write) => write(batches([{ c0: 1 }], 5)),
+          },
+        ],
         maxRows: 10,
         timezone: "Europe/Warsaw",
         parameters: [
           ["Report", "Prices"],
           ["Period", "2026-10-01 – 2026-10-15"],
         ],
-        next: batches(
-          [
-            { c0: "u1", l0: "Anna", c1: "2026-10-14", c2: 2, c3: "12.50" },
-            { c0: "u2", l0: "Boris", c1: "2026-10-15", c2: 0, c3: null },
-            { c0: "u3", l0: null, c1: "2026-10-15", c2: 1, c3: "7" },
-          ],
-          2,
-        ),
         onRows: (n) => void seen.push(n),
       },
       out,
     );
-    expect(rows).toBe(3);
-    expect(seen).toEqual([2, 3]);
+    expect(rows).toBe(4);
+    // Rows of all sheets so far, after each batch.
+    expect(seen).toEqual([2, 3, 4]);
     const workbook = new ExcelJS.Workbook();
     await workbook.xlsx.load((await file) as unknown as ExcelJS.Buffer);
-    expect(workbook.worksheets.map((w) => w.name)).toEqual(["Data", "Parameters"]);
-    const data = workbook.getWorksheet("Data") as ExcelJS.Worksheet;
+    expect(workbook.worksheets.map((w) => w.name)).toEqual([
+      "Plan and fact",
+      "Data 2",
+      "Parameters",
+    ]);
+    expect(
+      (workbook.getWorksheet("Data 2") as ExcelJS.Worksheet).getSheetValues().slice(1),
+    ).toEqual([
+      [undefined, "N"],
+      [undefined, 1],
+    ]);
+    const data = workbook.getWorksheet("Plan and fact") as ExcelJS.Worksheet;
     expect(data.getRow(1).values).toEqual([undefined, "Staff", "Date", "Visits", "Price"]);
     const first = data.getRow(2);
     expect(first.getCell(1).value).toBe("Anna");
@@ -121,7 +146,7 @@ describe("the workbook", () => {
     expect(params.getSheetValues().slice(1)).toEqual([
       [undefined, "Report", "Prices"],
       [undefined, "Period", "2026-10-01 – 2026-10-15"],
-      [undefined, "Rows", "3"],
+      [undefined, "Rows", "4"],
     ]);
   });
 
@@ -131,12 +156,17 @@ describe("the workbook", () => {
     await expect(
       writeExcel(
         {
-          columns: COLUMNS,
-          labelled: [],
+          sheets: [
+            {
+              name: "Data",
+              columns: COLUMNS,
+              labelled: [],
+              read: (write) => write(batches([{ c0: "a" }, { c0: "b" }, { c0: "c" }], 5)),
+            },
+          ],
           maxRows: 2,
           timezone: "UTC",
           parameters: [],
-          next: batches([{ c0: "a" }, { c0: "b" }, { c0: "c" }], 5),
         },
         out,
       ),

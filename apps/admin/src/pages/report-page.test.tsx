@@ -494,7 +494,7 @@ describe("report screen", () => {
     await waitFor(() => expect(history.location.search).toBe(""));
   });
 
-  test("Excel exports the main view with the screen's filters; «Exports» is in the header", async () => {
+  test("Excel exports the report with the screen's filters; «Exports» is in the header", async () => {
     const created = {
       id: "0e100000-0000-4000-8000-000000000001",
       kind: "excel",
@@ -523,7 +523,6 @@ describe("report screen", () => {
       {
         kind: "excel",
         report_id: PLAN.id,
-        view: 0,
         period: { from: { relative: "this_month" }, to: { relative: "this_month" } },
         filters: { field: "attr.outlet.chain", op: "eq", value: "Lidl" },
       },

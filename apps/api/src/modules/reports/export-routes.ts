@@ -25,8 +25,6 @@ export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginA
   const CreateExcelExport = z.strictObject({
     kind: z.literal("excel"),
     report_id: z.uuid(),
-    /** Index of the view of the report; 0 (the main one) when left out. */
-    view: z.number().int().min(0).max(2).optional(),
     ...ScreenFields,
   });
   const CreateZipExport = z.strictObject({
@@ -47,7 +45,7 @@ export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginA
   const ReportExport = z
     .object({
       id: z.uuid(),
-      /** `excel` — the main view of a report; `zip` — photos of the photo report. */
+      /** `excel` — every view of a report, a sheet each; `zip` — photos of the photo report. */
       kind: z.enum(["excel", "zip"]),
       status: z.enum(["queued", "running", "done", "failed"]),
       /** The report title (or «Photos» with the period) and the day. */
@@ -179,7 +177,7 @@ export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginA
         preHandler: signedIn,
         schema: {
           summary: "Export a report to Excel or photos to a ZIP archive, in the background",
-          description: `Excel: the view of a stored report with the screen's filters, up to 1,000,000 rows (RFC-5). ZIP: photos of the photo report's filters, up to 2000 — more is 422 export_too_many_photos, none is 422 export_no_photos. At most ${EXPORT_MAX_ACTIVE} exports of the user in the project are queued or running at once — another is 429 export_too_many_active. A refused definition — 400; a report whose question is not chosen — 409 report_not_configured. Without photo storage — 503. Poll \`GET …/exports/{exportId}\` for progress. ${RIGHTS}`,
+          description: `Excel: every view of a stored report with the screen's filters, a sheet each in the order of the screen (the photo feed has none), up to 1,000,000 rows in all (RFC-5). ZIP: photos of the photo report's filters, up to 2000 — more is 422 export_too_many_photos, none is 422 export_no_photos. At most ${EXPORT_MAX_ACTIVE} exports of the user in the project are queued or running at once — another is 429 export_too_many_active. A refused definition — 400; a report whose question is not chosen — 409 report_not_configured. Without photo storage — 503. Poll \`GET …/exports/{exportId}\` for progress. ${RIGHTS}`,
           params: ProjectParams,
           body: CreateExportRequest,
           response: {
@@ -202,7 +200,6 @@ export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginA
             ? {
                 kind: "excel",
                 reportId: b.report_id,
-                view: b.view ?? 0,
                 screen: {
                   period: b.period as ReportRange | undefined,
                   date: b.date,

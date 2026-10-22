@@ -20,7 +20,7 @@ import type { FastifyBaseLogger } from "fastify";
 import type { CurrentUser } from "../auth/index.ts";
 import type { PhotoStorage } from "../visits/index.ts";
 import { localDate } from "./dates.ts";
-import { filterIds, filterLines, safeFileName } from "./export-text.ts";
+import { filterIds, filterLines, safeFileName, sheetNames } from "./export-text.ts";
 import { type PhotoFilter, photoConditions } from "./photos.ts";
 import type { ScreenFilters } from "./screen.ts";
 import type { ReportFailure, ReportsService } from "./service.ts";
@@ -45,7 +45,7 @@ export type ExportKind = "excel" | "zip";
 export type ExportStatus = "queued" | "running" | "done" | "failed";
 
 export type ExportRequest =
-  | { kind: "excel"; reportId: string; view: number; screen: ScreenFilters }
+  | { kind: "excel"; reportId: string; screen: ScreenFilters }
   | { kind: "zip"; filter: PhotoFilter };
 
 export interface ExportEntry {
@@ -312,24 +312,30 @@ export class ReportExports {
       user,
       projectId,
       request.reportId,
-      request.view,
       request.screen,
       EXCEL_MAX_ROWS,
     );
     if (!compiled.ok) return compiled;
-    const { scope, title, definition, catalog, timezone, today } = compiled.value;
+    const { scope, title, views, catalog, timezone, today } = compiled.value;
     const now = this.deps.now();
-    const filters = definition.filters as ReportFilter | undefined;
+    // Period and filters of the screen are the same in every view: those of the main view (or the
+    // first one exported) describe them.
+    const main = (views.find((v) => v.index === 0) ?? views[0]) as (typeof views)[number];
+    const filters = main.definition.filters as ReportFilter | undefined;
     const { names, exporter } = await this.names(
       scope.tenantId,
       projectId,
       user,
       filterIds(filters),
     );
+    const sheets = sheetNames(views.map((v) => v.definition.title));
     const parameters: [string, string][] = [
       ["Report", title],
-      // The view is named only when it is not the main one (ADR-0074 п. 5).
-      ...(request.view === 0 ? [] : [["View", definition.title] as [string, string]]),
+      // A line per sheet: its name, and the view's title when the name is not the title.
+      ...views.map((v, i): [string, string] => {
+        const name = sheets[i] as string;
+        return ["Sheet", name === v.definition.title ? name : `${name}: ${v.definition.title}`];
+      }),
       ...filterLines(filters, { catalog, today, names }),
       ["Time zone", timezone],
       ["Exported by", exporter],
@@ -337,16 +343,19 @@ export class ReportExports {
     ];
     const job: ReportExportJob = {
       kind: "excel",
-      query: frozenQuery(compiled.value.compiled.query),
-      columns: compiled.value.compiled.columns.map((c) => ({
-        field: c.field,
-        label: c.label,
-        type: c.type,
-        ...(c.grain === undefined ? {} : { grain: c.grain }),
-        ...(c.currency === undefined ? {} : { currency: c.currency }),
-        ...(c.options === undefined ? {} : { options: c.options }),
+      sheets: views.map((v, i) => ({
+        name: sheets[i] as string,
+        query: frozenQuery(v.compiled.query),
+        columns: v.compiled.columns.map((c) => ({
+          field: c.field,
+          label: c.label,
+          type: c.type,
+          ...(c.grain === undefined ? {} : { grain: c.grain }),
+          ...(c.currency === undefined ? {} : { currency: c.currency }),
+          ...(c.options === undefined ? {} : { options: c.options }),
+        })),
+        labelled: v.compiled.labelled,
       })),
-      labelled: compiled.value.compiled.labelled,
       maxRows: EXCEL_MAX_ROWS,
       timezone,
       parameters,
@@ -358,7 +367,6 @@ export class ReportExports {
         title: `${title} ${localDate(now, timezone)}`,
         params: {
           report_id: request.reportId,
-          view: request.view,
           ...(request.screen.period === undefined ? {} : { period: request.screen.period }),
           ...(request.screen.date === undefined ? {} : { date: request.screen.date }),
           ...(request.screen.filters === undefined ? {} : { filters: request.screen.filters }),

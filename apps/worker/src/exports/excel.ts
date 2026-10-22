@@ -111,53 +111,72 @@ export function cellOf(column: ExportColumn, raw: unknown, label: unknown, timez
 
 const WIDTH: Record<string, number> = { date: 12, datetime: 17, boolean: 8 };
 
-export interface ExcelInput {
+type Batch = Record<string, unknown>[];
+
+/** One sheet of data: a view of the report. */
+export interface ExcelSheet {
+  name: string;
   columns: ExportColumn[];
   labelled: number[];
+  /**
+   * Hands `write` a function giving the next batch of rows `c0…`, `l<i>` (empty — no more), e.g.
+   * from a cursor opened for the time of the call, and returns what `write` returns.
+   */
+  read<T>(write: (next: () => Promise<Batch>) => Promise<T>): Promise<T>;
+}
+
+export interface ExcelInput {
+  /** Sheets of data in their order; «Parameters» follows them. */
+  sheets: ExcelSheet[];
+  /** Rows of all sheets together. */
   maxRows: number;
   timezone: string;
   parameters: [string, string][];
-  /** Next batch of rows `c0…`, `l<i>`; empty — no more. */
-  next(): Promise<Record<string, unknown>[]>;
-  /** Rows written so far, after each batch. */
+  /** Rows written so far in all sheets, after each batch. */
   onRows?: (rows: number) => Promise<void> | void;
 }
 
-/** Writes the workbook to `out` and ends it; returns the number of rows of «Data». */
+/** Writes the workbook to `out` and ends it; returns the number of rows of all data sheets. */
 export async function writeExcel(input: ExcelInput, out: Writable): Promise<number> {
   const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({
     stream: out,
     useStyles: true,
     useSharedStrings: false,
   });
-  const data = workbook.addWorksheet("Data", { views: [{ state: "frozen", ySplit: 1 }] });
-  data.columns = input.columns.map((c) => ({
-    header: c.label,
-    width: WIDTH[c.type] ?? Math.min(40, Math.max(10, c.label.length + 2)),
-  }));
-  data.getRow(1).font = { bold: true };
-  data.getRow(1).commit();
-  const labelled = new Set(input.labelled);
   let rows = 0;
-  for (;;) {
-    const batch = await input.next();
-    if (batch.length === 0) break;
-    for (const raw of batch) {
-      rows += 1;
-      if (rows > input.maxRows) throw new TooManyRowsError(input.maxRows);
-      const row = data.getRow(rows + 1);
-      input.columns.forEach((column, i) => {
-        const label = labelled.has(i) ? raw[`l${i}`] : undefined;
-        const cell = cellOf(column, raw[`c${i}`], label, input.timezone);
-        const target = row.getCell(i + 1);
-        target.value = cell.value;
-        if (cell.numFmt !== undefined) target.numFmt = cell.numFmt;
-      });
-      row.commit();
-    }
-    await input.onRows?.(rows);
+  for (const sheet of input.sheets) {
+    const data = workbook.addWorksheet(sheet.name, { views: [{ state: "frozen", ySplit: 1 }] });
+    data.columns = sheet.columns.map((c) => ({
+      header: c.label,
+      width: WIDTH[c.type] ?? Math.min(40, Math.max(10, c.label.length + 2)),
+    }));
+    data.getRow(1).font = { bold: true };
+    data.getRow(1).commit();
+    const labelled = new Set(sheet.labelled);
+    let line = 1;
+    await sheet.read(async (next) => {
+      for (;;) {
+        const batch = await next();
+        if (batch.length === 0) break;
+        for (const raw of batch) {
+          rows += 1;
+          if (rows > input.maxRows) throw new TooManyRowsError(input.maxRows);
+          line += 1;
+          const row = data.getRow(line);
+          sheet.columns.forEach((column, i) => {
+            const label = labelled.has(i) ? raw[`l${i}`] : undefined;
+            const cell = cellOf(column, raw[`c${i}`], label, input.timezone);
+            const target = row.getCell(i + 1);
+            target.value = cell.value;
+            if (cell.numFmt !== undefined) target.numFmt = cell.numFmt;
+          });
+          row.commit();
+        }
+        await input.onRows?.(rows);
+      }
+    });
+    data.commit();
   }
-  data.commit();
   const params = workbook.addWorksheet("Parameters");
   params.columns = [{ width: 16 }, { width: 80 }];
   for (const [name, value] of [...input.parameters, ["Rows", String(rows)]] as const) {

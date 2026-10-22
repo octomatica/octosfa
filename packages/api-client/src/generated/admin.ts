@@ -5003,7 +5003,7 @@ export interface paths {
         put?: never;
         /**
          * Export a report to Excel or photos to a ZIP archive, in the background
-         * @description Excel: the view of a stored report with the screen's filters, up to 1,000,000 rows (RFC-5). ZIP: photos of the photo report's filters, up to 2000 — more is 422 export_too_many_photos, none is 422 export_no_photos. At most 3 exports of the user in the project are queued or running at once — another is 429 export_too_many_active. A refused definition — 400; a report whose question is not chosen — 409 report_not_configured. Without photo storage — 503. Poll `GET …/exports/{exportId}` for progress. Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the observer — 403 until task 5.11). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.
+         * @description Excel: every view of a stored report with the screen's filters, a sheet each in the order of the screen (the photo feed has none), up to 1,000,000 rows in all (RFC-5). ZIP: photos of the photo report's filters, up to 2000 — more is 422 export_too_many_photos, none is 422 export_no_photos. At most 3 exports of the user in the project are queued or running at once — another is 429 export_too_many_active. A refused definition — 400; a report whose question is not chosen — 409 report_not_configured. Without photo storage — 503. Poll `GET …/exports/{exportId}` for progress. Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the observer — 403 until task 5.11). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.
          */
         post: {
             parameters: {
@@ -6451,7 +6451,6 @@ export interface components {
             kind: "excel";
             /** Format: uuid */
             report_id: string;
-            view?: number;
             /** @description Replaces every condition on sys.date; added if there is none */
             period?: {
                 from: string | components["schemas"]["ReportRelativeDate"];

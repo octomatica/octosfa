@@ -9,7 +9,7 @@ import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-
 import { query, type TestDatabase } from "../../../test/db.ts";
 import { SURFACES } from "../../app.ts";
 import { attachmentDisposition, type DownloadOptions, type PhotoStorage } from "../visits/index.ts";
-import { conditionText, filterIds, filterLines, safeFileName } from "./export-text.ts";
+import { conditionText, filterIds, filterLines, safeFileName, sheetNames } from "./export-text.ts";
 import { EXPORT_LINK_SECONDS, EXPORT_MAX_ACTIVE, ZIP_MAX_PHOTOS } from "./exports.ts";
 
 const ADMIN = SURFACES.admin.prefix;
@@ -159,14 +159,17 @@ const jobOf = async (id: string) =>
     ?.job as ReportExportJob;
 
 /** Runs a stored query as sfa_app with the context of the project, as the worker does. */
-async function runAsWorker(job: ReportExportJob): Promise<Record<string, unknown>[]> {
+async function runAsWorker(query: {
+  text: string;
+  params: unknown[];
+}): Promise<Record<string, unknown>[]> {
   const client = new pg.Client({ connectionString: h.db.appUrl });
   await client.connect();
   try {
     await client.query("BEGIN READ ONLY");
     await client.query("SELECT set_config('app.tenant_id', $1, true)", [T]);
     await client.query("SELECT set_config('app.project_id', $1, true)", [P]);
-    const rows = (await client.query(job.query.text, job.query.params)).rows;
+    const rows = (await client.query(query.text, query.params)).rows;
     await client.query("ROLLBACK");
     return rows;
   } finally {
@@ -213,10 +216,18 @@ describe("an Excel export", () => {
     if (job.kind !== "excel") throw new Error("not excel");
     expect(job.maxRows).toBe(1_000_000);
     expect(job.timezone).toBe("Europe/Warsaw");
-    // Values are parameters, never in the text.
-    expect(job.query.text).not.toContain(W);
-    expect(job.query.params).toContain(1_000_001);
-    expect(job.columns.map((c) => [c.field, c.type])).toEqual([
+    // Every view, a sheet each, in the order of the screen: KPI, the main view, the other table.
+    expect(job.sheets.map((sheet) => sheet.name)).toEqual([
+      "Plan completion",
+      "Plan and fact by staff and day",
+      "Cancelled visits by reason",
+    ]);
+    const main = job.sheets[1];
+    if (main === undefined) throw new Error("no main sheet");
+    // Values are parameters, never in the text; each view asks for one row over the limit.
+    for (const sheet of job.sheets) expect(sheet.query.text).not.toContain(W);
+    expect(main.query.params).toContain(1_000_001);
+    expect(main.columns.map((c) => [c.field, c.type])).toEqual([
       ["sys.user", "user"],
       ["sys.date", "date"],
       ["sys.planned_visits", "integer"],
@@ -225,9 +236,12 @@ describe("an Excel export", () => {
       ["sys.plan_completion", "percent"],
       ["sys.cancelled_visits", "integer"],
     ]);
-    expect(job.labelled).toEqual([0]);
+    expect(main.labelled).toEqual([0]);
     expect(job.parameters).toEqual([
       ["Report", "Plan completion"],
+      ["Sheet", "Plan completion"],
+      ["Sheet", "Plan and fact by staff and day"],
+      ["Sheet", "Cancelled visits by reason"],
       ["Period", "2026-10-01 – 2026-10-15"],
       ["Filter", "Staff in Anna"],
       ["Time zone", "Europe/Warsaw"],
@@ -235,19 +249,15 @@ describe("an Excel export", () => {
       ["Exported at", "2026-10-15 12:00"],
     ]);
     // The worker runs the stored text as sfa_app with the project context.
-    const rows = await runAsWorker(job);
+    const rows = await runAsWorker(main.query);
     expect(rows.map((r) => [r.c0, r.l0, r.c1, r.c2])).toEqual([
       [W, "Anna", "2026-10-13", 1],
       [W, "Anna", "2026-10-14", 1],
     ]);
   });
 
-  test("another view is named in «Parameters»", async () => {
-    const res = await excel(tokens.admin, { view: 1 });
-    expect(res.statusCode, res.body).toBe(202);
-    const job = await jobOf(res.json().id);
-    if (job.kind !== "excel") throw new Error("not excel");
-    expect(job.parameters[1]?.[0]).toBe("View");
+  test("a view the request names is refused: every view is exported", async () => {
+    expect((await excel(tokens.admin, { view: 1 })).statusCode).toBe(400);
   });
 
   test(`at most ${EXPORT_MAX_ACTIVE} exports of a user in preparation; another is 429`, async () => {
@@ -267,10 +277,14 @@ describe("an Excel export", () => {
 
   test("a supervisor's export keeps their subtree", async () => {
     const all = await excel(tokens.admin, { filters: undefined });
-    expect((await jobOf(all.json().id)).query.params).not.toContain(W);
+    const params = async (id: string) => {
+      const job = await jobOf(id);
+      return job.kind === "excel" ? job.sheets.flatMap((sheet) => sheet.query.params) : [];
+    };
+    expect(await params(all.json().id)).not.toContain(W);
     const res = await excel(tokens.supervisor, { filters: undefined });
     expect(res.statusCode, res.body).toBe(202);
-    expect((await jobOf(res.json().id)).query.params).toContain(W);
+    expect(await params(res.json().id)).toContain(W);
   });
 
   test("refusals: observer 403, unknown report 404, bad filter 400, not configured 409", async () => {
@@ -283,6 +297,13 @@ describe("an Excel export", () => {
     const prices = (list.json() as { id: string; template_key: string }[]).find(
       (r) => r.template_key === "prices",
     )?.id;
+    // The photo report has no table: nothing for Excel (its photos go to a ZIP).
+    const photos = (list.json() as { id: string; template_key: string }[]).find(
+      (r) => r.template_key === "photos",
+    )?.id;
+    const feed = await excel(tokens.admin, { report_id: photos, filters: undefined });
+    expect(feed.statusCode, feed.body).toBe(400);
+    expect(feed.json().message).toMatch(/no view to export/);
     const notConfigured = await excel(tokens.admin, { report_id: prices });
     expect(notConfigured.statusCode).toBe(409);
     expect(notConfigured.json().code).toBe("report_not_configured");
@@ -311,7 +332,7 @@ describe("a ZIP of photos", () => {
     const job = await jobOf(res.json().id);
     if (job.kind !== "zip") throw new Error("not zip");
     expect(job.maxPhotos).toBe(ZIP_MAX_PHOTOS);
-    const rows = await runAsWorker(job);
+    const rows = await runAsWorker(job.query);
     expect(rows.map((r) => [r.visit_date, r.outlet_name, r.question_key])).toEqual([
       ["2026-10-14", "Shop One", "shelf_photo"],
       ["2026-10-14", "Shop One", "shelf_photo"],
@@ -546,6 +567,33 @@ describe("texts of an export", () => {
         ],
       }),
     ).toEqual([O1, W]);
+  });
+
+  test("sheet names: the view's title when Excel takes it, otherwise «Data», «Data 2»…", () => {
+    expect(
+      sheetNames([
+        "Plan completion",
+        "A title that is longer than thirty-one characters",
+        "Sales: by chain",
+        "plan COMPLETION",
+        "Parameters",
+        "'quoted'",
+        "  Two   spaces ",
+        "Data 3",
+        "",
+      ]),
+    ).toEqual([
+      "Plan completion",
+      "Data 2",
+      "Data 3",
+      "Data 4",
+      "Data 5",
+      "Data 6",
+      "Two spaces",
+      "Data 8",
+      "Data 9",
+    ]);
+    expect(sheetNames(["", "History"])).toEqual(["Data", "Data 2"]);
   });
 
   test("file names and their download header", () => {
