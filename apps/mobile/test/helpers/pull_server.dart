@@ -10,6 +10,7 @@ class PullServer {
   final Map<String, List<List<Map<String, Object?>>>> pages;
   int? configVersion;
   bool markRest = false;
+  bool priceHint = false;
   final Set<String> scopeChanged = {};
 
   /// `team_status` of every answer; null — none (not a supervisor, ADR-0056 p. 5).
@@ -51,7 +52,7 @@ class PullServer {
     asked.add(requested);
     return FakeReply(200, {
       'config_version': configVersion,
-      'settings': pullSettings(markRest: markRest),
+      'settings': pullSettings(markRest: markRest, priceHint: priceHint),
       'team_status': ?teamStatus,
       'streams': out,
     });
