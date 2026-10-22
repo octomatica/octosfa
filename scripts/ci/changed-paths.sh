@@ -4,7 +4,8 @@
 # `db` gates the migrations job (gate 6): migrations, the gate seed and the code applying them.
 # `e2e` gates the admin e2e job: the admin and everything its scenarios run on (API image, database).
 # `mobile_it` gates the mobile integration tests: the app and the API image they run against.
-# `staging` gates the staging deploy scripts job: infra/staging, the images and what they contain.
+# `staging` gates the staging deploy scripts job: infra/staging, the images and what they contain
+# (the API image also carries the worker).
 # Whole-repo triggers (workflow, CI scripts, contracts) enable both sides.
 # The demo set (demo/) is read by the API tests and by the shared fixtures: `ts` and `dart` only.
 set -euo pipefail
@@ -24,7 +25,7 @@ ts_re="$common|^(demo/|apps/(admin|api|worker)/|packages/|scripts/|package\.json
 dart_re="$common|^(demo/|apps/mobile/)"
 e2e_re="$common|^(apps/(admin|api)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_it_re="$common|^(apps/(mobile|api)/|packages/(db|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
-staging_re="$common|^(infra/staging/|infra/postgres/|\.github/workflows/deploy-staging\.yml$|apps/(admin|api)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
+staging_re="$common|^(infra/staging/|infra/postgres/|\.github/workflows/deploy-staging\.yml$|apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
 db_re='^(\.github/workflows/ci\.yml|\.nvmrc$|pnpm-lock\.yaml$|packages/db/|infra/postgres/)'
 
 echo "ts=$(match "$ts_re")"

@@ -24,8 +24,25 @@ export interface AppDatabase {
    * bounded by `connectionTimeoutMillis` of the pool config.
    */
   ping(timeoutMs?: number): Promise<void>;
+  /**
+   * `LISTEN channel` on a connection of its own, held until `close` (the mart worker, ADR-0064).
+   * `onNotify` gets only the fact of a notification: channels carry no payload. `onError` — the
+   * connection is gone and no more notifications come; the caller listens again.
+   */
+  listen(channel: string, handlers: ListenHandlers): Promise<Listener>;
   close(): Promise<void>;
 }
+
+export interface ListenHandlers {
+  onNotify: () => void;
+  onError?: (err: Error) => void;
+}
+
+export interface Listener {
+  close(): Promise<void>;
+}
+
+const CHANNEL = /^[a-z_][a-z0-9_]*$/;
 
 /** Isolation level and access mode of a `withContext` transaction. */
 export interface TransactionOptions {
@@ -54,6 +71,38 @@ export function createAppDatabase(config: ConnectionConfig, options?: PoolOption
         query_timeout: timeoutMs,
       };
       await pool.query(query);
+    },
+    async listen(channel, { onNotify, onError }) {
+      if (!CHANNEL.test(channel)) throw new Error(`listen: bad channel name ${channel}`);
+      const client = await pool.connect();
+      let released = false;
+      const release = (err?: Error) => {
+        if (released) return;
+        released = true;
+        client.removeAllListeners("notification");
+        client.release(err ?? false);
+      };
+      client.on("notification", (message) => {
+        if (message.channel === channel) onNotify();
+      });
+      // Also listened to by the pool for idle clients; this one is never idle while held.
+      client.on("error", (err) => {
+        release(err);
+        onError?.(err);
+      });
+      try {
+        await client.query(`LISTEN ${channel}`);
+      } catch (err) {
+        release(err as Error);
+        throw err;
+      }
+      return {
+        async close() {
+          if (released) return;
+          await client.query(`UNLISTEN ${channel}`).catch(() => undefined);
+          release();
+        },
+      };
     },
     close: () => pool.end(),
   };

@@ -2,12 +2,26 @@
   "name": "@sfa/worker",
   "version": "0.0.0",
   "private": true,
-  "description": "OctoSFA background jobs: BullMQ workers",
+  "description": "OctoSFA background jobs: marts from rpt_outbox (BullMQ jobs come with thumbnails and exports)",
   "type": "module",
   "scripts": {
+    "start": "node --env-file-if-exists=../../.env bin/worker.ts",
+    "rebuild-reports": "node --env-file-if-exists=../../.env bin/rebuild-reports.ts",
     "format": "biome format --write .",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@sentry/node": "10.75.3",
+    "@sfa/db": "workspace:*",
+    "pino": "10.4.0"
+  },
+  "devDependencies": {
+    "@testcontainers/postgresql": "12.2.1",
+    "@types/node": "^24.19.2",
+    "@types/pg": "8.23.1",
+    "pg": "8.23.1",
+    "testcontainers": "12.2.1"
   }
 }

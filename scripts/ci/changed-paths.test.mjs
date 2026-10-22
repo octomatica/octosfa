@@ -78,6 +78,10 @@ test("@sfa/config is in the API image: it triggers the jobs that run the image",
   });
 });
 
+test("worker code is in the API image: ts and the staging deploy scripts", () => {
+  assert.deepEqual(filters(["apps/worker/src/main.ts"]), { ...none, ts: "true", staging: "true" });
+});
+
 test("mobile code triggers dart and mobile-it only", () => {
   assert.deepEqual(filters(["apps/mobile/lib/main.dart"]), {
     ...none,
