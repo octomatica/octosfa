@@ -473,4 +473,16 @@ describe("the full-size photo", () => {
     const first = await screen.findByRole("region", { name: "Visit at Shop 1 on 20 Oct 2026" });
     expect(within(first).getByRole("link", { name: "Open visit" })).toBeTruthy();
   });
+
+  test("an observer of a project hiding names: no Employee filter, user_id not asked (S5-9)", async () => {
+    const observer = user({
+      memberships: [{ tenant_id: IDS.tenant, project_id: IDS.project, role: "observer" }],
+    });
+    const fake = server().on(`GET ${P}`, () => json(200, { ...PROJECT, hide_staff_names: true }));
+    await open(fake, `${PATH}?user=${ANNA}`, observer);
+    await screen.findByRole("region", { name: "Visit at Shop 1 on 20 Oct 2026" });
+    expect(screen.getByLabelText("SKU")).toBeTruthy();
+    expect(screen.queryByLabelText("Employee")).toBeNull();
+    expect(feedQueries(fake).every((q) => q.user_id === undefined)).toBe(true);
+  });
 });

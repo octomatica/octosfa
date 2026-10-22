@@ -164,6 +164,35 @@ export async function setReportParams(
     .where(eq(project.id, projectId));
 }
 
+/** Shown to the observer instead of a staff member's name when names are hidden (ADR-0074 п. 4). */
+export const HIDDEN_STAFF_NAME = "Staff member";
+
+/**
+ * «Hide staff names from the client» (ADR-0074 п. 5): the observer sees no staff fields in reports
+ * and «Staff member» instead of a name. `undefined` — no such project in the context.
+ */
+export async function hideStaffNames(
+  tx: Transaction,
+  projectId: string,
+): Promise<boolean | undefined> {
+  const [row] = await tx
+    .select({ hide: project.hideStaffNames })
+    .from(project)
+    .where(eq(project.id, projectId));
+  return row?.hide;
+}
+
+export async function setHideStaffNames(
+  tx: Transaction,
+  projectId: string,
+  hide: boolean,
+): Promise<void> {
+  await tx
+    .update(project)
+    .set({ hideStaffNames: hide, updatedAt: sql`now()` })
+    .where(eq(project.id, projectId));
+}
+
 /**
  * Hours after the local midnight that follows the day of a visit while it can still be corrected
  * (RFC-4 «Завершение», ADR-0036 п. 7); `undefined` — no such project in the context.

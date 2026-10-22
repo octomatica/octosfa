@@ -13,7 +13,7 @@ import {
   type RouterHistory,
   redirect,
 } from "@tanstack/react-router";
-import { type Area, homePath, redirectFor } from "./lib/access";
+import { type Area, listPath, redirectFor } from "./lib/access";
 import type { Api } from "./lib/api";
 import { parseReportSearch } from "./lib/reports";
 import { AppLayout } from "./pages/app-layout";
@@ -84,7 +84,7 @@ const indexRoute = createRoute({
   path: "/",
   beforeLoad: ({ context }) => {
     const user = context.api.session.get()?.user;
-    if (user) throw redirect({ to: homePath(user) as "/", replace: true });
+    if (user) throw redirect({ to: listPath(user) as "/", replace: true });
   },
 });
 

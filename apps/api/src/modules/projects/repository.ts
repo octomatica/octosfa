@@ -35,6 +35,8 @@ export interface ProjectRow {
   timezone: string;
   language: string;
   photoRetentionMonths: number;
+  /** «Hide staff names from the client» (ADR-0074 п. 5). */
+  hideStaffNames: boolean;
   createdAt: Date;
 }
 
@@ -46,6 +48,7 @@ const projectColumns = {
   timezone: project.timezone,
   language: project.language,
   photoRetentionMonths: project.photoRetentionMonths,
+  hideStaffNames: project.hideStaffNames,
   createdAt: project.createdAt,
 };
 

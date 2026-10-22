@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useProjects, useVisitAuthors, useVisits, type VisitQuery } from "@/features/queries";
+import { isObserver, staffNamesHidden } from "@/lib/access";
+import { useApi } from "@/lib/api-context";
 import {
   durationWithFlag,
   geofenceText,
@@ -120,15 +122,20 @@ const EMPTY: VisitQuery = { from: "", to: "", userId: "", status: "", plan: "" }
 const SELECT = "h-9 rounded-md border bg-transparent px-2 text-sm";
 
 /**
- * Platform admin, Project admin: visits of a project, filtered by the outlet's local date
- * (ADR-0003), the employee, status and plan, page by page (tasks 1.11, 3.6, S1-A1, S3-3…S3-5).
+ * Platform admin, Project admin, supervisor, observer: visits of a project, filtered by the outlet's
+ * local date (ADR-0003), the employee, status and plan, page by page (tasks 1.11, 3.6, S1-A1,
+ * S3-3…S3-5). Names hidden from the observer — no employee filter (S5-9).
  */
 export function VisitsPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId/visits" });
   const project = useProjects([projectId])[0]?.data;
+  const user = useApi().session.get()?.user;
+  const hidden = staffNamesHidden(user, project);
   const [filter, setFilter] = useState<VisitQuery>(EMPTY);
   const visits = useVisits(projectId, filter);
-  const authors = useVisitAuthors(projectId);
+  // An observer waits for the project: it says whether names are hidden.
+  const observer = user !== undefined && isObserver(user, projectId);
+  const authors = useVisitAuthors(projectId, !observer || (project !== undefined && !hidden));
   const rows = useMemo(() => visits.data?.pages.flatMap((p) => p.visits) ?? [], [visits.data]);
   const columns = useMemo(() => visitColumns(projectId), [projectId]);
   const filtered = Object.values(filter).some((v) => v !== "");
@@ -163,22 +170,24 @@ export function VisitsPage() {
             onChange={(e) => setFilter({ ...filter, to: e.target.value })}
           />
         </div>
-        <div className="grid gap-1">
-          <Label htmlFor="visits-author">Employee</Label>
-          <select
-            id="visits-author"
-            className={SELECT}
-            value={filter.userId}
-            onChange={(e) => setFilter({ ...filter, userId: e.target.value })}
-          >
-            <option value="">All employees</option>
-            {authors.data?.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        {!hidden && (
+          <div className="grid gap-1">
+            <Label htmlFor="visits-author">Employee</Label>
+            <select
+              id="visits-author"
+              className={SELECT}
+              value={filter.userId}
+              onChange={(e) => setFilter({ ...filter, userId: e.target.value })}
+            >
+              <option value="">All employees</option>
+              {authors.data?.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <div className="grid gap-1">
           <Label htmlFor="visits-status">Status</Label>
           <select

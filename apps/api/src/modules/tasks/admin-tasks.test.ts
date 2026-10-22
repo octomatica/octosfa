@@ -421,6 +421,13 @@ describe("the result of a task", () => {
     ]);
   });
 
+  test("the client observer: the card of the visit without task results (ADR-0074 п. 1)", async () => {
+    const res = await get(tokens.observer, `${ADMIN}/projects/${P}/visits/${visits.done}`);
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json().task_results).toEqual([]);
+    expect(res.json().photos.map((p: { id: string }) => p.id)).not.toContain(taskPhoto);
+  });
+
   test("a visit without task results has none", async () => {
     const res = await get(
       tokens.admin,

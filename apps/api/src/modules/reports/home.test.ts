@@ -1,6 +1,6 @@
 // The home page of a project (task 5.10, ADR-0073, S5-7): tiles of the month against the same days
 // of the previous one, numbers equal to the reports they open, the charts and the rules of «Needs
-// attention» (Г13) for the Project admin and a supervisor (S5-8).
+// attention» (Г13) for the Project admin, a supervisor (S5-8) and the observer (ADR-0074).
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -391,8 +391,27 @@ describe("GET /projects/{id}/home", () => {
     ]);
   });
 
-  test("the observer — 403 until task 5.11; a project not theirs — 404", async () => {
-    expect((await get(tokens.observer)).statusCode).toBe(403);
+  test("the observer: the numbers of the Project admin, only OOS rows, no link to «Team activity» (ADR-0074)", async () => {
+    const admin = await home();
+    const res = await home(tokens.observer);
+    expect(res.tiles.map((t) => [t.key, t.value, t.previous])).toEqual(
+      admin.tiles.map((t) => [t.key, t.value, t.previous]),
+    );
+    expect(res.visits_by_day.points).toEqual(admin.visits_by_day.points);
+    expect(res.oos_by_week.points).toEqual(admin.oos_by_week.points);
+    // «Team activity» is not for the client: its tile and chart open nothing.
+    expect(tile(res, "visits")?.report_id).toBeNull();
+    expect(res.visits_by_day.report_id).toBeNull();
+    expect(res.attention.activity_report_id).toBeNull();
+    expect(tile(res, "plan_completion")?.report_id).toBe(tile(admin, "plan_completion")?.report_id);
+    expect(res.attention.oos_report_id).toBe(admin.attention.oos_report_id);
+    expect(res.attention.items).toEqual([
+      { kind: "oos_growth", product_id: P1, name: "Cola", share: 60, previous: 0 },
+    ]);
+  });
+
+  test("a project not theirs — 404", async () => {
+    expect((await get(tokens.observer, IDS.otherProject)).statusCode).toBe(404);
     expect((await get(tokens.admin, IDS.otherProject)).statusCode).toBe(404);
     expect((await get(tokens.admin, randomUUID())).statusCode).toBe(404);
   });

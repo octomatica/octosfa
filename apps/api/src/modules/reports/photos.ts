@@ -4,6 +4,7 @@
 import { type AppDatabase, sql } from "@sfa/db";
 import { z } from "zod";
 import type { CurrentUser } from "../auth/index.ts";
+import { HIDDEN_STAFF_NAME } from "../projects/index.ts";
 import type { PhotoStorage } from "../visits/index.ts";
 import type { ReportsResult, ReportsService } from "./service.ts";
 
@@ -156,7 +157,15 @@ export class PhotoReport {
     }
     const allowed = await this.deps.service.photoScope(user, projectId);
     if (!allowed.ok) return allowed;
-    const { scope, team, questions } = allowed.value;
+    const { scope, team, hideNames, questions } = allowed.value;
+    if (hideNames && query.userId !== undefined) {
+      // Names are hidden from the observer: no filter by a person either (ADR-0074 п. 4).
+      return {
+        ok: false,
+        reason: "invalid",
+        message: "querystring/user_id: Staff names are hidden from the client",
+      };
+    }
     if (team !== undefined && team.length === 0)
       return { ok: true, value: { visits: [], nextCursor: null } };
 
@@ -171,6 +180,8 @@ export class PhotoReport {
     if (query.questionKey !== undefined)
       conditions.push(sql`fp.question_key = ${query.questionKey}`);
     if (query.productId !== undefined) conditions.push(sql`fp.product_id = ${query.productId}`);
+    // Photos of tasks are the agency's own work: not in the observer's feed (ADR-0074 п. 1).
+    if (scope.role === "observer") conditions.push(sql`fp.task_id IS NULL`);
     if (team !== undefined) {
       conditions.push(sql`fp.user_id = ANY(${`{${team.join(",")}}`}::uuid[])`);
     }
@@ -224,7 +235,7 @@ export class PhotoReport {
             chain: r.outlet_chain,
             timezone: r.outlet_timezone,
           },
-          user: { id: r.user_id, name: r.user_name },
+          user: { id: r.user_id, name: hideNames ? HIDDEN_STAFF_NAME : r.user_name },
           photos: [],
         };
         visits.push(visit);

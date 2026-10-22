@@ -126,6 +126,7 @@ describe("S0-P1: Platform admin creates a client and a project", () => {
       timezone: "Europe/Warsaw",
       language: "en",
       photo_retention_months: 12,
+      hide_staff_names: false,
       created_at: expect.any(String),
     });
 

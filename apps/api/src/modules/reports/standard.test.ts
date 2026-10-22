@@ -178,7 +178,30 @@ describe("an existing project", () => {
         label: expect.any(String),
         candidates: [{ key: "promo_period", label: expect.any(String) }],
       },
+      hide_staff_names: false,
     });
+  });
+
+  test("«Hide staff names from the client» is saved and read back (ADR-0074 п. 5)", async () => {
+    const on = await call("PATCH", `/projects/${P}/report-settings`, tokens.admin, {
+      hide_staff_names: true,
+    });
+    expect(on.statusCode, on.body).toBe(200);
+    expect(on.json()).toMatchObject({ hide_staff_names: true, availability: { key: "on_shelf" } });
+    expect((await call("GET", `/projects/${P}`)).json().hide_staff_names).toBe(true);
+    // A change of a question leaves the flag as it is.
+    const params = await call("PATCH", `/projects/${P}/report-settings`, tokens.admin, {
+      promo: "promo_period",
+    });
+    expect(params.json().hide_staff_names).toBe(true);
+    const off = await call("PATCH", `/projects/${P}/report-settings`, tokens.admin, {
+      hide_staff_names: false,
+    });
+    expect(off.json().hide_staff_names).toBe(false);
+    const bad = await call("PATCH", `/projects/${P}/report-settings`, tokens.admin, {
+      hide_staff_names: "yes",
+    });
+    expect(bad.statusCode).toBe(400);
   });
 
   test("choosing the RRP adds the deviation to prices", async () => {
@@ -342,13 +365,25 @@ describe("writes at once", () => {
 });
 
 describe("rights", () => {
-  test("a supervisor sees the reports, not the settings; the observer sees neither", async () => {
+  test("a supervisor sees the reports, not the settings; the observer — only reports for the client", async () => {
     expect((await list(P, tokens.supervisor)).length).toBe(8);
-    for (const method of ["GET", "PATCH"] as const) {
-      const res = await call(method, `/projects/${P}/report-settings`, tokens.supervisor, {});
-      expect(res.statusCode).toBe(403);
+    for (const token of [tokens.supervisor, tokens.observer]) {
+      for (const method of ["GET", "PATCH"] as const) {
+        const res = await call(method, `/projects/${P}/report-settings`, token, {});
+        expect(res.statusCode).toBe(403);
+      }
     }
-    expect((await call("GET", `/projects/${P}/reports`, tokens.observer)).statusCode).toBe(403);
+    const client = await list(P, tokens.observer);
+    expect(client.map((e) => e.template_key)).toEqual([
+      "plan_completion",
+      "availability",
+      "prices",
+      "promo",
+      "photos",
+    ]);
+    // Names are not hidden: the views are those of the Project admin.
+    const admin = await list();
+    for (const e of client) expect(e).toEqual(byKey(admin, e.template_key ?? ""));
   });
 
   test("a project of another client or not visible is 404", async () => {

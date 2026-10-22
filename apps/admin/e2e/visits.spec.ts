@@ -330,7 +330,7 @@ test("S1-A1, S1-6: visits sent by the mobile API are listed, filtered and open a
   ]);
 });
 
-test("S1-11: observer gets no visits (slice 5); a supervisor none of another project", async ({
+test("S1-11: the observer reads the visits (5.11); a supervisor none of another project", async ({
   page,
 }) => {
   const login = async (email: string) => {
@@ -357,12 +357,16 @@ test("S1-11: observer gets no visits (slice 5); a supervisor none of another pro
   // A supervisor sees the visits of their team (task 4.5, visits-supervisor.spec.ts).
   expect(await status(supervisor.access_token, audit)).toBe(200);
   expect(await status(supervisor.access_token, retail)).toBe(404);
-  expect(await status(observer.access_token, retail)).toBe(403);
+  expect(await status(observer.access_token, retail)).toBe(200);
+  expect(await status(observer.access_token, audit)).toBe(404);
 
   await signIn(page, USERS.observer);
+  // One project: the home page first (S5-1), «← Projects» — the list.
+  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: "← Projects" }).click();
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
-  await expect(page.getByText("Acme Retail")).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Visits of/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Visits of Acme Retail" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^Rejected uploads of/ })).toHaveCount(0);
 });
 
 /** A template with every question type and a per_product block (S2-A1). */

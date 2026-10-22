@@ -431,20 +431,14 @@ describe("rights", () => {
     }
   });
 
-  test("observer sees the project but not its visits until slice 5: 403", async () => {
-    for (const path of [
-      visitsOf(IDS.project),
-      `${visitsOf(IDS.project)}/${CARD.visit}`,
-      `/projects/${IDS.project}/visit-authors`,
-      `/projects/${IDS.project}/visit-rejections`,
-    ]) {
-      const res = await get(h, tokens.observer, path);
-      expect(res.statusCode).toBe(403);
-      expect(res.json().message).toBe(
-        "Only Platform admin, the Project admin and supervisors see the visits of the project",
-      );
-      expect(res.body).not.toContain(CARD.visit);
-    }
+  test("observer reads the visits of the project, not the refused uploads (ADR-0074)", async () => {
+    expect((await get(h, tokens.observer, visitsOf(IDS.project))).statusCode).toBe(200);
+    const card = await get(h, tokens.observer, `${visitsOf(IDS.project)}/${CARD.visit}`);
+    expect(card.statusCode).toBe(200);
+    expect(card.json().id).toBe(CARD.visit);
+    const res = await get(h, tokens.observer, `/projects/${IDS.project}/visit-rejections`);
+    expect(res.statusCode).toBe(403);
+    expect(res.json().message).toBe("Not available to this role");
   });
 
   test("a supervisor without a team sees only their own visits (task 4.5)", async () => {

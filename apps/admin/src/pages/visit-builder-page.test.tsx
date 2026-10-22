@@ -294,7 +294,7 @@ describe("Visit builder", () => {
     });
   });
 
-  test("question: type, parameters, options with their keys; the condition is shown and kept", async () => {
+  test("question: options with their keys; the condition is shown and kept; a published type is fixed", async () => {
     const fake = server();
     await open(fake);
     await pick("Question Reason");
@@ -313,7 +313,7 @@ describe("Visit builder", () => {
     await userEvent.type(field("Hint"), "Why is it missing?");
     await userEvent.click(within(editor()).getByRole("button", { name: "Delete option No stock" }));
 
-    let saved = await lastSaved(fake);
+    const saved = await lastSaved(fake);
     expect(saved.document.templates[0]?.blocks[0]?.questions[1]).toEqual({
       key: "reason",
       type: "select",
@@ -326,6 +326,12 @@ describe("Visit builder", () => {
     // A published question keeps its type (RFC-2): the unpublished one changes it.
     expect((field("Type") as unknown as HTMLSelectElement).disabled).toBe(true);
     expect(within(editor()).getByText(/Published: the type cannot change/)).toBeTruthy();
+  });
+
+  // Apart from the options above: together they ran past the timeout on a busy CI runner.
+  test("question: an unpublished one changes its type; parameters of each type", async () => {
+    const fake = server();
+    await open(fake);
     await pick("Question Fridge ok?");
     await userEvent.type(field("Hint"), "Why is it missing?");
     await userEvent.selectOptions(field("Type"), "Single choice");
@@ -336,7 +342,7 @@ describe("Visit builder", () => {
     await userEvent.click(field("Allow gallery"));
     await userEvent.type(field("Photos at least"), "x");
     expect(within(editor()).getByText("Enter a number")).toBeTruthy();
-    saved = await lastSaved(fake);
+    let saved = await lastSaved(fake);
     expect(saved.document.templates[0]?.blocks[0]?.questions[2]).toEqual({
       key: "fridge_ok",
       type: "photo",

@@ -5,6 +5,115 @@ info:
   version: "1"
 components:
   schemas:
+    CreateTenantRequestInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+        - name
+    CreateProjectRequestInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        timezone:
+          type: string
+          description: IANA time zone of the project, e.g. Europe/Warsaw (ADR-0003)
+      required:
+        - name
+        - timezone
+    UpdateProjectSettingsRequestInput:
+      type: object
+      properties:
+        mark_rest_on_shelf:
+          type: boolean
+        edit_window_hours:
+          type: integer
+          minimum: 0
+          maximum: 23
+        sync_reminder_time:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+        price_hint:
+          type: boolean
+      additionalProperties: false
+    CreateCancelReasonRequestInput:
+      type: object
+      properties:
+        key:
+          type: string
+          maxLength: 50
+          pattern: ^[a-z][a-z0-9_]*$
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+      required:
+        - key
+        - name
+      additionalProperties: false
+    UpdateCancelReasonRequestInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        active:
+          type: boolean
+      additionalProperties: false
+    CreateUserRequestInput:
+      type: object
+      properties:
+        email:
+          type: string
+          maxLength: 254
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        role:
+          type: string
+          enum:
+            - project_admin
+            - observer
+            - supervisor
+            - field_worker
+        supervisor_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - email
+        - name
+        - role
+      additionalProperties: false
+    UpdateUserRequestInput:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        role:
+          type: string
+          enum:
+            - project_admin
+            - observer
+            - supervisor
+            - field_worker
+        supervisor_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      additionalProperties: false
     ReportRelativeDateInput:
       type: object
       properties:
@@ -124,6 +233,8 @@ components:
           type: string
           minLength: 1
           maxLength: 200
+        hide_staff_names:
+          type: boolean
       additionalProperties: false
     AdminLoginRequestInput:
       type: object
@@ -139,115 +250,6 @@ components:
       required:
         - email
         - password
-    CreateTenantRequestInput:
-      type: object
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 200
-      required:
-        - name
-    CreateProjectRequestInput:
-      type: object
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 200
-        timezone:
-          type: string
-          description: IANA time zone of the project, e.g. Europe/Warsaw (ADR-0003)
-      required:
-        - name
-        - timezone
-    UpdateProjectSettingsRequestInput:
-      type: object
-      properties:
-        mark_rest_on_shelf:
-          type: boolean
-        edit_window_hours:
-          type: integer
-          minimum: 0
-          maximum: 23
-        sync_reminder_time:
-          type: string
-          pattern: ^([01]\d|2[0-3]):[0-5]\d$
-        price_hint:
-          type: boolean
-      additionalProperties: false
-    CreateCancelReasonRequestInput:
-      type: object
-      properties:
-        key:
-          type: string
-          maxLength: 50
-          pattern: ^[a-z][a-z0-9_]*$
-        name:
-          type: string
-          minLength: 1
-          maxLength: 100
-      required:
-        - key
-        - name
-      additionalProperties: false
-    UpdateCancelReasonRequestInput:
-      type: object
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 100
-        active:
-          type: boolean
-      additionalProperties: false
-    CreateUserRequestInput:
-      type: object
-      properties:
-        email:
-          type: string
-          maxLength: 254
-        name:
-          type: string
-          minLength: 1
-          maxLength: 200
-        role:
-          type: string
-          enum:
-            - project_admin
-            - observer
-            - supervisor
-            - field_worker
-        supervisor_id:
-          nullable: true
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-      required:
-        - email
-        - name
-        - role
-      additionalProperties: false
-    UpdateUserRequestInput:
-      type: object
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 200
-        role:
-          type: string
-          enum:
-            - project_admin
-            - observer
-            - supervisor
-            - field_worker
-        supervisor_id:
-          nullable: true
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-      additionalProperties: false
     CreateOutletRequestInput:
       type: object
       properties:
@@ -687,6 +689,313 @@ components:
           enum:
             - cancelled
       additionalProperties: false
+    Tenant:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+            - active
+            - archived
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - name
+        - status
+        - created_at
+      additionalProperties: false
+    Project:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        tenant_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          type: string
+        status:
+          type: string
+          enum:
+            - draft
+            - active
+            - archived
+        timezone:
+          type: string
+        language:
+          type: string
+        photo_retention_months:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        hide_staff_names:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - tenant_id
+        - name
+        - status
+        - timezone
+        - language
+        - photo_retention_months
+        - hide_staff_names
+        - created_at
+      additionalProperties: false
+    ProjectSettings:
+      type: object
+      properties:
+        mark_rest_on_shelf:
+          type: boolean
+        edit_window_hours:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        sync_reminder_time:
+          type: string
+        price_hint:
+          type: boolean
+      required:
+        - mark_rest_on_shelf
+        - edit_window_hours
+        - sync_reminder_time
+        - price_hint
+      additionalProperties: false
+    CancelReason:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        key:
+          type: string
+        name:
+          type: string
+        active:
+          type: boolean
+      required:
+        - id
+        - key
+        - name
+        - active
+      additionalProperties: false
+    ProjectUser:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        email:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+          enum:
+            - project_admin
+            - observer
+            - supervisor
+            - field_worker
+        supervisor_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        deactivated_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        upload_until:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - email
+        - name
+        - role
+        - supervisor_id
+        - deactivated_at
+        - upload_until
+        - created_at
+      additionalProperties: false
+    CreatedUser:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/ProjectUser"
+        password:
+          nullable: true
+          type: string
+        existing:
+          type: boolean
+      required:
+        - user
+        - password
+        - existing
+      additionalProperties: false
+    UpdatedUser:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/ProjectUser"
+        moved_reports:
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - user
+        - moved_reports
+      additionalProperties: false
+    NewPassword:
+      type: object
+      properties:
+        password:
+          type: string
+          description: Shown once (ADR-0051 п. 3)
+      required:
+        - password
+      additionalProperties: false
+    ProjectUserDevice:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        model:
+          type: string
+        os_version:
+          type: string
+        app_version:
+          type: string
+        last_sign_in_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        revoked_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - model
+        - os_version
+        - app_version
+        - last_sign_in_at
+        - revoked_at
+      additionalProperties: false
+    UserImportRowError:
+      type: object
+      properties:
+        row:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        column:
+          type: string
+        code:
+          type: string
+          enum:
+            - required
+            - too_long
+            - invalid_email
+            - invalid_role
+            - duplicate_email
+            - supervisor_not_allowed
+            - unknown_supervisor
+            - cycle
+            - already_member
+            - other_client
+            - other_project
+            - shared_account
+            - self
+            - conflict
+        message:
+          type: string
+      required:
+        - row
+        - code
+        - message
+      additionalProperties: false
+    ImportedUsers:
+      type: object
+      properties:
+        created:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        joined:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        updated:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        unchanged:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        errors:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserImportRowError"
+        credentials:
+          type: array
+          items:
+            type: object
+            properties:
+              row:
+                type: integer
+                minimum: -9007199254740991
+                maximum: 9007199254740991
+              email:
+                type: string
+              name:
+                type: string
+              password:
+                type: string
+            required:
+              - row
+              - email
+              - name
+              - password
+            additionalProperties: false
+      required:
+        - created
+        - joined
+        - updated
+        - unchanged
+        - errors
+        - credentials
+      additionalProperties: false
     PhotoReportItem:
       type: object
       properties:
@@ -1076,11 +1385,14 @@ components:
           $ref: "#/components/schemas/ReportParamSetting"
         promo:
           $ref: "#/components/schemas/ReportParamSetting"
+        hide_staff_names:
+          type: boolean
       required:
         - availability
         - price
         - rrp
         - promo
+        - hide_staff_names
       additionalProperties: false
     HomeTile:
       type: object
@@ -1455,310 +1767,6 @@ components:
         - access_token
         - access_expires_in
         - user
-      additionalProperties: false
-    Tenant:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        name:
-          type: string
-        status:
-          type: string
-          enum:
-            - active
-            - archived
-        created_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-      required:
-        - id
-        - name
-        - status
-        - created_at
-      additionalProperties: false
-    Project:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        tenant_id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        name:
-          type: string
-        status:
-          type: string
-          enum:
-            - draft
-            - active
-            - archived
-        timezone:
-          type: string
-        language:
-          type: string
-        photo_retention_months:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        created_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-      required:
-        - id
-        - tenant_id
-        - name
-        - status
-        - timezone
-        - language
-        - photo_retention_months
-        - created_at
-      additionalProperties: false
-    ProjectSettings:
-      type: object
-      properties:
-        mark_rest_on_shelf:
-          type: boolean
-        edit_window_hours:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        sync_reminder_time:
-          type: string
-        price_hint:
-          type: boolean
-      required:
-        - mark_rest_on_shelf
-        - edit_window_hours
-        - sync_reminder_time
-        - price_hint
-      additionalProperties: false
-    CancelReason:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        key:
-          type: string
-        name:
-          type: string
-        active:
-          type: boolean
-      required:
-        - id
-        - key
-        - name
-        - active
-      additionalProperties: false
-    ProjectUser:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        email:
-          type: string
-        name:
-          type: string
-        role:
-          type: string
-          enum:
-            - project_admin
-            - observer
-            - supervisor
-            - field_worker
-        supervisor_id:
-          nullable: true
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        deactivated_at:
-          nullable: true
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        upload_until:
-          nullable: true
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        created_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-      required:
-        - id
-        - email
-        - name
-        - role
-        - supervisor_id
-        - deactivated_at
-        - upload_until
-        - created_at
-      additionalProperties: false
-    CreatedUser:
-      type: object
-      properties:
-        user:
-          $ref: "#/components/schemas/ProjectUser"
-        password:
-          nullable: true
-          type: string
-        existing:
-          type: boolean
-      required:
-        - user
-        - password
-        - existing
-      additionalProperties: false
-    UpdatedUser:
-      type: object
-      properties:
-        user:
-          $ref: "#/components/schemas/ProjectUser"
-        moved_reports:
-          type: array
-          items:
-            type: string
-            format: uuid
-            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-      required:
-        - user
-        - moved_reports
-      additionalProperties: false
-    NewPassword:
-      type: object
-      properties:
-        password:
-          type: string
-          description: Shown once (ADR-0051 п. 3)
-      required:
-        - password
-      additionalProperties: false
-    ProjectUserDevice:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        model:
-          type: string
-        os_version:
-          type: string
-        app_version:
-          type: string
-        last_sign_in_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        revoked_at:
-          nullable: true
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-      required:
-        - id
-        - model
-        - os_version
-        - app_version
-        - last_sign_in_at
-        - revoked_at
-      additionalProperties: false
-    UserImportRowError:
-      type: object
-      properties:
-        row:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        column:
-          type: string
-        code:
-          type: string
-          enum:
-            - required
-            - too_long
-            - invalid_email
-            - invalid_role
-            - duplicate_email
-            - supervisor_not_allowed
-            - unknown_supervisor
-            - cycle
-            - already_member
-            - other_client
-            - other_project
-            - shared_account
-            - self
-            - conflict
-        message:
-          type: string
-      required:
-        - row
-        - code
-        - message
-      additionalProperties: false
-    ImportedUsers:
-      type: object
-      properties:
-        created:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        joined:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        updated:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        unchanged:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        errors:
-          type: array
-          items:
-            $ref: "#/components/schemas/UserImportRowError"
-        credentials:
-          type: array
-          items:
-            type: object
-            properties:
-              row:
-                type: integer
-                minimum: -9007199254740991
-                maximum: 9007199254740991
-              email:
-                type: string
-              name:
-                type: string
-              password:
-                type: string
-            required:
-              - row
-              - email
-              - name
-              - password
-            additionalProperties: false
-      required:
-        - created
-        - joined
-        - updated
-        - unchanged
-        - errors
-        - credentials
       additionalProperties: false
     FieldWorker:
       type: object
@@ -5595,6 +5603,7 @@ paths:
   /api/admin/v1/projects/{projectId}/config-versions:
     get:
       summary: Published visit-config versions of a project and the current one
+      description: The client observer — 403 (ADR-0074).
       parameters:
         - schema:
             type: string
@@ -5616,6 +5625,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Default Response
           content:
@@ -5625,6 +5640,7 @@ paths:
   /api/admin/v1/projects/{projectId}/config-versions/{version}:
     get:
       summary: A published version with its document (export)
+      description: The client observer — 403 (ADR-0074).
       parameters:
         - schema:
             type: string
@@ -5649,6 +5665,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/ConfigVersionDocument"
         "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
           description: Default Response
           content:
             application/json:
@@ -5878,12 +5900,13 @@ paths:
                 $ref: "#/components/schemas/PublishRejected"
   /api/admin/v1/projects/{projectId}/visits:
     get:
-      summary: Visits of a project, page by page (Platform admin, Project admin,
-        supervisor)
+      summary: Visits of a project, page by page
       description: Filters by the local date of the outlet (ADR-0003), author, status
         and plan. Newest first; `next_cursor` continues the list with the same
         filters. A supervisor sees the visits of their subtree (ADR-0053); an
-        author outside it — an empty list.
+        author outside it — an empty list. The observer sees every visit; if the
+        project hides staff names, authors are «Staff member» and `user_id` is
+        refused with 400 (ADR-0074).
       parameters:
         - schema:
             type: string
@@ -5981,7 +6004,9 @@ paths:
   /api/admin/v1/projects/{projectId}/visits/{visitId}:
     get:
       summary: A visit with its answers by blocks and photos (presigned GET links)
-      description: A visit outside the subtree of a supervisor — 404 (ADR-0053).
+      description: A visit outside the subtree of a supervisor — 404 (ADR-0053). The
+        observer sees every visit, the author as «Staff member» if the project
+        hides staff names (ADR-0074).
       parameters:
         - schema:
             type: string
@@ -6032,7 +6057,8 @@ paths:
     get:
       summary: "Field workers and supervisors of a project: the author filter of the
         visits"
-      description: For a supervisor — those of their subtree (ADR-0053).
+      description: For a supervisor — those of their subtree (ADR-0053); the observer
+        of a project that hides staff names — 403 (ADR-0074).
       parameters:
         - schema:
             type: string
@@ -6078,8 +6104,8 @@ paths:
     get:
       summary: Refused visit uploads of a project, page by page (ADR-0040 п. 9)
       description: Platform admin and Project admin — the whole project, a supervisor
-        — their subtree (ADR-0053). Newest reception first; `next_cursor`
-        continues the list with the same filter.
+        — their subtree (ADR-0053), the observer — 403 (ADR-0074). Newest
+        reception first; `next_cursor` continues the list with the same filter.
       parameters:
         - schema:
             type: string
@@ -6819,7 +6845,9 @@ paths:
       description: Questions of every published version, the label from the latest one
         that has the key (RFC-5 «Семантический слой»). Platform admin and the
         Project admin — the whole project; a supervisor — their subtree,
-        whatever the filters; the observer — 403 until task 5.11.
+        whatever the filters; the observer — the whole project, reports for the
+        client only, without task and sync fields and, if the project hides
+        staff names, without staff and supervisor fields (ADR-0074).
       parameters:
         - schema:
             type: string
@@ -6860,7 +6888,9 @@ paths:
         the templates of the repository and the questions chosen in the settings
         «Reports» (ADR-0066). Platform admin and the Project admin — the whole
         project; a supervisor — their subtree, whatever the filters; the
-        observer — 403 until task 5.11.
+        observer — the whole project, reports for the client only, without task
+        and sync fields and, if the project hides staff names, without staff and
+        supervisor fields (ADR-0074).
       parameters:
         - schema:
             type: string
@@ -6994,7 +7024,9 @@ paths:
         compiler, so the report opened with the same period shows it (ADR-0073).
         A tile or chart refused by the limits has state `unavailable`. Platform
         admin and the Project admin — the whole project; a supervisor — their
-        subtree, whatever the filters; the observer — 403 until task 5.11.
+        subtree, whatever the filters; the observer — the whole project, reports
+        for the client only, without task and sync fields and, if the project
+        hides staff names, without staff and supervisor fields (ADR-0074).
       parameters:
         - schema:
             type: string
@@ -7036,7 +7068,9 @@ paths:
         missing_params; over 15 s — 422 report_too_heavy; no place for a heavy
         query within 15 s — 429 report_busy. Platform admin and the Project
         admin — the whole project; a supervisor — their subtree, whatever the
-        filters; the observer — 403 until task 5.11.
+        filters; the observer — the whole project, reports for the client only,
+        without task and sync fields and, if the project hides staff names,
+        without staff and supervisor fields (ADR-0074).
       requestBody:
         required: true
         content:
@@ -7113,7 +7147,9 @@ paths:
       description: For standard report templates and the builder of slice 6; nothing
         is saved. Refusals as for a stored report. Platform admin and the
         Project admin — the whole project; a supervisor — their subtree,
-        whatever the filters; the observer — 403 until task 5.11.
+        whatever the filters; the observer — the whole project, reports for the
+        client only, without task and sync fields and, if the project hides
+        staff names, without staff and supervisor fields (ADR-0074).
       requestBody:
         required: true
         content:
@@ -7177,7 +7213,8 @@ paths:
       description: From the marts (RFC-5 «Фотоотчёт», ADR-0067 п. 5); photos deleted
         by retention are not shown. Platform admin and the Project admin — the
         whole project; a supervisor — their subtree, whatever the filters; the
-        observer — 403 until task 5.11.
+        observer — the whole project, with «Staff member» instead of names and
+        no `user_id` filter if the project hides staff names (ADR-0074).
       parameters:
         - schema:
             type: string
