@@ -125,27 +125,52 @@ export const FILTERED = "[Filtered]";
 
 /** Keys whose values never leave the API in an event, at any depth. */
 const SENSITIVE_KEY =
-  /pass(word)?|token|secret|authorization|cookie|session|e-?mail|^(user_?name|full_?name|first_?name|last_?name)$|^dsn$|^key$/i;
+  /pass(word)?|token|secret|authorization|cookie|session|e-?mail|^(user_?name|full_?name|first_?name|last_?name|middle_?name|display_?name|surname|patronymic)$|^dsn$|^key$/i;
+/**
+ * `name` is a person's name (`user.name`, `member.name`, #38) everywhere but in the contexts the
+ * SDK describes the machine with: `os.name`, `browser.name`, `runtime.name`, `gpu.name`.
+ */
+const NAMED_THINGS = new Set(["os", "client_os", "browser", "runtime", "gpu"]);
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 /** A JWT (three base64url parts) or a Bearer credential. */
 const TOKEN = /\beyJ[\w-]+\.[\w-]+\.[\w-]+|\bBearer\s+[\w.~+/-]+=*/g;
+/**
+ * A refresh token (`newRefreshToken` of auth/tokens.ts: 32 random bytes, base64url) — exactly 43
+ * base64url characters standing alone. Its hash has the same shape and goes too; nothing else the
+ * API writes into a message does (UUIDs have 36 characters, request ids are short).
+ */
+const REFRESH_TOKEN = /(?<![\w-])[\w-]{43}(?![\w-])/g;
+/**
+ * The parameters Drizzle appends to a failed query (`DrizzleQueryError`: "Failed query: …\nparams:
+ * …") are the values of the row: emails, names, password hashes. The query itself has only `$n`.
+ */
+const QUERY_PARAMS = /(\nparams: )[\s\S]*$/;
 /** Headers that are safe to keep if an integration attaches them. */
 const SAFE_HEADERS = new Set(["user-agent", "content-type", "content-length", "x-request-id"]);
 const MAX_DEPTH = 8;
 
-/** Emails and tokens inside free text (error messages, breadcrumbs). */
+/** Query parameters, emails and tokens inside free text (error messages, breadcrumbs). */
 export function scrubText(text: string): string {
-  return text.replace(TOKEN, FILTERED).replace(EMAIL, FILTERED);
+  return text
+    .replace(QUERY_PARAMS, `$1${FILTERED}`)
+    .replace(TOKEN, FILTERED)
+    .replace(REFRESH_TOKEN, FILTERED)
+    .replace(EMAIL, FILTERED);
 }
 
-function scrubValue(value: unknown, depth = 0): unknown {
+function sensitive(key: string, parent: string | undefined): boolean {
+  if (SENSITIVE_KEY.test(key)) return true;
+  return key.toLowerCase() === "name" && !(parent !== undefined && NAMED_THINGS.has(parent));
+}
+
+function scrubValue(value: unknown, depth = 0, parent?: string): unknown {
   if (typeof value === "string") return scrubText(value);
   if (value === null || typeof value !== "object" || depth >= MAX_DEPTH) return value;
-  if (Array.isArray(value)) return value.map((v) => scrubValue(v, depth + 1));
+  if (Array.isArray(value)) return value.map((v) => scrubValue(v, depth + 1, parent));
   return Object.fromEntries(
     Object.entries(value).map(([k, v]) => [
       k,
-      SENSITIVE_KEY.test(k) ? FILTERED : scrubValue(v, depth + 1),
+      sensitive(k, parent) ? FILTERED : scrubValue(v, depth + 1, k),
     ]),
   );
 }
@@ -155,7 +180,10 @@ function scrubUrl(url: string): string {
   return scrubText(url.split("?")[0] ?? url);
 }
 
-/** Removes passwords, tokens, Authorization, cookies, emails and people's names from an event. */
+/**
+ * Removes passwords, tokens, Authorization, cookies, emails, people's names and query parameters
+ * from an event.
+ */
 export function scrubEvent<E extends Sentry.Event>(event: E): E {
   if (event.user) event.user = event.user.id === undefined ? {} : { id: event.user.id };
   if (event.request) {
@@ -179,6 +207,7 @@ export function scrubEvent<E extends Sentry.Event>(event: E): E {
   }
   if (event.extra) event.extra = scrubValue(event.extra) as typeof event.extra;
   if (event.contexts) event.contexts = scrubValue(event.contexts) as typeof event.contexts;
+  if (event.tags) event.tags = scrubValue(event.tags) as typeof event.tags;
   if (event.breadcrumbs) event.breadcrumbs = event.breadcrumbs.map(scrubBreadcrumb);
   return event;
 }

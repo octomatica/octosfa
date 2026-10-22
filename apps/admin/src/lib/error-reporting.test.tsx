@@ -23,6 +23,7 @@ import {
   initErrorReporting,
   scrubBreadcrumb,
   scrubEvent,
+  scrubText,
 } from "./error-reporting";
 
 describe("scrubEvent", () => {
@@ -75,6 +76,38 @@ describe("scrubEvent", () => {
       data: { url: "https://api.x.test/a", from: "/login", to: "/tenants", password: FILTERED },
     });
     expect(scrubBreadcrumb({ category: "ui.click" })).toEqual({ category: "ui.click" });
+  });
+});
+
+describe("#38: names, tags and refresh tokens", () => {
+  test("a person's name under `name` is filtered; the browser and the OS keep theirs", () => {
+    const event = scrubEvent({
+      extra: { member: { id: "u1", name: "Anna Field", display_name: "Anna" }, name: "Anna" },
+      contexts: {
+        browser: { name: "Chrome", version: "141" },
+        os: { name: "macOS" },
+        user: { name: "Anna Field" },
+      },
+      tags: { tenant: "t1", note: "for pa@example.test", name: "Anna" },
+    });
+    expect(event.extra).toEqual({
+      member: { id: "u1", name: FILTERED, display_name: FILTERED },
+      name: FILTERED,
+    });
+    expect(event.contexts).toEqual({
+      browser: { name: "Chrome", version: "141" },
+      os: { name: "macOS" },
+      user: { name: FILTERED },
+    });
+    expect(event.tags).toEqual({ tenant: "t1", note: `for ${FILTERED}`, name: FILTERED });
+  });
+
+  test("a refresh token (43 base64url characters) is cut out of text; a UUID stays", () => {
+    const token = `${"Ab1_-".repeat(8)}Ab1`;
+    expect(token).toHaveLength(43);
+    expect(scrubText(`refresh ${token} failed`)).toBe(`refresh ${FILTERED} failed`);
+    const id = "0b9f3c1e-7d2a-4c55-9e0b-3f1a2b4c5d6e";
+    expect(scrubText(`no project ${id}`)).toBe(`no project ${id}`);
   });
 });
 

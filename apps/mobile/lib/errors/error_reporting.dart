@@ -154,12 +154,21 @@ final _email = RegExp(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}');
 /// A JWT (three base64url parts) or a Bearer credential.
 final _token = RegExp(r'\beyJ[\w-]+\.[\w-]+\.[\w-]+|\bBearer\s+[\w.~+/-]+=*');
 
+/// A refresh token of the API (32 random bytes, base64url): exactly 43 such characters standing
+/// alone (#38). UUIDs have 36.
+final _refreshToken = RegExp(r'(?<![\w-])[\w-]{43}(?![\w-])');
+
 /// Keys whose values never leave the app in an event, at any depth.
 final _sensitiveKey = RegExp(
   r'pass(word)?|token|secret|authorization|cookie|session|e-?mail|'
-  r'^(user_?name|full_?name|first_?name|last_?name)$|^dsn$|^key$',
+  r'^(user_?name|full_?name|first_?name|last_?name|middle_?name|display_?name|surname|patronymic)$|'
+  r'^dsn$|^key$',
   caseSensitive: false,
 );
+
+/// `name` is a person's name (`user.name`, `member.name`, #38) everywhere but in the contexts the
+/// SDK describes the machine with: `os.name`, `browser.name`, `runtime.name`, `gpu.name`.
+const _namedThings = {'os', 'client_os', 'browser', 'runtime', 'gpu'};
 
 const _maxDepth = 8;
 
@@ -169,19 +178,26 @@ final _apiKey = RegExp(r'(api_key=)[^&#\s"]+', caseSensitive: false);
 /// Emails, tokens and API keys inside free text (error messages, breadcrumbs).
 String scrubText(String text) => text
     .replaceAll(_token, filtered)
+    .replaceAll(_refreshToken, filtered)
     .replaceAll(_email, filtered)
     .replaceAllMapped(_apiKey, (m) => '${m[1]}$filtered');
 
-Object? _scrubValue(Object? value, [int depth = 0]) {
+bool _sensitive(String key, String? parent) =>
+    _sensitiveKey.hasMatch(key) ||
+    (key.toLowerCase() == 'name' && !_namedThings.contains(parent));
+
+Object? _scrubValue(Object? value, [int depth = 0, String? parent]) {
   if (value is String) return scrubText(value);
   if (depth >= _maxDepth) return value;
-  if (value is List) return [for (final v in value) _scrubValue(v, depth + 1)];
+  if (value is List) {
+    return [for (final v in value) _scrubValue(v, depth + 1, parent)];
+  }
   if (value is Map) {
     return {
       for (final MapEntry(:key, value: v) in value.entries)
-        key: _sensitiveKey.hasMatch('$key')
+        key: _sensitive('$key', parent)
             ? filtered
-            : _scrubValue(v, depth + 1),
+            : _scrubValue(v, depth + 1, '$key'),
     };
   }
   return value;
@@ -189,7 +205,8 @@ Object? _scrubValue(Object? value, [int depth = 0]) {
 
 String _scrubUrl(String url) => scrubText(url.split(RegExp('[?#]')).first);
 
-/// Removes passwords, tokens, Authorization, emails and people's names from an event.
+/// Removes passwords, tokens, Authorization, emails and people's names from an event: from its
+/// user, messages, exceptions, breadcrumbs, contexts, extra data and tags.
 SentryEvent scrubEvent(SentryEvent event, Hint hint) {
   final user = event.user;
   if (user != null) {
@@ -199,8 +216,10 @@ SentryEvent scrubEvent(SentryEvent event, Hint hint) {
   event.request = null;
   final message = event.message;
   if (message != null) {
+    final template = message.template;
     message
       ..formatted = scrubText(message.formatted)
+      ..template = template == null ? null : scrubText(template)
       ..params = null;
   }
   for (final exception in event.exceptions ?? const <SentryException>[]) {
@@ -213,6 +232,30 @@ SentryEvent scrubEvent(SentryEvent event, Hint hint) {
   ];
   // The device name is set by its owner ("Anna's phone").
   event.contexts.device?.name = null;
+  // Contexts, extra data and tags the app or a plugin adds are plain JSON; the typed contexts of
+  // the SDK (device, os, app…) are not maps and stay as they are.
+  final contexts = event.contexts;
+  for (final key in contexts.keys.toList()) {
+    final value = contexts[key];
+    if (value is Map || value is List || value is String) {
+      contexts[key] = _sensitive(key, null)
+          ? filtered
+          : _scrubValue(value, 1, key);
+    }
+  }
+  // ignore: deprecated_member_use
+  final extra = event.extra;
+  if (extra != null) {
+    // ignore: deprecated_member_use
+    event.extra = Map<String, dynamic>.from(_scrubValue(extra)! as Map);
+  }
+  final tags = event.tags;
+  if (tags != null) {
+    event.tags = {
+      for (final MapEntry(:key, :value) in tags.entries)
+        key: _sensitive(key, null) ? filtered : scrubText(value),
+    };
+  }
   return event;
 }
 

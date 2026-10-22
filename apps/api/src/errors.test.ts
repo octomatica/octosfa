@@ -20,7 +20,9 @@ import {
   requestTags,
   scrubBreadcrumb,
   scrubEvent,
+  scrubText,
 } from "./errors.ts";
+import { newRefreshToken, refreshTokenHash } from "./modules/auth/tokens.ts";
 
 /** Events of the envelopes the SDK would have sent (envelope: header line, then item pairs). */
 function testTransport(events: Sentry.Event[]): Sentry.NodeOptions["transport"] {
@@ -116,6 +118,78 @@ describe("scrubEvent", () => {
       { message: `sent to ${FILTERED}`, data: { url: "https://x.test/a", password: FILTERED } },
     ]);
     expect(scrubBreadcrumb({ category: "http" })).toEqual({ category: "http" });
+  });
+});
+
+describe("#38: names, tags, refresh tokens and query parameters", () => {
+  test("a person's name under `name` is filtered at any depth; os, browser, runtime keep theirs", () => {
+    const event = scrubEvent({
+      extra: {
+        name: "Anna Field",
+        user: { id: "u1", name: "Anna Field" },
+        members: [{ name: "Ivan Petrov", role: "field_worker" }],
+        job: { name: "plan.expand" },
+        staff: { displayName: "Anna", surname: "Field", middle_name: "M", patronymic: "P" },
+      },
+      contexts: {
+        os: { name: "Linux", version: "6" },
+        browser: { name: "Chrome" },
+        runtime: { name: "node", version: "v24" },
+        gpu: { name: "none" },
+        member: { name: "Anna Field" },
+      },
+      tags: { tenant: "t1", note: "for anna@example.test", user_name: "Anna", name: "Anna" },
+    });
+    expect(event.extra).toEqual({
+      name: FILTERED,
+      user: { id: "u1", name: FILTERED },
+      members: [{ name: FILTERED, role: "field_worker" }],
+      job: { name: FILTERED },
+      staff: {
+        displayName: FILTERED,
+        surname: FILTERED,
+        middle_name: FILTERED,
+        patronymic: FILTERED,
+      },
+    });
+    expect(event.contexts).toEqual({
+      os: { name: "Linux", version: "6" },
+      browser: { name: "Chrome" },
+      runtime: { name: "node", version: "v24" },
+      gpu: { name: "none" },
+      member: { name: FILTERED },
+    });
+    expect(event.tags).toEqual({
+      tenant: "t1",
+      note: `for ${FILTERED}`,
+      user_name: FILTERED,
+      name: FILTERED,
+    });
+  });
+
+  test("a refresh token and its hash are cut out of free text; UUIDs and words stay", () => {
+    const token = newRefreshToken();
+    const hash = refreshTokenHash(token);
+    expect(scrubText(`refresh ${token} failed`)).toBe(`refresh ${FILTERED} failed`);
+    expect(scrubText(`"${hash}"`)).toBe(`"${FILTERED}"`);
+    expect(scrubText(`token=${token}&x=1`)).toBe(`token=${FILTERED}&x=1`);
+    const id = "0b9f3c1e-7d2a-4c55-9e0b-3f1a2b4c5d6e";
+    expect(scrubText(`no session ${id} (${"a".repeat(42)}, ${"b".repeat(44)})`)).toBe(
+      `no session ${id} (${"a".repeat(42)}, ${"b".repeat(44)})`,
+    );
+  });
+
+  test("the parameters of a failed Drizzle query are cut, the query stays", () => {
+    const message =
+      'Failed query: insert into "users" ("email", "name", "password_hash") values ($1, $2, $3)\n' +
+      "params: anna@example.test,Anna Field,$argon2id$v=19$m=19456,t=2,p=1$abc$def\nsecond line";
+    expect(scrubText(message)).toBe(
+      'Failed query: insert into "users" ("email", "name", "password_hash") values ($1, $2, $3)\n' +
+        `params: ${FILTERED}`,
+    );
+    expect(scrubText("params: are fine on the first line")).toBe(
+      "params: are fine on the first line",
+    );
   });
 });
 
@@ -227,6 +301,30 @@ describe("API with a test transport", () => {
       project: IDS.project,
     });
     expect(events[0]?.exception?.values?.[0]?.value).toBe(`expansion failed for ${FILTERED}`);
+  });
+
+  test("#38: a name in a context, a refresh token and query parameters do not reach Sentry", async () => {
+    events.length = 0;
+    // Built, not written: the SDK sends the source lines around a frame of this file.
+    const person = ["Anna", "Field"].join(" ");
+    const token = newRefreshToken();
+    Sentry.setContext("member", { id: "u1", name: person });
+    try {
+      const err = new Error(`Failed query: select 1 where token = $1\nparams: ${token},${person}`);
+      err.cause = new Error(`refresh ${token} is unknown`);
+      errors.captureJobError(err, { job: "auth.refresh" });
+      await Sentry.flush(2_000);
+    } finally {
+      Sentry.setContext("member", null);
+    }
+    expect(events).toHaveLength(1);
+    const event = events[0] as Sentry.Event;
+    const text = JSON.stringify(event);
+    expect(text).not.toContain(person);
+    expect(text).not.toContain(token);
+    expect(event.contexts?.member).toEqual({ id: "u1", name: FILTERED });
+    expect(event.contexts?.runtime?.name).toBe("node");
+    expect(event.contexts?.os?.name).toEqual(expect.any(String));
   });
 
   test("client errors (4xx) are not reported", async () => {
