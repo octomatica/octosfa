@@ -11,6 +11,7 @@ import type {
   SyncProductRow,
 } from "../catalog/index.ts";
 import type { SyncPlanRow } from "../plans/index.ts";
+import type { SyncLastPriceRow } from "../reports/index.ts";
 import type { SyncTaskRow } from "../tasks/index.ts";
 import {
   APP_VERSION_HEADER,
@@ -55,6 +56,8 @@ const SyncPullRequest = z
         tasks: StreamCursor.nullish(),
         /** A supervisor's team (ADR-0056 п. 2) with `team: true`; otherwise it comes empty. */
         team: StreamCursor.nullish(),
+        /** Last prices of the user's outlets (ADR-0068) while the project's `price_hint` is on. */
+        last_prices: StreamCursor.nullish(),
       })
       .meta({ id: "SyncPullStreams" }),
     /**
@@ -243,6 +246,39 @@ const SyncTasksPage = streamPageSchema(
   "true — the cursor no longer fits (the project's time zone changed, a supervisor's team changed, or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local tasks that did not come (ADR-0054 п. 6). Tasks due before yesterday of the project are not sent; hide an open task from its `expires_at` on. A supervisor also gets the tasks of the team, set by anyone (ADR-0056 п. 4).",
 );
 
+const SyncLastPrice = z
+  .object({
+    outlet_id: z.uuid(),
+    product_id: z.uuid(),
+    /** The per-SKU `money` question the price answered; a record is one per outlet, SKU and key. */
+    question_key: z.string(),
+    /** Decimal as answered, e.g. `4.99`; the currency is the config's `currency`. */
+    value: z.string(),
+    /**
+     * Day `YYYY-MM-DD` of the visit in the outlet's time zone: a plain string, not `format: date`.
+     * Show no hint older than 90 days counting today, whatever the stream brought.
+     */
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    /** false — no answer left in the last 90 days (a visit was corrected): delete it on the device. */
+    active: z.boolean(),
+  })
+  .meta({ id: "SyncLastPrice" });
+
+const SyncLastPricesPage = streamPageSchema(
+  SyncLastPrice,
+  "SyncLastPricesPage",
+  "true — the cursor no longer fits (the project's `price_hint` was turned on or off, the user's own outlets changed, or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local last prices that did not come (ADR-0068). With `price_hint` off the stream is always empty.",
+);
+
+const lastPriceRecord = (r: SyncLastPriceRow) => ({
+  outlet_id: r.outletId,
+  product_id: r.productId,
+  question_key: r.questionKey,
+  value: r.value,
+  date: r.visitDate,
+  active: r.active,
+});
+
 const SyncTeamMember = z
   .object({
     id: z.uuid(),
@@ -352,6 +388,11 @@ const SyncProjectSettings = z
      * (ADR-0036 п. 5); the visit screen offers the active ones.
      */
     cancel_reasons: z.array(SyncCancelReason),
+    /**
+     * «Last price hint» (RFC-4 «Блок по SKU», ADR-0068): under the field of a per-SKU `money`
+     * question show the price of stream `last_prices`, never filling it in. Off by default.
+     */
+    price_hint: z.boolean(),
   })
   .meta({ id: "SyncProjectSettings" });
 
@@ -379,6 +420,7 @@ const SyncPullResponse = z
         plans: SyncPlansPage.nullish(),
         tasks: SyncTasksPage.nullish(),
         team: SyncTeamPage.nullish(),
+        last_prices: SyncLastPricesPage.nullish(),
       })
       .meta({ id: "SyncPulledStreams" }),
   })
@@ -568,6 +610,7 @@ export function mobileRoutes(
             edit_window_hours: settings.editWindowHours,
             sync_reminder_time: settings.syncReminderTime,
             cancel_reasons: settings.cancelReasons,
+            price_hint: settings.priceHint,
           },
           ...(teamStatus && { team_status: teamStatusRecord(teamStatus) }),
           streams: {
@@ -582,6 +625,9 @@ export function mobileRoutes(
             ...(streams.plans && { plans: page(streams.plans, planRecord) }),
             ...(streams.tasks && { tasks: page(streams.tasks, syncTaskRecord) }),
             ...(streams.team && { team: page(streams.team, teamRecord) }),
+            ...(streams.last_prices && {
+              last_prices: page(streams.last_prices, lastPriceRecord),
+            }),
           },
         };
       },

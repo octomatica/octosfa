@@ -1,10 +1,16 @@
 // The block «Reports» of the project settings (task 5.7, В4, ADR-0066 п. 2): which question means
-// availability, shelf price and promo, which SKU attribute is the recommended price.
+// availability, shelf price and promo, which SKU attribute is the recommended price; the hint of the
+// last price on the phones (task 5.12, ADR-0068).
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
-import { useReportSettings, useUpdateReportSettings } from "@/features/queries";
+import {
+  useProjectSettings,
+  useReportSettings,
+  useUpdateProjectSettings,
+  useUpdateReportSettings,
+} from "@/features/queries";
 import {
   REPORT_PARAM_LABELS,
   REPORT_PARAMS,
@@ -53,6 +59,7 @@ export function ReportSettingsCard({ projectId }: { projectId: string }) {
           </p>
         )}
         {settings.data && <ReportSettingsForm projectId={projectId} saved={settings.data} />}
+        <PriceHintSwitch projectId={projectId} />
       </CardContent>
     </Card>
   );
@@ -108,5 +115,41 @@ function ReportSettingsForm({ projectId, saved }: { projectId: string; saved: Re
         </p>
       )}
     </form>
+  );
+}
+
+/** «Last price hint» (5.12): a project setting, reaches the phones with the next sync. */
+function PriceHintSwitch({ projectId }: { projectId: string }) {
+  const settings = useProjectSettings(projectId);
+  const update = useUpdateProjectSettings(projectId);
+  if (!settings.data) return null;
+  const on = settings.data.price_hint;
+  return (
+    <div className="mt-6 grid gap-2 border-t pt-4">
+      <label className="flex items-start gap-3 text-sm">
+        <input
+          type="checkbox"
+          role="switch"
+          aria-checked={on}
+          className="mt-1 size-4"
+          checked={on}
+          disabled={update.isPending}
+          onChange={(e) => update.mutate({ price_hint: e.target.checked })}
+        />
+        <span>
+          <span className="font-medium">Last price hint</span>
+          <span className="block text-muted-foreground">
+            At a price question of a per-product block, the phone shows the last price entered at
+            this outlet in the last 90 days. Reaches field workers with their next sync. Off by
+            default.
+          </span>
+        </span>
+      </label>
+      {update.error && (
+        <p role="alert" className="text-sm text-destructive">
+          Could not save: {update.error.message}
+        </p>
+      )}
+    </div>
   );
 }

@@ -1,5 +1,6 @@
 // The loop of the mart worker (ADR-0064 п. 2, 4): a project that fails outside its savepoints or
-// whose first filling fails does not hold up the other projects, and its events wait.
+// whose first filling fails does not hold up the other projects, and its events wait; last prices
+// of a project filled before them come at the start (ADR-0068 п. 5).
 import { type AppDatabase, createAppDatabase } from "@sfa/db";
 import pino from "pino";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
@@ -14,6 +15,7 @@ import {
   type TestDatabase,
   type World,
 } from "../../test/db.ts";
+import { rebuildProject } from "./rebuild.ts";
 import { createMartWorker } from "./worker.ts";
 
 let db: TestDatabase;
@@ -144,5 +146,46 @@ describe("createMartWorker", () => {
     await worker.idle();
     await worker.stop();
     expect(await queued(w)).toEqual([]);
+  });
+
+  test("a filled project without last prices gets them at the start; a failure holds no events", async () => {
+    const yesterday = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    const filled = async (name: string) => {
+      const w = await createWorld(db.ownerUrl, name);
+      await addVisit(db.ownerUrl, w, {
+        date: yesterday,
+        answers: [{ key: "price", value: "4.99", product: w.products[0] }],
+      });
+      await rebuildProject(app, w.ctx);
+      // As the marts of staging were before task 5.12.
+      await query(db.ownerUrl, `DELETE FROM rpt.last_price WHERE project_id = $1`, [w.project]);
+      return w;
+    };
+    const ok = await filled("Prices");
+    const bad = await filled("No prices");
+    await enqueue(db.ownerUrl, bad, "outlet_changed", { outlet_ids: [bad.outlet] });
+    const { jobs, errors } = reporter();
+    // The filling check of `bad` passes, its filling of last prices fails.
+    let calls = 0;
+    const worker = createMartWorker({
+      db: {
+        ...app,
+        withContext: (ctx, fn) =>
+          ctx.projectId === bad.project && ++calls === 2
+            ? Promise.reject(new Error("connection terminated"))
+            : app.withContext(ctx, fn),
+      },
+      logger: silent,
+      errors,
+      pollSeconds: 3600,
+      firstFill: true,
+    });
+    worker.wake();
+    await worker.idle();
+    await worker.stop();
+    expect(await mart(db.ownerUrl, "last_price", ok, "outlet_id")).toHaveLength(1);
+    expect(await mart(db.ownerUrl, "last_price", bad, "outlet_id")).toEqual([]);
+    expect(jobs).toEqual([{ job: "marts.last_prices", project: bad.project }]);
+    expect(await queued(bad)).toEqual([]);
   });
 });

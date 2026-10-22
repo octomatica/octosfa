@@ -15,6 +15,7 @@ class SyncProjectSettings {
     required this.editWindowHours,
     required this.syncReminderTime,
     required this.cancelReasons,
+    required this.priceHint,
   });
 
   factory SyncProjectSettings.fromJson(Map<String, Object?> json) =>
@@ -28,6 +29,8 @@ class SyncProjectSettings {
   final String syncReminderTime;
   @JsonKey(name: 'cancel_reasons')
   final List<SyncCancelReason> cancelReasons;
+  @JsonKey(name: 'price_hint')
+  final bool priceHint;
 
   Map<String, Object?> toJson() => _$SyncProjectSettingsToJson(this);
 }

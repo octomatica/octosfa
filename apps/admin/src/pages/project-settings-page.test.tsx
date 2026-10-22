@@ -66,7 +66,12 @@ const reason = (n: number, key: string, name: string, active = true): Reason => 
 });
 
 function server(initial = false) {
-  let settings = { mark_rest_on_shelf: initial, edit_window_hours: 0, sync_reminder_time: "19:00" };
+  let settings = {
+    mark_rest_on_shelf: initial,
+    edit_window_hours: 0,
+    sync_reminder_time: "19:00",
+    price_hint: false,
+  };
   const report = reportSettings();
   const reasons: Reason[] = [
     reason(1, "no_access", "No access"),
@@ -374,6 +379,16 @@ describe("reports block (5.7)", () => {
     expect(
       await within(reports).findByText("Could not save: body/rrp is not an SKU attribute"),
     ).toBeTruthy();
+  });
+
+  test("the last price hint is switched on and off (5.12)", async () => {
+    const fake = server();
+    await open(fake);
+    const hint = await screen.findByRole("switch", { name: /Last price hint/ });
+    expect((hint as HTMLInputElement).checked).toBe(false);
+    await userEvent.click(hint);
+    await waitFor(() => expect((hint as HTMLInputElement).checked).toBe(true));
+    expect(await patches(fake)).toEqual([{ price_hint: true }]);
   });
 
   test("settings that fail to load", async () => {
