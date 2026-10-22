@@ -1,13 +1,17 @@
-// Tasks 1.12, 2.15, 3.15 and 4.13: the demo set (demo/) goes through the imports of outlets (1.5),
-// SKU and lists (2.5), the plan rules (3.2), the publication of the visit template (2.8), the users
-// (4.2, 4.3) and the tasks of the supervisor (4.9) over the admin API against a migrated Postgres, in
-// the order of demo/README.md, as on staging.
+// Tasks 1.12, 2.15, 3.15, 4.13 and 5.15: the demo set (demo/) goes through the imports of outlets
+// (1.5), SKU and lists (2.5), the plan rules (3.2), the publication of the visit template (2.8), the
+// users (4.2, 4.3), the tasks of the supervisor (4.9), the question binding of the reports (5.5) and
+// two weeks of demo visits (ADR-0077) over the API against a migrated Postgres, in the order of
+// demo/README.md, as on staging.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { DEVICE, type Harness, harness, IDS, PASSWORD, USERS } from "../test/auth-fixture.ts";
 import { query } from "../test/db.ts";
 import { SURFACES } from "./app.ts";
+import { type DemoVisitSummary, seedDemoVisits } from "./demo-visits.ts";
+import { type AuthDatabase, openAuthDatabase, operatorTokens } from "./modules/auth/index.ts";
+import type { PhotoStorage } from "./modules/visits/index.ts";
 
 const API = SURFACES.admin.prefix;
 const demo = (file: string) => readFileSync(resolve(import.meta.dirname, "../../../demo", file));
@@ -36,8 +40,35 @@ const importFile = (file: string, format: "csv" | "xlsx") =>
     content_base64: demo(file).toString("base64"),
   });
 
+/**
+ * Photo storage in memory: the demo visits (ADR-0077) upload their photos by the links of the API,
+ * which here name the key; `complete` reads the size back.
+ */
+const stored = new Map<string, Uint8Array>();
+const memoryStorage: PhotoStorage = {
+  async uploadUrl(key, now) {
+    return {
+      url: `memory:${key}`,
+      headers: { "content-type": "image/jpeg" },
+      expiresAt: new Date(now.getTime() + 15 * 60_000),
+    };
+  },
+  async putObject(key, body) {
+    stored.set(key, body);
+  },
+  async objectSize(key) {
+    return stored.get(key)?.length;
+  },
+  async deleteObject(key) {
+    stored.delete(key);
+  },
+  async downloadUrl(key, now) {
+    return { url: `memory:${key}`, expiresAt: new Date(now.getTime() + 15 * 60_000) };
+  },
+};
+
 beforeAll(async () => {
-  h = await harness();
+  h = await harness(undefined, { storage: memoryStorage });
   const res = await h.app.inject({
     method: "POST",
     url: `${API}/auth/login`,
@@ -108,9 +139,24 @@ async function createList(key: string, name: string, kind: "static" | "matrix") 
   return res.json().id as string;
 }
 
+/**
+ * `demo/products.csv` without its last column `rrp` (task 5.15): the file of slice 2 that staging
+ * imported before.
+ */
+const productsOfSlice2 = () =>
+  demo("products.csv")
+    .toString("utf8")
+    .split("\n")
+    .map((line) => line.replace(/,[^,]*$/, ""))
+    .join("\n");
+
 describe("demo SKU and lists", () => {
   test("150 SKU with brand, category and volume import without errors", async () => {
-    const res = await importInto("/products/import", "products.csv");
+    // Staging first got the file of slice 2; the next test imports the current one over it.
+    const res = await call("POST", `/projects/${IDS.project}/products/import`, {
+      format: "csv",
+      content_base64: Buffer.from(productsOfSlice2()).toString("base64"),
+    });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ created: 150, updated: 0, unchanged: 0, errors: [] });
 
@@ -133,6 +179,33 @@ describe("demo SKU and lists", () => {
       [IDS.project],
     );
     expect(attributes).toEqual([{ key: "volume" }]);
+  });
+
+  test("the updated file adds the recommended price rrp to every SKU without errors (5.15)", async () => {
+    const res = await importInto("/products/import", "products.csv");
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ created: 0, updated: 150, unchanged: 0, errors: [] });
+    const again = await importInto("/products/import", "products.csv");
+    expect(again.json()).toEqual({ created: 0, updated: 0, unchanged: 150, errors: [] });
+
+    const attributes = await query(
+      h.db.ownerUrl,
+      "SELECT key FROM product_attribute WHERE project_id = $1 ORDER BY key",
+      [IDS.project],
+    );
+    expect(attributes).toEqual([{ key: "rrp" }, { key: "volume" }]);
+    const prices = await query<{ rrp: string }>(
+      h.db.ownerUrl,
+      "SELECT attributes->>'rrp' AS rrp FROM product WHERE project_id = $1",
+      [IDS.project],
+    );
+    expect(prices).toHaveLength(150);
+    // A decimal with a dot: the report «Prices» reads it as a number (ADR-0065).
+    for (const { rrp } of prices) {
+      expect(rrp).toMatch(/^[0-9]+\.[0-9]{2}$/);
+      expect(Number(rrp)).toBeGreaterThan(1);
+      expect(Number(rrp)).toBeLessThan(25);
+    }
   });
 
   test("the static list takes its 20 focus SKU", async () => {
@@ -484,4 +557,287 @@ describe("demo team and tasks", () => {
     const refused = await callAs(other, "POST", `/projects/${IDS.project}/tasks`, tasks[0]);
     expect(refused.statusCode).toBe(403);
   });
+});
+
+describe("slice 5: report questions and two weeks of demo visits", () => {
+  test("S5-4: the reports take on_shelf, shelf_price and promo_period themselves, rrp by hand", async () => {
+    const before = await call("GET", `/projects/${IDS.project}/report-settings`);
+    expect(before.statusCode, before.body).toBe(200);
+    const chosen = (body: Record<string, { key: string | null } | boolean>) =>
+      Object.fromEntries(
+        ["availability", "price", "promo", "rrp"].map((p) => [
+          p,
+          (body[p] as { key: string | null }).key,
+        ]),
+      );
+    // One fitting question each: the same keys in both templates (ADR-0066 п. 2).
+    expect(chosen(before.json())).toEqual({
+      availability: "on_shelf",
+      price: "shelf_price",
+      promo: "promo_period",
+      rrp: null,
+    });
+    const saved = await call("PATCH", `/projects/${IDS.project}/report-settings`, { rrp: "rrp" });
+    expect(saved.statusCode, saved.body).toBe(200);
+    expect(chosen(saved.json()).rrp).toBe("rrp");
+  });
+
+  let platformDb: AuthDatabase;
+  afterAll(() => platformDb?.close());
+
+  /** The tool on the API of the harness: its clock, its expansion, tokens of its key. */
+  const seed = () => {
+    platformDb ??= openAuthDatabase(h.db.platformUrl);
+    const tokens = operatorTokens({
+      db: platformDb,
+      jwtSecret: h.jwtSecret,
+      now: h.now,
+      logger: { warn: () => {} },
+    });
+    const realNow = h.now();
+    return seedDemoVisits(
+      {
+        app: h.app,
+        clock: { now: h.now, set: (at) => h.advance((at.getTime() - h.now().getTime()) / 1000) },
+        expandPlans: () => h.plans.expandAll(),
+        async token(email, app) {
+          const token = await tokens.issue(email, app);
+          if (!token) throw new Error(`no account ${email}`);
+          return token;
+        },
+        async upload(url, headers, body) {
+          expect(headers).toEqual({ "content-type": "image/jpeg" });
+          stored.set(url.slice("memory:".length), body);
+        },
+        photos: {
+          before: [Buffer.from("before-1"), Buffer.from("before-2")],
+          after: [Buffer.from("after")],
+          other: [Buffer.from("pos")],
+        },
+        log: () => {},
+      },
+      { projectId: IDS.project, adminEmail: USERS.projectAdmin.email, days: 14, seed: "demo" },
+      realNow,
+    );
+  };
+  const visitCount = async () =>
+    (
+      await query<{ n: number }>(
+        h.db.ownerUrl,
+        "SELECT count(*)::int AS n FROM visit WHERE project_id = $1",
+        [IDS.project],
+      )
+    )[0]?.n;
+  /** Active planned visits of today and later: the window the phones see. */
+  const window = () =>
+    query<{ user_id: string; outlet_id: string; date: string }>(
+      h.db.ownerUrl,
+      `SELECT user_id, outlet_id, plan_date::text AS date FROM visit_plan
+       WHERE project_id = $1 AND active AND plan_date >= '2026-10-15' ORDER BY 1, 2, 3`,
+      [IDS.project],
+    );
+
+  let first: DemoVisitSummary;
+  test("operator tokens: only active accounts, only an app they may sign in to, logged once", async () => {
+    platformDb ??= openAuthDatabase(h.db.platformUrl);
+    const logged: object[] = [];
+    const tokens = operatorTokens({
+      db: platformDb,
+      jwtSecret: h.jwtSecret,
+      now: h.now,
+      logger: { warn: (obj: object) => logged.push(obj) },
+    });
+    const anna = await tokens.issue(USERS.fieldWorker.email, "mobile");
+    expect(anna).toBeDefined();
+    await tokens.issue(USERS.fieldWorker.email, "mobile");
+    // As at sign-in: a project admin has no mobile app, nobody has an unknown email.
+    expect(await tokens.issue(USERS.projectAdmin.email, "mobile")).toBeUndefined();
+    expect(await tokens.issue("nobody@example.test", "admin")).toBeUndefined();
+    await query(h.db.ownerUrl, `UPDATE "user" SET deactivated_at = now() WHERE id = $1`, [
+      USERS.observer.id,
+    ]);
+    try {
+      expect(await tokens.issue(USERS.observer.email, "admin")).toBeUndefined();
+    } finally {
+      await query(h.db.ownerUrl, `UPDATE "user" SET deactivated_at = NULL WHERE id = $1`, [
+        USERS.observer.id,
+      ]);
+    }
+    expect(logged).toEqual([
+      { event: "auth.operator_token", user_id: USERS.fieldWorker.id, app: "mobile" },
+    ]);
+  });
+
+  /** Rules of Anna on outlets without a rule: they keep their days. */
+  const otherRules = async () => {
+    const outlets = await query<{ id: string }>(
+      h.db.ownerUrl,
+      `SELECT id FROM outlet WHERE project_id = $1
+         AND id NOT IN (SELECT outlet_id FROM visit_plan_rule) ORDER BY external_code LIMIT 2`,
+      [IDS.project],
+    );
+    const create = async (outlet: string, body: object) => {
+      const res = await call("POST", `/projects/${IDS.project}/plan-rules`, {
+        user_id: USERS.fieldWorker.id,
+        outlet_id: outlet,
+        ...body,
+      });
+      expect(res.statusCode, res.body).toBe(201);
+      return res.json().id as string;
+    };
+    // A one-off visit of last Thursday (its valid_from is the day) and a route from next month.
+    const once = await create(outlets[0]?.id ?? "", { weekdays: null, valid_from: "2026-10-20" });
+    await query(
+      h.db.ownerUrl,
+      "UPDATE visit_plan_rule SET valid_from = '2026-10-08', valid_to = '2026-10-08' WHERE id = $1",
+      [once],
+    );
+    const later = await create(outlets[1]?.id ?? "", { weekdays: [1], valid_from: "2026-11-02" });
+    await h.plans.expandAll();
+    return { once, later, outlet: outlets[0]?.id };
+  };
+  const validFrom = async (ids: string[]) =>
+    (
+      await query<{ d: string }>(
+        h.db.ownerUrl,
+        "SELECT valid_from::text AS d FROM visit_plan_rule WHERE id = ANY($1) ORDER BY id = $2 DESC",
+        [ids, ids[0]],
+      )
+    ).map((r) => r.d);
+
+  test("ADR-0077: the plan of the past two weeks is made, missed and cancelled through the API", async () => {
+    const kept = await otherRules();
+    const windowBefore = await window();
+    const start = h.now();
+    first = await seed();
+    expect(first.failures).toEqual([]);
+    expect(h.now()).toEqual(start);
+    expect(first.days[0]).toBe("2026-10-01");
+    expect(first.days.at(-1)).toBe("2026-10-14");
+    expect(first.workers.sort()).toEqual(
+      [USERS.fieldWorker.email, "merch2@example.com", "merch3@example.com"].sort(),
+    );
+    // Every repeating rule of the three now starts on the first day; the one-off and the later
+    // route keep theirs, and the one-off is in the plan of its day.
+    expect(first.rulesMoved).toBe(15 + 12);
+    expect(first.rulesKept).toBe(2);
+    expect(await validFrom([kept.once, kept.later])).toEqual(["2026-10-08", "2026-11-02"]);
+    const onceRows = await query(
+      h.db.ownerUrl,
+      "SELECT 1 FROM visit_plan WHERE outlet_id = $1 AND plan_date = '2026-10-08' AND active",
+      [kept.outlet],
+    );
+    expect(onceRows).toHaveLength(1);
+    expect(first.completed).toBeGreaterThan(100);
+    expect(first.cancelled).toBeGreaterThan(0);
+    expect(first.missed).toBeGreaterThan(0);
+    expect(first.unplanned).toBeGreaterThan(0);
+    expect(first.photosTaken).toBeGreaterThan(first.completed * 2);
+    expect(first.photos).toBe(first.photosTaken);
+    const photos = await query<{
+      question_key: string;
+      source: string;
+      status: string;
+      size: number;
+    }>(
+      h.db.ownerUrl,
+      `SELECT question_key, source, upload_status AS status, size_bytes AS size FROM photo
+       WHERE project_id = $1`,
+      [IDS.project],
+    );
+    expect(photos).toHaveLength(first.photosTaken);
+    expect(photos.every((p) => p.status === "uploaded")).toBe(true);
+    // «Before» and «after» shelves are told apart; only the POS photo may come from the gallery.
+    expect(
+      new Set(photos.filter((p) => p.question_key === "shelf_photo_before").map((p) => p.size)),
+    ).toEqual(new Set([8]));
+    expect(
+      new Set(photos.filter((p) => p.source === "gallery").map((p) => p.question_key)),
+    ).toEqual(new Set(["pos_photo"]));
+
+    const visits = await query<{
+      local_date: string;
+      status: string;
+      planned: boolean;
+      geofence: boolean | null;
+      dow: number;
+    }>(
+      h.db.ownerUrl,
+      `SELECT local_date::text, status, visit_plan_id IS NOT NULL AS planned,
+              outside_geofence AS geofence, extract(isodow FROM local_date)::int AS dow
+       FROM visit WHERE project_id = $1`,
+      [IDS.project],
+    );
+    expect(visits).toHaveLength(first.completed + first.cancelled + first.unplanned);
+    expect(visits.every((v) => v.local_date >= "2026-10-01" && v.local_date <= "2026-10-14")).toBe(
+      true,
+    );
+    expect(visits.every((v) => v.dow <= 5)).toBe(true);
+    expect(visits.filter((v) => v.planned)).toHaveLength(first.completed + first.cancelled);
+    expect(visits.filter((v) => v.status === "cancelled")).toHaveLength(first.cancelled);
+    expect(visits.some((v) => v.geofence === true)).toBe(true);
+    // The past days got their plan; the missed ones stay without a visit («not done»).
+    const pastPlan = await query<{ n: number }>(
+      h.db.ownerUrl,
+      `SELECT count(*)::int AS n FROM visit_plan p
+       WHERE p.project_id = $1 AND p.active AND p.plan_date BETWEEN '2026-10-01' AND '2026-10-14'
+         AND NOT EXISTS (SELECT 1 FROM visit v WHERE v.visit_plan_id = p.id)`,
+      [IDS.project],
+    );
+    expect(pastPlan[0]?.n).toBe(first.missed);
+    // Every visit went to the reports' outbox (ADR-0062).
+    const events = await query<{ n: number }>(
+      h.db.ownerUrl,
+      "SELECT count(DISTINCT payload->>'visit_id')::int AS n FROM rpt_outbox WHERE project_id = $1 AND kind = 'visit_accepted'",
+      [IDS.project],
+    );
+    expect(events[0]?.n).toBe(visits.length);
+    // Prices follow the recommended price: within ±15 % of rrp.
+    const prices = await query<{ ratio: number }>(
+      h.db.ownerUrl,
+      `SELECT (a.value #>> '{}')::numeric / (p.attributes->>'rrp')::numeric AS ratio
+       FROM answer a JOIN product p ON p.id = a.product_id
+       WHERE a.project_id = $1 AND a.question_key = 'shelf_price'`,
+      [IDS.project],
+    );
+    expect(prices.length).toBeGreaterThan(1000);
+    for (const { ratio } of prices) {
+      expect(Number(ratio)).toBeGreaterThan(0.85);
+      expect(Number(ratio)).toBeLessThan(1.15);
+    }
+    // The window of the phones is as before: the moved clock left no trace in it.
+    expect(await window()).toEqual(windowBefore);
+  }, 120_000);
+
+  test("a rerun does not send the visits it made: the same day and the next one", async () => {
+    const count = await visitCount();
+    const again = await seed();
+    expect(again.failures).toEqual([]);
+    expect(again.rulesMoved).toBe(0);
+    expect(again.repeated).toBe(first.completed + first.cancelled + first.unplanned);
+    expect(again.existing).toBe(0);
+    expect(again.kept).toBe(0);
+    // Already uploaded: the API says so, nothing goes up again.
+    expect(again.photos).toBe(first.photos);
+    expect(await visitCount()).toBe(count);
+
+    // A day later the window moves by a day: the visits made stay as they are (no 409 in the
+    // journal of the staff), only the new last day gets its visits.
+    const stay = await query<{ n: number }>(
+      h.db.ownerUrl,
+      "SELECT count(*)::int AS n FROM visit WHERE project_id = $1 AND local_date >= '2026-10-02'",
+      [IDS.project],
+    );
+    h.advance(24 * 60 * 60);
+    const next = await seed();
+    expect(next.failures).toEqual([]);
+    expect(next.days[0]).toBe("2026-10-02");
+    expect(next.rulesMoved).toBe(0);
+    expect(next.kept).toBe(0);
+    expect(next.existing).toBe(0);
+    expect(next.repeated).toBe(stay[0]?.n);
+    expect(await visitCount()).toBe(
+      (count ?? 0) + next.completed + next.cancelled + next.unplanned - next.repeated,
+    );
+  }, 180_000);
 });

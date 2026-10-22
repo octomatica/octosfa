@@ -15,6 +15,7 @@
     "auth:list-devices": "node --env-file-if-exists=../../.env scripts/list-devices.ts",
     "auth:revoke-device": "node --env-file-if-exists=../../.env scripts/revoke-device.ts",
     "demo:generate": "node scripts/generate-demo-data.ts",
+    "demo:visits": "node --env-file-if-exists=../../.env scripts/seed-demo-visits.ts",
     "format": "biome format --write .",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",

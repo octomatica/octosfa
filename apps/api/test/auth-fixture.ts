@@ -141,6 +141,10 @@ export interface Harness {
   dbKeys: Auth["dbKeys"];
   /** Moves the clock of the API (token expiry, rate-limit windows). */
   advance(seconds: number): void;
+  /** The clock of the API. */
+  now(): Date;
+  /** Key of the access tokens of this API: operator tokens (ADR-0077) are signed with it. */
+  jwtSecret: string;
   close(): Promise<void>;
 }
 
@@ -183,11 +187,12 @@ export async function harness(
   await seed(db);
   await options.seed?.(db);
   let now = options.start ?? new Date("2026-10-15T08:00:00Z");
+  const jwtSecret = testSecret("jwt");
   const authDb: AuthDatabase = openAuthDatabase(db.platformUrl);
   const appDb = createAppDatabase(db.appUrl);
   const auth = createAuth({
     db: authDb,
-    jwtSecret: testSecret("jwt"),
+    jwtSecret,
     loginLimits: limits,
     refreshRetryWindowSeconds: options.refreshRetryWindowSeconds ?? 86_400,
     now: () => now,
@@ -346,6 +351,8 @@ export async function harness(
     advance(seconds) {
       now = new Date(now.getTime() + seconds * 1000);
     },
+    now: () => now,
+    jwtSecret,
     async close() {
       await app.close();
       await Promise.all([authDb.close(), appDb.close()]);
