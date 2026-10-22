@@ -73,17 +73,18 @@ async function visitWithPhotos(w: World, expires: string[]) {
     date: "2026-10-20",
     photos: expires.map(() => ({ key: "shelf_photo" })),
   });
-  const photos: { id: string; key: string }[] = [];
-  for (const [i, id] of visit.photos.entries()) {
-    const [row] = await query(
-      db.ownerUrl,
-      "UPDATE photo SET expires_at = $2 WHERE id = $1 RETURNING storage_key",
-      [id, expires[i]],
-    );
-    const key = row?.storage_key as string;
-    await Promise.all([put(key), put(thumbKey(key))]);
-    photos.push({ id, key });
-  }
+  // One statement and parallel uploads: a batch test stores hundreds of files.
+  const rows = await query<{ id: string; storage_key: string }>(
+    db.ownerUrl,
+    `UPDATE photo p SET expires_at = e.expires
+       FROM unnest($1::uuid[], $2::timestamptz[]) AS e(id, expires)
+      WHERE p.id = e.id
+      RETURNING p.id, p.storage_key`,
+    [visit.photos, expires],
+  );
+  const keys = new Map(rows.map((r) => [r.id, r.storage_key]));
+  const photos = visit.photos.map((id) => ({ id, key: keys.get(id) as string }));
+  await Promise.all(photos.flatMap((p) => [put(p.key), put(thumbKey(p.key))]));
   await enqueue(db.ownerUrl, w, "visit_accepted", { visit_id: visit.id, local_date: "2026-10-20" });
   await processBatch(app, w.ctx);
   return photos;
@@ -192,7 +193,8 @@ describe("photos past their term", () => {
       [photos.map((p) => p.id)],
     );
     expect(left?.n).toBe(0);
-  });
+    // Hundreds of files and rows: the CI runner needs more than the default 30 s.
+  }, 120_000);
 
   test("without photo storage nothing is deleted", async () => {
     const [due] = await visitWithPhotos(a, [PAST]);
