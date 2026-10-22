@@ -38,11 +38,21 @@ export class ExportRefused extends Error {
 export type ExportOutcome =
   | { outcome: "done"; key: string; sizeBytes: number; count: number; missing: number }
   /** Done, failed, expired or gone: nothing to do. */
-  | { outcome: "skipped" };
+  | { outcome: "skipped" }
+  /** Its runs were used up (EXPORT_MAX_RUNS): marked failed `stopped` now. */
+  | { outcome: "stopped" };
+
+/**
+ * Runs of one export at most, whoever started them: retries of the queue and runs the dispatcher
+ * starts again after a crash (a process killed during the export, e.g. out of memory, never gets
+ * to mark it failed). The next pickup of an export that has used them marks it failed `stopped`.
+ */
+export const EXPORT_MAX_RUNS = 3;
 
 interface Row extends Record<string, unknown> {
   kind: "excel" | "zip";
   status: string;
+  attempts: number;
   job: ReportExportJob;
   created_at: Date;
   expired: boolean;
@@ -70,10 +80,19 @@ export async function runExport(deps: ExportDeps, job: ExportJob): Promise<Expor
   const [row] = await db.withContext(project, async (tx) => {
     const rows = (
       await tx.execute<Row>(sql`
-        SELECT kind, status, job, created_at, expires_at <= now() AS expired
+        SELECT kind, status, attempts, job, created_at, expires_at <= now() AS expired
           FROM report_export WHERE id = ${job.exportId}`)
     ).rows;
-    if (rows[0] !== undefined && (rows[0].status === "queued" || rows[0].status === "running")) {
+    const pending =
+      rows[0] !== undefined && (rows[0].status === "queued" || rows[0].status === "running");
+    if (pending && rows[0] !== undefined && rows[0].attempts >= EXPORT_MAX_RUNS) {
+      await tx.execute(sql`
+        UPDATE report_export
+           SET status = 'failed', error = 'stopped', finished_at = now(), updated_at = now()
+         WHERE id = ${job.exportId}`);
+      return [{ ...rows[0], status: "stopped" }];
+    }
+    if (pending) {
       await tx.execute(sql`
         UPDATE report_export
            SET status = 'running', started_at = now(), updated_at = now(), done_count = 0,
@@ -82,6 +101,7 @@ export async function runExport(deps: ExportDeps, job: ExportJob): Promise<Expor
     }
     return rows;
   });
+  if (row?.status === "stopped") return { outcome: "stopped" };
   if (row === undefined || row.expired || row.status === "done" || row.status === "failed") {
     return { outcome: "skipped" };
   }
@@ -211,6 +231,14 @@ async function zipFile(
     onPhoto: (done) => progress(done),
   });
   const upload = deps.files.upload(key, ZIP_TYPE, archive.output as AsyncIterable<Uint8Array>);
-  const [{ packed, missing }, sizeBytes] = await Promise.all([archive.done, upload]);
-  return { sizeBytes, count: packed, missing };
+  try {
+    const [{ packed, missing }, sizeBytes] = await Promise.all([archive.done, upload]);
+    return { sizeBytes, count: packed, missing };
+  } catch (err) {
+    // A failed upload stops the archive and closes the photo being read from storage; a failed
+    // archive has already destroyed its output, and the upload aborts. Both settle before retry.
+    archive.abort(err as Error);
+    await Promise.allSettled([archive.done, upload]);
+    throw err;
+  }
 }

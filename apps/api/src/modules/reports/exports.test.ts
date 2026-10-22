@@ -4,13 +4,13 @@
 import { randomUUID } from "node:crypto";
 import type { ReportExportJob } from "@sfa/db";
 import pg from "pg";
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
 import { query, type TestDatabase } from "../../../test/db.ts";
 import { SURFACES } from "../../app.ts";
 import { attachmentDisposition, type DownloadOptions, type PhotoStorage } from "../visits/index.ts";
 import { conditionText, filterIds, filterLines, safeFileName } from "./export-text.ts";
-import { EXPORT_LINK_SECONDS, ZIP_MAX_PHOTOS } from "./exports.ts";
+import { EXPORT_LINK_SECONDS, EXPORT_MAX_ACTIVE, ZIP_MAX_PHOTOS } from "./exports.ts";
 
 const ADMIN = SURFACES.admin.prefix;
 const P = IDS.project;
@@ -183,6 +183,14 @@ const excel = (token = tokens.admin, extra: Record<string, unknown> = {}) =>
     ...extra,
   });
 
+// No worker runs here: exports stay queued. Each test starts with none in preparation, so that the
+// limit of active exports of a user (EXPORT_MAX_ACTIVE) does not carry over between tests.
+beforeEach(async () => {
+  await owner(
+    "UPDATE report_export SET status = 'failed', error = 'failed' WHERE status IN ('queued', 'running')",
+  );
+});
+
 describe("an Excel export", () => {
   test("is queued with the compiled query, its columns and the sheet «Parameters»", async () => {
     const res = await excel();
@@ -220,7 +228,6 @@ describe("an Excel export", () => {
     expect(job.labelled).toEqual([0]);
     expect(job.parameters).toEqual([
       ["Report", "Plan completion"],
-      ["View", "Plan and fact by staff and day"],
       ["Period", "2026-10-01 – 2026-10-15"],
       ["Filter", "Staff in Anna"],
       ["Time zone", "Europe/Warsaw"],
@@ -233,6 +240,29 @@ describe("an Excel export", () => {
       [W, "Anna", "2026-10-13", 1],
       [W, "Anna", "2026-10-14", 1],
     ]);
+  });
+
+  test("another view is named in «Parameters»", async () => {
+    const res = await excel(tokens.admin, { view: 1 });
+    expect(res.statusCode, res.body).toBe(202);
+    const job = await jobOf(res.json().id);
+    if (job.kind !== "excel") throw new Error("not excel");
+    expect(job.parameters[1]?.[0]).toBe("View");
+  });
+
+  test(`at most ${EXPORT_MAX_ACTIVE} exports of a user in preparation; another is 429`, async () => {
+    for (let i = 0; i < EXPORT_MAX_ACTIVE; i++) expect((await excel()).statusCode).toBe(202);
+    const refused = await excel();
+    expect(refused.statusCode).toBe(429);
+    expect(refused.json()).toMatchObject({ code: "export_too_many_active" });
+    // Another user is not held back; a finished export frees a place.
+    expect((await excel(tokens.supervisor, { filters: undefined })).statusCode).toBe(202);
+    await owner(
+      `UPDATE report_export SET status = 'done', storage_key = 'exports/x.xlsx', size_bytes = 1
+        WHERE id = (SELECT id FROM report_export WHERE status = 'queued' AND created_by = $1 LIMIT 1)`,
+      [USERS.projectAdmin.id],
+    );
+    expect((await excel()).statusCode).toBe(202);
   });
 
   test("a supervisor's export keeps their subtree", async () => {
@@ -391,6 +421,18 @@ describe("the download link", () => {
     const res = await call("POST", `/projects/${P}/exports/${id}/download`, tokens.admin);
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json().expires_at).toBe(new Date(NOW.getTime() + 3_600_000).toISOString());
+  });
+  test("a link of less than a minute is not given: the export is as good as gone", async () => {
+    const id = (await excel()).json().id as string;
+    await owner(
+      `UPDATE report_export SET status = 'done', storage_key = 'exports/x.xlsx', size_bytes = 1,
+         created_at = $2::timestamptz - interval '7 days' + interval '30 seconds',
+         expires_at = $2::timestamptz + interval '30 seconds' WHERE id = $1`,
+      [id, NOW.toISOString()],
+    );
+    expect(
+      (await call("POST", `/projects/${P}/exports/${id}/download`, tokens.admin)).statusCode,
+    ).toBe(404);
   });
 });
 

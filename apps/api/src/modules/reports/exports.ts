@@ -9,6 +9,7 @@ import {
   desc,
   eq,
   gt,
+  inArray,
   PgDialect,
   type ReportExportJob,
   reportExport,
@@ -32,6 +33,13 @@ export const EXPORT_LINK_SECONDS = 24 * 3600;
 export const EXCEL_MAX_ROWS = 1_000_000;
 /** RFC-5: up to 2000 photos at once. */
 export const ZIP_MAX_PHOTOS = 2000;
+/**
+ * Exports of one user in one project queued or running at once (ADR-0074 п. 4): the worker runs
+ * one export at a time, so a series of heavy ones would hold the queue for everyone.
+ */
+export const EXPORT_MAX_ACTIVE = 3;
+/** A link shorter than this is not given: the export is about to end (ADR-0074 п. 8). */
+export const EXPORT_LINK_MIN_SECONDS = 60;
 
 export type ExportKind = "excel" | "zip";
 export type ExportStatus = "queued" | "running" | "done" | "failed";
@@ -69,7 +77,9 @@ export type ExportFailure =
   /** The file is not ready (queued, running or failed). */
   | "not_ready"
   /** No photo storage configured: exports have nowhere to go. */
-  | "no_storage";
+  | "no_storage"
+  /** EXPORT_MAX_ACTIVE exports of the user in the project are still queued or running. */
+  | "too_many_active";
 
 export type ExportResult<T> =
   | { ok: true; value: T }
@@ -154,7 +164,23 @@ export class ReportExports {
     const now = this.deps.now();
     const row = await this.deps.appDb.withContext(
       { tenantId, projectId, userId: user.id },
-      async (tx) => {
+      async (tx): Promise<Row | undefined> => {
+        // One creation per user and project at a time, so that parallel requests count each other.
+        await tx.execute(
+          sql`SELECT pg_advisory_xact_lock(hashtext(${`report_export:${projectId}:${user.id}`}))`,
+        );
+        const [active] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(reportExport)
+          .where(
+            and(
+              eq(reportExport.projectId, projectId),
+              eq(reportExport.createdBy, user.id),
+              inArray(reportExport.status, ["queued", "running"]),
+              gt(reportExport.expiresAt, now),
+            ),
+          );
+        if ((active?.n ?? 0) >= EXPORT_MAX_ACTIVE) return undefined;
         const [inserted] = await tx
           .insert(reportExport)
           .values({
@@ -175,6 +201,7 @@ export class ReportExports {
         return inserted as Row;
       },
     );
+    if (row === undefined) return fail("too_many_active");
     log.info(
       { event: "reports.export", user_id: user.id, project_id: projectId, export_id: row.id },
       "export queued",
@@ -229,6 +256,8 @@ export class ReportExports {
       EXPORT_LINK_SECONDS,
       Math.floor((row.expiresAt.getTime() - now.getTime()) / 1000),
     );
+    // About to end: as good as expired (a link of a few seconds would be dead on arrival).
+    if (ttl < EXPORT_LINK_MIN_SECONDS) return fail("not_found");
     const link = await storage.downloadUrl(row.storageKey, now, {
       ttlSeconds: ttl,
       fileName: entry(row).fileName,
@@ -299,7 +328,8 @@ export class ReportExports {
     );
     const parameters: [string, string][] = [
       ["Report", title],
-      ...(definition.title === title ? [] : [["View", definition.title] as [string, string]]),
+      // The view is named only when it is not the main one (ADR-0074 п. 5).
+      ...(request.view === 0 ? [] : [["View", definition.title] as [string, string]]),
       ...filterLines(filters, { catalog, today, names }),
       ["Time zone", timezone],
       ["Exported by", exporter],

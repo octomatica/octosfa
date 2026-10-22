@@ -54,35 +54,63 @@ export interface ZipArchive {
   output: NodeJS.ReadableStream;
   /** Resolves with the number of photos packed once the archive is complete. */
   done: Promise<{ packed: number; missing: number }>;
+  /**
+   * Stops the archive (its consumer failed, e.g. the upload): the photo being read and the output
+   * are destroyed, `done` rejects with `err` instead of waiting for a reader forever.
+   */
+  abort(err: Error): void;
 }
 
 export function writeZip(input: ZipInput, mtime = new Date()): ZipArchive {
   const zip = new yazl.ZipFile();
   const name = photoNamer();
+  let aborted: Error | undefined;
+  let current: Readable | undefined;
   const done = (async () => {
     let packed = 0;
     let missing = 0;
     try {
       for (const [i, photo] of input.photos.entries()) {
+        if (aborted !== undefined) throw aborted;
         const stream = await input.open(photo.storage_key);
+        if (aborted !== undefined) {
+          stream?.destroy();
+          throw aborted;
+        }
         if (stream === undefined) {
           missing += 1;
         } else {
           // One photo at a time: the next one is fetched when yazl has read this one.
+          current = stream;
           const ended = once(stream, "end");
           zip.addReadStream(stream, name(photo), { compress: false, mtime });
           await ended;
+          current = undefined;
           packed += 1;
         }
         await input.onPhoto?.(i + 1);
       }
     } catch (err) {
       // The consumer of the output sees the failure instead of waiting for the end forever.
+      current?.destroy();
       (zip.outputStream as Readable).destroy(err as Error);
       throw err;
     }
     zip.end();
     return { packed, missing };
   })();
-  return { output: zip.outputStream, done };
+  // `done` is awaited by the caller; a rejection before that is not an unhandled one.
+  done.catch(() => {});
+  return {
+    output: zip.outputStream,
+    done,
+    abort(err) {
+      if (aborted !== undefined) return;
+      aborted = err;
+      // `once(stream, "end")` rejects on the error event of the destroyed photo.
+      current?.destroy(err);
+      // Without an error: its consumer is gone, an error event nobody listens to would crash.
+      (zip.outputStream as Readable).destroy();
+    },
+  };
 }

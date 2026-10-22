@@ -3,7 +3,7 @@
 import type { components } from "@sfa/api-client";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import { App } from "@/app";
@@ -528,6 +528,21 @@ describe("report screen", () => {
         filters: { field: "attr.outlet.chain", op: "eq", value: "Lidl" },
       },
     ]);
+  });
+
+  test("«Exports» in the header only for who opens the reports: not the observer yet (5.11)", async () => {
+    await open(
+      withRuns(server()).on(`GET ${P}/exports`, () => json(200, [])),
+      reportPath(PLAN),
+      member("supervisor"),
+    );
+    expect(await screen.findByRole("button", { name: "Exports" })).toBeTruthy();
+    cleanup();
+    const fake = server().on(`GET ${P}/exports`, () => json(200, []));
+    await open(fake, reportPath(PLAN), member("observer"));
+    expect(await screen.findByRole("heading", { name: "Plan completion" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Exports/ })).toBeNull();
+    expect(fake.calls()).not.toContain(`GET ${P}/exports`);
   });
 
   test("a link with filters opens the report with them; custom dates", async () => {

@@ -129,10 +129,16 @@ Update Bucket. Правила с пересекающимися путями B2 
 
 **Вариант 2 — скрипт** `infra/staging/b2-lifecycle.sh` (bash, curl, jq; нативный API B2). Нужен ключ с правом менять бакеты: Application Keys → Add a New Application Key, доступ «All», тип «Read and Write»; после запуска ключ удалить.
 
+Порядок — всегда в три шага:
+
+1. Сухой прогон (без `--apply`) — скрипт ничего не меняет, печатает `current rules` и `new rules`.
+2. Сверка: в `current rules` должно быть правило «Keep only the last version» (`{"fileNamePrefix":"","daysFromHidingToDeleting":1}`) — то же видно в консоли B2, Buckets → бакет → Lifecycle Settings; в `new rules` — оно же без изменений плюс `{"fileNamePrefix":"exports/","daysFromUploadingToHiding":7,"daysFromHidingToDeleting":1}`, и больше ничего не пропало. Если в консоли правил больше или они другие — остановиться и разобраться до `--apply`.
+3. `--apply`, затем снова открыть Lifecycle Settings в консоли и убедиться, что B2 принял оба правила: строка с пустым путём (Days Till Delete 1) и строка `exports/` (7 / 1). Повторный сухой прогон должен ответить «already set».
+
 ```sh
 export B2_ADMIN_KEY_ID=… B2_ADMIN_APPLICATION_KEY=…   # не в историю: read -rs или менеджер паролей
-infra/staging/b2-lifecycle.sh octosfa-staging-photos           # показывает текущие и новые правила, ничего не меняет
-infra/staging/b2-lifecycle.sh octosfa-staging-photos --apply   # ставит правило; повторный запуск — «already set»
+infra/staging/b2-lifecycle.sh octosfa-staging-photos           # шаг 1: текущие и новые правила, ничего не меняет
+infra/staging/b2-lifecycle.sh octosfa-staging-photos --apply   # шаг 3: ставит правило; повторный запуск — «already set»
 ```
 
 Скрипт сохраняет остальные правила бакета, заменяет старое правило `exports/` и не перезапишет параллельную правку (`ifRevisionMatches`). Ключи передаёт curl через stdin и не печатает. Ошибки: `HTTP 401` — неверный ключ; `HTTP 401 unauthorized` / `no such bucket` — ключ не видит бакет или опечатка в имени; `HTTP 409` — бакет изменили во время запуска, запустите ещё раз. Откат: удалить строку `exports/` в Lifecycle Settings (или вернуть пресет «Keep only the last version»).

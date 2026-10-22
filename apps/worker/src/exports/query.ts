@@ -1,49 +1,12 @@
 // The stored query of an export (ADR-0074 п. 2): the API compiled it and wrote its SQL text with
 // `$n` placeholders and the parameter values; the worker runs it unchanged, as sfa_app with the
 // context of the export's project, through a cursor so that rows come in batches.
-import { type AppDatabase, type SQL, sql, type Transaction } from "@sfa/db";
+import { type AppDatabase, sql, type Transaction } from "@sfa/db";
 import type { ProjectContext } from "../marts/outbox.ts";
 
 export interface StoredQuery {
   text: string;
   params: unknown[];
-}
-
-/**
- * The stored text as an SQL object of drizzle: text between placeholders as is, each `$n` — the
- * n-th value as a parameter again. Placeholders inside quoted literals and identifiers are text.
- */
-export function storedSql(query: StoredQuery): SQL {
-  const chunks: SQL[] = [];
-  let text = "";
-  let quote: string | undefined;
-  for (let i = 0; i < query.text.length; i++) {
-    const c = query.text[i] as string;
-    if (quote !== undefined) {
-      text += c;
-      if (c === quote) quote = undefined;
-      continue;
-    }
-    if (c === "'" || c === '"') {
-      quote = c;
-      text += c;
-      continue;
-    }
-    const placeholder = c === "$" ? /^\$(\d+)/.exec(query.text.slice(i)) : null;
-    if (placeholder === null) {
-      text += c;
-      continue;
-    }
-    const n = Number(placeholder[1]);
-    if (n < 1 || n > query.params.length) {
-      throw new Error(`stored query: placeholder $${n} has no value`);
-    }
-    chunks.push(sql.raw(text), sql`${query.params[n - 1]}`);
-    text = "";
-    i += placeholder[0].length - 1;
-  }
-  chunks.push(sql.raw(text));
-  return sql.join(chunks);
 }
 
 /** Postgres `query_canceled` (57014): `statement_timeout`; drizzle wraps driver errors. */
@@ -78,7 +41,16 @@ export function withCursor<T>(
       await tx.execute(
         sql`SELECT set_config('statement_timeout', ${String(options.timeoutMs)}, true)`,
       );
-      await tx.execute(sql`DECLARE export_rows NO SCROLL CURSOR FOR ${storedSql(query)}`);
+      // The text and its values go to the driver as they are: Postgres binds `$n` of DECLARE
+      // through the extended protocol, and DECLARE takes one SELECT without data-modifying CTEs.
+      await tx._.session
+        .prepareQuery(
+          { sql: `DECLARE export_rows NO SCROLL CURSOR FOR ${query.text}`, params: query.params },
+          undefined,
+          undefined,
+          false,
+        )
+        .execute();
       const fetch = sql.raw(`FETCH FORWARD ${Math.trunc(options.batch)} FROM export_rows`);
       return consume(async () => (await tx.execute<Record<string, unknown>>(fetch)).rows);
     },

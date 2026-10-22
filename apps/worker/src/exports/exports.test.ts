@@ -21,7 +21,7 @@ import { type Minio, startMinio, startValkey, type Valkey } from "../../test/sto
 import { readZip } from "../../test/zip.ts";
 import { rebuildProject } from "../marts/rebuild.ts";
 import { createPhotoFiles, type PhotoFiles } from "../thumbs/files.ts";
-import { EXPORT_LIMITS, ExportRefused, exportKey, runExport } from "./job.ts";
+import { EXPORT_LIMITS, EXPORT_MAX_RUNS, ExportRefused, exportKey, runExport } from "./job.ts";
 import { createExportQueue, startExportDispatcher, startExportWorker } from "./queue.ts";
 
 let db: TestDatabase;
@@ -177,7 +177,9 @@ describe("an Excel export", () => {
     expect(cells.getCell(3).value).toBe(1);
     expect(cells.getCell(4).value).toBe(12.5);
     expect(cells.getCell(4).numFmt).toBe('#,##0.00 "PLN"');
-    expect(cells.getCell(5).value).toBe(33.3);
+    expect(cells.getCell(5).type).toBe(ExcelJS.ValueType.Number);
+    expect(cells.getCell(5).value).toBe(0.333);
+    expect(cells.getCell(5).numFmt).toBe("0.0%");
     // The start 09:00 UTC is 11:00 on the wall clock of the project (Warsaw, summer time).
     expect(cells.getCell(6).value).toEqual(new Date("2026-10-20T11:00:00Z"));
     const params = workbook.getWorksheet("Parameters") as ExcelJS.Worksheet;
@@ -205,6 +207,32 @@ describe("an Excel export", () => {
     });
     // Another project's context sees no such export.
     expect(await runExport({ db: app, files }, ids(other, id))).toEqual({ outcome: "skipped" });
+  });
+
+  test("an export whose runs are used up (a process that crashed each time) fails as stopped", async () => {
+    // Left running by a crashed process: the dispatcher hands it out again, its runs are counted.
+    const id = await insertExport(w, excelJob(), { status: "running" });
+    await query(db.ownerUrl, `UPDATE report_export SET attempts = $2 WHERE id = $1`, [
+      id,
+      EXPORT_MAX_RUNS - 1,
+    ]);
+    // One run is left: it runs.
+    expect((await runExport({ db: app, files }, ids(w, id))).outcome).toBe("done");
+    const crashed = await insertExport(w, excelJob(), { status: "running" });
+    await query(db.ownerUrl, `UPDATE report_export SET attempts = $2 WHERE id = $1`, [
+      crashed,
+      EXPORT_MAX_RUNS,
+    ]);
+    expect(await runExport({ db: app, files }, ids(w, crashed))).toEqual({ outcome: "stopped" });
+    expect(await rowOf(crashed)).toMatchObject({
+      status: "failed",
+      error: "stopped",
+      attempts: EXPORT_MAX_RUNS,
+      finished: true,
+    });
+    // Failed — the dispatcher no longer hands it out.
+    const pending = await query(db.appUrl, "SELECT id FROM report_export_pending(100, 0)", []);
+    expect(pending.map((r) => r.id)).not.toContain(crashed);
   });
 
   test("more rows than allowed — refused as too_many_rows; a query over the time — too_heavy", async () => {

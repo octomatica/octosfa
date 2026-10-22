@@ -1394,8 +1394,13 @@ export function useExport(projectId: string, exportId: string) {
           params: { path: { projectId, exportId } },
         }),
       ),
+    // A refused or failed request stops the polling (404, 403, no network): the window says so.
     refetchInterval: (query) =>
-      query.state.data === undefined || preparing(query.state.data) ? EXPORT_POLL_MS : false,
+      query.state.status === "error"
+        ? false
+        : query.state.data === undefined || preparing(query.state.data)
+          ? EXPORT_POLL_MS
+          : false,
   });
 }
 

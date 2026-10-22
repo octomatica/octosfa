@@ -145,6 +145,9 @@ describe("the window of an export", () => {
     const fake = new FakeServer().on(`GET ${P}/exports/${E1}`, () => refused(404, "Not found"));
     await mount(fake, <ExportDialog projectId={IDS.project} exportId={E1} onClose={() => {}} />);
     expect((await screen.findByRole("alert")).textContent).toBe("Not found");
+    // A refused status is not asked again every second.
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    expect(fake.calls().filter((c) => c === `GET ${P}/exports/${E1}`)).toHaveLength(1);
   });
 });
 

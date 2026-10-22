@@ -74,8 +74,13 @@ export function cellOf(column: ExportColumn, raw: unknown, label: unknown, timez
     case "number":
     case "seconds":
       return { value: asNumber(raw), numFmt: "#,##0.##" };
-    case "percent":
-      return { value: asNumber(raw), numFmt: '0.0"%"' };
+    case "percent": {
+      // The query gives 33.3 for 33.3 %; Excel keeps a share (0.333) shown as a percent, so that
+      // formulas over the cell work with the share.
+      const n = asNumber(raw);
+      // 15 digits, as Excel keeps them: 33.3 / 100 is 0.333, not 0.33299999999999996.
+      return { value: n === null ? null : Number((n / 100).toPrecision(15)), numFmt: "0.0%" };
+    }
     case "money":
       return { value: asNumber(raw), numFmt: moneyFormat(column.currency) };
     case "boolean":

@@ -9,12 +9,19 @@ import type { Logger } from "pino";
 import type { ErrorReporter } from "../errors.ts";
 import { errorCode } from "../marts/outbox.ts";
 import type { PhotoFiles } from "../thumbs/files.ts";
-import { type ExportJob, type ExportLimits, ExportRefused, markFailed, runExport } from "./job.ts";
+import {
+  EXPORT_MAX_RUNS,
+  type ExportJob,
+  type ExportLimits,
+  ExportRefused,
+  markFailed,
+  runExport,
+} from "./job.ts";
 
 export const EXPORTS_QUEUE = "exports";
 
 /** Attempts of a job; between them 30 s, 1 min. */
-export const EXPORT_ATTEMPTS = 3;
+export const EXPORT_ATTEMPTS = EXPORT_MAX_RUNS;
 
 /** A running export whose heartbeat is older is picked up again (job max 10 min + upload). */
 export const STALE_SECONDS = 900;
@@ -96,6 +103,9 @@ export function startExportWorker(deps: ExportWorkerDeps): ExportWorker {
           { db: deps.db, files: deps.files, limits: deps.limits, onBeat: deps.onBeat },
           job.data,
         );
+        if (result.outcome === "stopped") {
+          deps.logger.warn(ids, "exports: stopped after too many runs");
+        }
         if (result.outcome === "done") {
           deps.logger.info(
             { ...ids, rows: result.count, missing: result.missing, bytes: result.sizeBytes },

@@ -25,6 +25,7 @@ const exp = (over: Partial<ReportExport>): ReportExport => ({
 describe("texts of an export", () => {
   test("failure, size and state", () => {
     expect(failureText("too_heavy")).toMatch(/took too long/);
+    expect(failureText("stopped")).toMatch(/stopped several times/);
     expect(failureText("failed")).toBe("The file could not be prepared. Try again.");
     expect(failureText(null)).toBe("The file could not be prepared. Try again.");
     expect(sizeText(null)).toBe("");

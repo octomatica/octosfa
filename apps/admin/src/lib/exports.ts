@@ -8,6 +8,8 @@ export type ReportExport = components["schemas"]["ReportExport"];
 const FAILURES: Record<string, string> = {
   too_many_rows: "The report has more than 1,000,000 rows. Narrow the period and try again.",
   too_heavy: "The report took too long to prepare. Narrow the period or the filters and try again.",
+  stopped:
+    "Preparing the file stopped several times. Narrow the period or the filters and try again.",
 };
 
 export function failureText(error: string | null): string {

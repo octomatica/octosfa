@@ -1,34 +1,14 @@
-// Pieces of an export without a database or storage (ADR-0074): the stored query, cells of the
+// Pieces of an export without a database or storage (ADR-0074): cells of the
 // sheet «Data», the workbook read back with ExcelJS, names of photos and the archive read back.
 import { PassThrough, Readable } from "node:stream";
 import { buffer } from "node:stream/consumers";
-import { type ExportColumn, PgDialect } from "@sfa/db";
+import type { ExportColumn } from "@sfa/db";
 import ExcelJS from "exceljs";
 import { describe, expect, test } from "vitest";
 import { readZip } from "../../test/zip.ts";
 import { cellOf, moneyFormat, TooManyRowsError, wallClock, writeExcel } from "./excel.ts";
 import { exportKey } from "./job.ts";
-import { storedSql } from "./query.ts";
 import { namePart, photoNames, writeZip } from "./zip.ts";
-
-describe("the stored query", () => {
-  const dialect = new PgDialect();
-
-  test("placeholders become parameters again, quoted text stays", () => {
-    const q = storedSql({
-      text: `SELECT to_char(x, 'YYYY "$1"') AS "c$2", $2::int AS c0 FROM t WHERE a = $1 AND b = $10`,
-      params: ["a", 2, 3, 4, 5, 6, 7, 8, 9, "ten"],
-    });
-    expect(dialect.sqlToQuery(q)).toMatchObject({
-      sql: `SELECT to_char(x, 'YYYY "$1"') AS "c$2", $1::int AS c0 FROM t WHERE a = $2 AND b = $3`,
-      params: [2, "a", "ten"],
-    });
-  });
-
-  test("a placeholder without a value is refused", () => {
-    expect(() => storedSql({ text: "SELECT $2", params: [1] })).toThrow(/\$2/);
-  });
-});
 
 describe("cells of the sheet «Data»", () => {
   const col = (type: string, extra: Partial<ExportColumn> = {}): ExportColumn => ({
@@ -44,7 +24,11 @@ describe("cells of the sheet «Data»", () => {
       value: 12.5,
       numFmt: '#,##0.00 "PLN"',
     });
-    expect(cellOf(col("percent"), "33.3", undefined, "UTC").value).toBe(33.3);
+    expect(cellOf(col("percent"), "33.3", undefined, "UTC")).toEqual({
+      value: 0.333,
+      numFmt: "0.0%",
+    });
+    expect(cellOf(col("percent"), "n/a", undefined, "UTC").value).toBeNull();
     expect(cellOf(col("number"), "x", undefined, "UTC").value).toBeNull();
     expect(cellOf(col("seconds"), 90, undefined, "UTC").value).toBe(90);
     expect(cellOf(col("date"), "2026-10-14", undefined, "UTC")).toEqual({
@@ -209,6 +193,40 @@ describe("the archive of photos", () => {
     });
     await expect(archive.done).rejects.toThrow("storage down");
     await expect(buffer(archive.output as Readable)).rejects.toThrow("storage down");
+  });
+
+  test("an aborted archive closes the photo being read and fails instead of waiting", async () => {
+    // A photo that never ends by itself: the archive waits for its reader (the upload).
+    const photo = new Readable({ read() {} });
+    const archive = writeZip({
+      photos: [
+        { visit_date: "2026-10-14", outlet_name: "Shop", question_key: "q", storage_key: "a" },
+        { visit_date: "2026-10-14", outlet_name: "Shop", question_key: "q", storage_key: "b" },
+      ],
+      open: async () => photo,
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    archive.abort(new Error("upload failed"));
+    archive.abort(new Error("again"));
+    await expect(archive.done).rejects.toThrow("upload failed");
+    expect(photo.destroyed).toBe(true);
+    expect((archive.output as Readable).destroyed).toBe(true);
+  });
+
+  test("aborted while a photo is being opened: it is closed at once", async () => {
+    const photo = new Readable({ read() {} });
+    let opened: (r: Readable) => void = () => {};
+    const archive = writeZip({
+      photos: [
+        { visit_date: "2026-10-14", outlet_name: "Shop", question_key: "q", storage_key: "a" },
+      ],
+      open: () => new Promise((resolve) => (opened = resolve)),
+    });
+    await new Promise((resolve) => setImmediate(resolve));
+    archive.abort(new Error("upload failed"));
+    opened(photo);
+    await expect(archive.done).rejects.toThrow("upload failed");
+    expect(photo.destroyed).toBe(true);
   });
 
   test("the key of a file", () => {

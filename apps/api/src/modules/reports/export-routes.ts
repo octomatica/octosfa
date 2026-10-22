@@ -6,7 +6,12 @@ import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
-import type { ExportEntry, ExportFailure, ReportExports } from "./exports.ts";
+import {
+  EXPORT_MAX_ACTIVE,
+  type ExportEntry,
+  type ExportFailure,
+  type ReportExports,
+} from "./exports.ts";
 import { ScreenFields } from "./routes.ts";
 
 const ProjectParams = z.object({ projectId: z.uuid() });
@@ -89,6 +94,7 @@ export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginA
         "export_too_many_photos",
         "export_no_photos",
         "export_not_ready",
+        "export_too_many_active",
       ]),
       missing_params: z.array(z.string()).optional(),
     })
@@ -115,6 +121,12 @@ export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginA
     no_photos: [422, "Unprocessable Entity", "No photos match the filters", "export_no_photos"],
     not_ready: [409, "Conflict", "The file is not ready", "export_not_ready"],
     no_storage: [503, "Service Unavailable", "Photo storage is not configured"],
+    too_many_active: [
+      429,
+      "Too Many Requests",
+      `${EXPORT_MAX_ACTIVE} of your exports are still being prepared: wait for one of them`,
+      "export_too_many_active",
+    ],
   };
 
   const send = (
@@ -167,7 +179,7 @@ export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginA
         preHandler: signedIn,
         schema: {
           summary: "Export a report to Excel or photos to a ZIP archive, in the background",
-          description: `Excel: the view of a stored report with the screen's filters, up to 1,000,000 rows (RFC-5). ZIP: photos of the photo report's filters, up to 2000 — more is 422 export_too_many_photos, none is 422 export_no_photos. A refused definition — 400; a report whose question is not chosen — 409 report_not_configured. Without photo storage — 503. Poll \`GET …/exports/{exportId}\` for progress. ${RIGHTS}`,
+          description: `Excel: the view of a stored report with the screen's filters, up to 1,000,000 rows (RFC-5). ZIP: photos of the photo report's filters, up to 2000 — more is 422 export_too_many_photos, none is 422 export_no_photos. At most ${EXPORT_MAX_ACTIVE} exports of the user in the project are queued or running at once — another is 429 export_too_many_active. A refused definition — 400; a report whose question is not chosen — 409 report_not_configured. Without photo storage — 503. Poll \`GET …/exports/{exportId}\` for progress. ${RIGHTS}`,
           params: ProjectParams,
           body: CreateExportRequest,
           response: {
@@ -176,6 +188,7 @@ export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginA
             ...common,
             409: ExportRefusal,
             422: ExportRefusal,
+            429: ExportRefusal,
             503: ErrorResponse,
           },
         },
