@@ -1,0 +1,335 @@
+// The feed of the photo report (task 5.8, RFC-5 «Фотоотчёт», S5-5): thumbnails by visit, so «before»
+// and «after» of one outlet are side by side; the next 60 come with scrolling; a click opens the
+// full-size photo with its card and the link to the visit.
+import { Link } from "@tanstack/react-router";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { usePhotoReport } from "@/features/queries";
+import {
+  feedVisits,
+  outletText,
+  type PhotoQuery,
+  type PhotoReportItem,
+  type PhotoReportVisit,
+  photoName,
+  photoTitle,
+} from "@/lib/photo-report";
+import { dateText, localDateTime, localTime } from "@/lib/visit-format";
+
+interface Opened {
+  visit: PhotoReportVisit;
+  photo: PhotoReportItem;
+}
+
+export function PhotoFeed({
+  projectId,
+  query,
+  timeZone,
+  canOpenVisit,
+}: {
+  projectId: string;
+  query: PhotoQuery;
+  /** The project's: the feed API gives times without the outlet's zone. */
+  timeZone: string;
+  /** Who sees visits in the admin app (the API checks it too). */
+  canOpenVisit: boolean;
+}) {
+  const feed = usePhotoReport(projectId, query);
+  const visits = useMemo(() => feedVisits(feed.data?.pages ?? []), [feed.data]);
+  // The order of the feed, for «previous» and «next» in the viewer.
+  const all = useMemo(
+    () => visits.flatMap((visit) => visit.photos.map((photo) => ({ visit, photo }))),
+    [visits],
+  );
+  const [openedId, setOpenedId] = useState<string | undefined>();
+  const at = all.findIndex((x) => x.photo.id === openedId);
+  const opened = at >= 0 ? all[at] : undefined;
+
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = feed;
+  const more = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const target = more.current;
+    // Without IntersectionObserver (old browsers, tests) the button below loads the next page.
+    if (!target || !hasNextPage || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting) && !isFetchingNextPage) void fetchNextPage();
+      },
+      { rootMargin: "600px" },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  if (feed.isPending) return <p className="text-sm text-muted-foreground">Loading photos…</p>;
+  if (feed.error && !feed.data)
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        Could not load the photos: {feed.error.message}
+      </p>
+    );
+  if (visits.length === 0)
+    return <p className="text-sm text-muted-foreground">No photos for these filters.</p>;
+  return (
+    <>
+      <div className="grid gap-6">
+        {visits.map((visit) => (
+          <VisitPhotos
+            key={visit.visit_id}
+            projectId={projectId}
+            visit={visit}
+            timeZone={timeZone}
+            canOpenVisit={canOpenVisit}
+            onOpen={(photo) => setOpenedId(photo.id)}
+          />
+        ))}
+      </div>
+      <div ref={more} className="flex justify-center py-4">
+        {hasNextPage && (
+          <Button
+            variant="outline"
+            disabled={isFetchingNextPage}
+            onClick={() => void fetchNextPage()}
+          >
+            {isFetchingNextPage ? "Loading…" : "Load more photos"}
+          </Button>
+        )}
+        {feed.isFetchNextPageError && (
+          <p role="alert" className="text-sm text-destructive">
+            Could not load more photos.
+          </p>
+        )}
+      </div>
+      {opened && (
+        <PhotoViewer
+          projectId={projectId}
+          opened={opened}
+          timeZone={timeZone}
+          canOpenVisit={canOpenVisit}
+          onPrevious={at > 0 ? () => setOpenedId(all[at - 1]?.photo.id) : undefined}
+          onNext={at < all.length - 1 ? () => setOpenedId(all[at + 1]?.photo.id) : undefined}
+          onClose={() => setOpenedId(undefined)}
+        />
+      )}
+    </>
+  );
+}
+
+/** One visit: the outlet, the day and the employee above its photos in the order they were taken. */
+function VisitPhotos({
+  projectId,
+  visit,
+  timeZone,
+  canOpenVisit,
+  onOpen,
+}: {
+  projectId: string;
+  visit: PhotoReportVisit;
+  timeZone: string;
+  canOpenVisit: boolean;
+  onOpen: (photo: PhotoReportItem) => void;
+}) {
+  const outlet = visit.outlet.name ?? "Unknown outlet";
+  const day = dateText(visit.visit_date) ?? visit.visit_date;
+  return (
+    <section aria-label={`Visit at ${outlet} on ${day}`} className="grid gap-2">
+      <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
+        <span className="font-medium">{outletText(visit)}</span>
+        <span className="text-muted-foreground">
+          {day}, {localTime(visit.started_at, timeZone)} · {visit.user.name ?? "Unknown employee"}
+        </span>
+        {visit.status === "cancelled" && (
+          <span className="rounded bg-muted px-1.5 text-xs">Cancelled</span>
+        )}
+        {canOpenVisit && (
+          <Link
+            to="/projects/$projectId/visits/$visitId"
+            params={{ projectId, visitId: visit.visit_id }}
+            className="text-primary hover:underline"
+          >
+            Open visit
+          </Link>
+        )}
+      </header>
+      <ul className="flex flex-wrap gap-3">
+        {visit.photos.map((photo) => (
+          <li key={photo.id}>
+            <PhotoCard photo={photo} timeZone={timeZone} onOpen={() => onOpen(photo)} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Marks({ photo, timeZone }: { photo: PhotoReportItem; timeZone: string }) {
+  return (
+    <>
+      {/* RFC-4 «Фото»: a gallery photo is marked with the date it was taken (from EXIF). */}
+      {photo.source === "gallery" && (
+        <span className="text-amber-700 dark:text-amber-400">
+          From gallery, taken {localDateTime(photo.taken_at, timeZone)}
+        </span>
+      )}
+      {photo.old_photo && <span className="text-amber-700 dark:text-amber-400">Old photo</span>}
+    </>
+  );
+}
+
+function PhotoCard({
+  photo,
+  timeZone,
+  onOpen,
+}: {
+  photo: PhotoReportItem;
+  timeZone: string;
+  onOpen: () => void;
+}) {
+  const name = photoName(photo);
+  return (
+    <figure className="grid w-44 gap-1" aria-label={`Photo ${name}`}>
+      <button
+        type="button"
+        onClick={onOpen}
+        aria-label={`Open photo ${name}`}
+        className="rounded-md focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        {photo.thumb_url ? (
+          <img
+            src={photo.thumb_url}
+            alt={name}
+            loading="lazy"
+            className="h-44 w-44 rounded-md border object-cover"
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          <span className="grid h-44 w-44 place-items-center rounded-md border border-dashed text-xs text-muted-foreground">
+            No preview
+          </span>
+        )}
+      </button>
+      <figcaption className="grid text-xs">
+        <span className="font-medium">{name}</span>
+        <span className="text-muted-foreground">{localTime(photo.taken_at, timeZone)}</span>
+        <Marks photo={photo} timeZone={timeZone} />
+      </figcaption>
+    </figure>
+  );
+}
+
+/**
+ * The full-size photo over the feed: its card, the visit, «previous» and «next» in the feed (also
+ * by the arrow keys); Escape or «Close» returns to the feed.
+ */
+function PhotoViewer({
+  projectId,
+  opened,
+  timeZone,
+  canOpenVisit,
+  onPrevious,
+  onNext,
+  onClose,
+}: {
+  projectId: string;
+  opened: Opened;
+  timeZone: string;
+  canOpenVisit: boolean;
+  onPrevious: (() => void) | undefined;
+  onNext: (() => void) | undefined;
+  onClose: () => void;
+}) {
+  const { visit, photo } = opened;
+  const titleId = useId();
+  const close = useRef<HTMLButtonElement>(null);
+  const name = photoName(photo);
+  const src = photo.url ?? photo.thumb_url;
+  useEffect(() => close.current?.focus(), []);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      else if (e.key === "ArrowLeft") onPrevious?.();
+      else if (e.key === "ArrowRight") onNext?.();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose, onPrevious, onNext]);
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: a click on the dimmed backdrop closes, as Escape does
+    // biome-ignore lint/a11y/useKeyWithClickEvents: Escape is handled on the window
+    <div
+      className="fixed inset-0 z-50 grid place-items-center bg-black/70 p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="grid max-h-full w-full max-w-5xl gap-3 overflow-auto rounded-lg border bg-background p-4 shadow-lg"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <h2 id={titleId} className="text-lg font-semibold">
+            {name}
+          </h2>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={!onPrevious} onClick={onPrevious}>
+              ← Previous
+            </Button>
+            <Button variant="outline" size="sm" disabled={!onNext} onClick={onNext}>
+              Next →
+            </Button>
+            <Button ref={close} size="sm" onClick={onClose}>
+              Close
+            </Button>
+          </div>
+        </div>
+        {src ? (
+          <img
+            src={src}
+            alt={name}
+            className="mx-auto max-h-[70vh] w-auto rounded-md object-contain"
+            referrerPolicy="no-referrer"
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">The photo file is not available.</p>
+        )}
+        <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
+          <dt className="text-muted-foreground">Outlet</dt>
+          <dd>{outletText(visit)}</dd>
+          <dt className="text-muted-foreground">Taken</dt>
+          <dd>{localDateTime(photo.taken_at, timeZone)}</dd>
+          <dt className="text-muted-foreground">Employee</dt>
+          <dd>{visit.user.name ?? "Unknown employee"}</dd>
+          <dt className="text-muted-foreground">Question</dt>
+          <dd>{photoTitle(photo)}</dd>
+          {photo.product && (
+            <>
+              <dt className="text-muted-foreground">SKU</dt>
+              <dd>{photo.product.name ?? "Unknown SKU"}</dd>
+            </>
+          )}
+        </dl>
+        <div className="flex flex-wrap gap-x-4 text-xs">
+          <Marks photo={photo} timeZone={timeZone} />
+        </div>
+        <div className="flex flex-wrap gap-4 text-sm">
+          {canOpenVisit && (
+            <Link
+              to="/projects/$projectId/visits/$visitId"
+              params={{ projectId, visitId: visit.visit_id }}
+              className="text-primary hover:underline"
+            >
+              Open visit
+            </Link>
+          )}
+          {photo.url && (
+            <a href={photo.url} target="_blank" rel="noreferrer" className="hover:underline">
+              Open original in a new tab
+            </a>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

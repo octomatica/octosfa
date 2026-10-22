@@ -75,6 +75,9 @@ export interface ReportSearch {
   outlet?: string | undefined;
   user?: string | undefined;
   supervisor?: string | undefined;
+  /** The photo report only (task 5.8): the question key and the SKU of the photos. */
+  question?: string | undefined;
+  product?: string | undefined;
 }
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -94,7 +97,7 @@ export function parseReportSearch(search: Record<string, unknown>): ReportSearch
   }
   const date = isoDate(search.date);
   if (date) out.date = date;
-  for (const key of SCREEN_FIELD_KEYS) {
+  for (const key of [...SCREEN_FIELD_KEYS, "question", "product"] as const) {
     const value = text(search[key]);
     if (value) out[key] = value.slice(0, 500);
   }
