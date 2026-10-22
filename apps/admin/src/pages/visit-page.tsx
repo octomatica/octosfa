@@ -1,6 +1,7 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useVisit } from "@/features/queries";
+import { DeletedPhoto } from "@/features/retention";
 import { TaskPhotos } from "@/features/task-photos";
 import { canViewTeamWork } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
@@ -138,7 +139,7 @@ function VisitCard({ visit }: { visit: VisitDetail }) {
             {facts.map(([term, value, warn]) => (
               <div key={term} className="contents">
                 <dt className="text-muted-foreground">{term}</dt>
-                <dd className={warn ? "text-amber-700 dark:text-amber-400" : undefined}>{value}</dd>
+                <dd className={warn ? "text-warning" : undefined}>{value}</dd>
               </div>
             ))}
           </dl>
@@ -293,7 +294,9 @@ function Photo({ photo, name, timeZone }: { photo: VisitPhoto; name: string; tim
   const uploaded = photo.status === "uploaded";
   return (
     <figure className="grid w-40 gap-1" aria-label={`Photo ${name}`}>
-      {uploaded && photo.url ? (
+      {photo.deleted_at ? (
+        <DeletedPhoto deletedAt={photo.deleted_at} timeZone={timeZone} />
+      ) : uploaded && photo.url ? (
         <a href={photo.url} target="_blank" rel="noreferrer">
           <img
             src={photo.url}
@@ -311,7 +314,7 @@ function Photo({ photo, name, timeZone }: { photo: VisitPhoto; name: string; tim
         <span>{uploaded ? "Uploaded" : "Waiting for upload"}</span>
         {/* RFC-4 «Фото»: a gallery photo is marked, with the date it was taken (from EXIF). */}
         {photo.source === "gallery" && (
-          <span className="text-amber-700 dark:text-amber-400">
+          <span className="text-warning">
             From gallery, taken {localDateTime(photo.taken_at, timeZone)}
           </span>
         )}
@@ -354,7 +357,7 @@ function TaskResults({ projectId, visit }: { projectId: string; visit: VisitDeta
                 {r.task && (
                   <span className="text-muted-foreground">due {dateText(r.task.due_date)}</span>
                 )}
-                <span className={r.done ? "text-green-700 dark:text-green-400" : undefined}>
+                <span className={r.done ? "text-success" : undefined}>
                   {r.done ? "Done" : "Not marked done"}
                 </span>
               </div>

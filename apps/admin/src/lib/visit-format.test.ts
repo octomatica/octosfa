@@ -97,6 +97,7 @@ const photo = (id: string, key: string, productId: string | null): VisitPhoto =>
   size_bytes: null,
   url: null,
   url_expires_at: null,
+  deleted_at: null,
 });
 
 function visit(): VisitDetail {

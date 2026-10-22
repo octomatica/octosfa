@@ -20,6 +20,7 @@ export {
 } from "./conditions.ts";
 export { type Decimal, decimal } from "./decimal.ts";
 export type {
+  AnswersReport,
   ChartReport,
   Dimension as ReportDimension,
   DimensionRef,
@@ -62,6 +63,8 @@ export {
   STANDARD_PRODUCT_ATTRIBUTES,
 } from "./publish-conditions.ts";
 export {
+  ANSWERS_MAX_DAYS,
+  ANSWERS_PAGE_SIZE,
   type InstantiateResult,
   instantiateReportTemplate,
   MAX_REPORT_SCHEMA_VERSION,

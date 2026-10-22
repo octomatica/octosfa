@@ -17,6 +17,13 @@ export interface WorkerConfig {
    * only.
    */
   jobs: { redisUrl: string; storage: PhotoStorageConfig } | undefined;
+  /**
+   * Photo storage alone: retention deletes files without Valkey (ADR-0086). Unset: photos are not
+   * deleted, service rows are.
+   */
+  storage: PhotoStorageConfig | undefined;
+  /** Minutes between runs of retention (ADR-0086: hourly, so a file goes within an hour of its term). */
+  retentionMinutes: number;
   /** Unset: error reporting is off (local, tests). */
   sentry: { dsn: string; environment: string; release: string | undefined } | undefined;
 }
@@ -72,6 +79,7 @@ export function loadConfig(env: Record<string, string | undefined>): WorkerConfi
   }
   const healthPort = int("HEALTH_PORT", 3001, 0, 65535);
   const pollSeconds = int("POLL_SECONDS", 5, 1, 3600);
+  const retentionMinutes = int("RETENTION_INTERVAL_MINUTES", 60, 1, 1440);
   const logLevel = (get("LOG_LEVEL") ?? "info") as LogLevel;
   if (!LOG_LEVELS.includes(logLevel))
     problems.push(`LOG_LEVEL must be one of ${LOG_LEVELS.join(", ")}`);
@@ -115,6 +123,8 @@ export function loadConfig(env: Record<string, string | undefined>): WorkerConfi
     pollSeconds,
     logLevel,
     jobs: redisUrl && storage ? { redisUrl, storage } : undefined,
+    storage,
+    retentionMinutes,
     sentry:
       dsn === undefined
         ? undefined

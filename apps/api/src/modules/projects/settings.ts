@@ -2,16 +2,47 @@
 // context): they never read the `project` table themselves.
 import { and, asc, cancelReason, eq, project, sql, type Transaction } from "@sfa/db";
 
-/** Photo retention of the project in months (RFC-0 «Масштаб»); `undefined` — no such project. */
+/**
+ * Photo retention of the project in months (RFC-0 «Масштаб»); `undefined` — no such project.
+ * `share` holds the row until commit: a term written from it is not overtaken by a concurrent
+ * change of the term, which waits (ADR-0086 п. 5).
+ */
 export async function photoRetentionMonths(
   tx: Transaction,
   projectId: string,
+  options: { share?: boolean } = {},
+): Promise<number | undefined> {
+  const query = tx
+    .select({ months: project.photoRetentionMonths })
+    .from(project)
+    .where(eq(project.id, projectId));
+  const [row] = options.share ? await query.for("share") : await query;
+  return row?.months;
+}
+
+/**
+ * Sets the photo retention (task 7.4, ADR-0086) and returns the one it replaces, read under the
+ * row lock: two changes at once are applied one after the other. `undefined` — no such project.
+ * `visits` moves the terms of the photos in the same transaction.
+ */
+export async function setPhotoRetentionMonths(
+  tx: Transaction,
+  projectId: string,
+  months: number,
 ): Promise<number | undefined> {
   const [row] = await tx
     .select({ months: project.photoRetentionMonths })
     .from(project)
-    .where(eq(project.id, projectId));
-  return row?.months;
+    .where(eq(project.id, projectId))
+    .for("update");
+  if (!row) return undefined;
+  if (row.months !== months) {
+    await tx
+      .update(project)
+      .set({ photoRetentionMonths: months, updatedAt: sql`now()` })
+      .where(eq(project.id, projectId));
+  }
+  return row.months;
 }
 
 /** IANA time zone of the project (ADR-0003); `undefined` — no such project. */

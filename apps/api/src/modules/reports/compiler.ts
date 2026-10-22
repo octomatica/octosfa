@@ -4,15 +4,18 @@
 // `UNION ALL`. Names of tables and columns come only from the schema objects of @sfa/db and the
 // constants here; every value of a definition — keys, filter values, dates, the scope — is a
 // parameter. Runs under the sfa_app pool with the project context (RLS is the second layer).
-import type {
-  DimensionRef,
-  ReportAgg,
-  ReportDefinition,
-  ReportDimension,
-  ReportFilter,
-  ReportFilterCompare,
-  ReportMetric,
-  ReportRange,
+import {
+  ANSWERS_MAX_DAYS,
+  ANSWERS_PAGE_SIZE,
+  type AnswersReport,
+  type DimensionRef,
+  type ReportAgg,
+  type ReportDefinition,
+  type ReportDimension,
+  type ReportFilter,
+  type ReportFilterCompare,
+  type ReportMetric,
+  type ReportRange,
 } from "@sfa/config";
 import {
   alias,
@@ -57,11 +60,23 @@ export interface CompileContext {
    * feed; unset — the screen's limits.
    */
   rowLimit?: number | undefined;
+  /** «Answers»: the page after this row (ADR-0087 п. 5); unset — the first page. */
+  after?: AnswersKey | undefined;
+}
+
+/** Key of a row of «Answers»: its place in the order of the report, and where a page goes on. */
+export interface AnswersKey {
+  date: string;
+  visitId: string;
+  question: string;
+  /** The SKU id; empty — a question outside a per-SKU block. */
+  product: string;
 }
 
 export type Grain = NonNullable<DimensionRef["grain"]>;
 
-export type ColumnType = FieldType | "number" | "money";
+/** `answer` — the value of «Answers», text read by the type of its row (ADR-0087 п. 4). */
+export type ColumnType = FieldType | "number" | "money" | "answer";
 
 export interface ReportColumn {
   field: string;
@@ -76,6 +91,8 @@ export interface ReportColumn {
   currency?: string | undefined;
   /** Labels of the values of a `select` / `multiselect` dimension by key. */
   options?: Record<string, string> | undefined;
+  /** Data of the row the screen and Excel do not show as a column (ADR-0087 п. 4). */
+  hidden?: boolean | undefined;
 }
 
 export interface CompiledReport {
@@ -90,6 +107,11 @@ export interface CompiledReport {
   sources: string[];
   /** Rows asked for; the query returns one more if there are more. */
   limit: number | undefined;
+  /**
+   * «Answers»: columns of the row key (date, visit, question, SKU), the cursor of the next page is
+   * made of the last row (ADR-0087 п. 5); unset — the view has no pages.
+   */
+  keyColumns?: readonly [number, number, number, number] | undefined;
 }
 
 /** Rows of a table, pivot or chart when the definition sets no `limit`. */
@@ -381,6 +403,11 @@ class Source {
     if (id === "sys.planned") return sql`${this.visitRow(id, path).planned}`;
     if (id === "sys.visit_status") return sql`${this.visitRow(id, path).status}`;
     if (id === "sys.cancel_reason") return sql`${this.visitRow(id, path).cancelReasonKey}`;
+    if (id === "sys.question") {
+      if (this.kind === "answer") return sql`${A.questionKey}`;
+      if (this.kind === "photo") return sql`${P.questionKey}`;
+      return this.unresolvable(id, path);
+    }
     if (id.startsWith("attr.outlet.")) {
       this.outlet(path);
       return attributeValue(this.outletRow(), id.slice("attr.outlet.".length), OUTLET_COLUMNS);
@@ -598,8 +625,9 @@ class Source {
   /** The scope (ADR-0065 п. 7), the source's own conditions and the filter of the view. */
   where(filter: ReportFilter | undefined): SQL {
     const parts: SQL[] = [];
-    if (this.kind === "answer") {
-      parts.push(sql`${A.questionKey} = ${questionKey(this.spec.question as CatalogField)}`);
+    // Without a question — the answers of every question («Answers», ADR-0087 п. 3).
+    if (this.kind === "answer" && this.spec.question !== undefined) {
+      parts.push(sql`${A.questionKey} = ${questionKey(this.spec.question)}`);
     }
     if (this.kind === "user") {
       parts.push(
@@ -893,7 +921,7 @@ function answerCondition(
 function describe(spec: SourceSpec): string {
   switch (spec.kind) {
     case "answer":
-      return `answers of ${spec.question?.id}`;
+      return spec.question === undefined ? "answers" : `answers of ${spec.question.id}`;
     case "visit":
       return "visit metrics";
     case "photo":
@@ -1003,7 +1031,9 @@ function sourceSpecs(dims: DimSpec[], metrics: MetricSpec[]): SourceSpec[] {
     }
   }
   // Rows of a view without metrics, or with a question dimension, come from the answers of that
-  // question (ADR-0065 п. 2); a view without either — from visits.
+  // question (ADR-0065 п. 2); a view without metrics grouped by the SKU or the question — from the
+  // answers of every question (the choices of the filters of «Answers», ADR-0087 п. 2); a view
+  // without either — from visits.
   const questionDim = dims.find((d) => d.field.id.startsWith("q."));
   if (questionDim !== undefined) {
     const key = questionDim.field.id;
@@ -1011,10 +1041,18 @@ function sourceSpecs(dims: DimSpec[], metrics: MetricSpec[]): SourceSpec[] {
       specs.set(key, { key, kind: "answer", question: questionDim.field, metrics: [] });
     }
   } else if (specs.size === 0) {
-    specs.set("visit", { key: "visit", kind: "visit", metrics: [] });
+    const byAnswer = dims.some((d) => ANSWER_FIELDS.test(d.field.id));
+    specs.set(byAnswer ? "answer" : "visit", {
+      key: byAnswer ? "answer" : "visit",
+      kind: byAnswer ? "answer" : "visit",
+      metrics: [],
+    });
   }
   return [...specs.values()];
 }
+
+/** Fields of an answer that a visit does not have: its SKU and question. */
+const ANSWER_FIELDS = /^(sys\.product|sys\.question|attr\.product\..+)$/;
 
 interface Shape {
   dims: DimSpec[];
@@ -1033,7 +1071,7 @@ function shapeOf(def: ReportDefinition, catalog: ProjectCatalog): Shape {
       });
     }
   }
-  const raw: ReportMetric[] = def.view === "photos" ? [] : (def.metrics ?? []);
+  const raw: ReportMetric[] = "metrics" in def ? (def.metrics ?? []) : [];
   const metrics = raw.map((m, i) => metricSpec(catalog, m, i));
   return { dims, metrics };
 }
@@ -1151,7 +1189,7 @@ function columnsOf(def: ReportDefinition, shape: Shape, catalog: ProjectCatalog)
       options: d.field.options,
     };
   });
-  const rawMetrics = def.view === "photos" ? [] : (def.metrics ?? []);
+  const rawMetrics = "metrics" in def ? (def.metrics ?? []) : [];
   const metrics = shape.metrics.map(
     (m, i): ReportColumn => ({
       field: m.field.id,
@@ -1172,6 +1210,7 @@ function columnsOf(def: ReportDefinition, shape: Shape, catalog: ProjectCatalog)
  */
 export function compileReport(def: ReportDefinition, ctx: CompileContext): CompiledReport {
   if (def.view === "photos") return compilePhotos(def, ctx);
+  if (def.view === "answers") return compileAnswers(def, ctx);
   const shape = shapeOf(def, ctx.catalog);
   const specs = sourceSpecs(shape.dims, shape.metrics);
   const counter = { next: 0 };
@@ -1309,5 +1348,186 @@ function compilePhotos(def: ReportDefinition, ctx: CompileContext): CompiledRepo
     heavy: src.heavy,
     sources: ["photo"],
     limit,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// «Answers» (ADR-0087): a row per answer, fixed columns, newest first, pages of 500.
+
+/** The name shown instead of a person's when names are hidden from the observer (ADR-0074 п. 4). */
+export const STAFF_MEMBER = "Staff member";
+
+/**
+ * Columns of «Answers» (ADR-0087 п. 4). Without `sys.user` in the catalog (names hidden from the
+ * observer) the staff column is text «Staff member», without the id.
+ */
+export function answersColumns(catalog: ProjectCatalog): ReportColumn[] {
+  const dim = (field: string, label: string, type: ColumnType): ReportColumn => ({
+    field,
+    kind: "dimension",
+    label,
+    type,
+  });
+  return [
+    { ...dim("sys.date", "Date", "date"), grain: "day" },
+    dim("sys.outlet", "Outlet", "outlet"),
+    dim("attr.outlet.chain", "Chain", "text"),
+    dim("attr.outlet.region", "Region", "text"),
+    dim("sys.user", "Staff member", catalog.fields.has("sys.user") ? "user" : "text"),
+    {
+      ...dim("sys.question", "Question", "question"),
+      options: catalog.fields.get("sys.question")?.options,
+    },
+    dim("sys.product", "SKU", "product"),
+    { ...dim("answer.value", "Value", "answer"), currency: catalog.currency },
+    { ...dim("answer.type", "Type", "text"), hidden: true },
+    { ...dim("answer.visit", "Visit", "text"), hidden: true },
+  ];
+}
+
+/** Columns of the row key of «Answers»: date, visit, question, SKU. */
+const ANSWERS_KEY = [0, 9, 5, 6] as const;
+
+const dayNumber = (d: string) => Date.parse(`${d}T00:00:00Z`) / 86_400_000;
+
+/**
+ * The period of «Answers» is up to {@link ANSWERS_MAX_DAYS} days (RFC-5): a condition on `sys.date`
+ * of the top level (the filter itself or an item of its `all`) must bound it.
+ */
+function checkAnswersPeriod(filter: ReportFilter | undefined, today: string): void {
+  const top = filter === undefined ? [] : "all" in filter ? filter.all : [filter];
+  const bounded = top.some((f, i) => {
+    if (!("field" in f) || f.field !== "sys.date") return false;
+    const path = "all" in (filter as ReportFilter) ? `filters.all.${i}.value` : "filters.value";
+    let period: Period | undefined;
+    if (f.op === "between" && isRange(f.value)) {
+      period = {
+        from: datePeriod(f.value.from, `${path}.from`, today).from,
+        to: datePeriod(f.value.to, `${path}.to`, today).to,
+      };
+    } else if ((f.op === "between" || f.op === "eq") && !Array.isArray(f.value)) {
+      period = datePeriod(f.value, path, today);
+    }
+    return period !== undefined && dayNumber(period.to) - dayNumber(period.from) < ANSWERS_MAX_DAYS;
+  });
+  if (!bounded) {
+    throw new CompileError("filters", `Answers: the period is up to ${ANSWERS_MAX_DAYS} days`);
+  }
+}
+
+/** Rows after `key` in the order of «Answers» (date descending, then visit, question, SKU). */
+function afterKey(key: AnswersKey, date: SQL, visit: SQL, question: SQL, product: SQL): SQL {
+  const rest = sql`(${visit}, ${question}, coalesce(${product}::text, '')) > (${key.visitId}::uuid, ${key.question}::text, ${key.product}::text)`;
+  return sql`(${date} < ${key.date}::date OR (${date} = ${key.date}::date AND ${rest}))`;
+}
+
+function compileAnswers(def: AnswersReport, ctx: CompileContext): CompiledReport {
+  checkAnswersPeriod(def.filters, ctx.today);
+  const counter = { next: 0 };
+  // Types and option labels of the questions by key, as parameters (ADR-0087 п. 4).
+  const types: Record<string, string> = {};
+  const options: Record<string, Record<string, string>> = {};
+  for (const f of ctx.catalog.fields.values()) {
+    if (!f.id.startsWith("q.")) continue;
+    types[questionKey(f)] = f.type;
+    if (f.options !== undefined) options[questionKey(f)] = f.options;
+  }
+  const after = (date: SQL, visit: SQL, question: SQL, product: SQL) =>
+    ctx.after === undefined
+      ? sql``
+      : sql` AND ${afterKey(ctx.after, date, visit, question, product)}`;
+  const columns = (src: { d: SQL; v: SQL; q: SQL; p: SQL; u: SQL; o: SQL }, t: SQL, val: SQL) =>
+    list([
+      sql`${src.d} AS ${ident("d")}`,
+      sql`${src.v} AS ${ident("vid")}`,
+      sql`${src.q} AS ${ident("qk")}`,
+      sql`${src.p} AS ${ident("pid")}`,
+      sql`${src.u} AS ${ident("uid")}`,
+      sql`${src.o} AS ${ident("oid")}`,
+      sql`${t} AS ${ident("t")}`,
+      sql`${val} AS ${ident("val")}`,
+    ]);
+
+  // Answers of every question; the options of a multiselect make one row.
+  const answers = new Source({ key: "answer", kind: "answer", metrics: [] }, ctx, counter);
+  const answerWhere = answers.where(def.filters);
+  const type = sql`(${JSON.stringify(types)}::jsonb ->> ${A.questionKey})`;
+  const option = sql`coalesce(${JSON.stringify(options)}::jsonb -> ${A.questionKey} ->> ${A.valOption}, ${A.valOption})`;
+  const day = (d: SQL) => sql`to_char(${d}, 'YYYY-MM-DD')`;
+  const value = sql`CASE ${type}
+    WHEN 'boolean' THEN bool_or(${A.valBool})::text
+    WHEN 'number' THEN max(${A.valNum})::text
+    WHEN 'money' THEN max(${A.valNum})::text
+    WHEN 'date' THEN ${day(sql`min(${A.valDateFrom})`)}
+    WHEN 'daterange' THEN ${day(sql`min(${A.valDateFrom})`)} || '/' || ${day(sql`min(${A.valDateTo})`)}
+    WHEN 'select' THEN min(${option})
+    WHEN 'multiselect' THEN string_agg(${option}, ', ' ORDER BY ${option})
+    ELSE max(${A.valText}) END`;
+  const a = {
+    d: sql`${A.visitDate}`,
+    v: sql`${A.visitId}`,
+    q: sql`${A.questionKey}`,
+    p: sql`${A.productId}`,
+    u: sql`${A.userId}`,
+    o: sql`${A.outletId}`,
+  };
+  const answerBranch = sql`SELECT ${columns(a, sql`coalesce(${type}, 'text')`, value)} FROM ${answers.from()} WHERE ${answerWhere}${after(a.d, a.v, a.q, a.p)} GROUP BY 1, 2, 3, 4, 5, 6`;
+
+  // Photo questions are not answers of the marts: their rows count the photos (ADR-0087 п. 3).
+  const photos = new Source({ key: "photo", kind: "photo", metrics: [] }, ctx, counter);
+  const photoWhere = photos.where(def.filters);
+  const p = {
+    d: sql`${P.visitDate}`,
+    v: sql`${P.visitId}`,
+    q: sql`${P.questionKey}`,
+    p: sql`${P.productId}`,
+    u: sql`${P.userId}`,
+    o: sql`${P.outletId}`,
+  };
+  const photoBranch = sql`SELECT ${columns(p, sql`'photo'`, sql`count(*)::text`)} FROM ${photos.from()} WHERE ${P.questionKey} IS NOT NULL AND ${photoWhere}${after(p.d, p.v, p.q, p.p)} GROUP BY 1, 2, 3, 4, 5, 6`;
+
+  const s = (name: string) => sql`${ident("s")}.${ident(name)}`;
+  const lo = LABEL_TABLES.outlet.alias;
+  const lu = LABEL_TABLES.user.alias;
+  const lp = LABEL_TABLES.product.alias;
+  const staff = ctx.catalog.fields.has("sys.user");
+  const select = list([
+    sql`to_char(${s("d")}, 'YYYY-MM-DD') AS ${ident("c0")}`,
+    sql`${s("oid")}::text AS ${ident("c1")}`,
+    sql`${lo.name} AS ${ident("l1")}`,
+    sql`${lo.chain} AS ${ident("c2")}`,
+    sql`${lo.region} AS ${ident("c3")}`,
+    ...(staff
+      ? [sql`${s("uid")}::text AS ${ident("c4")}`, sql`${lu.name} AS ${ident("l4")}`]
+      : [sql`${STAFF_MEMBER}::text AS ${ident("c4")}`]),
+    sql`${s("qk")} AS ${ident("c5")}`,
+    sql`${s("pid")}::text AS ${ident("c6")}`,
+    sql`${lp.name} AS ${ident("l6")}`,
+    sql`${s("val")} AS ${ident("c7")}`,
+    sql`${s("t")} AS ${ident("c8")}`,
+    sql`${s("vid")}::text AS ${ident("c9")}`,
+  ]);
+  const joins = sql.join(
+    [
+      sql`LEFT JOIN ${dimOutlet} AS ${ident("lo")} ON ${lo.outletId} = ${s("oid")}`,
+      ...(staff
+        ? [
+            sql`LEFT JOIN ${dimUser} AS ${ident("lu")} ON ${lu.projectId} = sfa_current_project_id() AND ${lu.userId} = ${s("uid")}`,
+          ]
+        : []),
+      sql`LEFT JOIN ${dimProduct} AS ${ident("lp")} ON ${lp.productId} = ${s("pid")}`,
+    ],
+    sql` `,
+  );
+  const limit = ctx.rowLimit ?? ANSWERS_PAGE_SIZE;
+  const query = sql`SELECT ${select} FROM ((${answerBranch}) UNION ALL (${photoBranch})) AS ${ident("s")} ${joins} ORDER BY ${s("d")} DESC, ${s("vid")}, ${s("qk")}, coalesce(${s("pid")}::text, '') LIMIT ${limit + 1}`;
+  return {
+    query,
+    columns: answersColumns(ctx.catalog),
+    labelled: staff ? [1, 4, 6] : [1, 6],
+    heavy: true,
+    sources: ["answer", "photo"],
+    limit,
+    keyColumns: ANSWERS_KEY,
   };
 }

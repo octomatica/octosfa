@@ -36,9 +36,14 @@ const PhotoReportItem = z
     source: z.enum(["camera", "gallery"]),
     /** Taken before the visit day (the «старое фото» mark, RFC-4). */
     old_photo: z.boolean(),
+    /**
+     * The file was deleted by the project's photo retention (ADR-0086): no links, the row stays so
+     * the feed and the counts of reports do not change.
+     */
+    deleted_at: z.iso.datetime().nullable(),
     /** Presigned GET of the 400 px thumbnail, or of the original while there is none. */
     thumb_url: z.string().nullable(),
-    /** Presigned GET of the original; `null` when storage is not configured. */
+    /** Presigned GET of the original; `null` when storage is not configured or the file deleted. */
     url: z.string().nullable(),
     /** Both links expire then (15 minutes). */
     url_expires_at: z.iso.datetime().nullable(),
@@ -88,6 +93,7 @@ const photoBody = (p: PhotoReportPhoto) => ({
   taken_at: p.takenAt.toISOString(),
   source: p.source,
   old_photo: p.oldPhoto,
+  deleted_at: p.deletedAt?.toISOString() ?? null,
   thumb_url: p.thumbUrl,
   url: p.url,
   url_expires_at: p.urlExpiresAt?.toISOString() ?? null,
@@ -102,7 +108,7 @@ export function photoRoutes(report: PhotoReport, auth: Auth): FastifyPluginAsync
         schema: {
           summary: "The photo report: photos of visits with filters, by pages of up to 60",
           description:
-            "From the marts (RFC-5 «Фотоотчёт», ADR-0067 п. 5); photos deleted by retention are not shown. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — the whole project, with «Staff member» instead of names and no `user_id` filter if the project hides staff names (ADR-0074).",
+            "From the marts (RFC-5 «Фотоотчёт», ADR-0067 п. 5); photos deleted by retention come without links, with `deleted_at` (ADR-0086). Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — the whole project, with «Staff member» instead of names and no `user_id` filter if the project hides staff names (ADR-0074).",
           params: ProjectParams,
           querystring: PhotoReportQuery,
           response: {

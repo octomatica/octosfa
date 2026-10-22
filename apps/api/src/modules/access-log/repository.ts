@@ -1,6 +1,6 @@
 // SQL of the access log (ADR-0085). Appending runs as sfa_app inside the transaction of the access;
 // reading, the status of a response and the cleanup run as sfa_platform, which alone may read the
-// journal (migration 0035). Names come from `user`, `tenant` and `project`, which sfa_platform reads.
+// journal (migration 0036). Names come from `user`, `tenant` and `project`, which sfa_platform reads.
 import {
   ACCESS_LOG_RETENTION_MONTHS,
   type Transaction as AppTransaction,

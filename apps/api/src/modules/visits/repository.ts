@@ -46,6 +46,8 @@ export interface PhotoRow {
   sha256: string | null;
   uploadedAt: Date | null;
   expiresAt: Date | null;
+  /** The worker deleted the file by retention (task 7.4, ADR-0086); the row stays. */
+  deletedAt: Date | null;
 }
 
 /** A photo with the author of its visit. */
@@ -164,6 +166,7 @@ const photoColumns = {
   sha256: photo.sha256,
   uploadedAt: photo.uploadedAt,
   expiresAt: photo.expiresAt,
+  deletedAt: photo.deletedAt,
 };
 
 const visitColumns = {

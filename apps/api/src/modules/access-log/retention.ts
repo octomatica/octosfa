@@ -1,6 +1,6 @@
 // Cleanup of the access log (slice 7 В5): rows older than 24 months are deleted, daily and once at
 // start, by a timer inside the API process like the retention of key copies (ADR-0042 п. 5). The
-// policy of migration 0035 lets sfa_platform delete nothing younger.
+// policy of migration 0036 lets sfa_platform delete nothing younger.
 import type { Logger } from "pino";
 
 export const ACCESS_LOG_RETENTION_INTERVAL_MS = 24 * 60 * 60 * 1000;

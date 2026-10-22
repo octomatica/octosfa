@@ -79,6 +79,7 @@ const task = (n: number, overrides: Partial<AdminTask> = {}): AdminTask => ({
 const card = (overrides: Partial<AdminTaskCard> = {}): AdminTaskCard => ({
   ...task(1),
   example_photo_url: null,
+  example_photo_deleted_at: null,
   results: [],
   can_change: true,
   ...overrides,
@@ -331,6 +332,7 @@ describe("task card", () => {
                   size_bytes: 1000,
                   url: PHOTO_URL,
                   url_expires_at: "2026-10-21T09:46:00.000Z",
+                  deleted_at: null,
                 },
                 {
                   id: "0f000000-0000-4000-8000-000000000002",
@@ -342,6 +344,7 @@ describe("task card", () => {
                   size_bytes: null,
                   url: null,
                   url_expires_at: null,
+                  deleted_at: null,
                 },
               ],
             },
