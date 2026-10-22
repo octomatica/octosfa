@@ -42,7 +42,6 @@ export async function start(
     {
       adminOrigin: config.adminOrigin,
       trustProxy: config.trustProxy,
-      minAppVersion: config.minAppVersion,
     },
   );
   let stopScheduler: (() => Promise<void>) | undefined;

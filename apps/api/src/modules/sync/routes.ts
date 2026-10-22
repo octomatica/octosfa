@@ -534,7 +534,7 @@ function page<R, J>(p: StreamPage<R>, record: (r: R) => J) {
 
 /** Every mobile response carries the header; only pull and config refuse (ADR-0044). */
 const MIN_VERSION_NOTE =
-  "Every mobile response has the header X-Min-App-Version, the oldest app version served pull and config. An older app (X-App-Version) gets 426 here; visits, photos and sign-in are always accepted, so it sends its outbox first and asks to update between visits (ADR-0044).";
+  "Every mobile response has the header X-Min-App-Version, the oldest app version served pull and config, and, once a version is released, X-Latest-App-Version, the highest released one (ADR-0069 п. 6: an app older than it but not older than the minimum offers an update and works on). An older app (X-App-Version) gets 426 here; visits, photos and sign-in are always accepted, so it sends its outbox first and asks to update between visits (ADR-0044).";
 
 const header = (request: FastifyRequest, name: string): string | undefined => {
   const value = request.headers[name];
@@ -545,7 +545,7 @@ export function mobileRoutes(
   service: SyncService,
   auth: Auth,
   now: () => Date,
-  minAppVersion: string,
+  minAppVersion: () => Promise<string>,
 ): FastifyPluginAsyncZod {
   return async (app) => {
     const signedIn = auth.guard("mobile");
@@ -564,12 +564,13 @@ export function mobileRoutes(
       const reported = clientVersion(appVersion, header(request, SCHEMA_VERSION_HEADER));
       if (reported) await auth.noteClientVersion(user, reported);
       if (!mobileContext(user, request.params.projectId)) return forbidden(reply);
-      if (isOutdated(appVersion, minAppVersion)) {
+      const minimum = await minAppVersion();
+      if (isOutdated(appVersion, minimum)) {
         request.log.info(
           { event: "sync.app_update_required", user_id: user.id, app_version: appVersion ?? null },
           "app older than the minimum version",
         );
-        return sendUpdateRequired(reply, minAppVersion);
+        return sendUpdateRequired(reply, minimum);
       }
     }
 
