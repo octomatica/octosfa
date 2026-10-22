@@ -45,6 +45,7 @@ export function TenantProjectsPage() {
               visits: true,
               plan: true,
               users: true,
+              reports: true,
             }))}
           />
         ))}

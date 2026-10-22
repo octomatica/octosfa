@@ -107,3 +107,18 @@ export function canManageUsers(user: SessionUser, projectId: string): boolean {
     user.memberships.some((m) => m.project_id === projectId && m.role === "project_admin")
   );
 }
+
+/**
+ * Who opens the reports of a project (task 5.7, ADR-0066 п. 4): Platform admin and its Project
+ * admin — the whole project, a supervisor — their team (the API narrows the rows). The observer
+ * gets them with task 5.11; the API refuses until then.
+ */
+export const canViewReports = canViewVisits;
+
+/**
+ * Who chooses the questions of the standard reports (settings «Reports», ADR-0066 п. 4): Platform
+ * admin and its Project admin, as the other project settings.
+ */
+export function canManageReportSettings(user: SessionUser, projectId: string): boolean {
+  return canManagePlan(user, projectId);
+}

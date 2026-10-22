@@ -1,5 +1,6 @@
 // Server state of the admin screens (TanStack Query). Every call goes through @sfa/api-client.
 import type { components } from "@sfa/api-client";
+import type { ReportDefinition } from "@sfa/config";
 import {
   type QueryClient,
   useInfiniteQuery,
@@ -1193,6 +1194,103 @@ export function useUpdateTask(projectId: string, taskId: string) {
     onSuccess: async (card) => {
       queryClient.setQueryData(taskKeys.one(projectId, taskId), card);
       await queryClient.invalidateQueries({ queryKey: taskKeys.all(projectId) });
+    },
+  });
+}
+
+/** Reports of a project, the standard ones by their order (task 5.7, ADR-0066). */
+export function useReports(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ["projects", projectId, "reports"],
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/reports", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+/**
+ * Runs one view of a stored report with the screen's filters. A refused run is not retried: a
+ * heavy query takes up to 15 s, and «too heavy» or «not configured» does not change by itself.
+ */
+export function useReportRun(
+  projectId: string,
+  reportId: string,
+  body: components["schemas"]["ReportRunInput"],
+  enabled = true,
+) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ["projects", projectId, "reports", reportId, "run", body],
+    enabled,
+    retry: false,
+    queryFn: async () =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/reports/{reportId}/run", {
+          params: { path: { projectId, reportId } },
+          body,
+        }),
+      ),
+  });
+}
+
+/** Runs definitions from the screen (a level of a pivot, choices of a filter); nothing is saved. */
+export function useReportDefinitionRuns(
+  projectId: string,
+  bodies: readonly (Omit<components["schemas"]["ReportDefinitionRunInput"], "definition"> & {
+    definition: ReportDefinition;
+  })[],
+  staleTime = 0,
+) {
+  const { client } = useApi();
+  return useQueries({
+    queries: bodies.map((body) => ({
+      queryKey: ["projects", projectId, "report-runs", body],
+      retry: false,
+      staleTime,
+      queryFn: async () =>
+        unwrap(
+          await client.POST("/api/admin/v1/projects/{projectId}/report-runs", {
+            params: { path: { projectId } },
+            body: body as unknown as components["schemas"]["ReportDefinitionRunInput"],
+          }),
+        ),
+    })),
+  });
+}
+
+/** The settings «Reports»: questions of the standard reports (ADR-0066 п. 2). */
+export function useReportSettings(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: ["projects", projectId, "report-settings"],
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/report-settings", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+/** Saves the questions; the reports follow them at their next list, so the list is refetched. */
+export function useUpdateReportSettings(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: components["schemas"]["UpdateReportSettingsRequestInput"]) =>
+      unwrap(
+        await client.PATCH("/api/admin/v1/projects/{projectId}/report-settings", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: (settings) => {
+      queryClient.setQueryData(["projects", projectId, "report-settings"], settings);
+      return queryClient.invalidateQueries({ queryKey: ["projects", projectId, "reports"] });
     },
   });
 }
