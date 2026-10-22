@@ -11,7 +11,8 @@ import {
   searchArticles,
   visibleArticles,
 } from "./help";
-import { HELP_ARTICLES } from "./help-content";
+import { HELP_INDEX } from "./help-content";
+import { HELP_ARTICLES } from "./help-texts";
 
 const front = (lines: string, body = "Text.") => `---\n${lines}\n---\n\n${body}\n`;
 
@@ -81,6 +82,10 @@ describe("parseArticle", () => {
   test("every article of docs/help parses", () => {
     expect(HELP_ARTICLES.length).toBeGreaterThan(0);
     expect(HELP_ARTICLES.map((a) => a.id)).toContain("faq");
+  });
+
+  test("the index has every article with its frontmatter and no text", () => {
+    expect(HELP_INDEX).toEqual(HELP_ARTICLES.map((a) => ({ ...a, body: "" })));
   });
 });
 

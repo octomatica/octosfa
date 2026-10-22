@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { createAppRouter } from "../router";
 import { FakeServer, fakeApi } from "../testing/fake-api";
 import { articleForRoute, type HelpRole, linkedArticle, visibleArticles } from "./help";
-import { HELP_ARTICLES } from "./help-content";
+import { HELP_ARTICLES } from "./help-texts";
 
 const ALL: HelpRole[] = ["platform_admin", "project_admin", "supervisor", "observer"];
 const PROJECT_TEAM: HelpRole[] = ["platform_admin", "project_admin", "supervisor"];

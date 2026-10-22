@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { HelpArticleView } from "@/features/help-article";
 import { useApi } from "@/lib/api-context";
 import { helpRoles, helpTree, searchArticles, visibleArticles } from "@/lib/help";
-import { HELP_ARTICLES } from "@/lib/help-content";
+import { HELP_ARTICLES } from "@/lib/help-texts";
 import { PageTitle } from "./app-layout";
 
 /**

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import Markdown from "react-markdown";
 import { type HelpArticle, linkedArticle } from "@/lib/help";
+import { HELP_ARTICLES } from "@/lib/help-texts";
 
 /**
  * An article of the help as text (ADR-0084): react-markdown, raw HTML in an article is shown as
@@ -40,4 +41,10 @@ export function HelpArticleView({ article }: { article: HelpArticle }) {
       </Markdown>
     </article>
   );
+}
+
+/** The article `id` with its text: what «?» opens from the index (ADR-0084 п. 4). */
+export function HelpArticleById({ id }: { id: string }) {
+  const article = HELP_ARTICLES.find((a) => a.id === id);
+  return article ? <HelpArticleView article={article} /> : null;
 }
