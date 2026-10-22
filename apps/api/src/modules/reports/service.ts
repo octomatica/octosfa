@@ -263,7 +263,8 @@ export class ReportsService {
       }
       throw err;
     }
-    const started = performance.now();
+    const queued = performance.now();
+    let started = queued;
     const journal = (outcome: string, rows: number) =>
       log.info(
         {
@@ -276,6 +277,7 @@ export class ReportsService {
           view: definition.view,
           sources: compiled.sources,
           heavy: compiled.heavy,
+          wait_ms: Math.round(started - queued),
           ms: Math.round(performance.now() - started),
           rows,
           outcome,
@@ -284,9 +286,11 @@ export class ReportsService {
       );
     const release = compiled.heavy ? await this.heavy.acquire(projectId) : () => {};
     if (release === undefined) {
+      started = performance.now();
       journal("busy", 0);
       return fail("busy");
     }
+    started = performance.now();
     try {
       const rows = await this.deps.appDb.withContext(
         { tenantId: ctx.scope.tenantId, projectId, userId: user.id },

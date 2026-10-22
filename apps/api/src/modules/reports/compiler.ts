@@ -390,6 +390,10 @@ class Source {
 
   private questionDimension(q: CatalogField, path: string): SQL {
     if (this.ownQuestion(q)) return questionValue(A, q);
+    // A row without its own SKU would join one answer per SKU and count itself that many times.
+    if (q.perProduct && !(this.kind === "answer" && this.spec.question?.perProduct === true)) {
+      this.unresolvable(q.id, path);
+    }
     const name = `q${this.counter.next++}`;
     const { f, on } = this.sameVisitAnswer(q, name, path);
     this.extra.push(sql`JOIN ${factAnswer} AS ${ident(name)} ON ${on}`);

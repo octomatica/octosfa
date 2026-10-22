@@ -229,11 +229,12 @@ async function seed(db: TestDatabase) {
   await answer(V1, W, O1, "2026-10-14", "pos_types", null, { option: "poster" });
   await answer(V2, W, O2, "2026-10-15", "pos_types", null, { option: "poster" });
 
-  // Photos: two of V1, one of V2.
+  // Photos: two of V1, one of V2, one of V4 (X, outside the supervisor's subtree).
   for (const [visitId, user, outlet, date, key, taken] of [
     [V1, W, O1, "2026-10-14", "shelf_photo_before", "2026-10-14T08:01:00Z"],
     [V1, W, O1, "2026-10-14", "shelf_photo_after", "2026-10-14T08:09:00Z"],
     [V2, W, O2, "2026-10-15", "shelf_photo_before", "2026-10-15T08:01:00Z"],
+    [V4, X, O2, "2026-10-13", "shelf_photo_after", "2026-10-13T08:05:00Z"],
   ] as const) {
     await owner(
       `INSERT INTO rpt.fact_photo (tenant_id, project_id, photo_id, visit_id, visit_date, user_id, outlet_id,
@@ -422,7 +423,7 @@ describe("standard reports on known rows", () => {
     const r = await ok(table);
     expect(r.rows).toEqual([[O1, "Zabka", "2026-10-10/2026-10-20", 2]]);
     const early = await ok(table, tokens.admin, { date: "2026-10-03" });
-    expect(early.rows).toEqual([[O2, "Biedronka", "2026-10-01/2026-10-05", 0]]);
+    expect(early.rows).toEqual([[O2, "Biedronka", "2026-10-01/2026-10-05", 1]]);
   });
 
   test("tasks: set in the period — done, overdue, cancelled and %", async () => {
@@ -437,8 +438,8 @@ describe("standard reports on known rows", () => {
   test("photos: the feed of the period, newest first", async () => {
     const [feed] = views("photos");
     const r = await ok(feed);
-    expect(r.rows).toHaveLength(3);
-    expect(r.rows.map((row) => row[1])).toEqual([V2, V1, V1]);
+    expect(r.rows).toHaveLength(4);
+    expect(r.rows.map((row) => row[1])).toEqual([V2, V1, V1, V4]);
     expect(r.rows[0]?.[6]).toBe("shelf_photo_before");
     expect(r.labels[O2]).toBe("Shop Two");
   });
@@ -581,6 +582,30 @@ describe("questions and filters", () => {
     ).toBe(2);
   });
 
+  test("sum and share_true; a per-SKU dimension next to per-SKU answers counts each SKU once", async () => {
+    const r = await ok({
+      schema_version: 1,
+      title: "T",
+      view: "pivot",
+      rows: ["q.on_shelf"],
+      metrics: [
+        { field: "q.shelf_price", agg: "sum" },
+        { field: "q.shelf_price", agg: "count" },
+      ],
+    });
+    expect(rounded(r)).toEqual([
+      [false, 6.3, 2],
+      [true, 10.5, 2],
+    ]);
+    const share = await ok({
+      schema_version: 1,
+      title: "T",
+      view: "kpi",
+      metrics: [{ field: "q.on_shelf", agg: "share_true" }],
+    });
+    expect(rounded(share)).toEqual([[40]]);
+  });
+
   test("week and month grains, supervisor dimension, photo question metrics", async () => {
     const r = await ok({
       schema_version: 1,
@@ -621,6 +646,12 @@ describe("rights and scope (S5-8)", () => {
     expect((await ok(team, tokens.supervisor)).rows.map((row) => row[0]).sort()).toEqual(
       [S, W].sort(),
     );
+    const [feed] = views("photos");
+    const photos = await ok(feed, tokens.supervisor);
+    expect(photos.rows.map((row) => row[1])).toEqual([V2, V1, V1]);
+    const [plan] = views("plan-completion");
+    const users = (await ok(plan, tokens.supervisor)).rows.map((row) => row[0]);
+    expect([...new Set(users)]).toEqual([W]);
   });
 
   test("the observer — 403 until 5.11; an invisible project — 404", async () => {
@@ -725,6 +756,21 @@ describe("refusals (S5-C1)", () => {
       "a list for eq",
       { ...base, filters: { field: "attr.outlet.chain", op: "eq", value: ["a"] } },
       "eq takes one value",
+    ],
+    [
+      "a per-SKU question as a dimension of visits",
+      { ...base, rows: ["q.on_shelf"], metrics: [{ field: "sys.visits" }] },
+      "q.on_shelf cannot be combined with",
+    ],
+    [
+      "a per-SKU question as a dimension of photos",
+      { ...base, rows: ["q.on_shelf"], metrics: [{ field: "sys.photos" }] },
+      "q.on_shelf cannot be combined with",
+    ],
+    [
+      "a per-SKU question as a dimension of a question without SKU",
+      { ...base, rows: ["q.on_shelf"], metrics: [{ field: "q.shelf_condition", agg: "count" }] },
+      "q.on_shelf cannot be combined with",
     ],
     ["over the limits of the schema", { ...base, limit: 10_001 }, "limit"],
   ])("%s — 400", async (_, definition, message) => {

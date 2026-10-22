@@ -124,6 +124,12 @@ test("no place for a heavy query within the wait — 429 report_busy; the first 
     .map((l) => l.outcome)
     .sort();
   expect(outcomes).toEqual(["busy", "ok"]);
+  // The wait for a place is journaled apart from the query itself.
+  const refused = narrow.sink.lines.find(
+    (l) => l.event === "reports.query" && l.outcome === "busy",
+  );
+  expect(refused).toMatchObject({ ms: 0 });
+  expect(refused?.wait_ms).toBeGreaterThanOrEqual(1);
   // The place is free again.
   expect((await run(narrow, token)).statusCode).toBe(200);
 });
