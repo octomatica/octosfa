@@ -3,7 +3,7 @@
 import type { components } from "@sfa/api-client";
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, test } from "vitest";
 import { App } from "@/app";
@@ -507,6 +507,67 @@ describe("report screen", () => {
     });
     await userEvent.click(screen.getByRole("button", { name: "Reset filters" }));
     await waitFor(() => expect(history.location.search).toBe(""));
+  });
+
+  test("Excel exports the report with the screen's filters; «Exports» is in the header", async () => {
+    const created = {
+      id: "0e100000-0000-4000-8000-000000000001",
+      kind: "excel",
+      status: "queued",
+      title: "Plan completion 2026-10-22",
+      file_name: "Plan completion 2026-10-22.xlsx",
+      done: 0,
+      total: null,
+      progress: null,
+      size_bytes: null,
+      error: null,
+      created_at: "2026-10-22T08:00:00.000Z",
+      finished_at: null,
+      expires_at: "2026-10-29T08:00:00.000Z",
+      downloaded: false,
+    };
+    const fake = withRuns(server())
+      .on(`GET ${P}/exports`, () => json(200, []))
+      .on(`POST ${P}/exports`, () => json(202, created))
+      .on(`GET ${P}/exports/${created.id}`, () => json(200, created));
+    await open(fake, reportPath(PLAN, "?period=this_month&chain=Lidl"));
+    expect(await screen.findByRole("button", { name: "Exports" })).toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: "Excel" }));
+    expect(await screen.findByRole("dialog", { name: "Preparing the file…" })).toBeTruthy();
+    expect(await bodies(fake, `POST ${P}/exports`)).toEqual([
+      {
+        kind: "excel",
+        report_id: PLAN.id,
+        period: { from: { relative: "this_month" }, to: { relative: "this_month" } },
+        filters: { field: "attr.outlet.chain", op: "eq", value: "Lidl" },
+      },
+    ]);
+  });
+
+  test("«Exports» in the header for who opens the reports: the observer too (5.11)", async () => {
+    for (const role of ["supervisor", "observer"] as const) {
+      await open(
+        withRuns(server()).on(`GET ${P}/exports`, () => json(200, [])),
+        reportPath(PLAN),
+        member(role),
+      );
+      expect(await screen.findByRole("button", { name: "Exports" })).toBeTruthy();
+      cleanup();
+    }
+    // A user of another project only: no reports here, no «Exports» and no request for them.
+    const fake = withRuns(server()).on(`GET ${P}/exports`, () => json(200, []));
+    await open(
+      fake,
+      reportPath(PLAN),
+      user({
+        memberships: [
+          { tenant_id: IDS.tenant, project_id: IDS.otherProject, role: "project_admin" },
+        ],
+      }),
+    );
+    expect(await screen.findByRole("heading", { name: "Plan completion" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /^Exports/ })).toBeNull();
+    expect(fake.calls()).not.toContain(`GET ${P}/exports`);
   });
 
   test("a link with filters opens the report with them; custom dates", async () => {

@@ -216,6 +216,11 @@ describe("every admin route refuses the observer unless ADR-0074 opens it", () =
     "get /api/admin/v1/projects/{projectId}/visits",
     "get /api/admin/v1/projects/{projectId}/visits/{visitId}",
     "get /api/admin/v1/projects/{projectId}/visit-authors",
+    // Exports of what they see (task 5.9, ADR-0076; slice-5 5.11: «выгрузки»).
+    "post /api/admin/v1/projects/{projectId}/exports",
+    "get /api/admin/v1/projects/{projectId}/exports",
+    "get /api/admin/v1/projects/{projectId}/exports/{exportId}",
+    "post /api/admin/v1/projects/{projectId}/exports/{exportId}/download",
   ]);
   /** Not about projects: signing in and out. */
   const ACCOUNT = /^\/api\/admin\/v1\/auth\//;
@@ -295,6 +300,7 @@ describe("every admin route refuses the observer unless ADR-0074 opens it", () =
       ["GET", `/projects/${P}/photo-report?from=2026-10-01&to=2026-10-15`],
       ["GET", `/projects/${P}/visits`],
       ["GET", `/projects/${P}/visit-authors`],
+      ["GET", `/projects/${P}/exports`],
     ] as const) {
       const res = await call(method, path, tokens.observer, payload);
       expect(res.statusCode, `${method} ${path}: ${res.body}`).toBe(200);
