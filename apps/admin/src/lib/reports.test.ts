@@ -31,6 +31,7 @@ const col = (c: Partial<ReportColumn> & Pick<ReportColumn, "field" | "kind" | "t
     agg: null,
     currency: null,
     options: null,
+    hidden: false,
     ...c,
   }) as ReportColumn;
 
@@ -298,6 +299,7 @@ describe("layout", () => {
       ],
       labels: { u1: "Anna", u2: "Bob" },
       truncated: false,
+      next_cursor: null,
     };
     const layout = pivotLayout(result, 1);
     expect(layout.groups.map((g) => g.label)).toEqual(["20 Oct 2026", "21 Oct 2026"]);
@@ -323,6 +325,7 @@ describe("layout", () => {
       ],
       labels: {},
       truncated: false,
+      next_cursor: null,
     });
     expect(byMetric.categories).toEqual(["Week of 5 Oct 2026", "Week of 12 Oct 2026"]);
     expect(byMetric.series).toEqual([{ name: "OOS, %", data: [10, null] }]);
@@ -338,6 +341,7 @@ describe("layout", () => {
       ],
       labels: {},
       truncated: false,
+      next_cursor: null,
     });
     expect(bySeries.categories).toEqual(["Sept 2026", "Oct 2026"]);
     expect(bySeries.series).toEqual([

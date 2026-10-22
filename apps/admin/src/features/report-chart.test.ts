@@ -17,6 +17,7 @@ const data = {
     agg: "share_false",
     currency: null,
     options: null,
+    hidden: false,
   },
 };
 

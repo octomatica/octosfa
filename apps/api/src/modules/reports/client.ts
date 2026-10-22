@@ -2,6 +2,7 @@
 // agency's own fields and, with «Hide staff names from the client», without the staff fields; a
 // stored view brought down to that catalog; the name shown instead of a person's.
 import type {
+  AnswersReport,
   KpiReport,
   PhotosReport,
   ReportDefinition,
@@ -87,8 +88,11 @@ export function clientView(def: ReportDefinition, hidden: ReadonlySet<string>): 
     const { filters: _, ...rest } = d;
     return (filters === undefined ? rest : { ...rest, filters }) as T;
   };
-  if (def.view === "kpi" || def.view === "photos") return withFilters(def);
-  const grouped = def as Exclude<ReportDefinition, KpiReport | PhotosReport> & {
+  // «Answers» has fixed columns: its staff column becomes «Staff member» (ADR-0087 п. 6).
+  if (def.view === "kpi" || def.view === "photos" || def.view === "answers") {
+    return withFilters(def);
+  }
+  const grouped = def as Exclude<ReportDefinition, KpiReport | PhotosReport | AnswersReport> & {
     columns?: ReportDimension[];
   };
   const keep = (dims: readonly ReportDimension[] | undefined) =>

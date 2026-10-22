@@ -23,6 +23,7 @@ export type FieldType =
   | "product"
   | "visit_status"
   | "cancel_reason"
+  | "question"
   | "integer"
   | "percent"
   | "seconds"
@@ -63,6 +64,7 @@ export const SYSTEM_FIELD_TYPES: Record<ReportSystemField, FieldType> = {
   "sys.planned": "boolean",
   "sys.visit_status": "visit_status",
   "sys.cancel_reason": "cancel_reason",
+  "sys.question": "question",
   "sys.visits": "integer",
   "sys.planned_visits": "integer",
   "sys.plan_done_visits": "integer",
@@ -204,8 +206,15 @@ export function projectCatalog(
   questions: QuestionPart,
   attributes: { outlet: readonly AttributeEntry[]; product: readonly AttributeEntry[] },
 ): ProjectCatalog {
+  // `sys.question` names a question by key: its labels are those of the questions (ADR-0087 п. 2).
+  const labels = Object.fromEntries(
+    questions.fields.map((f) => [f.id.slice("q.".length), f.label]),
+  );
+  const system = systemFields().map((f) =>
+    f.id === "sys.question" ? { ...f, options: labels } : f,
+  );
   const fields = [
-    ...systemFields(),
+    ...system,
     ...attributeFields("outlet", STANDARD_OUTLET_ATTRIBUTES, attributes.outlet),
     ...attributeFields("product", STANDARD_PRODUCT_ATTRIBUTES, attributes.product),
     ...questions.fields,

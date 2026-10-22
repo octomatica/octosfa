@@ -273,4 +273,122 @@ describe("compiled SQL", () => {
       "filters.op: gt does not apply to sys.planned",
     );
   });
+
+  describe("«Answers» (ADR-0087)", () => {
+    const answers = (filters?: unknown) =>
+      ({
+        schema_version: 1,
+        title: "A",
+        view: "answers",
+        ...(filters === undefined ? {} : { filters }),
+      }) as ReportDefinition;
+    const week = { field: "sys.date", op: "between", value: { relative: "last_7_days" } };
+    const refusal = (def: ReportDefinition) => {
+      try {
+        compileReport(def, ctx);
+      } catch (err) {
+        if (err instanceof CompileError) return `${err.path}: ${err.message}`;
+        throw err;
+      }
+      return "compiled";
+    };
+
+    test("filters, the cursor, question types and the scope are parameters", () => {
+      const evil = "'; DROP TABLE rpt.fact_answer; --";
+      const compiled = compileReport(
+        answers({ all: [week, { field: "sys.question", op: "in", value: [evil] }] }),
+        {
+          ...ctx,
+          after: {
+            date: "2026-10-14",
+            visitId: "1a000000-0000-4000-8000-000000000001",
+            question: evil,
+            product: "",
+          },
+        },
+      );
+      const q = new PgDialect().sqlToQuery(compiled.query);
+      expect(q.sql).not.toContain("DROP");
+      expect(q.sql).not.toContain("pos_types");
+      expect(q.params.filter((p) => p === evil)).toHaveLength(4);
+      expect(
+        q.params.some((p) => typeof p === "string" && p.includes('"pos_types":"multiselect"')),
+      ).toBe(true);
+      // The scope is in both branches: answers and photos.
+      expect(q.params.filter((p) => p === ctx.team[0])).toHaveLength(2);
+      expect(q.params).toContain(501);
+      expect(compiled).toMatchObject({ heavy: true, limit: 500, keyColumns: [0, 9, 5, 6] });
+    });
+
+    test("an export takes its own limit, without pages", () => {
+      const compiled = compileReport(answers(week), { ...ctx, rowLimit: 1000 });
+      expect(compiled.limit).toBe(1000);
+      expect(compiled.columns.filter((c) => c.hidden).map((c) => c.field)).toEqual([
+        "answer.type",
+        "answer.visit",
+      ]);
+    });
+
+    test("the period is bounded at the top level and up to 93 days", () => {
+      const between = (from: string, to: string) => ({
+        field: "sys.date",
+        op: "between",
+        value: { from, to },
+      });
+      expect(refusal(answers(week))).toBe("compiled");
+      expect(
+        refusal(answers({ field: "sys.date", op: "eq", value: { relative: "this_month" } })),
+      ).toBe("compiled");
+      expect(refusal(answers({ field: "sys.date", op: "eq", value: "2026-10-01" }))).toBe(
+        "compiled",
+      );
+      expect(refusal(answers(between("2026-07-15", "2026-10-15")))).toBe("compiled");
+      expect(
+        refusal(answers({ all: [between("2026-07-15", { relative: "today" } as never), week] })),
+      ).toBe("compiled");
+      const tooLong = "filters: Answers: the period is up to 93 days";
+      expect(refusal(answers())).toBe(tooLong);
+      expect(refusal(answers(between("2026-07-14", "2026-10-15")))).toBe(tooLong);
+      expect(refusal(answers({ field: "sys.date", op: "gte", value: "2026-10-01" }))).toBe(tooLong);
+      // A period inside `any` or `not` does not bound the rows.
+      expect(
+        refusal(answers({ any: [week, { field: "sys.user", op: "eq", value: ctx.team[0] }] })),
+      ).toBe(tooLong);
+      expect(
+        refusal(answers({ field: "sys.date", op: "between", value: { from: "x", to: "y" } })),
+      ).toBe("filters.value.from: Expected a date YYYY-MM-DD or a relative period");
+    });
+
+    test("without staff names in the catalog the staff column is «Staff member»", () => {
+      const fields = new Map([...catalog.fields].filter(([id]) => id !== "sys.user"));
+      const compiled = compileReport(answers(week), { ...ctx, catalog: { ...catalog, fields } });
+      expect(compiled.columns[4]).toMatchObject({ field: "sys.user", type: "text" });
+      expect(compiled.labelled).toEqual([1, 6]);
+      expect(new PgDialect().sqlToQuery(compiled.query).params).toContain("Staff member");
+    });
+
+    test("sys.question is a field of answers and photos only", () => {
+      expect(catalog.fields.get("sys.question")?.options?.on_shelf).toBe(
+        catalog.fields.get("q.on_shelf")?.label,
+      );
+      expect(
+        refusal({
+          schema_version: 1,
+          title: "T",
+          view: "table",
+          rows: ["sys.question"],
+          metrics: [{ field: "sys.visits" }],
+        }),
+      ).toBe("rows.0: sys.question cannot be combined with visit metrics");
+      expect(
+        refusal({
+          schema_version: 1,
+          title: "T",
+          view: "table",
+          rows: ["sys.question"],
+          metrics: [{ field: "q.shelf_photo_before", agg: "count" }],
+        }),
+      ).toBe("compiled");
+    });
+  });
 });

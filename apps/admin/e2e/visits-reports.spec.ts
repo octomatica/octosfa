@@ -5,11 +5,16 @@
 // the members — into the tables, as visits-supervisor.spec.ts does. Runs after visit-builder.spec.ts,
 // which publishes «Acme Audit» with two Yes/No questions of a per_product block (`display_ok`,
 // `on_shelf`): the availability question is not chosen by itself. Touches no other project.
+// Task 7.13 adds «Answers» on the same marts (second test).
 // Fixed emails: like the other specs, it expects a fresh stack (global-setup.ts, `retries: 0`).
 import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
 import { PASSWORD, USERS } from "./env";
+
+// Required at run time: Playwright's own loader cannot link exceljs' dependencies as an import.
+const ExcelJS = createRequire(import.meta.url)("exceljs") as typeof import("exceljs");
 
 const TEAM = "rpt-team@e2e.test";
 const OTHER = "rpt-other@e2e.test";
@@ -123,7 +128,7 @@ test("5.7: reports of a project, the availability question, a supervisor's team"
   await page.getByRole("link", { name: "Reports of Acme Audit" }).click();
   await expect(page.getByRole("heading", { name: "Reports: Acme Audit" })).toBeVisible();
   const list = page.getByRole("table", { name: "Reports" });
-  await expect(list.getByRole("link")).toHaveCount(7);
+  await expect(list.getByRole("link")).toHaveCount(8);
   await expect(
     list.getByText("Not set up: choose the availability question in the project settings"),
   ).toBeVisible();
@@ -169,4 +174,60 @@ test("5.7: reports of a project, the availability question, a supervisor's team"
   await expect(
     page.getByLabel("Employee").locator("option", { hasText: "Report Other" }),
   ).toHaveCount(0);
+});
+
+// Task 7.13 (S7-10, ADR-0087) on the marts of the test above: a row per answer of «On shelf?»,
+// filters of the screen, and the Excel file of the same columns made by the worker.
+test("7.13: «Answers» — a row per answer, the filters, the Excel file", async ({ page }) => {
+  await signIn(page, USERS.platformAdmin);
+  await page.getByRole("link", { name: "Acme", exact: true }).click();
+  await page.getByRole("link", { name: "Reports of Acme Audit" }).click();
+  await page.getByRole("table", { name: "Reports" }).getByRole("link", { name: "Answers" }).click();
+  const table = page.getByRole("region", { name: "Answers: table" });
+  const rows = table.getByRole("row").filter({ hasText: "On shelf?" });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: "Report Team" })).toContainText("No");
+  await expect(rows.filter({ hasText: "Report Other" })).toContainText("Yes");
+  await expect(rows.first()).toContainText("Cola 0.5");
+  await expect(rows.first()).toContainText("Zabka");
+
+  // Filters go to the URL and narrow the rows.
+  await page.getByLabel("Question").selectOption({ label: "On shelf?" });
+  await expect(page).toHaveURL(/question=on_shelf/);
+  await page.getByLabel("Employee").selectOption({ label: "Report Other" });
+  await expect(page).toHaveURL(/user=/);
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("Report Other");
+
+  // Excel: the same columns without the data of the row, the value typed.
+  await page.getByRole("button", { name: "Excel" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "The file is ready" })).toBeVisible({
+    timeout: 60_000,
+  });
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download" }).click();
+  const saved = await download;
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(await saved.path());
+  const sheet = workbook.getWorksheet("Answers");
+  expect(sheet?.getRow(1).values).toEqual([
+    undefined,
+    "Date",
+    "Outlet",
+    "Chain",
+    "Region",
+    "Staff member",
+    "Question",
+    "SKU",
+    "Value",
+  ]);
+  expect(sheet?.rowCount).toBe(2);
+  const row = sheet?.getRow(2);
+  expect([row?.getCell(3).value, row?.getCell(5).value, row?.getCell(6).value]).toEqual([
+    "Zabka",
+    "Report Other",
+    "On shelf?",
+  ]);
+  expect(row?.getCell(8).value).toBe(true);
 });

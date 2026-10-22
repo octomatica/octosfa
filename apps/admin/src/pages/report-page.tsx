@@ -21,17 +21,26 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { AnswersTable } from "@/features/answers-table";
 import { ExportButton } from "@/features/exports";
 import { PhotoFeed } from "@/features/photo-feed";
 import {
   useProjects,
   useReportDefinitionRuns,
   useReportFields,
+  useReportPages,
   useReportRun,
   useReports,
 } from "@/features/queries";
 import { ReportChart } from "@/features/report-chart";
 import { canManageReportSettings, canViewVisits, isObserver, staffNamesHidden } from "@/lib/access";
+import {
+  answersOptions,
+  answersRunFilters,
+  PERIOD_HINT,
+  periodBounds,
+  periodTooLong,
+} from "@/lib/answers";
 import { useApi } from "@/lib/api-context";
 import {
   PHOTO_SCREEN_FIELDS,
@@ -154,24 +163,31 @@ function ReportScreen({
   // The photo report (task 5.8) filters by what its feed API takes: no region and no supervisor,
   // but the question and the SKU of the photos.
   const photos = views[0]?.view === "photos";
+  // «Answers» (task 7.13): a row per answer, filtered by the question too, at most 93 days.
+  const answers = views[0]?.view === "answers";
   const options = photos
     ? {
         period: true,
         date: false,
         fields: PHOTO_SCREEN_FIELDS.filter((f) => !staffHidden || f !== "user"),
       }
-    : screenOptions(views, staffHidden);
-  const applied = photos
-    ? {
-        ...applicableSearch(search, options),
-        ...(search.question ? { question: search.question } : {}),
-      }
-    : applicableSearch(search, options);
+    : answers
+      ? answersOptions(staffHidden)
+      : screenOptions(views, staffHidden);
+  const applied =
+    photos || answers
+      ? {
+          ...applicableSearch(search, options),
+          ...(search.question ? { question: search.question } : {}),
+        }
+      : applicableSearch(search, options);
   // The feed's query; its dates also give the choices of the filters, so they are of the same days.
   const feed = photos ? photoQuery(applied, defaultPeriod(views), todayIn(timeZone)) : undefined;
   const filters = feed
     ? { ...runFilters(applied), period: { from: feed.from, to: feed.to } }
-    : runFilters(applied);
+    : answers
+      ? answersRunFilters(applied)
+      : runFilters(applied);
   const setSearch = (next: ReportSearch) =>
     void navigate({
       to: "/projects/$projectId/reports/$reportId",
@@ -198,7 +214,14 @@ function ReportScreen({
                   <PhotoFilters projectId={projectId} search={applied} set={set} />
                 ),
               }
-            : {})}
+            : answers
+              ? {
+                  periodLimit: true,
+                  extra: (set: SetSearch) => (
+                    <AnswerQuestionFilter projectId={projectId} search={applied} set={set} />
+                  ),
+                }
+              : {})}
         />
       )}
       {!notConfigured && (
@@ -221,6 +244,14 @@ function ReportScreen({
       )}
       {feed && !notConfigured ? (
         <PhotoReportFeed projectId={projectId} query={feed} timeZone={timeZone} />
+      ) : answers && !notConfigured ? (
+        <AnswersView
+          key={JSON.stringify(filters)}
+          projectId={projectId}
+          reportId={report.id}
+          title={views[0]?.title ?? report.title}
+          filters={filters}
+        />
       ) : notConfigured ? (
         <NotConfigured projectId={projectId} missing={report.missing_params} />
       ) : (
@@ -264,6 +295,7 @@ function ReportFilters({
   onChange,
   choiceDefinition,
   extra,
+  periodLimit = false,
 }: {
   projectId: string;
   views: ReportDefinition[];
@@ -276,6 +308,8 @@ function ReportFilters({
   choiceDefinition?: (field: ScreenField) => ReportDefinition;
   /** Filters of one report after the common ones. */
   extra?: (set: SetSearch) => ReactNode;
+  /** Custom dates at most 93 days apart («Answers», RFC-5). */
+  periodLimit?: boolean;
 }) {
   const preset = search.period ?? defaultPeriod(views) ?? "";
   const period = choicesPeriod(filters);
@@ -300,6 +334,12 @@ function ReportFilters({
   useEffect(() => setFrom(search.from ?? ""), [search.from]);
   useEffect(() => setTo(search.to ?? ""), [search.to]);
   const custom = search.period === "custom" || preset === "custom";
+  const bounds: { minFrom?: string | undefined; maxTo?: string | undefined } = periodLimit
+    ? periodBounds(from || undefined, to || undefined)
+    : {};
+  /** A custom period the screen keeps but does not apply: longer than «Answers» takes. */
+  const fits = (f: string, t: string) =>
+    !periodLimit || !periodTooLong({ period: "custom", from: f, to: t });
   return (
     <section aria-label="Filters" className="flex flex-wrap items-end gap-4">
       {options.period && (
@@ -338,9 +378,10 @@ function ReportFilters({
               className="w-40"
               value={from}
               max={to || undefined}
+              min={bounds.minFrom}
               onChange={(e) => {
                 setFrom(e.target.value);
-                if (e.target.value && to && e.target.value <= to)
+                if (e.target.value && to && e.target.value <= to && fits(e.target.value, to))
                   set({ period: "custom", from: e.target.value, to });
               }}
             />
@@ -353,13 +394,21 @@ function ReportFilters({
               className="w-40"
               value={to}
               min={from || undefined}
+              max={bounds.maxTo}
               onChange={(e) => {
                 setTo(e.target.value);
-                if (e.target.value && from && from <= e.target.value)
+                if (e.target.value && from && from <= e.target.value && fits(from, e.target.value))
                   set({ period: "custom", from, to: e.target.value });
               }}
             />
           </div>
+          {periodLimit && (
+            <p
+              className={`self-center text-xs ${from && to && !fits(from, to) ? "text-destructive" : "text-muted-foreground"}`}
+            >
+              {PERIOD_HINT}
+            </p>
+          )}
         </>
       )}
       {options.date && (
@@ -489,6 +538,79 @@ function PhotoFilters({
       choices={questions}
       onChange={(question) => set({ question })}
     />
+  );
+}
+
+/**
+ * The question of «Answers»: every question of the catalog (В8), an old one marked; photo
+ * questions too — their rows count the photos.
+ */
+function AnswerQuestionFilter({
+  projectId,
+  search,
+  set,
+}: {
+  projectId: string;
+  search: ReportSearch;
+  set: SetSearch;
+}) {
+  const fields = useReportFields(projectId);
+  const questions = (fields.data?.fields ?? [])
+    .filter((f) => f.id.startsWith("q."))
+    .map((f) => ({
+      value: f.id.slice("q.".length),
+      text: f.archived ? `${f.label} (not in the template)` : f.label,
+    }))
+    .sort((a, b) => a.text.localeCompare(b.text));
+  return (
+    <ChoiceFilter
+      id="report-filter-question"
+      label="Question"
+      value={search.question}
+      choices={questions}
+      onChange={(question) => set({ question })}
+    />
+  );
+}
+
+/** «Answers» with the screen's filters: pages of 500 rows (ADR-0087 п. 5). */
+function AnswersView({
+  projectId,
+  reportId,
+  title,
+  filters,
+}: {
+  projectId: string;
+  reportId: string;
+  title: string;
+  filters: RunFilters;
+}) {
+  const api = useApi();
+  const user = useSyncExternalStore(
+    (listener) => api.session.subscribe(listener),
+    () => api.session.get()?.user,
+  );
+  const pages = useReportPages(projectId, reportId, { view: 0, ...filters });
+  return (
+    <section aria-label={title} className="grid gap-2">
+      <RunState
+        projectId={projectId}
+        isPending={pages.isPending}
+        error={pages.error}
+        onRetry={() => void pages.refetch()}
+      />
+      {pages.data && (
+        <AnswersTable
+          title={title}
+          pages={pages.data.pages}
+          hasNextPage={pages.hasNextPage}
+          isFetchingNextPage={pages.isFetchingNextPage}
+          onNextPage={() => void pages.fetchNextPage()}
+          projectId={projectId}
+          canOpenVisit={user ? canViewVisits(user, projectId) : false}
+        />
+      )}
+    </section>
   );
 }
 
