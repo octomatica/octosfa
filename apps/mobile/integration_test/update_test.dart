@@ -104,7 +104,10 @@ void main() {
         find.byKey(const Key('outlet.start.slice1_visit')),
       );
       expect(find.byKey(const Key('outlet.update_required')), findsNothing);
-      await tester.pageBack();
+      // The outlet card is a bottom sheet: closed as by a tap outside it.
+      Navigator.of(
+        tester.element(find.byKey(const Key('outlet.start.slice1_visit'))),
+      ).pop();
       await tester.pumpAndSettle();
 
       await tapKey(tester, 'tab.day');
