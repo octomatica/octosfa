@@ -72,7 +72,7 @@ async function main(): Promise<number> {
       return 1;
     }
     projectId = found.id;
-    const app = await buildApp({ ...services, logger }, { minAppVersion: config.minAppVersion });
+    const app = await buildApp({ ...services, logger });
     const tokens = operatorTokens({
       db: services.authDb,
       jwtSecret: config.jwtSecret,

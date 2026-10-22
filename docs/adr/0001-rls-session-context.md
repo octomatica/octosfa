@@ -67,4 +67,4 @@ RFC-0 и RFC-3 задают изоляцию клиентов через RLS в 
 - Задача 0.10 (API клиентов и проектов): список и создание клиентов — через `sfa_platform`; всё внутри клиента — через `sfa_app`.
 - Staging и production (0.9, срез 7): учётные данные обеих ролей хранятся отдельными секретами.
 
-**Дополнение.** Права `sfa_platform` на `user` и таблицы `auth` (задача 0.6) — [ADR-0009](0009-auth-implementation-decisions.md) п. 1.
+**Дополнение.** Права `sfa_platform` на `user` и таблицы `auth` (задача 0.6) — [ADR-0009](0009-auth-implementation-decisions.md) п. 1. Таблица релизов мобилки `app_release` и модуль `releases`, открывающий пул `sfa_platform` (задача 7.6), — [ADR-0081](0081-app-release-table-and-versions-api.md).

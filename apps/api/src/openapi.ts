@@ -25,6 +25,7 @@ import {
   projectLookup,
   projectSettings,
 } from "./modules/projects/index.ts";
+import { createReleases } from "./modules/releases/index.ts";
 import { createReports, syncLastPrices } from "./modules/reports/index.ts";
 import { createSync, syncState } from "./modules/sync/index.ts";
 import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
@@ -132,6 +133,8 @@ export function offlineModules() {
       sync: syncState,
       storage: undefined,
     }),
+    // Mobile responses tell `MIN_APP_VERSION` alone: the table cannot be read here.
+    releases: createReleases({ db: platformDb, auth, accounts: auth.accounts }),
   };
 }
 

@@ -46,6 +46,7 @@ import {
   projectLookup,
   projectSettings,
 } from "../src/modules/projects/index.ts";
+import { createReleases } from "../src/modules/releases/index.ts";
 import {
   createReports,
   type ReportsOptions,
@@ -275,6 +276,13 @@ export async function harness(
     storage: options.storage,
     now: () => now,
   });
+  const releases = createReleases({
+    db: authDb,
+    auth,
+    accounts: auth.accounts,
+    minAppVersion: options.minAppVersion,
+    nowMs: () => now.getTime(),
+  });
   const sync = createSync({
     appDb,
     auth,
@@ -288,7 +296,7 @@ export async function harness(
     outletNames: visitOutlets,
     settings: projectSettings,
     lastPrices: syncLastPrices,
-    minAppVersion: options.minAppVersion,
+    minAppVersion: async () => (await releases.versions()).min,
     now: () => now,
   });
   const reports = createReports({
@@ -319,9 +327,10 @@ export async function harness(
       plans,
       tasks,
       reports,
+      releases,
       errors: options.errors,
     },
-    { adminOrigin: "https://admin.example.test", minAppVersion: options.minAppVersion },
+    { adminOrigin: "https://admin.example.test" },
   );
   const Me = z.object({ id: z.string(), is_platform_admin: z.boolean() });
   const me = (request: Parameters<typeof currentUser>[0]) => {

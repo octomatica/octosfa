@@ -69,8 +69,11 @@ export interface SyncOptions {
   settings: Pick<ProjectSettings, "mobileSettings">;
   /** Stream `last_prices` (`syncLastPrices` of the `reports` module, ADR-0068). */
   lastPrices: SyncLastPrices;
-  /** Oldest app version served pull and config (ADR-0044); unset — `0.0.0`, no minimum. */
-  minAppVersion?: string | undefined;
+  /**
+   * Oldest app version served pull and config (ADR-0044) — `versions()` of the `releases` module,
+   * the same value as the header `X-Min-App-Version`; unset — `0.0.0`, no minimum.
+   */
+  minAppVersion?: (() => Promise<string>) | undefined;
   /** Clock of the device-time skew and of the plan window; tests move it. */
   now?: () => Date;
 }
@@ -101,7 +104,7 @@ export function createSync(options: SyncOptions): Sync {
       service,
       options.auth,
       now,
-      options.minAppVersion ?? NO_MINIMUM_APP_VERSION,
+      options.minAppVersion ?? (async () => NO_MINIMUM_APP_VERSION),
     ),
   };
 }

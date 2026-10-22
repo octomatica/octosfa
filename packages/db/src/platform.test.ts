@@ -83,6 +83,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     refresh_token: ["SELECT", "INSERT"],
     // Task 3.9 (ADR-0042): copies of local database keys are saved, issued and deleted.
     db_key_copy: ["SELECT", "INSERT", "DELETE"],
+    // Task 7.6 (ADR-0069 п. 7, 15): releases are added and edited, never deleted (`withdrawn`).
+    app_release: ["SELECT", "INSERT"],
     // Task 7.3 (ADR-0085): the Access log page reads the journal; rows past 24 months are deleted.
     platform_access_log: ["SELECT", "DELETE"],
   },
@@ -205,6 +207,21 @@ const EXPECTED_COLUMNS: Record<
     auth_session: { UPDATE: ["revoked_at"] },
     refresh_token: { UPDATE: ["used_at", "voided_at"] },
     db_key_copy: { UPDATE: ["ciphertext", "device_id", "nonce", "seen_at", "updated_at"] },
+    // ADR-0069 п. 15: every field of the form; never the id or the creation time.
+    app_release: {
+      UPDATE: [
+        "app_store_url",
+        "build",
+        "min_supported",
+        "notes",
+        "platforms",
+        "play_store_url",
+        "released_at",
+        "status",
+        "updated_at",
+        "version",
+      ],
+    },
     // ADR-0085: the status of the response, once.
     platform_access_log: { UPDATE: ["status"] },
   },

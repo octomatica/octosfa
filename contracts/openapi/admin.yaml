@@ -260,6 +260,107 @@ components:
       required:
         - email
         - password
+    CreateAppReleaseRequestInput:
+      type: object
+      properties:
+        version:
+          type: string
+          pattern: ^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$
+        build:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        platforms:
+          minItems: 1
+          maxItems: 2
+          type: array
+          items:
+            type: string
+            enum:
+              - android
+              - ios
+        status:
+          type: string
+          enum:
+            - testing
+            - released
+            - withdrawn
+          description: "`testing` — testers only; `released` — out to users, the highest
+            one is the latest; `withdrawn` — pulled back (ADR-0069 п. 7)"
+        released_at:
+          nullable: true
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        notes:
+          type: string
+          maxLength: 20000
+        min_supported:
+          type: boolean
+        play_store_url:
+          nullable: true
+          type: string
+          maxLength: 500
+          format: uri
+        app_store_url:
+          nullable: true
+          type: string
+          maxLength: 500
+          format: uri
+      required:
+        - version
+        - build
+        - platforms
+        - status
+      additionalProperties: false
+    UpdateAppReleaseRequestInput:
+      type: object
+      properties:
+        version:
+          type: string
+          pattern: ^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$
+        build:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        platforms:
+          minItems: 1
+          maxItems: 2
+          type: array
+          items:
+            type: string
+            enum:
+              - android
+              - ios
+        status:
+          type: string
+          enum:
+            - testing
+            - released
+            - withdrawn
+          description: "`testing` — testers only; `released` — out to users, the highest
+            one is the latest; `withdrawn` — pulled back (ADR-0069 п. 7)"
+        released_at:
+          nullable: true
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        notes:
+          type: string
+          maxLength: 20000
+        min_supported:
+          type: boolean
+        play_store_url:
+          nullable: true
+          type: string
+          maxLength: 500
+          format: uri
+        app_store_url:
+          nullable: true
+          type: string
+          maxLength: 500
+          format: uri
+      additionalProperties: false
     CreateOutletRequestInput:
       type: object
       properties:
@@ -1819,6 +1920,206 @@ components:
         - access_token
         - access_expires_in
         - user
+      additionalProperties: false
+    AppRelease:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        version:
+          type: string
+        build:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        platforms:
+          type: array
+          items:
+            type: string
+            enum:
+              - android
+              - ios
+        status:
+          type: string
+          enum:
+            - testing
+            - released
+            - withdrawn
+          description: "`testing` — testers only; `released` — out to users, the highest
+            one is the latest; `withdrawn` — pulled back (ADR-0069 п. 7)"
+        released_at:
+          nullable: true
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        notes:
+          type: string
+        min_supported:
+          type: boolean
+        play_store_url:
+          nullable: true
+          type: string
+        app_store_url:
+          nullable: true
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - version
+        - build
+        - platforms
+        - status
+        - released_at
+        - notes
+        - min_supported
+        - play_store_url
+        - app_store_url
+        - created_at
+        - updated_at
+      additionalProperties: false
+    AppReleaseListItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        version:
+          type: string
+        build:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        platforms:
+          type: array
+          items:
+            type: string
+            enum:
+              - android
+              - ios
+        status:
+          type: string
+          enum:
+            - testing
+            - released
+            - withdrawn
+          description: "`testing` — testers only; `released` — out to users, the highest
+            one is the latest; `withdrawn` — pulled back (ADR-0069 п. 7)"
+        released_at:
+          nullable: true
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        notes:
+          type: string
+        min_supported:
+          type: boolean
+        play_store_url:
+          nullable: true
+          type: string
+        app_store_url:
+          nullable: true
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        updated_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        latest:
+          type: boolean
+        devices_on_version:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Devices in use with this version (any build), ADR-0069 п. 14
+        devices_below_version:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: "Devices in use older than this version: the confirmation of a new
+            minimum (ADR-0069 п. 15)"
+      required:
+        - id
+        - version
+        - build
+        - platforms
+        - status
+        - released_at
+        - notes
+        - min_supported
+        - play_store_url
+        - app_store_url
+        - created_at
+        - updated_at
+        - latest
+        - devices_on_version
+        - devices_below_version
+      additionalProperties: false
+    AppReleaseList:
+      type: object
+      properties:
+        releases:
+          type: array
+          items:
+            $ref: "#/components/schemas/AppReleaseListItem"
+        min_app_version:
+          type: string
+          description: "The minimum served now, as `X-Min-App-Version`: the minimum
+            supported release or `MIN_APP_VERSION` of the environment, whichever
+            is higher"
+        latest_version:
+          nullable: true
+          type: string
+        devices:
+          type: object
+          properties:
+            scope:
+              type: string
+              enum:
+                - all
+                - own
+              description: "`all` — every project (Platform admin); `own` — the projects where
+                the user is Project admin or observer"
+            below_minimum:
+              type: array
+              items:
+                type: object
+                properties:
+                  project_id:
+                    type: string
+                    format: uuid
+                    pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  devices:
+                    type: integer
+                    minimum: -9007199254740991
+                    maximum: 9007199254740991
+                required:
+                  - project_id
+                  - devices
+                additionalProperties: false
+          required:
+            - scope
+            - below_minimum
+          additionalProperties: false
+          description: Devices in use (mobile members, not revoked, active user, live
+            session) older than the minimum, by project
+      required:
+        - releases
+        - min_app_version
+        - latest_version
+        - devices
       additionalProperties: false
     AccessLogEntry:
       type: object
@@ -8299,6 +8600,124 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/app-releases:
+    get:
+      summary: Releases of the mobile app, newest first, with devices in use by
+        version (Platform admin, Project admin, observer; ADR-0069 п. 13)
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppReleaseList"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Add a release (Platform admin); `min_supported` takes the flag off the
+        previous minimum
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAppReleaseRequestInput"
+      responses:
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppRelease"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/app-releases/{releaseId}:
+    patch:
+      summary: "Edit a release (Platform admin): a field not sent does not change;
+        releases are not deleted — `withdrawn`"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAppReleaseRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: releaseId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppRelease"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
           description: Default Response
           content:
             application/json:

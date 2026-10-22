@@ -1782,10 +1782,13 @@ paths:
     post:
       summary: Pull reference data and the plan by streams (up to 500 records per
         stream and page), the current config version and project settings
-      description: Every mobile response has the header X-Min-App-Version, the oldest
-        app version served pull and config. An older app (X-App-Version) gets
-        426 here; visits, photos and sign-in are always accepted, so it sends
-        its outbox first and asks to update between visits (ADR-0044).
+      description: "Every mobile response has the header X-Min-App-Version, the oldest
+        app version served pull and config, and, once a version is released,
+        X-Latest-App-Version, the highest released one (ADR-0069 п. 6: an app
+        older than it but not older than the minimum offers an update and works
+        on). An older app (X-App-Version) gets 426 here; visits, photos and
+        sign-in are always accepted, so it sends its outbox first and asks to
+        update between visits (ADR-0044)."
       requestBody:
         required: true
         content:
@@ -1862,10 +1865,12 @@ paths:
         stable for the version; Cache-Control: private, max-age=31536000,
         immutable. If-None-Match with that ETag or * → 304 without a body. No
         such version in the project → 404. Every mobile response has the header
-        X-Min-App-Version, the oldest app version served pull and config. An
-        older app (X-App-Version) gets 426 here; visits, photos and sign-in are
-        always accepted, so it sends its outbox first and asks to update between
-        visits (ADR-0044)."
+        X-Min-App-Version, the oldest app version served pull and config, and,
+        once a version is released, X-Latest-App-Version, the highest released
+        one (ADR-0069 п. 6: an app older than it but not older than the minimum
+        offers an update and works on). An older app (X-App-Version) gets 426
+        here; visits, photos and sign-in are always accepted, so it sends its
+        outbox first and asks to update between visits (ADR-0044)."
       parameters:
         - schema:
             type: string

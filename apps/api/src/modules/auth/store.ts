@@ -519,6 +519,23 @@ export async function noteDeviceVersion(
     );
 }
 
+/** A live session of the device in `device.id`: not revoked, with an unused, unexpired token. */
+function liveSessionOf(tx: Transaction, at: Date) {
+  return tx
+    .select({ one: sql`1` })
+    .from(authSession)
+    .innerJoin(refreshToken, eq(refreshToken.sessionId, authSession.id))
+    .where(
+      and(
+        eq(authSession.deviceId, device.id),
+        isNull(authSession.revokedAt),
+        isNull(refreshToken.usedAt),
+        isNull(refreshToken.voidedAt),
+        sql`${refreshToken.expiresAt} > ${at}`,
+      ),
+    );
+}
+
 export interface OutdatedDeviceRow {
   id: string;
   userId: string;
@@ -540,19 +557,7 @@ export function outdatedDevicesOf(
   mobileRoles: readonly string[],
   at: Date,
 ): Promise<OutdatedDeviceRow[]> {
-  const live = tx
-    .select({ one: sql`1` })
-    .from(authSession)
-    .innerJoin(refreshToken, eq(refreshToken.sessionId, authSession.id))
-    .where(
-      and(
-        eq(authSession.deviceId, device.id),
-        isNull(authSession.revokedAt),
-        isNull(refreshToken.usedAt),
-        isNull(refreshToken.voidedAt),
-        sql`${refreshToken.expiresAt} > ${at}`,
-      ),
-    );
+  const live = liveSessionOf(tx, at);
   return tx
     .select({
       id: device.id,
@@ -581,4 +586,46 @@ export function outdatedDevicesOf(
       ),
     )
     .orderBy(user.name, device.id);
+}
+
+export interface DeviceVersionRow {
+  projectId: string;
+  deviceId: string;
+  /** As the app reported it (`1.4.0+12`). */
+  appVersion: string;
+}
+
+/**
+ * Devices in use with their app version, one row per project of the device's user (ADR-0069
+ * п. 14): a device of a user in two projects comes twice — count devices by id. The same «in use» as
+ * {@link outdatedDevicesOf}: a mobile member's device that is not revoked, of an active user, with a
+ * live refresh token. `projectIds` — only these projects; `undefined` — every project.
+ */
+export function deviceVersionsOf(
+  tx: Transaction,
+  projectIds: readonly string[] | undefined,
+  mobileRoles: readonly string[],
+  at: Date,
+): Promise<DeviceVersionRow[]> {
+  const live = liveSessionOf(tx, at);
+  return tx
+    .select({
+      projectId: projectMembership.projectId,
+      deviceId: device.id,
+      appVersion: device.appVersion,
+    })
+    .from(device)
+    .innerJoin(user, eq(user.id, device.userId))
+    .innerJoin(
+      projectMembership,
+      and(
+        eq(projectMembership.userId, device.userId),
+        inArray(projectMembership.role, mobileRoles as ("field_worker" | "supervisor")[]),
+        projectIds === undefined
+          ? undefined
+          : inArray(projectMembership.projectId, [...projectIds]),
+      ),
+    )
+    .where(and(isNull(device.revokedAt), isNull(user.deactivatedAt), sql`EXISTS (${live})`))
+    .orderBy(projectMembership.projectId, device.id);
 }

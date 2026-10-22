@@ -28,6 +28,7 @@ import {
   projectLookup,
   projectSettings,
 } from "./modules/projects/index.ts";
+import { createReleases } from "./modules/releases/index.ts";
 import { createReports, syncLastPrices } from "./modules/reports/index.ts";
 import { createSync, syncState } from "./modules/sync/index.ts";
 import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
@@ -157,6 +158,14 @@ export function createServices(
     storage: photoStorage,
     ...now,
   });
+  // ADR-0069 п. 4: the minimum from `app_release` (sfa_platform), `MIN_APP_VERSION` its floor.
+  const releases = createReleases({
+    db: authDb,
+    auth,
+    accounts: auth.accounts,
+    minAppVersion: config.minAppVersion,
+    onVersionsError: (err) => logger.warn({ err }, "app versions not read: the last known stay"),
+  });
   const sync = createSync({
     appDb: db,
     auth,
@@ -170,7 +179,7 @@ export function createServices(
     outletNames: visitOutlets,
     settings: projectSettings,
     lastPrices: syncLastPrices,
-    minAppVersion: config.minAppVersion,
+    minAppVersion: async () => (await releases.versions()).min,
     ...now,
   });
   return {
@@ -187,6 +196,7 @@ export function createServices(
     plans,
     tasks,
     reports,
+    releases,
     async close() {
       await Promise.all([db.close(), authDb.close()]);
     },
