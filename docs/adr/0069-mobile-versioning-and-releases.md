@@ -2,6 +2,8 @@
 
 Статус: утверждён · 2026-10-22 (PR #250; объём п. 10–11, интерфейс п. 12–15 и язык заметок — владельцем 2026-10-22: «Все подтверждаю. Язык пока что английский») · затрагивает RFC-3 §«Окружения и доставка» (строка о мобилке, «вручную по тегу релиза»); RFC-1 §«Минимальная версия приложения»; RFC-4 §«Чего нет»; [ADR-0013](0013-manual-test-builds.md) п. 5; [ADR-0029](0029-testflight-from-owner-mac.md) п. 5; [ADR-0044](0044-minimum-app-version.md) п. 1, 7; план MVP §«Срез 7»
 
+> Изменён [ADR-0079](0079-slice-7-scope.md) · 2026-10-22: публикация в сторах (п. 8 — Play Internal, `fastlane ios production`; кнопка магазина п. 6) — после MVP, [#272](https://github.com/champion-automatica/octosfa/issues/272); до неё Android-сборки тестерам — Firebase App Distribution по тегу `mobile/v*`, iOS — TestFlight с Mac владельца, полоса «Update available» без кнопки магазина.
+
 ## Контекст
 
 Сейчас есть: версия `X.Y.Z+N` в `pubspec.yaml` (ADR-0029 п. 5), заголовки `X-App-Version` / `X-Min-App-Version`, 426 на pull и конфиг, переменная `MIN_APP_VERSION` окружения API и экран «Update the app» без ссылки на магазин (ADR-0044), сценарий `fastlane ios staging` с Mac владельца (ADR-0029), Sentry-релиз сервера = SHA коммита (`deploy-staging.yml`), формат заголовков PR `[задача] Область: что сделано`. Нет: правил, когда и как поднимать версию; тегов и GitHub Releases (ни одного тега в репозитории); changelog; правил для release notes; сборки и выкладки Android; production-сценариев fastlane; мягкого напоминания обновиться; раздела в админке с историей версий. RFC-3 обещает всё это срезу 7 одной строкой «публикация в сторах».
