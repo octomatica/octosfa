@@ -309,7 +309,7 @@ describe("every admin route refuses the observer unless ADR-0074 opens it", () =
 });
 
 describe("S5-1: the client sees their reports and only their data", () => {
-  test("«Reports» — the five for the client, each with the data of this project", async () => {
+  test("«Reports» — the six for the client, each with the data of this project", async () => {
     const list = await reports();
     expect(list.map((e) => e.template_key)).toEqual([
       "plan_completion",
@@ -317,6 +317,7 @@ describe("S5-1: the client sees their reports and only their data", () => {
       "prices",
       "promo",
       "photos",
+      "answers",
     ]);
     const plan = await runView((await byKey("plan_completion")).id, 1);
     expect(plan.statusCode, plan.body).toBe(200);

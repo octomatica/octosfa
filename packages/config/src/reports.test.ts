@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
+  ANSWERS_MAX_DAYS,
+  ANSWERS_PAGE_SIZE,
   instantiateReportTemplate,
   parseReportDefinition,
   parseReportTemplate,
@@ -73,9 +75,10 @@ describe("definition fixtures (contracts/fixtures/reports)", () => {
 describe("standard report templates (contracts/report-templates)", () => {
   const all = templates.map(([f, d]) => [f, d] as const);
 
-  test("are the 7 reports of RFC-5, in order", () => {
+  test("are the 7 reports of RFC-5 and «Answers» (ADR-0078), in order", () => {
     const parsed = all.map(([f]) => template(`report-templates/${f}`));
     expect(parsed.map((t) => t.key).sort()).toEqual([
+      "answers",
       "availability",
       "photos",
       "plan_completion",
@@ -84,7 +87,7 @@ describe("standard report templates (contracts/report-templates)", () => {
       "tasks",
       "team_activity",
     ]);
-    expect(parsed.map((t) => t.order).sort()).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(parsed.map((t) => t.order).sort()).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
   });
 
   test.each(all)("%s passes the template schema and names its file by key", (file, doc) => {
@@ -128,6 +131,7 @@ describe("standardReportTemplates", () => {
       "promo",
       "photos",
       "tasks",
+      "answers",
     ]);
     expect(list).toEqual(
       templates.map(([f]) => template(`report-templates/${f}`)).sort((a, b) => a.order - b.order),
@@ -326,6 +330,12 @@ describe("tables of the semantic layer", () => {
       expect(reportDefinitionSchema.safeParse(definition(agg)).success).toBe(true);
   });
 
+  test("answers come in pages of 500 over at most 93 days (ADR-0087)", () => {
+    expect(ANSWERS_PAGE_SIZE).toBe(500);
+    expect(ANSWERS_MAX_DAYS).toBe(93);
+    expect(REPORT_SYSTEM_FIELDS["sys.question"]).toEqual({ kind: "dimension", label: "Question" });
+  });
+
   test("system fields are dimensions or metrics with a label", () => {
     for (const [id, f] of Object.entries(REPORT_SYSTEM_FIELDS)) {
       expect(id).toMatch(/^sys\.[a-z][a-z0-9_]*$/);
@@ -343,9 +353,9 @@ function reportDefinitionSchemaParams(): string[] {
 }
 
 describe("review fixes", () => {
-  test("the main view of every template is a table, a pivot or photos (exported to Excel)", () => {
+  test("the main view of every template is a table, a pivot, photos or answers (Excel)", () => {
     for (const [file] of templates) {
-      expect(["table", "pivot", "photos"]).toContain(
+      expect(["table", "pivot", "photos", "answers"]).toContain(
         template(`report-templates/${file}`).views[0]?.view,
       );
     }

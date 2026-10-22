@@ -29,6 +29,9 @@
         },
         {
           "$ref": "#/$defs/PhotosReport"
+        },
+        {
+          "$ref": "#/$defs/AnswersReport"
         }
       ]
     },
@@ -239,6 +242,30 @@
         },
         "view": {
           "const": "photos"
+        },
+        "filters": {
+          "$ref": "#/$defs/Filter"
+        }
+      }
+    },
+    "AnswersReport": {
+      "description": "Answers of visits, a row per answer (per answer × SKU in a per-SKU block); fixed columns, newest first, pages of 500, a period of up to 93 days (RFC-5 «Стандартные отчёты», ADR-0087).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "title", "view"],
+      "properties": {
+        "schema_version": {
+          "description": "Format version of the definition (RFC-5).",
+          "type": "integer",
+          "minimum": 1
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "view": {
+          "const": "answers"
         },
         "filters": {
           "$ref": "#/$defs/Filter"
@@ -572,7 +599,7 @@
           }
         },
         "views": {
-          "description": "The first is the main one (table, pivot or photos; exported to Excel); the others are shown with it.",
+          "description": "The first is the main one (table, pivot, photos or answers; exported to Excel); the others are shown with it.",
           "type": "array",
           "minItems": 1,
           "maxItems": 3,

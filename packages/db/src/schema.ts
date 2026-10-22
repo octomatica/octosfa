@@ -1417,6 +1417,11 @@ export interface ExportColumn {
   currency?: string | undefined;
   /** Labels of values by key: options of a question, names of cancellation reasons. */
   options?: Record<string, string> | undefined;
+  /**
+   * Data of the row, not written as a column (ADR-0087 п. 4): `answer.type` of «Answers» tells how
+   * to read the `answer` value of the same row.
+   */
+  hidden?: boolean | undefined;
 }
 
 /**

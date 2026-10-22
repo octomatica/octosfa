@@ -82,6 +82,7 @@ const metricColumn = (type: "integer" | "percent", label: string): ReportColumn 
   agg: null,
   currency: null,
   options: null,
+  hidden: false,
 });
 
 /** A chart of the home page as the series of the report chart. */
