@@ -17,11 +17,21 @@ function system(dark: boolean) {
     addEventListener: (_: string, l: Change) => listeners.add(l),
     removeEventListener: (_: string, l: Change) => listeners.delete(l),
   };
-  vi.stubGlobal("matchMedia", () => query);
-  return (next: boolean) => {
-    dark = next;
-    for (const l of listeners) l({ matches: next });
-  };
+  // A new object on each call, as in browsers.
+  vi.stubGlobal("matchMedia", () => ({
+    get matches() {
+      return dark;
+    },
+    addEventListener: query.addEventListener,
+    removeEventListener: query.removeEventListener,
+  }));
+  return Object.assign(
+    (next: boolean) => {
+      dark = next;
+      for (const l of listeners) l({ matches: next });
+    },
+    { listeners },
+  );
 }
 
 /** The module as on a fresh page load. */
@@ -43,11 +53,13 @@ describe("theme choice", () => {
     const setSystem = system(true);
     const { useTheme } = await load();
     expect(isDark()).toBe(true);
-    const { result } = renderHook(() => useTheme());
+    const { result, unmount } = renderHook(() => useTheme());
     expect(result.current).toEqual({ preference: "system", resolved: "dark" });
     act(() => setSystem(false));
     expect(result.current.resolved).toBe("light");
     expect(isDark()).toBe(false);
+    unmount();
+    expect(setSystem.listeners.size).toBe(0);
   });
 
   it("keeps Light or Dark over the system and across a reload", async () => {

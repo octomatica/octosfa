@@ -109,12 +109,21 @@ describe("screens", () => {
   const SIZE = /\btext-(?:lg|3xl|4xl|5xl|6xl|\[\d)/;
   // The accent fill is too dark for text on the dark background: text of the accent is text-link.
   const ACCENT_TEXT = /\btext-primary(?!-)/;
+  // Tokens already switch with the theme: a dark: pair means a color outside them.
+  const DARK_PAIR = /\bdark:[\w[-]/;
+  const NAMED =
+    /\b(?:fill|stroke|color|background|backgroundColor|borderColor)(?:=|:\s*)["'](?!none|currentColor|transparent|inherit|var\()[a-zA-Z]+["']/;
+  // A focus ring is an element border (≥ 3:1): the ring token at full strength.
+  const FADED_RING = /\b(?:ring|outline)-ring\//;
 
   it.each([
     ["Tailwind palette colors", PALETTE],
     ["literal colors", LITERAL],
     ["font sizes outside the scale", SIZE],
     ["the accent fill as text color", ACCENT_TEXT],
+    ["dark: pairs", DARK_PAIR],
+    ["named colors", NAMED],
+    ["faded focus rings", FADED_RING],
   ])("use no %s", (_, pattern) => {
     const found = files.flatMap((f) =>
       readFileSync(f, "utf8")

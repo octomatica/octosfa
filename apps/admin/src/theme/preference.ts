@@ -28,7 +28,7 @@ function readPreference(): ThemePreference {
 }
 
 function systemDark(): boolean {
-  return typeof window.matchMedia === "function" && window.matchMedia(DARK_QUERY).matches;
+  return systemQuery?.matches ?? false;
 }
 
 export function resolveTheme(preference: ThemePreference, dark: boolean): ResolvedTheme {
@@ -48,6 +48,10 @@ function apply(preference: ThemePreference) {
   }
 }
 
+// One MediaQueryList: matchMedia returns a new object on each call, so a listener added to one
+// could not be removed from another.
+const systemQuery = typeof window.matchMedia === "function" ? window.matchMedia(DARK_QUERY) : null;
+
 const onSystemChange = () => apply(state.preference);
 // Another tab changed the choice.
 const onStorage = (event: StorageEvent) => {
@@ -56,14 +60,14 @@ const onStorage = (event: StorageEvent) => {
 
 function subscribe(listener: () => void) {
   if (listeners.size === 0) {
-    window.matchMedia?.(DARK_QUERY).addEventListener("change", onSystemChange);
+    systemQuery?.addEventListener("change", onSystemChange);
     window.addEventListener("storage", onStorage);
   }
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
     if (listeners.size === 0) {
-      window.matchMedia?.(DARK_QUERY).removeEventListener("change", onSystemChange);
+      systemQuery?.removeEventListener("change", onSystemChange);
       window.removeEventListener("storage", onStorage);
     }
   };

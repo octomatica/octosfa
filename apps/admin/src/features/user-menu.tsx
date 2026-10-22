@@ -64,7 +64,7 @@ export function UserMenu({ email, onSignOut }: { email: string; onSignOut: () =>
                 <label
                   key={p}
                   className={cn(
-                    "cursor-pointer rounded px-2 py-1 text-center text-sm has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50",
+                    "cursor-pointer rounded px-2 py-1 text-center text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
                     preference === p
                       ? "bg-background font-medium text-foreground shadow-xs"
                       : "text-muted-foreground hover:text-foreground",
