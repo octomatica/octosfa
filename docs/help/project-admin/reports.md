@@ -20,7 +20,7 @@ server accepts it.
 | Tasks | tasks by assignee: set, done, overdue, cancelled, completion % | no |
 | Team activity | visits of each employee today: first and last visit, average duration, share outside the geofence, last sync | no |
 
-A report that says **Not set up** needs a question chosen in [Project settings](project-settings.md),
+A report that says "Not set up" (on its page: "This report is not set up yet.") needs a question chosen in [Project settings](project-settings.md),
 section **Reports**: for example, which Yes/No question means availability.
 
 ## Work with a report

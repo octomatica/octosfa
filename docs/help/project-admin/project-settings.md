@@ -47,7 +47,8 @@ kind is chosen automatically; otherwise choose it and select **Save**.
 - **Promo period question** — a date range question. "Promo" shows outlets where the promo is on at
   the chosen date.
 
-A report without its question says "Not set up" and the home page tile asks to choose it.
+A report without its question says "This report is not set up yet.", and its home page tile says
+**Choose the question in the settings**.
 
 **Hide staff names from the client** — the client observer sees no Employee and Supervisor columns or
 filters in reports, and "Staff member" instead of a name on photos and visits. Times and coordinates

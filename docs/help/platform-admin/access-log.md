@@ -23,7 +23,8 @@ Open **Access log** in the top bar and narrow the list:
 The newest requests come first. Select **Load more** to see older ones.
 
 Each row shows the **Time**, the **Platform admin**, the **Client**, the **Project**, the
-**Operation** (the method and the address of the request, without its contents) and the **Status**
+**Operation** (the method and the kind of request, such as
+`GET /api/admin/v1/projects/:projectId/visits`, without ids, filters or contents) and the **Status**
 of the answer. Times on the screen are in your browser's time zone.
 
 ## Send a statement to a client
@@ -35,8 +36,8 @@ The file has the same rows as the screen with the current filters. Times in the 
 
 ## What is recorded
 
-Every request of a Platform admin to the data of a client is recorded, whether it reads or changes
-something: opening reports, visits, outlets or users of a client's project, publishing a template
+Every request of a Platform admin that reached the data of a client is recorded, whether it reads or
+changes something: opening reports, visits, outlets or users of a client's project, publishing a template
 and so on. Not recorded:
 
 - the list of clients and creating a client: that is our data about clients, not their data;

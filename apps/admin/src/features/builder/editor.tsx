@@ -152,7 +152,7 @@ function TemplateEditor({ template, root }: { template: TemplateNode; root: Json
           value={gps?.radius_m}
           integer
           min={1}
-          hint="Empty — the radius of the outlet."
+          hint="For outlets without their own radius; empty — 150 m."
           onChange={(radius_m) => setGps({ radius_m })}
         />
       </Section>

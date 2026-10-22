@@ -32,8 +32,9 @@ the draft is ready.
 
 - **Title** and **Key**.
 - **Allow unplanned visits** — a field worker may start this visit at an outlet outside the plan.
-- **GPS**: **Require GPS at the outlet** and **Geofence radius, m** (empty — the radius of the
-  outlet). A visit started outside the radius is marked **Outside** in the visit list.
+- **GPS**: **Require GPS at the outlet** and **Geofence radius, m**. An outlet with its own radius
+  uses it; other outlets use this radius, and 150 m if it is empty. A visit started outside the
+  radius is marked **Outside** in the visit list.
 - **Duration**: **At least, minutes** and **At most, minutes**. A visit outside these limits is
   flagged, not blocked.
 - **Applies to** — conditions on outlet attributes, for example chain is Lidl. The phone offers the
