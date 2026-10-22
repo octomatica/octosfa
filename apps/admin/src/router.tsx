@@ -108,6 +108,16 @@ const projectsRoute = createRoute({
   component: MyProjectsPage,
 });
 
+/**
+ * The home page of a project (task 5.10, ADR-0073): who sees its reports; the API checks access.
+ * Loaded on demand with ECharts.
+ */
+const projectHomeRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId",
+  component: lazyRouteComponent(() => import("./pages/project-home-page"), "ProjectHomePage"),
+});
+
 /** Outlets of a project: Platform admin and the Project admin (the API refuses everyone else). */
 const outletsRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -262,6 +272,7 @@ const routeTree = rootRoute.addChildren([
     tenantsRoute,
     tenantProjectsRoute,
     projectsRoute,
+    projectHomeRoute,
     outletsRoute,
     newOutletRoute,
     outletRoute,

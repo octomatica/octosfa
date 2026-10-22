@@ -197,7 +197,7 @@ function ReportFilters({
   };
   const choices = useReportDefinitionRuns(
     projectId,
-    options.fields.map((f) => ({ definition: choicesDefinition(f), period })),
+    options.fields.map((f) => ({ definition: choicesDefinition(f, views), period })),
     CHOICES_STALE_MS,
   );
   const set = (patch: Partial<ReportSearch>) => {
