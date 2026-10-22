@@ -1395,6 +1395,130 @@ export const report = pgTable(
   ],
 );
 
+/** What a file of `report_export` is (ADR-0076): a report in Excel or photos in a ZIP archive. */
+export const reportExportKind = pgEnum("report_export_kind", ["excel", "zip"]);
+
+/** `queued` → `running` → `done` | `failed`; a stalled `running` is picked up again (ADR-0076 п. 3). */
+export const reportExportStatus = pgEnum("report_export_status", [
+  "queued",
+  "running",
+  "done",
+  "failed",
+]);
+
+/** A column of the Excel sheet «Data»: the column of the compiled report (ADR-0065 п. 10). */
+export interface ExportColumn {
+  field: string;
+  label: string;
+  /** Field type of the catalog or metric type (`money`, `percent`, `datetime`…). */
+  type: string;
+  grain?: string | undefined;
+  /** ISO 4217 code of a money metric (Г11). */
+  currency?: string | undefined;
+  /** Labels of values by key: options of a question, names of cancellation reasons. */
+  options?: Record<string, string> | undefined;
+}
+
+/**
+ * What the worker runs (ADR-0076 п. 2), written by the API when the export is created: the query of
+ * the compiler (or of the photo report) as parameterised SQL text, never built from user text.
+ */
+/** One sheet of an Excel export: a view of the report (ADR-0076 п. 3). */
+export interface ExportSheet {
+  /** Name of the sheet: the view's title, or «Data», «Data 2»… */
+  name: string;
+  /** SQL text with `$n` placeholders and the values of the parameters, in their order. */
+  query: { text: string; params: unknown[] };
+  columns: ExportColumn[];
+  /** Columns whose values are ids with a name in `l<i>`. */
+  labelled: number[];
+}
+
+export type ReportExportJob =
+  | {
+      kind: "excel";
+      /** Views of the report in the order of the screen, a sheet each. */
+      sheets: ExportSheet[];
+      /** Rows all sheets may take together; each query asks for one more. */
+      maxRows: number;
+      /** IANA zone of the project: times of the sheet are its wall clock. */
+      timezone: string;
+      /** Lines of the sheet «Parameters»: report, sheets, period, filters, who and when. */
+      parameters: [string, string][];
+    }
+  | {
+      kind: "zip";
+      /** Photos to pack: `visit_date`, `outlet_name`, `question_key`, `storage_key`, in order. */
+      query: { text: string; params: unknown[] };
+      maxPhotos: number;
+    };
+
+/**
+ * A file a user asked for (task 5.9, ADR-0076, Г10): a report in Excel or photos in a ZIP. The row
+ * is the source of truth of the job — the worker's queue in Valkey is rebuilt from it. The file
+ * lives in the photo bucket under `exports/…` and is removed by the bucket's lifecycle rule after
+ * 7 days; the row is not deleted.
+ */
+export const reportExport = pgTable(
+  "report_export",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    /** Who asked: only they see the export. */
+    createdBy: uuid("created_by")
+      .notNull()
+      .references(() => user.id),
+    kind: reportExportKind("kind").notNull(),
+    /** The report of an Excel export; a ZIP has none. */
+    reportId: uuid("report_id").references(() => report.id),
+    /** Name of the file without extension: the report title or «Photos», and the date. */
+    title: text("title").notNull(),
+    /** The screen's filters as the API received them (shown again by the admin app). */
+    params: jsonb("params").notNull().default({}),
+    job: jsonb("job").$type<ReportExportJob>().notNull(),
+    status: reportExportStatus("status").notNull().default("queued"),
+    /** Rows (Excel) or photos (ZIP) written so far. */
+    doneCount: integer("done_count").notNull().default(0),
+    /** Photos of a ZIP, counted when created; Excel — unknown until the end. */
+    totalCount: integer("total_count"),
+    storageKey: text("storage_key"),
+    sizeBytes: bigint("size_bytes", { mode: "number" }),
+    /** Code of the failure: `too_many_rows`, `too_heavy`, `failed`. */
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Heartbeat of a running job: progress writes it; a stale one is picked up again. */
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    /** First download link given: the badge of the header counts ready exports without it. */
+    downloadedAt: timestamp("downloaded_at", { withTimezone: true }),
+    /** Created + 7 days: the file is gone by then (lifecycle rule), the API shows nothing after. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "report_export_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    index("report_export_owner_idx").on(t.projectId, t.createdBy, t.createdAt),
+    index("report_export_pending_idx")
+      .on(t.status, t.updatedAt)
+      .where(sql`${t.status} IN ('queued', 'running')`),
+    check("report_export_excel_report", sql`(${t.kind} = 'excel') = (${t.reportId} IS NOT NULL)`),
+    check(
+      "report_export_done_file",
+      sql`(${t.status} = 'done') = (${t.storageKey} IS NOT NULL AND ${t.sizeBytes} IS NOT NULL)`,
+    ),
+    check("report_export_failed_error", sql`(${t.status} = 'failed') = (${t.error} IS NOT NULL)`),
+    check("report_export_counts", sql`${t.doneCount} >= 0 AND ${t.attempts} >= 0`),
+    check("report_export_job_object", sql`jsonb_typeof(${t.job}) = 'object'`),
+    check("report_export_expires", sql`${t.expiresAt} > ${t.createdAt}`),
+  ],
+);
+
 /** Marts (RFC-5 «Витрины»): same RLS as the working tables, own schema. */
 export const rpt = pgSchema("rpt");
 

@@ -133,6 +133,40 @@ export interface ReportResult {
   truncated: boolean;
 }
 
+/** A view compiled for an export (ADR-0076 п. 2). */
+/** One view of a report compiled for an export to Excel. */
+export interface CompiledExportView {
+  /** Index of the view in the report. */
+  index: number;
+  /** The view with the screen's filters, as compiled. */
+  definition: ReportDefinition;
+  compiled: CompiledReport;
+}
+
+export interface CompiledExport {
+  scope: AdminProjectScope;
+  /** Title of the report. */
+  title: string;
+  /** Views in the order of the screen (ADR-0076 п. 3); the photo feed has no table and is left out. */
+  views: CompiledExportView[];
+  catalog: ProjectCatalog;
+  timezone: string;
+  /** Today in the project's time zone (relative periods). */
+  today: string;
+}
+
+/**
+ * Order of the views on the report screen (ADR-0070): KPI, the main view, other tables, charts.
+ * The admin app orders them the same way (`screenOrder` of apps/admin).
+ */
+export function screenOrder(views: readonly ReportDefinition[]): number[] {
+  const rank = (i: number) => {
+    const view = views[i]?.view;
+    return view === "kpi" ? 0 : view === "chart" ? 3 : i === 0 ? 1 : 2;
+  };
+  return views.map((_, i) => i).sort((a, b) => rank(a) - rank(b) || a - b);
+}
+
 /** What the photo report may show to a user (ADR-0067 п. 5). */
 export interface PhotoScope {
   scope: AdminProjectScope;
@@ -249,6 +283,112 @@ export class ReportsService {
     screen: ScreenFilters,
     log: FastifyBaseLogger,
   ): Promise<ReportsResult<ReportResult>> {
+    const stored = await this.storedView(user, projectId, reportId, view);
+    if (!stored.ok) return stored;
+    const { ctx, definition, subject } = stored.value;
+    return this.run(user, ctx, definition, screen, subject, log);
+  }
+
+  /**
+   * Every view of a stored report compiled for an export to Excel (ADR-0076 п. 2–3): the rights,
+   * scope and checks of a run, each view up to `rowLimit` rows; nothing is run.
+   */
+  async compileExport(
+    user: CurrentUser,
+    projectId: string,
+    reportId: string,
+    screen: ScreenFilters,
+    rowLimit: number,
+  ): Promise<ReportsResult<CompiledExport>> {
+    const stored = await this.storedReport(user, projectId, reportId);
+    if (!stored.ok) return stored;
+    const { ctx, views: bases, title } = stored.value;
+    const now = this.deps.now();
+    const today = localDate(now, ctx.timezone);
+    const views: CompiledExportView[] = [];
+    for (const index of screenOrder(bases)) {
+      const base = bases[index] as ReportDefinition;
+      if (base.view === "photos") continue;
+      const checked = parseReportDefinition(withScreen(base, screen));
+      if (!checked.ok) return fail("invalid", `Screen filters: ${issuesMessage(checked)}`);
+      try {
+        const compiled = compileReport(checked.value, {
+          catalog: ctx.catalog,
+          today,
+          now,
+          timezone: ctx.timezone,
+          team: ctx.team,
+          lastPullAt: this.deps.sync.lastPullAt,
+          rowLimit,
+        });
+        views.push({
+          index,
+          definition: checked.value,
+          compiled: { ...compiled, columns: this.withOptions(compiled.columns, ctx) },
+        });
+      } catch (err) {
+        if (err instanceof CompileError) {
+          return fail("invalid", err.path === "" ? err.message : `${err.path}: ${err.message}`);
+        }
+        throw err;
+      }
+    }
+    if (views.length === 0) return fail("invalid", "The report has no view to export to Excel");
+    return {
+      ok: true,
+      value: {
+        scope: ctx.scope,
+        title,
+        views,
+        catalog: ctx.catalog,
+        timezone: ctx.timezone,
+        today,
+      },
+    };
+  }
+
+  /** A view of a stored report with its run context, or why it cannot run. */
+  private async storedView(
+    user: CurrentUser,
+    projectId: string,
+    reportId: string,
+    view: number,
+  ): Promise<
+    ReportsResult<{
+      ctx: RunContext;
+      definition: ReportDefinition;
+      subject: RunSubject;
+      title: string;
+    }>
+  > {
+    const stored = await this.storedReport(user, projectId, reportId);
+    if (!stored.ok) return stored;
+    const { ctx, views, title, templateKey } = stored.value;
+    if (view >= views.length) return fail("invalid", `body/view: the report has ${views.length}`);
+    return {
+      ok: true,
+      value: {
+        ctx,
+        definition: views[view] as ReportDefinition,
+        subject: { reportId, templateKey, view },
+        title,
+      },
+    };
+  }
+
+  /** The views of a stored report with its run context and title, or why it cannot run. */
+  private async storedReport(
+    user: CurrentUser,
+    projectId: string,
+    reportId: string,
+  ): Promise<
+    ReportsResult<{
+      ctx: RunContext;
+      views: ReportDefinition[];
+      templateKey: string | null;
+      title: string;
+    }>
+  > {
     const allowed = await this.allowed(user, projectId);
     if (!allowed.ok) return allowed;
     const loaded = await this.deps.appDb.withContext(
@@ -277,14 +417,20 @@ export class ReportsService {
         missing,
       };
     }
-    const views = Array.isArray(loaded.row.views) ? loaded.row.views : [];
-    if (view >= views.length) return fail("invalid", `body/view: the report has ${views.length}`);
-    const parsed = parseReportDefinition(views[view]);
-    if (!parsed.ok) return fail("invalid", `Stored report: ${issuesMessage(parsed)}`);
-    const subject = { reportId, templateKey: loaded.row.templateKey, view };
+    const raw = Array.isArray(loaded.row.views) ? loaded.row.views : [];
     const { hidden } = loaded.ctx;
-    const def = hidden === undefined ? parsed.value : clientView(parsed.value, hidden);
-    return this.run(user, loaded.ctx, def, screen, subject, log);
+    const views: ReportDefinition[] = [];
+    for (const v of raw) {
+      const parsed = parseReportDefinition(v);
+      if (!parsed.ok) return fail("invalid", `Stored report: ${issuesMessage(parsed)}`);
+      // The observer sees views without the fields hidden from the client (ADR-0074 п. 3).
+      views.push(hidden === undefined ? parsed.value : clientView(parsed.value, hidden));
+    }
+    const title = template?.title ?? views[0]?.title ?? "Report";
+    return {
+      ok: true,
+      value: { ctx: loaded.ctx, views, templateKey: loaded.row.templateKey, title },
+    };
   }
 
   /** A definition from the request (templates, the builder of slice 6) with the screen's filters. */
@@ -551,10 +697,8 @@ export class ReportsService {
     ];
   }
 
-  private async allowed(
-    user: CurrentUser,
-    projectId: string,
-  ): Promise<ReportsResult<AdminProjectScope>> {
+  /** The user's scope in the project if they may run its reports (ADR-0065 п. 7). */
+  async allowed(user: CurrentUser, projectId: string): Promise<ReportsResult<AdminProjectScope>> {
     const scope = await this.deps.adminScope(user, projectId);
     if (scope === undefined) return fail("not_found");
     if (!REPORT_RUNNER_ROLES.includes(scope.role)) return fail("forbidden");
@@ -711,10 +855,14 @@ export class ReportsService {
       }
       return compiled.columns.map((_, i) => (r[`c${i}`] ?? null) as Cell);
     });
-    const columns = compiled.columns.map((c) =>
+    return { columns: this.withOptions(compiled.columns, ctx), rows, labels, truncated };
+  }
+
+  /** Names of the cancellation reasons on their column. */
+  private withOptions(columns: ReportColumn[], ctx: RunContext): ReportColumn[] {
+    return columns.map((c) =>
       c.type === "cancel_reason" ? { ...c, options: Object.fromEntries(ctx.cancelReasons) } : c,
     );
-    return { columns, rows, labels, truncated };
   }
 }
 

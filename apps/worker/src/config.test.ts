@@ -7,7 +7,7 @@ test("defaults; Sentry only with a DSN", () => {
     healthPort: 3001,
     pollSeconds: 5,
     logLevel: "info",
-    thumbs: undefined,
+    jobs: undefined,
     sentry: undefined,
   });
   expect(
@@ -43,8 +43,8 @@ test("thumbnails need Valkey and the whole photo storage", () => {
     S3_ACCESS_KEY_ID: "key",
     S3_SECRET_ACCESS_KEY: "secret",
   };
-  expect(loadConfig({ ...base, ...storage }).thumbs).toBeUndefined();
-  expect(loadConfig({ ...base, REDIS_URL: "redis://valkey:6379" }).thumbs).toBeUndefined();
+  expect(loadConfig({ ...base, ...storage }).jobs).toBeUndefined();
+  expect(loadConfig({ ...base, REDIS_URL: "redis://valkey:6379" }).jobs).toBeUndefined();
   expect(
     loadConfig({
       ...base,
@@ -52,7 +52,7 @@ test("thumbnails need Valkey and the whole photo storage", () => {
       REDIS_URL: "redis://valkey:6379",
       S3_ENDPOINT: "http://minio:9000",
       S3_FORCE_PATH_STYLE: "true",
-    }).thumbs,
+    }).jobs,
   ).toEqual({
     redisUrl: "redis://valkey:6379",
     storage: {

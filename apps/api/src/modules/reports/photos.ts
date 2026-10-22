@@ -1,7 +1,7 @@
 // The photo report (RFC-5 «Фотоотчёт», task 5.6, ADR-0067 п. 5): a feed of photos from the marts,
 // newest visits first and the photos of a visit side by side, by pages of up to 60 with a cursor;
 // presigned links to the thumbnail (or the original when there is none) and the original.
-import { type AppDatabase, sql } from "@sfa/db";
+import { type AppDatabase, type SQL, sql } from "@sfa/db";
 import { z } from "zod";
 import type { CurrentUser } from "../auth/index.ts";
 import { HIDDEN_STAFF_NAME } from "../projects/index.ts";
@@ -125,6 +125,39 @@ export function thumbKey(storageKey: string): string {
     : `${storageKey}_400`;
 }
 
+/** Filters of the feed (without the cursor). */
+export type PhotoFilter = Omit<PhotoReportQuery, "cursor" | "limit">;
+
+/**
+ * Conditions of the feed's filters over `rpt.fact_photo fp` joined with `rpt.dim_outlet o`:
+ * the period, the filters, the supervisor's team; photos deleted by retention are left out. The
+ * ZIP export packs the same photos (ADR-0076 п. 5).
+ */
+export function photoConditions(
+  projectId: string,
+  query: PhotoFilter,
+  team: readonly string[] | undefined,
+  /** The client's observer: photos of tasks are not shown (ADR-0074 п. 1). */
+  observer = false,
+): SQL[] {
+  const conditions = [
+    sql`fp.project_id = ${projectId}`,
+    sql`fp.visit_date BETWEEN ${query.from}::date AND ${query.to}::date`,
+    sql`fp.deleted_at IS NULL`,
+  ];
+  if (query.chain !== undefined) conditions.push(sql`o.chain = ${query.chain}`);
+  if (query.outletId !== undefined) conditions.push(sql`fp.outlet_id = ${query.outletId}`);
+  if (query.userId !== undefined) conditions.push(sql`fp.user_id = ${query.userId}`);
+  if (query.questionKey !== undefined) conditions.push(sql`fp.question_key = ${query.questionKey}`);
+  if (query.productId !== undefined) conditions.push(sql`fp.product_id = ${query.productId}`);
+  // Photos of tasks are the agency's own work: not in the observer's feed (ADR-0074 п. 1).
+  if (observer) conditions.push(sql`fp.task_id IS NULL`);
+  if (team !== undefined) {
+    conditions.push(sql`fp.user_id = ANY(${`{${team.join(",")}}`}::uuid[])`);
+  }
+  return conditions;
+}
+
 export interface PhotoReportDeps {
   service: Pick<ReportsService, "photoScope">;
   appDb: AppDatabase;
@@ -169,22 +202,7 @@ export class PhotoReport {
     if (team !== undefined && team.length === 0)
       return { ok: true, value: { visits: [], nextCursor: null } };
 
-    const conditions = [
-      sql`fp.project_id = ${projectId}`,
-      sql`fp.visit_date BETWEEN ${query.from}::date AND ${query.to}::date`,
-      sql`fp.deleted_at IS NULL`,
-    ];
-    if (query.chain !== undefined) conditions.push(sql`o.chain = ${query.chain}`);
-    if (query.outletId !== undefined) conditions.push(sql`fp.outlet_id = ${query.outletId}`);
-    if (query.userId !== undefined) conditions.push(sql`fp.user_id = ${query.userId}`);
-    if (query.questionKey !== undefined)
-      conditions.push(sql`fp.question_key = ${query.questionKey}`);
-    if (query.productId !== undefined) conditions.push(sql`fp.product_id = ${query.productId}`);
-    // Photos of tasks are the agency's own work: not in the observer's feed (ADR-0074 п. 1).
-    if (scope.role === "observer") conditions.push(sql`fp.task_id IS NULL`);
-    if (team !== undefined) {
-      conditions.push(sql`fp.user_id = ANY(${`{${team.join(",")}}`}::uuid[])`);
-    }
+    const conditions = photoConditions(projectId, query, team, scope.role === "observer");
     if (after !== undefined) {
       const [d, s, v, t, p] = after;
       // Visits newest first, the photos of a visit by the time they were taken.

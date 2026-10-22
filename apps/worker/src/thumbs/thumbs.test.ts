@@ -280,6 +280,8 @@ describe("the queue", () => {
     const broken: PhotoFiles = {
       get: () => Promise.reject(Object.assign(new Error("storage down"), { code: "EAI_AGAIN" })),
       put: files.put,
+      stream: files.stream,
+      upload: files.upload,
       close: () => {},
     };
     const queue = createThumbQueue(valkey.url);
