@@ -6,10 +6,12 @@ import 'package:sfa_config/sfa_config.dart' hide Duration;
 
 import '../../app/field_work.dart';
 import '../../data/db/database.dart';
+import '../../data/field_data.dart' show lastPriceKey;
 import '../../data/visits.dart' show SnapshotItem;
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
 import '../../ui/widgets/date_fields.dart' show isoDay;
+import '../../ui/widgets/number_field.dart' show decimalSeparator;
 import 'answer_errors.dart';
 import 'answer_field.dart';
 import 'block_screen.dart';
@@ -658,6 +660,7 @@ class _RowData extends Equatable {
     required this.photos,
     required this.processing,
     required this.editable,
+    required this.lastPrices,
   });
 
   factory _RowData.of(VisitState state, Block block, String product) {
@@ -683,6 +686,13 @@ class _RowData extends Equatable {
           q.key: state.processing[visibilityKey(q.key, product)] ?? 0,
       },
       editable: state.isEditable,
+      // A hint helps to type a price; a finished visit is only read (ADR-0072).
+      lastPrices: state.isEditable && state.lastPrices.isNotEmpty
+          ? {
+              for (final q in block.questions.whereType<MoneyQuestion>())
+                q.key: ?state.lastPrices[lastPriceKey(product, q.key)],
+            }
+          : const {},
     );
   }
 
@@ -696,6 +706,9 @@ class _RowData extends Equatable {
   final Map<String, int> processing;
   final bool editable;
 
+  /// Last prices of the row's `money` questions by question key (RFC-4 «Быстрые действия»).
+  final Map<String, LastPriceRow> lastPrices;
+
   @override
   List<Object?> get props => [
     status,
@@ -705,6 +718,7 @@ class _RowData extends Equatable {
     photos,
     processing,
     editable,
+    lastPrices,
   ];
 }
 
@@ -893,6 +907,15 @@ class _RowView extends StatelessWidget {
             ),
           ),
         field,
+        if (data.lastPrices[q.key] case final price?)
+          Padding(
+            padding: const EdgeInsets.only(top: SfaSpacing.xs),
+            child: Text(
+              lastPriceHint(price, row.currency, decimalSeparator(context)),
+              key: const Key('question.last_price'),
+              style: text.bodySmall?.copyWith(color: c.textSecondary),
+            ),
+          ),
         if (code != null)
           Padding(
             padding: const EdgeInsets.only(top: SfaSpacing.xs),
@@ -917,4 +940,13 @@ class _RowView extends StatelessWidget {
       ],
     );
   }
+}
+
+/// The hint under a `money` field of a SKU (S5-10): «Last time: 4,99 PLN (14.10)» with the region's
+/// [separator]. Only shown, never put into the field: the worker types what is on the shelf now.
+String lastPriceHint(LastPriceRow price, String currency, String separator) {
+  final value = price.value.replaceFirst('.', separator);
+  final date = price.date.split('-');
+  final day = date.length == 3 ? ' (${date[2]}.${date[1]})' : '';
+  return 'Last time: $value${currency.isEmpty ? '' : ' $currency'}$day';
 }

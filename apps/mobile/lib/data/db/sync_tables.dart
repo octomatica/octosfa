@@ -147,6 +147,32 @@ class VisitPlans extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// The days of a last price: the server sends only prices of visits in them (`LAST_PRICE_DAYS` of
+/// `@sfa/db`, ADR-0068 p. 1), and the phone hints no older one.
+const lastPriceDays = 90;
+
+/// The last price of a SKU in an outlet by `money` question (stream `last_prices`, ADR-0068 p. 3):
+/// a hint under the field, never an answer (RFC-4 «Блок по SKU»). Only active rows are kept;
+/// rows older than [lastPriceDays] go in the cleanup.
+@DataClassName('LastPriceRow')
+class LastPrices extends Table {
+  TextColumn get outletId => text()();
+  TextColumn get productId => text()();
+  TextColumn get questionKey => text()();
+
+  /// Decimal string as in an answer (`"4.99"`).
+  TextColumn get value => text()();
+
+  /// `YYYY-MM-DD`: the day of the visit in the outlet's time zone.
+  TextColumn get date => text()();
+
+  /// The full fetch of the stream that last delivered this row (see [SyncState.fullFetch]).
+  IntColumn get fetchGeneration => integer().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {outletId, productId, questionKey};
+}
+
 /// Stored status of a task as the server tells it (ADR-0054 p. 6); `expired` is not stored, the
 /// phone hides an open task from its `expires_at` on.
 enum TaskStatus { open, done, cancelled }

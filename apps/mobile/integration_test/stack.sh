@@ -111,9 +111,10 @@ SQL
   # shared fixture (contracts/fixtures/configs/slice1_visit.json) as version 1, its templates
   # allowed outside the plan: the app starts a visit from the outlet list.
   # Task 2.11: version 1 also has the template `sku_visit` with a per_product block over the static
-  # list `it_core` of two SKU. Task 3.7: and `plan_visit`, only for visits by the plan, named by the
+  # list `it_core` of two SKU (task 5.13: with the price `sku_price` at «on shelf»). Task 3.7:
+  # and `plan_visit`, only for visits by the plan, named by the
   # plan rule of the second worker (every day since a week ago; the API expands it at start).
-  local sku_template='{"key":"sku_visit","title":"SKU visit","allow_unplanned":true,"blocks":[{"key":"sku_shelf","title":"Shelf","repeat":{"mode":"per_product","product_list":"it_core"},"questions":[{"key":"sku_on_shelf","type":"boolean","label":"On shelf?"}]}]}'
+  local sku_template='{"key":"sku_visit","title":"SKU visit","allow_unplanned":true,"blocks":[{"key":"sku_shelf","title":"Shelf","repeat":{"mode":"per_product","product_list":"it_core"},"questions":[{"key":"sku_on_shelf","type":"boolean","label":"On shelf?"},{"key":"sku_price","type":"money","label":"Price","visible_if":{"q":"sku_on_shelf","op":"eq","value":true}}]}]}'
   local plan_template='{"key":"plan_visit","title":"Plan visit","allow_unplanned":false,"blocks":[{"key":"plan_main","title":"Main","repeat":{"mode":"single"},"questions":[{"key":"plan_ok","type":"boolean","label":"All good?","required":true}]}]}'
   docker exec -i "$name-db" psql -q -U sfa_owner -d sfa -v ON_ERROR_STOP=1 \
     -v config="$(jq -c --argjson sku "$sku_template" --argjson plan "$plan_template" \
@@ -146,6 +147,11 @@ WITH l AS (
 )
 INSERT INTO product_list_item (tenant_id, project_id, list_id, product_id)
   SELECT '$tenant', '$project', l.id, p.id FROM l, product p WHERE p.project_id = '$project';
+-- Task 5.13 (ADR-0068): a last price of «Integration Cola» at the worker's outlet a week ago, as the
+-- worker writes it; the stand runs no worker. The test turns the project flag on itself.
+INSERT INTO rpt.last_price (tenant_id, project_id, outlet_id, product_id, question_key, value, visit_date)
+  SELECT '$tenant', '$project', '$outlet', id, 'sku_price', 4.99, CURRENT_DATE - 7
+  FROM product WHERE project_id = '$project' AND external_code = 'IT-SKU-1';
 SQL
 
   # Same MinIO image as infra/compose.yaml. It owns the network namespace the API joins, so it
