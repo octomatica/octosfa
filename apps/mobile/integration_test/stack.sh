@@ -156,6 +156,10 @@ INSERT INTO product_list_item (tenant_id, project_id, list_id, product_id)
 INSERT INTO rpt.last_price (tenant_id, project_id, outlet_id, product_id, question_key, value, visit_date)
   SELECT '$tenant', '$project', '$outlet', id, 'sku_price', 4.99, CURRENT_DATE - 7
   FROM product WHERE project_id = '$project' AND external_code = 'IT-SKU-1';
+-- Task 7.8 (ADR-0069 p. 6): released 1.0.0, the version of pubspec.yaml, so the app of the stand is
+-- up to date and Maestro flows see no strip; app_test runs an app of 0.9.0 to see «Update available».
+INSERT INTO app_release (version, build, platforms, status, released_at)
+  VALUES ('1.0.0', 1, '{android,ios}', 'released', CURRENT_DATE);
 SQL
 
   # Same MinIO image as infra/compose.yaml. It owns the network namespace the API joins, so it
