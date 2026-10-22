@@ -79,8 +79,13 @@ test("@sfa/config is in the API image: it triggers the jobs that run the image",
   });
 });
 
-test("worker code is in the API image: ts and the staging deploy scripts", () => {
-  assert.deepEqual(filters(["apps/worker/src/main.ts"]), { ...none, ts: "true", staging: "true" });
+test("worker code is in the API image: ts, the admin e2e (it runs the worker) and staging", () => {
+  assert.deepEqual(filters(["apps/worker/src/main.ts"]), {
+    ...none,
+    ts: "true",
+    e2e: "true",
+    staging: "true",
+  });
 });
 
 test("mobile code triggers dart, mobile-it and the flows only", () => {

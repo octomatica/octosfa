@@ -2,7 +2,8 @@
 # Path filters for CI. Usage: scripts/ci/changed-paths.sh <base-ref>
 # Prints `ts=`, `dart=`, `db=`, `e2e=`, `mobile_it=`, `mobile_flows=` and `staging=` (true|false, GITHUB_OUTPUT format) to stdout.
 # `db` gates the migrations job (gate 6): migrations, the gate seed and the code applying them.
-# `e2e` gates the admin e2e job: the admin and everything its scenarios run on (API image, database).
+# `e2e` gates the admin e2e job: the admin and everything its scenarios run on (API image with the
+# mart worker, database).
 # `mobile_it` gates the mobile integration tests: the app and the API image they run against.
 # `mobile_flows` gates the Maestro flows of a PR (pilot, ADR-0071): the app and its flows only. They share
 # the one emulator with mobile-it, and a PR changing just the API would hold that queue twice as long
@@ -26,7 +27,7 @@ match() { [ -n "$files" ] && printf '%s\n' "$files" | grep -Eq "$1" && echo true
 common='^(\.github/workflows/ci\.yml|scripts/ci/|scripts/coverage-changed-lines|contracts/|\.nvmrc$)'
 ts_re="$common|^(demo/|apps/(admin|api|worker)/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|turbo\.json$|tsconfig\.base\.json$|biome\.json$|\.claude/)"
 dart_re="$common|^(demo/|apps/mobile/)"
-e2e_re="$common|^(apps/(admin|api)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
+e2e_re="$common|^(apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_it_re="$common|^(apps/(mobile|api)/|packages/(db|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_flows_re="$common|^apps/mobile/"
 staging_re="$common|^(infra/staging/|infra/postgres/|\.github/workflows/deploy-staging\.yml$|apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
