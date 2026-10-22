@@ -115,14 +115,17 @@ Map<String, Object?> outletJson(String id, {String name = 'Shop'}) => {
 };
 
 /// `settings` of a pull response (ADR-0031 п. 8, ADR-0041 п. 4).
-Map<String, Object?> pullSettings({bool markRest = false}) => {
+Map<String, Object?> pullSettings({
+  bool markRest = false,
+  bool priceHint = false,
+}) => {
   'mark_rest_on_shelf': markRest,
   'edit_window_hours': 0,
   'sync_reminder_time': '19:00',
   'cancel_reasons': [
     {'key': 'outlet_closed', 'name': 'Outlet closed', 'active': true},
   ],
-  'price_hint': false,
+  'price_hint': priceHint,
 };
 
 Map<String, Object?> pullBody({

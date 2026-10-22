@@ -388,6 +388,32 @@ class FieldData {
   Future<bool> markRestOnShelf() async =>
       (await _settings())['mark_rest_on_shelf'] == true;
 
+  /// The project flag «last price as a hint» from the last pull (ADR-0068 p. 4).
+  Future<bool> priceHint() async => (await _settings())['price_hint'] == true;
+
+  /// Last prices at [outletId] a visit on [visitDate] (`YYYY-MM-DD`) hints, by [lastPriceKey]: from
+  /// the [lastPriceDays] up to that day, as the server's window. A [correction] skips the day
+  /// itself: the last price of that day may be its own accepted answer (ADR-0072 p. 2).
+  Future<Map<String, LastPriceRow>> lastPrices(
+    String outletId,
+    String visitDate, {
+    bool correction = false,
+  }) async {
+    final day = DateTime.parse(visitDate);
+    final from = DateTime.utc(day.year, day.month, day.day - lastPriceDays + 1);
+    final rows =
+        await (_db.select(_db.lastPrices)..where(
+              (p) =>
+                  p.outletId.equals(outletId) &
+                  p.date.isBiggerOrEqualValue(_isoDate(from)) &
+                  (correction
+                      ? p.date.isSmallerThanValue(visitDate)
+                      : p.date.isSmallerOrEqualValue(visitDate)),
+            ))
+            .get();
+    return {for (final r in rows) lastPriceKey(r.productId, r.questionKey): r};
+  }
+
   /// Hours after the midnight following the visit day while a visit can be corrected, from the
   /// last pull (ADR-0041 p. 4); 0 before the first one.
   Future<int> editWindowHours() async =>
@@ -610,3 +636,13 @@ Map<String, Object?> _object(String json) {
     return const {};
   }
 }
+
+/// Key of a last price in [FieldData.lastPrices].
+String lastPriceKey(String productId, String questionKey) =>
+    '$productId/$questionKey';
+
+// The data layer does not import the UI's `isoDay`; as `team.dart` and the sync service.
+String _isoDate(DateTime d) =>
+    '${d.year.toString().padLeft(4, '0')}-'
+    '${d.month.toString().padLeft(2, '0')}-'
+    '${d.day.toString().padLeft(2, '0')}';

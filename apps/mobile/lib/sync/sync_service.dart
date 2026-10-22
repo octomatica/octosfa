@@ -31,6 +31,7 @@ const outletAssortmentStream = 'outlet_assortment';
 const plansStream = 'plans';
 const tasksStream = 'tasks';
 const teamStream = 'team';
+const lastPricesStream = 'last_prices';
 
 /// The SKU streams: applied only after the config of the same answer (ADR-0031 p. 1).
 const skuStreams = [productsStream, productListsStream, outletAssortmentStream];
@@ -236,15 +237,17 @@ SELECT
   /// version published meanwhile asks the SKU streams again. When all three reach their last page
   /// at the current config, [SyncState.skuComplete] records that version (ADR-0033 p. 5–6); the
   /// first SKU change of a session clears it until then.
-  /// `outlets`, `plans`, `tasks` and `team` pages are applied as they come (ADR-0041, ADR-0058
-  /// p. 1). Every request says `team: true`: this build tells its own outlets and plans from the
-  /// team's (ADR-0056 p. 1, ADR-0059 p. 1); `team_status` of the last answer is kept.
+  /// `outlets`, `plans`, `tasks`, `team` and `last_prices` pages are applied as they come
+  /// (ADR-0041, ADR-0058 p. 1, ADR-0068). Every request says `team: true`: this build tells its
+  /// own outlets and plans from the team's (ADR-0056 p. 1, ADR-0059 p. 1); `team_status` of the
+  /// last answer is kept.
   Future<bool> _pull(String project) async {
     final pending = {
       outletsStream,
       plansStream,
       tasksStream,
       teamStream,
+      lastPricesStream,
       ...skuStreams,
     };
     var skuAllowed = true;
@@ -302,8 +305,7 @@ SELECT
               plans: cursorOf(plansStream),
               tasks: cursorOf(tasksStream),
               team: cursorOf(teamStream),
-              // Stream `last_prices` (ADR-0068) is pulled from task 5.13 on.
-              lastPrices: null,
+              lastPrices: cursorOf(lastPricesStream),
             ),
             team: true,
           ),
@@ -336,6 +338,7 @@ SELECT
         plansStream: _Page.of(streams.plans),
         tasksStream: _Page.of(streams.tasks),
         teamStream: _Page.of(streams.team),
+        lastPricesStream: _Page.of(streams.lastPrices),
       };
       if (skuStreams.any((s) => pages[s] != null) &&
           version != null &&
@@ -408,6 +411,7 @@ SELECT
         plansStream => (_db.visitPlans, _db.visitPlans.fetchGeneration),
         tasksStream => (_db.visitTasks, _db.visitTasks.fetchGeneration),
         teamStream => (_db.teamMembers, _db.teamMembers.fetchGeneration),
+        lastPricesStream => (_db.lastPrices, _db.lastPrices.fetchGeneration),
         _ => (_db.outletAssortment, _db.outletAssortment.fetchGeneration),
       };
 
@@ -549,6 +553,38 @@ SELECT
                     ? TeamRole.supervisor
                     : TeamRole.fieldWorker,
                 supervisorId: Value(m.supervisorId?.toLowerCase()),
+                fetchGeneration: gen,
+              ),
+              mode: InsertMode.insertOrReplace,
+            );
+          }
+        });
+      case lastPricesStream:
+        final page = streams.lastPrices!;
+        (nextCursor, hasMore) = (page.nextCursor, page.hasMore);
+        await _db.batch((b) {
+          for (final p in page.records) {
+            final outletId = p.outletId.toLowerCase();
+            final productId = p.productId.toLowerCase();
+            if (!p.active) {
+              // No price of the triple left in the window (ADR-0068 p. 2).
+              b.deleteWhere(
+                _db.lastPrices,
+                (r) =>
+                    r.outletId.equals(outletId) &
+                    r.productId.equals(productId) &
+                    r.questionKey.equals(p.questionKey),
+              );
+              continue;
+            }
+            b.insert(
+              _db.lastPrices,
+              LastPricesCompanion.insert(
+                outletId: outletId,
+                productId: productId,
+                questionKey: p.questionKey,
+                value: p.value,
+                date: p.date,
                 fetchGeneration: gen,
               ),
               mode: InsertMode.insertOrReplace,
@@ -1685,7 +1721,8 @@ SELECT
   /// Accepted visits older than [visitRetention] with no photo left to send or rejected less than
   /// [rejectedRetention] ago (ADR-0021 p. 6); visits rejected more than [rejectedRetention] ago
   /// (ADR-0046, Г8). Their files go with them. Planned visits before yesterday: the server no
-  /// longer changes them (ADR-0041 p. 1).
+  /// longer changes them (ADR-0041 p. 1). Last prices out of [lastPriceDays]: no visit hints them
+  /// (ADR-0072).
   Future<void> _cleanup() async {
     final now = _clock();
     final today = now.toLocal();
@@ -1693,6 +1730,11 @@ SELECT
     await (_db.delete(
       _db.visitPlans,
     )..where((p) => p.date.isSmallerThanValue(_isoDay(yesterday)))).go();
+    // A day of slack for time zones: the hint itself checks the window by the visit date.
+    final oldest = DateTime(today.year, today.month, today.day - lastPriceDays);
+    await (_db.delete(
+      _db.lastPrices,
+    )..where((p) => p.date.isSmallerThanValue(_isoDay(oldest)))).go();
     final taskFiles = await _db.transaction(
       () => _db.deleteTasks(
         _db.visitTasks.expiresAt.isSmallerThanValue(
@@ -1923,6 +1965,7 @@ class _Page {
     SyncPlansPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
     SyncTasksPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
     SyncTeamPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
+    SyncLastPricesPage p => _Page(p.records.length, p.hasMore, p.scopeChanged),
     _ => null,
   };
 }
