@@ -5289,6 +5289,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/app-releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Releases of the mobile app, newest first, with devices in use by version (every admin role) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppReleaseList"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Add a release (Platform admin); `min_supported` takes the flag off the previous minimum */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateAppReleaseRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppRelease"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/app-releases/{releaseId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Edit a release (Platform admin): a field not sent does not change; releases are not deleted — `withdrawn` */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    releaseId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAppReleaseRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AppRelease"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -5377,6 +5569,42 @@ export interface components {
         AdminLoginRequestInput: {
             email: string;
             password: string;
+        };
+        CreateAppReleaseRequestInput: {
+            version: string;
+            build: number;
+            platforms: ("android" | "ios")[];
+            /**
+             * @description `testing` — testers only; `released` — out to users, the highest one is the latest; `withdrawn` — pulled back (ADR-0069 п. 7)
+             * @enum {string}
+             */
+            status: "testing" | "released" | "withdrawn";
+            /** Format: date */
+            released_at?: string | null;
+            notes?: string;
+            min_supported?: boolean;
+            /** Format: uri */
+            play_store_url?: string | null;
+            /** Format: uri */
+            app_store_url?: string | null;
+        };
+        UpdateAppReleaseRequestInput: {
+            version?: string;
+            build?: number;
+            platforms?: ("android" | "ios")[];
+            /**
+             * @description `testing` — testers only; `released` — out to users, the highest one is the latest; `withdrawn` — pulled back (ADR-0069 п. 7)
+             * @enum {string}
+             */
+            status?: "testing" | "released" | "withdrawn";
+            /** Format: date */
+            released_at?: string | null;
+            notes?: string;
+            min_supported?: boolean;
+            /** Format: uri */
+            play_store_url?: string | null;
+            /** Format: uri */
+            app_store_url?: string | null;
         };
         /** @description A new outlet: external_code and name are required; a field left out is empty. timezone left out — by the coordinates, else the project's. */
         CreateOutletRequestInput: {
@@ -5859,6 +6087,74 @@ export interface components {
                     role: "project_admin" | "observer" | "supervisor" | "field_worker";
                 }[];
             };
+        };
+        AppRelease: {
+            /** Format: uuid */
+            id: string;
+            version: string;
+            build: number;
+            platforms: ("android" | "ios")[];
+            /**
+             * @description `testing` — testers only; `released` — out to users, the highest one is the latest; `withdrawn` — pulled back (ADR-0069 п. 7)
+             * @enum {string}
+             */
+            status: "testing" | "released" | "withdrawn";
+            /** Format: date */
+            released_at: string | null;
+            notes: string;
+            min_supported: boolean;
+            play_store_url: string | null;
+            app_store_url: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        AppReleaseListItem: {
+            /** Format: uuid */
+            id: string;
+            version: string;
+            build: number;
+            platforms: ("android" | "ios")[];
+            /**
+             * @description `testing` — testers only; `released` — out to users, the highest one is the latest; `withdrawn` — pulled back (ADR-0069 п. 7)
+             * @enum {string}
+             */
+            status: "testing" | "released" | "withdrawn";
+            /** Format: date */
+            released_at: string | null;
+            notes: string;
+            min_supported: boolean;
+            play_store_url: string | null;
+            app_store_url: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+            latest: boolean;
+            /** @description Devices in use with this version (any build); `null` — the user sees no devices (ADR-0069 п. 14) */
+            devices_on_version: number | null;
+            /** @description Devices in use older than this version: the confirmation of a new minimum (ADR-0069 п. 15) */
+            devices_below_version: number | null;
+        };
+        AppReleaseList: {
+            releases: components["schemas"]["AppReleaseListItem"][];
+            /** @description The minimum served now, as `X-Min-App-Version`: the minimum supported release or `MIN_APP_VERSION` of the environment, whichever is higher */
+            min_app_version: string;
+            latest_version: string | null;
+            /** @description Devices in use (mobile members, not revoked, active user, live session) older than the minimum, by project; `null` — the user sees no devices */
+            devices: {
+                /**
+                 * @description `all` — every project (Platform admin); `own` — the projects where the user is Project admin or observer
+                 * @enum {string}
+                 */
+                scope: "all" | "own";
+                below_minimum: {
+                    /** Format: uuid */
+                    project_id: string;
+                    devices: number;
+                }[];
+            } | null;
         };
         FieldWorker: {
             /** Format: uuid */

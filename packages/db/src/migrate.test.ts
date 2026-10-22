@@ -17,6 +17,7 @@ describe("migrations on an empty database (S0-D1)", () => {
     expect(tables.map((t) => t.name).sort((x, y) => x.localeCompare(y))).toEqual(
       [
         "answer",
+        "app_release",
         "assignment",
         "auth_session",
         "cancel_reason",

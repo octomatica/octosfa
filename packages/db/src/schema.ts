@@ -1,4 +1,4 @@
-// Tables of slices 0–5 (ADR-0001, ADR-0003, RFC-0). Roles, grants and RLS policies are not
+// Tables of slices 0–5 and 7 (ADR-0001, ADR-0003, RFC-0). Roles, grants and RLS policies are not
 // expressed here: they live in hand-written SQL migrations (drizzle/*_rls.sql) so they can be
 // reviewed as SQL.
 // Rule: a new table with client data gets RLS + FORCE and a row in gate/seed.sql in the same PR.
@@ -1801,5 +1801,59 @@ export const lastPrice = rpt.table(
     }),
     martProject("last_price", t),
     index("last_price_project_change_seq_idx").on(t.projectId, t.changeSeq),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Slice 7 (task 7.6, ADR-0069 п. 4–7): releases of the mobile app. A platform table shared by every
+// client — no `tenant_id`; only `sfa_platform` reads and writes it (the `releases` module).
+
+/** Store platforms of a release build (ADR-0069 п. 7). */
+export const appPlatform = pgEnum("app_platform", ["android", "ios"]);
+
+/**
+ * ADR-0069 п. 7: `testing` — testers only; `released` — out to users, the highest such version is
+ * the latest one (`X-Latest-App-Version`); `withdrawn` — pulled back, rows are never deleted.
+ */
+export const appReleaseStatus = pgEnum("app_release_status", ["testing", "released", "withdrawn"]);
+
+/**
+ * A version of the mobile app (ADR-0069 п. 7): the source of the admin section «App versions», of
+ * the minimum version (`min_supported`, at most one row, only a released one — п. 4, 15) and of the
+ * latest released version (п. 6). Written by Platform admin in the admin.
+ */
+export const appRelease = pgTable(
+  "app_release",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** `MAJOR.MINOR.PATCH` without the build (ADR-0069 п. 1), as in the tag `mobile/vX.Y.Z`. */
+    version: text("version").notNull(),
+    /** `BUILD` of pubspec.yaml: one counter over every version and both platforms. */
+    build: integer("build").notNull(),
+    platforms: appPlatform("platforms").array().notNull(),
+    status: appReleaseStatus("status").notNull().default("testing"),
+    /** Day the version went out to users; required once it is `released`. */
+    releasedAt: date("released_at"),
+    /** Release notes for users, Markdown in English (from apps/mobile/CHANGELOG.md). */
+    notes: text("notes").notNull().default(""),
+    minSupported: boolean("min_supported").notNull().default(false),
+    /** Store links; empty until the store publication (#272). */
+    playStoreUrl: text("play_store_url"),
+    appStoreUrl: text("app_store_url"),
+    ...timestamps,
+  },
+  (t) => [
+    unique("app_release_version_unique").on(t.version),
+    unique("app_release_build_unique").on(t.build),
+    uniqueIndex("app_release_min_supported_idx").on(t.minSupported).where(sql`${t.minSupported}`),
+    check(
+      "app_release_version_format",
+      sql`${t.version} ~ '^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$'`,
+    ),
+    check("app_release_build_positive", sql`${t.build} > 0`),
+    check("app_release_platforms", sql`cardinality(${t.platforms}) BETWEEN 1 AND 2`),
+    check("app_release_released_at", sql`${t.status} <> 'released' OR ${t.releasedAt} IS NOT NULL`),
+    check("app_release_min_released", sql`NOT ${t.minSupported} OR ${t.status} = 'released'`),
+    check("app_release_notes_length", sql`length(${t.notes}) <= 20000`),
   ],
 );

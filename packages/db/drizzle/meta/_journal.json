@@ -246,6 +246,13 @@
       "when": 1792667459693,
       "tag": "0034_report_export",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1792680878587,
+      "tag": "0035_app_release",
+      "breakpoints": true
     }
   ]
 }

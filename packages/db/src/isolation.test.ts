@@ -21,9 +21,19 @@ import type { SessionContext } from "./context.ts";
 import type { Transaction } from "./pool.ts";
 
 /** Tables without a tenant: each must have its own visibility test below. */
-const GLOBAL_TABLES = ["user", "device", "auth_session", "refresh_token", "db_key_copy"];
-/** Global tables used only through sfa_platform by the `auth` module: invisible to sfa_app. */
-const AUTH_TABLES = ["device", "auth_session", "refresh_token", "db_key_copy"];
+const GLOBAL_TABLES = [
+  "user",
+  "device",
+  "auth_session",
+  "refresh_token",
+  "db_key_copy",
+  "app_release",
+];
+/**
+ * Global tables used only through sfa_platform — by the `auth` module, and `app_release` by
+ * `releases` (ADR-0069 п. 4): invisible to sfa_app.
+ */
+const AUTH_TABLES = ["device", "auth_session", "refresh_token", "db_key_copy", "app_release"];
 /**
  * Tables filtered by tenant only (ADR-0001 «Уровни контекста», ADR-0008). Every other table with
  * a tenant must have `project_id` and hide rows of other projects of the same tenant.
@@ -318,7 +328,7 @@ describe("user (global account, ADR-0001)", () => {
   });
 });
 
-describe.each(AUTH_TABLES)("%s (auth, global)", (name) => {
+describe.each(AUTH_TABLES)("%s (sfa_platform only, global)", (name) => {
   test("sfa_app can neither read nor write it, whatever the context", async () => {
     const table = sql.raw(quoteTable(name));
     for (const ctx of [ctxA, { userId: A.user }, {}]) {

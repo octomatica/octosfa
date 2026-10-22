@@ -221,6 +221,8 @@ describe("every admin route refuses the observer unless ADR-0074 opens it", () =
     "get /api/admin/v1/projects/{projectId}/exports",
     "get /api/admin/v1/projects/{projectId}/exports/{exportId}",
     "post /api/admin/v1/projects/{projectId}/exports/{exportId}/download",
+    // History of app versions, read by every admin role (task 7.6, ADR-0069 п. 13).
+    "get /api/admin/v1/app-releases",
   ]);
   /** Not about projects: signing in and out. */
   const ACCOUNT = /^\/api\/admin\/v1\/auth\//;
@@ -301,6 +303,7 @@ describe("every admin route refuses the observer unless ADR-0074 opens it", () =
       ["GET", `/projects/${P}/visits`],
       ["GET", `/projects/${P}/visit-authors`],
       ["GET", `/projects/${P}/exports`],
+      ["GET", "/app-releases"],
     ] as const) {
       const res = await call(method, path, tokens.observer, payload);
       expect(res.statusCode, `${method} ${path}: ${res.body}`).toBe(200);

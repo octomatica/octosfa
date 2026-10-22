@@ -8,8 +8,10 @@ import { APP_ROLES, type Membership } from "./roles.ts";
 import {
   type AuthDatabase,
   createAccount,
+  type DeviceVersionRow,
   deleteKeyCopiesOfDevice,
   devicesOf,
+  deviceVersionsOf,
   findAccount,
   findAccountByEmail,
   membershipsOf,
@@ -47,6 +49,9 @@ export interface OutdatedDevice {
   /** `null` — not reported yet (builds before task 3.8): understands version 1. */
   maxSchemaVersion: number | null;
 }
+
+/** Devices in use of a project with one app version (ADR-0069 п. 14). */
+export type DeviceVersion = DeviceVersionRow;
 
 /** An account as the user screens see it (ADR-0051): never the password hash. */
 export interface AccountSummary {
@@ -240,6 +245,18 @@ export class AccountAccess {
   outdatedDevices(projectId: string, schemaVersion: number): Promise<OutdatedDevice[]> {
     return this.db.transaction((tx) =>
       outdatedDevicesOf(tx, projectId, schemaVersion, APP_ROLES.mobile, this.now()),
+    );
+  }
+
+  /**
+   * Devices in use (as for {@link outdatedDevices}) counted by project and app version, for the
+   * section «App versions» (ADR-0069 п. 14). `projectIds` — only these; `undefined` — every project;
+   * an empty list — nothing.
+   */
+  async deviceVersions(projectIds?: readonly string[]): Promise<DeviceVersion[]> {
+    if (projectIds?.length === 0) return [];
+    return this.db.transaction((tx) =>
+      deviceVersionsOf(tx, projectIds, APP_ROLES.mobile, this.now()),
     );
   }
 

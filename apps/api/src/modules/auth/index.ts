@@ -20,6 +20,7 @@ export {
   type AccountSummary,
   type CreateAccountResult,
   type DeactivateResult,
+  type DeviceVersion,
   type OutdatedDevice,
   type ReactivateResult,
   type RevokeDeviceResult,
