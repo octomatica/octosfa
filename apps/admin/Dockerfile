@@ -19,6 +19,8 @@ RUN pnpm install --frozen-lockfile --filter "@sfa/admin..."
 COPY packages/api-client packages/api-client
 COPY packages/config packages/config
 COPY apps/admin apps/admin
+# Help articles go into the bundle (ADR-0084).
+COPY docs/help docs/help
 ARG VITE_API_BASE_URL
 RUN test -n "$VITE_API_BASE_URL" || { echo "build arg VITE_API_BASE_URL is required" >&2; exit 1; }
 ARG VITE_SENTRY_DSN VITE_SENTRY_ENVIRONMENT VITE_SENTRY_RELEASE SENTRY_ORG SENTRY_PROJECT

@@ -3,10 +3,11 @@ import { useSyncExternalStore } from "react";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { ExportsMenu } from "@/features/exports";
+import { ScreenHelp } from "@/features/help-panel";
 import { canViewReports } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 
-/** Frame of the signed-in screens: navigation, the user, sign-out. */
+/** Frame of the signed-in screens: navigation, help (task 7.11), the user, sign-out. */
 export function AppLayout() {
   const api = useApi();
   const user = useSyncExternalStore(
@@ -40,6 +41,10 @@ export function AppLayout() {
             {projectId && user && canViewReports(user, projectId) && (
               <ExportsMenu projectId={projectId} />
             )}
+            <ScreenHelp user={user} />
+            <Link to="/help" className="[&.active]:font-semibold">
+              Help
+            </Link>
             <span className="text-muted-foreground">{user?.email}</span>
             <Button variant="outline" size="sm" onClick={() => void api.signOut()}>
               Sign out

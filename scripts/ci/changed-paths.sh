@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Path filters for CI. Usage: scripts/ci/changed-paths.sh <base-ref>
-# Prints `ts=`, `dart=`, `db=`, `e2e=`, `mobile_it=`, `mobile_flows=` and `staging=` (true|false, GITHUB_OUTPUT format) to stdout.
+# Prints `ts=`, `dart=`, `db=`, `e2e=`, `mobile_it=`, `mobile_flows=`, `staging=` and `help=` (true|false, GITHUB_OUTPUT format) to stdout.
 # `db` gates the migrations job (gate 6): migrations, the gate seed and the code applying them.
 # `e2e` gates the admin e2e job: the admin and everything its scenarios run on (API image with the
 # mart worker, database).
@@ -8,6 +8,8 @@
 # `mobile_flows` gates the Maestro flows of a PR (pilot, ADR-0071): the app and its flows only. They share
 # the one emulator with mobile-it, and a PR changing just the API would hold that queue twice as long
 # (ADR-0075); a push to main runs them by `mobile_it`.
+# `help` — the admin help articles (docs/help/, ADR-0084) changed: the `ts` job tests the admin even
+# if turbo finds no package changed (it sees none in docs/).
 # `staging` gates the staging deploy scripts job: infra/staging, the images and what they contain
 # (the API image also carries the worker).
 # Whole-repo triggers (workflow, CI scripts, contracts) enable both sides.
@@ -16,21 +18,22 @@ set -euo pipefail
 base="${1:?base ref required}"
 
 # Markdown (CLAUDE.md, README, docs) never changes what a job builds or tests, so it triggers nothing;
-# `security` runs anyway. Labels on the PR play no part, only the changed files do.
+# `security` runs anyway. The exception is the admin help (`docs/help/`, ADR-0084): its articles are
+# built into the admin image, and the admin tests check them (format, coverage of the routes). Labels on the PR play no part, only the changed files do.
 # A failing `git diff` (unknown base, no merge base) must fail the job, not read as "nothing changed".
 # --no-renames lists the old path too, so code renamed to .md still triggers its jobs.
 all="$(git diff --no-renames --name-only "$base"...HEAD)"
-files="$(printf '%s\n' "$all" | grep -Ev '\.md$' || true)"
+files="$(printf '%s\n' "$all" | awk '!/\.md$/ || /^docs\/help\//')"
 
 match() { [ -n "$files" ] && printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
 
 common='^(\.github/workflows/ci\.yml|scripts/ci/|scripts/coverage-changed-lines|contracts/|\.nvmrc$)'
-ts_re="$common|^(demo/|apps/(admin|api|worker)/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|turbo\.json$|tsconfig\.base\.json$|biome\.json$|\.claude/)"
+ts_re="$common|^(demo/|docs/help/|apps/(admin|api|worker)/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|turbo\.json$|tsconfig\.base\.json$|biome\.json$|\.claude/)"
 dart_re="$common|^(demo/|apps/mobile/)"
 e2e_re="$common|^(apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_it_re="$common|^(apps/(mobile|api)/|packages/(db|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_flows_re="$common|^apps/mobile/"
-staging_re="$common|^(infra/staging/|infra/postgres/|\.github/workflows/deploy-staging\.yml$|apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
+staging_re="$common|^(infra/staging/|docs/help/|infra/postgres/|\.github/workflows/deploy-staging\.yml$|apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
 db_re='^(\.github/workflows/ci\.yml|\.nvmrc$|pnpm-lock\.yaml$|packages/db/|infra/postgres/)'
 
 echo "ts=$(match "$ts_re")"
@@ -40,3 +43,4 @@ echo "e2e=$(match "$e2e_re")"
 echo "mobile_it=$(match "$mobile_it_re")"
 echo "mobile_flows=$(match "$mobile_flows_re")"
 echo "staging=$(match "$staging_re")"
+echo "help=$(match '^docs/help/')"
