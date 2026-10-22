@@ -12,10 +12,11 @@ export interface WorkerConfig {
   pollSeconds: number;
   logLevel: LogLevel;
   /**
-   * Thumbnails of photos (ADR-0067): the BullMQ queue in Valkey and the photo storage of the API.
-   * Unset (no `REDIS_URL` or no storage): the worker keeps the marts only.
+   * BullMQ jobs: thumbnails of photos (ADR-0067) and exports (ADR-0074) — the queues in Valkey and
+   * the photo storage of the API. Unset (no `REDIS_URL` or no storage): the worker keeps the marts
+   * only.
    */
-  thumbs: { redisUrl: string; storage: PhotoStorageConfig } | undefined;
+  jobs: { redisUrl: string; storage: PhotoStorageConfig } | undefined;
   /** Unset: error reporting is off (local, tests). */
   sentry: { dsn: string; environment: string; release: string | undefined } | undefined;
 }
@@ -113,7 +114,7 @@ export function loadConfig(env: Record<string, string | undefined>): WorkerConfi
     healthPort,
     pollSeconds,
     logLevel,
-    thumbs: redisUrl && storage ? { redisUrl, storage } : undefined,
+    jobs: redisUrl && storage ? { redisUrl, storage } : undefined,
     sentry:
       dsn === undefined
         ? undefined

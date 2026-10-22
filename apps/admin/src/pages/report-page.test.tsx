@@ -494,6 +494,42 @@ describe("report screen", () => {
     await waitFor(() => expect(history.location.search).toBe(""));
   });
 
+  test("Excel exports the main view with the screen's filters; «Exports» is in the header", async () => {
+    const created = {
+      id: "0e100000-0000-4000-8000-000000000001",
+      kind: "excel",
+      status: "queued",
+      title: "Plan completion 2026-10-22",
+      file_name: "Plan completion 2026-10-22.xlsx",
+      done: 0,
+      total: null,
+      progress: null,
+      size_bytes: null,
+      error: null,
+      created_at: "2026-10-22T08:00:00.000Z",
+      finished_at: null,
+      expires_at: "2026-10-29T08:00:00.000Z",
+      downloaded: false,
+    };
+    const fake = withRuns(server())
+      .on(`GET ${P}/exports`, () => json(200, []))
+      .on(`POST ${P}/exports`, () => json(202, created))
+      .on(`GET ${P}/exports/${created.id}`, () => json(200, created));
+    await open(fake, reportPath(PLAN, "?period=this_month&chain=Lidl"));
+    expect(await screen.findByRole("button", { name: "Exports" })).toBeTruthy();
+    await userEvent.click(await screen.findByRole("button", { name: "Excel" }));
+    expect(await screen.findByRole("dialog", { name: "Preparing the file…" })).toBeTruthy();
+    expect(await bodies(fake, `POST ${P}/exports`)).toEqual([
+      {
+        kind: "excel",
+        report_id: PLAN.id,
+        view: 0,
+        period: { from: { relative: "this_month" }, to: { relative: "this_month" } },
+        filters: { field: "attr.outlet.chain", op: "eq", value: "Lidl" },
+      },
+    ]);
+  });
+
   test("a link with filters opens the report with them; custom dates", async () => {
     const fake = withRuns(server());
     const history = await open(

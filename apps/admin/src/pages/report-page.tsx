@@ -21,6 +21,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ExportButton } from "@/features/exports";
 import { PhotoFeed } from "@/features/photo-feed";
 import {
   useProjects,
@@ -189,6 +190,24 @@ function ReportScreen({
               }
             : {})}
         />
+      )}
+      {!notConfigured && (
+        <div className="flex justify-end">
+          {feed ? (
+            <ExportButton
+              projectId={projectId}
+              label="Download photos"
+              request={() => ({ kind: "zip", ...feed })}
+            />
+          ) : (
+            <ExportButton
+              projectId={projectId}
+              label="Excel"
+              // The main view (ADR-0074 п. 3) with the filters on the screen.
+              request={() => ({ kind: "excel", report_id: report.id, view: 0, ...filters })}
+            />
+          )}
+        </div>
       )}
       {feed && !notConfigured ? (
         <PhotoReportFeed projectId={projectId} query={feed} timeZone={timeZone} />

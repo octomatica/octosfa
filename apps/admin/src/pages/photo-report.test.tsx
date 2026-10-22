@@ -312,6 +312,22 @@ describe("the feed", () => {
     }
   });
 
+  test("«Download photos» exports the feed's filters to a ZIP", async () => {
+    const fake = server().on(`POST ${P}/exports`, () =>
+      refused(422, "No photos for these filters"),
+    );
+    await open(fake, `${PATH}?outlet=${SHOP}&period=custom&from=2026-10-01&to=2026-10-31`);
+    await userEvent.click(await screen.findByRole("button", { name: "Download photos" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("No photos for these filters");
+    const sent = fake.requests.filter((r) => r.method === "POST" && r.url.endsWith(`${P}/exports`));
+    expect(await sent[0]?.json()).toEqual({
+      kind: "zip",
+      from: "2026-10-01",
+      to: "2026-10-31",
+      outlet_id: SHOP,
+    });
+  });
+
   test("no photos", async () => {
     await open(server(() => json(200, { visits: [], next_cursor: null })));
     expect(await screen.findByText("No photos for these filters.")).toBeTruthy();

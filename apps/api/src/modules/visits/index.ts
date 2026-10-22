@@ -52,8 +52,10 @@ export type {
 export type { VisitDetail, VisitFilter, VisitRow } from "./service.ts";
 export { PHOTO_MAX_BYTES } from "./service.ts";
 export {
+  attachmentDisposition,
   createS3PhotoStorage,
   DOWNLOAD_URL_TTL_SECONDS,
+  type DownloadOptions,
   type DownloadUrl,
   PHOTO_CONTENT_TYPE,
   type PhotoStorage,

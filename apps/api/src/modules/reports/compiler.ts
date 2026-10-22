@@ -52,6 +52,11 @@ export interface CompileContext {
   team: readonly string[] | undefined;
   /** Correlated subquery: the last pull of the user in `userId` (`sync`, ADR-0056 п. 6). */
   lastPullAt(userId: SQL): SQL;
+  /**
+   * Rows of an export to Excel (ADR-0074 п. 2): replaces the limit of the view and of the photo
+   * feed; unset — the screen's limits.
+   */
+  rowLimit?: number | undefined;
 }
 
 export type Grain = NonNullable<DimensionRef["grain"]>;
@@ -1214,7 +1219,7 @@ export function compileReport(def: ReportDefinition, ctx: CompileContext): Compi
   let limit: number | undefined;
   if (def.view !== "kpi") {
     tail = sql` ORDER BY ${orderBy(def, shape, labelled)}`;
-    limit = def.limit ?? DEFAULT_LIMIT;
+    limit = ctx.rowLimit ?? def.limit ?? DEFAULT_LIMIT;
     tail = sql`${tail} LIMIT ${limit + 1}`;
   }
   const query = sql`SELECT ${list(out)} FROM (${union}) AS ${ident("s")}${groupBy}${tail}`;
@@ -1274,6 +1279,7 @@ export const PHOTO_COLUMNS: ReportColumn[] = [
 ];
 
 function compilePhotos(def: ReportDefinition, ctx: CompileContext): CompiledReport {
+  const limit = ctx.rowLimit ?? PHOTOS_LIMIT;
   const spec: SourceSpec = { key: "photo", kind: "photo", metrics: [] };
   const src = new Source(spec, ctx, { next: 0 });
   const where = src.where(def.filters);
@@ -1295,13 +1301,13 @@ function compilePhotos(def: ReportDefinition, ctx: CompileContext): CompiledRepo
     sql`to_char(${P.takenAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${ident("c9")}`,
     sql`${P.oldPhoto} AS ${ident("c10")}`,
   ]);
-  const query = sql`SELECT ${select} FROM ${src.from()} WHERE ${P.deletedAt} IS NULL AND ${where} ORDER BY ${P.visitDate} DESC, ${P.takenAt} DESC, ${P.photoId} LIMIT ${PHOTOS_LIMIT + 1}`;
+  const query = sql`SELECT ${select} FROM ${src.from()} WHERE ${P.deletedAt} IS NULL AND ${where} ORDER BY ${P.visitDate} DESC, ${P.takenAt} DESC, ${P.photoId} LIMIT ${limit + 1}`;
   return {
     query,
     columns: PHOTO_COLUMNS,
     labelled: [3, 4, 5],
     heavy: src.heavy,
     sources: ["photo"],
-    limit: PHOTOS_LIMIT,
+    limit,
   };
 }

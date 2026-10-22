@@ -232,6 +232,13 @@
       "when": 1792649199214,
       "tag": "0032_last_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1792657184951,
+      "tag": "0033_report_export",
+      "breakpoints": true
     }
   ]
 }

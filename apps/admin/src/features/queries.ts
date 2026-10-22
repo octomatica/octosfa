@@ -1355,3 +1355,80 @@ export function useReportFields(projectId: string) {
     staleTime: 5 * 60_000,
   });
 }
+
+// --- Exports (task 5.9, ADR-0074) ---------------------------------------------------------------
+
+/** Exports of the user in a project: they change by the worker, so the list is polled. */
+const exportsKey = (projectId: string) => ["projects", projectId, "exports"] as const;
+
+/** While an export is being prepared its state is read every second, otherwise every minute. */
+export const EXPORT_POLL_MS = 1_000;
+const EXPORTS_IDLE_MS = 60_000;
+
+const preparing = (e: { status: string }) => e.status === "queued" || e.status === "running";
+
+/** The user's own exports of the project in the last 7 days (the header's «Exports»). */
+export function useExports(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: exportsKey(projectId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/exports", {
+          params: { path: { projectId } },
+        }),
+      ),
+    refetchInterval: (query) =>
+      (query.state.data ?? []).some(preparing) ? EXPORT_POLL_MS * 3 : EXPORTS_IDLE_MS,
+  });
+}
+
+/** One export, polled while it is queued or running. */
+export function useExport(projectId: string, exportId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: [...exportsKey(projectId), exportId],
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/exports/{exportId}", {
+          params: { path: { projectId, exportId } },
+        }),
+      ),
+    refetchInterval: (query) =>
+      query.state.data === undefined || preparing(query.state.data) ? EXPORT_POLL_MS : false,
+  });
+}
+
+/** Starts an export; the list of the header shows it at once. */
+export function useCreateExport(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: components["schemas"]["CreateExportRequest"]) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/exports", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: (created) => {
+      queryClient.setQueryData([...exportsKey(projectId), created.id], created);
+      return queryClient.invalidateQueries({ queryKey: exportsKey(projectId), exact: true });
+    },
+  });
+}
+
+/** A download link of a finished export (24 hours); the first one marks it downloaded. */
+export function useDownloadExport(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (exportId: string) =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/exports/{exportId}/download", {
+          params: { path: { projectId, exportId } },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: exportsKey(projectId) }),
+  });
+}

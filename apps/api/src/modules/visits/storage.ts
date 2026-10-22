@@ -54,8 +54,26 @@ export interface PhotoStorage {
    * (B2) only hides it, the rule «Keep only the last version» of the bucket removes the versions.
    */
   deleteObject(key: string): Promise<void>;
-  /** Presigned GET of `key`, valid for DOWNLOAD_URL_TTL_SECONDS from `now`. */
-  downloadUrl(key: string, now: Date): Promise<DownloadUrl>;
+  /**
+   * Presigned GET of `key`, valid for DOWNLOAD_URL_TTL_SECONDS from `now`, or `ttlSeconds` (an
+   * export file, ADR-0074 п. 4); with `fileName` the browser saves it under that name.
+   */
+  downloadUrl(key: string, now: Date, options?: DownloadOptions): Promise<DownloadUrl>;
+}
+
+export interface DownloadOptions {
+  ttlSeconds?: number | undefined;
+  fileName?: string | undefined;
+}
+
+/** `Content-Disposition` of a download: an ASCII fallback and the UTF-8 name (RFC 6266). */
+export function attachmentDisposition(fileName: string): string {
+  const ascii = fileName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_");
+  const encoded = encodeURIComponent(fileName).replace(
+    /['()*]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }
 
 export function createS3PhotoStorage(config: PhotoStorageConfig): PhotoStorage {
@@ -106,13 +124,17 @@ export function createS3PhotoStorage(config: PhotoStorageConfig): PhotoStorage {
     async deleteObject(key) {
       await client.send(new DeleteObjectCommand({ Bucket: config.bucket, Key: key }));
     },
-    async downloadUrl(key, now) {
-      const command = new GetObjectCommand({ Bucket: config.bucket, Key: key });
-      const url = await getSignedUrl(client, command, {
-        expiresIn: DOWNLOAD_URL_TTL_SECONDS,
-        signingDate: now,
+    async downloadUrl(key, now, options = {}) {
+      const ttl = options.ttlSeconds ?? DOWNLOAD_URL_TTL_SECONDS;
+      const command = new GetObjectCommand({
+        Bucket: config.bucket,
+        Key: key,
+        ...(options.fileName === undefined
+          ? {}
+          : { ResponseContentDisposition: attachmentDisposition(options.fileName) }),
       });
-      return { url, expiresAt: new Date(now.getTime() + DOWNLOAD_URL_TTL_SECONDS * 1000) };
+      const url = await getSignedUrl(client, command, { expiresIn: ttl, signingDate: now });
+      return { url, expiresAt: new Date(now.getTime() + ttl * 1000) };
     },
     async objectSize(key) {
       try {

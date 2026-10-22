@@ -1,8 +1,8 @@
 # apps/worker — @sfa/worker
 
-Фоновые задачи ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)): витрины отчётов ([RFC-5](../../docs/rfc/0005-reporting.md), [ADR-0062](../../docs/adr/0062-report-marts-and-outbox.md), [ADR-0064](../../docs/adr/0064-mart-worker.md)), превью фото на BullMQ + Valkey ([ADR-0067](../../docs/adr/0067-photo-thumbnails-and-photo-report-api.md)); дальше — выгрузки (5.9), сроки хранения.
+Фоновые задачи ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)): витрины отчётов ([RFC-5](../../docs/rfc/0005-reporting.md), [ADR-0062](../../docs/adr/0062-report-marts-and-outbox.md), [ADR-0064](../../docs/adr/0064-mart-worker.md)), превью фото на BullMQ + Valkey ([ADR-0067](../../docs/adr/0067-photo-thumbnails-and-photo-report-api.md)), выгрузки в Excel и ZIP ([ADR-0074](../../docs/adr/0074-report-exports.md)); дальше — сроки хранения.
 
-**Статус:** витрины из `rpt_outbox` (5.2), превью 400 px (5.6).
+**Статус:** витрины из `rpt_outbox` (5.2), превью 400 px (5.6), выгрузки (5.9).
 
 ## Что внутри
 
@@ -13,7 +13,8 @@
 | `src/marts/outbox.ts` | пачка событий проекта: блокировка проекта, `FOR UPDATE SKIP LOCKED`, слияние по виду, точка сохранения на группу, повтор сломанного события с паузой |
 | `src/marts/refresh.ts` | SQL обработчиков: что каждое событие перечитывает из рабочих таблиц и пишет в `rpt` (ADR-0064 п. 3); последние цены точек `refreshLastPrices` (ADR-0068) |
 | `src/marts/rebuild.ts`, `src/rebuild-cli.ts`, `bin/rebuild-reports.ts` | `rebuild-reports` по дням; контексты проектов; признак «витрины не наполнялись» |
-| `src/thumbs/` | превью (ADR-0067): `queue.ts` — очередь `thumbs` (BullMQ, `jobId` = фото) и её обработчик, `job.ts` — задача (строка `fact_photo`, оригинал, SHA-256, sharp, отметка `thumb_at` под `projectLock`), `image.ts` — ключ `_400` и sharp, `files.ts` — хранилище S3 |
+| `src/thumbs/` | превью (ADR-0067): `queue.ts` — очередь `thumbs` (BullMQ, `jobId` = фото) и её обработчик, `job.ts` — задача (строка `fact_photo`, оригинал, SHA-256, sharp, отметка `thumb_at` под `projectLock`), `image.ts` — ключ `_400` и sharp, `files.ts` — хранилище S3 (чтение потоком, загрузка multipart) |
+| `src/exports/` | выгрузки (ADR-0074): `queue.ts` — очередь `exports` (`jobId` = выгрузка), диспетчер (опрос `report_export_pending` раз в 2 с) и обработчик; `job.ts` — задача (строка `report_export`, статус, прогресс, пульс, ключ `exports/…`); `query.ts` — сохранённый API запрос под `sfa_app` курсором с `statement_timeout`; `excel.ts` — ExcelJS потоком, листы «Data» и «Parameters»; `zip.ts` — yazl, имена `дата_точка_вопрос_N.jpg` |
 | `src/errors.ts`, `src/logger.ts` | Sentry (теги `job`, `tenant`, `project`, `service=worker`), pino |
 | `test/` | Testcontainers: один Postgres на прогон, своя база на файл; `createWorld` и `add*` пишут рабочие строки владельцем, как их оставил бы API; `storage.ts` — MinIO и Valkey для тестов превью |
 
@@ -26,8 +27,10 @@
 - `rpt.last_price` — синхронизируемая витрина (`change_seq`, поток `last_prices`, [ADR-0068](../../docs/adr/0068-last-prices-stream.md)): пишется только при изменении строки, под блокировкой `change_seq` проекта, взятой после блокировки витрин (писатели API блокировку витрин не берут). При старте воркер наполняет её у проектов, где её ещё нет.
 - Новый вид события — обработчик в `apply` (`outbox.ts`), строка в таблице ADR-0064 п. 3, тест в `outbox.test.ts`; изменение формата витрины — миграция + `rebuild-reports --all` после выкатки.
 - В лог — идентификаторы, счётчики и SQLSTATE; никаких значений ответов, имён и строк подключения.
-- Задачи идемпотентны и могут быть пересозданы из БД: у Valkey нет восстановления на момент времени. Превью ставит в очередь воркер витрин после фиксации пачки с `photo_completed`; потерянные — `rebuild-reports --thumbs`.
+- Задачи идемпотентны и могут быть пересозданы из БД: у Valkey нет восстановления на момент времени. Превью ставит в очередь воркер витрин после фиксации пачки с `photo_completed`; потерянные — `rebuild-reports --thumbs`. Выгрузки ставит диспетчер из `report_export` (`queued` и `running` без пульса 15 мин), поэтому потеря Valkey их не теряет.
 - Отметки превью (`thumb_at`, `sha256_mismatch`) — знание о хранилище, а не о рабочих таблицах: удаление и вставка строк `fact_photo` переносят их (`replacePhotos`). Новый писатель `fact_photo` — так же.
+- Выгрузка выполняет только SQL, который сохранил API (`report_export.job`), под `sfa_app` с контекстом её проекта и только на чтение; свой SQL по параметрам пользователя воркер не строит. Отказы по сути (`too_many_rows`, `too_heavy`) не повторяются; прочее — 3 попытки, затем `failed`.
+- Файлы выгрузок не удаляет воркер: их удаляет правило жизненного цикла бакета на `exports/` (ADR-0074 п. 9).
 - Удаление данных и сроки хранения — чувствительные изменения.
 
 ## Переменные
@@ -38,7 +41,7 @@
 | `HEALTH_PORT` | порт health-check на `127.0.0.1`, по умолчанию 3001 |
 | `POLL_SECONDS` | опрос очереди без `NOTIFY`, по умолчанию 5 |
 | `LOG_LEVEL` | по умолчанию `info` |
-| `REDIS_URL` | Valkey очереди превью; без него (или без хранилища) превью выключены, витрины работают |
+| `REDIS_URL` | Valkey очередей превью и выгрузок; без него (или без хранилища) превью и выгрузки выключены (выгрузки ждут в `queued`), витрины работают |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET_PHOTOS`, `S3_FORCE_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | хранилище фото, как у API (ключ — секрет); бакет и ключи — все или ничего |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` | как у API; без DSN Sentry выключен |
 

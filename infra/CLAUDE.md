@@ -11,7 +11,7 @@
 | minio (S3, замена B2) | `bitnamilegacy/minio:2025.7.23-debian-12-r3` | 9000 (API), 9001 (консоль) | `minio-data` |
 | minio-init | тот же образ, одноразовый | нет | нет |
 
-`minio-init` ждёт ответа MinIO (до 60 с: Bitnami MinIO на старте перезапускается, health-check может позеленеть раньше), создаёт бакет `S3_BUCKET_PHOTOS` (по умолчанию `sfa-photos`) и завершается; повторный запуск безопасен. У postgres, valkey и minio есть health-check.
+`minio-init` ждёт ответа MinIO (до 60 с: Bitnami MinIO на старте перезапускается, health-check может позеленеть раньше), создаёт бакет `S3_BUCKET_PHOTOS` (по умолчанию `sfa-photos`), ставит правило удаления выгрузок `exports/` через 7 дней (ADR-0074) и завершается; повторный запуск безопасен. У postgres, valkey и minio есть health-check.
 
 Образ MinIO: официальные `minio/minio` и `quay.io/minio/minio` больше не скачиваются без авторизации, поэтому взят архивный `bitnamilegacy/minio` (пин по версии, без обновлений безопасности). Для локали с тестовыми данными допустимо; при смене образа менять только `infra/compose.yaml` (путь данных, health-check).
 
@@ -113,6 +113,33 @@ DSN мобилки в Environment `staging` не нужен: владелец п
 **Проверки в CI.** Job `Staging deploy scripts` в `ci.yml`: shellcheck, сборка обоих образов, `staging/test.sh` — деплой против Docker раннера: первый деплой, `verify`, повторный деплой, откат при нездоровом API и при упавшей миграции, отказ без переменной и при `.env` не `600`, настройки Sentry у API (DSN, `staging`, sha образа) и отказ `make-env.sh` на неверный DSN без печати значения, ошибка API без переменной без значений; хранилище фото против MinIO в сети теста с ключом только на один бакет: отказ `make-env.sh` без каждой `B2_*` и на неверный формат (без печати значений), проверка бакета на деплое, `S3_*` у API, ключ у постороннего контейнера ловит `verify`, отказ деплоя до изменений при неверном ключе, чужом и несуществующем бакете и недоступном endpoint (работающий релиз не тронут), релиз без `storage-check` деплоится; воркер и Valkey (5.2): Valkey здоров и без порта, воркер здоров, под `sfa_app`, с Sentry `staging`, с `REDIS_URL` и хранилищем фото (5.6), событие из `rpt_outbox` доходит до `rpt.dim_outlet`, релиз без воркера его останавливает, воркер с чужим секретом ловит `verify` и откат; отсутствие секретов в логе деплоя, API и воркера. Локально: `infra/staging/test.sh <api-image> <admin-image>`.
 
 **Смена секрета:** обновить значение в Environment `staging` и перезапустить деплой (ADR-0006). Пароли `sfa_app`/`sfa_platform` меняет шаг `migrate`; пароль `sfa_owner` — `db-owner`. Пароль суперпользователя Postgres меняется только в новой базе (образ берёт `POSTGRES_PASSWORD` при первом запуске).
+
+### Выгрузки: правило жизненного цикла `exports/`
+
+Задача 5.9, [ADR-0074](../docs/adr/0074-report-exports.md) п. 9. Выгрузки (Excel, ZIP фото) лежат в бакете фото под `exports/{project}/{yyyy}/{mm}/`. Их удаляет B2 по правилу бакета, а не воркер: файл скрывается через 7 дней после загрузки и удаляется через сутки после этого (B2 применяет правила раз в сутки, поэтому файл живёт 7–9 дней; API перестаёт отдавать ссылку ровно через 7 дней). Без правила файлы останутся в бакете навсегда. Правило ставит владелец, один раз на бакет, до первой выгрузки на staging; ключ API (`B2_KEY_ID`) настроек бакета менять не может и не должен.
+
+**Вариант 1 — консоль B2.** Buckets → `octosfa-staging-photos` → Lifecycle Settings → «Use custom lifecycle rules». Нужны два правила (первое заменяет пресет «Keep only the last version», без него B2 начнёт хранить старые версии файлов):
+
+| File Path | Days Till Hide | Days Till Delete |
+| --- | --- | --- |
+| *(пусто)* | *(пусто)* | 1 |
+| `exports/` | 7 | 1 |
+
+Update Bucket. Правила с пересекающимися путями B2 допускает: для `exports/` действует наименьший срок.
+
+**Вариант 2 — скрипт** `infra/staging/b2-lifecycle.sh` (bash, curl, jq; нативный API B2). Нужен ключ с правом менять бакеты: Application Keys → Add a New Application Key, доступ «All», тип «Read and Write»; после запуска ключ удалить.
+
+```sh
+export B2_ADMIN_KEY_ID=… B2_ADMIN_APPLICATION_KEY=…   # не в историю: read -rs или менеджер паролей
+infra/staging/b2-lifecycle.sh octosfa-staging-photos           # показывает текущие и новые правила, ничего не меняет
+infra/staging/b2-lifecycle.sh octosfa-staging-photos --apply   # ставит правило; повторный запуск — «already set»
+```
+
+Скрипт сохраняет остальные правила бакета, заменяет старое правило `exports/` и не перезапишет параллельную правку (`ifRevisionMatches`). Ключи передаёт curl через stdin и не печатает. Ошибки: `HTTP 401` — неверный ключ; `HTTP 401 unauthorized` / `no such bucket` — ключ не видит бакет или опечатка в имени; `HTTP 409` — бакет изменили во время запуска, запустите ещё раз. Откат: удалить строку `exports/` в Lifecycle Settings (или вернуть пресет «Keep only the last version»).
+
+**Production** — то же правило на бакете фото production при его создании (тем же скриптом или в консоли), рядом с «Keep only the last version».
+
+Локально `minio-init` ставит аналог на MinIO (`mc ilm rule import`: `Expiration.Days = 7` на `exports/`).
 
 ## Раннер mobile-it
 

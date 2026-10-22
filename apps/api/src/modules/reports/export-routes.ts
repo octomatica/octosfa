@@ -1,0 +1,274 @@
+// HTTP of exports under the admin prefix (`/api/admin/v1`, task 5.9, ADR-0074 п. 4): create an
+// export of a report to Excel or of photos to ZIP, its state, the user's exports of 7 days, and a
+// download link.
+import type { ReportFilter, ReportRange } from "@sfa/config";
+import type { FastifyReply } from "fastify";
+import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import { z } from "zod";
+import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
+import type { ExportEntry, ExportFailure, ReportExports } from "./exports.ts";
+import { ScreenFields } from "./routes.ts";
+
+const ProjectParams = z.object({ projectId: z.uuid() });
+const ExportParams = ProjectParams.extend({ exportId: z.uuid() });
+
+const RIGHTS =
+  "Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the observer — 403 until task 5.11). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.";
+
+export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginAsyncZod {
+  // Built with the routes: `auth` imports this module (see routes.ts).
+  const CreateExcelExport = z.strictObject({
+    kind: z.literal("excel"),
+    report_id: z.uuid(),
+    /** Index of the view of the report; 0 (the main one) when left out. */
+    view: z.number().int().min(0).max(2).optional(),
+    ...ScreenFields,
+  });
+  const CreateZipExport = z.strictObject({
+    kind: z.literal("zip"),
+    /** Visit day (the outlet's local date), inclusive — as the photo report. */
+    from: z.iso.date(),
+    to: z.iso.date(),
+    chain: z.string().min(1).max(200).optional(),
+    outlet_id: z.uuid().optional(),
+    user_id: z.uuid().optional(),
+    question_key: z.string().min(1).max(100).optional(),
+    product_id: z.uuid().optional(),
+  });
+  const CreateExportRequest = z
+    .discriminatedUnion("kind", [CreateExcelExport, CreateZipExport])
+    .meta({ id: "CreateExportRequest" });
+
+  const ReportExport = z
+    .object({
+      id: z.uuid(),
+      /** `excel` — the main view of a report; `zip` — photos of the photo report. */
+      kind: z.enum(["excel", "zip"]),
+      status: z.enum(["queued", "running", "done", "failed"]),
+      /** The report title (or «Photos» with the period) and the day. */
+      title: z.string(),
+      /** Name the file is saved under. */
+      file_name: z.string(),
+      /** Rows (Excel) or photos (ZIP) written so far. */
+      done: z.number().int(),
+      /** Photos of a ZIP; `null` for Excel, whose rows are known only at the end. */
+      total: z.number().int().nullable(),
+      /** 0–100 for a ZIP; `null` for Excel until it is done. */
+      progress: z.number().int().min(0).max(100).nullable(),
+      size_bytes: z.number().int().nullable(),
+      /**
+       * Why it failed: `too_many_rows` (over 1,000,000 rows — narrow the period), `too_heavy`
+       * (over 10 minutes), `failed` (anything else).
+       */
+      error: z.string().nullable(),
+      created_at: z.iso.datetime(),
+      finished_at: z.iso.datetime().nullable(),
+      /** The file is deleted then (7 days); the export leaves the list. */
+      expires_at: z.iso.datetime(),
+      /** A download link was given: the header badge counts ready exports without one. */
+      downloaded: z.boolean(),
+    })
+    .meta({ id: "ReportExport" });
+
+  const ExportLink = z
+    .object({
+      /** Presigned GET of the file; saves it as `file_name`. */
+      url: z.string(),
+      /** 24 hours, never past the export's `expires_at`. */
+      expires_at: z.iso.datetime(),
+    })
+    .meta({ id: "ExportLink" });
+
+  const ExportRefusal = z
+    .object({
+      statusCode: z.number().int(),
+      error: z.string(),
+      message: z.string(),
+      code: z.enum([
+        "report_not_configured",
+        "export_too_many_photos",
+        "export_no_photos",
+        "export_not_ready",
+      ]),
+      missing_params: z.array(z.string()).optional(),
+    })
+    .meta({ id: "ExportRefusal" });
+
+  const MESSAGES: Record<ExportFailure, [number, string, string, string?]> = {
+    not_found: [404, "Not Found", "Not found"],
+    forbidden: [403, "Forbidden", "Reports are not available to this role"],
+    not_configured: [
+      409,
+      "Conflict",
+      "Choose the question of the report in the project settings",
+      "report_not_configured",
+    ],
+    invalid: [400, "Bad Request", "Invalid export"],
+    too_heavy: [422, "Unprocessable Entity", "The report is too heavy"],
+    busy: [429, "Too Many Requests", "Too many heavy reports at once"],
+    too_many_photos: [
+      422,
+      "Unprocessable Entity",
+      "Too many photos: narrow the filters",
+      "export_too_many_photos",
+    ],
+    no_photos: [422, "Unprocessable Entity", "No photos match the filters", "export_no_photos"],
+    not_ready: [409, "Conflict", "The file is not ready", "export_not_ready"],
+    no_storage: [503, "Service Unavailable", "Photo storage is not configured"],
+  };
+
+  const send = (
+    reply: FastifyReply,
+    failure: {
+      reason: ExportFailure;
+      message?: string | undefined;
+      missing?: string[] | undefined;
+    },
+  ) => {
+    const [status, error, standard, code] = MESSAGES[failure.reason];
+    return reply.code(status).send({
+      statusCode: status,
+      error,
+      message: failure.message ?? standard,
+      ...(code === undefined ? {} : { code }),
+      ...(failure.missing === undefined ? {} : { missing_params: failure.missing }),
+    });
+  };
+
+  const body = (e: ExportEntry): z.infer<typeof ReportExport> => ({
+    id: e.id,
+    kind: e.kind,
+    status: e.status,
+    title: e.title,
+    file_name: e.fileName,
+    done: e.done,
+    total: e.total,
+    progress:
+      e.status === "done"
+        ? 100
+        : e.total === null || e.total === 0
+          ? null
+          : Math.min(100, Math.floor((e.done / e.total) * 100)),
+    size_bytes: e.sizeBytes,
+    error: e.error,
+    created_at: e.createdAt.toISOString(),
+    finished_at: e.finishedAt?.toISOString() ?? null,
+    expires_at: e.expiresAt.toISOString(),
+    downloaded: e.downloaded,
+  });
+
+  return async (app) => {
+    const signedIn = auth.guard("admin");
+    const common = { 401: ErrorResponse, 403: ErrorResponse, 404: ErrorResponse };
+
+    app.post(
+      "/projects/:projectId/exports",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Export a report to Excel or photos to a ZIP archive, in the background",
+          description: `Excel: the view of a stored report with the screen's filters, up to 1,000,000 rows (RFC-5). ZIP: photos of the photo report's filters, up to 2000 — more is 422 export_too_many_photos, none is 422 export_no_photos. A refused definition — 400; a report whose question is not chosen — 409 report_not_configured. Without photo storage — 503. Poll \`GET …/exports/{exportId}\` for progress. ${RIGHTS}`,
+          params: ProjectParams,
+          body: CreateExportRequest,
+          response: {
+            202: ReportExport,
+            400: ErrorResponse,
+            ...common,
+            409: ExportRefusal,
+            422: ExportRefusal,
+            503: ErrorResponse,
+          },
+        },
+      },
+      async (request, reply) => {
+        const b = request.body;
+        const result = await exports.create(
+          currentUser(request),
+          request.params.projectId,
+          b.kind === "excel"
+            ? {
+                kind: "excel",
+                reportId: b.report_id,
+                view: b.view ?? 0,
+                screen: {
+                  period: b.period as ReportRange | undefined,
+                  date: b.date,
+                  filters: b.filters as ReportFilter | undefined,
+                },
+              }
+            : {
+                kind: "zip",
+                filter: {
+                  from: b.from,
+                  to: b.to,
+                  chain: b.chain,
+                  outletId: b.outlet_id,
+                  userId: b.user_id,
+                  questionKey: b.question_key,
+                  productId: b.product_id,
+                },
+              },
+          request.log,
+        );
+        if (!result.ok) return send(reply, result);
+        return reply.code(202).send(body(result.value));
+      },
+    );
+
+    app.get(
+      "/projects/:projectId/exports",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "The user's own exports of the project in the last 7 days, newest first",
+          description: RIGHTS,
+          params: ProjectParams,
+          response: { 200: z.array(ReportExport), ...common },
+        },
+      },
+      async (request, reply) => {
+        const result = await exports.list(currentUser(request), request.params.projectId);
+        if (!result.ok) return send(reply, result);
+        return result.value.map(body);
+      },
+    );
+
+    app.get(
+      "/projects/:projectId/exports/:exportId",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "One own export: its state and progress",
+          description: RIGHTS,
+          params: ExportParams,
+          response: { 200: ReportExport, ...common },
+        },
+      },
+      async (request, reply) => {
+        const { projectId, exportId } = request.params;
+        const result = await exports.get(currentUser(request), projectId, exportId);
+        if (!result.ok) return send(reply, result);
+        return body(result.value);
+      },
+    );
+
+    app.post(
+      "/projects/:projectId/exports/:exportId/download",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "A download link of a finished export, presigned for 24 hours",
+          description: `Not finished yet or failed — 409 export_not_ready. The first link marks the export downloaded. Without photo storage — 503. ${RIGHTS}`,
+          params: ExportParams,
+          response: { 200: ExportLink, ...common, 409: ExportRefusal, 503: ErrorResponse },
+        },
+      },
+      async (request, reply) => {
+        const { projectId, exportId } = request.params;
+        const result = await exports.download(currentUser(request), projectId, exportId);
+        if (!result.ok) return send(reply, result);
+        return { url: result.value.url, expires_at: result.value.expiresAt.toISOString() };
+      },
+    );
+  };
+}
