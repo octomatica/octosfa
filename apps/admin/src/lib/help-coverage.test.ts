@@ -43,32 +43,6 @@ const ROUTE_ROLES: Record<string, HelpRole[]> = {
 };
 const NOT_SCREENS = ["/login", "/", "/help"];
 
-/**
- * Routes without articles yet: task 7.12 writes them and empties this list. A route that gets its
- * articles must leave the list (the stale-list test checks it).
- */
-const WITHOUT_ARTICLE = new Set([
-  "/access-log",
-  "/projects",
-  "/projects/$projectId",
-  "/projects/$projectId/products",
-  "/projects/$projectId/product-lists",
-  "/projects/$projectId/settings",
-  "/projects/$projectId/plan",
-  "/projects/$projectId/users",
-  "/projects/$projectId/users/$userId",
-  "/projects/$projectId/tasks",
-  "/projects/$projectId/tasks/new",
-  "/projects/$projectId/tasks/$taskId",
-  "/projects/$projectId/template",
-  "/projects/$projectId/builder",
-  "/projects/$projectId/visits",
-  "/projects/$projectId/visits/$visitId",
-  "/projects/$projectId/rejections",
-  "/projects/$projectId/reports",
-  "/projects/$projectId/reports/$reportId",
-]);
-
 const routes = Object.keys(
   createAppRouter({ api: fakeApi(new FakeServer()), queryClient: new QueryClient() }).routesByPath,
 );
@@ -85,16 +59,7 @@ describe("help coverage", () => {
   test.each(
     Object.entries(ROUTE_ROLES).flatMap(([route, roles]) => roles.map((role) => [route, role])),
   )("%s has an article for %s", (route, role) => {
-    if (WITHOUT_ARTICLE.has(route)) return;
     expect(hasArticle(route, role as HelpRole)).toBe(true);
-  });
-
-  test("the list of missing articles is not stale", () => {
-    const stale = [...WITHOUT_ARTICLE].filter(
-      (route) =>
-        !(route in ROUTE_ROLES) || ROUTE_ROLES[route]?.some((role) => hasArticle(route, role)),
-    );
-    expect(stale).toEqual([]);
   });
 
   test("an article names routes of the router, open to one of its roles", () => {
@@ -115,6 +80,17 @@ describe("help coverage", () => {
       for (const [, href = ""] of article.body.matchAll(/\]\(([^)\s]+)\)/g)) {
         const id = linkedArticle(article.id, href);
         if (id !== undefined) expect(ids, `${article.id}: ${href}`).toContain(id);
+      }
+  });
+
+  test("a link between articles leads to an article every reader of the link can see", () => {
+    const byId = new Map(HELP_ARTICLES.map((a) => [a.id, a]));
+    for (const article of HELP_ARTICLES)
+      for (const [, href = ""] of article.body.matchAll(/\]\(([^)\s]+)\)/g)) {
+        const target = byId.get(linkedArticle(article.id, href) ?? "");
+        if (target === undefined) continue;
+        for (const role of article.roles)
+          expect(target.roles, `${article.id} → ${target.id} for ${role}`).toContain(role);
       }
   });
 
