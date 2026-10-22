@@ -201,10 +201,67 @@ describe("navigation", () => {
     expect(history.location.pathname).toBe(`/projects/${IDS.project}/visits`);
   });
 
-  test("an observer gets no link (slice 5)", async () => {
+  test("an observer: the visits, not the agency's work or setup (5.11, В1)", async () => {
     await open(server(), "/projects", member("observer"));
-    expect(await screen.findByText("Demo Merch")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Visits of/ })).toBeNull();
+    expect(await screen.findByRole("link", { name: "Visits of Demo Merch" })).toBeTruthy();
+    for (const section of [
+      /Rejected uploads of/,
+      /Tasks of/,
+      /Visit template of/,
+      /Outlets of/,
+      /Settings of/,
+      /Visit plan of/,
+      /Users of/,
+    ]) {
+      expect(screen.queryByRole("link", { name: section })).toBeNull();
+    }
+  });
+
+  test("an observer of a project hiding names: no employee filter, authors not asked (S5-9)", async () => {
+    const hidden = { ...PROJECT, hide_staff_names: true };
+    const fake = server([summary(1, { author: { id: ANNA.id, name: "Staff member" } })]).on(
+      `GET ${API}/projects/${IDS.project}`,
+      () => json(200, hidden),
+    );
+    await open(fake, `/projects/${IDS.project}/visits`, member("observer"));
+    expect(await screen.findByText("Staff member")).toBeTruthy();
+    expect(screen.queryByLabelText("Employee")).toBeNull();
+    expect(fake.requests.some((r) => r.url.endsWith("/visit-authors"))).toBe(false);
+  });
+
+  test("an observer of a project showing names keeps the employee filter", async () => {
+    await open(server(), `/projects/${IDS.project}/visits`, member("observer"));
+    const filter = await screen.findByLabelText("Employee");
+    expect(await within(filter).findByRole("option", { name: "Anna Field" })).toBeTruthy();
+  });
+
+  test("an observer reads task results without a link to the task screen", async () => {
+    const taskId = "1a000000-0000-4000-8000-000000000001";
+    const fake = server().on(card(summary(1).id), () =>
+      json(
+        200,
+        detail({
+          task_results: [
+            {
+              task: {
+                id: taskId,
+                description: "Photograph the new display",
+                due_date: "2026-10-17",
+                photo_required: false,
+              },
+              task_id: taskId,
+              done: true,
+              comment: null,
+              photos: [],
+            },
+          ],
+        }),
+      ),
+    );
+    await open(fake, `/projects/${IDS.project}/visits/${summary(1).id}`, member("observer"));
+    const results = await screen.findByRole("list", { name: "Task results" });
+    expect(results.textContent).toContain("Photograph the new display");
+    expect(within(results).queryByRole("link")).toBeNull();
   });
 
   test("a supervisor gets the visits and refused uploads, not the project setup (4.5)", async () => {

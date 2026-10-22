@@ -23,6 +23,7 @@ import type {
 } from "../projects/index.ts";
 import type { SyncState } from "../sync/index.ts";
 import { type ProjectCatalog, projectCatalog, type QuestionPart, questionPart } from "./catalog.ts";
+import { clientCatalog, clientView, hiddenFields } from "./client.ts";
 import { type CompiledReport, CompileError, compileReport, type ReportColumn } from "./compiler.ts";
 import { localDate } from "./dates.ts";
 import {
@@ -50,12 +51,14 @@ import {
 
 /**
  * Who runs reports in slice 5: Platform admin and the Project admin — the whole project, a
- * supervisor — their subtree (ADR-0065 п. 7). The observer comes with task 5.11.
+ * supervisor — their subtree (ADR-0065 п. 7), the observer — the whole project, only reports for
+ * the client and without the fields hidden from them (ADR-0074 п. 1–3).
  */
 export const REPORT_RUNNER_ROLES: readonly AdminRole[] = [
   "platform_admin",
   "project_admin",
   "supervisor",
+  "observer",
 ];
 
 /** Who chooses the questions of standard reports: those who manage the project settings. */
@@ -84,7 +87,12 @@ export interface ReportsDeps {
   attributes: ReportAttributes;
   settings: Pick<
     ProjectSettings,
-    "timezone" | "cancelReasons" | "reportParams" | "setReportParams"
+    | "timezone"
+    | "cancelReasons"
+    | "reportParams"
+    | "setReportParams"
+    | "hideStaffNames"
+    | "setHideStaffNames"
   >;
   sync: SyncState;
   now: () => Date;
@@ -94,7 +102,7 @@ export interface ReportsDeps {
 export type ReportFailure =
   /** The project, or the report in it, is not visible to the user. */
   | "not_found"
-  /** The user sees the project but not its reports (the observer before 5.11). */
+  /** The user sees the project but not this: settings, or a report not for the client. */
   | "forbidden"
   /** A standard report whose required question is not chosen yet: `missing` names it. */
   | "not_configured"
@@ -130,6 +138,8 @@ export interface PhotoScope {
   scope: AdminProjectScope;
   /** A supervisor's subtree; `undefined` — the whole project. */
   team: string[] | undefined;
+  /** The observer of a project with hidden staff names (ADR-0074 п. 4). */
+  hideNames: boolean;
   /** Question labels by key: the latest published version that has the key. */
   questions: Map<string, string>;
 }
@@ -157,7 +167,13 @@ export interface ReportParamSetting {
   candidates: ParamCandidate[];
 }
 
-export type ReportSettings = Record<TemplateParam, ReportParamSetting>;
+export type ReportSettings = Record<TemplateParam, ReportParamSetting> & {
+  /** «Hide staff names from the client» (ADR-0074 п. 5). */
+  hideStaffNames: boolean;
+};
+
+/** A change of the settings «Reports»: a field left out (or `undefined`) keeps its value. */
+export type ReportSettingsChange = ReportParamsChange & { hideStaffNames?: boolean | undefined };
 
 /** What a run is, for the journal: a stored report or a definition from the request. */
 interface RunSubject {
@@ -170,6 +186,9 @@ interface RunContext {
   scope: AdminProjectScope;
   timezone: string;
   team: string[] | undefined;
+  /** The observer's (ADR-0074 п. 2): fields they do not see; `undefined` — any other role. */
+  hidden: ReadonlySet<string> | undefined;
+  /** For the observer — without {@link RunContext.hidden}. */
   catalog: ProjectCatalog;
   cancelReasons: Map<string, string>;
 }
@@ -211,7 +230,11 @@ export class ReportsService {
     if (!scope.ok) return scope;
     const catalog = await this.deps.appDb.withContext(
       { tenantId: scope.value.tenantId, projectId, userId: user.id },
-      (tx) => this.loadCatalog(tx, projectId),
+      async (tx) => {
+        const full = await this.loadCatalog(tx, projectId);
+        const hidden = await this.hiddenFor(tx, scope.value);
+        return hidden === undefined ? full : clientCatalog(full, hidden);
+      },
       { accessMode: "read only" },
     );
     return { ok: true, value: catalog };
@@ -242,6 +265,9 @@ export class ReportsService {
     );
     if (loaded === undefined) return fail("not_found");
     const template = TEMPLATES().get(loaded.row.templateKey ?? "");
+    if (loaded.ctx.hidden !== undefined && template?.visible_to_client !== true) {
+      return fail("forbidden", "The report is not available to the client");
+    }
     const missing = template === undefined ? [] : missingParams(template, loaded.row.views);
     if (missing.length > 0) {
       return {
@@ -256,7 +282,9 @@ export class ReportsService {
     const parsed = parseReportDefinition(views[view]);
     if (!parsed.ok) return fail("invalid", `Stored report: ${issuesMessage(parsed)}`);
     const subject = { reportId, templateKey: loaded.row.templateKey, view };
-    return this.run(user, loaded.ctx, parsed.value, screen, subject, log);
+    const { hidden } = loaded.ctx;
+    const def = hidden === undefined ? parsed.value : clientView(parsed.value, hidden);
+    return this.run(user, loaded.ctx, def, screen, subject, log);
   }
 
   /** A definition from the request (templates, the builder of slice 6) with the screen's filters. */
@@ -294,12 +322,15 @@ export class ReportsService {
           scope.role === "supervisor"
             ? await this.deps.org.subtree(tx, projectId, user.id)
             : undefined;
+        const hideNames =
+          scope.role === "observer" &&
+          ((await this.deps.settings.hideStaffNames(tx, projectId)) ?? false);
         const catalog = await this.loadCatalog(tx, projectId);
         const questions = new Map<string, string>();
         for (const f of catalog.fields.values()) {
           if (f.id.startsWith("q.")) questions.set(f.id.slice(2), f.label);
         }
-        return { scope, team, questions };
+        return { scope, team, hideNames, questions };
       },
       { accessMode: "read only" },
     );
@@ -322,7 +353,18 @@ export class ReportsService {
           .from(report)
           .where(eq(report.projectId, projectId))
           .orderBy(report.createdAt, report.id);
-        return rows.flatMap((r) => this.entry(r));
+        const all = rows.flatMap((r) => this.entry(r));
+        const hidden = await this.hiddenFor(tx, scope.value);
+        if (hidden === undefined) return all;
+        // The observer: reports for the client, their views as the observer runs them (п. 3).
+        return all
+          .filter((e) => e.visibleToClient)
+          .map((e) => ({
+            ...e,
+            views: e.views.map((v) =>
+              v !== null && typeof v === "object" ? clientView(v as ReportDefinition, hidden) : v,
+            ),
+          }));
       },
     );
     const order = (e: ReportEntry) =>
@@ -361,6 +403,8 @@ export class ReportsService {
           userId: user.id,
           lastPullAt: this.deps.sync.lastPullAt,
         };
+        // The observer gets only the OOS rows (Г13): staff and tasks are the agency's.
+        if (ctx.hidden !== undefined) return { ctx, rows, today, noSync: [], tasks: [] };
         const noSync = await staffWithoutSync(tx, attention);
         const tasks = await overdueTasks(tx, attention);
         return { ctx, rows, today, noSync, tasks };
@@ -379,7 +423,9 @@ export class ReportsService {
       from: HomeReport,
     ): Promise<HomeRun> => {
       const subject = { reportId: from.id, templateKey: "home", view: 0 };
-      const result = await this.run(user, loaded.ctx, def, screen, subject, log);
+      const { hidden } = loaded.ctx;
+      const view = hidden === undefined ? def : clientView(def, hidden);
+      const result = await this.run(user, loaded.ctx, view, screen, subject, log);
       if (result.ok) return { ok: true, rows: result.value.rows };
       if (result.reason === "invalid")
         log.warn({ project_id: projectId, message: result.message }, "home: invalid view");
@@ -397,14 +443,15 @@ export class ReportsService {
           { accessMode: "read only" },
         ),
     );
-    return { ok: true, value: home };
+    if (loaded.ctx.hidden === undefined) return { ok: true, value: home };
+    return { ok: true, value: clientHome(home, loaded.rows) };
   }
 
   /** The settings «Reports» (В4); with `change`, checks and saves it first. */
   async reportSettings(
     user: CurrentUser,
     projectId: string,
-    change?: ReportParamsChange,
+    change?: ReportSettingsChange,
   ): Promise<ReportsResult<ReportSettings>> {
     const scope = await this.deps.adminScope(user, projectId);
     if (scope === undefined) return fail("not_found");
@@ -414,19 +461,23 @@ export class ReportsService {
       async (tx): Promise<ReportsResult<ReportSettings>> => {
         const catalog = await this.loadCatalog(tx, projectId);
         if (change !== undefined) {
+          const { hideStaffNames, ...paramsChange } = change;
           const stored = (await this.deps.settings.reportParams(tx, projectId)) ?? {};
           // A key already chosen stays valid after its question left the config (ADR-0066 п. 2).
-          const problems = Object.entries(change).flatMap(([param, key]) => {
+          const problems = Object.entries(paramsChange).flatMap(([param, key]) => {
             if (key === null || key === undefined || stored[param] === key) return [];
             const problem = bindingProblem(catalog, param as TemplateParam, key);
             return problem === undefined ? [] : [`body/${param}: ${problem}`];
           });
           if (problems.length > 0) return fail("invalid", problems.join("; "));
           const merged = { ...stored };
-          for (const [param, key] of Object.entries(change)) {
+          for (const [param, key] of Object.entries(paramsChange)) {
             if (key !== undefined) merged[param] = key;
           }
           await this.deps.settings.setReportParams(tx, projectId, merged);
+          if (hideStaffNames !== undefined) {
+            await this.deps.settings.setHideStaffNames(tx, projectId, hideStaffNames);
+          }
         }
         const params = await this.syncStandard(tx, scope, catalog);
         const settings = Object.fromEntries(
@@ -437,8 +488,9 @@ export class ReportsService {
             const field = key === null ? undefined : catalog.fields.get(`${prefix}${key}`);
             return [param, { key, label: field?.label ?? null, candidates: found }];
           }),
-        ) as ReportSettings;
-        return { ok: true, value: settings };
+        ) as Record<TemplateParam, ReportParamSetting>;
+        const hideStaffNames = (await this.deps.settings.hideStaffNames(tx, projectId)) ?? false;
+        return { ok: true, value: { ...settings, hideStaffNames } };
       },
     );
   }
@@ -520,15 +572,27 @@ export class ReportsService {
       scope.role === "supervisor"
         ? await this.deps.org.subtree(tx, scope.projectId, user.id)
         : undefined;
-    const catalog = await this.loadCatalog(tx, scope.projectId);
+    const full = await this.loadCatalog(tx, scope.projectId);
+    const hidden = await this.hiddenFor(tx, scope);
+    const catalog = hidden === undefined ? full : clientCatalog(full, hidden);
     const reasons = await this.deps.settings.cancelReasons(tx, scope.projectId);
     return {
       scope,
       timezone,
       team,
+      hidden,
       catalog,
       cancelReasons: new Map(reasons.map((r) => [r.key, r.name])),
     };
+  }
+
+  /** Fields the observer does not see (ADR-0074 п. 2); `undefined` — not the observer. */
+  private async hiddenFor(
+    tx: Transaction,
+    scope: AdminProjectScope,
+  ): Promise<ReadonlySet<string> | undefined> {
+    if (scope.role !== "observer") return undefined;
+    return hiddenFields((await this.deps.settings.hideStaffNames(tx, scope.projectId)) ?? false);
   }
 
   /** Questions are rebuilt only after a new publication; attributes are read every time. */
@@ -652,4 +716,32 @@ export class ReportsService {
     );
     return { columns, rows, labels, truncated };
   }
+}
+
+/**
+ * The home page as the observer gets it (ADR-0074 п. 1): only the OOS rows of «Needs attention»,
+ * and no link to a report that is not for the client (the numbers stay).
+ */
+function clientHome(
+  home: ProjectHome,
+  reports: { id: string; templateKey: string | null }[],
+): ProjectHome {
+  const forClient = new Set(
+    reports
+      .filter((r) => TEMPLATES().get(r.templateKey ?? "")?.visible_to_client === true)
+      .map((r) => r.id),
+  );
+  const link = (id: string | null) => (id !== null && forClient.has(id) ? id : null);
+  return {
+    ...home,
+    tiles: home.tiles.map((t) => ({ ...t, reportId: link(t.reportId) })),
+    visitsByDay: { ...home.visitsByDay, reportId: link(home.visitsByDay.reportId) },
+    oosByWeek: { ...home.oosByWeek, reportId: link(home.oosByWeek.reportId) },
+    attention: {
+      ...home.attention,
+      items: home.attention.items.filter((i) => i.kind === "oos_growth"),
+      oosReportId: link(home.attention.oosReportId),
+      activityReportId: link(home.attention.activityReportId),
+    },
+  };
 }

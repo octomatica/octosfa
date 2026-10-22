@@ -582,11 +582,14 @@ describe("rights: Platform admin and Project admin publish", () => {
     expect(res.json()).toMatchObject({ version: 1, published_by: USERS.platformAdmin.id });
   });
 
-  test.each(["observer", "supervisor"] as const)(
-    "%s sees versions but does not read, edit or publish the draft",
-    async (role) => {
-      expect((await list(h, tokens[role])).statusCode).toBe(200);
-      expect((await get(h, tokens[role], 1)).statusCode).toBe(200);
+  test.each([
+    ["observer", 403],
+    ["supervisor", 200],
+  ] as const)(
+    "%s does not read, edit or publish the draft; versions — %i (ADR-0074 п. 1)",
+    async (role, versions) => {
+      expect((await list(h, tokens[role])).statusCode).toBe(versions);
+      expect((await get(h, tokens[role], 1)).statusCode).toBe(versions);
       const res = await publish(h, tokens[role], slice1());
       expect(res.statusCode).toBe(403);
       expect(res.json().message).toBe("Only Platform admin and Project admin edit and publish");

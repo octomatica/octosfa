@@ -99,6 +99,11 @@ export const project = pgTable(
      */
     priceHint: boolean("price_hint").notNull().default(false),
     /**
+     * «Скрыть имена сотрудников от клиента» (В2, ADR-0074 п. 5): the observer sees no staff and
+     * supervisor fields in reports and «Staff member» instead of a name. Off by default.
+     */
+    hideStaffNames: boolean("hide_staff_names").notNull().default(false),
+    /**
      * Correction window (ADR-0036 п. 7, Г5): a visit can be corrected until this many hours after
      * the local midnight that ends the visit day.
      */

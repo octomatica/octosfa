@@ -77,24 +77,25 @@ test("S0-W2: the session survives a reload; the tokens stay out of page storage;
   await expect(page).toHaveURL(/\/login$/);
 });
 
-for (const [role, email, own, other] of [
-  ["Project admin", USERS.projectAdmin, "Acme Retail", "Acme Audit"],
-  ["Observer", USERS.observer, "Acme Retail", "Acme Audit"],
-  ["Supervisor", USERS.supervisor, "Acme Audit", "Acme Retail"],
+for (const [role, email, own, other, landing] of [
+  ["Project admin", USERS.projectAdmin, "Acme Retail", "Acme Audit", /\/projects$/],
+  // An observer of one project lands on its home page (S5-1).
+  ["Observer", USERS.observer, "Acme Retail", "Acme Audit", /\/projects\/[0-9a-f-]{36}$/],
+  ["Supervisor", USERS.supervisor, "Acme Audit", "Acme Retail", /\/projects$/],
 ] as const) {
   test(`S0-W3: ${role} sees only own projects and no create buttons`, async ({ page }) => {
     await signIn(page, email);
-    await expect(page).toHaveURL(/\/projects$/);
+    await expect(page).toHaveURL(landing);
+    await page.goto("/projects");
     const row = page.getByRole("row", { name: new RegExp(own) });
     await expect(row).toContainText(role);
     await expect(page.getByText(other)).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Create/ })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Clients" })).toHaveCount(0);
 
-    // A client page by address: sent back to own projects.
+    // A client page by address: sent back to the first screen.
     await page.goto("/tenants");
-    await expect(page).toHaveURL(/\/projects$/);
-    await expect(page.getByRole("row", { name: new RegExp(own) })).toBeVisible();
+    await expect(page).toHaveURL(landing);
   });
 }
 

@@ -58,6 +58,8 @@ export const SCREEN_FIELDS = {
 } as const;
 
 export type ScreenField = keyof typeof SCREEN_FIELDS;
+/** Filters by a person: not offered when names are hidden from the observer (ADR-0074 п. 4). */
+const STAFF_SCREEN_FIELDS: readonly ScreenField[] = ["user", "supervisor"];
 export const SCREEN_FIELD_KEYS = Object.keys(SCREEN_FIELDS) as ScreenField[];
 
 /**
@@ -135,9 +137,10 @@ const answerMetric = (views: readonly ReportDefinition[]) =>
 /**
  * What the screen of a report offers: the period (unless the report is «on a date» — Promo), the
  * date of `active_on`, outlet filters (not with staff rows from `sys.last_sync_at`: that source
- * has no outlet, ADR-0065 п. 2), the SKU — only when every view counts answers.
+ * has no outlet, ADR-0065 п. 2), the SKU — only when every view counts answers; with `staffHidden`
+ * (names hidden from the observer, ADR-0074 п. 4) — no filters by a person.
  */
-export function screenOptions(views: readonly ReportDefinition[]) {
+export function screenOptions(views: readonly ReportDefinition[], staffHidden = false) {
   const all = viewConditions(views);
   const onDate = all.some((c) => c.op === "active_on");
   const byDate = all.some((c) => c.field === "sys.date");
@@ -148,7 +151,10 @@ export function screenOptions(views: readonly ReportDefinition[]) {
     period: byDate || !onDate,
     date: onDate,
     fields: SCREEN_FIELD_KEYS.filter(
-      (k) => !(staffRows && SCREEN_FIELDS[k].outlet) && (k !== "product" || byAnswers(views)),
+      (k) =>
+        !(staffRows && SCREEN_FIELDS[k].outlet) &&
+        (k !== "product" || byAnswers(views)) &&
+        !(staffHidden && STAFF_SCREEN_FIELDS.includes(k)),
     ),
   };
 }

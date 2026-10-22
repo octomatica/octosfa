@@ -1,6 +1,16 @@
 import { describe, expect, test } from "vitest";
 import { IDS, platformAdmin, projectAdmin, user } from "@/testing/fake-api";
-import { canManagePlan, canViewVisits, homePath, ownProjects, redirectFor } from "./access";
+import {
+  canManagePlan,
+  canViewTeamWork,
+  canViewVisits,
+  homePath,
+  listPath,
+  isObserver,
+  ownProjects,
+  redirectFor,
+  staffNamesHidden,
+} from "./access";
 
 describe("redirectFor: route guard by role", () => {
   const admin = platformAdmin();
@@ -23,6 +33,23 @@ describe("redirectFor: route guard by role", () => {
   test("home: clients for a Platform admin, own projects for anyone else", () => {
     expect(homePath(admin)).toBe("/tenants");
     expect(homePath(member)).toBe("/projects");
+  });
+
+  test("home: an observer of one project lands on its home page (S5-1)", () => {
+    const observer = (...projects: string[]) =>
+      user({
+        memberships: projects.map((p) => ({
+          tenant_id: IDS.tenant,
+          project_id: p,
+          role: "observer" as const,
+        })),
+      });
+    expect(homePath(observer(IDS.project))).toBe(`/projects/${IDS.project}`);
+    expect(redirectFor("guest", observer(IDS.project))).toBe(`/projects/${IDS.project}`);
+    expect(homePath(observer(IDS.project, IDS.otherProject))).toBe("/projects");
+    // «← Projects» leads to the list, not back to the home page.
+    expect(listPath(observer(IDS.project))).toBe("/projects");
+    expect(listPath(admin)).toBe("/tenants");
   });
 });
 
@@ -49,14 +76,40 @@ describe("canViewVisits (task 1.11)", () => {
   const as = (role: "project_admin" | "observer" | "supervisor" | "field_worker") =>
     user({ memberships: [{ tenant_id: IDS.tenant, project_id: IDS.project, role }] });
 
-  test("Platform admin, Project admin and supervisor of the project (4.5); not observer yet", () => {
+  test("Platform admin, Project admin, supervisor (4.5) and observer (5.11) of the project", () => {
     expect(canViewVisits(platformAdmin(), IDS.otherProject)).toBe(true);
     expect(canViewVisits(as("project_admin"), IDS.project)).toBe(true);
-    expect(canViewVisits(as("observer"), IDS.project)).toBe(false);
+    expect(canViewVisits(as("observer"), IDS.project)).toBe(true);
     expect(canViewVisits(as("supervisor"), IDS.project)).toBe(true);
     expect(canViewVisits(as("supervisor"), IDS.otherProject)).toBe(false);
     expect(canViewVisits(as("field_worker"), IDS.project)).toBe(false);
     expect(canViewVisits(as("project_admin"), IDS.otherProject)).toBe(false);
+  });
+});
+
+describe("the client observer (task 5.11, ADR-0074)", () => {
+  const as = (...roles: ("project_admin" | "observer" | "supervisor")[]) =>
+    user({
+      memberships: roles.map((role) => ({ tenant_id: IDS.tenant, project_id: IDS.project, role })),
+    });
+
+  test("the agency's own work is not theirs", () => {
+    expect(canViewTeamWork(as("observer"), IDS.project)).toBe(false);
+    expect(canViewTeamWork(as("supervisor"), IDS.project)).toBe(true);
+    expect(canViewTeamWork(as("project_admin"), IDS.project)).toBe(true);
+    expect(canViewTeamWork(platformAdmin(), IDS.project)).toBe(true);
+  });
+
+  test("names are hidden only from an observer of a project that hides them", () => {
+    const hidden = { id: IDS.project, hide_staff_names: true };
+    expect(isObserver(as("observer"), IDS.project)).toBe(true);
+    expect(isObserver(as("observer", "supervisor"), IDS.project)).toBe(false);
+    expect(staffNamesHidden(as("observer"), hidden)).toBe(true);
+    expect(staffNamesHidden(as("observer"), { ...hidden, hide_staff_names: false })).toBe(false);
+    expect(staffNamesHidden(as("project_admin"), hidden)).toBe(false);
+    expect(staffNamesHidden(platformAdmin(), hidden)).toBe(false);
+    expect(staffNamesHidden(undefined, hidden)).toBe(false);
+    expect(staffNamesHidden(as("observer"), undefined)).toBe(false);
   });
 });
 

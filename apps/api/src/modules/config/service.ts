@@ -85,6 +85,9 @@ export interface VersionList {
 /** Who edits the draft and publishes (task 1.4, ADR-0028 п. 9): Platform admin and Project admin. */
 const PUBLISHERS: readonly AdminRole[] = ["platform_admin", "project_admin"];
 
+/** Who reads the published versions: not the client observer — the visit builder is not theirs (ADR-0074 п. 1). */
+const READERS: readonly AdminRole[] = ["platform_admin", "project_admin", "supervisor"];
+
 export interface ConfigServiceDeps {
   appDb: AppDatabase;
   /** The user's scope in a project (`projects`). */
@@ -162,7 +165,8 @@ export class ConfigService {
   }
 
   listVersions(user: CurrentUser, projectId: string): Promise<Result<VersionList>> {
-    return this.inProject(user, projectId, async (tx) => {
+    return this.inProject(user, projectId, async (tx, scope) => {
+      if (!READERS.includes(scope.role)) return forbidden;
       const currentId = await currentConfigVersion.get(tx, projectId);
       if (currentId === undefined) return notFound;
       const versions = await listVersions(tx, projectId);
@@ -176,7 +180,8 @@ export class ConfigService {
     projectId: string,
     version: number,
   ): Promise<Result<VersionRow & { document: unknown }>> {
-    return this.inProject(user, projectId, async (tx) => {
+    return this.inProject(user, projectId, async (tx, scope) => {
+      if (!READERS.includes(scope.role)) return forbidden;
       const row = await getVersion(tx, projectId, version);
       return row ? { ok: true, value: row } : notFound;
     });

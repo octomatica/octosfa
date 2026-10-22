@@ -417,10 +417,22 @@ describe("navigation and the list", () => {
     expect(await screen.findByRole("link", { name: "Reports of Demo Merch" })).toBeTruthy();
   });
 
-  test("an observer gets no link", async () => {
+  test("an observer: reports and the home page (5.11)", async () => {
     await open(server(), "/projects", member("observer"));
-    expect(await screen.findByText("Demo Merch")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Reports of/ })).toBeNull();
+    expect(await screen.findByRole("link", { name: "Reports of Demo Merch" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Home of Demo Merch" })).toBeTruthy();
+  });
+
+  test("an observer of a project hiding names: no Employee or Supervisor filter (S5-9)", async () => {
+    const fake = withRuns(server()).on(`GET ${P}`, () =>
+      json(200, { ...PROJECT, hide_staff_names: true }),
+    );
+    await open(fake, reportPath(PLAN), member("observer"));
+    expect(await screen.findByLabelText("Chain")).toBeTruthy();
+    expect(screen.queryByLabelText("Employee")).toBeNull();
+    expect(screen.queryByLabelText("Supervisor")).toBeNull();
+    // Nor a link to settings the observer cannot open.
+    expect(screen.queryByRole("link", { name: /settings/i })).toBeNull();
   });
 
   test("Platform admin: projects of a client link to their reports", async () => {

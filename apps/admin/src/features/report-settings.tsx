@@ -1,6 +1,6 @@
 // The block «Reports» of the project settings (task 5.7, В4, ADR-0066 п. 2): which question means
 // availability, shelf price and promo, which SKU attribute is the recommended price; the hint of the
-// last price on the phones (task 5.12, ADR-0068).
+// last price on the phones (task 5.12, ADR-0068); staff names hidden from the client (5.11, ADR-0074).
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -59,6 +59,7 @@ export function ReportSettingsCard({ projectId }: { projectId: string }) {
           </p>
         )}
         {settings.data && <ReportSettingsForm projectId={projectId} saved={settings.data} />}
+        {settings.data && <StaffNamesSwitch projectId={projectId} saved={settings.data} />}
         <PriceHintSwitch projectId={projectId} />
       </CardContent>
     </Card>
@@ -115,6 +116,40 @@ function ReportSettingsForm({ projectId, saved }: { projectId: string; saved: Re
         </p>
       )}
     </form>
+  );
+}
+
+/** «Hide staff names from the client» (В2): only the observer is affected. */
+function StaffNamesSwitch({ projectId, saved }: { projectId: string; saved: ReportSettings }) {
+  const update = useUpdateReportSettings(projectId);
+  const on = saved.hide_staff_names;
+  return (
+    <div className="mt-6 grid gap-2 border-t pt-4">
+      <label className="flex items-start gap-3 text-sm">
+        <input
+          type="checkbox"
+          role="switch"
+          aria-checked={on}
+          className="mt-1 size-4"
+          checked={on}
+          disabled={update.isPending}
+          onChange={(e) => update.mutate({ hide_staff_names: e.target.checked })}
+        />
+        <span>
+          <span className="font-medium">Hide staff names from the client</span>
+          <span className="block text-muted-foreground">
+            The client observer sees no Employee and Supervisor columns or filters in reports, and
+            “Staff member” instead of a name on photos and visits. Times and coordinates of visits
+            stay visible. Project admins and supervisors see everything as before. Off by default.
+          </span>
+        </span>
+      </label>
+      {update.error && (
+        <p role="alert" className="text-sm text-destructive">
+          Could not save: {update.error.message}
+        </p>
+      )}
+    </div>
   );
 }
 

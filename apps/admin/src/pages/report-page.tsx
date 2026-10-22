@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useProjects, useReportDefinitionRuns, useReportRun, useReports } from "@/features/queries";
 import { ReportChart } from "@/features/report-chart";
-import { canManageReportSettings } from "@/lib/access";
+import { canManageReportSettings, staffNamesHidden } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import {
   applicableSearch,
@@ -74,7 +74,7 @@ const CHOICES_STALE_MS = 5 * 60_000;
 type RunFilters = ReturnType<typeof runFilters>;
 
 /**
- * Platform admin, Project admin, supervisor: one report with its filters (task 5.7, RFC-5
+ * Platform admin, Project admin, supervisor, observer: one report with its filters (task 5.7, RFC-5
  * «Стандартные отчёты», ADR-0063 п. 4): KPI on top, the main table or pivot, charts below. The
  * filters live in the URL, so a link opens the report as it is on the screen. The API narrows the
  * rows of a supervisor to their team.
@@ -82,6 +82,7 @@ type RunFilters = ReturnType<typeof runFilters>;
 export function ReportPage() {
   const { projectId, reportId } = useParams({ from: ROUTE });
   const project = useProjects([projectId])[0]?.data;
+  const user = useApi().session.get()?.user;
   const reports = useReports(projectId);
   const report = reports.data?.find((r) => r.id === reportId);
   return (
@@ -104,6 +105,7 @@ export function ReportPage() {
           report={report}
           photosReportId={reports.data?.find((r) => r.template_key === "photos")?.id}
           timeZone={project?.timezone ?? "UTC"}
+          staffHidden={staffNamesHidden(user, project)}
         />
       )}
     </>
@@ -115,16 +117,19 @@ function ReportScreen({
   report,
   photosReportId,
   timeZone,
+  staffHidden,
 }: {
   projectId: string;
   report: ReportListEntry;
   photosReportId: string | undefined;
   timeZone: string;
+  /** Names hidden from the observer: no «Employee» and «Supervisor» filters (S5-9). */
+  staffHidden: boolean;
 }) {
   const search = useSearch({ from: ROUTE });
   const navigate = useNavigate();
   const views = reportViews(report);
-  const options = screenOptions(views);
+  const options = screenOptions(views, staffHidden);
   const applied = applicableSearch(search, options);
   const filters = runFilters(applied);
   const setSearch = (next: ReportSearch) =>
