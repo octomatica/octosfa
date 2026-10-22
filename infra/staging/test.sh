@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Integration test of the staging deploy (task 0.9) against the local Docker, as CI runs it:
-# make-env.sh → env file 600 → deploy.sh up / verify, then the failure cases of S0-S3.
+# make-env.sh → env file 600 → deploy.sh up / verify, then the failure cases of S0-S3. The mart
+# worker (task 5.2) runs from the API image and is checked end to end: an event reaches the marts.
 # Photo storage (task 1.13): MinIO in the network of the project stands in for Backblaze B2, with a
 # key limited to the photo bucket like the B2 key of staging (ADR-0006).
 # Usage (repository root): infra/staging/test.sh <api-image> <admin-image>
@@ -96,6 +97,12 @@ deploy() {
     B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION S3_FORCE_PATH_STYLE; do unset+=(-u "$name"); done
   env "${unset[@]}" bash "$DEPLOY_DIR/releases/$1/deploy.sh" "${@:2}" >>"$LOG" 2>&1
 }
+running_worker() {
+  docker ps --filter "label=com.docker.compose.project=$PROJECT" \
+    --filter "label=com.docker.compose.service=worker" --format '{{.Image}}'
+}
+# SQL as the superuser of the test database (no RLS): what the API would have written.
+psql_su() { docker exec "$PROJECT-postgres-1" psql -qtA -U postgres -d sfa -c "$1"; }
 running_api() {
   docker ps --filter "label=com.docker.compose.project=$PROJECT" \
     --filter "label=com.docker.compose.service=api" --format '{{.ID}} {{.Image}}'
@@ -273,6 +280,29 @@ if docker logs "$PROJECT-api-1" 2>&1 | grep -q "photo storage is not configured"
   fail "API says the photo storage is not configured"
 fi
 
+step "worker: healthy, as sfa_app, Sentry as staging; a committed event reaches the marts"
+[ "$(docker inspect -f '{{.State.Health.Status}}' "$PROJECT-valkey-1")" = healthy ] || fail "valkey is not healthy"
+[ -z "$(docker port "$PROJECT-valkey-1")" ] || fail "valkey publishes a port"
+[ "$(running_worker)" = octosfa-api:good ] || fail "worker of the release is not running"
+[ "$(docker inspect -f '{{.State.Health.Status}}' "$PROJECT-worker-1")" = healthy ] || fail "worker is not healthy"
+sentry="$(docker exec "$PROJECT-worker-1" node -e \
+  'const e = process.env; console.log(Boolean(e.SENTRY_DSN), e.SENTRY_ENVIRONMENT, e.SENTRY_RELEASE ?? "")')"
+[ "$sentry" = "true staging $release" ] || fail "worker Sentry settings: got '$sentry'"
+tenant=0e000000-0000-4000-8000-000000000001
+project=0e000000-0000-4000-8000-000000000002
+psql_su "INSERT INTO tenant (id, name) VALUES ('$tenant', 'Staging test');
+  INSERT INTO project (id, tenant_id, name, timezone) VALUES ('$project', '$tenant', 'Staging test', 'Europe/Warsaw');
+  INSERT INTO outlet (tenant_id, project_id, external_code, name, timezone)
+    VALUES ('$tenant', '$project', 'O1', 'Shop', 'Europe/Warsaw');
+  INSERT INTO rpt_outbox (tenant_id, project_id, kind) VALUES ('$tenant', '$project', 'outlet_changed');" ||
+  fail "cannot write test rows"
+for i in $(seq 1 30); do
+  [ "$(psql_su "SELECT count(*) FROM rpt.dim_outlet WHERE project_id = '$project'")" = 1 ] &&
+    [ "$(psql_su "SELECT count(*) FROM rpt_outbox")" = 0 ] && break
+  [ "$i" -lt 30 ] || fail "the worker did not apply the event within 30 s"
+  sleep 1
+done
+
 step "S0-S4: verify (127.0.0.1 ports, API roles, env file)"
 deploy good verify || fail "verify failed"
 
@@ -296,16 +326,19 @@ deploy good verify || fail "verify fails after the role is restored"
 step "release without the photo storage check (before task 1.13) still deploys: a rollback target"
 upload no-storage-check
 tag no-storage-check "$API_SRC" "$ADMIN_SRC"
-sed -i '/^  storage-check:/,/^$/d' "$DEPLOY_DIR/releases/no-storage-check/compose.yaml"
-if grep -q 'storage-check:' "$DEPLOY_DIR/releases/no-storage-check/compose.yaml"; then
+# Before task 1.13 there was no worker either (task 5.2): its worker must not keep running.
+sed -i -e '/^  storage-check:/,/^$/d' -e '/^  worker:/,/^$/d' "$DEPLOY_DIR/releases/no-storage-check/compose.yaml"
+if grep -qE '^  (storage-check|worker):' "$DEPLOY_DIR/releases/no-storage-check/compose.yaml"; then
   fail "no-storage-check release not prepared"
 fi
 deploy no-storage-check up || fail "deploy of a release without the storage check failed"
 grep -q "photo storage: release no-storage-check has none, not checked" "$LOG" || fail "no skip message for an old release"
+[ -z "$(running_worker)" ] || fail "worker of a newer release still runs after a deploy of a release without it"
 
 step "repeat deploy is idempotent"
 deploy good up || fail "second deploy of the same release failed"
 grep -q "first Platform admin already exists" "$LOG" || fail "second deploy did not keep the Platform admin"
+[ "$(running_worker)" = octosfa-api:good ] || fail "worker is not back with the release that has it"
 good_api="$(running_api)"
 
 step "S0-S3: new API never becomes healthy -> running API untouched"
@@ -323,6 +356,20 @@ api_ok || fail "API is down after a rollback"
 [[ "$(running_api)" == *" octosfa-api:good" ]] || fail "running API is not the previous release"
 [ "$(cat "$DEPLOY_DIR/current")" = good ] || fail "current release changed after a failed rollout"
 deploy good verify || fail "verify fails after the rollback"
+
+step "S0-S3: worker of a release has a secret it must not have -> rollback"
+upload bad-worker
+tag bad-worker "$API_SRC" "$ADMIN_SRC"
+# shellcheck disable=SC2016 # the literal ${JWT_SECRET of compose.yaml
+sed -i '/^  worker:/,/^$/ s/^      HEALTH_PORT: "3001"$/      HEALTH_PORT: "3001"\n      JWT_SECRET: ${JWT_SECRET:?is not set}/' \
+  "$DEPLOY_DIR/releases/bad-worker/compose.yaml"
+# The API has it as well: two of them.
+[ "$(grep -c '^      JWT_SECRET: ' "$DEPLOY_DIR/releases/bad-worker/compose.yaml")" = 2 ] ||
+  fail "bad-worker release not prepared"
+if deploy bad-worker up; then fail "deploy of a worker with JWT_SECRET succeeded"; fi
+grep -q "verify: worker container has JWT_SECRET" "$LOG" || fail "verify missed JWT_SECRET in the worker"
+grep -q "good is running again" "$LOG" || fail "no rollback after the worker check"
+[ "$(running_worker)" = octosfa-api:good ] || fail "worker is not the previous release after the rollback"
 
 good_api="$(running_api)"
 step "S0-S3: failed migration -> API untouched"
@@ -374,8 +421,9 @@ grep -q "DATABASE_URL_PLATFORM is not set" <<<"$out" || fail "API does not name 
 grep -q "JWT_SECRET must be at least 32 characters" <<<"$out" || fail "API does not explain the bad variable"
 cat >>"$LOG" <<<"$out"
 
-step "no secret values in the deploy log and in the API log"
+step "no secret values in the deploy log and in the API and worker logs"
 docker logs "$PROJECT-api-1" >>"$LOG" 2>&1
+docker logs "$PROJECT-worker-1" >>"$LOG" 2>&1
 bash "$ROOT/infra/staging/scan-log.sh" "$LOG" "${SECRET_NAMES[@]}" || fail "secret values in the deploy log"
 # The scanner itself catches a leak.
 printf 'leak %s\n' "$JWT_SECRET" >"$WORK/leak.log"
