@@ -132,6 +132,34 @@ describe("screen options", () => {
     expect(defaultPeriod([PROMO])).toBeUndefined();
   });
 
+  test("SKU only where every view counts answers (task 5.10)", () => {
+    expect(screenOptions([OOS]).fields).toEqual([
+      "chain",
+      "region",
+      "outlet",
+      "product",
+      "user",
+      "supervisor",
+    ]);
+    expect(screenOptions([OOS, PLAN[1] as ReportDefinition]).fields).not.toContain("product");
+    expect(screenOptions([PROMO]).fields).not.toContain("product");
+    expect(parseReportSearch({ product: "p1" })).toEqual({ product: "p1" });
+    expect(runFilters({ product: "p1" }).filters).toEqual({
+      field: "sys.product",
+      op: "eq",
+      value: "p1",
+    });
+    // Choices of the SKU: rows with the count of the views' question.
+    expect(choicesDefinition("product", [OOS])).toEqual({
+      schema_version: 1,
+      title: "SKU",
+      view: "table",
+      rows: ["sys.product"],
+      metrics: [{ field: "q.on_shelf", agg: "count" }],
+      limit: 1000,
+    });
+  });
+
   test("staff rows (last sync) take no outlet filters", () => {
     expect(screenOptions([TEAM]).fields).toEqual(["user", "supervisor"]);
   });

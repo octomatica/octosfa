@@ -122,6 +122,15 @@ test("5.10: the home page of a project and of a supervisor's team", async ({ pag
     page.getByRole("region", { name: "Team activity: rows" }).getByText("Home Team"),
   ).toBeVisible();
 
+  // The SKU filter of «Availability (OOS)» (where an OOS row of the home page leads).
+  await page.getByRole("link", { name: "← Reports" }).click();
+  await page.getByRole("link", { name: "Availability (OOS)" }).click();
+  await page.getByLabel("SKU", { exact: true }).selectOption({ label: "Cola 0.5" });
+  await expect(page).toHaveURL(/product=/);
+  await expect(
+    page.getByRole("region", { name: "OOS by SKU, chain and region: rows" }).getByText("Cola 0.5"),
+  ).toBeVisible();
+
   // S5-8: the supervisor sees only their team.
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, USERS.supervisor);

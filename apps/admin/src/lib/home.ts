@@ -119,7 +119,12 @@ export function attentionLink(
         : {
             to: "/projects/$projectId/reports/$reportId",
             reportId: a.oos_report_id,
-            search: { period: "custom", from: a.oos_period.from, to: a.oos_period.to },
+            search: {
+              period: "custom",
+              from: a.oos_period.from,
+              to: a.oos_period.to,
+              product: item.product_id,
+            },
           };
   }
 }

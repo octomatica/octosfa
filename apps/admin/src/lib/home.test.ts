@@ -123,7 +123,7 @@ describe("needs attention", () => {
     expect(attentionLink(oos, home)).toEqual({
       to: "/projects/$projectId/reports/$reportId",
       reportId: "r-oos",
-      search: { period: "custom", from: "2026-10-09", to: "2026-10-15" },
+      search: { period: "custom", from: "2026-10-09", to: "2026-10-15", product: "p1" },
     });
     const none = {
       attention: { ...home.attention, oos_report_id: null, activity_report_id: null },

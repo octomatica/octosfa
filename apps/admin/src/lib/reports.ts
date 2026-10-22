@@ -52,6 +52,7 @@ export const SCREEN_FIELDS = {
   chain: { field: "attr.outlet.chain", label: "Chain", outlet: true },
   region: { field: "attr.outlet.region", label: "Region", outlet: true },
   outlet: { field: "sys.outlet", label: "Outlet", outlet: true },
+  product: { field: "sys.product", label: "SKU", outlet: false },
   user: { field: "sys.user", label: "Employee", outlet: false },
   supervisor: { field: "sys.supervisor", label: "Supervisor", outlet: false },
 } as const;
@@ -73,6 +74,8 @@ export interface ReportSearch {
   chain?: string | undefined;
   region?: string | undefined;
   outlet?: string | undefined;
+  /** A SKU: only reports whose every view counts answers (task 5.10, ADR-0073 п. 4). */
+  product?: string | undefined;
   user?: string | undefined;
   supervisor?: string | undefined;
 }
@@ -113,10 +116,26 @@ function conditions(filter: ReportFilter | undefined): ReportFilterCompare[] {
 const viewConditions = (views: readonly ReportDefinition[]) =>
   views.flatMap((v) => conditions(v.filters));
 
+/** Every view counts answers of questions: their rows have a SKU (ADR-0065 п. 2). */
+const byAnswers = (views: readonly ReportDefinition[]) =>
+  views.length > 0 &&
+  views.every(
+    (v) =>
+      "metrics" in v &&
+      (v.metrics ?? []).length > 0 &&
+      (v.metrics ?? []).every((m) => m.field.startsWith("q.")),
+  );
+
+/** The first metric of a question in the views, for the choices of the SKU filter. */
+const answerMetric = (views: readonly ReportDefinition[]) =>
+  views
+    .flatMap((v) => ("metrics" in v ? (v.metrics ?? []) : []))
+    .find((m) => m.field.startsWith("q."));
+
 /**
  * What the screen of a report offers: the period (unless the report is «on a date» — Promo), the
  * date of `active_on`, outlet filters (not with staff rows from `sys.last_sync_at`: that source
- * has no outlet, ADR-0065 п. 2).
+ * has no outlet, ADR-0065 п. 2), the SKU — only when every view counts answers.
  */
 export function screenOptions(views: readonly ReportDefinition[]) {
   const all = viewConditions(views);
@@ -128,7 +147,9 @@ export function screenOptions(views: readonly ReportDefinition[]) {
   return {
     period: byDate || !onDate,
     date: onDate,
-    fields: SCREEN_FIELD_KEYS.filter((k) => !(staffRows && SCREEN_FIELDS[k].outlet)),
+    fields: SCREEN_FIELD_KEYS.filter(
+      (k) => !(staffRows && SCREEN_FIELDS[k].outlet) && (k !== "product" || byAnswers(views)),
+    ),
   };
 }
 
@@ -174,15 +195,24 @@ export function applicableSearch(
   return out;
 }
 
-/** A definition listing the values of one screen field (its choices), as a table without metrics. */
-export function choicesDefinition(field: ScreenField): ReportDefinition {
+/**
+ * A definition listing the values of one screen field (its choices), as a table without metrics;
+ * SKU — with the count of a question of the views (rows without metrics come from visits, which
+ * have no SKU).
+ */
+export function choicesDefinition(
+  field: ScreenField,
+  views: readonly ReportDefinition[] = [],
+): ReportDefinition {
+  const metric = field === "product" ? answerMetric(views) : undefined;
   return {
     schema_version: 1,
     title: SCREEN_FIELDS[field].label,
     view: "table",
     rows: [SCREEN_FIELDS[field].field],
+    ...(metric ? { metrics: [{ field: metric.field, agg: "count" as const }] } : {}),
     limit: 1000,
-  };
+  } as ReportDefinition;
 }
 
 // --- Layout of the views -----------------------------------------------------------------------

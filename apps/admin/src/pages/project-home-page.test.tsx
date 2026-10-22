@@ -159,7 +159,9 @@ describe("project home page", () => {
     ).toBeTruthy();
     await userEvent.click(within(attention).getByRole("link", { name: /OOS up: Cola/ }));
     expect(history.location.pathname).toBe(`${HOME_PATH}/reports/${rid(3)}`);
-    expect(history.location.search).toBe("?period=custom&from=2026-10-09&to=2026-10-15");
+    expect(history.location.search).toBe(
+      `?period=custom&from=2026-10-09&to=2026-10-15&product=${uid(30)}`,
+    );
   });
 
   test("a row without a sync opens team activity for the user today", async () => {
