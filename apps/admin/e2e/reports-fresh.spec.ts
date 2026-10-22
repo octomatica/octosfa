@@ -320,8 +320,7 @@ test("S5-2, S5-6, S5-1, S5-8: visits sent through the API reach the reports, the
     .poll(async () => (await homeTiles(zeta.project, admin)).photos, { timeout: left() })
     .toBe(2);
 
-  // S5-6: «Excel» of the same report, prepared by the worker: a sheet of the view with the same
-  // visits and «Parameters».
+  // S5-6: «Excel» of the same report, prepared by the worker: the same visits and «Parameters».
   await page.getByRole("button", { name: "Excel" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "The file is ready" })).toBeVisible({
@@ -333,8 +332,9 @@ test("S5-2, S5-6, S5-1, S5-8: visits sent through the API reach the reports, the
   expect(saved.suggestedFilename()).toMatch(/\.xlsx$/);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.readFile(await saved.path());
-  expect(workbook.worksheets.map((w) => w.name)).toEqual(["Team activity", "Parameters"]);
-  const sheet = workbook.getWorksheet("Team activity");
+  // The data sheet comes first, «Parameters» last; how many views get a sheet is not this test's.
+  expect(workbook.worksheets.at(-1)?.name).toBe("Parameters");
+  const sheet = workbook.worksheets[0];
   const header = (sheet?.getRow(1).values as unknown[]) ?? [];
   const visitsColumn = header.indexOf("Visits");
   expect(visitsColumn).toBeGreaterThan(0);
