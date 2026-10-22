@@ -82,7 +82,12 @@ const flagIn = async (project: string) =>
   )[0]?.flag;
 
 /** Defaults of a new project (ADR-0036 п. 7). */
-const DEFAULTS = { mark_rest_on_shelf: false, edit_window_hours: 0, sync_reminder_time: "19:00" };
+const DEFAULTS = {
+  mark_rest_on_shelf: false,
+  edit_window_hours: 0,
+  sync_reminder_time: "19:00",
+  price_hint: false,
+};
 const withFlag = (on: boolean) => ({ ...DEFAULTS, mark_rest_on_shelf: on });
 
 describe("GET and PATCH /projects/{projectId}/settings", () => {
@@ -104,6 +109,20 @@ describe("GET and PATCH /projects/{projectId}/settings", () => {
     const res = await settings(tokens.projectAdmin, P, {});
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual(withFlag(false));
+  });
+
+  test("the last price hint changes alone, the rest stays (ADR-0068 п. 4)", async () => {
+    const on = await settings(tokens.projectAdmin, P, { price_hint: true });
+    expect(on.statusCode).toBe(200);
+    expect(on.json()).toEqual({ ...DEFAULTS, price_hint: true });
+    const [row] = await query<{ hint: boolean }>(
+      h.db.ownerUrl,
+      "SELECT price_hint AS hint FROM project WHERE id = $1",
+      [P],
+    );
+    expect(row).toEqual({ hint: true });
+    const off = await settings(tokens.projectAdmin, P, { price_hint: false });
+    expect(off.json()).toEqual(DEFAULTS);
   });
 
   test("the edit window and the reminder time change alone, the rest stays", async () => {
@@ -191,6 +210,7 @@ describe("GET and PATCH /projects/{projectId}/settings", () => {
           markRestOnShelf: false,
           editWindowHours: 0,
           syncReminderTime: "19:00",
+          priceHint: false,
         });
         expect(await projectSettings.cancelReasons(tx, B.project)).toEqual([]);
       });

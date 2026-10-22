@@ -3,8 +3,8 @@
 // scope and the cancellation reasons in the settings, task 3.3, ADR-0041; stream `tasks`, task 4.6,
 // ADR-0054);
 // the device clock header of mobile requests (RFC-1 «Время»); the minimum app version (task 3.8,
-// ADR-0044); the supervisor's scope, stream `team` and `team_status` (task 4.8, ADR-0056). Outbox
-// push is the visits module.
+// ADR-0044); the supervisor's scope, stream `team` and `team_status` (task 4.8, ADR-0056); stream
+// `last_prices` (task 5.12, ADR-0068). Outbox push is the visits module.
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase, SQL } from "@sfa/db";
@@ -14,6 +14,7 @@ import type { SyncOutlets, SyncProducts, VisitOutlets } from "../catalog/index.t
 import type { ConfigDocuments } from "../config/index.ts";
 import type { SyncPlans } from "../plans/index.ts";
 import type { OrgStructure, ProjectSettings } from "../projects/index.ts";
+import type { SyncLastPrices } from "../reports/index.ts";
 import type { SyncTasks } from "../tasks/index.ts";
 import type { TeamVisits } from "../visits/index.ts";
 import { NO_MINIMUM_APP_VERSION } from "./app-version.ts";
@@ -66,6 +67,8 @@ export interface SyncOptions {
   outletNames: Pick<VisitOutlets, "describe">;
   /** Project settings for devices (`projectSettings` of the `projects` module). */
   settings: Pick<ProjectSettings, "mobileSettings">;
+  /** Stream `last_prices` (`syncLastPrices` of the `reports` module, ADR-0068). */
+  lastPrices: SyncLastPrices;
   /** Oldest app version served pull and config (ADR-0044); unset — `0.0.0`, no minimum. */
   minAppVersion?: string | undefined;
   /** Clock of the device-time skew and of the plan window; tests move it. */
@@ -90,6 +93,7 @@ export function createSync(options: SyncOptions): Sync {
     visits: options.visits,
     outletNames: options.outletNames,
     settings: options.settings,
+    lastPrices: options.lastPrices,
     now,
   });
   return {

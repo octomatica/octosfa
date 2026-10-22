@@ -26,7 +26,7 @@ import {
   projectLookup,
   projectSettings,
 } from "./modules/projects/index.ts";
-import { createReports } from "./modules/reports/index.ts";
+import { createReports, syncLastPrices } from "./modules/reports/index.ts";
 import { createSync, syncState } from "./modules/sync/index.ts";
 import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
 import {
@@ -139,6 +139,7 @@ export async function start(
     attributes: reportAttributes,
     settings: projectSettings,
     sync: syncState,
+    storage: photoStorage,
   });
 
   const sync = createSync({
@@ -153,6 +154,7 @@ export async function start(
     visits: teamVisits,
     outletNames: visitOutlets,
     settings: projectSettings,
+    lastPrices: syncLastPrices,
     minAppVersion: config.minAppVersion,
   });
   if (!config.photoStorage) logger.warn("photo storage is not configured: photo routes answer 503");

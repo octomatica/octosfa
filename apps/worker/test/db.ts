@@ -57,7 +57,7 @@ export async function query<R extends pg.QueryResultRow = pg.QueryResultRow>(
   }
 }
 
-/** Questions of every type (RFC-2) in one template; `price` and `on_shelf` are per SKU. */
+/** Questions of every type (RFC-2) in one template; `on_shelf`, `price`, `sku_facings` are per SKU. */
 const CONFIG = {
   schema_version: 1,
   currency: "PLN",
@@ -84,6 +84,7 @@ const CONFIG = {
           questions: [
             { key: "on_shelf", type: "boolean" },
             { key: "price", type: "money" },
+            { key: "sku_facings", type: "number" },
           ],
         },
       ],
@@ -192,6 +193,8 @@ export async function addPlan(url: string, w: World, date: string, outlet = w.ou
 
 export interface VisitInput {
   date: string;
+  /** Default — the first outlet. */
+  outlet?: string;
   plan?: string;
   status?: "completed" | "cancelled";
   revision?: number;
@@ -217,7 +220,7 @@ export async function addVisit(url: string, w: World, input: VisitInput) {
       w.tenant,
       w.project,
       w.worker,
-      w.outlet,
+      input.outlet ?? w.outlet,
       input.status ?? "completed",
       input.date,
       input.plan ?? null,
@@ -330,5 +333,9 @@ export async function allMarts(url: string, w: World) {
     fact_photo: await mart(url, "fact_photo", w, "photo_id"),
     fact_plan: await mart(url, "fact_plan", w, "plan_id"),
     fact_task: await mart(url, "fact_task", w, "task_id"),
+    // `change_seq` differs between two writes of the same row.
+    last_price: (await mart(url, "last_price", w, "outlet_id, product_id, question_key")).map(
+      ({ change_seq: _, ...row }) => row,
+    ),
   };
 }

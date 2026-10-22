@@ -24,7 +24,7 @@ import {
   projectLookup,
   projectSettings,
 } from "./modules/projects/index.ts";
-import { createReports } from "./modules/reports/index.ts";
+import { createReports, syncLastPrices } from "./modules/reports/index.ts";
 import { createSync, syncState } from "./modules/sync/index.ts";
 import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
 import { createVisits, planLinks, taskResults, teamVisits } from "./modules/visits/index.ts";
@@ -92,6 +92,7 @@ export function offlineModules() {
       visits: teamVisits,
       outletNames: visitOutlets,
       settings: projectSettings,
+      lastPrices: syncLastPrices,
     }),
     visits: createVisits({
       appDb,
@@ -127,6 +128,7 @@ export function offlineModules() {
       attributes: reportAttributes,
       settings: projectSettings,
       sync: syncState,
+      storage: undefined,
     }),
   };
 }

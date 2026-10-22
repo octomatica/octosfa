@@ -302,6 +302,8 @@ SELECT
               plans: cursorOf(plansStream),
               tasks: cursorOf(tasksStream),
               team: cursorOf(teamStream),
+              // Stream `last_prices` (ADR-0068) is pulled from task 5.13 on.
+              lastPrices: null,
             ),
             team: true,
           ),

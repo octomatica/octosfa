@@ -94,6 +94,11 @@ export const project = pgTable(
      */
     markRestOnShelf: boolean("mark_rest_on_shelf").notNull().default(false),
     /**
+     * «Подсказка прошлой цены» (RFC-4 «Блок по SKU», ADR-0068): a project flag for devices, sent in
+     * every pull; on — stream `last_prices` is filled. Off by default.
+     */
+    priceHint: boolean("price_hint").notNull().default(false),
+    /**
      * Correction window (ADR-0036 п. 7, Г5): a visit can be corrected until this many hours after
      * the local midnight that ends the visit day.
      */
@@ -1541,6 +1546,8 @@ export const factAnswer = rpt.table(
     index("fact_answer_project_question_date_idx").on(t.projectId, t.questionKey, t.visitDate),
     index("fact_answer_project_product_date_idx").on(t.projectId, t.productId, t.visitDate),
     index("fact_answer_visit_idx").on(t.visitId),
+    /** Last prices of outlets (ADR-0068 п. 2). */
+    index("fact_answer_outlet_date_idx").on(t.outletId, t.visitDate),
   ],
 );
 
@@ -1568,6 +1575,13 @@ export const factPhoto = rpt.table(
     storageKey: text("storage_key").notNull(),
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /**
+     * When the worker stored the 400 px thumbnail (ADR-0067 п. 2–3); empty — none, the photo report
+     * shows the original. Kept when the worker deletes and inserts the row again.
+     */
+    thumbAt: timestamp("thumb_at", { withTimezone: true }),
+    /** The stored file differs from the SHA-256 checked at `complete` (ADR-0020, ADR-0067 п. 2). */
+    sha256Mismatch: boolean("sha256_mismatch").notNull().default(false),
   },
   (t) => [
     primaryKey({ name: "fact_photo_pk", columns: [t.visitDate, t.photoId] }),
@@ -1627,5 +1641,36 @@ export const factTask = rpt.table(
     index("fact_task_project_created_idx").on(t.projectId, t.createdDate),
     index("fact_task_project_due_idx").on(t.projectId, t.dueDate),
     index("fact_task_project_assignee_due_idx").on(t.projectId, t.assigneeId, t.dueDate),
+  ],
+);
+
+/** Days of answers stream `last_prices` looks back over, today included (ADR-0068 п. 1). */
+export const LAST_PRICE_DAYS = 90;
+
+/**
+ * The last price of a SKU in an outlet (ADR-0068): the latest answer to each per-SKU `money` question
+ * of the last {@link LAST_PRICE_DAYS} days, from `fact_answer`. Written by the worker, synchronised
+ * to devices as stream `last_prices` (`change_seq`); never deleted — `active = false` when no answer
+ * is left in the window. The worker writes a row only when it changes, so `change_seq` moves only then.
+ */
+export const lastPrice = rpt.table(
+  "last_price",
+  {
+    ...martColumns(),
+    outletId: uuid("outlet_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    questionKey: text("question_key").notNull(),
+    value: numeric("value").notNull(),
+    visitDate: date("visit_date").notNull(),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+  },
+  (t) => [
+    primaryKey({
+      name: "last_price_pk",
+      columns: [t.projectId, t.outletId, t.productId, t.questionKey],
+    }),
+    martProject("last_price", t),
+    index("last_price_project_change_seq_idx").on(t.projectId, t.changeSeq),
   ],
 );

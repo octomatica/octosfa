@@ -129,7 +129,10 @@ test("no place for a heavy query within the wait — 429 report_busy; the first 
     (l) => l.event === "reports.query" && l.outcome === "busy",
   );
   expect(refused).toMatchObject({ ms: 0 });
-  expect(refused?.wait_ms).toBeGreaterThanOrEqual(1);
+  // A 1 ms timer can fire a fraction of a millisecond early by `performance.now()`, so the
+  // rounded wait may be 0; the journal still carries it as a whole number of milliseconds.
+  expect(Number.isInteger(refused?.wait_ms)).toBe(true);
+  expect(refused?.wait_ms).toBeGreaterThanOrEqual(0);
   // The place is free again.
   expect((await run(narrow, token)).statusCode).toBe(200);
 });

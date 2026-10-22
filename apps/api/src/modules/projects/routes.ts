@@ -90,6 +90,11 @@ const ProjectSettings = z
     edit_window_hours: z.number().int(),
     /** Local time of the evening reminder about visits not sent, `HH:MM` (ADR-0036 п. 7). */
     sync_reminder_time: z.string(),
+    /**
+     * «Last price hint» (RFC-4 «Блок по SKU», ADR-0068): under a price field of a SKU the visit
+     * screen shows the last price of that SKU in the outlet; never filled in. Off by default.
+     */
+    price_hint: z.boolean(),
   })
   .meta({ id: "ProjectSettings" });
 
@@ -101,6 +106,7 @@ const UpdateProjectSettingsRequest = z
       .string()
       .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: "Not a time HH:MM" })
       .optional(),
+    price_hint: z.boolean().optional(),
   })
   .meta({ id: "UpdateProjectSettingsRequest" });
 
@@ -164,6 +170,7 @@ const settingsBody = (s: DeviceSettings) => ({
   mark_rest_on_shelf: s.markRestOnShelf,
   edit_window_hours: s.editWindowHours,
   sync_reminder_time: s.syncReminderTime,
+  price_hint: s.priceHint,
 });
 
 const reasonBody = (r: CancelReason) => ({ id: r.id, key: r.key, name: r.name, active: r.active });
@@ -333,6 +340,7 @@ export function adminRoutes(service: ProjectsService, auth: Auth): FastifyPlugin
             markRestOnShelf: body.mark_rest_on_shelf,
             editWindowHours: body.edit_window_hours,
             syncReminderTime: body.sync_reminder_time,
+            priceHint: body.price_hint,
           }),
         );
       },

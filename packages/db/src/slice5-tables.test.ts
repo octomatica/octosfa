@@ -1,5 +1,6 @@
 // Tables of slice 5 (task 5.1, ADR-0062): the queue of mart events, reports, the marts of schema
-// `rpt` and their monthly partitions, the enqueue function of sfa_platform. Isolation and grants are
+// `rpt` and their monthly partitions, the enqueue function of sfa_platform; last prices with
+// `change_seq` (task 5.12, ADR-0068). Isolation and grants are
 // covered table by table in isolation.test.ts and platform.test.ts.
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
@@ -250,6 +251,35 @@ describe("marts", () => {
       [B.project, A.tenant],
     );
     expect(count[0]?.n).toBe(0);
+  });
+});
+
+describe("rpt.last_price (ADR-0068)", () => {
+  const product = randomUUID();
+  const seqOf = async () =>
+    Number(
+      (
+        await q<{ s: string }>(
+          `SELECT change_seq AS s FROM rpt.last_price WHERE project_id = $1 AND product_id = $2`,
+          [A.project, product],
+        )
+      )[0]?.s,
+    );
+
+  test("change_seq: a changing write grows it, an unchanged one keeps it; no delete", async () => {
+    await inA(sql`INSERT INTO rpt.last_price (tenant_id, project_id, outlet_id, product_id,
+        question_key, value, visit_date)
+      VALUES (${A.tenant}, ${A.project}, ${A_ROWS.outlet}, ${product}, 'price', 4.99, '2026-10-15')`);
+    const first = await seqOf();
+    expect(first).toBeGreaterThan(0);
+    await inA(sql`UPDATE rpt.last_price SET value = 4.990 WHERE product_id = ${product}`);
+    expect(await seqOf()).toBe(first);
+    await inA(sql`UPDATE rpt.last_price SET active = false WHERE product_id = ${product}`);
+    expect(await seqOf()).toBeGreaterThan(first);
+    // Rows are never deleted: a removed price is `active = false`.
+    expect(
+      await rejectionCode(inA(sql`DELETE FROM rpt.last_price WHERE product_id = ${product}`)),
+    ).toBe("42501");
   });
 });
 

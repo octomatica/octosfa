@@ -28,6 +28,7 @@ import { CatalogService } from "./service.ts";
 import {
   inactiveOutlets,
   type OutletScopeOf,
+  outletIds,
   outletPage,
   outletScope,
   type SyncOutletRow,
@@ -162,12 +163,15 @@ export interface SyncOutlets {
   scope(tx: Transaction, scope: OutletScopeOf): Promise<{ assignments: number; planned: string[] }>;
   /** The deactivated outlets of the project among `ids`, sorted. */
   inactive(tx: Transaction, ids: readonly string[]): Promise<string[]>;
+  /** The outlets of `scope` by the rule of `page`, sorted (stream `last_prices`, ADR-0068). */
+  ids(tx: Transaction, scope: OutletScopeOf): Promise<string[]>;
 }
 
 export const syncOutlets: SyncOutlets = {
   page: outletPage,
   scope: outletScope,
   inactive: inactiveOutlets,
+  ids: outletIds,
 };
 
 /**

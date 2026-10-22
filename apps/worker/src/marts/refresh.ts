@@ -3,7 +3,7 @@
 // rows it reads and the mart rows it writes to that project. A refresh reads the current state and
 // replaces whatever the marts hold for its scope: running it again, or after any later change, gives
 // the same rows — the idempotence events and `rebuild-reports` rely on.
-import { sql, type Transaction } from "@sfa/db";
+import { LAST_PRICE_DAYS, sql, type Transaction } from "@sfa/db";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -39,7 +39,6 @@ export async function refreshVisits(tx: Transaction, scope: VisitScope): Promise
   const v = visitFilter(scope, sql.raw("v.id"));
   const vDate = "visitIds" in scope ? v : sql`v.local_date = ${scope.date}::date`;
   await tx.execute(sql`DELETE FROM rpt.fact_answer WHERE ${byDate}`);
-  await tx.execute(sql`DELETE FROM rpt.fact_photo WHERE ${byDate}`);
   await tx.execute(sql`DELETE FROM rpt.fact_visit WHERE ${byDate}`);
   // The server stores completed and cancelled visits only; the filter guards the mart's CHECK.
   await tx.execute(sql`
@@ -83,24 +82,35 @@ export async function refreshVisits(tx: Transaction, scope: VisitScope): Promise
      CROSS JOIN LATERAL jsonb_array_elements_text(
              CASE WHEN t.type = 'multiselect' THEN a.value ELSE '[null]'::jsonb END) AS o(option)
      WHERE t.type <> 'photo'`);
-  await insertPhotos(tx, vDate);
+  await replacePhotos(tx, byDate, vDate);
 }
 
 /**
- * `fact_photo` rows of photos of `filter` (over `visit v` and `photo p`): uploaded, in the latest
- * revision of the visit. «Old photo» (RFC-4): taken before the visit day in the outlet's zone.
+ * Deletes the `fact_photo` rows of `rows` and inserts the photos of `filter` (over `visit v` and
+ * `photo p`): uploaded, in the latest revision of the visit. «Old photo» (RFC-4): taken before the
+ * visit day in the outlet's zone. The thumbnail marks of a deleted row move to the new one
+ * (ADR-0067 п. 3): they say what storage holds, the working tables do not know it.
  */
-async function insertPhotos(tx: Transaction, filter: ReturnType<typeof sql>) {
+async function replacePhotos(
+  tx: Transaction,
+  rows: ReturnType<typeof sql>,
+  filter: ReturnType<typeof sql>,
+) {
   await tx.execute(sql`
+    WITH gone AS (
+      DELETE FROM rpt.fact_photo WHERE ${rows} RETURNING photo_id, thumb_at, sha256_mismatch
+    )
     INSERT INTO rpt.fact_photo (photo_id, tenant_id, project_id, visit_id, visit_date, user_id,
       outlet_id, question_key, task_id, product_id, source, taken_at, old_photo, storage_key,
-      uploaded_at)
+      uploaded_at, thumb_at, sha256_mismatch)
     SELECT p.id, p.tenant_id, p.project_id, v.id, v.local_date, v.user_id, v.outlet_id,
            p.question_key, p.task_id, p.product_id, p.source, p.taken_at,
-           (p.taken_at AT TIME ZONE o.timezone)::date < v.local_date, p.storage_key, p.uploaded_at
+           (p.taken_at AT TIME ZONE o.timezone)::date < v.local_date, p.storage_key, p.uploaded_at,
+           g.thumb_at, coalesce(g.sha256_mismatch, false)
       FROM visit v
       JOIN photo p ON p.visit_id = v.id AND p.local_date = v.local_date
       JOIN outlet o ON o.id = v.outlet_id
+      LEFT JOIN gone g ON g.photo_id = p.id
      WHERE ${filter} AND v.status IN ('completed', 'cancelled')
        AND p.upload_status = 'uploaded' AND p.removed_at IS NULL`);
 }
@@ -108,8 +118,7 @@ async function insertPhotos(tx: Transaction, filter: ReturnType<typeof sql>) {
 /** `photo_completed`: the photo's row, written independently of its visit (RFC-5). */
 export async function refreshPhotos(tx: Transaction, photoIds: readonly string[]): Promise<void> {
   const ids = uuids(photoIds);
-  await tx.execute(sql`DELETE FROM rpt.fact_photo WHERE photo_id = ANY(${ids})`);
-  await insertPhotos(tx, sql`p.id = ANY(${ids})`);
+  await replacePhotos(tx, sql`photo_id = ANY(${ids})`, sql`p.id = ANY(${ids})`);
 }
 
 /** Planned visits of a refresh: by id (the plans of accepted visits) or by local date. */
@@ -159,6 +168,72 @@ export async function refreshAcceptedVisits(
   await refreshVisits(tx, { visitIds });
   const planIds = plans.rows.map((r) => r.id);
   if (planIds.length > 0) await refreshPlans(tx, { planIds });
+  const outlets = await tx.execute<{ id: string }>(
+    sql`SELECT DISTINCT outlet_id AS id FROM visit WHERE id = ANY(${ids})`,
+  );
+  if (outlets.rows.length > 0)
+    await refreshLastPrices(
+      tx,
+      outlets.rows.map((r) => r.id),
+    );
+}
+
+/**
+ * `last_price` (ADR-0068 п. 2) of these outlets, `null` — of every outlet of the project: the latest
+ * answer to each per-SKU `money` question of a completed visit in the last {@link LAST_PRICE_DAYS}
+ * days of the project's calendar; of two visits on one day the one finished later. A row is written
+ * only when it changes, so its `change_seq` — what stream `last_prices` pages by — moves only then;
+ * a row with no answer left in the window becomes `active = false`.
+ *
+ * Takes the project's `change_seq` lock (ADR-0019 п. 1) until the commit, after the marts lock: no
+ * writer of the API ever waits for the marts lock, so the two never wait for each other.
+ */
+export async function refreshLastPrices(tx: Transaction, outletIds: readonly string[] | null) {
+  const filter = (column: string) =>
+    outletIds === null ? sql`true` : sql`${sql.raw(column)} = ANY(${uuids(outletIds)})`;
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended('change_seq:' || sfa_current_project_id()::text, 0))`,
+  );
+  await tx.execute(sql`
+    WITH answers AS (
+      SELECT fa.outlet_id, fa.product_id, fa.question_key, fa.val_num, fa.visit_date, fa.visit_id,
+             fv.config_version, fv.finished_at
+        FROM rpt.fact_answer fa
+        JOIN rpt.fact_visit fv ON fv.visit_id = fa.visit_id
+       WHERE ${filter("fa.outlet_id")}
+         AND fa.visit_date > (SELECT (now() AT TIME ZONE p.timezone)::date - ${LAST_PRICE_DAYS}::int
+                                FROM project p WHERE p.id = sfa_current_project_id())
+         AND fa.product_id IS NOT NULL AND fa.val_num IS NOT NULL AND fv.status = 'completed'
+    ), money AS (
+      SELECT DISTINCT cv.version, q ->> 'key' AS key
+        FROM config_version cv
+       CROSS JOIN LATERAL jsonb_path_query(cv.document,
+               '$.templates[*].blocks[*].questions[*] ? (@.type == "money")') q
+       WHERE cv.version IN (SELECT DISTINCT config_version FROM answers)
+    ), latest AS (
+      SELECT DISTINCT ON (a.outlet_id, a.product_id, a.question_key)
+             a.outlet_id, a.product_id, a.question_key, a.val_num, a.visit_date
+        FROM answers a
+        JOIN money m ON m.version = a.config_version AND m.key = a.question_key
+       ORDER BY a.outlet_id, a.product_id, a.question_key, a.visit_date DESC,
+                a.finished_at DESC NULLS LAST, a.visit_id DESC
+    ), written AS (
+      INSERT INTO rpt.last_price AS lp (tenant_id, project_id, outlet_id, product_id, question_key,
+        value, visit_date, active)
+      SELECT sfa_current_tenant_id(), sfa_current_project_id(), outlet_id, product_id, question_key,
+             val_num, visit_date, true
+        FROM latest
+      ON CONFLICT (project_id, outlet_id, product_id, question_key) DO UPDATE
+         SET value = excluded.value, visit_date = excluded.visit_date, active = true,
+             refreshed_at = now()
+       WHERE (lp.value, lp.visit_date, lp.active)
+             IS DISTINCT FROM (excluded.value, excluded.visit_date, true)
+    )
+    UPDATE rpt.last_price lp SET active = false, refreshed_at = now()
+     WHERE ${filter("lp.outlet_id")} AND lp.active
+       AND NOT EXISTS (SELECT 1 FROM latest l
+                        WHERE l.outlet_id = lp.outlet_id AND l.product_id = lp.product_id
+                          AND l.question_key = lp.question_key)`);
 }
 
 /**
