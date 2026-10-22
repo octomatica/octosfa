@@ -257,8 +257,15 @@
     {
       "idx": 36,
       "version": "7",
-      "when": 1792693372703,
-      "tag": "0036_app_release",
+      "when": 1792693371423,
+      "tag": "0036_platform_access_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1792699966197,
+      "tag": "0037_app_release",
       "breakpoints": true
     }
   ]

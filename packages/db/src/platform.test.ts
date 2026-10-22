@@ -85,6 +85,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     db_key_copy: ["SELECT", "INSERT", "DELETE"],
     // Task 7.6 (ADR-0069 п. 7, 15): releases are added and edited, never deleted (`withdrawn`).
     app_release: ["SELECT", "INSERT"],
+    // Task 7.3 (ADR-0085): the Access log page reads the journal; rows past 24 months are deleted.
+    platform_access_log: ["SELECT", "DELETE"],
   },
 };
 
@@ -157,6 +159,18 @@ const EXPECTED_COLUMNS: Record<
     },
     // ADR-0062 п. 7: the worker locks events (FOR UPDATE SKIP LOCKED) and puts off a failed one.
     rpt_outbox: { UPDATE: ["attempts", "available_at", "last_error"] },
+    // ADR-0085: the API appends to the access journal (never its time or status) and never reads it.
+    platform_access_log: {
+      INSERT: [
+        "method",
+        "project_id",
+        "request_id",
+        "request_key",
+        "route",
+        "tenant_id",
+        "user_id",
+      ],
+    },
     // ADR-0076 п. 1: the worker writes the state and the file, the API the first download; never
     // who asked, what or the query.
     report_export: {
@@ -208,6 +222,8 @@ const EXPECTED_COLUMNS: Record<
         "version",
       ],
     },
+    // ADR-0085: the status of the response, once.
+    platform_access_log: { UPDATE: ["status"] },
   },
 };
 

@@ -20,6 +20,7 @@ import {
 import { z } from "zod";
 import type { ErrorReporter } from "./errors.ts";
 import { healthRoutes } from "./health.ts";
+import type { AccessLog } from "./modules/access-log/index.ts";
 import type { Auth } from "./modules/auth/index.ts";
 import type { Catalog } from "./modules/catalog/index.ts";
 import type { Config } from "./modules/config/index.ts";
@@ -54,6 +55,8 @@ export interface AppDeps {
   db: Pick<AppDatabase, "ping">;
   logger: FastifyBaseLogger;
   auth: Auth;
+  /** The journal of Platform admin access (ADR-0085): its request hooks and its routes. */
+  accessLog: Pick<AccessLog, "bindRequest" | "recordStatus" | "adminRoutes">;
   projects: Projects;
   catalog: Catalog;
   config: Config;
@@ -167,6 +170,10 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
   app.addHook("onRequest", async (request, reply) => {
     reply.header(REQUEST_ID_HEADER, request.id);
   });
+  // ADR-0085: every request runs in its own scope, so a Platform admin's transaction under a client
+  // context writes the access log; the response sets the status of its rows.
+  app.addHook("preHandler", deps.accessLog.bindRequest);
+  app.addHook("onResponse", deps.accessLog.recordStatus);
 
   app.setErrorHandler<FastifyError>((err, request, reply) => {
     const status = err.statusCode ?? 500;
@@ -250,6 +257,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       await admin.register(deps.plans.adminRoutes);
       await admin.register(deps.tasks.adminRoutes);
       await admin.register(deps.reports.adminRoutes);
+      await admin.register(deps.accessLog.adminRoutes);
       await admin.register(deps.releases.adminRoutes);
     },
     { prefix: SURFACES.admin.prefix },

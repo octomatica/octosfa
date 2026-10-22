@@ -29,6 +29,7 @@ describe("migrations on an empty database (S0-D1)", () => {
         "outlet_assortment",
         "outlet_attribute",
         "photo",
+        "platform_access_log",
         "product",
         "product_attribute",
         "product_list",

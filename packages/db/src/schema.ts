@@ -1887,3 +1887,46 @@ export const appRelease = pgTable(
     check("app_release_notes_length", sql`length(${t.notes}) <= 20000`),
   ],
 );
+
+/** Months a row of {@link platformAccessLog} is kept (RFC-3 «GDPR», slice 7 В5). */
+export const ACCESS_LOG_RETENTION_MONTHS = 24;
+
+/**
+ * Journal of Platform admin access to client data (task 7.3, ADR-0005, slice 7 В5, Г3): one row per
+ * HTTP request of a Platform admin and client context (tenant, and project when the request has one)
+ * the request read or wrote under. Written by the API as `sfa_app` in the same transaction as the
+ * access — no row, no access; read and cleaned up only through `sfa_platform`. No request bodies.
+ * No keys to `tenant` and `project`: the journal outlives the data it describes (deletion of a
+ * project's data on request, RFC-3 «GDPR»).
+ */
+export const platformAccessLog = pgTable(
+  "platform_access_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+    /** Made by the API for each HTTP request: the client's `X-Request-Id` can repeat. */
+    requestKey: uuid("request_key").notNull(),
+    /** `X-Request-Id` of the response: finds the request in the logs. */
+    requestId: text("request_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id),
+    tenantId: uuid("tenant_id").notNull(),
+    /** Empty: the request worked at the level of the client (its projects, its users). */
+    projectId: uuid("project_id"),
+    method: text("method").notNull(),
+    /** Route template, e.g. `/api/admin/v1/projects/:projectId/visits`: no ids, no query. */
+    route: text("route").notNull(),
+    /** HTTP status of the response, set once when it is sent; empty — not known (lost). */
+    status: smallint("status"),
+  },
+  (t) => [
+    unique("platform_access_log_request_unique")
+      .on(t.requestKey, t.tenantId, t.projectId)
+      .nullsNotDistinct(),
+    index("platform_access_log_at_idx").on(t.at, t.id),
+    index("platform_access_log_tenant_at_idx").on(t.tenantId, t.at),
+    index("platform_access_log_user_at_idx").on(t.userId, t.at),
+    check("platform_access_log_status", sql`${t.status} BETWEEN 100 AND 599`),
+  ],
+);

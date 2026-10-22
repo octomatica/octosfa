@@ -16,6 +16,7 @@ import {
 import { type Area, listPath, redirectFor } from "./lib/access";
 import type { Api } from "./lib/api";
 import { parseReportSearch } from "./lib/reports";
+import { AccessLogPage } from "./pages/access-log-page";
 import { AppLayout } from "./pages/app-layout";
 import { LoginPage } from "./pages/login-page";
 import { MyProjectsPage } from "./pages/my-projects-page";
@@ -93,6 +94,14 @@ const tenantsRoute = createRoute({
   path: "/tenants",
   beforeLoad: guard("platform_admin"),
   component: TenantsPage,
+});
+
+/** Journal of Platform admin access to client data (task 7.3, slice 7 В5): Platform admin only. */
+const accessLogRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/access-log",
+  beforeLoad: guard("platform_admin"),
+  component: AccessLogPage,
 });
 
 const tenantProjectsRoute = createRoute({
@@ -270,6 +279,7 @@ const routeTree = rootRoute.addChildren([
   appRoute.addChildren([
     indexRoute,
     tenantsRoute,
+    accessLogRoute,
     tenantProjectsRoute,
     projectsRoute,
     projectHomeRoute,

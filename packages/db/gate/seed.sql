@@ -274,6 +274,13 @@ INSERT INTO "report_export" (id, tenant_id, project_id, created_by, kind, report
   ('0a000000-0000-4000-8000-000000000131', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000012', '0a000000-0000-4000-8000-000000000013', 'zip', NULL, 'Photos 2026-10-16', '{"from": "2026-10-16", "to": "2026-10-16"}', '{"kind": "zip", "query": {"text": "SELECT 1", "params": []}, "maxPhotos": 2000}', 'queued', 0, NULL, NULL, NULL, '2026-10-16 09:00+00', '2026-10-23 09:00+00'),
   ('0b000000-0000-4000-8000-000000000121', '0b000000-0000-4000-8000-000000000001', '0b000000-0000-4000-8000-000000000002', '0b000000-0000-4000-8000-000000000003', 'excel', '0b000000-0000-4000-8000-000000000101', 'Plan completion 2026-10-16', '{}', '{"kind": "excel", "sheets": [{"name": "Data", "query": {"text": "SELECT 1 AS c0", "params": []}, "columns": [], "labelled": []}], "maxRows": 1000000, "timezone": "Europe/Berlin", "parameters": []}', 'failed', 0, NULL, NULL, 'too_heavy', '2026-10-16 09:00+00', '2026-10-23 09:00+00');
 
+-- Task 7.3 (ADR-0085): the Platform admin read visits of project A and the projects of tenant B
+-- (a tenant-level request), and one old row of tenant A due for the 24-month cleanup.
+INSERT INTO "platform_access_log" (id, at, request_key, request_id, user_id, tenant_id, project_id, method, route, status) VALUES
+  ('0a000000-0000-4000-8000-000000000141', '2026-10-16 09:00+00', '0a000000-0000-4000-8000-000000000142', 'gate-request-1', '0c000000-0000-4000-8000-000000000003', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000002', 'GET', '/api/admin/v1/projects/:projectId/visits', 200),
+  ('0a000000-0000-4000-8000-000000000151', '2024-01-10 09:00+00', '0a000000-0000-4000-8000-000000000152', 'gate-request-2', '0c000000-0000-4000-8000-000000000003', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000012', 'GET', '/api/admin/v1/projects/:projectId', 200),
+  ('0b000000-0000-4000-8000-000000000141', '2026-10-16 09:05+00', '0b000000-0000-4000-8000-000000000142', 'gate-request-3', '0c000000-0000-4000-8000-000000000003', '0b000000-0000-4000-8000-000000000001', NULL, 'GET', '/api/admin/v1/tenants/:tenantId/projects', NULL);
+
 -- Task 7.6 (ADR-0069 п. 7): releases of the mobile app (platform table, no tenant) — the minimum
 -- supported 1.0.0 and 1.1.0 in testing.
 INSERT INTO "app_release" (id, version, build, platforms, status, released_at, notes, min_supported) VALUES

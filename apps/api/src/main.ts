@@ -32,7 +32,7 @@ export async function start(
   const logger = createLogger(config.logLevel, destination);
   const errors = config.sentry ? createErrorReporter(config.sentry) : undefined;
   const services = createServices(config, logger);
-  const { auth, plans } = services;
+  const { auth, plans, accessLog } = services;
   if (!config.photoStorage) logger.warn("photo storage is not configured: photo routes answer 503");
   if (!config.dbKeySecret) {
     logger.warn("DB_KEY_SECRET is not set: database key copy routes answer 503");
@@ -46,8 +46,9 @@ export async function start(
   );
   let stopScheduler: (() => Promise<void>) | undefined;
   let stopRetention: (() => Promise<void>) | undefined;
+  let stopAccessLogRetention: (() => Promise<void>) | undefined;
   const stop = async () => {
-    await Promise.all([stopScheduler?.(), stopRetention?.()]);
+    await Promise.all([stopScheduler?.(), stopRetention?.(), stopAccessLogRetention?.()]);
     await app.close();
     await Promise.all([services.close(), errors?.close()]);
   };
@@ -72,6 +73,11 @@ export async function start(
   stopRetention = auth.startKeyCopyRetention({
     logger,
     onError: (err) => errors?.captureJobError(err, { job: "auth.db_key_retention" }),
+  });
+  // Slice 7 В5: the access log is kept 24 months; the daily cleanup runs in the API process too.
+  stopAccessLogRetention = accessLog.startRetention({
+    logger,
+    onError: (err) => errors?.captureJobError(err, { job: "access_log.retention" }),
   });
   return { app, stop };
 }
