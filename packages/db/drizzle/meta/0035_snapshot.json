@@ -1,5 +1,5 @@
 {
-  "id": "e106a4fe-7def-4454-9973-ecf7f3bbe2c2",
+  "id": "72409b74-cb5b-4d07-9ae5-242e80d0577d",
   "prevId": "8d78052d-0c26-4120-959c-c0ad37421a42",
   "version": "7",
   "dialect": "postgresql",
@@ -304,7 +304,7 @@
       "checkConstraints": {
         "app_release_version_format": {
           "name": "app_release_version_format",
-          "value": "\"app_release\".\"version\" ~ '^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$'"
+          "value": "\"app_release\".\"version\" ~ '^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$'"
         },
         "app_release_build_positive": {
           "name": "app_release_build_positive",

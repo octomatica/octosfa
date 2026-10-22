@@ -5296,7 +5296,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Releases of the mobile app, newest first, with devices in use by version (every admin role) */
+        /** Releases of the mobile app, newest first, with devices in use by version (Platform admin, Project admin, observer; ADR-0069 п. 13) */
         get: {
             parameters: {
                 query?: never;
@@ -5317,6 +5317,15 @@ export interface paths {
                 };
                 /** @description Default Response */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -6132,17 +6141,17 @@ export interface components {
             /** Format: date-time */
             updated_at: string;
             latest: boolean;
-            /** @description Devices in use with this version (any build); `null` — the user sees no devices (ADR-0069 п. 14) */
-            devices_on_version: number | null;
+            /** @description Devices in use with this version (any build), ADR-0069 п. 14 */
+            devices_on_version: number;
             /** @description Devices in use older than this version: the confirmation of a new minimum (ADR-0069 п. 15) */
-            devices_below_version: number | null;
+            devices_below_version: number;
         };
         AppReleaseList: {
             releases: components["schemas"]["AppReleaseListItem"][];
             /** @description The minimum served now, as `X-Min-App-Version`: the minimum supported release or `MIN_APP_VERSION` of the environment, whichever is higher */
             min_app_version: string;
             latest_version: string | null;
-            /** @description Devices in use (mobile members, not revoked, active user, live session) older than the minimum, by project; `null` — the user sees no devices */
+            /** @description Devices in use (mobile members, not revoked, active user, live session) older than the minimum, by project */
             devices: {
                 /**
                  * @description `all` — every project (Platform admin); `own` — the projects where the user is Project admin or observer
@@ -6154,7 +6163,7 @@ export interface components {
                     project_id: string;
                     devices: number;
                 }[];
-            } | null;
+            };
         };
         FieldWorker: {
             /** Format: uuid */

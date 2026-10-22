@@ -590,13 +590,14 @@ export function outdatedDevicesOf(
 
 export interface DeviceVersionRow {
   projectId: string;
+  deviceId: string;
   /** As the app reported it (`1.4.0+12`). */
   appVersion: string;
-  devices: number;
 }
 
 /**
- * Devices in use by app version and project (ADR-0069 п. 14), the same «in use» as
+ * Devices in use with their app version, one row per project of the device's user (ADR-0069
+ * п. 14): a device of a user in two projects comes twice — count devices by id. The same «in use» as
  * {@link outdatedDevicesOf}: a mobile member's device that is not revoked, of an active user, with a
  * live refresh token. `projectIds` — only these projects; `undefined` — every project.
  */
@@ -610,8 +611,8 @@ export function deviceVersionsOf(
   return tx
     .select({
       projectId: projectMembership.projectId,
+      deviceId: device.id,
       appVersion: device.appVersion,
-      devices: sql<number>`count(DISTINCT ${device.id})::int`,
     })
     .from(device)
     .innerJoin(user, eq(user.id, device.userId))
@@ -626,6 +627,5 @@ export function deviceVersionsOf(
       ),
     )
     .where(and(isNull(device.revokedAt), isNull(user.deactivatedAt), sql`EXISTS (${live})`))
-    .groupBy(projectMembership.projectId, device.appVersion)
-    .orderBy(projectMembership.projectId, device.appVersion);
+    .orderBy(projectMembership.projectId, device.id);
 }

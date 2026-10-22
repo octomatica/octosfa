@@ -17,6 +17,11 @@ const FAILURE: Record<ReleaseRefusal, readonly [number, string, string]> = {
     "Bad Request",
     "body/min_supported Only a released version can be the minimum supported one",
   ],
+  minimum_conflict: [
+    409,
+    "Conflict",
+    "body/min_supported Another version was marked the minimum at the same time: reload and retry",
+  ],
   minimum_stays_released: [
     400,
     "Bad Request",
@@ -57,11 +62,10 @@ const AppRelease = z
 const AppReleaseListItem = AppRelease.extend({
   /** Badge «Latest»: the highest released version. */
   latest: z.boolean(),
-  devices_on_version: z.number().int().nullable().meta({
-    description:
-      "Devices in use with this version (any build); `null` — the user sees no devices (ADR-0069 п. 14)",
+  devices_on_version: z.number().int().meta({
+    description: "Devices in use with this version (any build), ADR-0069 п. 14",
   }),
-  devices_below_version: z.number().int().nullable().meta({
+  devices_below_version: z.number().int().meta({
     description:
       "Devices in use older than this version: the confirmation of a new minimum (ADR-0069 п. 15)",
   }),
@@ -83,15 +87,15 @@ const AppReleaseList = z
         }),
         below_minimum: z.array(z.object({ project_id: z.uuid(), devices: z.number().int() })),
       })
-      .nullable()
       .meta({
         description:
-          "Devices in use (mobile members, not revoked, active user, live session) older than the minimum, by project; `null` — the user sees no devices",
+          "Devices in use (mobile members, not revoked, active user, live session) older than the minimum, by project",
       }),
   })
   .meta({ id: "AppReleaseList" });
 
-const VERSION = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/;
+/** SemVer without leading zeros: `01.2.0` would be another row than `1.2.0`. */
+const VERSION = /^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$/;
 
 const fields = {
   version: z.string().regex(VERSION, { error: "Not a version MAJOR.MINOR.PATCH" }),
@@ -179,7 +183,7 @@ const listBody = (l: ReleaseList) => ({
   releases: l.releases.map(listItemBody),
   min_app_version: l.minAppVersion,
   latest_version: l.latestVersion,
-  devices: l.devices && {
+  devices: {
     scope: l.devices.scope,
     below_minimum: l.devices.belowMinimum.map((p) => ({
       project_id: p.projectId,
@@ -199,11 +203,21 @@ export function adminRoutes(service: ReleasesService, auth: Auth): FastifyPlugin
         preHandler: signedIn,
         schema: {
           summary:
-            "Releases of the mobile app, newest first, with devices in use by version (every admin role)",
-          response: { 200: AppReleaseList, 401: ErrorResponse },
+            "Releases of the mobile app, newest first, with devices in use by version (Platform admin, Project admin, observer; ADR-0069 п. 13)",
+          response: { 200: AppReleaseList, 401: ErrorResponse, 403: ErrorResponse },
         },
       },
-      async (request) => listBody(await service.list(currentUser(request))),
+      async (request, reply) => {
+        const list = await service.list(currentUser(request));
+        if (!list) {
+          return reply.code(403).send({
+            statusCode: 403,
+            error: "Forbidden",
+            message: "Platform admin, Project admin or observer only",
+          });
+        }
+        return listBody(list);
+      },
     );
 
     app.post(

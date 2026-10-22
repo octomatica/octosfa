@@ -20,7 +20,7 @@ CREATE TABLE "app_release" (
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL,
 	CONSTRAINT "app_release_version_unique" UNIQUE("version"),
 	CONSTRAINT "app_release_build_unique" UNIQUE("build"),
-	CONSTRAINT "app_release_version_format" CHECK ("app_release"."version" ~ '^[0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4}$'),
+	CONSTRAINT "app_release_version_format" CHECK ("app_release"."version" ~ '^(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})\.(0|[1-9][0-9]{0,3})$'),
 	CONSTRAINT "app_release_build_positive" CHECK ("app_release"."build" > 0),
 	CONSTRAINT "app_release_platforms" CHECK (cardinality("app_release"."platforms") BETWEEN 1 AND 2),
 	CONSTRAINT "app_release_released_at" CHECK ("app_release"."status" <> 'released' OR "app_release"."released_at" IS NOT NULL),

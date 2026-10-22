@@ -163,6 +163,8 @@ describe("Platform admin adds and edits releases", () => {
 
   test.each([
     ["a version with a build", { version: "1.0.0+40" }, /^body\/version/],
+    ["a version with a leading zero", { version: "01.0.0" }, /^body\/version/],
+    ["the minimum withdrawn", { status: "withdrawn", min_supported: true }, /^body\/min_supported/],
     ["a repeated platform", { platforms: ["ios", "ios"] }, /^body\/platforms/],
     ["no platform", { platforms: [] }, /^body\/platforms/],
     ["a link that is not https", { app_store_url: "javascript:alert(1)" }, /^body\/app_store_url/],
@@ -203,8 +205,11 @@ describe("Platform admin adds and edits releases", () => {
     expect(res.statusCode).toBe(404);
   });
 
-  test("other admin roles read only; without a token — 401", async () => {
+  test("Project admin and observer read only; the supervisor not at all; without a token — 401", async () => {
     const r = await add({});
+    // ADR-0069 п. 13: supervisors learn of versions on the phone, not in the admin.
+    const supervisor = await call("GET", "/app-releases", tokens.supervisor);
+    expect(supervisor.statusCode).toBe(403);
     for (const token of [tokens.admin, tokens.observer, tokens.supervisor]) {
       expect(
         (await call("POST", "/app-releases", token, { ...RELEASE, build: 99 })).statusCode,
@@ -212,7 +217,7 @@ describe("Platform admin adds and edits releases", () => {
       expect((await call("PATCH", `/app-releases/${r.id}`, token, { notes: "x" })).statusCode).toBe(
         403,
       );
-      expect((await list(token)).releases).toHaveLength(1);
+      if (token !== tokens.supervisor) expect((await list(token)).releases).toHaveLength(1);
     }
     const anonymous = await h.app.inject({ method: "GET", url: `${ADMIN}/app-releases` });
     expect(anonymous.statusCode).toBe(401);
@@ -291,7 +296,7 @@ describe("devices in use by version (ADR-0069 п. 14, 15)", () => {
     });
   });
 
-  test("Project admin and observer: their project; the supervisor: no devices", async () => {
+  test("Project admin and observer: their project", async () => {
     await add({ min_supported: true, version: "1.1.0", build: 45 });
     for (const token of [tokens.admin, tokens.observer]) {
       const l = await list(token);
@@ -301,9 +306,35 @@ describe("devices in use by version (ADR-0069 п. 14, 15)", () => {
         below_minimum: [{ project_id: IDS.project, devices: 1 }],
       });
     }
-    const l = await list(tokens.supervisor);
-    expect(l.releases[0]).toMatchObject({ devices_on_version: null, devices_below_version: null });
-    expect(l.devices).toBeNull();
+  });
+
+  test("a device of a user in two projects counts once by version, in each project below the minimum", async () => {
+    await add({ min_supported: true });
+    await add({ version: "0.9.0", build: 30 });
+    // After the sign-in: a second mobile membership would refuse the next one (RFC-0).
+    await query(
+      h.db.ownerUrl,
+      `INSERT INTO project_membership (tenant_id, project_id, user_id, role)
+       VALUES ($1, $2, $3, 'field_worker')`,
+      [IDS.tenant, IDS.project, OTHER.id],
+    );
+    try {
+      const l = await list();
+      expect(l.releases[1]).toMatchObject({ version: "0.9.0", devices_on_version: 1 });
+      expect(l.releases[0]).toMatchObject({ version: "1.0.0", devices_below_version: 1 });
+      expect(l.devices.below_minimum).toEqual(
+        expect.arrayContaining([
+          { project_id: IDS.project, devices: 1 },
+          { project_id: IDS.otherProject, devices: 1 },
+        ]),
+      );
+    } finally {
+      await query(
+        h.db.ownerUrl,
+        "DELETE FROM project_membership WHERE user_id = $1 AND project_id = $2",
+        [OTHER.id, IDS.project],
+      );
+    }
   });
 
   test("a revoked device is not in use", async () => {

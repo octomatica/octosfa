@@ -1,6 +1,6 @@
 // Releases of the mobile app for the admin section «App versions» (task 7.6, ADR-0069 п. 7,
 // 12–15): every admin role reads, Platform admin adds and edits; devices in use by version.
-import type { AccountAccess, CurrentUser, DeviceVersion, MembershipRole } from "../auth/index.ts";
+import type { AccountAccess, CurrentUser, MembershipRole } from "../auth/index.ts";
 import { isOutdated, parseAppVersion } from "../sync/index.ts";
 import {
   insertRelease,
@@ -18,16 +18,19 @@ import {
   VersionCache,
 } from "./versions.ts";
 
-/** ADR-0069 п. 14: Project admin and the observer see the devices of their projects. */
-const DEVICE_VIEWER_ROLES: readonly MembershipRole[] = ["project_admin", "observer"];
+/**
+ * ADR-0069 п. 13–14: besides Platform admin, Project admin and the observer read the section, with
+ * the devices of their projects.
+ */
+const VIEWER_ROLES: readonly MembershipRole[] = ["project_admin", "observer"];
 
 export interface ReleaseView extends ReleaseRow {
   /** The highest released version (badge «Latest»). */
   latest: boolean;
-  /** Devices in use with this version (any build); `null` — the user sees no devices. */
-  devicesOnVersion: number | null;
+  /** Devices in use with this version (any build). */
+  devicesOnVersion: number;
   /** Devices in use older than this version: the confirmation of a new minimum (ADR-0069 п. 15). */
-  devicesBelowVersion: number | null;
+  devicesBelowVersion: number;
 }
 
 export interface DevicesSummary {
@@ -43,7 +46,7 @@ export interface ReleaseList {
   /** The minimum served now: the table's or `MIN_APP_VERSION`, whichever is higher. */
   minAppVersion: string;
   latestVersion: string | null;
-  devices: DevicesSummary | null;
+  devices: DevicesSummary;
 }
 
 /** Why a write is refused; the rights are the route guard's (Platform admin). */
@@ -53,7 +56,9 @@ export type ReleaseRefusal =
   | "build_taken"
   | "released_at_required"
   | "minimum_not_released"
-  | "minimum_stays_released";
+  | "minimum_stays_released"
+  /** Another release was marked the minimum at the same moment. */
+  | "minimum_conflict";
 
 export type ReleaseResult = { ok: true; value: ReleaseRow } | { ok: false; reason: ReleaseRefusal };
 
@@ -98,12 +103,15 @@ function checkFields(fields: ReleaseFields, change: Partial<ReleaseFields>, wasM
   return undefined;
 }
 
-function uniqueViolation(err: unknown): "version_taken" | "build_taken" | undefined {
+function uniqueViolation(
+  err: unknown,
+): "version_taken" | "build_taken" | "minimum_conflict" | undefined {
   for (let e = err; e instanceof Error; e = e.cause) {
     const { code, constraint } = e as Error & { code?: unknown; constraint?: unknown };
     if (code !== "23505") continue;
     if (constraint === "app_release_version_unique") return "version_taken";
     if (constraint === "app_release_build_unique") return "build_taken";
+    if (constraint === "app_release_min_supported_idx") return "minimum_conflict";
   }
   return undefined;
 }
@@ -126,46 +134,46 @@ export class ReleasesService {
     return this.versions.current();
   }
 
-  async list(user: CurrentUser): Promise<ReleaseList> {
+  /**
+   * `undefined` — the user may not see the section: only Platform admin, Project admin and the
+   * observer do (ADR-0069 п. 13; supervisors and field workers learn of versions elsewhere).
+   */
+  async list(user: CurrentUser): Promise<ReleaseList | undefined> {
     const projects = user.isPlatformAdmin
       ? undefined
       : [
           ...new Set(
-            user.memberships
-              .filter((m) => DEVICE_VIEWER_ROLES.includes(m.role))
-              .map((m) => m.projectId),
+            user.memberships.filter((m) => VIEWER_ROLES.includes(m.role)).map((m) => m.projectId),
           ),
         ];
+    if (projects?.length === 0) return undefined;
     const [rows, devices] = await Promise.all([
       listReleases(this.deps.db),
-      projects?.length === 0
-        ? Promise.resolve(undefined)
-        : this.deps.accounts.deviceVersions(projects),
+      this.deps.accounts.deviceVersions(projects),
     ]);
     const stored = storedVersions(rows);
     const { min, latest } = effectiveVersions(stored, this.deps.floor);
-    const count = (match: (d: DeviceVersion) => boolean) =>
-      devices ? devices.filter(match).reduce((n, d) => n + d.devices, 0) : null;
+    // A device of a user in several projects comes once per project: counted by id.
+    const versionOf = new Map(devices.map((d) => [d.deviceId, d.appVersion]));
+    const count = (match: (appVersion: string) => boolean) =>
+      [...versionOf.values()].filter(match).length;
     const below = new Map<string, number>();
-    for (const d of devices ?? []) {
-      if (isOutdated(d.appVersion, min))
-        below.set(d.projectId, (below.get(d.projectId) ?? 0) + d.devices);
+    for (const d of devices) {
+      if (isOutdated(d.appVersion, min)) below.set(d.projectId, (below.get(d.projectId) ?? 0) + 1);
     }
     return {
       releases: rows.sort(byVersionDesc).map((r) => ({
         ...r,
         latest: r.version === latest,
-        devicesOnVersion: count((d) => release(d.appVersion) === r.version),
-        devicesBelowVersion: count((d) => isOutdated(d.appVersion, r.version)),
+        devicesOnVersion: count((v) => release(v) === r.version),
+        devicesBelowVersion: count((v) => isOutdated(v, r.version)),
       })),
       minAppVersion: min,
       latestVersion: latest ?? null,
-      devices: devices
-        ? {
-            scope: projects === undefined ? "all" : "own",
-            belowMinimum: [...below].map(([projectId, n]) => ({ projectId, devices: n })),
-          }
-        : null,
+      devices: {
+        scope: projects === undefined ? "all" : "own",
+        belowMinimum: [...below].map(([projectId, n]) => ({ projectId, devices: n })),
+      },
     };
   }
 

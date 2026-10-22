@@ -50,7 +50,7 @@ export interface OutdatedDevice {
   maxSchemaVersion: number | null;
 }
 
-/** Devices in use of a project with one app version (ADR-0069 п. 14). */
+/** A device in use in a project with its app version (ADR-0069 п. 14). */
 export type DeviceVersion = DeviceVersionRow;
 
 /** An account as the user screens see it (ADR-0051): never the password hash. */
@@ -249,8 +249,8 @@ export class AccountAccess {
   }
 
   /**
-   * Devices in use (as for {@link outdatedDevices}) counted by project and app version, for the
-   * section «App versions» (ADR-0069 п. 14). `projectIds` — only these; `undefined` — every project;
+   * Devices in use (as for {@link outdatedDevices}) with their app version, a row per project of the
+   * user — a device can come in several, for the section «App versions» (ADR-0069 п. 14). `projectIds` — only these; `undefined` — every project;
    * an empty list — nothing.
    */
   async deviceVersions(projectIds?: readonly string[]): Promise<DeviceVersion[]> {

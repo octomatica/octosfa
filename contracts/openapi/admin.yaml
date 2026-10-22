@@ -255,7 +255,7 @@ components:
       properties:
         version:
           type: string
-          pattern: ^\d{1,4}\.\d{1,4}\.\d{1,4}$
+          pattern: ^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$
         build:
           type: integer
           minimum: 1
@@ -308,7 +308,7 @@ components:
       properties:
         version:
           type: string
-          pattern: ^\d{1,4}\.\d{1,4}\.\d{1,4}$
+          pattern: ^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$
         build:
           type: integer
           minimum: 1
@@ -2003,19 +2003,16 @@ components:
         latest:
           type: boolean
         devices_on_version:
-          nullable: true
-          description: Devices in use with this version (any build); `null` — the user
-            sees no devices (ADR-0069 п. 14)
           type: integer
           minimum: -9007199254740991
           maximum: 9007199254740991
+          description: Devices in use with this version (any build), ADR-0069 п. 14
         devices_below_version:
-          nullable: true
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
           description: "Devices in use older than this version: the confirmation of a new
             minimum (ADR-0069 п. 15)"
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
       required:
         - id
         - version
@@ -2049,10 +2046,6 @@ components:
           nullable: true
           type: string
         devices:
-          nullable: true
-          description: Devices in use (mobile members, not revoked, active user, live
-            session) older than the minimum, by project; `null` — the user sees
-            no devices
           type: object
           properties:
             scope:
@@ -2083,6 +2076,8 @@ components:
             - scope
             - below_minimum
           additionalProperties: false
+          description: Devices in use (mobile members, not revoked, active user, live
+            session) older than the minimum, by project
       required:
         - releases
         - min_app_version
@@ -8086,7 +8081,7 @@ paths:
   /api/admin/v1/app-releases:
     get:
       summary: Releases of the mobile app, newest first, with devices in use by
-        version (every admin role)
+        version (Platform admin, Project admin, observer; ADR-0069 п. 13)
       responses:
         "200":
           description: Default Response
@@ -8095,6 +8090,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/AppReleaseList"
         "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
           description: Default Response
           content:
             application/json:

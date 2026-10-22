@@ -1848,7 +1848,8 @@ export const appRelease = pgTable(
     uniqueIndex("app_release_min_supported_idx").on(t.minSupported).where(sql`${t.minSupported}`),
     check(
       "app_release_version_format",
-      sql`${t.version} ~ '^[0-9]{1,4}\\.[0-9]{1,4}\\.[0-9]{1,4}$'`,
+      // SemVer without leading zeros: `01.2.0` and `1.2.0` would be two rows of one version.
+      sql`${t.version} ~ '^(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})\\.(0|[1-9][0-9]{0,3})$'`,
     ),
     check("app_release_build_positive", sql`${t.build} > 0`),
     check("app_release_platforms", sql`cardinality(${t.platforms}) BETWEEN 1 AND 2`),

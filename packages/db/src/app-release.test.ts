@@ -28,8 +28,16 @@ function insert(
 }
 
 describe("app_release", () => {
-  test("a version is MAJOR.MINOR.PATCH without a build or a suffix", async () => {
-    for (const version of ["1.2", "1.2.3+4", "1.2.3-beta", "v1.2.3", "12345.0.0"]) {
+  test("a version is MAJOR.MINOR.PATCH without a build, a suffix or leading zeros", async () => {
+    for (const version of [
+      "1.2",
+      "1.2.3+4",
+      "1.2.3-beta",
+      "v1.2.3",
+      "12345.0.0",
+      "01.2.0",
+      "1.02.0",
+    ]) {
       expect(await rejectionCode(insert(version, 900))).toBe("23514");
     }
     await insert("2.10.0", 900);
