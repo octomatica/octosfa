@@ -2,7 +2,7 @@
 // working tables, with the same refresh functions as the events. Day by day, each day in its own
 // short transaction under the project's lock: reports keep reading the old rows of a day until its
 // transaction commits, and events of the project are applied between days.
-import { type AppDatabase, sql, type Transaction } from "@sfa/db";
+import { type AppDatabase, LAST_PRICE_DAYS, sql, type Transaction } from "@sfa/db";
 import { type ProjectContext, projectLock } from "./outbox.ts";
 import {
   refreshLastPrices,
@@ -110,14 +110,16 @@ export async function needsFirstFill(db: AppDatabase, project: ProjectContext): 
 }
 
 /**
- * `last_price` of a project whose marts were filled before it existed (ADR-0068 п. 4): it has
- * facts of answers but not one last price. Filled from the facts already there, without a rebuild.
+ * `last_price` of a project whose marts were filled before it existed (ADR-0068 п. 5): it has
+ * numeric answers per SKU in the window but not one last price. Filled from the facts already there, without a rebuild.
  * True — it was filled now.
  */
 export async function fillLastPrices(db: AppDatabase, project: ProjectContext): Promise<boolean> {
   return locked(db, project, async (tx) => {
     const rows = await tx.execute<{ needed: boolean }>(sql`
-      SELECT EXISTS (SELECT 1 FROM rpt.fact_answer WHERE product_id IS NOT NULL)
+      SELECT EXISTS (SELECT 1 FROM rpt.fact_answer
+                      WHERE product_id IS NOT NULL AND val_num IS NOT NULL
+                        AND visit_date > current_date - ${LAST_PRICE_DAYS}::int)
          AND NOT EXISTS (SELECT 1 FROM rpt.last_price) AS needed`);
     if (rows.rows[0]?.needed !== true) return false;
     await refreshLastPrices(tx, null);

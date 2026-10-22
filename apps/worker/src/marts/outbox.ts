@@ -118,15 +118,19 @@ async function attempt(tx: Transaction, fn: () => Promise<void>): Promise<unknow
   }
 }
 
-/** Kinds in the order they are applied: dimensions first, then the facts that group by them. */
+/**
+ * Kinds in the order they are applied: dimensions first, then the facts that group by them. Visits
+ * last: their last prices take the project's `change_seq` lock until the commit (ADR-0068 п. 2), and
+ * the writers and visit uploads of the project wait for it — only the deletion of the events is left.
+ */
 const ORDER = [
   "outlet_changed",
   "product_changed",
   "member_changed",
   "plan_changed",
-  "visit_accepted",
   "photo_completed",
   "task_changed",
+  "visit_accepted",
 ];
 
 function groupByKind(events: OutboxEvent[]): OutboxEvent[][] {

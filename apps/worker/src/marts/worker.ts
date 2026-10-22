@@ -76,7 +76,7 @@ export function createMartWorker({
   }
 
   /**
-   * Last prices of a project filled before they existed (ADR-0068 п. 4). A failure only leaves the
+   * Last prices of a project filled before they existed (ADR-0068 п. 5). A failure only leaves the
    * stream empty until the next visit of each outlet: logged, and the events go on.
    */
   async function lastPrices(project: ProjectContext) {
