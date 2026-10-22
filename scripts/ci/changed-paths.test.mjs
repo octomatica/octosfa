@@ -48,6 +48,7 @@ const none = {
   db: "false",
   e2e: "false",
   mobile_it: "false",
+  mobile_flows: "false",
   staging: "false",
 };
 
@@ -82,12 +83,17 @@ test("worker code is in the API image: ts and the staging deploy scripts", () =>
   assert.deepEqual(filters(["apps/worker/src/main.ts"]), { ...none, ts: "true", staging: "true" });
 });
 
-test("mobile code triggers dart and mobile-it only", () => {
+test("mobile code triggers dart, mobile-it and the flows only", () => {
   assert.deepEqual(filters(["apps/mobile/lib/main.dart"]), {
     ...none,
     dart: "true",
     mobile_it: "true",
+    mobile_flows: "true",
   });
+});
+
+test("a Maestro flow triggers the flows", () => {
+  assert.equal(filters(["apps/mobile/maestro/s1-7.yaml"]).mobile_flows, "true");
 });
 
 test("the demo set triggers the API tests and the shared fixtures in dart", () => {
