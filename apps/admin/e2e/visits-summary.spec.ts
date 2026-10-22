@@ -132,6 +132,7 @@ test("5.10: the home page of a project and of a supervisor's team", async ({ pag
   ).toBeVisible();
 
   // S5-8: the supervisor sees only their team.
+  await page.getByRole("button", { name: /^User menu/ }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, USERS.supervisor);
   await page.getByRole("link", { name: "Home of Acme Audit" }).click();

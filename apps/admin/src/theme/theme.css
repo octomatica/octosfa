@@ -1,0 +1,69 @@
+/* Generated from src/theme/tokens.ts by src/theme/tokens.test.ts; do not edit by hand. */
+
+:root {
+  color-scheme: light;
+  --background: #ffffff;
+  --foreground: #09103e;
+  --card: #ffffff;
+  --card-foreground: #09103e;
+  --primary: #484bf2;
+  --primary-foreground: #ffffff;
+  --secondary: #eef0f7;
+  --secondary-foreground: #09103e;
+  --muted: #eef0f7;
+  --muted-foreground: #5f6699;
+  --accent: #ececfe;
+  --accent-foreground: #09103e;
+  --link: #484bf2;
+  --destructive: #b91c1c;
+  --border: #dfe2ee;
+  --input: #878dab;
+  --ring: #484bf2;
+  --success: #15803d;
+  --warning: #a45006;
+  --warning-surface: #fef6e7;
+  --info: #484bf2;
+  --overlay: #09103e99;
+  --chart-1: #484bf2;
+  --chart-2: #0e8a7e;
+  --chart-3: #d9480f;
+  --chart-4: #c2255c;
+  --chart-5: #2b8a3e;
+  --chart-6: #9c36b5;
+  --chart-7: #1971c2;
+  --chart-8: #a15c07;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --background: #09103e;
+  --foreground: #f3f4fa;
+  --card: #0f1746;
+  --card-foreground: #f3f4fa;
+  --primary: #484bf2;
+  --primary-foreground: #ffffff;
+  --secondary: #1a2256;
+  --secondary-foreground: #f3f4fa;
+  --muted: #1a2256;
+  --muted-foreground: #a3a8c7;
+  --accent: #232c63;
+  --accent-foreground: #f3f4fa;
+  --link: #8b8ef7;
+  --destructive: #f87171;
+  --border: #232c63;
+  --input: #5f6699;
+  --ring: #8b8ef7;
+  --success: #4ade80;
+  --warning: #fbbf24;
+  --warning-surface: #2a2441;
+  --info: #8b8ef7;
+  --overlay: #000000b3;
+  --chart-1: #8b8ef7;
+  --chart-2: #38d9c0;
+  --chart-3: #ff8a4c;
+  --chart-4: #f06595;
+  --chart-5: #69db7c;
+  --chart-6: #da77f2;
+  --chart-7: #4dabf7;
+  --chart-8: #fcc419;
+}

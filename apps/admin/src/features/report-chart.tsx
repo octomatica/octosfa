@@ -6,8 +6,13 @@ import * as echarts from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
 import { useEffect, useRef } from "react";
 import { type ChartData, type ChartKind, metricText } from "@/lib/reports";
+import { echartsTheme, echartsThemeName } from "@/theme/echarts";
+import { useTheme } from "@/theme/preference";
 
 echarts.use([LineChart, BarChart, GridComponent, LegendComponent, TooltipComponent, SVGRenderer]);
+for (const theme of ["light", "dark"] as const) {
+  echarts.registerTheme(echartsThemeName(theme), echartsTheme(theme));
+}
 
 /** The ECharts option of a chart view; exported for tests. */
 export function chartOption(data: ChartData, kind: ChartKind, timeZone: string) {
@@ -48,9 +53,11 @@ export function ReportChart({
   label: string;
 }) {
   const element = useRef<HTMLDivElement>(null);
+  // ECharts draws with concrete colors: the chart is re-created in the other theme.
+  const { resolved } = useTheme();
   useEffect(() => {
     if (!element.current) return;
-    const chart = echarts.init(element.current, undefined, { renderer: "svg" });
+    const chart = echarts.init(element.current, echartsThemeName(resolved), { renderer: "svg" });
     chart.setOption(chartOption(data, kind, timeZone));
     const resize = () => chart.resize();
     window.addEventListener("resize", resize);
@@ -58,6 +65,6 @@ export function ReportChart({
       window.removeEventListener("resize", resize);
       chart.dispose();
     };
-  }, [data, kind, timeZone]);
+  }, [data, kind, timeZone, resolved]);
   return <div ref={element} role="img" aria-label={label} className="h-72 w-full" />;
 }
