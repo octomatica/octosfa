@@ -25,6 +25,15 @@ import type { SyncState } from "../sync/index.ts";
 import { type ProjectCatalog, projectCatalog, type QuestionPart, questionPart } from "./catalog.ts";
 import { type CompiledReport, CompileError, compileReport, type ReportColumn } from "./compiler.ts";
 import { localDate } from "./dates.ts";
+import {
+  type HomeReport,
+  type HomeRun,
+  overdueTasks,
+  type ProjectHome,
+  productNames,
+  projectHome,
+  staffWithoutSync,
+} from "./home.ts";
 import { type ScreenFilters, withScreen } from "./screen.ts";
 import { Semaphore } from "./semaphore.ts";
 import {
@@ -319,6 +328,76 @@ export class ReportsService {
     const order = (e: ReportEntry) =>
       TEMPLATES().get(e.templateKey ?? "")?.order ?? Number.MAX_SAFE_INTEGER;
     return { ok: true, value: entries.sort((a, b) => order(a) - order(b)) };
+  }
+
+  /**
+   * The home page of the project (task 5.10, ADR-0073): the standard reports brought up to date
+   * first, as the list does, then their numbers for the current month and «Needs attention».
+   */
+  async home(
+    user: CurrentUser,
+    projectId: string,
+    log: FastifyBaseLogger,
+  ): Promise<ReportsResult<ProjectHome>> {
+    const allowed = await this.allowed(user, projectId);
+    if (!allowed.ok) return allowed;
+    const scope = allowed.value;
+    const now = this.deps.now();
+    const loaded = await this.deps.appDb.withContext(
+      { tenantId: scope.tenantId, projectId, userId: user.id },
+      async (tx) => {
+        const ctx = await this.context(tx, user, scope);
+        await this.syncStandard(tx, scope, ctx.catalog);
+        const rows = await tx
+          .select({ id: report.id, templateKey: report.templateKey, views: report.views })
+          .from(report)
+          .where(and(eq(report.projectId, projectId), isNotNull(report.templateKey)));
+        const today = localDate(now, ctx.timezone);
+        const attention = {
+          projectId,
+          today,
+          now,
+          team: ctx.team,
+          userId: user.id,
+          lastPullAt: this.deps.sync.lastPullAt,
+        };
+        const noSync = await staffWithoutSync(tx, attention);
+        const tasks = await overdueTasks(tx, attention);
+        return { ctx, rows, today, noSync, tasks };
+      },
+    );
+    const reports = new Map<string, HomeReport>();
+    for (const r of loaded.rows) {
+      const template = TEMPLATES().get(r.templateKey ?? "");
+      if (template === undefined || r.templateKey === null) continue;
+      const views = Array.isArray(r.views) ? (r.views as unknown[]) : [];
+      reports.set(r.templateKey, { id: r.id, views, missing: missingParams(template, views) });
+    }
+    const run = async (
+      def: ReportDefinition,
+      screen: ScreenFilters,
+      from: HomeReport,
+    ): Promise<HomeRun> => {
+      const subject = { reportId: from.id, templateKey: "home", view: 0 };
+      const result = await this.run(user, loaded.ctx, def, screen, subject, log);
+      if (result.ok) return { ok: true, rows: result.value.rows };
+      if (result.reason === "invalid")
+        log.warn({ project_id: projectId, message: result.message }, "home: invalid view");
+      return {
+        ok: false,
+        state: result.reason === "not_configured" ? "not_configured" : "unavailable",
+      };
+    };
+    const home = await projectHome(
+      { today: loaded.today, reports, run, noSync: loaded.noSync, overdueTasks: loaded.tasks },
+      (ids) =>
+        this.deps.appDb.withContext(
+          { tenantId: scope.tenantId, projectId, userId: user.id },
+          (tx) => productNames(tx, projectId, ids),
+          { accessMode: "read only" },
+        ),
+    );
+    return { ok: true, value: home };
   }
 
   /** The settings «Reports» (В4); with `change`, checks and saves it first. */
