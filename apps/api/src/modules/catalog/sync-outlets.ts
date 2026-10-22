@@ -127,3 +127,16 @@ export async function inactiveOutlets(tx: Transaction, ids: readonly string[]): 
     .where(and(eq(outlet.active, false), inArray(outlet.id, [...ids])));
   return rows.map((r) => r.id).sort();
 }
+
+/**
+ * The outlets of `scope`, sorted: an active assignment of one of its users or one of its
+ * `planOutletIds` (the same rule as {@link outletPage}), deactivated outlets included.
+ */
+export async function outletIds(tx: Transaction, scope: OutletScopeOf): Promise<string[]> {
+  const rows = await tx
+    .select({ id: outlet.id })
+    .from(outlet)
+    .where(inScope(scope))
+    .orderBy(asc(outlet.id));
+  return rows.map((r) => r.id);
+}

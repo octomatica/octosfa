@@ -42,6 +42,8 @@ export 'models/sync_planned_visit.dart';
 export 'models/sync_plans_page.dart';
 export 'models/sync_task.dart';
 export 'models/sync_tasks_page.dart';
+export 'models/sync_last_price.dart';
+export 'models/sync_last_prices_page.dart';
 export 'models/sync_team_member.dart';
 export 'models/sync_team_page.dart';
 export 'models/sync_team_last_visit.dart';

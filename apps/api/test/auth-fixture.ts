@@ -45,7 +45,11 @@ import {
   projectLookup,
   projectSettings,
 } from "../src/modules/projects/index.ts";
-import { createReports, type ReportsOptions } from "../src/modules/reports/index.ts";
+import {
+  createReports,
+  type ReportsOptions,
+  syncLastPrices,
+} from "../src/modules/reports/index.ts";
 import { createSync, syncState } from "../src/modules/sync/index.ts";
 import { createTasks, syncTasks, visitTasks } from "../src/modules/tasks/index.ts";
 import {
@@ -269,6 +273,7 @@ export async function harness(
     visits: teamVisits,
     outletNames: visitOutlets,
     settings: projectSettings,
+    lastPrices: syncLastPrices,
     minAppVersion: options.minAppVersion,
     now: () => now,
   });
