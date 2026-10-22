@@ -240,7 +240,7 @@ function PlanDaySection({
   const visits = plan.data?.visits ?? [];
   return (
     <section aria-labelledby={headingId} className="grid gap-4">
-      <h2 id={headingId} className="text-lg font-semibold">
+      <h2 id={headingId} className="text-xl font-semibold">
         Plan for a day
       </h2>
       <div className="grid max-w-xl gap-4 sm:grid-cols-2">
@@ -330,7 +330,7 @@ function RulesSection({
 
   return (
     <section aria-labelledby={headingId} className="grid gap-4">
-      <h2 id={headingId} className="text-lg font-semibold">
+      <h2 id={headingId} className="text-xl font-semibold">
         Rules
       </h2>
       <div className="grid gap-4 sm:grid-cols-3 sm:items-end">

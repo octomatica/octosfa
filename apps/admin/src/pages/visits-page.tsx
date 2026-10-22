@@ -5,7 +5,6 @@ import {
   type ColDef,
   type ICellRendererParams,
   ModuleRegistry,
-  themeQuartz,
 } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
 import { useMemo, useState } from "react";
@@ -23,6 +22,7 @@ import {
   NO_COORDINATES,
   statusText,
 } from "@/lib/visit-format";
+import { gridTheme } from "@/theme/ag-grid";
 import { LoadState, PageTitle } from "./app-layout";
 
 type VisitSummary = components["schemas"]["VisitSummary"];
@@ -115,7 +115,7 @@ export function visitColumns(projectId: string): ColDef<VisitSummary>[] {
 }
 
 /** A value the admin should look at: a duration flag, a start outside the geofence. */
-const WARNING = "text-amber-700 dark:text-amber-400";
+const WARNING = "text-warning";
 
 const EMPTY: VisitQuery = { from: "", to: "", userId: "", status: "", plan: "" };
 
@@ -233,7 +233,7 @@ export function VisitsPage() {
       {rows.length > 0 && (
         <section aria-label="Visits" className="grid gap-3">
           <AgGridReact<VisitSummary>
-            theme={themeQuartz}
+            theme={gridTheme}
             rowData={rows}
             columnDefs={columns}
             defaultColDef={{ sortable: false, suppressMovable: true }}

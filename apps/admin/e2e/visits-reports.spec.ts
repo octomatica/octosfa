@@ -159,6 +159,7 @@ test("5.7: reports of a project, the availability question, a supervisor's team"
   await expect(page.getByRole("img", { name: "OOS by week" })).toBeVisible();
 
   // S5-8: the supervisor sees their team only, whatever the filters.
+  await page.getByRole("button", { name: /^User menu/ }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, USERS.supervisor);
   await page.getByRole("link", { name: "Reports of Acme Audit" }).click();

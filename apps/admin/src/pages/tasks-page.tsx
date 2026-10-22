@@ -33,10 +33,10 @@ const SELECT = "h-9 rounded-md border bg-transparent px-2 text-sm";
 
 const EMPTY: TaskQuery = { status: "", assigneeId: "", outletId: "", dueFrom: "", dueTo: "" };
 
-/** Overdue in amber, done in green: what the admin looks at first. */
+/** Overdue in the warning color, done in the success color: what the admin looks at first. */
 const STATUS_CLASS: Partial<Record<AdminTask["status"], string>> = {
-  expired: "text-amber-700 dark:text-amber-400",
-  done: "text-green-700 dark:text-green-400",
+  expired: "text-warning",
+  done: "text-success",
   cancelled: "text-muted-foreground",
 };
 
