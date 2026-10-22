@@ -42,25 +42,37 @@ export function clientCatalog(
 
 const dimField = (d: ReportDimension) => (typeof d === "string" ? d : d.field);
 
-/** The filter without conditions on `hidden`; `undefined` — nothing left. */
+/** Whether the filter has a condition on one of `hidden`. */
+function mentions(filter: ReportFilter, hidden: ReadonlySet<string>): boolean {
+  if ("all" in filter) return filter.all.some((f) => mentions(f, hidden));
+  if ("any" in filter) return filter.any.some((f) => mentions(f, hidden));
+  if ("not" in filter) return mentions(filter.not, hidden);
+  return hidden.has(filter.field);
+}
+
+/**
+ * The filter without conditions on `hidden`, each taken as true: it only widens the rows, never
+ * narrows them (ADR-0074 п. 3). In `all` the condition goes; `any` with a part left true is true as
+ * a whole; `not` over a condition on a hidden field goes as a whole. `undefined` — nothing left.
+ */
 function filterWithout(
   filter: ReportFilter | undefined,
   hidden: ReadonlySet<string>,
 ): ReportFilter | undefined {
   if (filter === undefined) return undefined;
-  if ("all" in filter || "any" in filter) {
-    const key = "all" in filter ? "all" : "any";
-    const parts = ("all" in filter ? filter.all : filter.any).flatMap((f) => {
+  if ("all" in filter) {
+    const parts = filter.all.flatMap((f) => {
       const kept = filterWithout(f, hidden);
       return kept === undefined ? [] : [kept];
     });
-    if (parts.length === 0) return undefined;
-    return (key === "all" ? { all: parts } : { any: parts }) as ReportFilter;
+    return parts.length === 0 ? undefined : ({ all: parts } as ReportFilter);
   }
-  if ("not" in filter) {
-    const kept = filterWithout(filter.not, hidden);
-    return kept === undefined ? undefined : { not: kept };
+  if ("any" in filter) {
+    const parts = filter.any.map((f) => filterWithout(f, hidden));
+    if (parts.some((f) => f === undefined)) return undefined;
+    return { any: parts } as ReportFilter;
   }
+  if ("not" in filter) return mentions(filter.not, hidden) ? undefined : filter;
   return hidden.has(filter.field) ? undefined : filter;
 }
 

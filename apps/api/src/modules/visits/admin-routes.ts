@@ -21,7 +21,11 @@ const FAILURES: Record<AdminFailure, [status: number, error: string, message: st
   not_found: [404, "Not Found", "Not found"],
   forbidden: [403, "Forbidden", "Not available to this role"],
   invalid_cursor: [400, "Bad Request", "querystring/cursor Not a cursor of this list"],
-  hidden_filter: [400, "Bad Request", "querystring/user_id Staff names are hidden from the client"],
+  hidden_filter: [
+    400,
+    "Bad Request",
+    "querystring/user_id: Staff names are hidden from the client",
+  ],
 };
 
 function sendFailure(reply: FastifyReply, reason: AdminFailure) {

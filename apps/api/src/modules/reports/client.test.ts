@@ -74,11 +74,28 @@ describe("clientView", () => {
         ],
       },
     });
+    // A condition on a hidden field is taken as true: `any` with it is true, nothing narrows.
     expect(clientView(any, STAFF)).toEqual(
+      view({ view: "kpi", metrics: [{ field: "sys.visits" }] }),
+    );
+    const outlet = { field: "sys.outlet", op: "eq", value: "o" };
+    const nested = view({
+      view: "kpi",
+      metrics: [{ field: "sys.visits" }],
+      filters: {
+        all: [
+          { not: { all: [outlet, { field: "sys.user", op: "eq", value: "u" }] } },
+          { any: [outlet, { all: [outlet, { field: "sys.supervisor", op: "eq", value: "s" }] }] },
+          { not: outlet },
+        ],
+      },
+    });
+    // `not` over a hidden condition goes whole (dropping only the inner one would narrow).
+    expect(clientView(nested, STAFF)).toEqual(
       view({
         view: "kpi",
         metrics: [{ field: "sys.visits" }],
-        filters: { any: [{ field: "sys.outlet", op: "eq", value: "o" }] },
+        filters: { all: [{ any: [outlet, { all: [outlet] }] }, { not: outlet }] },
       }),
     );
   });

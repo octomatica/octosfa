@@ -431,6 +431,9 @@ describe("navigation and the list", () => {
     expect(await screen.findByLabelText("Chain")).toBeTruthy();
     expect(screen.queryByLabelText("Employee")).toBeNull();
     expect(screen.queryByLabelText("Supervisor")).toBeNull();
+    // No choices of a staff filter were asked either: the screen waited for the project.
+    const runs = await bodies(fake, `POST ${P}/report-runs`);
+    expect(runs.some((b) => JSON.stringify(b).includes("sys.user"))).toBe(false);
     // Nor a link to settings the observer cannot open.
     expect(screen.queryByRole("link", { name: /settings/i })).toBeNull();
   });

@@ -30,7 +30,7 @@ import {
   useReports,
 } from "@/features/queries";
 import { ReportChart } from "@/features/report-chart";
-import { canManageReportSettings, canViewVisits, staffNamesHidden } from "@/lib/access";
+import { canManageReportSettings, canViewVisits, isObserver, staffNamesHidden } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import {
   PHOTO_SCREEN_FIELDS,
@@ -119,7 +119,8 @@ export function ReportPage() {
       {reports.data && !report && (
         <p className="text-sm text-muted-foreground">This report is not in the project.</p>
       )}
-      {report && (
+      {/* The observer waits for the project: it says whether staff names are hidden (S5-9). */}
+      {report && (project || !(user && isObserver(user, projectId))) && (
         <ReportScreen
           projectId={projectId}
           report={report}

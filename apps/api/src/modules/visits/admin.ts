@@ -426,20 +426,15 @@ export class VisitsAdmin {
     const ctx = { tenantId: scope.tenantId, projectId, userId: user.id };
     // The structure as it is now: a member moved to another team leaves the old supervisor's view
     // with all their visits (ADR-0053 п. 1).
-    const team =
-      scope.role === "supervisor"
-        ? new Set(
-            await this.deps.appDb.withContext(ctx, (tx) =>
-              this.deps.org.subtree(tx, projectId, user.id),
-            ),
-          )
-        : undefined;
-    const hideNames =
-      scope.role === "observer" &&
-      ((await this.deps.appDb.withContext(ctx, (tx) =>
-        this.deps.settings.hideStaffNames(tx, projectId),
-      )) ??
-        false);
+    const { team, hideNames } = await this.deps.appDb.withContext(ctx, async (tx) => ({
+      team:
+        scope.role === "supervisor"
+          ? new Set(await this.deps.org.subtree(tx, projectId, user.id))
+          : undefined,
+      hideNames:
+        scope.role === "observer" &&
+        ((await this.deps.settings.hideStaffNames(tx, projectId)) ?? false),
+    }));
     return { ok: true, value: { ...ctx, role: scope.role, team, hideNames } };
   }
 
@@ -563,14 +558,14 @@ export class VisitsAdmin {
     const visit = await this.deps.visits.get(ctx, visitId);
     // A visit of another team is answered as one that does not exist (S4-3).
     if (!visit || (ctx.team && !ctx.team.has(visit.userId))) return fail("not_found");
+    // Tasks are the agency's own work: the client observer gets no task results (ADR-0074 п. 1).
+    const results = ctx.role === "observer" ? [] : visit.taskResults;
 
     const [authors, { outlets, document, reasons, tasks }] = await Promise.all([
       this.authors(ctx),
       this.deps.appDb.withContext(ctx, async (tx) => ({
         outlets: await this.deps.outlets.describe(tx, [visit.outletId]),
-        tasks: await this.deps.tasks.describe(tx, [
-          ...new Set(visit.taskResults.map((r) => r.taskId)),
-        ]),
+        tasks: await this.deps.tasks.describe(tx, [...new Set(results.map((r) => r.taskId))]),
         document: await this.deps.configs.find(tx, projectId, visit.configVersion),
         reasons:
           visit.cancelReasonKey === null
@@ -601,7 +596,7 @@ export class VisitsAdmin {
       visit.photos.map(async (p) => ({ ...p, link: await link(p) })),
     );
     const taskResults = await Promise.all(
-      visit.taskResults.map(async (r) => ({
+      results.map(async (r) => ({
         ...r,
         task: tasks.find((t) => t.id === r.taskId),
         photos: await Promise.all(r.photos.map(async (p) => ({ ...p, link: await link(p) }))),

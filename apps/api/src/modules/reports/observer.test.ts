@@ -363,6 +363,8 @@ describe("S5-1: the client sees their reports and only their data", () => {
           );
           return res.rows[0]?.n;
         });
+      // No WHERE: the observer's own session counts one visit though client B has one too — RLS
+      // keeps B's rows out. Then B's project put into the observer's tenant: nothing either.
       expect(await count(P, "fact_visit")).toBe(1);
       for (const table of ["fact_visit", "fact_answer", "fact_photo", "dim_user"]) {
         expect(await count(B.project, table)).toBe(0);
