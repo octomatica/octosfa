@@ -6,6 +6,7 @@ import '../../app/field_work.dart';
 import '../../auth/session.dart';
 import '../../sync/sync_status.dart';
 import '../../ui/widgets/sync_badge.dart';
+import '../../ui/widgets/test_id.dart';
 import '../team/team_tab.dart';
 import '../update/update_app_screen.dart';
 import '../upload/upload_screen.dart';
@@ -132,9 +133,12 @@ class _HomeScreenState extends State<HomeScreen> {
     final tab = !supervisor && _tab == 2 ? 0 : _tab;
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          widget.session.project.name,
-          key: const Key('project.name'),
+        title: TestId(
+          'project.name',
+          child: Text(
+            widget.session.project.name,
+            key: const Key('project.name'),
+          ),
         ),
         actions: [
           if (widget.onSignOut != null)
@@ -201,17 +205,23 @@ class _HomeScreenState extends State<HomeScreen> {
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: [
-          const NavigationDestination(
-            key: Key('tab.day'),
-            icon: Icon(Icons.today_outlined),
-            selectedIcon: Icon(Icons.today),
-            label: 'My day',
+          const TestId(
+            'tab.day',
+            child: NavigationDestination(
+              key: Key('tab.day'),
+              icon: Icon(Icons.today_outlined),
+              selectedIcon: Icon(Icons.today),
+              label: 'My day',
+            ),
           ),
-          const NavigationDestination(
-            key: Key('tab.outlets'),
-            icon: Icon(Icons.store_outlined),
-            selectedIcon: Icon(Icons.store),
-            label: 'Outlets',
+          const TestId(
+            'tab.outlets',
+            child: NavigationDestination(
+              key: Key('tab.outlets'),
+              icon: Icon(Icons.store_outlined),
+              selectedIcon: Icon(Icons.store),
+              label: 'Outlets',
+            ),
           ),
           if (supervisor)
             const NavigationDestination(
@@ -240,10 +250,13 @@ Future<bool> showReminderExplanation(BuildContext context) async =>
           'notifications.',
         ),
         actions: [
-          TextButton(
-            key: const Key('reminder.later'),
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('No, thanks'),
+          TestId(
+            'reminder.later',
+            child: TextButton(
+              key: const Key('reminder.later'),
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('No, thanks'),
+            ),
           ),
           TextButton(
             key: const Key('reminder.allow'),

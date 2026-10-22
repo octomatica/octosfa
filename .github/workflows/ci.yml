@@ -364,6 +364,140 @@ jobs:
           grep -E "^package: name='io\.octomatica\.sfa\.staging'" <<<"$badging"
           grep -E "^application-label:'SFA Staging'" <<<"$badging"
 
+  # Task 5.16, ADR-0071 (pilot): the Maestro flows of apps/mobile/maestro on the Android emulator
+  # against the same stack as mobile-it: the app seen from outside, as a person taps it, with airplane
+  # mode, process death and the system photo picker. Not in `CI result` while the pilot measures
+  # flakiness and time: a red run shows on the PR but does not block it. Same runner choice as
+  # mobile-it; on the owner's machine the two run one after the other (one runner, one emulator port).
+  mobile-flows:
+    name: Mobile flows (Maestro, pilot)
+    needs: changes
+    if: needs.changes.outputs.mobile_it == 'true'
+    runs-on: ${{ fromJSON(needs.changes.outputs.mobile_it_runner) }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Runner kind
+        run: |
+          if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
+            echo "HOSTED=true" >> "$GITHUB_ENV"
+            echo "FLUTTER=flutter" >> "$GITHUB_ENV"
+          else
+            echo "FLUTTER=fvm flutter" >> "$GITHUB_ENV"
+            echo "ANDROID_SERIAL=emulator-5584" >> "$GITHUB_ENV"
+          fi
+      - name: Free disk space for the emulator
+        if: env.HOSTED
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/share/boost \
+            /opt/hostedtoolcache/CodeQL /usr/local/lib/node_modules /usr/share/swift
+          df -h /
+      - name: Read Flutter version from apps/mobile/.fvmrc
+        if: env.HOSTED
+        id: fvm
+        run: echo "flutter=$(jq -r .flutter apps/mobile/.fvmrc)" >> "$GITHUB_OUTPUT"
+      # Java 17 for Gradle and for the Maestro CLI.
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        if: env.HOSTED
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            apps/mobile/android/*.gradle*
+            apps/mobile/android/app/*.gradle*
+            apps/mobile/android/gradle.properties
+            apps/mobile/android/gradle/wrapper/gradle-wrapper.properties
+            apps/mobile/pubspec.lock
+            apps/mobile/.fvmrc
+      - name: Gradle build cache
+        if: env.HOSTED
+        run: mkdir -p ~/.gradle && echo "org.gradle.caching=true" >> ~/.gradle/gradle.properties
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        if: env.HOSTED
+        with:
+          flutter-version: ${{ steps.fvm.outputs.flutter }}
+          channel: stable
+          cache: true
+      - name: Flutter of apps/mobile/.fvmrc (self-hosted)
+        if: ${{ !env.HOSTED }}
+        working-directory: apps/mobile
+        run: fvm install
+      - name: apps/mobile - pub get
+        working-directory: apps/mobile
+        run: $FLUTTER pub get
+      - name: apps/mobile - Firebase config (Android)
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: scripts/ci/firebase-config.sh android
+      - name: Maestro CLI (pinned)
+        run: scripts/ci/install-maestro.sh
+      - name: API image (the one staging runs)
+        run: docker build -f apps/api/Dockerfile -t octosfa-api:ci .
+      - name: API, Postgres and MinIO in containers, seeded
+        run: apps/mobile/integration_test/stack.sh up octosfa-api:ci
+      - name: Enable KVM for the emulator
+        if: env.HOSTED
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Emulator and system image (with retries)
+        if: env.HOSTED
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          for attempt in 1 2 3; do
+            if "$sdkmanager" --install emulator 'platforms;android-29' 'system-images;android-29;default;x86_64' \
+              --channel=0 > /dev/null; then
+              exit 0
+            fi
+            [ "$attempt" = 3 ] && exit 1
+            echo "::warning::sdkmanager failed (attempt $attempt), retrying"
+            sleep $((attempt * 10))
+          done
+      # Android 10 as mobile-it: the oldest Android the app supports (RFC-1).
+      - name: Flows S0-3, S0-6, S1-7, S1-8, S2-9, S3-4 on the emulator
+        if: env.HOSTED
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 29
+          arch: x86_64
+          target: default
+          disable-animations: true
+          disk-size: 4G
+          cores: 2
+          ram-size: 3072M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          working-directory: apps/mobile
+          script: maestro/run.sh
+      - name: Flows S0-3, S0-6, S1-7, S1-8, S2-9, S3-4 on the emulator (self-hosted)
+        if: ${{ !env.HOSTED }}
+        working-directory: apps/mobile
+        run: |
+          integration_test/emulator.sh start
+          maestro/run.sh
+      - name: Stop the emulator (self-hosted)
+        if: ${{ always() && !env.HOSTED }}
+        working-directory: apps/mobile
+        run: integration_test/emulator.sh stop
+      # JUnit report, and the screenshots and logs of every flow (failed steps first of all).
+      - name: Maestro report and screenshots
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mobile-flows
+          path: apps/mobile/build/maestro
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: API log of a failed run
+        if: failure()
+        run: docker logs sfa-mobile-it-api 2>&1 | tail -200
+      - name: Stop the stack
+        if: always()
+        run: apps/mobile/integration_test/stack.sh down
+
   # Task 0.9: the staging deploy scripts against the local Docker of the runner — env file, migrations,
   # rollout, rollback on a failed health check or migration (S0-S3), checks of S0-S4, no secrets in
   # the log. The real deploy is .github/workflows/deploy-staging.yml.

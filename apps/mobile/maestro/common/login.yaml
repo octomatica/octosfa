@@ -1,0 +1,37 @@
+# A fresh install signed in as the field worker: no data, no secrets, every permission granted up
+# front (no system dialog midway), then the first sync brings the project.
+appId: ${APP_ID}
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+# The first start after clearState creates the encrypted database: on the owner's emulator under
+# load Android once called it «not responding». The dialog is answered «Wait», as a worker would.
+- extendedWaitUntil:
+    visible:
+      id: "login\\.email|android:id/aerr_wait"
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: android:id/aerr_wait
+    commands:
+      - tapOn:
+          id: android:id/aerr_wait
+- extendedWaitUntil:
+    visible:
+      id: login.email
+    timeout: 30000
+- tapOn:
+    id: login.email
+- inputText: ${FIELD_EMAIL}
+- tapOn:
+    id: login.password
+- inputText: ${PASSWORD}
+# «Done» on the keyboard signs in: the button sits under the keyboard.
+- pressKey: Enter
+- extendedWaitUntil:
+    visible:
+      id: project.name
+    timeout: 30000

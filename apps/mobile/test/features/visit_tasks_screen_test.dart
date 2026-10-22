@@ -10,6 +10,7 @@ import 'package:sfa/data/visits.dart';
 import 'package:sfa/features/home/home_screen.dart';
 import 'package:sfa/features/visit/tasks_block.dart';
 import 'package:sfa/ui/tokens/tokens.dart';
+import 'package:sfa/ui/widgets/test_id.dart';
 
 import '../helpers/closing.dart';
 import '../helpers/fake_api.dart' show projectId, userId;
@@ -114,7 +115,10 @@ void main() {
             .children;
     final tasksAt = children.indexWhere((w) => w is TasksBlock);
     final blockAt = children.indexWhere(
-      (w) => w is Padding && w.child?.key == const Key('block.main'),
+      (w) =>
+          w is Padding &&
+          w.child is TestId &&
+          (w.child! as TestId).child.key == const Key('block.main'),
     );
     expect(tasksAt, isNonNegative);
     expect(tasksAt, lessThan(blockAt));

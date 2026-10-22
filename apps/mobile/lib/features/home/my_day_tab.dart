@@ -9,6 +9,7 @@ import '../../data/field_data.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/task_badge.dart';
 import '../../ui/widgets/date_fields.dart' show isoDay;
+import '../../ui/widgets/test_id.dart';
 import '../visit/visit_screen.dart';
 import 'day_map.dart';
 import 'day_plan.dart';
@@ -436,10 +437,13 @@ class _InProgress extends StatelessWidget {
             ),
             Text('Started ${_time(context, visit.visit.startedAt)}'),
             const SizedBox(height: SfaSpacing.m),
-            FilledButton(
-              key: const Key('day.continue'),
-              onPressed: onOpen,
-              child: const Text('Continue visit'),
+            TestId(
+              'day.continue',
+              child: FilledButton(
+                key: const Key('day.continue'),
+                onPressed: onOpen,
+                child: const Text('Continue visit'),
+              ),
             ),
           ],
         ),

@@ -5,6 +5,7 @@ import '../../auth/session.dart';
 import '../../session/session_bloc.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/status_message.dart';
+import '../../ui/widgets/test_id.dart';
 import 'login_bloc.dart';
 
 /// Sign-in with email and password. The action stays at the bottom, within reach of one hand
@@ -93,31 +94,37 @@ class _LoginScreenState extends State<LoginScreen> {
                             style: text.bodyMedium,
                           ),
                           const SizedBox(height: SfaSpacing.xl),
-                          TextField(
-                            key: const Key('login.email'),
-                            controller: _email,
-                            enabled: !submitting,
-                            keyboardType: TextInputType.emailAddress,
-                            autocorrect: false,
-                            textInputAction: TextInputAction.next,
-                            autofillHints: const [AutofillHints.email],
-                            style: text.bodyLarge,
-                            decoration: const InputDecoration(
-                              labelText: 'Email',
+                          TestId(
+                            'login.email',
+                            child: TextField(
+                              key: const Key('login.email'),
+                              controller: _email,
+                              enabled: !submitting,
+                              keyboardType: TextInputType.emailAddress,
+                              autocorrect: false,
+                              textInputAction: TextInputAction.next,
+                              autofillHints: const [AutofillHints.email],
+                              style: text.bodyLarge,
+                              decoration: const InputDecoration(
+                                labelText: 'Email',
+                              ),
                             ),
                           ),
                           const SizedBox(height: SfaSpacing.l),
-                          TextField(
-                            key: const Key('login.password'),
-                            controller: _password,
-                            enabled: !submitting,
-                            obscureText: true,
-                            textInputAction: TextInputAction.done,
-                            autofillHints: const [AutofillHints.password],
-                            onSubmitted: (_) => _submit(),
-                            style: text.bodyLarge,
-                            decoration: const InputDecoration(
-                              labelText: 'Password',
+                          TestId(
+                            'login.password',
+                            child: TextField(
+                              key: const Key('login.password'),
+                              controller: _password,
+                              enabled: !submitting,
+                              obscureText: true,
+                              textInputAction: TextInputAction.done,
+                              autofillHints: const [AutofillHints.password],
+                              onSubmitted: (_) => _submit(),
+                              style: text.bodyLarge,
+                              decoration: const InputDecoration(
+                                labelText: 'Password',
+                              ),
                             ),
                           ),
                           if (error != null) ...[
@@ -151,10 +158,13 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 Padding(
                   padding: const EdgeInsets.all(SfaSpacing.l),
-                  child: FilledButton(
-                    key: const Key('login.submit'),
-                    onPressed: submitting ? null : _submit,
-                    child: Text(submitting ? 'Signing in…' : 'Sign in'),
+                  child: TestId(
+                    'login.submit',
+                    child: FilledButton(
+                      key: const Key('login.submit'),
+                      onPressed: submitting ? null : _submit,
+                      child: Text(submitting ? 'Signing in…' : 'Sign in'),
+                    ),
                   ),
                 ),
               ],
