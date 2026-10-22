@@ -14,6 +14,7 @@ import {
   user,
 } from "@sfa/db";
 import type { MembershipRole } from "../auth/index.ts";
+import { insertMember } from "./members.ts";
 
 /** A member of a project as other modules see it: no email, only what a list of people shows. */
 export interface ProjectMember {
@@ -116,14 +117,10 @@ export class ProjectRepository {
     ctx: SessionContext & { tenantId: string },
     member: { projectId: string; userId: string; role: MembershipRole },
   ): Promise<boolean> {
-    const rows = await this.db.withContext(ctx, (tx) =>
-      tx
-        .insert(projectMembership)
-        .values({ tenantId: ctx.tenantId, ...member })
-        .onConflictDoNothing({ target: [projectMembership.projectId, projectMembership.userId] })
-        .returning({ id: projectMembership.id }),
+    // The project in the context too: the mart event of the new member is project-level (ADR-0062).
+    return this.db.withContext({ ...ctx, projectId: member.projectId }, (tx) =>
+      insertMember(tx, { tenantId: ctx.tenantId, ...member, supervisorId: null }),
     );
-    return rows.length > 0;
   }
 
   /**

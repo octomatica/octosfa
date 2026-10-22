@@ -19,6 +19,7 @@ import {
   sql,
   type Transaction,
 } from "@sfa/db";
+import { reportsOutbox } from "../reports/index.ts";
 import { type AssortmentChange, recomputeAssortment } from "./assortment.ts";
 import type { MatrixRule } from "./list-rows.ts";
 import type { ProductValues } from "./product-rows.ts";
@@ -355,6 +356,11 @@ export class ProductTransaction {
         })),
       );
     }
+  }
+
+  /** Tells the marts the SKU of the project changed (ADR-0062 п. 8). */
+  productsChanged(): Promise<void> {
+    return reportsOutbox.enqueue(this.tx, { kind: "product_changed" });
   }
 
   async updateProduct(id: string, values: ProductValues): Promise<void> {

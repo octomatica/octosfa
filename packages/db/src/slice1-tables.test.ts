@@ -454,6 +454,12 @@ describe("monthly partitions of answer and photo", () => {
       "photo_2030_11",
       "photo_2030_12",
       "photo_2031_01",
+      "rpt.fact_answer_2030_11",
+      "rpt.fact_answer_2030_12",
+      "rpt.fact_answer_2031_01",
+      "rpt.fact_photo_2030_11",
+      "rpt.fact_photo_2030_12",
+      "rpt.fact_photo_2031_01",
     ]);
     expect(created.every((p) => p.rls && p.force)).toBe(true);
   });

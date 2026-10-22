@@ -60,3 +60,18 @@ export async function query<R extends pg.QueryResultRow = pg.QueryResultRow>(
     await client.end();
   }
 }
+
+/** Mart events of `rpt_outbox` (ADR-0062 п. 8), oldest first; `mentions` — an id in the payload. */
+export async function martEvents(
+  ownerUrl: string,
+  filter: { kind?: string; project?: string; mentions?: string } = {},
+): Promise<{ kind: string; project_id: string; payload: Record<string, unknown> }[]> {
+  return query(
+    ownerUrl,
+    `SELECT kind::text AS kind, project_id, payload FROM rpt_outbox
+      WHERE ($1::text IS NULL OR kind::text = $1) AND ($2::uuid IS NULL OR project_id = $2)
+        AND ($3::text IS NULL OR payload::text LIKE '%' || $3 || '%')
+      ORDER BY id`,
+    [filter.kind ?? null, filter.project ?? null, filter.mentions ?? null],
+  );
+}

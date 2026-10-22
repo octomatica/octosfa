@@ -17,6 +17,7 @@ import type { VisitOutlet, VisitOutlets, VisitProducts } from "../catalog/index.
 import type { ConfigDocuments } from "../config/index.ts";
 import type { VisitPlans } from "../plans/index.ts";
 import type { ProjectSettings } from "../projects/index.ts";
+import { reportsOutbox } from "../reports/index.ts";
 import type { VisitTasks } from "../tasks/index.ts";
 import {
   checkContext,
@@ -569,6 +570,7 @@ export class VisitUploads {
       this.newPhotos(a, date, checked, new Set(photoIds)),
     );
     await this.settleTasks(tx, a, { id: a.id, localDate: date }, checked.results, []);
+    await reportsOutbox.enqueue(tx, { kind: "visit_accepted", visitId: a.id, localDate: date });
     return { ok: true, created: true, missingPhotoIds: photoIds };
   }
 
@@ -643,6 +645,12 @@ export class VisitUploads {
       a.body.photos.map((p) => p.id),
       a.receivedAt,
     );
+    // A repeat with the same hash returned above: only a correction changes the marts.
+    await reportsOutbox.enqueue(tx, {
+      kind: "visit_accepted",
+      visitId: a.id,
+      localDate: stored.localDate,
+    });
     return {
       ok: true,
       created: false,

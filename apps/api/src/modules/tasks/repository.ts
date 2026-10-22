@@ -16,6 +16,7 @@ import {
   type Transaction,
   visitTask,
 } from "@sfa/db";
+import { reportsOutbox } from "../reports/index.ts";
 
 export type StoredStatus = "open" | "done" | "cancelled";
 
@@ -137,6 +138,7 @@ export async function insertTask(tx: Transaction, task: NewTask): Promise<boolea
     })
     .onConflictDoNothing({ target: visitTask.id })
     .returning({ id: visitTask.id });
+  await reportsOutbox.enqueue(tx, { kind: "task_changed", taskIds: rows.map((r) => r.id) });
   return rows.length > 0;
 }
 
@@ -159,6 +161,7 @@ export async function updateTask(tx: Transaction, id: string, change: TaskUpdate
       updatedAt: sql`now()`,
     })
     .where(eq(visitTask.id, id));
+  await reportsOutbox.enqueue(tx, { kind: "task_changed", taskIds: [id] });
 }
 
 /**
@@ -364,6 +367,7 @@ export async function closeByVisit(
       ),
     )
     .returning({ id: visitTask.id });
+  await reportsOutbox.enqueue(tx, { kind: "task_changed", taskIds: rows.map((r) => r.id) });
   return rows.length > 0;
 }
 
@@ -399,5 +403,6 @@ export async function releaseByVisit(
       updatedAt: sql`now()`,
     })
     .where(eq(visitTask.id, id));
+  await reportsOutbox.enqueue(tx, { kind: "task_changed", taskIds: [id] });
   return next ? "moved" : "reopened";
 }

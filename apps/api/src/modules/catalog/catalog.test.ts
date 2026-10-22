@@ -4,7 +4,7 @@ import { createAppDatabase } from "@sfa/db";
 import ExcelJS from "exceljs";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
-import { query, type TestDatabase } from "../../../test/db.ts";
+import { martEvents, query, type TestDatabase } from "../../../test/db.ts";
 import { SURFACES } from "../../app.ts";
 import type { CatalogAccess } from "./index.ts";
 import { CatalogRepository } from "./repository.ts";
@@ -175,6 +175,10 @@ describe("S1-3: import of outlets", () => {
     expect(attributes).toEqual([
       { key: "Category", name: "Category", active: true },
       { key: "Format", name: "Format", active: true },
+    ]);
+    // ADR-0062 п. 8: an import — every outlet of the project, one event.
+    expect(await martEvents(h.db.ownerUrl, { kind: "outlet_changed", project: P })).toEqual([
+      { kind: "outlet_changed", project_id: P, payload: {} },
     ]);
   });
 

@@ -234,6 +234,7 @@ export class CatalogService {
         await tx.upsertAttributes(filledAttributes(input));
         // ADR-0030 п. 6: fields, attributes and activity change which matrix rules match.
         await tx.recomputeAssortment();
+        await tx.outletsChanged([id]);
         return { ok: true, value: id };
       },
     );
@@ -319,7 +320,10 @@ export class CatalogService {
       }
       await tx.insertOutlets(created);
       await tx.upsertAttributes(parsed.attributes);
-      if (created.length > 0 || updated > 0) await tx.recomputeAssortment();
+      if (created.length > 0 || updated > 0) {
+        await tx.recomputeAssortment();
+        await tx.outletsChanged();
+      }
       return { created: created.length, updated, unchanged };
     });
 

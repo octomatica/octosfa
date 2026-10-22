@@ -14,7 +14,7 @@ describe("migrations on an empty database (S0-D1)", () => {
     await runMigrations(ownerUrl);
 
     const tables = await publicTables(ownerUrl);
-    expect(tables.map((t) => t.name)).toEqual(
+    expect(tables.map((t) => t.name).sort((x, y) => x.localeCompare(y))).toEqual(
       [
         "answer",
         "assignment",
@@ -44,6 +44,16 @@ describe("migrations on an empty database (S0-D1)", () => {
         "visit_rejection",
         "visit_task",
         "user_sync_state",
+        "rpt_outbox",
+        "report",
+        "rpt.dim_outlet",
+        "rpt.dim_product",
+        "rpt.dim_user",
+        "rpt.fact_answer",
+        "rpt.fact_photo",
+        "rpt.fact_plan",
+        "rpt.fact_task",
+        "rpt.fact_visit",
       ].sort((x, y) => x.localeCompare(y)),
     );
     for (const t of tables) {

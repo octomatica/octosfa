@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, USERS } from "../../../test/auth-fixture.ts";
-import { query, type TestDatabase } from "../../../test/db.ts";
+import { martEvents, query, type TestDatabase } from "../../../test/db.ts";
 import { B, mobileToken, OUTLET, seedVisits } from "../../../test/visits-fixture.ts";
 import { SURFACES } from "../../app.ts";
 
@@ -766,5 +766,48 @@ describe("Г8: the journal of refused uploads (ADR-0040 п. 9)", () => {
       { limit: 200 },
     );
     expect(appRows.find((v) => v.id === id)).toBeUndefined();
+  });
+});
+
+describe("mart events (task 5.1, ADR-0062 п. 8)", () => {
+  const events = (id: string) => martEvents(h.db.ownerUrl, { mentions: id });
+
+  test("a new, a corrected and a cancelled visit each write visit_accepted; a repeat does not", async () => {
+    const id = randomUUID();
+    const body = visitBody();
+    expect((await putVisit(id, body)).statusCode).toBe(201);
+    const accepted = {
+      kind: "visit_accepted",
+      project_id: IDS.project,
+      payload: { visit_id: id, local_date: "2026-10-17" },
+    };
+    expect(await events(id)).toEqual([accepted]);
+    expect((await putVisit(id, body)).statusCode).toBe(200);
+    expect(await events(id)).toEqual([accepted]);
+    expect((await putVisit(id, corrected(body))).statusCode).toBe(200);
+    expect(await events(id)).toEqual([accepted, accepted]);
+
+    const cancelled = randomUUID();
+    expect((await putVisit(cancelled, cancelledBody())).statusCode).toBe(201);
+    expect(await events(cancelled)).toEqual([
+      { ...accepted, payload: { visit_id: cancelled, local_date: "2026-10-17" } },
+    ]);
+  });
+
+  test("a refused visit or correction writes nothing", async () => {
+    const id = randomUUID();
+    expectRejected(
+      await putVisit(id, cancelledBody({ reason: "no_such" })),
+      422,
+      "unknown_cancel_reason",
+    );
+    const visit = randomUUID();
+    const body = visitBody();
+    expect((await putVisit(visit, body)).statusCode).toBe(201);
+    const bad = corrected(body);
+    bad.answers = bad.answers.filter((a) => a.key !== "display_ok");
+    expect((await putVisit(visit, bad)).statusCode).toBe(422);
+    expect(await events(id)).toEqual([]);
+    expect(await events(visit)).toHaveLength(1);
   });
 });

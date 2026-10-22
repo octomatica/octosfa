@@ -14,6 +14,7 @@ import {
   type SQL,
   sql,
 } from "@sfa/db";
+import { reportsOutbox } from "../reports/index.ts";
 import { type AssortmentChange, recomputeAssortment } from "./assortment.ts";
 import type { OutletValues } from "./merge.ts";
 
@@ -301,6 +302,11 @@ export class ImportTransaction {
       .update(outlet)
       .set({ ...values, ...(externalCode ? { externalCode } : {}), updatedAt: sql`now()` })
       .where(eq(outlet.id, id));
+  }
+
+  /** Tells the marts the outlets changed (ADR-0062 п. 8); no ids — every outlet of the project. */
+  outletsChanged(outletIds?: readonly string[]): Promise<void> {
+    return reportsOutbox.enqueue(this.tx, { kind: "outlet_changed", outletIds });
   }
 
   /**

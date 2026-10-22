@@ -4,7 +4,7 @@
 import { createAppDatabase, sql, visitTask } from "@sfa/db";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
-import { query, type TestDatabase } from "../../../test/db.ts";
+import { martEvents, query, type TestDatabase } from "../../../test/db.ts";
 import { B, mobileToken, OUTLET, seedVisits } from "../../../test/visits-fixture.ts";
 import { SURFACES } from "../../app.ts";
 import { fingerprint, tasksScope } from "../sync/service.ts";
@@ -219,6 +219,10 @@ describe("S4-T1: PUT /tasks/{uuid} — idempotent, rights", () => {
     );
     // No text of the task in the log.
     expect(JSON.stringify(h.sink.lines)).not.toContain("выкладку");
+    // ADR-0062 п. 8: ids only, no text in the mart event either.
+    expect(await martEvents(h.db.ownerUrl, { mentions: T.a })).toEqual([
+      { kind: "task_changed", project_id: IDS.project, payload: { task_ids: [T.a] } },
+    ]);
   });
 
   test("the same body again — 200 without a duplicate, ids in any case", async () => {
@@ -230,6 +234,7 @@ describe("S4-T1: PUT /tasks/{uuid} — idempotent, rights", () => {
     expect(res.statusCode).toBe(200);
     expect(res.json().id).toBe(T.a);
     expect(await countTasks(T.a)).toBe(1);
+    expect(await martEvents(h.db.ownerUrl, { mentions: T.a })).toHaveLength(1);
   });
 
   test("another body with the same UUID — 409 conflict, nothing changes", async () => {
@@ -335,6 +340,10 @@ describe("S4-6 on the API: change, cancel, closed tasks", () => {
     expect(h.sink.lines).toContainEqual(
       expect.objectContaining({ msg: "tasks.changed", task_id: id, cancelled: true }),
     );
+    // The move of the due date and the cancellation.
+    expect(
+      (await martEvents(h.db.ownerUrl, { mentions: id })).filter((e) => e.kind === "task_changed"),
+    ).toHaveLength(3);
   });
 
   test("cancelling again — 200 without a change; editing a cancelled task — 409 task_closed", async () => {

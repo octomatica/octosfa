@@ -113,7 +113,10 @@ export class ProductService {
       }
       await tx.insertProducts(created);
       await tx.upsertAttributes(attributes);
-      if (created.length > 0 || updated > 0) await tx.recomputeAssortment();
+      if (created.length > 0 || updated > 0) {
+        await tx.recomputeAssortment();
+        await tx.productsChanged();
+      }
       return { created: created.length, updated, unchanged };
     });
     return { ok: true, value: { ...summary, errors: [...errors].sort(byRow) } };

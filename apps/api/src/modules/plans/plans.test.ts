@@ -4,7 +4,7 @@
 // and RLS under sfa_app.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
-import { query, type TestDatabase } from "../../../test/db.ts";
+import { martEvents, query, type TestDatabase } from "../../../test/db.ts";
 import { SURFACES } from "../../app.ts";
 
 const API = SURFACES.admin.prefix;
@@ -204,6 +204,14 @@ describe("S3-2: a rule from the form", () => {
     });
     // Window: today (Thu 15th) … today + 7 (Thu 22nd).
     expect(await activeDates(W, O.one)).toEqual(["2026-10-15", "2026-10-19", "2026-10-22"]);
+    // ADR-0062 п. 8: the days whose plan changed, in the transaction of the expansion.
+    expect(await martEvents(h.db.ownerUrl, { kind: "plan_changed" })).toEqual([
+      {
+        kind: "plan_changed",
+        project_id: P,
+        payload: { dates: ["2026-10-15", "2026-10-19", "2026-10-22"] },
+      },
+    ]);
     const assigned = await query(
       h.db.ownerUrl,
       "SELECT active FROM assignment WHERE user_id = $1 AND outlet_id = $2",
@@ -245,9 +253,11 @@ describe("S3-2: a rule from the form", () => {
 
   test("a change without effect writes nothing", async () => {
     const seq = await maxSeq();
+    const events = await martEvents(h.db.ownerUrl, { kind: "plan_changed" });
     const res = await call("PATCH", `/projects/${P}/plan-rules/${ruleId}`, { position: 2 });
     expect(res.statusCode).toBe(200);
     expect(await maxSeq()).toBe(seq);
+    expect(await martEvents(h.db.ownerUrl, { kind: "plan_changed" })).toEqual(events);
   });
 
   test("deactivation removes the future plan and keeps the assignment", async () => {

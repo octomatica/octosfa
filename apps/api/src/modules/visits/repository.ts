@@ -21,6 +21,7 @@ import {
   visit,
   visitRejection,
 } from "@sfa/db";
+import { reportsOutbox } from "../reports/index.ts";
 
 /** Context of a project: both ids are required by the RLS policies of these tables. */
 export type ProjectContext = SessionContext & { tenantId: string; projectId: string };
@@ -269,6 +270,14 @@ export class VisitRepository {
           ),
         )
         .returning(photoColumns);
+      // RFC-5: a photo reaches the marts when its file is in storage, independently of its visit.
+      if (row) {
+        await reportsOutbox.enqueue(tx, {
+          kind: "photo_completed",
+          photoId: row.id,
+          localDate: target.localDate,
+        });
+      }
       return row;
     });
   }

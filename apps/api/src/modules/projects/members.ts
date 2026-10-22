@@ -12,6 +12,7 @@ import {
   user,
 } from "@sfa/db";
 import type { MembershipRole } from "../auth/index.ts";
+import { reportsOutbox } from "../reports/index.ts";
 
 export interface MemberRow {
   id: string;
@@ -118,6 +119,9 @@ export async function insertMember(
     .values(member)
     .onConflictDoNothing({ target: [projectMembership.projectId, projectMembership.userId] })
     .returning({ id: projectMembership.id });
+  if (rows.length > 0) {
+    await reportsOutbox.enqueue(tx, { kind: "member_changed", userIds: [member.userId] });
+  }
   return rows.length > 0;
 }
 
@@ -131,6 +135,7 @@ export async function updateMember(
     .update(projectMembership)
     .set({ ...change, updatedAt: sql`now()` })
     .where(and(eq(projectMembership.projectId, projectId), eq(projectMembership.userId, userId)));
+  await reportsOutbox.enqueue(tx, { kind: "member_changed", userIds: [userId] });
 }
 
 /**
@@ -153,6 +158,7 @@ export async function moveReports(
       ),
     )
     .returning({ userId: projectMembership.userId });
+  await reportsOutbox.enqueue(tx, { kind: "member_changed", userIds: rows.map((r) => r.userId) });
   return rows.map((r) => r.userId).sort();
 }
 
@@ -164,4 +170,6 @@ export async function deleteMember(
   await tx
     .delete(projectMembership)
     .where(and(eq(projectMembership.projectId, projectId), eq(projectMembership.userId, userId)));
+  // ADR-0062 п. 3: the member stays in `dim_user` with `is_member = false`.
+  await reportsOutbox.enqueue(tx, { kind: "member_changed", userIds: [userId] });
 }

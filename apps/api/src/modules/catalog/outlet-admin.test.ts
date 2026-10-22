@@ -4,7 +4,7 @@
 import { createAppDatabase } from "@sfa/db";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
-import { query, type TestDatabase } from "../../../test/db.ts";
+import { martEvents, query, type TestDatabase } from "../../../test/db.ts";
 import { mobileToken } from "../../../test/visits-fixture.ts";
 import { SURFACES } from "../../app.ts";
 import { CatalogRepository } from "./repository.ts";
@@ -206,6 +206,11 @@ describe("S3-6: change an outlet", () => {
       geofence_radius_m: 120,
     });
     expect(await changeSeq(id)).toBeGreaterThan(before);
+    // ADR-0062 п. 8: this outlet, for `dim_outlet` (one event at creation, one now).
+    expect(await martEvents(h.db.ownerUrl, { mentions: id })).toEqual([
+      { kind: "outlet_changed", project_id: expect.any(String), payload: { outlet_ids: [id] } },
+      { kind: "outlet_changed", project_id: expect.any(String), payload: { outlet_ids: [id] } },
+    ]);
   });
 
   test("the same values again: not written, change_seq stays (RFC-1)", async () => {
@@ -213,6 +218,7 @@ describe("S3-6: change an outlet", () => {
     const res = await update(id, { address: " Nowa 2 ", city: "Gdańsk", attributes: {} });
     expect(res.statusCode).toBe(200);
     expect(await changeSeq(id)).toBe(before);
+    expect(await martEvents(h.db.ownerUrl, { mentions: id })).toHaveLength(2);
   });
 
   test("null clears; new coordinates give a new zone unless one is sent", async () => {
