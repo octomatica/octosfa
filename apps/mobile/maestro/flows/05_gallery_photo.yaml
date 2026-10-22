@@ -1,6 +1,7 @@
 # S2-9: a photo question with `allow_gallery` offers «Camera / Gallery»; a picture from the gallery
 # reaches the server marked «from the gallery» with its shooting date (EXIF of media/maestro-shelf.jpg:
-# 2026-10-01 09:30). run.sh puts the picture on the emulator before the flows.
+# 2026-10-01 09:30). run.sh puts the picture on the emulator before the flows. Not checked here:
+# a question without `allow_gallery` opening the camera at once (the pilot does not drive the camera).
 appId: ${APP_ID}
 name: S2-9 photo from the gallery
 tags:

@@ -1,5 +1,6 @@
 # S1-8: an answer given, the app killed (process death, as Android does in the background) and
-# opened again: the visit is first on «My day» and opens with the same answer.
+# opened again: the visit is first on «My day» and opens with the same answer. Not checked here:
+# the photos of the visit (the pilot does not drive the camera, ADR-0071 p. 5).
 appId: ${APP_ID}
 name: S1-8 killed app keeps the visit
 tags:

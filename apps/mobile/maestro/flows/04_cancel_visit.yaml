@@ -28,8 +28,18 @@ tags:
 - extendedWaitUntil:
     visible: ".*Cancelled"
     timeout: 15000
+# The visit is no longer the current one.
+- assertNotVisible:
+    id: day.continue
 - runScript:
     file: ../scripts/server_check.js
     env:
       CHECK: cancelled
       SINCE: ${output.since}
+# The outlet offers a new visit.
+- tapOn:
+    id: tab.outlets
+- tapOn:
+    id: outlet.${OUTLET_ID}
+- assertVisible:
+    id: outlet.start.slice1_visit
