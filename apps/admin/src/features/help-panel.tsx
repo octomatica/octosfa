@@ -1,4 +1,4 @@
-import { Link, useMatches, useParams } from "@tanstack/react-router";
+import { Link, useLocation, useMatches, useParams } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { articleForRoute, helpRoles, visibleArticles } from "@/lib/help";
@@ -18,6 +18,11 @@ export function ScreenHelp({ user }: { user: SessionUser | undefined }) {
   const route = useMatches({ select: (matches) => matches.at(-1)?.fullPath ?? "" });
   const projectId = useParams({ strict: false, select: (p) => p.projectId });
   const [open, setOpen] = useState(false);
+  // Another screen closes the panel: its article is not the one the user asked for.
+  const pathname = useLocation({ select: (l) => l.pathname });
+  useEffect(() => {
+    if (pathname) setOpen(false);
+  }, [pathname]);
   const article = articleForRoute(
     visibleArticles(HELP_ARTICLES, helpRoles(user, projectId)),
     route,

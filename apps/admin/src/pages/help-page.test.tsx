@@ -69,6 +69,14 @@ describe("«?» of the header", () => {
     expect(screen.queryByRole("complementary", { name: "Help for this screen" })).toBeNull();
   });
 
+  test("going to another screen closes the panel", async () => {
+    const history = await open("/tenants", platformAdmin());
+    await userEvent.click(await screen.findByRole("button", { name: "Help for this screen" }));
+    await userEvent.click(await screen.findByRole("link", { name: "Demo" }));
+    await waitFor(() => expect(history.location.pathname).toBe(`/tenants/${IDS.tenant}`));
+    expect(screen.queryByRole("complementary", { name: "Help for this screen" })).toBeNull();
+  });
+
   test("Escape closes the panel", async () => {
     await open(`/projects/${IDS.project}/outlets`, projectAdmin());
     await userEvent.click(await screen.findByRole("button", { name: "Help for this screen" }));
@@ -118,8 +126,11 @@ describe("help page", () => {
     expect(within(tree).queryByRole("heading", { name: "Project admin" })).toBeNull();
     expect(within(tree).queryByRole("link", { name: "Outlets" })).toBeNull();
     expect(within(tree).getByRole("link", { name: "FAQ" })).toBeTruthy();
-    // An article of another role by its link: the first article the user may read instead.
+  });
+
+  test("an article of another role by its link: the first article the user may read", async () => {
     await open("/help?article=project-admin%2Foutlets", observer());
+    expect(await screen.findByRole("article", { name: "Frequently asked questions" })).toBeTruthy();
     expect(screen.queryByRole("article", { name: "Outlets" })).toBeNull();
   });
 

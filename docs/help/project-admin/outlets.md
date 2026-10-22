@@ -28,7 +28,8 @@ without coordinates, the project's time zone is used.
 
 ## Add an outlet by hand
 
-Select **New outlet**, fill in the outlet, its location and attributes, and save.
+Select **New outlet**, fill in the outlet, its location and attributes, and select
+**Create outlet**.
 
 ## Assign field workers
 
