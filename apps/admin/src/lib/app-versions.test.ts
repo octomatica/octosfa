@@ -144,6 +144,14 @@ describe("form", () => {
     expect(
       validateReleaseForm(values({ status: "withdrawn", minSupported: true })).minSupported,
     ).toMatch(/Only a released/);
+    const minimum = release({ min_supported: true });
+    expect(
+      validateReleaseForm({ ...formValues(minimum), status: "withdrawn" }, minimum).minSupported,
+    ).toMatch(/^This is the minimum supported version/);
+    expect(
+      validateReleaseForm(values({ version: "1.1.1", minSupported: true }), release()).minSupported,
+    ).toBe("Save the new version first, then mark it as the minimum");
+    expect(validateReleaseForm(values({ minSupported: true }), release())).toEqual({});
   });
 
   test("create body: trimmed, platforms in order, no date — null", () => {

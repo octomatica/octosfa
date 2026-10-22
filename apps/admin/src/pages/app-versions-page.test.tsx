@@ -307,33 +307,56 @@ describe("App versions", () => {
     expect(fake.calls().some((c) => c.startsWith("PATCH"))).toBe(false);
   });
 
-  test("taking the minimum off a release stays a plain save; a refusal shows at the checkbox", async () => {
-    const fake = server().on(`PATCH ${API}/app-releases/${release(1).id}`, () =>
-      refused(
-        400,
-        "body/status The minimum supported version stays released: mark another version as the minimum first",
-      ),
+  test("the current minimum is not withdrawn silently: the admin unchecks it first", async () => {
+    const id = release(1).id;
+    const fake = server().on(`PATCH ${API}/app-releases/${id}`, () =>
+      json(200, release(1, { status: "withdrawn" })),
     );
     await open(fake, platformAdmin());
     await userEvent.click(await screen.findByRole("button", { name: "Edit 1.0.0" }));
     const form = screen.getByRole("form", { name: "Release 1.0.0" });
     await userEvent.selectOptions(within(form).getByLabelText("Status"), "withdrawn");
-    expect((within(form).getByLabelText("Minimum supported") as HTMLInputElement).checked).toBe(
-      false,
-    );
-    await userEvent.selectOptions(within(form).getByLabelText("Status"), "released");
-    await userEvent.click(within(form).getByLabelText("Minimum supported"));
-    await userEvent.click(within(form).getByLabelText("Minimum supported"));
+    const minimum = within(form).getByLabelText("Minimum supported") as HTMLInputElement;
+    expect(minimum.checked).toBe(true);
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     expect(
-      await within(form).findByText(
-        "The minimum supported version stays released: mark another version as the minimum first",
+      within(form).getByText(
+        "This is the minimum supported version: uncheck Minimum supported to change its status",
       ),
     ).toBeTruthy();
-    expect(await bodies(fake, `PATCH ${API}/app-releases/${release(1).id}`)).toEqual([
-      { min_supported: false },
+    expect(fake.calls()).not.toContain(`PATCH ${API}/app-releases/${id}`);
+
+    await userEvent.click(minimum);
+    expect(minimum.disabled).toBe(true);
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.queryByRole("form", { name: "Release 1.0.0" })).toBeNull());
+    expect(await bodies(fake, `PATCH ${API}/app-releases/${id}`)).toEqual([
+      { status: "withdrawn", min_supported: false },
     ]);
+  });
+
+  test("a refusal of the API shows at the checkbox", async () => {
+    const id = release(2).id;
+    const fake = server().on(`PATCH ${API}/app-releases/${id}`, () =>
+      refused(
+        409,
+        "body/min_supported Another version was marked the minimum at the same time: reload and retry",
+      ),
+    );
+    await open(fake, platformAdmin());
+    await userEvent.click(await screen.findByRole("button", { name: "Edit 1.1.0" }));
+    const form = screen.getByRole("form", { name: "Release 1.1.0" });
+    await userEvent.click(within(form).getByLabelText("Minimum supported"));
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await userEvent.click(
+      within(form).getByRole("button", { name: "Yes, make 1.1.0 the minimum" }),
+    );
+    expect(
+      await within(form).findByText(
+        "Another version was marked the minimum at the same time: reload and retry",
+      ),
+    ).toBeTruthy();
     await userEvent.click(within(form).getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("form", { name: "Release 1.0.0" })).toBeNull();
+    expect(screen.queryByRole("form", { name: "Release 1.1.0" })).toBeNull();
   });
 });

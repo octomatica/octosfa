@@ -60,7 +60,7 @@ export function ReleaseForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    const invalid = validateReleaseForm(values);
+    const invalid = validateReleaseForm(values, release);
     if (Object.keys(invalid).length > 0) return setErrors(invalid);
     setErrors({});
     const below = release && minimumConfirmation(release, values);
@@ -125,11 +125,9 @@ export function ReleaseForm({
           id={`${prefix}-status`}
           className={SELECT}
           value={values.status}
-          onChange={(e) => {
-            const status = e.target.value as ReleaseFormValues["status"];
-            // Only a released version stays the minimum (ADR-0069 п. 15).
-            set(status === "released" ? { status } : { status, minSupported: false });
-          }}
+          // The minimum is not taken off silently: a checked box on another status is an error
+          // until the admin unchecks it (ADR-0069 п. 15).
+          onChange={(e) => set({ status: e.target.value as ReleaseFormValues["status"] })}
         >
           {STATUSES.map((s) => (
             <option key={s} value={s}>
@@ -152,7 +150,7 @@ export function ReleaseForm({
             <input
               type="checkbox"
               checked={values.minSupported}
-              disabled={values.status !== "released"}
+              disabled={values.status !== "released" && !values.minSupported}
               aria-describedby={`${prefix}-minimum-hint`}
               onChange={(e) => set({ minSupported: e.target.checked })}
             />

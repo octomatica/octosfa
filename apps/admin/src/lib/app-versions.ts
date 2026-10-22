@@ -106,8 +106,14 @@ export function formValues(release?: AppRelease, now = new Date()): ReleaseFormV
   };
 }
 
-/** What is wrong with the form; empty — nothing. The same rules the API checks first. */
-export function validateReleaseForm(values: ReleaseFormValues): ReleaseFormErrors {
+/**
+ * What is wrong with the form of a new release or of `release`; empty — nothing. The same rules
+ * the API checks first.
+ */
+export function validateReleaseForm(
+  values: ReleaseFormValues,
+  release?: AppRelease,
+): ReleaseFormErrors {
   const errors: ReleaseFormErrors = {};
   const version = values.version.trim();
   if (version === "") errors.version = "Version is required";
@@ -123,7 +129,12 @@ export function validateReleaseForm(values: ReleaseFormValues): ReleaseFormError
   if (values.notes.length > NOTES_MAX_LENGTH)
     errors.notes = `Notes must be at most ${NOTES_MAX_LENGTH} characters`;
   if (values.minSupported && values.status !== "released")
-    errors.minSupported = "Only a released version can be the minimum supported one";
+    errors.minSupported = release?.min_supported
+      ? "This is the minimum supported version: uncheck Minimum supported to change its status"
+      : "Only a released version can be the minimum supported one";
+  // The confirmation counts devices below the saved version (`devices_below_version`).
+  else if (values.minSupported && release && !release.min_supported && version !== release.version)
+    errors.minSupported = "Save the new version first, then mark it as the minimum";
   return errors;
 }
 

@@ -44,7 +44,8 @@ A version or a build can be used only once.
 
 Only one version is the minimum: marking another takes the mark off the previous one. Phones older
 than the minimum first send everything they have, then ask to update the app; until then, they
-cannot start new visits. To roll the minimum back, uncheck **Minimum supported**. The minimum
-supported version cannot be withdrawn: mark another version as the minimum first.
+cannot start new visits. To roll the minimum back, uncheck **Minimum supported**. To change the status of
+the minimum supported version, uncheck **Minimum supported** first: older apps then start visits
+again.
 
 Phones learn about a new latest or minimum version at their next sync.
