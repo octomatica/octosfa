@@ -79,8 +79,11 @@ const NAMED_THINGS = new Set(["os", "client_os", "browser", "runtime", "gpu"]);
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 /** A JWT (three base64url parts) or a Bearer credential. */
 const TOKEN = /\beyJ[\w-]+\.[\w-]+\.[\w-]+|\bBearer\s+[\w.~+/-]+=*/g;
-/** A refresh token of the API (32 random bytes, base64url): exactly 43 such characters alone. */
-const REFRESH_TOKEN = /(?<![\w-])[\w-]{43}(?![\w-])/g;
+/**
+ * A refresh token of the API (32 random bytes, base64url): exactly 43 such characters alone, with
+ * both upper and lower case letters (snake_case identifiers of that length stay).
+ */
+const REFRESH_TOKEN = /(?<![\w-])(?=[\w-]*[A-Z])(?=[\w-]*[a-z])[\w-]{43}(?![\w-])/g;
 const MAX_DEPTH = 8;
 
 /** Emails and tokens inside free text (error messages, breadcrumbs). */

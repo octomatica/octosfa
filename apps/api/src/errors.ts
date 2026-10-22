@@ -136,10 +136,11 @@ const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g;
 const TOKEN = /\beyJ[\w-]+\.[\w-]+\.[\w-]+|\bBearer\s+[\w.~+/-]+=*/g;
 /**
  * A refresh token (`newRefreshToken` of auth/tokens.ts: 32 random bytes, base64url) — exactly 43
- * base64url characters standing alone. Its hash has the same shape and goes too; nothing else the
- * API writes into a message does (UUIDs have 36 characters, request ids are short).
+ * base64url characters standing alone, with both upper and lower case letters (a random token lacks
+ * one of them with a chance of ~1e-10). Its hash has the same shape and goes too; names of database
+ * constraints (snake_case, some of exactly 43 characters) and UUIDs (36) stay.
  */
-const REFRESH_TOKEN = /(?<![\w-])[\w-]{43}(?![\w-])/g;
+const REFRESH_TOKEN = /(?<![\w-])(?=[\w-]*[A-Z])(?=[\w-]*[a-z])[\w-]{43}(?![\w-])/g;
 /**
  * The parameters Drizzle appends to a failed query (`DrizzleQueryError`: "Failed query: …\nparams:
  * …") are the values of the row: emails, names, password hashes. The query itself has only `$n`.

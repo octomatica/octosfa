@@ -173,6 +173,9 @@ describe("#38: names, tags, refresh tokens and query parameters", () => {
     expect(scrubText(`refresh ${token} failed`)).toBe(`refresh ${FILTERED} failed`);
     expect(scrubText(`"${hash}"`)).toBe(`"${FILTERED}"`);
     expect(scrubText(`token=${token}&x=1`)).toBe(`token=${FILTERED}&x=1`);
+    // A constraint name of exactly 43 characters is what a 5xx needs to be understood.
+    const unique = 'violates unique constraint "project_membership_project_user_role_unique"';
+    expect(scrubText(unique)).toBe(unique);
     const id = "0b9f3c1e-7d2a-4c55-9e0b-3f1a2b4c5d6e";
     expect(scrubText(`no session ${id} (${"a".repeat(42)}, ${"b".repeat(44)})`)).toBe(
       `no session ${id} (${"a".repeat(42)}, ${"b".repeat(44)})`,

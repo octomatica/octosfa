@@ -183,6 +183,9 @@ void main() {
       expect(token, hasLength(43));
       expect(scrubText('refresh $token failed'), 'refresh $filtered failed');
       expect(scrubText('"$token"'), '"$filtered"');
+      const constraint =
+          'constraint "project_membership_project_user_role_unique"';
+      expect(scrubText(constraint), constraint);
       const id = '0b9f3c1e-7d2a-4c55-9e0b-3f1a2b4c5d6e';
       final near = '${'a' * 42} ${'b' * 44}';
       expect(scrubText('no session $id $near'), 'no session $id $near');

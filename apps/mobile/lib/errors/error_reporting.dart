@@ -155,8 +155,11 @@ final _email = RegExp(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}');
 final _token = RegExp(r'\beyJ[\w-]+\.[\w-]+\.[\w-]+|\bBearer\s+[\w.~+/-]+=*');
 
 /// A refresh token of the API (32 random bytes, base64url): exactly 43 such characters standing
-/// alone (#38). UUIDs have 36.
-final _refreshToken = RegExp(r'(?<![\w-])[\w-]{43}(?![\w-])');
+/// alone (#38), with both upper and lower case letters: snake_case identifiers of that length
+/// (constraints of the database) and UUIDs (36) stay.
+final _refreshToken = RegExp(
+  r'(?<![\w-])(?=[\w-]*[A-Z])(?=[\w-]*[a-z])[\w-]{43}(?![\w-])',
+);
 
 /// Keys whose values never leave the app in an event, at any depth.
 final _sensitiveKey = RegExp(
@@ -236,6 +239,8 @@ SentryEvent scrubEvent(SentryEvent event, Hint hint) {
   // the SDK (device, os, app…) are not maps and stay as they are.
   final contexts = event.contexts;
   for (final key in contexts.keys.toList()) {
+    // `runtimes` is the SDK's own list of typed runtimes.
+    if (key == SentryRuntime.listType) continue;
     final value = contexts[key];
     if (value is Map || value is List || value is String) {
       contexts[key] = _sensitive(key, null)

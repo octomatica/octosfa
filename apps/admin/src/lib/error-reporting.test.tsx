@@ -106,6 +106,8 @@ describe("#38: names, tags and refresh tokens", () => {
     const token = `${"Ab1_-".repeat(8)}Ab1`;
     expect(token).toHaveLength(43);
     expect(scrubText(`refresh ${token} failed`)).toBe(`refresh ${FILTERED} failed`);
+    const constraint = 'constraint "project_membership_project_user_role_unique"';
+    expect(scrubText(constraint)).toBe(constraint);
     const id = "0b9f3c1e-7d2a-4c55-9e0b-3f1a2b4c5d6e";
     expect(scrubText(`no project ${id}`)).toBe(`no project ${id}`);
   });
