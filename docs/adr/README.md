@@ -104,4 +104,5 @@
 | [ADR-0081](0081-app-release-table-and-versions-api.md) | Таблица `app_release` и версии в API — модуль `releases` через `sfa_platform`, кэш с запасным значением, минимум без сборки, устройства по ролям | утверждён |
 | [ADR-0086](0086-photo-retention.md) | Сроки хранения — удаление фото по `expires_at` (файлы, потом отметка), смена срока с правилом 14 дней, очистка `report_export` и `visit_rejection` | утверждён (интерфейс — владельцем) |
 | [ADR-0087](0087-answers-report.md) | Отчёт «Ответы» — вид `answers`, строка на ответ, страницы по 500 с курсором, период до 93 дней | утверждён |
+| [ADR-0088](0088-pr-branch-not-required-up-to-date.md) | PR сливается без подтягивания `main` — в branch protection нет «up to date», сочетание PR проверяет CI на push в `main` | утверждён |
 | [ADR-0085](0085-platform-access-log.md) | Журнал доступа Platform admin — обёртка `withContext`, строка на запрос, клиент и проект в той же транзакции, чтение и очистка через `sfa_platform`, 24 месяца | утверждён (кто видит, выписка и срок — владельцем) |
