@@ -211,6 +211,13 @@
       "when": 1792628151042,
       "tag": "0029_rpt_worker",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1792645242287,
+      "tag": "0030_last_prices",
+      "breakpoints": true
     }
   ]
 }

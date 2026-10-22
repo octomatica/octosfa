@@ -65,6 +65,7 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     "rpt.fact_plan": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.fact_task": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.fact_visit": ["SELECT", "INSERT", "UPDATE", "DELETE"],
+    "rpt.last_price": ["SELECT", "INSERT", "UPDATE"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
   // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.

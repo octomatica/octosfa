@@ -4632,6 +4632,7 @@ export interface components {
             mark_rest_on_shelf?: boolean;
             edit_window_hours?: number;
             sync_reminder_time?: string;
+            price_hint?: boolean;
         };
         CreateCancelReasonRequestInput: {
             key: string;
@@ -4895,6 +4896,7 @@ export interface components {
             mark_rest_on_shelf: boolean;
             edit_window_hours: number;
             sync_reminder_time: string;
+            price_hint: boolean;
         };
         CancelReason: {
             /** Format: uuid */

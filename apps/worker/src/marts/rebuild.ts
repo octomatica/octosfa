@@ -5,6 +5,7 @@
 import { type AppDatabase, sql, type Transaction } from "@sfa/db";
 import { type ProjectContext, projectLock } from "./outbox.ts";
 import {
+  refreshLastPrices,
   refreshOutlets,
   refreshPlans,
   refreshProducts,
@@ -79,6 +80,8 @@ export async function rebuildProject(
     await refreshProducts(tx);
     await refreshUsers(tx, null);
   });
+  // From the facts just written; under the `change_seq` lock, so in a transaction of its own.
+  await locked(db, project, (tx) => refreshLastPrices(tx, null));
   return { days };
 }
 
@@ -103,5 +106,21 @@ export async function needsFirstFill(db: AppDatabase, project: ProjectContext): 
       SELECT EXISTS (SELECT 1 FROM project_membership WHERE project_id = sfa_current_project_id())
          AND NOT EXISTS (SELECT 1 FROM rpt.dim_user) AS needed`);
     return rows.rows[0]?.needed === true;
+  });
+}
+
+/**
+ * `last_price` of a project whose marts were filled before it existed (ADR-0068 п. 4): it has
+ * facts of answers but not one last price. Filled from the facts already there, without a rebuild.
+ * True — it was filled now.
+ */
+export async function fillLastPrices(db: AppDatabase, project: ProjectContext): Promise<boolean> {
+  return locked(db, project, async (tx) => {
+    const rows = await tx.execute<{ needed: boolean }>(sql`
+      SELECT EXISTS (SELECT 1 FROM rpt.fact_answer WHERE product_id IS NOT NULL)
+         AND NOT EXISTS (SELECT 1 FROM rpt.last_price) AS needed`);
+    if (rows.rows[0]?.needed !== true) return false;
+    await refreshLastPrices(tx, null);
+    return true;
   });
 }

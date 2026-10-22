@@ -149,6 +149,8 @@ components:
         sync_reminder_time:
           type: string
           pattern: ^([01]\d|2[0-3]):[0-5]\d$
+        price_hint:
+          type: boolean
       additionalProperties: false
     CreateCancelReasonRequestInput:
       type: object
@@ -994,10 +996,13 @@ components:
           maximum: 9007199254740991
         sync_reminder_time:
           type: string
+        price_hint:
+          type: boolean
       required:
         - mark_rest_on_shelf
         - edit_window_hours
         - sync_reminder_time
+        - price_hint
       additionalProperties: false
     CancelReason:
       type: object
