@@ -196,7 +196,9 @@ const observer = () =>
 describe("«Answers» (S7-10)", () => {
   test("a row per answer: names, the question label, values as in the visit card", async () => {
     await open(server());
-    const table = await screen.findByRole("region", { name: "Answers: table" });
+    // The first test of the file loads the report screen and AG Grid cold: on a busy CI runner that
+    // takes longer than the default second.
+    const table = await screen.findByRole("region", { name: "Answers: table" }, { timeout: 5000 });
     expect(await within(table).findByText("On shelf?")).toBeTruthy();
     expect(within(table).getAllByText("Shop One").length).toBeGreaterThan(0);
     expect(within(table).getAllByText("Anna Field").length).toBeGreaterThan(0);
