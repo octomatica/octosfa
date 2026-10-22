@@ -175,6 +175,8 @@ describe("reading", () => {
     await get(tokens.platformAdmin, `${API}/projects/${B.project}/visits`, {
       "x-request-id": "tenant-b",
     });
+    // The status lands after the response (onResponse): wait for it before reading the list.
+    expect(await rowsOf("tenant-b")).toEqual([expect.objectContaining({ status: 200 })]);
     const all = await get(tokens.platformAdmin, `${API}/access-log`);
     expect(all.statusCode).toBe(200);
     const body = all.json();
