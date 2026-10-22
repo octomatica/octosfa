@@ -10,6 +10,7 @@ import {
   createCatalog,
   importFiles,
   planOutlets,
+  reportAttributes,
   syncOutlets,
   syncProducts,
   taskOutlets,
@@ -25,7 +26,8 @@ import {
   projectLookup,
   projectSettings,
 } from "./modules/projects/index.ts";
-import { createSync } from "./modules/sync/index.ts";
+import { createReports } from "./modules/reports/index.ts";
+import { createSync, syncState } from "./modules/sync/index.ts";
 import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
 import {
   createS3PhotoStorage,
@@ -128,6 +130,17 @@ export async function start(
     storage: photoStorage,
   });
 
+  const reports = createReports({
+    appDb: db,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    org: orgStructure,
+    configs: configDocuments,
+    attributes: reportAttributes,
+    settings: projectSettings,
+    sync: syncState,
+  });
+
   const sync = createSync({
     appDb: db,
     auth,
@@ -158,6 +171,7 @@ export async function start(
       sync,
       plans,
       tasks,
+      reports,
       errors,
     },
     {

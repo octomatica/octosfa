@@ -18,6 +18,10 @@ import { ProductRepository } from "./product-repository.ts";
 import { productRoutes } from "./product-routes.ts";
 import { ProductService } from "./product-service.ts";
 import { publicationCatalog } from "./publication-catalog.ts";
+import {
+  type ReportAttribute,
+  reportAttributes as readReportAttributes,
+} from "./report-attributes.ts";
 import { CatalogRepository } from "./repository.ts";
 import { adminRoutes } from "./routes.ts";
 import { CatalogService } from "./service.ts";
@@ -223,6 +227,21 @@ export interface ConfigCatalog {
 }
 
 export const configCatalog: ConfigCatalog = { get: publicationCatalog };
+
+export type { ReportAttribute } from "./report-attributes.ts";
+
+/**
+ * Extra attributes of outlets and SKU for the field catalog of reports (`reports`, ADR-0065 п. 1),
+ * inside the caller's transaction with project context.
+ */
+export interface ReportAttributes {
+  get(
+    tx: Transaction,
+    projectId: string,
+  ): Promise<{ outlet: ReportAttribute[]; product: ReportAttribute[] }>;
+}
+
+export const reportAttributes: ReportAttributes = { get: readReportAttributes };
 
 /**
  * SKU for visit acceptance (ADR-0027 п. 2) and the card of a visit (task 2.14), inside the

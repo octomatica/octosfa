@@ -8,6 +8,7 @@ import {
   createCatalog,
   importFiles,
   planOutlets,
+  reportAttributes,
   syncOutlets,
   syncProducts,
   taskOutlets,
@@ -23,7 +24,8 @@ import {
   projectLookup,
   projectSettings,
 } from "./modules/projects/index.ts";
-import { createSync } from "./modules/sync/index.ts";
+import { createReports } from "./modules/reports/index.ts";
+import { createSync, syncState } from "./modules/sync/index.ts";
 import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
 import { createVisits, planLinks, taskResults, teamVisits } from "./modules/visits/index.ts";
 
@@ -115,6 +117,16 @@ export function offlineModules() {
       results: taskResults,
       settings: projectSettings,
       storage: undefined,
+    }),
+    reports: createReports({
+      appDb,
+      auth,
+      adminScope: (user, projectId) => projects.adminScope(user, projectId),
+      org: orgStructure,
+      configs: configDocuments,
+      attributes: reportAttributes,
+      settings: projectSettings,
+      sync: syncState,
     }),
   };
 }

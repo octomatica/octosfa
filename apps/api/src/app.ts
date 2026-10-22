@@ -25,6 +25,7 @@ import type { Catalog } from "./modules/catalog/index.ts";
 import type { Config } from "./modules/config/index.ts";
 import type { Plans } from "./modules/plans/index.ts";
 import type { Projects } from "./modules/projects/index.ts";
+import type { Reports } from "./modules/reports/index.ts";
 import { MIN_APP_VERSION_HEADER, NO_MINIMUM_APP_VERSION, type Sync } from "./modules/sync/index.ts";
 import type { Tasks } from "./modules/tasks/index.ts";
 import type { Visits } from "./modules/visits/index.ts";
@@ -59,6 +60,7 @@ export interface AppDeps {
   sync: Sync;
   plans: Plans;
   tasks: Tasks;
+  reports: Reports;
   /** Sentry (task 0.11); unset — server errors are only logged. */
   errors?: ErrorReporter | undefined;
 }
@@ -244,6 +246,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       await admin.register(deps.visits.adminRoutes);
       await admin.register(deps.plans.adminRoutes);
       await admin.register(deps.tasks.adminRoutes);
+      await admin.register(deps.reports.adminRoutes);
     },
     { prefix: SURFACES.admin.prefix },
   );

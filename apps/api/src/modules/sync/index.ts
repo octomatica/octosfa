@@ -7,7 +7,7 @@
 // push is the visits module.
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
-import type { AppDatabase } from "@sfa/db";
+import type { AppDatabase, SQL } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { Auth } from "../auth/index.ts";
 import type { SyncOutlets, SyncProducts, VisitOutlets } from "../catalog/index.ts";
@@ -17,6 +17,7 @@ import type { OrgStructure, ProjectSettings } from "../projects/index.ts";
 import type { SyncTasks } from "../tasks/index.ts";
 import type { TeamVisits } from "../visits/index.ts";
 import { NO_MINIMUM_APP_VERSION } from "./app-version.ts";
+import { lastPullAtOf } from "./repository.ts";
 import { mobileRoutes } from "./routes.ts";
 
 /** The task record of stream `tasks`, also the answer of `PUT`/`PATCH /tasks` (`tasks`). */
@@ -100,3 +101,14 @@ export function createSync(options: SyncOptions): Sync {
     ),
   };
 }
+
+/** What reports read of the sync state of users (ADR-0065 п. 3). */
+export interface SyncState {
+  /**
+   * The last pull of the user in the column `userId`, a correlated subquery for a query with the
+   * project context; `NULL` — never pulled.
+   */
+  lastPullAt(userId: SQL): SQL;
+}
+
+export const syncState: SyncState = { lastPullAt: lastPullAtOf };

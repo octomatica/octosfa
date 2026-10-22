@@ -5,6 +5,102 @@ info:
   version: "1"
 components:
   schemas:
+    ReportRelativeDateInput:
+      type: object
+      properties:
+        relative:
+          type: string
+          enum:
+            - today
+            - last_7_days
+            - last_30_days
+            - this_month
+            - prev_month
+      required:
+        - relative
+      additionalProperties: false
+      description: In the project's time zone (ADR-0065 п. 5)
+    ReportRunInput:
+      type: object
+      properties:
+        view:
+          default: 0
+          type: integer
+          minimum: 0
+          maximum: 2
+        period:
+          description: Replaces every condition on sys.date; added if there is none
+          type: object
+          properties:
+            from:
+              anyOf:
+                - type: string
+                  format: date
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+                - $ref: "#/components/schemas/ReportRelativeDateInput"
+            to:
+              anyOf:
+                - type: string
+                  format: date
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+                - $ref: "#/components/schemas/ReportRelativeDateInput"
+          required:
+            - from
+            - to
+          additionalProperties: false
+        date:
+          description: Replaces the value of every active_on
+          anyOf:
+            - type: string
+              format: date
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+            - $ref: "#/components/schemas/ReportRelativeDateInput"
+        filters:
+          description: A ReportDefinition filter (all / any / not / compare), joined by all
+          type: object
+          additionalProperties: {}
+      additionalProperties: false
+    ReportDefinitionRunInput:
+      type: object
+      properties:
+        definition:
+          type: object
+          additionalProperties: {}
+          description: A ReportDefinition (contracts/report-definition.schema.json)
+        period:
+          description: Replaces every condition on sys.date; added if there is none
+          type: object
+          properties:
+            from:
+              anyOf:
+                - type: string
+                  format: date
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+                - $ref: "#/components/schemas/ReportRelativeDateInput"
+            to:
+              anyOf:
+                - type: string
+                  format: date
+                  pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+                - $ref: "#/components/schemas/ReportRelativeDateInput"
+          required:
+            - from
+            - to
+          additionalProperties: false
+        date:
+          description: Replaces the value of every active_on
+          anyOf:
+            - type: string
+              format: date
+              pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+            - $ref: "#/components/schemas/ReportRelativeDateInput"
+        filters:
+          description: A ReportDefinition filter (all / any / not / compare), joined by all
+          type: object
+          additionalProperties: {}
+      required:
+        - definition
+      additionalProperties: false
     AdminLoginRequestInput:
       type: object
       properties:
@@ -564,6 +660,188 @@ components:
           type: string
           enum:
             - cancelled
+      additionalProperties: false
+    ReportField:
+      type: object
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        type:
+          type: string
+          enum:
+            - boolean
+            - number
+            - money
+            - text
+            - select
+            - multiselect
+            - photo
+            - date
+            - daterange
+            - user
+            - outlet
+            - product
+            - visit_status
+            - cancel_reason
+            - integer
+            - percent
+            - seconds
+            - datetime
+        dimension:
+          type: boolean
+        metric:
+          type: boolean
+        aggs:
+          type: array
+          items:
+            type: string
+        per_product:
+          type: boolean
+        archived:
+          type: boolean
+        options:
+          nullable: true
+          type: object
+          additionalProperties:
+            type: string
+      required:
+        - id
+        - label
+        - type
+        - dimension
+        - metric
+        - aggs
+        - per_product
+        - archived
+        - options
+      additionalProperties: false
+    ReportFields:
+      type: object
+      properties:
+        fields:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportField"
+        currency:
+          nullable: true
+          type: string
+      required:
+        - fields
+        - currency
+      additionalProperties: false
+    ReportColumn:
+      type: object
+      properties:
+        field:
+          type: string
+        kind:
+          type: string
+          enum:
+            - dimension
+            - metric
+        label:
+          type: string
+        type:
+          type: string
+          enum:
+            - boolean
+            - number
+            - money
+            - text
+            - select
+            - multiselect
+            - photo
+            - date
+            - daterange
+            - user
+            - outlet
+            - product
+            - visit_status
+            - cancel_reason
+            - integer
+            - percent
+            - seconds
+            - datetime
+        grain:
+          nullable: true
+          type: string
+          enum:
+            - day
+            - week
+            - month
+        agg:
+          nullable: true
+          type: string
+        currency:
+          nullable: true
+          type: string
+        options:
+          nullable: true
+          type: object
+          additionalProperties:
+            type: string
+      required:
+        - field
+        - kind
+        - label
+        - type
+        - grain
+        - agg
+        - currency
+        - options
+      additionalProperties: false
+    ReportResult:
+      type: object
+      properties:
+        columns:
+          type: array
+          items:
+            $ref: "#/components/schemas/ReportColumn"
+        rows:
+          type: array
+          items:
+            type: array
+            items:
+              anyOf:
+                - type: string
+                - type: number
+                - type: boolean
+              nullable: true
+        labels:
+          type: object
+          additionalProperties:
+            type: string
+        truncated:
+          type: boolean
+      required:
+        - columns
+        - rows
+        - labels
+        - truncated
+      additionalProperties: false
+    ReportRefusal:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - report_too_heavy
+            - report_busy
+      required:
+        - statusCode
+        - error
+        - message
+        - code
       additionalProperties: false
     ErrorResponse:
       type: object
@@ -5994,3 +6272,179 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/report-fields:
+    get:
+      summary: "The field catalog of reports: system fields, attributes, questions"
+      description: Questions of every published version, the label from the latest one
+        that has the key (RFC-5 «Семантический слой»). Platform admin and the
+        Project admin — the whole project; a supervisor — their subtree,
+        whatever the filters; the observer — 403 until task 5.11.
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportFields"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/reports/{reportId}/run:
+    post:
+      summary: Run one view of a report of the project with the filters of the screen
+      description: A refused definition or filter — 400 with the path; over 15 s — 422
+        report_too_heavy; no place for a heavy query within 15 s — 429
+        report_busy. Platform admin and the Project admin — the whole project; a
+        supervisor — their subtree, whatever the filters; the observer — 403
+        until task 5.11.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportRunInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: reportId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportResult"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportRefusal"
+        "429":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportRefusal"
+  /api/admin/v1/projects/{projectId}/report-runs:
+    post:
+      summary: Run a report definition from the request with the filters of the screen
+      description: For standard report templates and the builder of slice 6; nothing
+        is saved. Refusals as for a stored report. Platform admin and the
+        Project admin — the whole project; a supervisor — their subtree,
+        whatever the filters; the observer — 403 until task 5.11.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportDefinitionRunInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportResult"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportRefusal"
+        "429":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportRefusal"

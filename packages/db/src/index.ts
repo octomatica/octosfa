@@ -15,6 +15,7 @@ export {
   type SQL,
   sql,
 } from "drizzle-orm";
+export { alias, PgDialect } from "drizzle-orm/pg-core";
 export {
   type AppDatabase,
   createAppDatabase,

@@ -1,8 +1,17 @@
 // Module `reports`: reporting over marts (slice 5, RFC-5). It owns schema `rpt`, `rpt_outbox` and
-// `report` (ADR-0062).
+// `report` (ADR-0062); the field catalog and the compiler (task 5.4, ADR-0065).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
+import type { AppDatabase } from "@sfa/db";
+import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import type { Auth, CurrentUser } from "../auth/index.ts";
+import type { ReportAttributes } from "../catalog/index.ts";
+import type { ConfigDocuments } from "../config/index.ts";
+import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
+import type { SyncState } from "../sync/index.ts";
 import { enqueue, enqueueAccountChanged } from "./outbox.ts";
+import { adminRoutes } from "./routes.ts";
+import { REPORT_LIMITS, type ReportLimits, ReportsService } from "./service.ts";
 
 export type { ReportEvent } from "./outbox.ts";
 
@@ -11,3 +20,45 @@ export type { ReportEvent } from "./outbox.ts";
  * `enqueue` in its own transaction, after its write.
  */
 export const reportsOutbox = { enqueue, enqueueAccountChanged };
+
+export interface ReportsOptions {
+  /** sfa_app pool: reports run with the tenant and project of the request. */
+  appDb: AppDatabase;
+  auth: Auth;
+  /** The tenant and the user's role in a project of the admin app (`adminScope` of `projects`). */
+  adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
+  /** A supervisor's subtree (`orgStructure` of `projects`, Г6). */
+  org: Pick<OrgStructure, "subtree">;
+  /** Published config versions (`configDocuments` of `config`): the questions of the catalog. */
+  configs: Pick<ConfigDocuments, "currentVersion" | "find">;
+  /** Attributes of outlets and SKU (`reportAttributes` of `catalog`). */
+  attributes: ReportAttributes;
+  /** Time zone and cancellation reasons (`projectSettings` of `projects`). */
+  settings: Pick<ProjectSettings, "timezone" | "cancelReasons">;
+  /** The last pull of users (`syncState` of `sync`). */
+  sync: SyncState;
+  /** Clock; tests move it. */
+  now?: () => Date;
+  /** RFC-5 limits; tests make them small. */
+  limits?: ReportLimits;
+}
+
+export interface Reports {
+  /** `/projects/{projectId}/report-fields`, `…/reports/{reportId}/run`, `…/report-runs`. */
+  adminRoutes: FastifyPluginAsyncZod;
+}
+
+export function createReports(options: ReportsOptions): Reports {
+  const service = new ReportsService({
+    appDb: options.appDb,
+    adminScope: options.adminScope,
+    org: options.org,
+    configs: options.configs,
+    attributes: options.attributes,
+    settings: options.settings,
+    sync: options.sync,
+    now: options.now ?? (() => new Date()),
+    limits: options.limits ?? REPORT_LIMITS,
+  });
+  return { adminRoutes: adminRoutes(service, options.auth) };
+}
