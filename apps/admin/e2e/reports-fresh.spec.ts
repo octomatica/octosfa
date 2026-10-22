@@ -8,8 +8,8 @@
 // with the same visits (S5-6), prepared by the worker. Touches no project of «Acme».
 // Fixed emails: like the other specs, it expects a fresh stack (global-setup.ts, `retries: 0`).
 import { createHash, randomUUID } from "node:crypto";
-import { createRequire } from "node:module";
 import { request as httpRequest } from "node:http";
+import { createRequire } from "node:module";
 import { expect, type Page, test } from "@playwright/test";
 import { API_URL, MINIO_HOST, MINIO_PORT, PASSWORD, USERS } from "./env";
 
