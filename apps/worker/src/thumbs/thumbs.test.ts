@@ -234,6 +234,8 @@ describe("the queue", () => {
       { write: (l: string) => void lines.push(JSON.parse(l)) },
     );
     const captured: string[] = [];
+    // A real queue on a port nobody listens on: it gives up within its timeout, not never.
+    const queue = createThumbQueue("redis://127.0.0.1:1", 1_000);
     const marts = createMartWorker({
       db: app,
       logger,
@@ -242,20 +244,21 @@ describe("the queue", () => {
         close: async () => {},
       },
       pollSeconds: 60,
-      thumbs: {
-        add: () => Promise.reject(Object.assign(new Error("down"), { code: "ECONNREFUSED" })),
-      },
+      thumbs: queue,
     });
     await enqueue(db.ownerUrl, w, "photo_completed", { photo_id: photo, local_date: "2026-10-20" });
+    const started = Date.now();
     marts.wake();
     await marts.idle();
+    expect(Date.now() - started).toBeLessThan(5_000);
     await marts.stop();
+    await queue.close();
     expect(captured).toEqual(["thumbs.queue"]);
     expect(lines).toEqual([
       expect.objectContaining({
         msg: "thumbs: cannot queue thumbnails",
         photos: 1,
-        code: "ECONNREFUSED",
+        code: expect.any(String),
       }),
     ]);
     const left = await query(

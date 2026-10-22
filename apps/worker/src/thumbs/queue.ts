@@ -17,7 +17,10 @@ export const THUMBS_QUEUE = "thumbs";
 export const THUMB_ATTEMPTS = 5;
 
 export interface ThumbQueue {
-  /** Adds a job per photo of the project; a photo whose job is still queued is not added twice. */
+  /**
+   * Adds a job per photo of the project; a photo whose job is still queued is not added twice.
+   * Fails within `addTimeoutMs` when Valkey is unreachable: the loop of the marts must not wait.
+   */
   add(project: ProjectContext, photoIds: readonly string[]): Promise<void>;
   close(): Promise<void>;
 }
@@ -25,27 +28,55 @@ export interface ThumbQueue {
 /** BullMQ needs `maxRetriesPerRequest: null` for the blocking connection of a worker. */
 const connect = (redisUrl: string) => new Redis(redisUrl, { maxRetriesPerRequest: null });
 
-export function createThumbQueue(redisUrl: string): ThumbQueue {
-  const connection = connect(redisUrl);
+/** How long adding jobs may take before the mart loop gives up on them (ADR-0066 п. 1). */
+export const ADD_TIMEOUT_MS = 10_000;
+
+export function createThumbQueue(redisUrl: string, addTimeoutMs = ADD_TIMEOUT_MS): ThumbQueue {
+  // The producer fails fast instead of queueing commands offline until Valkey is back: otherwise
+  // `add` would wait forever and hold up the marts of every project.
+  const connection = new Redis(redisUrl, {
+    enableOfflineQueue: false,
+    maxRetriesPerRequest: 1,
+    connectTimeout: addTimeoutMs,
+  });
+  connection.on("error", () => {
+    // Reported by `add` when it fails; ioredis reconnects by itself.
+  });
   const queue = new Queue<ThumbJob>(THUMBS_QUEUE, { connection });
+  queue.on("error", () => {});
   return {
     async add(project, photoIds) {
       if (photoIds.length === 0) return;
-      await queue.addBulk(
-        photoIds.map((photoId) => ({
-          name: "thumb",
-          data: { tenantId: project.tenantId, projectId: project.projectId, photoId },
-          opts: {
-            jobId: photoId,
-            attempts: THUMB_ATTEMPTS,
-            backoff: { type: "exponential", delay: 30_000 },
-            // A done job is forgotten, so a later `--thumbs` may add the photo again; a failed one
-            // stays a week for a look in Valkey.
-            removeOnComplete: true,
-            removeOnFail: { age: 7 * 24 * 3600 },
-          },
-        })),
-      );
+      let timer: NodeJS.Timeout | undefined;
+      const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () => reject(Object.assign(new Error("valkey timeout"), { code: "ETIMEDOUT" })),
+          addTimeoutMs,
+        );
+      });
+      try {
+        await Promise.race([queue.waitUntilReady().then(() => addAll()), timeout]);
+      } finally {
+        clearTimeout(timer);
+      }
+
+      function addAll() {
+        return queue.addBulk(
+          photoIds.map((photoId) => ({
+            name: "thumb",
+            data: { tenantId: project.tenantId, projectId: project.projectId, photoId },
+            opts: {
+              jobId: photoId,
+              attempts: THUMB_ATTEMPTS,
+              backoff: { type: "exponential", delay: 30_000 },
+              // Done and failed jobs are forgotten, so a later event or `--thumbs` adds the photo
+              // again (BullMQ ignores a jobId it still keeps); failures are in the log and Sentry.
+              removeOnComplete: true,
+              removeOnFail: true,
+            },
+          })),
+        );
+      }
     },
     async close() {
       await queue.close();
@@ -113,8 +144,15 @@ export function startThumbWorker(deps: ThumbWorkerDeps): ThumbWorker {
       project: job.data.projectId,
     });
   });
+  // One line per outage, not one per reconnect attempt of ioredis.
+  let down = false;
   worker.on("error", (err) => {
+    if (down) return;
+    down = true;
     deps.logger.warn({ code: errorCode(err) }, "thumbs: queue connection problem");
+  });
+  connection.on("ready", () => {
+    down = false;
   });
   return {
     ready: async () => {

@@ -293,7 +293,8 @@ sentry="$(docker exec "$PROJECT-worker-1" node -e \
 thumbs="$(docker exec "$PROJECT-worker-1" node -e 'const e = process.env;
   console.log(e.REDIS_URL, e.S3_BUCKET_PHOTOS, e.S3_ACCESS_KEY_ID === process.argv[1], Boolean(e.S3_SECRET_ACCESS_KEY))' "$B2_KEY_ID")"
 [ "$thumbs" = "redis://valkey:6379 $B2_BUCKET_PHOTOS true true" ] || fail "worker thumbnail settings: got '$thumbs'"
-if docker logs "$PROJECT-worker-1" 2>&1 | grep -q "no thumbnails"; then
+# No grep -q: with pipefail its early exit would fail the pipe and hide a match.
+if docker logs "$PROJECT-worker-1" 2>&1 | grep "no thumbnails" >/dev/null; then
   fail "worker says thumbnails are off"
 fi
 tenant=0e000000-0000-4000-8000-000000000001
