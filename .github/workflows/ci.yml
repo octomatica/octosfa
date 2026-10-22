@@ -34,6 +34,7 @@ jobs:
       db: ${{ steps.paths.outputs.db }}
       e2e: ${{ steps.paths.outputs.e2e }}
       mobile_it: ${{ steps.paths.outputs.mobile_it }}
+      mobile_flows: ${{ steps.paths.outputs.mobile_flows }}
       staging: ${{ steps.paths.outputs.staging }}
       base: ${{ steps.base.outputs.base }}
       ts_runner: ${{ steps.runner.outputs.ts }}
@@ -372,10 +373,14 @@ jobs:
   # mode, process death and the system photo picker. Not in `CI result` while the pilot measures
   # flakiness and time: a red run shows on the PR but does not block it. Same runner choice as
   # mobile-it; on the owner's machine the two run one after the other (one runner, one emulator port).
+  # On a PR only when the app or its flows change: a PR changing just the API would hold the one
+  # emulator twice as long (ADR-0075). A push to main runs them whenever mobile-it runs.
   mobile-flows:
     name: Mobile flows (Maestro, pilot)
     needs: changes
-    if: needs.changes.outputs.mobile_it == 'true'
+    if: >-
+      needs.changes.outputs.mobile_flows == 'true' ||
+      (github.event_name == 'push' && needs.changes.outputs.mobile_it == 'true')
     runs-on: ${{ fromJSON(needs.changes.outputs.mobile_it_runner) }}
     timeout-minutes: 45
     steps:

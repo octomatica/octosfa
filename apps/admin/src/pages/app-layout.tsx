@@ -1,7 +1,9 @@
-import { Link, Outlet, useMatches } from "@tanstack/react-router";
+import { Link, Outlet, useMatches, useParams } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
+import { ExportsMenu } from "@/features/exports";
+import { canViewReports } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 
 /** Frame of the signed-in screens: navigation, the user, sign-out. */
@@ -11,6 +13,9 @@ export function AppLayout() {
     (listener) => api.session.subscribe(listener),
     () => api.session.get()?.user,
   );
+  // «Exports» of the header live in a project (an export belongs to one), for whoever opens its
+  // reports (ADR-0076 п. 10), the client observer too (task 5.11, ADR-0074).
+  const projectId = useParams({ strict: false, select: (p) => p.projectId });
   const wide = useMatches({ select: (matches) => matches.some((m) => m.staticData?.wide) });
   return (
     <div className="min-h-svh">
@@ -32,6 +37,9 @@ export function AppLayout() {
             )}
           </nav>
           <div className="ml-auto flex items-center gap-3 text-sm">
+            {projectId && user && canViewReports(user, projectId) && (
+              <ExportsMenu projectId={projectId} />
+            )}
             <span className="text-muted-foreground">{user?.email}</span>
             <Button variant="outline" size="sm" onClick={() => void api.signOut()}>
               Sign out

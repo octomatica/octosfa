@@ -9,7 +9,9 @@ export default defineConfig({
     environment: "jsdom",
     include: ["src/**/*.test.{ts,tsx}"],
     setupFiles: ["src/test-setup.ts"],
-    testTimeout: 15_000,
+    // Heavy screen tests take ~1.5 s locally but hit 15 s on the shared CI runner while API and
+    // worker Testcontainers suites run next to them (task 5.9 CI runs).
+    testTimeout: 30_000,
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],

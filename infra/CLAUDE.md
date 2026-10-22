@@ -11,7 +11,7 @@
 | minio (S3, замена B2) | `bitnamilegacy/minio:2025.7.23-debian-12-r3` | 9000 (API), 9001 (консоль) | `minio-data` |
 | minio-init | тот же образ, одноразовый | нет | нет |
 
-`minio-init` ждёт ответа MinIO (до 60 с: Bitnami MinIO на старте перезапускается, health-check может позеленеть раньше), создаёт бакет `S3_BUCKET_PHOTOS` (по умолчанию `sfa-photos`) и завершается; повторный запуск безопасен. У postgres, valkey и minio есть health-check.
+`minio-init` ждёт ответа MinIO (до 60 с: Bitnami MinIO на старте перезапускается, health-check может позеленеть раньше), создаёт бакет `S3_BUCKET_PHOTOS` (по умолчанию `sfa-photos`), ставит правило удаления выгрузок `exports/` через 7 дней (ADR-0076) и завершается; повторный запуск безопасен. У postgres, valkey и minio есть health-check.
 
 Образ MinIO: официальные `minio/minio` и `quay.io/minio/minio` больше не скачиваются без авторизации, поэтому взят архивный `bitnamilegacy/minio` (пин по версии, без обновлений безопасности). Для локали с тестовыми данными допустимо; при смене образа менять только `infra/compose.yaml` (путь данных, health-check).
 
@@ -114,6 +114,39 @@ DSN мобилки в Environment `staging` не нужен: владелец п
 
 **Смена секрета:** обновить значение в Environment `staging` и перезапустить деплой (ADR-0006). Пароли `sfa_app`/`sfa_platform` меняет шаг `migrate`; пароль `sfa_owner` — `db-owner`. Пароль суперпользователя Postgres меняется только в новой базе (образ берёт `POSTGRES_PASSWORD` при первом запуске).
 
+### Выгрузки: правило жизненного цикла `exports/`
+
+Задача 5.9, [ADR-0076](../docs/adr/0076-report-exports.md) п. 9. Выгрузки (Excel, ZIP фото) лежат в бакете фото под `exports/{project}/{yyyy}/{mm}/`. Их удаляет B2 по правилу бакета, а не воркер: файл скрывается через 7 дней после загрузки и удаляется через сутки после этого (B2 применяет правила раз в сутки, поэтому файл живёт 7–9 дней; API перестаёт отдавать ссылку ровно через 7 дней). Без правила файлы останутся в бакете навсегда. Правило ставит владелец, один раз на бакет, до первой выгрузки на staging; ключ API (`B2_KEY_ID`) настроек бакета менять не может и не должен.
+
+**Вариант 1 — консоль B2.** Buckets → `octosfa-staging-photos` → Lifecycle Settings → «Use custom lifecycle rules». Нужны два правила (первое заменяет пресет «Keep only the last version», без него B2 начнёт хранить старые версии файлов):
+
+| File Path | Days Till Hide | Days Till Delete |
+| --- | --- | --- |
+| *(пусто)* | *(пусто)* | 1 |
+| `exports/` | 7 | 1 |
+
+Update Bucket. Правила с пересекающимися путями B2 допускает: для `exports/` действует наименьший срок.
+
+**Вариант 2 — скрипт** `infra/staging/b2-lifecycle.sh` (bash, curl, jq; нативный API B2). Нужен ключ с правом менять бакеты: Application Keys → Add a New Application Key, доступ «All», тип «Read and Write»; после запуска ключ удалить.
+
+Порядок — всегда в три шага:
+
+1. Сухой прогон (без `--apply`) — скрипт ничего не меняет, печатает `current rules` и `new rules`.
+2. Сверка: в `current rules` должно быть правило «Keep only the last version» (`{"fileNamePrefix":"","daysFromHidingToDeleting":1}`) — то же видно в консоли B2, Buckets → бакет → Lifecycle Settings; в `new rules` — оно же без изменений плюс `{"fileNamePrefix":"exports/","daysFromUploadingToHiding":7,"daysFromHidingToDeleting":1}`, и больше ничего не пропало. Если в консоли правил больше или они другие — остановиться и разобраться до `--apply`.
+3. `--apply`, затем снова открыть Lifecycle Settings в консоли и убедиться, что B2 принял оба правила: строка с пустым путём (Days Till Delete 1) и строка `exports/` (7 / 1). Повторный сухой прогон должен ответить «already set».
+
+```sh
+export B2_ADMIN_KEY_ID=… B2_ADMIN_APPLICATION_KEY=…   # не в историю: read -rs или менеджер паролей
+infra/staging/b2-lifecycle.sh octosfa-staging-photos           # шаг 1: текущие и новые правила, ничего не меняет
+infra/staging/b2-lifecycle.sh octosfa-staging-photos --apply   # шаг 3: ставит правило; повторный запуск — «already set»
+```
+
+Скрипт сохраняет остальные правила бакета, заменяет старое правило `exports/` и не перезапишет параллельную правку (`ifRevisionMatches`). Ключи передаёт curl через stdin и не печатает. Ошибки: `HTTP 401` — неверный ключ; `HTTP 401 unauthorized` / `no such bucket` — ключ не видит бакет или опечатка в имени; `HTTP 409` — бакет изменили во время запуска, запустите ещё раз. Откат: удалить строку `exports/` в Lifecycle Settings (или вернуть пресет «Keep only the last version»).
+
+**Production** — то же правило на бакете фото production при его создании (тем же скриптом или в консоли), рядом с «Keep only the last version».
+
+Локально `minio-init` ставит аналог на MinIO (`mc ilm rule import`: `Expiration.Days = 7` на `exports/`).
+
 ## Раннер mobile-it
 
 CI-джоб `mobile-it` (эмулятор Android) может идти на машине владельца — Mac (M1) или Manjaro Linux — вместо раннера GitHub: там уже стоят Flutter, Java, SDK, AVD и прогретый Gradle, поэтому шагов установки нет. Куда идёт джоб, решает переменная репозитория `MOBILE_IT_RUNNER`:
@@ -138,7 +171,7 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
 - порты на `localhost` общие для всех пользователей машины: код CI дотянется до твоих локальных сервисов (`pnpm infra:up` с паролями из `.env`, dev-серверы). Пока раннер включён, не держи на них ничего ценного. Стек CI занимает `127.0.0.1:3200` и `3201`: свой `integration_test/stack.sh up` на этой же машине запускай с другими `MOBILE_IT_API_PORT` и `MOBILE_IT_S3_PORT`;
 - диск зашифрован: на Mac — FileVault, на Manjaro — LUKS (обычно включается при установке системы).
 
-**Джоб `mobile-flows`** (Maestro, пилот [ADR-0071](../docs/adr/0071-maestro-ui-flows.md)) идёт туда же, куда `mobile-it`, по той же переменной: тот же эмулятор `emulator-5584` и те же порты стека, поэтому на одной машине два джоба идут друг за другом. Ставить ничего не нужно: `scripts/ci/install-maestro.sh` сам скачивает закреплённую версию Maestro (проверка SHA-256) в `~/.cache/octosfa/maestro-<версия>` пользователя `octosfa-ci` и берёт её оттуда в следующих прогонах; нужна Java 17+, она уже стоит для Gradle. Приложение во flows ходит в API по `10.0.2.2` (адрес хоста из эмулятора), а не через `adb reverse`, чтобы авиарежим резал сеть. Откат пилота — удалить джоб и каталог `~/.cache/octosfa/maestro-*`.
+**Джоб `mobile-flows`** (Maestro, пилот [ADR-0071](../docs/adr/0071-maestro-ui-flows.md)) идёт туда же, куда `mobile-it`, по той же переменной: тот же эмулятор `emulator-5584` и те же порты стека, поэтому на одной машине два джоба идут друг за другом. В PR flows идут только при изменениях `apps/mobile/`, иначе PR с одним API занимали бы эмулятор вдвое дольше (дополнение ADR-0075); на push в `main` — вместе с `mobile-it`. Ставить ничего не нужно: `scripts/ci/install-maestro.sh` сам скачивает закреплённую версию Maestro (проверка SHA-256) в `~/.cache/octosfa/maestro-<версия>` пользователя `octosfa-ci` и берёт её оттуда в следующих прогонах; нужна Java 17+, она уже стоит для Gradle. Приложение во flows ходит в API по `10.0.2.2` (адрес хоста из эмулятора), а не через `adb reverse`, чтобы авиарежим резал сеть. Откат пилота — удалить джоб и каталог `~/.cache/octosfa/maestro-*`.
 
 На M1 эмулятор не работает внутри виртуальной машины macOS (нужна вложенная виртуализация), поэтому изоляция — отдельный пользователь, не VM.
 
