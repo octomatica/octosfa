@@ -702,9 +702,4 @@ describe("report screen", () => {
     await open(withRuns(server()), `/projects/${IDS.project}/reports/${rid(9)}`);
     expect(await screen.findByText("This report is not in the project.")).toBeTruthy();
   });
-
-  test("the photo report view waits for its screen", async () => {
-    await open(withRuns(server()), reportPath(PHOTOS));
-    expect(await screen.findByText("The photo feed of this report comes next.")).toBeTruthy();
-  });
 });
