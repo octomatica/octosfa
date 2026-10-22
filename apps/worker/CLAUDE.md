@@ -1,6 +1,6 @@
 # apps/worker — @sfa/worker
 
-Фоновые задачи ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)): витрины отчётов ([RFC-5](../../docs/rfc/0005-reporting.md), [ADR-0062](../../docs/adr/0062-report-marts-and-outbox.md), [ADR-0064](../../docs/adr/0064-mart-worker.md)), превью фото на BullMQ + Valkey ([ADR-0066](../../docs/adr/0066-photo-thumbnails-and-photo-report-api.md)); дальше — выгрузки (5.9), сроки хранения.
+Фоновые задачи ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)): витрины отчётов ([RFC-5](../../docs/rfc/0005-reporting.md), [ADR-0062](../../docs/adr/0062-report-marts-and-outbox.md), [ADR-0064](../../docs/adr/0064-mart-worker.md)), превью фото на BullMQ + Valkey ([ADR-0067](../../docs/adr/0067-photo-thumbnails-and-photo-report-api.md)); дальше — выгрузки (5.9), сроки хранения.
 
 **Статус:** витрины из `rpt_outbox` (5.2), превью 400 px (5.6).
 
@@ -13,7 +13,7 @@
 | `src/marts/outbox.ts` | пачка событий проекта: блокировка проекта, `FOR UPDATE SKIP LOCKED`, слияние по виду, точка сохранения на группу, повтор сломанного события с паузой |
 | `src/marts/refresh.ts` | SQL обработчиков: что каждое событие перечитывает из рабочих таблиц и пишет в `rpt` (ADR-0064 п. 3) |
 | `src/marts/rebuild.ts`, `src/rebuild-cli.ts`, `bin/rebuild-reports.ts` | `rebuild-reports` по дням; контексты проектов; признак «витрины не наполнялись» |
-| `src/thumbs/` | превью (ADR-0066): `queue.ts` — очередь `thumbs` (BullMQ, `jobId` = фото) и её обработчик, `job.ts` — задача (строка `fact_photo`, оригинал, SHA-256, sharp, отметка `thumb_at` под `projectLock`), `image.ts` — ключ `_400` и sharp, `files.ts` — хранилище S3 |
+| `src/thumbs/` | превью (ADR-0067): `queue.ts` — очередь `thumbs` (BullMQ, `jobId` = фото) и её обработчик, `job.ts` — задача (строка `fact_photo`, оригинал, SHA-256, sharp, отметка `thumb_at` под `projectLock`), `image.ts` — ключ `_400` и sharp, `files.ts` — хранилище S3 |
 | `src/errors.ts`, `src/logger.ts` | Sentry (теги `job`, `tenant`, `project`, `service=worker`), pino |
 | `test/` | Testcontainers: один Postgres на прогон, своя база на файл; `createWorld` и `add*` пишут рабочие строки владельцем, как их оставил бы API; `storage.ts` — MinIO и Valkey для тестов превью |
 

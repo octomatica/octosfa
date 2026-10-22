@@ -1562,11 +1562,11 @@ export const factPhoto = rpt.table(
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
     /**
-     * When the worker stored the 400 px thumbnail (ADR-0066 п. 2–3); empty — none, the photo report
+     * When the worker stored the 400 px thumbnail (ADR-0067 п. 2–3); empty — none, the photo report
      * shows the original. Kept when the worker deletes and inserts the row again.
      */
     thumbAt: timestamp("thumb_at", { withTimezone: true }),
-    /** The stored file differs from the SHA-256 checked at `complete` (ADR-0020, ADR-0066 п. 2). */
+    /** The stored file differs from the SHA-256 checked at `complete` (ADR-0020, ADR-0067 п. 2). */
     sha256Mismatch: boolean("sha256_mismatch").notNull().default(false),
   },
   (t) => [

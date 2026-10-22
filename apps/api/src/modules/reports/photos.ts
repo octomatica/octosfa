@@ -1,4 +1,4 @@
-// The photo report (RFC-5 «Фотоотчёт», task 5.6, ADR-0066 п. 5): a feed of photos from the marts,
+// The photo report (RFC-5 «Фотоотчёт», task 5.6, ADR-0067 п. 5): a feed of photos from the marts,
 // newest visits first and the photos of a visit side by side, by pages of up to 60 with a cursor;
 // presigned links to the thumbnail (or the original when there is none) and the original.
 import { type AppDatabase, sql } from "@sfa/db";
@@ -109,7 +109,7 @@ interface Row extends Record<string, unknown> {
   has_thumb: boolean;
 }
 
-/** Key of the 400 px thumbnail next to the original (ADR-0066 п. 2), as the worker writes it. */
+/** Key of the 400 px thumbnail next to the original (ADR-0067 п. 2), as the worker writes it. */
 export function thumbKey(storageKey: string): string {
   return storageKey.endsWith(".jpg")
     ? `${storageKey.slice(0, -".jpg".length)}_400.jpg`

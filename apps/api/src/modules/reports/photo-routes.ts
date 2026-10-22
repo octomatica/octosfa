@@ -1,4 +1,4 @@
-// HTTP of the photo report under the admin prefix (`/api/admin/v1`, task 5.6, ADR-0066 п. 5).
+// HTTP of the photo report under the admin prefix (`/api/admin/v1`, task 5.6, ADR-0067 п. 5).
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
@@ -100,7 +100,7 @@ export function photoRoutes(report: PhotoReport, auth: Auth): FastifyPluginAsync
         schema: {
           summary: "The photo report: photos of visits with filters, by pages of up to 60",
           description:
-            "From the marts (RFC-5 «Фотоотчёт», ADR-0066 п. 5); photos deleted by retention are not shown. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.",
+            "From the marts (RFC-5 «Фотоотчёт», ADR-0067 п. 5); photos deleted by retention are not shown. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.",
           params: ProjectParams,
           querystring: PhotoReportQuery,
           response: {

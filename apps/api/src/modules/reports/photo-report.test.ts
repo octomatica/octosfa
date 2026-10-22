@@ -1,4 +1,4 @@
-// The photo report (task 5.6, S5-5, ADR-0066 п. 5) over known mart rows: order and grouping by
+// The photo report (task 5.6, S5-5, ADR-0067 п. 5) over known mart rows: order and grouping by
 // visit, pages by cursor, filters, thumbnail or original, the supervisor's subtree, refusals and
 // the first page on the demo volume within a second.
 import { readFileSync } from "node:fs";

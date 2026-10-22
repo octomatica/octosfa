@@ -89,7 +89,7 @@ export async function refreshVisits(tx: Transaction, scope: VisitScope): Promise
  * Deletes the `fact_photo` rows of `rows` and inserts the photos of `filter` (over `visit v` and
  * `photo p`): uploaded, in the latest revision of the visit. «Old photo» (RFC-4): taken before the
  * visit day in the outlet's zone. The thumbnail marks of a deleted row move to the new one
- * (ADR-0066 п. 3): they say what storage holds, the working tables do not know it.
+ * (ADR-0067 п. 3): they say what storage holds, the working tables do not know it.
  */
 async function replacePhotos(
   tx: Transaction,

@@ -4584,7 +4584,7 @@ export interface paths {
         };
         /**
          * The photo report: photos of visits with filters, by pages of up to 60
-         * @description From the marts (RFC-5 «Фотоотчёт», ADR-0066 п. 5); photos deleted by retention are not shown. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
+         * @description From the marts (RFC-5 «Фотоотчёт», ADR-0067 п. 5); photos deleted by retention are not shown. Platform admin and the Project admin — the whole project; a supervisor — their subtree, whatever the filters; the observer — 403 until task 5.11.
          */
         get: {
             parameters: {

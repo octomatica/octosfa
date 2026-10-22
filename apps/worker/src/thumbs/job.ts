@@ -1,4 +1,4 @@
-// One thumbnail job (ADR-0066 п. 2): read the photo's mart row, fetch the original, check its
+// One thumbnail job (ADR-0067 п. 2): read the photo's mart row, fetch the original, check its
 // SHA-256 (ADR-0020), store the 400 px thumbnail next to it and mark the row. Idempotent: a row
 // that has a thumbnail is left alone, so a repeated job does nothing.
 import { createHash } from "node:crypto";

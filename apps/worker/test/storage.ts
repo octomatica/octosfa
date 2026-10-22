@@ -1,4 +1,4 @@
-// MinIO and Valkey in containers for thumbnail tests (ADR-0066): the images of infra/compose.yaml,
+// MinIO and Valkey in containers for thumbnail tests (ADR-0067): the images of infra/compose.yaml,
 // test-only credentials. Like apps/api/test/minio.ts (apps do not import each other).
 import { CreateBucketCommand, S3Client } from "@aws-sdk/client-s3";
 import { startContainer } from "@sfa/db/testing";

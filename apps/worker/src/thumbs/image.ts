@@ -1,4 +1,4 @@
-// The 400 px thumbnail of a photo (RFC-5 «Фотоотчёт», ADR-0066 п. 2).
+// The 400 px thumbnail of a photo (RFC-5 «Фотоотчёт», ADR-0067 п. 2).
 import sharp from "sharp";
 
 /** Longest side of a thumbnail (RFC-5). */

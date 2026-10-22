@@ -18,7 +18,7 @@ export interface MartWorkerDeps {
   firstFill?: boolean;
   /** First wait before a failed first filling is retried; doubles up to an hour. */
   fillRetryMs?: number;
-  /** Thumbnails of completed photos (ADR-0066 п. 1); unset — the marts only. */
+  /** Thumbnails of completed photos (ADR-0067 п. 1); unset — the marts only. */
   thumbs?: Pick<ThumbQueue, "add"> | undefined;
 }
 
@@ -147,7 +147,7 @@ export function createMartWorker({
         progress += result.done + result.failed.reduce((n, f) => n + f.ids.length, 0);
         if (thumbs && result.photos.length > 0) {
           // After the commit: the marts are written whatever happens to Valkey; a photo whose job
-          // is lost shows its original until `rebuild-reports --thumbs` (ADR-0066 п. 1, 4).
+          // is lost shows its original until `rebuild-reports --thumbs` (ADR-0067 п. 1, 4).
           try {
             await thumbs.add(project, result.photos);
           } catch (err) {

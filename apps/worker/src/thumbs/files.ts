@@ -1,5 +1,5 @@
 // Photo files in S3-compatible storage (RFC-1 «Фото»): MinIO locally and in CI, Backblaze B2 on
-// staging. The worker reads originals and writes thumbnails next to them (ADR-0066 п. 2).
+// staging. The worker reads originals and writes thumbnails next to them (ADR-0067 п. 2).
 import { GetObjectCommand, NoSuchKey, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import type { PhotoStorageConfig } from "../config.ts";
 

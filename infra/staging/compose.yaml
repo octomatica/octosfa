@@ -9,7 +9,7 @@
 # the variable, never a value.
 
 # Photo storage (task 1.13): Backblaze B2, a key limited to the photo bucket (ADR-0006). Only the
-# api, worker (thumbnails, ADR-0066 п. 6) and storage-check services get it.
+# api, worker (thumbnails, ADR-0067 п. 6) and storage-check services get it.
 x-photo-storage: &photo-storage
   S3_ENDPOINT: ${S3_ENDPOINT:?is not set}
   S3_REGION: ${S3_REGION:?is not set}
@@ -35,7 +35,7 @@ services:
       timeout: 5s
       retries: 30
 
-  # Queue of BullMQ jobs (thumbnails 5.6, exports 5.9; ADR-0064 п. 5, ADR-0066): marts go through
+  # Queue of BullMQ jobs (thumbnails 5.6, exports 5.9; ADR-0064 п. 5, ADR-0067): marts go through
   # rpt_outbox in Postgres. No ports, no password: only the containers of this project reach it, and
   # every job can be recreated from the database (RFC-3, `rebuild-reports --thumbs`).
   valkey:
@@ -167,7 +167,7 @@ services:
     environment:
       <<: *photo-storage
       DATABASE_URL_APP: ${DATABASE_URL_APP:?is not set}
-      # Thumbnails of photos (ADR-0066): the BullMQ queue in the valkey container.
+      # Thumbnails of photos (ADR-0067): the BullMQ queue in the valkey container.
       REDIS_URL: redis://valkey:6379
       # The Sentry project of the API; events of the worker carry the tag service=worker.
       SENTRY_DSN: ${SENTRY_DSN_API:?is not set}

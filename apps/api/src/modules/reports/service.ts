@@ -83,7 +83,7 @@ export interface ReportResult {
   truncated: boolean;
 }
 
-/** What the photo report may show to a user (ADR-0066 п. 5). */
+/** What the photo report may show to a user (ADR-0067 п. 5). */
 export interface PhotoScope {
   scope: AdminProjectScope;
   /** A supervisor's subtree; `undefined` — the whole project. */
@@ -195,7 +195,7 @@ export class ReportsService {
   }
 
   /**
-   * Who sees which photos (ADR-0066 п. 5): the rights of reports, the supervisor's subtree and the
+   * Who sees which photos (ADR-0067 п. 5): the rights of reports, the supervisor's subtree and the
    * question labels of the catalog.
    */
   async photoScope(user: CurrentUser, projectId: string): Promise<ReportsResult<PhotoScope>> {

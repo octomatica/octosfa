@@ -1,4 +1,4 @@
-// The BullMQ queue of thumbnails in Valkey (RFC-3, ADR-0066 п. 1–2): the mart worker adds a job per
+// The BullMQ queue of thumbnails in Valkey (RFC-3, ADR-0067 п. 1–2): the mart worker adds a job per
 // completed photo, `rebuild-reports --thumbs` adds the missing ones, the thumbnail worker runs them.
 // Jobs carry ids only and can be made again from the database: Valkey has no point-in-time recovery.
 import type { AppDatabase } from "@sfa/db";
@@ -28,7 +28,7 @@ export interface ThumbQueue {
 /** BullMQ needs `maxRetriesPerRequest: null` for the blocking connection of a worker. */
 const connect = (redisUrl: string) => new Redis(redisUrl, { maxRetriesPerRequest: null });
 
-/** How long adding jobs may take before the mart loop gives up on them (ADR-0066 п. 1). */
+/** How long adding jobs may take before the mart loop gives up on them (ADR-0067 п. 1). */
 export const ADD_TIMEOUT_MS = 10_000;
 
 export function createThumbQueue(redisUrl: string, addTimeoutMs = ADD_TIMEOUT_MS): ThumbQueue {

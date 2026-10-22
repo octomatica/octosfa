@@ -1,4 +1,4 @@
-# ADR-0066: Превью фото и API фотоотчёта
+# ADR-0067: Превью фото и API фотоотчёта
 
 Статус: утверждён (архитектор) · 2026-10-22 · затрагивает RFC-5 §«Выгрузка в Excel и фотоотчёт», RFC-3 (воркер, BullMQ + Valkey); [ADR-0020](0020-photo-size-limit.md) (проверка SHA-256 воркером превью), [ADR-0062](0062-report-marts-and-outbox.md), [ADR-0064](0064-mart-worker.md) п. 3, 5, [ADR-0065](0065-report-compiler.md) п. 7; задача 5.6 ([slice-5.md](../scenarios/slice-5.md#56-превью-фото-и-api-фотоотчёта)), пробел [Г9](../scenarios/slice-5.md#g9)
 

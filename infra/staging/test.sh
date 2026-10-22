@@ -289,7 +289,7 @@ step "worker: healthy, as sfa_app, Sentry as staging; a committed event reaches 
 sentry="$(docker exec "$PROJECT-worker-1" node -e \
   'const e = process.env; console.log(Boolean(e.SENTRY_DSN), e.SENTRY_ENVIRONMENT, e.SENTRY_RELEASE ?? "")')"
 [ "$sentry" = "true staging $release" ] || fail "worker Sentry settings: got '$sentry'"
-# Thumbnails (task 5.6, ADR-0066 п. 6): Valkey of the project and the photo bucket of the API.
+# Thumbnails (task 5.6, ADR-0067 п. 6): Valkey of the project and the photo bucket of the API.
 thumbs="$(docker exec "$PROJECT-worker-1" node -e 'const e = process.env;
   console.log(e.REDIS_URL, e.S3_BUCKET_PHOTOS, e.S3_ACCESS_KEY_ID === process.argv[1], Boolean(e.S3_SECRET_ACCESS_KEY))' "$B2_KEY_ID")"
 [ "$thumbs" = "redis://valkey:6379 $B2_BUCKET_PHOTOS true true" ] || fail "worker thumbnail settings: got '$thumbs'"

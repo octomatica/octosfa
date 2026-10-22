@@ -35,7 +35,7 @@ export interface BatchResult {
   done: number;
   /** Events put off for a retry, with what failed. */
   failed: { ids: string[]; kind: string; error: unknown }[];
-  /** Photos of the applied `photo_completed` events: they need a thumbnail (ADR-0066 п. 1). */
+  /** Photos of the applied `photo_completed` events: they need a thumbnail (ADR-0067 п. 1). */
   photos: string[];
 }
 

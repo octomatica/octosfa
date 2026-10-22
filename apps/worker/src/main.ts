@@ -1,4 +1,4 @@
-// The worker process (RFC-3, ADR-0064, ADR-0066): marts from rpt_outbox and, with Valkey and the
+// The worker process (RFC-3, ADR-0064, ADR-0067): marts from rpt_outbox and, with Valkey and the
 // photo storage configured, thumbnails of photos. Like the API, `start` loads the
 // configuration, connects as sfa_app and returns `undefined` after a `fatal` line when it cannot
 // start; bin/worker.ts turns that into the exit code.

@@ -268,14 +268,14 @@ verify_release() {
       JWT_SECRET; do
       [[ " $worker_env " != *" $name "* ]] || problems+=("worker container has $name")
     done
-    # Thumbnails (task 5.6, ADR-0066 п. 6): Valkey and the photo storage, in releases that have them.
+    # Thumbnails (task 5.6, ADR-0067 п. 6): Valkey and the photo storage, in releases that have them.
     if grep -q '^      REDIS_URL: ' "$DEPLOY_DIR/releases/$release/compose.yaml"; then
       for name in REDIS_URL S3_BUCKET_PHOTOS S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
         [[ " $worker_env " == *" $name "* ]] || problems+=("worker container has no $name")
       done
     fi
   fi
-  # The photo storage key (task 1.13): the API and the worker (thumbnails, ADR-0066 п. 6) have it;
+  # The photo storage key (task 1.13): the API and the worker (thumbnails, ADR-0067 п. 6) have it;
   # the key of the database key copies (ADR-0042): only the API. No other running service has them.
   if has_photo_storage "$release"; then
     for name in S3_BUCKET_PHOTOS S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do

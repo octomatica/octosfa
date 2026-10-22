@@ -1,6 +1,6 @@
 // `rebuild-reports --project <id> [--from <YYYY-MM-DD>]` and `rebuild-reports --all` (RFC-5
 // «Перестройка», ADR-0064 п. 4), as sfa_app with the context of each project (Г3). With `--thumbs`
-// it rebuilds no marts but queues thumbnails of the photos that have none (ADR-0066 п. 4). Prints
+// it rebuilds no marts but queues thumbnails of the photos that have none (ADR-0067 п. 4). Prints
 // ids and counts only. bin/rebuild-reports.ts runs it.
 import { createAppDatabase } from "@sfa/db";
 import { projectContexts, rebuildProject } from "./marts/rebuild.ts";

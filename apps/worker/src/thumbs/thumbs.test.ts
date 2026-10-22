@@ -1,4 +1,4 @@
-// Thumbnails of photos (task 5.6, ADR-0066) against Postgres, MinIO and Valkey in containers: a job
+// Thumbnails of photos (task 5.6, ADR-0067) against Postgres, MinIO and Valkey in containers: a job
 // makes the 400 px JPEG once, checks the SHA-256 of ADR-0020, keeps its mark through a refresh of
 // the visit; the mart worker queues it after `photo_completed` and the BullMQ worker runs it.
 import { createHash } from "node:crypto";
