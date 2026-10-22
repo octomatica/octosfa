@@ -85,11 +85,18 @@ const AppReleaseList = z
           description:
             "`all` — every project (Platform admin); `own` — the projects where the user is Project admin or observer",
         }),
-        below_minimum: z.array(z.object({ project_id: z.uuid(), devices: z.number().int() })),
+        below_minimum: z.array(
+          z.object({
+            project_id: z.uuid(),
+            project_name: z.string(),
+            tenant_name: z.string().meta({ description: "The client of the project" }),
+            devices: z.number().int(),
+          }),
+        ),
       })
       .meta({
         description:
-          "Devices in use (mobile members, not revoked, active user, live session) older than the minimum, by project",
+          "Devices in use (mobile members, not revoked, active user, live session) older than the minimum, by project, ordered by client and project name",
       }),
   })
   .meta({ id: "AppReleaseList" });
@@ -187,6 +194,8 @@ const listBody = (l: ReleaseList) => ({
     scope: l.devices.scope,
     below_minimum: l.devices.belowMinimum.map((p) => ({
       project_id: p.projectId,
+      project_name: p.projectName,
+      tenant_name: p.tenantName,
       devices: p.devices,
     })),
   },

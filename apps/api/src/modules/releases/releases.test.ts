@@ -9,6 +9,9 @@ import { SURFACES } from "../../app.ts";
 
 const ADMIN = SURFACES.admin.prefix;
 const MOBILE = SURFACES.mobile.prefix;
+/** The projects of the fixture with their names, as the warning shows them (task 7.7). */
+const MERCH = { project_id: IDS.project, project_name: "Demo Merch", tenant_name: "Demo" };
+const AUDIT = { project_id: IDS.otherProject, project_name: "Demo Audit", tenant_name: "Demo" };
 /** A field worker of the other project of the same client. */
 const OTHER = { id: randomUUID(), email: "other.field@example.test" };
 
@@ -292,7 +295,7 @@ describe("devices in use by version (ADR-0069 п. 14, 15)", () => {
     expect(counts).toEqual({ "1.1.0": [2, 2], "1.0.0": [1, 1], "0.9.0": [1, 0] });
     expect(l.devices).toEqual({
       scope: "all",
-      below_minimum: [{ project_id: IDS.otherProject, devices: 1 }],
+      below_minimum: [{ ...AUDIT, devices: 1 }],
     });
   });
 
@@ -303,7 +306,7 @@ describe("devices in use by version (ADR-0069 п. 14, 15)", () => {
       expect(l.releases[0]).toMatchObject({ devices_on_version: 2, devices_below_version: 1 });
       expect(l.devices).toEqual({
         scope: "own",
-        below_minimum: [{ project_id: IDS.project, devices: 1 }],
+        below_minimum: [{ ...MERCH, devices: 1 }],
       });
     }
   });
@@ -322,12 +325,11 @@ describe("devices in use by version (ADR-0069 п. 14, 15)", () => {
       const l = await list();
       expect(l.releases[1]).toMatchObject({ version: "0.9.0", devices_on_version: 1 });
       expect(l.releases[0]).toMatchObject({ version: "1.0.0", devices_below_version: 1 });
-      expect(l.devices.below_minimum).toEqual(
-        expect.arrayContaining([
-          { project_id: IDS.project, devices: 1 },
-          { project_id: IDS.otherProject, devices: 1 },
-        ]),
-      );
+      // By client and project name: «Demo Audit» before «Demo Merch».
+      expect(l.devices.below_minimum).toEqual([
+        { ...AUDIT, devices: 1 },
+        { ...MERCH, devices: 1 },
+      ]);
     } finally {
       await query(
         h.db.ownerUrl,

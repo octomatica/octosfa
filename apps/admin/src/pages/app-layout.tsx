@@ -4,7 +4,7 @@ import { Brand } from "@/components/brand";
 import { ExportsMenu } from "@/features/exports";
 import { ScreenHelp } from "@/features/help-panel";
 import { UserMenu } from "@/features/user-menu";
-import { canViewReports } from "@/lib/access";
+import { canViewAppVersions, canViewReports } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 
 /** Frame of the signed-in screens: navigation, help (task 7.11), the user, sign-out. */
@@ -39,6 +39,11 @@ export function AppLayout() {
             {!user?.is_platform_admin && (
               <Link to="/projects" className="[&.active]:font-semibold [&.active]:text-link">
                 Projects
+              </Link>
+            )}
+            {user && canViewAppVersions(user) && (
+              <Link to="/app-versions" className="[&.active]:font-semibold [&.active]:text-link">
+                App versions
               </Link>
             )}
           </nav>

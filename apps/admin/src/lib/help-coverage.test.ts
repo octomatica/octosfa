@@ -19,6 +19,7 @@ const ROUTE_ROLES: Record<string, HelpRole[]> = {
   "/tenants": ["platform_admin"],
   "/tenants/$tenantId": ["platform_admin"],
   "/access-log": ["platform_admin"],
+  "/app-versions": ["platform_admin", "project_admin", "observer"],
   "/projects": ["project_admin", "supervisor", "observer"],
   "/projects/$projectId": ALL,
   "/projects/$projectId/outlets": PROJECT_SETUP,

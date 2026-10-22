@@ -130,7 +130,7 @@ describe("help page", () => {
 
   test("an article of another role by its link: the first article the user may read", async () => {
     await open("/help?article=project-admin%2Foutlets", observer());
-    expect(await screen.findByRole("article", { name: "Frequently asked questions" })).toBeTruthy();
+    expect(await screen.findByRole("article", { name: "App versions" })).toBeTruthy();
     expect(screen.queryByRole("article", { name: "Outlets" })).toBeNull();
   });
 
