@@ -1,8 +1,8 @@
 // Writes the demo set (MVP plan «Допущения о пилотном клиенте»): the outlets of task 1.12
 // (demo/outlets.csv and demo/outlets.xlsx with the same rows) and the SKU, the static list and the
-// matrix of task 2.15 (demo/products.csv, demo/focus-sku.csv, demo/main-matrix.csv). The rows come
-// from fixed seeds, so a rerun gives the same files. Chains, brands, names and addresses are made
-// up; no real people.
+// matrix of task 2.15 (demo/products.csv, demo/focus-sku.csv, demo/main-matrix.csv) with the
+// recommended price `rrp` of task 5.15. The rows come from fixed seeds, so a rerun gives the same
+// files. Chains, brands, names and addresses are made up; no real people.
 import { readFile, writeFile } from "node:fs/promises";
 import ExcelJS from "exceljs";
 
@@ -155,121 +155,143 @@ console.log(`wrote ${rows.length} outlets to ${dir.pathname}`);
 // SKU (task 2.15): a generator of their own, so the outlets above stay as they were.
 const nextSku = random(2015);
 
-/** Made-up brands of a category: the product lines and the sizes each line comes in. */
+/**
+ * Made-up brands of a category: the product lines, the sizes each line comes in and the recommended
+ * retail price of each size in PLN (task 5.15: the attribute `rrp` for the report «Prices»).
+ */
 const FAMILIES = [
   {
     category: "Soft drinks",
     brand: "Fizzo",
     lines: ["Cola", "Cola Zero", "Orange", "Lemon-Lime", "Cherry Cola"],
     sizes: ["0.33 l", "0.5 l", "1.5 l"],
+    rrp: ["3.49", "4.49", "7.99"],
   },
   {
     category: "Soft drinks",
     brand: "Bubbla",
     lines: ["Tonic", "Ginger Ale", "Iced Tea Peach", "Iced Tea Lemon"],
     sizes: ["0.5 l", "1.5 l"],
+    rrp: ["3.99", "6.99"],
   },
   {
     category: "Water",
     brand: "Aqua Mora",
     lines: ["Still", "Sparkling", "Lightly Sparkling"],
     sizes: ["0.5 l", "1.5 l", "5 l"],
+    rrp: ["1.99", "2.99", "7.49"],
   },
   {
     category: "Water",
     brand: "Krystal",
     lines: ["Still", "Sparkling", "Lemon Flavoured"],
     sizes: ["0.5 l", "1.5 l"],
+    rrp: ["1.79", "2.49"],
   },
   {
     category: "Juice",
     brand: "Orchard Lane",
     lines: ["Apple", "Orange", "Multifruit", "Tomato", "Apple-Mint"],
     sizes: ["0.3 l", "1 l"],
+    rrp: ["2.99", "6.49"],
   },
   {
     category: "Juice",
     brand: "Sunny Hill",
     lines: ["Orange", "Grapefruit", "Carrot-Apple", "Blackcurrant", "Mango", "Pineapple"],
     sizes: ["0.2 l", "1 l"],
+    rrp: ["2.49", "5.99"],
   },
   {
     category: "Dairy",
     brand: "Meadow Farm",
     lines: ["Milk 2%", "Milk 3.2%", "Kefir", "Buttermilk"],
     sizes: ["0.5 l", "1 l"],
+    rrp: ["2.99", "4.49"],
   },
   {
     category: "Dairy",
     brand: "Meadow Farm",
     lines: ["Natural Yogurt", "Strawberry Yogurt", "Vanilla Yogurt", "Greek Yogurt"],
     sizes: ["150 g", "400 g"],
+    rrp: ["1.99", "4.99"],
   },
   {
     category: "Snacks",
     brand: "Crunchy Bay",
     lines: ["Salted Chips", "Paprika Chips", "Onion Chips", "Cheese Puffs", "Pretzels"],
     sizes: ["70 g", "140 g"],
+    rrp: ["4.49", "7.99"],
   },
   {
     category: "Snacks",
     brand: "Nutty",
     lines: ["Salted Peanuts", "Mixed Nuts", "Roasted Almonds", "Cashews"],
     sizes: ["100 g", "200 g"],
+    rrp: ["5.49", "9.99"],
   },
   {
     category: "Confectionery",
     brand: "Choco Duna",
     lines: ["Milk Chocolate", "Dark Chocolate", "Hazelnut Chocolate", "Caramel Bar", "Wafer"],
     sizes: ["40 g", "100 g"],
+    rrp: ["3.49", "6.99"],
   },
   {
     category: "Confectionery",
     brand: "Gummi Gang",
     lines: ["Bears", "Sour Worms", "Fruit Rings", "Cola Bottles"],
     sizes: ["90 g", "200 g"],
+    rrp: ["3.99", "7.49"],
   },
   {
     category: "Coffee & Tea",
     brand: "Kawa Port",
     lines: ["Ground Classic", "Ground Intense", "Instant Gold", "Beans Espresso"],
     sizes: ["100 g", "250 g"],
+    rrp: ["9.99", "21.99"],
   },
   {
     category: "Coffee & Tea",
     brand: "Leafwell",
     lines: ["Black Tea", "Green Tea", "Fruit Tea", "Mint Tea"],
     sizes: ["20 bags", "50 bags"],
+    rrp: ["6.49", "13.99"],
   },
   {
     category: "Energy drinks",
     brand: "Volt",
     lines: ["Original", "Sugar Free", "Mango"],
     sizes: ["0.25 l", "0.5 l"],
+    rrp: ["4.99", "7.99"],
   },
   {
     category: "Breakfast",
     brand: "Morning Oat",
     lines: ["Oat Flakes", "Corn Flakes", "Honey Granola", "Choco Balls"],
     sizes: ["250 g", "500 g"],
+    rrp: ["4.99", "8.99"],
   },
   {
     category: "Confectionery",
     brand: "Biscotto",
     lines: ["Butter Cookies", "Chocolate Chip Cookies", "Oat Cookies", "Cream Sandwich"],
     sizes: ["150 g", "300 g"],
+    rrp: ["5.49", "9.49"],
   },
 ] as const;
 
-const PRODUCT_HEADER = ["external_code", "name", "brand", "category", "volume"];
+const PRODUCT_HEADER = ["external_code", "name", "brand", "category", "volume", "rrp"];
 const products: string[][] = [];
 for (const f of FAMILIES) {
-  for (const line of f.lines) {
-    for (const size of f.sizes) {
+  f.lines.forEach((line, l) => {
+    f.sizes.forEach((size, i) => {
       const code = `SKU-${String(products.length + 1).padStart(4, "0")}`;
-      products.push([code, `${f.brand} ${line} ${size}`, f.brand, f.category, size]);
-    }
-  }
+      // Lines after the third are a premium: 0.50 PLN more.
+      const rrp = (Number(f.rrp[i]) + (l >= 3 ? 0.5 : 0)).toFixed(2);
+      products.push([code, `${f.brand} ${line} ${size}`, f.brand, f.category, size, rrp]);
+    });
+  });
 }
 
 /**

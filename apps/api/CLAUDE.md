@@ -14,6 +14,8 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 | `src/errors.ts` | Sentry (0.11): `createErrorReporter` — 5xx из обработчика ошибок с тегами `tenant`/`project` (параметры маршрута или членство пользователя), `user.id`, `request_id`, шаблон маршрута; без заголовков и тел. `scrubEvent` вычищает пароли, токены, `Authorization`, cookie, email и ФИО из любого события. Интеграция Fastify самого Sentry выключена (дублировала бы события без тегов) |
 | `src/health.ts` | `GET /health`: 200 если Postgres отвечает (`AppDatabase.ping`, ≤ 2 с), иначе 503. Не входит в OpenAPI |
 | `src/main.ts`, `bin/server.ts` | Запуск: конфигурация → пул `sfa_app` → `listen`; `bin/server.ts` — точка входа процесса (сигналы, код выхода) |
+| `src/services.ts` | `createServices(config, logger, { now, liveProjects })` — модули API, собранные из конфигурации: их берут сервер (`main.ts`) и серверные команды, поднимающие API в своём процессе (5.15). Новая зависимость модуля — здесь; тестовый стенд `test/auth-fixture.ts` собирает модули сам |
+| `src/demo-visits.ts`, `scripts/seed-demo-visits.ts` | Демо-визиты за 2 недели на staging (5.15, [ADR-0077](../../docs/adr/0077-demo-visits-tool.md)): команда играет телефоны полевых сотрудников через мобильный API приложения в своём процессе на сдвинутых часах; ответы — по опубликованному шаблону через `@sfa/config`; образцы фото — `scripts/demo-photos/`. Тест — в `src/demo-data.test.ts` |
 | `src/openapi.ts`, `scripts/openapi.ts` | Генерация `contracts/openapi/{mobile,admin}.yaml` (OpenAPI 3.0.3) |
 | `src/modules/<имя>/index.ts` | Публичный сервис модуля |
 | `src/modules/auth/` | Вход и токены: `routes.ts` (HTTP), `service.ts` (вход, ротация, выход, окно выгрузки и ответ «очистить данные»), `store.ts` (таблицы через `sfa_platform`), `tokens.ts` (JWT HS256, `jose`), `password.ts` (argon2id из `node:crypto`), `rate-limit.ts`, `roles.ts` (роль → приложение), `accounts.ts` (деактивация, возврат, устройства, отзыв; поиск учётной записи с членствами по всем клиентам, создание со сгенерированным паролем, сброс, переименование, отзыв всех сессий — публичный `auth.accounts` для экранов среза 4, ADR-0051), `password.ts` также генерирует пароль (`generatePassword`), `db-keys.ts` (копии ключа БД телефона: AES-256-GCM, выдача, ADR-0042), `retention.ts` (ежечасное удаление просроченных копий в процессе API), `commands.ts` (служебные команды) |
@@ -114,11 +116,14 @@ NEW_PASSWORD=… pnpm --filter @sfa/api auth:add-project-member \
 ```
 
 ```sh
+pnpm --filter @sfa/api demo:visits --tenant Demo --project "Demo Merch" --admin <email Project admin> [--days 14] [--workers a@x,b@y] [--seed demo]   # 5.15, ADR-0077: визиты за прошлые дни; staging — demo/README.md «Срез 5»
 pnpm --filter @sfa/api auth:deactivate-user <email>                # 3.10, ADR-0038: вход закрыт, outbox принимается 7 дней, потом телефон очищает данные
 pnpm --filter @sfa/api auth:reactivate-user <email>
 pnpm --filter @sfa/api auth:list-devices <email>                   # id, модель, ОС, версия приложения, последний вход, отозвано ли
 pnpm --filter @sfa/api auth:revoke-device <email> <device id>      # только это устройство: refresh → 403 AccessRevoked, данные на телефоне удаляются
 ```
+
+`auth.operatorTokens` (ADR-0077 п. 4) выдаёт access-токен существующего пользователя без пароля и сессии — только для команд в `scripts/`, никогда в маршрутах.
 
 Пароль служебных команд — от 10 символов (ADR-0051 п. 3), короче — отказ без изменений. Команды идемпотентны (повтор — «nothing changed», дата первой деактивации или отзыва сохраняется) и нужны до экранов пользователей среза 4; на staging — `docker exec octosfa-staging-api-1 node apps/api/scripts/<команда>.ts …`. Отзыв удаляет и неотправленные визиты этого телефона при его первом подключении — отзывайте потерянный или чужой телефон, а не телефон, с которого сотрудник ещё работает.
 
