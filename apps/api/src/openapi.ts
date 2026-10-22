@@ -50,6 +50,7 @@ export function offlineModules() {
   const appDb: AppDatabase = {
     withContext: () => Promise.reject(new Error("no database: offline modules")),
     ping: () => Promise.reject(new Error("no database: offline modules")),
+    listen: () => Promise.reject(new Error("no database: offline modules")),
     close: async () => {},
   };
   const auth = createAuth({
