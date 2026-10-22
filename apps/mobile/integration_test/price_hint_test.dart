@@ -23,7 +23,7 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   late Stack stack;
-  late Server server;
+  Server? server;
   late String project;
 
   setUp(() async {
@@ -34,19 +34,20 @@ void main() {
 
   tearDown(() async {
     // The other tests of the stand run with the flag as it was set up: off.
-    await server.setPriceHint(project, false);
-    server.close();
+    await server?.setPriceHint(project, false);
+    server?.close();
+    server = null;
     await stack.dispose();
   });
 
   testWidgets('S5-10: the last price after a pull, shown without network under '
       'the price field', (tester) async {
-    await server.setPriceHint(project, false);
+    await server!.setPriceHint(project, false);
     await stack.sync.sync();
     expect(await stack.db.select(stack.db.lastPrices).get(), isEmpty);
 
     // The flag on: the stream starts over and brings the price.
-    await server.setPriceHint(project, true);
+    await server!.setPriceHint(project, true);
     await stack.sync.sync();
     final price = (await stack.db.select(stack.db.lastPrices).getSingle());
     expect(

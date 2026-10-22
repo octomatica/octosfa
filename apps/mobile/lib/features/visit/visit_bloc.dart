@@ -282,7 +282,8 @@ class VisitState extends Equatable {
   final int taskPhotoNeeded;
 
   /// Last prices in the outlet by [lastPriceKey] while the project flag `price_hint` is on, read
-  /// once when the visit opens (ADR-0072): hints under `money` fields of SKU, never answers.
+  /// when the visit opens and again when «Edit» makes it a correction (ADR-0072): hints under
+  /// `money` fields of SKU, never answers.
   final Map<String, LastPriceRow> lastPrices;
 
   bool get isProcessing => processing.values.any((n) => n > 0);
@@ -416,6 +417,9 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
   /// `settings.edit_window_hours` of the project, read with the template.
   int _editHours = 0;
 
+  /// `settings.price_hint` of the project, read with the template.
+  bool _priceHint = false;
+
   /// How long a processed photo waits for its own position.
   static const photoFixWait = Duration(seconds: 2);
 
@@ -443,10 +447,9 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     var currency = state.currency;
     var markRest = state.markRest;
     var reasons = state.cancelReasons;
-    var priceHint = false;
     if (template == null) {
       markRest = await _work.data.markRestOnShelf();
-      priceHint = await _work.data.priceHint();
+      _priceHint = await _work.data.priceHint();
       _editHours = await _work.data.editWindowHours();
       reasons = await _work.data.cancelReasons();
       final config = await _work.data.config(
@@ -472,10 +475,13 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
       _ => opening ? VisitStage.viewing : VisitStage.finished,
     };
     final context = answerContextOf(template, content);
-    final lastPrices = priceHint
+    // A correction does not hint its own accepted answer: «Edit» reads them again.
+    final lastPrices =
+        _priceHint && state.content?.visit.revision != content.visit.revision
         ? await _work.data.lastPrices(
             content.visit.outletId,
             context.date ?? isoDay(_work.clock()),
+            correction: content.visit.revision > 1,
           )
         : null;
     final answers = answersOf(content);

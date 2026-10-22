@@ -3,12 +3,15 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/app/field_work.dart';
 import 'package:sfa/auth/session.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/features/home/home_screen.dart';
 import 'package:sfa/features/visit/product_block_screen.dart';
+import 'package:sfa/features/visit/start_visit.dart';
+import 'package:sfa/features/visit/visit_bloc.dart';
 import 'package:sfa/ui/tokens/tokens.dart';
 
 import '../helpers/fake_api.dart' show projectId, userId;
@@ -124,6 +127,88 @@ void main() {
 
     expect(inRow(1, find.byKey(const Key('question.price'))), findsOneWidget);
     expect(find.byKey(const Key('question.last_price')), findsNothing);
+  });
+
+  testScreens('a finished visit is read without hints; «Edit» shows them, '
+      'but not the price of the visit day: it may be the visit\'s own', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await seed(priceHint: true);
+    // The price of SKU 2 is of the visit day, as the server has it once the visit is accepted.
+    await db
+        .into(db.lastPrices)
+        .insert(
+          LastPricesCompanion.insert(
+            outletId: outletA,
+            productId: productId(2),
+            questionKey: 'price',
+            value: '6.00',
+            date: '2026-10-20',
+          ),
+        );
+    final config = (await work.data.currentConfig(projectId))!;
+    final visitId = await tester.runAsync(
+      () async => startVisit(
+        work,
+        session: session,
+        outlet: (await work.data.outlet(outletA))!,
+        config: config,
+        template: config.config.templates.single,
+      ),
+    );
+    await tester.runAsync(() async {
+      for (final i in [1, 2]) {
+        await work.visits.saveAnswer(
+          visitId!,
+          'on_shelf',
+          true,
+          product: productId(i),
+        );
+        await work.visits.saveAnswer(
+          visitId,
+          'price',
+          '5.00',
+          product: productId(i),
+        );
+      }
+      await work.visits.complete(
+        visitId!,
+        finishedAt: DateTime(2026, 10, 20, 11, 40),
+      );
+    });
+    final bloc = VisitBloc(work, visitId!)..add(const VisitOpened());
+    addTearDown(bloc.close);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SfaTheme.light(),
+        home: BlocProvider.value(
+          value: bloc,
+          child: ProductBlockScreen(work: work, index: 0),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(bloc.state.stage, VisitStage.viewing);
+    expect(inRow(1, find.byKey(const Key('question.price'))), findsOneWidget);
+    expect(find.byKey(const Key('question.last_price')), findsNothing);
+
+    bloc.add(const EditRequested());
+    await tester.pumpAndSettle();
+
+    expect(bloc.state.stage, VisitStage.open);
+    expect(
+      tester
+          .widget<Text>(inRow(1, find.byKey(const Key('question.last_price'))))
+          .data,
+      'Last time: 4.99 PLN (14.10)',
+    );
+    expect(
+      inRow(2, find.byKey(const Key('question.last_price'))),
+      findsNothing,
+    );
   });
 
   test('the hint text: the region separator, the currency, day and month', () {

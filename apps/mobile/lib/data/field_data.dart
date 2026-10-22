@@ -392,12 +392,13 @@ class FieldData {
   Future<bool> priceHint() async => (await _settings())['price_hint'] == true;
 
   /// Last prices at [outletId] a visit on [visitDate] (`YYYY-MM-DD`) hints, by [lastPriceKey]: from
-  /// the [lastPriceDays] before that day, not of the day itself — a visit corrected on its day would
-  /// hint its own answer (ADR-0072).
+  /// the [lastPriceDays] up to that day, as the server's window. A [correction] skips the day
+  /// itself: the last price of that day may be its own accepted answer (ADR-0072 p. 2).
   Future<Map<String, LastPriceRow>> lastPrices(
     String outletId,
-    String visitDate,
-  ) async {
+    String visitDate, {
+    bool correction = false,
+  }) async {
     final day = DateTime.parse(visitDate);
     final from = DateTime.utc(day.year, day.month, day.day - lastPriceDays + 1);
     final rows =
@@ -405,7 +406,9 @@ class FieldData {
               (p) =>
                   p.outletId.equals(outletId) &
                   p.date.isBiggerOrEqualValue(_isoDate(from)) &
-                  p.date.isSmallerThanValue(visitDate),
+                  (correction
+                      ? p.date.isSmallerThanValue(visitDate)
+                      : p.date.isSmallerOrEqualValue(visitDate)),
             ))
             .get();
     return {for (final r in rows) lastPriceKey(r.productId, r.questionKey): r};
@@ -638,6 +641,7 @@ Map<String, Object?> _object(String json) {
 String lastPriceKey(String productId, String questionKey) =>
     '$productId/$questionKey';
 
+// The data layer does not import the UI's `isoDay`; as `team.dart` and the sync service.
 String _isoDate(DateTime d) =>
     '${d.year.toString().padLeft(4, '0')}-'
     '${d.month.toString().padLeft(2, '0')}-'

@@ -167,30 +167,41 @@ void main() {
       expect(await data.priceHint(), isTrue);
     });
 
-    test('prices of the outlet from the 90 days before the visit day, not of '
-        'the day itself', () async {
+    test('prices of the outlet from the 90 days up to the visit day; a '
+        'correction skips the day itself', () async {
       server.pages[lastPricesStream] = [
         [
           priceJson(sku1, '4.99', '2026-10-14'),
-          // The visit day: a corrected visit would hint its own answer.
+          // The visit day: a correction would hint its own accepted answer.
           priceJson(sku1, '5.10', '2026-10-16', question: 'promo_price'),
           // 89 days back is in, 90 days back is out.
           priceJson(sku2, '3.00', '2026-07-19'),
           priceJson(sku2, '3.50', '2026-07-18', question: 'promo_price'),
+          // A later day (the phone's clock behind) and another outlet are out.
+          priceJson(sku2, '3.20', '2026-10-17', question: 'shelf_price'),
           priceJson(sku1, '9.99', '2026-10-14', outlet: 'other-outlet'),
         ],
       ];
       await h.sync.sync();
+      final data = FieldData(h.db);
+      Future<Map<String, String>> hints({bool correction = false}) async => {
+        for (final MapEntry(:key, :value) in (await data.lastPrices(
+          outlet,
+          '2026-10-16',
+          correction: correction,
+        )).entries)
+          key: value.value,
+      };
 
-      final hints = await FieldData(h.db).lastPrices(outlet, '2026-10-16');
-
-      expect(
-        {for (final MapEntry(:key, :value) in hints.entries) key: value.value},
-        {
-          lastPriceKey(p1, 'price'): '4.99',
-          lastPriceKey(sku2, 'price'): '3.00',
-        },
-      );
+      expect(await hints(), {
+        lastPriceKey(p1, 'price'): '4.99',
+        lastPriceKey(p1, 'promo_price'): '5.10',
+        lastPriceKey(sku2, 'price'): '3.00',
+      });
+      expect(await hints(correction: true), {
+        lastPriceKey(p1, 'price'): '4.99',
+        lastPriceKey(sku2, 'price'): '3.00',
+      });
     });
   });
 }
