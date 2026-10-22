@@ -57,7 +57,7 @@ pnpm lint:root      # Biome по корневым конфигам, scripts/ и 
 pnpm test:scripts   # тесты CI-скриптов (scripts/*.test.mjs)
 pnpm turbo run lint typecheck test --affected   # только затронутые пакеты (как в CI)
 pnpm turbo run test --filter=@sfa/config        # один пакет
-pnpm --filter @sfa/admin e2e   # Playwright e2e админки против API и Postgres в контейнере (нужен Docker)
+pnpm --filter @sfa/admin e2e   # Playwright e2e админки против API, воркера и Postgres в контейнерах (нужен Docker)
 pnpm --filter @sfa/api openapi && pnpm --filter @sfa/api-client generate   # контракты OpenAPI и TS-клиент после правки маршрутов
 scripts/ci/openapi-compat.sh main               # совместимость mobile.yaml с main (нужен oasdiff: brew install oasdiff)
 ```

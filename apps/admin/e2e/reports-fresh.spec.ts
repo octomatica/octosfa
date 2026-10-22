@@ -4,9 +4,11 @@
 // supervisor, two field workers (one in the supervisor's team) and a client observer. The workers
 // send their visits through the mobile API as the app does; within a minute the reports show them
 // (S5-2). The observer sees its own project and not the project of client «Acme», and the other way
-// round (S5-1); the supervisor sees only the team (S5-8). Touches no project of «Acme».
+// round (S5-1); the supervisor sees only the team (S5-8). «Excel» of «Team activity» gives a workbook
+// with the same visits (S5-6), prepared by the worker. Touches no project of «Acme».
 // Fixed emails: like the other specs, it expects a fresh stack (global-setup.ts, `retries: 0`).
 import { createHash, randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import { request as httpRequest } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import { API_URL, MINIO_HOST, MINIO_PORT, PASSWORD, USERS } from "./env";
@@ -16,6 +18,9 @@ const MOBILE_API = `${API_URL}/api/mobile/v1`;
 
 /** RFC-5 «Обновление витрин»: a visit is in the reports within a minute of its arrival. */
 const FRESHNESS_MS = 60_000;
+
+// Required at run time: Playwright's own loader cannot link exceljs' dependencies as an import.
+const ExcelJS = createRequire(import.meta.url)("exceljs") as typeof import("exceljs");
 
 const TEAM = "Zeta Team";
 const OTHER = "Zeta Other";
@@ -287,7 +292,7 @@ async function homeTiles(project: string, token: string): Promise<Record<string,
   return Object.fromEntries(home.tiles.map((t) => [t.key, t.value]));
 }
 
-test("S5-2, S5-1, S5-8: visits sent through the API reach the reports of the client and the team", async ({
+test("S5-2, S5-6, S5-1, S5-8: visits sent through the API reach the reports, the Excel file, the client and the team", async ({
   page,
 }) => {
   const wait = awayFromMidnight();
@@ -314,6 +319,36 @@ test("S5-2, S5-1, S5-8: visits sent through the API reach the reports of the cli
   await expect
     .poll(async () => (await homeTiles(zeta.project, admin)).photos, { timeout: left() })
     .toBe(2);
+
+  // S5-6: «Excel» of the same report, prepared by the worker: a sheet of the view with the same
+  // visits and «Parameters».
+  await page.getByRole("button", { name: "Excel" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "The file is ready" })).toBeVisible({
+    timeout: 60_000,
+  });
+  const download = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: "Download" }).click();
+  const saved = await download;
+  expect(saved.suggestedFilename()).toMatch(/\.xlsx$/);
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.readFile(await saved.path());
+  expect(workbook.worksheets.map((w) => w.name)).toEqual(["Team activity", "Parameters"]);
+  const sheet = workbook.getWorksheet("Team activity");
+  const header = (sheet?.getRow(1).values as unknown[]) ?? [];
+  const visitsColumn = header.indexOf("Visits");
+  expect(visitsColumn).toBeGreaterThan(0);
+  const visitsOf = (name: string) => {
+    let found: unknown;
+    sheet?.eachRow((row, n) => {
+      if (n > 1 && (row.values as unknown[]).includes(name))
+        found = row.getCell(visitsColumn).value;
+    });
+    return found;
+  };
+  expect(visitsOf(TEAM)).toBe(1);
+  expect(visitsOf(OTHER)).toBe(1);
+  await dialog.getByRole("button", { name: "Close" }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
 
   // S5-1: the client observer lands on its project; the numbers are those of the worker.
