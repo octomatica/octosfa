@@ -24,6 +24,7 @@ import {
   productListRule,
   projectMembership,
   refreshToken,
+  reportExport,
   userSyncState,
   visit,
   visitPlan,
@@ -131,5 +132,13 @@ test("slice 4 tables reference rows of their own project", () => {
   expect(references(userSyncState)).toEqual([
     "tenant_id,project_id -> project.tenant_id,id",
     "user_id -> user.id",
+  ]);
+});
+
+test("an export belongs to its project, its author and its report (ADR-0074)", () => {
+  expect(references(reportExport)).toEqual([
+    "created_by -> user.id",
+    "report_id -> report.id",
+    "tenant_id,project_id -> project.tenant_id,id",
   ]);
 });
