@@ -6,6 +6,7 @@ import { z } from "zod";
 import { type App, buildApp, SURFACES } from "../src/app.ts";
 import type { ErrorReporter } from "../src/errors.ts";
 import { createLogger } from "../src/logger.ts";
+import { type AccessLog, createAccessLog } from "../src/modules/access-log/index.ts";
 import {
   type AccountAccess,
   type Auth,
@@ -139,6 +140,8 @@ export interface Harness {
   accounts: AccountAccess;
   /** Copies of local database keys (ADR-0042): `deleteExpired` is the hourly retention. */
   dbKeys: Auth["dbKeys"];
+  /** The journal of Platform admin access (ADR-0085): `deleteExpired` is the daily cleanup. */
+  accessLog: AccessLog;
   /** Moves the clock of the API (token expiry, rate-limit windows). */
   advance(seconds: number): void;
   /** The clock of the API. */
@@ -189,7 +192,7 @@ export async function harness(
   let now = options.start ?? new Date("2026-10-15T08:00:00Z");
   const jwtSecret = testSecret("jwt");
   const authDb: AuthDatabase = openAuthDatabase(db.platformUrl);
-  const appDb = createAppDatabase(db.appUrl);
+  const rawAppDb = createAppDatabase(db.appUrl);
   const auth = createAuth({
     db: authDb,
     jwtSecret,
@@ -200,6 +203,12 @@ export async function harness(
     dbKeySecret:
       options.dbKeySecret === null ? undefined : (options.dbKeySecret ?? randomBytes(32)),
   });
+  const accessLog = createAccessLog({
+    appDb: rawAppDb,
+    platformDb: authDb,
+    auth,
+  });
+  const appDb = accessLog.appDb;
   const projects = createProjects({
     appDb,
     platformDb: authDb,
@@ -301,6 +310,7 @@ export async function harness(
       db: { ping: async () => {} },
       logger: createLogger("debug", sink),
       auth,
+      accessLog,
       projects,
       catalog,
       config,
@@ -348,6 +358,7 @@ export async function harness(
     sink,
     accounts: auth.accounts,
     dbKeys: auth.dbKeys,
+    accessLog,
     advance(seconds) {
       now = new Date(now.getTime() + seconds * 1000);
     },

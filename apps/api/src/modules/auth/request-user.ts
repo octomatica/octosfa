@@ -14,3 +14,8 @@ export function currentUserOf(request: FastifyRequest): CurrentUser {
   if (!user) throw new Error("currentUser() on a route without auth.guard()");
   return user;
 }
+
+/** The user of a request if it passed `auth.guard`, else `undefined` (the access log, ADR-0085). */
+export function requestUserOf(request: FastifyRequest): CurrentUser | undefined {
+  return users.get(request);
+}

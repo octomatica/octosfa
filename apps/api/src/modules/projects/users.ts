@@ -131,6 +131,10 @@ export class UsersService {
     const scope = await this.scope(user, projectId);
     if (!scope.ok) return scope;
     const ctx = scope.value;
+    // ADR-0085 п. 1: the account is looked up and created through sfa_platform before any project
+    // transaction; a Platform admin's request opens the project context first, so the access log
+    // has its row (or the request fails) before anything of the client is read or written.
+    if (scope.role === "platform_admin") await this.deps.appDb.withContext(ctx, async () => {});
     if (values.supervisorId && !isMobile(values.role)) return refuse("supervisor_not_allowed");
     if (values.supervisorId && !(await this.isSupervisor(ctx, values.supervisorId))) {
       return refuse("supervisor_unknown");

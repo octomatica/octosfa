@@ -9,6 +9,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import type { AccessLogQuery } from "@/lib/access-log";
 import { useApi } from "@/lib/api-context";
 import { unwrap } from "@/lib/errors";
 import { PHOTO_PAGE_SIZE, type PhotoQuery } from "@/lib/photo-report";
@@ -1511,5 +1512,52 @@ export function useDownloadExport(projectId: string) {
         }),
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: exportsKey(projectId) }),
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Access log of Platform admin (task 7.3, ADR-0085, slice 7 В5).
+
+const accessLogKeys = {
+  page: (q: AccessLogQuery) => ["access-log", q] as const,
+  admins: ["access-log", "admins"] as const,
+};
+
+/** Pages of the journal, newest first, for the filters. */
+export function useAccessLog(q: AccessLogQuery) {
+  const { client } = useApi();
+  return useInfiniteQuery({
+    queryKey: accessLogKeys.page(q),
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await client.GET("/api/admin/v1/access-log", {
+          params: { query: { ...q, ...(pageParam ? { after: pageParam } : {}) } },
+        }),
+      ),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+  });
+}
+
+/** Platform admins for the filter. */
+export function useAccessLogAdmins() {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: accessLogKeys.admins,
+    queryFn: async () => unwrap(await client.GET("/api/admin/v1/access-log/admins")),
+  });
+}
+
+/** The CSV statement of the filters, as a file. */
+export function useAccessLogCsv() {
+  const { client } = useApi();
+  return useMutation({
+    mutationFn: async (q: AccessLogQuery): Promise<Blob> =>
+      unwrap(
+        await client.GET("/api/admin/v1/access-log/export", {
+          params: { query: q },
+          parseAs: "blob",
+        }),
+      ) as Blob,
   });
 }
