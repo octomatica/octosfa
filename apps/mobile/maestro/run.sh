@@ -46,14 +46,13 @@ status=0
   -e "PROJECT_ID=$(value E2E_PROJECT_ID)" \
   -e "OUTLET_ID=$(value E2E_OUTLET_ID)" || status=$?
 
-# What the screen held when a step failed, from the hierarchy Maestro keeps with that step: id,
-# text and accessibility text of each element. The CI log shows it without the artifact.
+# What the screen held when a step failed: Maestro keeps the hierarchy of that step in
+# screen-hierarchy/ of the flow's directory. Id, text and accessibility text of each element go to
+# the CI log, readable without the artifact.
 if [ "$status" -ne 0 ]; then
-  find "$out" -name 'commands-*.json' -print0 | while IFS= read -r -d '' f; do
-    jq -e 'any(.[]; .metadata.status == "FAILED")' "$f" >/dev/null 2>&1 || continue
-    echo "::group::Screen at the failed step: $(basename "$f" .json)"
-    jq -r '[.[] | select(.metadata.status == "FAILED")] | last | .. | objects
-      | select(has("attributes")) | .attributes
+  find "$out" -path '*screen-hierarchy/*.json' -print0 | sort -z | while IFS= read -r -d '' f; do
+    echo "::group::Screen at a failed step: ${f#"$out"/}"
+    jq -r '.. | objects | select(has("attributes")) | .attributes
       | [.["resource-id"], .text, .accessibilityText] | map(. // "")
       | select(any(. != "")) | join(" | ")' "$f" || true
     echo "::endgroup::"
