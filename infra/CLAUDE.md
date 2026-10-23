@@ -50,6 +50,7 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 - Valkey (5.2): контейнер `valkey` (AOF, том `valkey-data`, без порта и пароля), поднимается шагом «database» `deploy.sh`; воркер работает с ним с превью фото (5.6) и выгрузок (5.9). Production — Managed Valkey (срез 7).
 - Фото (1.13) — Backblaze B2, бакет `octosfa-staging-photos`, S3-совместимый API. Ключ B2 только на этот бакет (ADR-0006). API получает `S3_*` ([apps/api/CLAUDE.md](../apps/api/CLAUDE.md), таблица переменных), их пишет `make-env.sh` из `B2_*` ниже; `S3_FORCE_PATH_STYLE=false` (бакет в имени хоста). Телефон загружает фото прямо в B2 по ссылке от API, через сервер staging файлы не идут.
 - Sentry (0.11): API получает `SENTRY_DSN` из секрета `SENTRY_DSN_API` и `SENTRY_ENVIRONMENT=staging`; версия (sha) вшита в образ. Админка — DSN, окружение и sha вшиваются при сборке образа.
+- Алерты (7.1, [ADR-0092](../docs/adr/0092-alerts-in-sentry.md)): воркер шлёт пороги и пульс монитора cron `worker` в проект API; проверку доступности `/health` и правила писем владелец ставит в Sentry по [docs/runbooks/sentry-alerts.md](../docs/runbooks/sentry-alerts.md). Что делать по письму — [docs/runbooks/](../docs/runbooks/README.md).
 
 **Sentry в Environment `staging`** (дополняют имена [ADR-0010](../docs/adr/0010-staging-shared-server.md)):
 
@@ -277,3 +278,33 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
 **Если Testcontainers не стартует на rootless Docker** (ошибка про Ryuk или сокет): добавь в `.env` экземпляров `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/user/<uid>/docker.sock` и перезапусти службы. Пока не починено — очисти `CI_RUNNER`.
 
 **Откат:** очистить переменную `CI_RUNNER` — `ts` и `dart` снова на GitHub со следующего прогона.
+
+## Релиз мобилки
+
+Workflow `.github/workflows/mobile-release.yml` ([ADR-0090](../docs/adr/0090-mobile-release-without-stores.md)): тег `mobile/vX.Y.Z` → на раннере `octosfa-ci` этой машины сборка `io.octomatica.sfa.staging`, подпись ключом релизов, рассылка тестерам Firebase App Distribution; затем на облачном раннере — GitHub Release с APK. Сам процесс релиза — [apps/mobile/CLAUDE.md](../apps/mobile/CLAUDE.md#релиз). Облачного запасного варианта нет: машина выключена — job ждёт в очереди; когда она вернулась, Actions → прогон → Re-run all jobs.
+
+**Где что лежит.** Код любого PR выполняется на этой машине под тем же `octosfa-ci`, поэтому всё, что лежит у этого пользователя (файлы, `.env` раннера), считается видимым для веток. Отсюда разделение:
+
+| Что | Где | Почему |
+|---|---|---|
+| файл ключа `octosfa-upload.jks` | `/home/octosfa-ci/release/`, `chmod 600`; путь — `SFA_UPLOAD_KEYSTORE` в `.env` раннера; копия — в твоём менеджере паролей | без паролей файл бесполезен; потеря ключа = тестеры переустанавливают приложение, а в #272 — замена upload key через поддержку Google |
+| пароли и алиас ключа, ключ сервисного аккаунта App Distribution, `SENTRY_DSN` мобилки, `STADIA_MAPS_API_KEY` | секреты GitHub Environment `mobile-release` | Environment отдаёт их только тегам `mobile/v*`, код PR их не получает |
+| группы тестеров | переменная Environment `FIREBASE_TESTER_GROUPS` | не секрет |
+
+**Настройка (один раз, владелец).**
+
+1. **Ключ.** Под своим пользователем, в пустом каталоге: `keytool -genkeypair -v -keystore octosfa-upload.jks -storetype PKCS12 -keyalg RSA -keysize 4096 -validity 10000 -alias upload` (keytool из `jdk17-openjdk`; спросит пароль — в PKCS12 он один на хранилище и ключ — и имя: `CN=Octomatica`). Файл и пароль — в менеджер паролей. Затем: `sudo install -d -m 700 -o octosfa-ci -g octosfa-ci /home/octosfa-ci/release && sudo install -m 600 -o octosfa-ci -g octosfa-ci octosfa-upload.jks /home/octosfa-ci/release/` и удали свою копию с диска.
+2. **Ruby и Bundler** для fastlane: `sudo pacman -S --needed ruby base-devel`; под `octosfa-ci` (`sudo machinectl shell octosfa-ci@`): `gem install bundler -v "$(tail -1 <путь к клону>/apps/mobile/Gemfile.lock | tr -d ' ')"` (Ruby в Manjaro ставит gem’ы в домашний каталог), затем `ruby -e 'puts Gem.user_dir'` — добавь его `/bin` в `~/actions-runner-ci-1/.path` (одна строка PATH через `:`).
+3. **`.env` раннера** `~/actions-runner-ci-1/.env` — добавь `SFA_UPLOAD_KEYSTORE=/home/octosfa-ci/release/octosfa-upload.jks`; `ANDROID_HOME` и `JAVA_HOME` там уже есть (раздел «Раннеры ts и dart»). Перезапусти службу: `sudo sh -c 'cd /home/octosfa-ci/actions-runner-ci-1 && ./svc.sh stop && ./svc.sh start'`.
+4. **App Distribution.** Firebase Console → проект → App Distribution → выбрать Android-приложение `io.octomatica.sfa.staging` → Get started. Testers & Groups → Add group, например «Testers» (alias `testers`) → добавить email тестеров. Каждый тестер один раз принимает приглашение из письма и ставит App Tester (или открывает ссылку в браузере телефона).
+5. **Сервисный аккаунт.** Google Cloud Console того же проекта → IAM & Admin → Service accounts → Create: `app-distribution-release`, роль **Firebase App Distribution Admin**, больше ничего → Keys → Add key → JSON. Содержимое файла — в секрет (шаг 6), файл удали.
+6. **Environment.** GitHub → репозиторий → Settings → Environments → New environment `mobile-release`. Deployment branches and tags → Selected branches and tags → Add deployment branch or tag rule → Ref type **Tag**, шаблон `mobile/v*`. Environment secrets: `SFA_UPLOAD_KEYSTORE_PASSWORD` и `SFA_UPLOAD_KEY_PASSWORD` (оба — пароль шага 1), `SFA_UPLOAD_KEY_ALIAS` (`upload`), `FIREBASE_APP_DISTRIBUTION_CREDENTIALS` (JSON шага 5 целиком), `SENTRY_DSN` (DSN мобильного проекта Sentry, тот же, что для TestFlight), `STADIA_MAPS_API_KEY`. Environment variables: `FIREBASE_TESTER_GROUPS` = `testers` (несколько — через запятую).
+7. **По желанию — защита тегов.** Settings → Rules → Rulesets → New tag ruleset: Target `mobile/v*`, Restrict creations/updates/deletions, в Bypass list — только ты. Тогда тег релиза не поставит никто, кроме тебя.
+
+**Проверка:** PR «Release X.Y.Z» слит → тег → Actions → «Mobile release»: job `Android to App Distribution` (~10 мин; первый — дольше: `bundle install` и Gradle), потом `GitHub Release`. Письмо приходит тестерам группы; в Releases — «Mobile X.Y.Z (N)» с APK.
+
+**Первая сборка с ключом релизов** не ставится поверх staging-APK, собранного раньше на другой машине или отладочным ключом: «App not installed». Отправить всё из «Upload», удалить старое приложение, поставить из App Distribution. Дальше обновления ставятся поверх.
+
+**Если упало:** `check` — тег не совпадает с `pubspec.yaml` или нет секции в `CHANGELOG.md`: удали тег (`git push origin :refs/tags/mobile/vX.Y.Z`), поправь PR-ом, поставь снова. `bundle install` — нет компилятора или Bundler (шаг 2). Подпись — неверный пароль или путь (шаги 1, 3, 6). App Distribution 403 — роль сервисного аккаунта или приложение не подключено (шаги 4–5).
+
+**Откат:** удалить тег и GitHub Release; сборку — в Firebase Console → App Distribution → Releases. Отказ от workflow — удалить Environment `mobile-release` (секреты уходят вместе с ним) и вернуться к ручной сборке ([apps/mobile/CLAUDE.md](../apps/mobile/CLAUDE.md#тестовая-сборка-staging)).

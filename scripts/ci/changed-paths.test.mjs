@@ -49,6 +49,7 @@ const none = {
   e2e: "false",
   mobile_it: "false",
   mobile_flows: "false",
+  mobile_release: "false",
   staging: "false",
   help: "false",
   loadtest: "false",
@@ -118,6 +119,23 @@ test("mobile code triggers dart, mobile-it and the flows only", () => {
 
 test("a Maestro flow triggers the flows", () => {
   assert.equal(filters(["apps/mobile/maestro/s1-7.yaml"]).mobile_flows, "true");
+});
+
+test("the release path triggers its check: workflows, release script, Android build and signing", () => {
+  for (const file of [
+    ".github/workflows/mobile-release.yml",
+    ".github/workflows/deploy-staging.yml",
+    ".github/actionlint.yaml",
+    "scripts/release/mobile-release.mjs",
+    "apps/mobile/android/app/build.gradle.kts",
+    "apps/mobile/fastlane/Fastfile",
+    "apps/mobile/Gemfile.lock",
+    "apps/mobile/tool/staging.sh",
+    "apps/mobile/pubspec.yaml",
+  ]) {
+    assert.equal(filters([file]).mobile_release, "true", file);
+  }
+  assert.deepEqual(filters(["apps/mobile/lib/main.dart"]).mobile_release, "false");
 });
 
 test("the demo set triggers the API tests and the shared fixtures in dart", () => {

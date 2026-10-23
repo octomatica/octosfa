@@ -44,6 +44,7 @@ import {
   type ProjectAccess,
   projectDirectory,
   projectLookup,
+  projectNameDirectory,
   projectSettings,
 } from "../src/modules/projects/index.ts";
 import { createReleases } from "../src/modules/releases/index.ts";
@@ -280,6 +281,7 @@ export async function harness(
     db: authDb,
     auth,
     accounts: auth.accounts,
+    projects: projectNameDirectory,
     minAppVersion: options.minAppVersion,
     nowMs: () => now.getTime(),
   });

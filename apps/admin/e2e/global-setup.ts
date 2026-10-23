@@ -206,13 +206,15 @@ export default async function globalSetup() {
       .start();
     // The mart worker as on staging (infra/staging/compose.yaml): `sfa_app` only, the default poll
     // of 5 s, thumbnails in Valkey. Specs that write the marts straight into `rpt` stay as they are:
-    // the worker replaces only the rows of the events it gets (ADR-0062 п. 8).
+    // the worker replaces only the rows of the events it gets (ADR-0062 п. 8). Retention runs every
+    // minute instead of hourly, so a photo past its term goes within a spec (retention.spec.ts).
     const workerLog = createWriteStream(`${LOG_DIR}/worker.log`);
     const worker = await new GenericContainer(image)
       .withNetwork(network)
       .withEnvironment({
         DATABASE_URL_APP: inNetwork("sfa_app", ROLE_PASSWORD),
         REDIS_URL: "redis://valkey:6379",
+        RETENTION_INTERVAL_MINUTES: "1",
         ...storage,
         LOG_LEVEL: "info",
       })

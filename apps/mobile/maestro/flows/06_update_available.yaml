@@ -1,0 +1,53 @@
+# S7-6 (ADR-0069 p. 6, В11): the Platform admin releases a version above the app's own; the phone
+# shows the closable strip «Update available · 9.9.9» on «My day» and the work goes on; closed, it
+# does not come back for that version, also after a restart. The version is withdrawn at the end so
+# the other flows see no strip. integration_test/update_test.dart covers the same in the app's code.
+appId: ${APP_ID}
+name: S7-6 update available strip
+tags:
+  - slice-7
+env:
+  VERSION: 9.9.9
+onFlowStart:
+  - runScript:
+      file: ../scripts/release.js
+      env:
+        STATUS: released
+onFlowComplete:
+  - runScript:
+      file: ../scripts/release.js
+      env:
+        STATUS: withdrawn
+---
+- runFlow: ../common/login.yaml
+- tapOn:
+    id: tab.day
+- extendedWaitUntil:
+    visible:
+      id: update.available
+    timeout: 30000
+- assertVisible:
+    id: update.available.title
+    text: "Update available · ${VERSION}"
+# The strip does not stop the work: the outlets open under it.
+- tapOn:
+    id: tab.outlets
+- assertVisible:
+    id: outlet.${OUTLET_ID}
+- tapOn:
+    id: tab.day
+- tapOn:
+    id: update.available.dismiss
+- assertNotVisible:
+    id: update.available
+
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: project.name
+    timeout: 30000
+- tapOn:
+    id: tab.day
+- assertNotVisible:
+    id: update.available

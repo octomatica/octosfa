@@ -1,8 +1,8 @@
 # apps/worker — @sfa/worker
 
-Фоновые задачи ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)): витрины отчётов ([RFC-5](../../docs/rfc/0005-reporting.md), [ADR-0062](../../docs/adr/0062-report-marts-and-outbox.md), [ADR-0064](../../docs/adr/0064-mart-worker.md)), превью фото на BullMQ + Valkey ([ADR-0067](../../docs/adr/0067-photo-thumbnails-and-photo-report-api.md)), выгрузки в Excel и ZIP ([ADR-0076](../../docs/adr/0076-report-exports.md)), сроки хранения ([ADR-0086](../../docs/adr/0086-photo-retention.md)).
+Фоновые задачи ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)): витрины отчётов ([RFC-5](../../docs/rfc/0005-reporting.md), [ADR-0062](../../docs/adr/0062-report-marts-and-outbox.md), [ADR-0064](../../docs/adr/0064-mart-worker.md)), превью фото на BullMQ + Valkey ([ADR-0067](../../docs/adr/0067-photo-thumbnails-and-photo-report-api.md)), выгрузки в Excel и ZIP ([ADR-0076](../../docs/adr/0076-report-exports.md)), сроки хранения ([ADR-0086](../../docs/adr/0086-photo-retention.md)), алерты ([ADR-0092](../../docs/adr/0092-alerts-in-sentry.md)).
 
-**Статус:** витрины из `rpt_outbox` (5.2), превью 400 px (5.6), выгрузки (5.9), сроки хранения (7.4).
+**Статус:** витрины из `rpt_outbox` (5.2), превью 400 px (5.6), выгрузки (5.9), сроки хранения (7.4), алерты (7.1).
 
 ## Что внутри
 
@@ -16,6 +16,7 @@
 | `src/thumbs/` | превью (ADR-0067): `queue.ts` — очередь `thumbs` (BullMQ, `jobId` = фото) и её обработчик, `job.ts` — задача (строка `fact_photo`, оригинал, SHA-256, sharp, отметка `thumb_at` под `projectLock`), `image.ts` — ключ `_400` и sharp, `files.ts` — хранилище S3 (чтение потоком, загрузка multipart, удаление пачкой `remove`) |
 | `src/exports/` | выгрузки (ADR-0076): `queue.ts` — очередь `exports` (`jobId` = выгрузка), диспетчер (опрос `report_export_pending` раз в 2 с) и обработчик; `job.ts` — задача (строка `report_export`, статус, прогресс, пульс, ключ `exports/…`); `query.ts` — сохранённый API запрос под `sfa_app` курсором с `statement_timeout`; `excel.ts` — ExcelJS потоком: лист на каждый вид отчёта (имя дал API; каждый лист — свой курсор, лимит строк и прогресс — на весь файл), затем «Parameters»; `zip.ts` — yazl, имена `дата_точка_вопрос_N.jpg` |
 | `src/retention/` | сроки хранения (ADR-0086): раз в `RETENTION_INTERVAL_MINUTES` и при старте по проектам — фото с истёкшим `expires_at` пачками по 200 (сначала `files.remove` оригинала и `_400`, потом `photo.deleted_at` и пересборка `fact_photo` под `projectLock`), фото-примеры задач (под блокировкой `change_seq`), строки `report_export` (30 дней после срока файла) и `visit_rejection` (12 месяцев) |
+| `src/alerts/` | алерты (ADR-0092): `thresholds.ts` — пороги Г1 одним запросом на проект под `sfa_app` (`outbox_lag`, `export_stuck`, `photo_pending`, `rejected_share` от 20 загрузок); `alerts.ts` — задача сразу и раз в 5 мин: пересечённый порог — предупреждение в Sentry раз в 6 ч, пока не вернётся в норму (окно в памяти); затем check-in монитора `worker`: `ok` или `error`, если цикл витрин или сроков хранения молчит или база не читается |
 | `src/errors.ts`, `src/logger.ts` | Sentry (теги `job`, `tenant`, `project`, `service=worker`; `scrubEvent` вычищает email, токены и параметры упавшего запроса Drizzle из текста ошибок, #38), pino |
 | `test/` | Testcontainers: один Postgres на прогон, своя база на файл; `createWorld` и `add*` пишут рабочие строки владельцем, как их оставил бы API; `storage.ts` — MinIO и Valkey для тестов превью |
 
@@ -34,6 +35,7 @@
 - Файлы выгрузок не удаляет воркер: их удаляет правило жизненного цикла бакета на `exports/` (ADR-0076 п. 9).
 - Сроки хранения: сначала файлы в бакете, потом отметка `deleted_at` — сбой между шагами повторяется безопасно, отметки без удалённого файла не бывает. `fact_photo.deleted_at` копируется из `photo.deleted_at`, пересборка визита отметку не теряет. Без хранилища фото не удаляются (предупреждение при старте).
 - Удаление данных и сроки хранения — чувствительные изменения.
+- Новый долгий цикл процесса добавляется в `loops` задачи алертов (`main.ts`) со своим порогом молчания; новый порог — в `thresholds.ts`, строка в таблице ADR-0092 п. 3 и в [runbook](../../docs/runbooks/worker-failure.md). Монитор cron на бесплатном плане Sentry один — `worker`; отдельные check-in — только вместе с платным планом (ADR-0092 п. 6). Правила писем и проверка доступности — в Sentry, по [runbook](../../docs/runbooks/sentry-alerts.md).
 
 ## Переменные
 

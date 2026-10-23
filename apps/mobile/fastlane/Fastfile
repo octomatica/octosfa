@@ -1,11 +1,20 @@
-# Delivery of the staging test app io.octomatica.sfa.staging to TestFlight (ADR-0029). Runs on the
-# owner's Mac, not in CI (ADR-0013): `bundle exec fastlane ios staging` from apps/mobile.
+# Delivery of the staging test app io.octomatica.sfa.staging to testers, from apps/mobile:
+#   `bundle exec fastlane ios staging` - TestFlight, on the owner's Mac, not in CI (ADR-0013, ADR-0029);
+#   `bundle exec fastlane android staging` - Firebase App Distribution, run by the release workflow
+#   .github/workflows/mobile-release.yml on the tag mobile/vX.Y.Z (ADR-0090).
 #
 # Environment (secrets never live in the repository, ADR-0006):
-#   APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_API_ISSUER_ID - App Store Connect API key
-#   APP_STORE_CONNECT_API_KEY_PATH - path to its AuthKey_<id>.p8, outside the repository
 #   SENTRY_DSN - DSN of the mobile Sentry project; a build for testers without it is refused
 #   FLUTTER - optional Flutter command for tool/staging.sh (default `fvm flutter`)
+# iOS:
+#   APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_API_ISSUER_ID - App Store Connect API key
+#   APP_STORE_CONNECT_API_KEY_PATH - path to its AuthKey_<id>.p8, outside the repository
+# Android:
+#   SFA_UPLOAD_KEYSTORE - path to the release keystore on the release runner, outside the repository
+#   SFA_UPLOAD_KEYSTORE_PASSWORD, SFA_UPLOAD_KEY_ALIAS, SFA_UPLOAD_KEY_PASSWORD - its passwords and alias
+#   FIREBASE_APP_DISTRIBUTION_CREDENTIALS - JSON key of the service account allowed to distribute
+#   FIREBASE_TESTER_GROUPS - aliases of the App Distribution tester groups, comma-separated
+#   RELEASE_NOTES_FILE - the CHANGELOG.md section of the version (scripts/release/mobile-release.mjs)
 
 default_platform(:ios)
 skip_docs
@@ -24,9 +33,21 @@ def pubspec_version
   [match[1], match[2].to_i]
 end
 
+# Firebase app ID of the Android app `package`, from google-services.json: the Android build needs
+# that file anyway, and the ID stays out of the workflow.
+def firebase_android_app_id(package)
+  path = File.join(MOBILE_DIR, "android", "app", "google-services.json")
+  UI.user_error!("#{path} is missing (scripts/ci/firebase-config.sh android)") unless File.file?(path)
+  client = JSON.parse(File.read(path))["client"].to_a.find do |entry|
+    entry.dig("client_info", "android_client_info", "package_name") == package
+  end
+  UI.user_error!("google-services.json has no Android app #{package}: add it in the Firebase project") unless client
+  client.dig("client_info", "mobilesdk_app_id")
+end
+
 def required_env(name)
   value = ENV[name].to_s
-  UI.user_error!("#{name} is not set (apps/mobile/CLAUDE.md, «Тестовая сборка staging»)") if value.empty?
+  UI.user_error!("#{name} is not set (apps/mobile/CLAUDE.md, «Тестовая сборка staging» and «Релиз»)") if value.empty?
   value
 end
 
@@ -102,5 +123,37 @@ platform :ios do
     ipas = Dir[File.join(ipa_dir, "*.ipa")]
     UI.user_error!("expected one .ipa in #{ipa_dir}, found #{ipas.length}") unless ipas.length == 1
     ipas.first
+  end
+end
+
+platform :android do
+  desc "Build the staging APK signed with the release key and send it to the App Distribution testers"
+  lane :staging do
+    required_env("SENTRY_DSN") # testers' errors must reach Sentry
+    # A build signed with a debug key does not install over the previous one: testers would have to
+    # delete the app and the visits not yet sent with it.
+    keystore = required_env("SFA_UPLOAD_KEYSTORE")
+    UI.user_error!("SFA_UPLOAD_KEYSTORE: no file #{keystore}") unless File.file?(keystore)
+    %w[SFA_UPLOAD_KEYSTORE_PASSWORD SFA_UPLOAD_KEY_ALIAS SFA_UPLOAD_KEY_PASSWORD].each { |name| required_env(name) }
+    credentials = required_env("FIREBASE_APP_DISTRIBUTION_CREDENTIALS")
+    groups = required_env("FIREBASE_TESTER_GROUPS")
+    notes = required_env("RELEASE_NOTES_FILE")
+    app_id = firebase_android_app_id(STAGING_APP)
+    version, build_number = pubspec_version
+
+    apk = File.join(MOBILE_DIR, "build", "app", "outputs", "flutter-apk", "app-staging-release.apk")
+    FileUtils.rm_f(apk)
+    sh(File.join(MOBILE_DIR, "tool", "staging.sh"), "build", "apk")
+    UI.user_error!("the build left no #{apk}") unless File.file?(apk)
+
+    firebase_app_distribution(
+      app: app_id,
+      android_artifact_type: "APK",
+      android_artifact_path: apk,
+      groups: groups,
+      release_notes_file: notes,
+      service_credentials_json_data: credentials,
+    )
+    UI.success("Build #{version}+#{build_number} sent to App Distribution groups #{groups}")
   end
 end

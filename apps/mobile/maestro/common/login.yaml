@@ -7,18 +7,24 @@ appId: ${APP_ID}
     permissions:
       all: allow
 # The first start after clearState creates the encrypted database: on the owner's emulator under
-# load Android once called it «not responding». The dialog is answered «Wait», as a worker would.
+# load Android calls it «not responding», sometimes twice in a row. The dialog is answered «Wait»,
+# as a worker would, until the sign-in screen shows.
 - extendedWaitUntil:
     visible:
       id: "login\\.email|android:id/aerr_wait"
     timeout: 30000
-- runFlow:
-    when:
+- repeat:
+    times: 3
+    while:
       visible:
         id: android:id/aerr_wait
     commands:
       - tapOn:
           id: android:id/aerr_wait
+      - extendedWaitUntil:
+          visible:
+            id: "login\\.email|android:id/aerr_wait"
+          timeout: 30000
 - extendedWaitUntil:
     visible:
       id: login.email

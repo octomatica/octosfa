@@ -6584,7 +6584,7 @@ export interface components {
             /** @description The minimum served now, as `X-Min-App-Version`: the minimum supported release or `MIN_APP_VERSION` of the environment, whichever is higher */
             min_app_version: string;
             latest_version: string | null;
-            /** @description Devices in use (mobile members, not revoked, active user, live session) older than the minimum, by project */
+            /** @description Devices in use (mobile members, not revoked, active user, live session) older than the minimum, by project, ordered by client and project name */
             devices: {
                 /**
                  * @description `all` — every project (Platform admin); `own` — the projects where the user is Project admin or observer
@@ -6594,6 +6594,9 @@ export interface components {
                 below_minimum: {
                     /** Format: uuid */
                     project_id: string;
+                    project_name: string;
+                    /** @description The client of the project */
+                    tenant_name: string;
                     devices: number;
                 }[];
             };

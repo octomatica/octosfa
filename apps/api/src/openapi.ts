@@ -23,6 +23,7 @@ import {
   orgStructure,
   projectDirectory,
   projectLookup,
+  projectNameDirectory,
   projectSettings,
 } from "./modules/projects/index.ts";
 import { createReleases } from "./modules/releases/index.ts";
@@ -134,7 +135,12 @@ export function offlineModules() {
       storage: undefined,
     }),
     // Mobile responses tell `MIN_APP_VERSION` alone: the table cannot be read here.
-    releases: createReleases({ db: platformDb, auth, accounts: auth.accounts }),
+    releases: createReleases({
+      db: platformDb,
+      auth,
+      accounts: auth.accounts,
+      projects: projectNameDirectory,
+    }),
   };
 }
 

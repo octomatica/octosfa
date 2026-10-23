@@ -34,6 +34,7 @@ export {
 } from "./accept.ts";
 export { FORMER_MEMBER, VISIT_VIEWER_ROLES } from "./admin.ts";
 export { TaskResultPhoto, taskPhotoBody } from "./admin-routes.ts";
+export { type ExpireDemoPhotos, expireDemoPhotos } from "./demo-photos.ts";
 export {
   PhotoRejected,
   PhotoTooLarge,
