@@ -12,6 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { t, useT } from "@/i18n";
 import { intlLocale } from "@/i18n/format";
 import { describeChange, summarizeChanges } from "@/lib/config-changes";
 import { ApiError, cannotReach } from "@/lib/errors";
@@ -50,7 +51,7 @@ export const formatTime = (iso: string) =>
  * templates, blocks, questions and options on the way: `slice1_visit › checks › price › type`.
  */
 export function describePath(document: unknown, path: string): string {
-  if (path === "") return "the document";
+  if (path === "") return t().template.theDocument;
   const names: string[] = [];
   let node: unknown = document;
   const segments = path.split(".");
@@ -92,10 +93,10 @@ export async function readJsonObject(
   try {
     document = JSON.parse(await file.text());
   } catch (err) {
-    return { error: `Not a JSON file: ${(err as Error).message}` };
+    return { error: t().template.notJson((err as Error).message) };
   }
   if (document === null || typeof document !== "object" || Array.isArray(document)) {
-    return { error: "The file must hold one JSON object" };
+    return { error: t().template.oneObject };
   }
   return { document: document as Record<string, unknown> };
 }
@@ -112,13 +113,9 @@ export const publishedOutcome = (v: PublishedConfigDraft): Outcome => ({
 
 /** The warning of a publication some devices cannot use yet (ADR-0044 п. 6). */
 export function outdatedDevicesText(devices: OutdatedDevices): string | undefined {
-  if (devices === null) {
-    return "Could not check which devices understand this version. The version is published.";
-  }
+  if (devices === null) return t().template.devicesUnknown;
   if (devices.length === 0) return undefined;
-  const which =
-    devices.length === 1 ? "1 device has an app" : `${devices.length} devices have an app`;
-  return `${which} that does not understand this version. They keep using the previous version until the app is updated:`;
+  return t().template.outdated(devices.length);
 }
 
 /** A refused request as the outcome to show. */
@@ -149,24 +146,25 @@ export function OutcomeView({
   /** Shows the element of an issue (the builder selects it). */
   onIssue?: (path: string) => void;
 }) {
+  const m = useT().template;
   switch (outcome.kind) {
     case "uploaded":
-      return <Alert>The file is in the draft. Publish it to make it the current version.</Alert>;
+      return <Alert>{m.uploaded}</Alert>;
     case "reverted":
-      return <Alert>The draft is the current version again.</Alert>;
+      return <Alert>{m.reverted}</Alert>;
     case "published": {
       const warning = withoutTemplateText(outcome.withoutTemplate);
       const devices = outdatedDevicesText(outcome.outdatedDevices);
       return (
         <Alert className="grid gap-2">
-          <p>Published version {outcome.version}. It is now the current version.</p>
+          <p>{m.publishedVersion(outcome.version)}</p>
           {outcome.changes === null ? (
-            <p>The first version.</p>
+            <p>{m.firstVersion}</p>
           ) : (
             <>
               <p>{summarizeChanges(outcome.changes)}.</p>
               {outcome.changes.length > 0 && (
-                <ul aria-label="Changes" className="list-disc pl-5 text-sm">
+                <ul aria-label={m.changes} className="list-disc pl-5 text-sm">
                   {outcome.changes.map((c) => (
                     <li key={`${c.kind}:${c.template}:${c.key}`}>{describeChange(c)}</li>
                   ))}
@@ -178,11 +176,9 @@ export function OutcomeView({
             <div className="grid gap-1 text-sm text-destructive">
               <p>{devices}</p>
               {outcome.outdatedDevices && (
-                <ul aria-label="Outdated devices" className="list-disc pl-5">
+                <ul aria-label={m.outdatedDevices} className="list-disc pl-5">
                   {outcome.outdatedDevices.map((d) => (
-                    <li key={d.device_id}>
-                      {d.user_name} — {d.model}, app {d.app_version}
-                    </li>
+                    <li key={d.device_id}>{m.deviceLine(d.user_name, d.model, d.app_version)}</li>
                   ))}
                 </ul>
               )}
@@ -192,7 +188,7 @@ export function OutcomeView({
             <p className="text-sm text-destructive">
               {warning}{" "}
               <Link to="/projects/$projectId/plan" params={{ projectId }} className="underline">
-                Open the visit plan
+                {m.openPlan}
               </Link>
             </p>
           )}
@@ -204,13 +200,11 @@ export function OutcomeView({
       return (
         <Alert variant="destructive" className="grid gap-2">
           <p>
-            Another admin saved the draft
-            {outcome.draft.saved_at ? ` at ${formatTime(outcome.draft.saved_at)}` : ""}. Load the
-            current draft to continue.
+            {m.conflict(outcome.draft.saved_at ? formatTime(outcome.draft.saved_at) : undefined)}
           </p>
           <div className="flex gap-2">
             <Button type="button" variant="outline" size="sm" onClick={onReload}>
-              Load current draft
+              {m.loadCurrent}
             </Button>
             {mine && (
               <Button
@@ -219,7 +213,7 @@ export function OutcomeView({
                 size="sm"
                 onClick={() => download("visit-template-mine.json", mine)}
               >
-                Download my file
+                {m.downloadMine}
               </Button>
             )}
           </div>
@@ -229,12 +223,12 @@ export function OutcomeView({
     case "issues":
       return (
         <Alert variant="destructive" className="grid gap-2">
-          <p>The draft was not published; the current version is unchanged.</p>
-          <Table aria-label="Errors">
+          <p>{m.notPublished}</p>
+          <Table aria-label={m.errors}>
             <TableHeader>
               <TableRow>
-                <TableHead>Where</TableHead>
-                <TableHead>Error</TableHead>
+                <TableHead>{m.where}</TableHead>
+                <TableHead>{m.error}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

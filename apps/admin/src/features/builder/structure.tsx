@@ -21,6 +21,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
+import { t, useT } from "@/i18n";
 import {
   addBlock,
   addQuestion,
@@ -37,7 +38,7 @@ import { QUESTION_TYPES } from "@/lib/builder/question-types";
 import { cn } from "@/lib/utils";
 import { useBuilder } from "./context";
 
-const typeLabel = (type: unknown) => QUESTION_TYPES.find((t) => t.type === type)?.label ?? "?";
+const typeLabel = (type: unknown) => QUESTION_TYPES.find((q) => q.type === type)?.label ?? "?";
 
 function NodeButton({ id, children, label }: { id: string; children: ReactNode; label: string }) {
   const { selected, select } = useBuilder();
@@ -63,7 +64,7 @@ function Handle({ name, sortable }: { name: string; sortable: ReturnType<typeof 
     <button
       type="button"
       className="cursor-grab touch-none px-1 text-muted-foreground"
-      aria-label={`Drag ${name}`}
+      aria-label={t().builder.drag(name)}
       {...sortable.attributes}
       {...sortable.listeners}
     >
@@ -84,7 +85,7 @@ function QuestionItem({ question }: { question: QuestionNode }) {
   return (
     <li ref={sortable.setNodeRef} style={sortableStyle(sortable)} className="flex items-center">
       <Handle name={name} sortable={sortable} />
-      <NodeButton id={question.id} label={`Question ${name}`}>
+      <NodeButton id={question.id} label={t().builder.questionOf(name)}>
         {name}
         <span className="ml-1 text-xs text-muted-foreground">
           · {typeLabel(question.data.type)}
@@ -109,16 +110,17 @@ function BlockItem({ block }: { block: BlockNode }) {
   const perProduct =
     typeof block.data.repeat === "object" &&
     (block.data.repeat as { mode?: unknown } | null)?.mode === "per_product";
+  const b = useT().builder;
   return (
     <li ref={sortable.setNodeRef} style={sortableStyle(sortable)} className="grid gap-0.5">
       <div className="flex items-center">
         <Handle name={name} sortable={sortable} />
-        <NodeButton id={block.id} label={`Block ${name}`}>
+        <NodeButton id={block.id} label={b.blockOf(name)}>
           <span className="font-medium">{name}</span>
-          {perProduct && <span className="ml-1 text-xs text-muted-foreground">· per SKU</span>}
+          {perProduct && <span className="ml-1 text-xs text-muted-foreground">{b.perSku}</span>}
         </NodeButton>
       </div>
-      <ul className="ml-5 grid gap-0.5 border-l pl-2" aria-label={`Questions of ${name}`}>
+      <ul className="ml-5 grid gap-0.5 border-l pl-2" aria-label={b.questionsOf(name)}>
         <SortableContext
           items={block.questions.map((q) => q.id)}
           strategy={verticalListSortingStrategy}
@@ -134,10 +136,10 @@ function BlockItem({ block }: { block: BlockNode }) {
             variant="ghost"
             size="sm"
             className="h-7 text-xs"
-            aria-label={`Add a question to ${name}`}
+            aria-label={b.addQuestionTo(name)}
             onClick={() => add((d) => addQuestion(d, block.id, published))}
           >
-            + question
+            {b.addQuestion}
           </Button>
         </li>
       </ul>
@@ -148,12 +150,13 @@ function BlockItem({ block }: { block: BlockNode }) {
 function TemplateItem({ template }: { template: TemplateNode }) {
   const { add, published } = useBuilder();
   const name = nodeName(template);
+  const b = useT().builder;
   return (
     <li className="grid gap-1">
-      <NodeButton id={template.id} label={`Template ${name}`}>
+      <NodeButton id={template.id} label={b.templateOf(name)}>
         <span className="font-semibold">{name}</span>
       </NodeButton>
-      <ul className="grid gap-1" aria-label={`Blocks of ${name}`}>
+      <ul className="grid gap-1" aria-label={b.blocksOf(name)}>
         <SortableContext
           items={template.blocks.map((b) => b.id)}
           strategy={verticalListSortingStrategy}
@@ -168,10 +171,10 @@ function TemplateItem({ template }: { template: TemplateNode }) {
           type="button"
           variant="outline"
           size="sm"
-          aria-label={`Add a block to ${name}`}
+          aria-label={b.addBlockTo(name)}
           onClick={() => add((d) => addBlock(d, template.id, published))}
         >
-          + block
+          {b.addBlock}
         </Button>
       </div>
     </li>
@@ -197,18 +200,19 @@ export function Structure() {
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (over) restructure((d) => applyDrop(d, String(active.id), String(over.id)));
   };
+  const b = useT().builder;
   return (
-    <nav aria-label="Structure" className="grid content-start gap-3">
-      <h2 className="text-sm font-semibold">Structure</h2>
+    <nav aria-label={b.structure} className="grid content-start gap-3">
+      <h2 className="text-sm font-semibold">{b.structure}</h2>
       <DndContext sensors={sensors} collisionDetection={collisionDetection} onDragEnd={onDragEnd}>
         <ul className="grid gap-4">
-          {doc.templates.map((t) => (
-            <TemplateItem key={t.id} template={t} />
+          {doc.templates.map((template) => (
+            <TemplateItem key={template.id} template={template} />
           ))}
         </ul>
       </DndContext>
       {doc.templates.length === 0 && (
-        <p className="text-sm text-muted-foreground">No templates yet.</p>
+        <p className="text-sm text-muted-foreground">{b.noTemplates}</p>
       )}
       <div>
         <Button
@@ -217,7 +221,7 @@ export function Structure() {
           size="sm"
           onClick={() => add((d) => addTemplate(d, published))}
         >
-          + template
+          {b.addTemplate}
         </Button>
       </div>
     </nav>

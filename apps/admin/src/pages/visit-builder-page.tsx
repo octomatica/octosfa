@@ -33,6 +33,7 @@ import {
   useProductLists,
   useProjects,
 } from "@/features/queries";
+import { t, useT } from "@/i18n";
 import { canPublishConfig } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import {
@@ -58,17 +59,21 @@ import { LoadState, PageTitle } from "./app-layout";
 export { autosave };
 
 function statusText(status: SaveStatus, draft: ConfigDraft): string {
+  const texts = t();
+  const b = texts.builder;
   switch (status.kind) {
     case "saved":
-      return draft.saved_at ? "All changes saved." : "No changes yet.";
+      return draft.saved_at ? b.allSaved : b.noChanges;
     case "pending":
-      return "Unsaved changes…";
+      return b.unsaved;
     case "saving":
-      return "Saving…";
+      return texts.common.saving;
     case "error":
-      return `Could not save: ${status.error instanceof ApiError ? status.error.message : cannotReach()}`;
+      return texts.common.couldNotSave(
+        status.error instanceof ApiError ? status.error.message : cannotReach(),
+      );
     case "conflict":
-      return "Not saved.";
+      return b.notSaved;
   }
 }
 
@@ -90,12 +95,6 @@ function brokenBy(before: BuilderDoc, after: BuilderDoc): BrokenReference[] {
     return [];
   }
 }
-
-const BROKEN_TEXT: Record<string, string> = {
-  forward_reference: "is now below it",
-  unknown_question: "is gone",
-  per_product_reference: "is now in a block per SKU",
-};
 
 /** Label of the block or question `key` of the template at `path`. */
 function labelAt(config: VisitConfig, path: string, key: string): string {
@@ -120,11 +119,10 @@ function BrokenWarning({
   onUndo: () => void;
   onKeep: () => void;
 }) {
+  const b = useT().builder;
   return (
-    <Alert variant="destructive" aria-label="Broken conditions">
-      <p className="font-medium">
-        This change breaks conditions: a condition reads only questions above it.
-      </p>
+    <Alert variant="destructive" aria-label={b.brokenConditions}>
+      <p className="font-medium">{b.breaks}</p>
       <ul className="my-2 grid gap-1">
         {broken.refs.map((r) => (
           <li key={r.path}>
@@ -134,23 +132,24 @@ function BrokenWarning({
               className="h-auto p-0 text-left text-destructive"
               onClick={() => onSelect(r.path)}
             >
-              «{labelAt(config, r.path, r.owner)}» reads «{labelAt(config, r.path, r.question)}»,
-              which {BROKEN_TEXT[r.code] ?? "it may not read"}.
+              {b.reads(
+                labelAt(config, r.path, r.owner),
+                labelAt(config, r.path, r.question),
+                b.broken[r.code] ?? b.mayNotRead,
+              )}
             </Button>
           </li>
         ))}
       </ul>
-      {broken.stale && (
-        <p className="mb-2 text-xs">The draft changed since: fix the conditions in the editor.</p>
-      )}
+      {broken.stale && <p className="mb-2 text-xs">{b.staleDraft}</p>}
       <div className="flex gap-2">
         {!broken.stale && (
           <Button type="button" size="sm" variant="outline" onClick={onUndo}>
-            Undo
+            {b.undo}
           </Button>
         )}
         <Button type="button" size="sm" variant="ghost" onClick={onKeep}>
-          Keep the change
+          {b.keep}
         </Button>
       </div>
     </Alert>
@@ -295,6 +294,8 @@ function Builder(props: BuilderProps) {
     saver.status.kind === "conflict"
       ? (failure(saver.status.error, saver.status.mine) as Outcome)
       : outcome;
+  const texts = useT();
+  const b = texts.builder;
 
   const state: BuilderState | null =
     doc && config
@@ -316,7 +317,11 @@ function Builder(props: BuilderProps) {
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
-        <p role="status" aria-label="Save status" className="mr-auto text-sm text-muted-foreground">
+        <p
+          role="status"
+          aria-label={b.saveStatus}
+          className="mr-auto text-sm text-muted-foreground"
+        >
           {statusText(saver.status, draft)}
           {saver.status.kind === "error" && (
             <Button
@@ -326,16 +331,16 @@ function Builder(props: BuilderProps) {
               onClick={() => void saver.retry()}
               className="h-auto py-0"
             >
-              Retry
+              {b.retry}
             </Button>
           )}
         </p>
         <Button type="button" disabled={busy || !doc} onClick={() => void onPublish()}>
-          Publish
+          {texts.template.publish}
         </Button>
         {hasCurrent && (
           <Button type="button" variant="outline" disabled={busy} onClick={() => void onRevert()}>
-            Revert changes
+            {texts.template.revert}
           </Button>
         )}
         <Button
@@ -344,18 +349,18 @@ function Builder(props: BuilderProps) {
           disabled={busy}
           onClick={() => fileInput.current?.click()}
         >
-          Import JSON
+          {b.importJson}
         </Button>
         <input
           ref={fileInput}
           type="file"
           className="hidden"
-          aria-label="Template file (JSON)"
+          aria-label={texts.template.file}
           accept="application/json,.json"
           onChange={(e) => void onImport(e.target.files?.[0])}
         />
         <Button type="button" variant="outline" onClick={onExport}>
-          Export JSON
+          {b.exportJson}
         </Button>
       </div>
       {shown && (
@@ -396,21 +401,24 @@ function Builder(props: BuilderProps) {
             <div className="rounded-lg border p-3">
               <Structure />
             </div>
-            <section aria-label="Editor" className="grid content-start gap-6 rounded-lg border p-4">
-              <h2 className="text-sm font-semibold">Editor</h2>
+            <section
+              aria-label={b.editor}
+              className="grid content-start gap-6 rounded-lg border p-4"
+            >
+              <h2 className="text-sm font-semibold">{b.editor}</h2>
               <NodeEditor />
             </section>
-            <aside aria-label="Preview" className="grid content-start gap-2 rounded-lg border p-4">
-              <h2 className="text-sm font-semibold">Preview</h2>
+            <aside
+              aria-label={b.preview}
+              className="grid content-start gap-2 rounded-lg border p-4"
+            >
+              <h2 className="text-sm font-semibold">{b.preview}</h2>
               <Preview />
             </aside>
           </fieldset>
         </BuilderContext.Provider>
       ) : (
-        <Alert variant="destructive">
-          The draft is not a visit template the builder can open. Export it, fix the JSON file and
-          import it, or revert the changes.
-        </Alert>
+        <Alert variant="destructive">{b.cannotOpen}</Alert>
       )}
     </>
   );
@@ -448,6 +456,7 @@ export function VisitBuilderPage() {
 
   const ready = draft.data && versions.data && lists.data && documentsReady;
   const current = versions.data?.current_version;
+  const b = useT().builder;
   return (
     <>
       <Link
@@ -455,11 +464,11 @@ export function VisitBuilderPage() {
         params={{ projectId }}
         className="text-sm text-muted-foreground hover:underline"
       >
-        ← Visit template
+        {b.back}
       </Link>
-      <PageTitle>{project?.data?.name ?? "Project"} · Visit builder</PageTitle>
+      <PageTitle>{b.title(project?.data?.name)}</PageTitle>
       {!allowed ? (
-        <Alert>Only Platform admin and the Project admin edit the visit template.</Alert>
+        <Alert>{b.notAllowed}</Alert>
       ) : (
         <>
           <LoadState
@@ -467,11 +476,7 @@ export function VisitBuilderPage() {
             error={draft.error ?? versions.error ?? lists.error ?? documentsError}
           />
           {versions.data && (
-            <p className="text-sm">
-              {current
-                ? `Current version: ${current}. Changes go to the draft until you publish them.`
-                : "Nothing is published yet. Changes go to the draft until you publish them."}
-            </p>
+            <p className="text-sm">{current ? b.current(current) : b.nothingPublished}</p>
           )}
           {ready && draft.data && (
             <Builder
@@ -490,7 +495,7 @@ export function VisitBuilderPage() {
           )}
           {draft.data?.saved_at && (
             <p className="text-xs text-muted-foreground">
-              Draft last saved {formatTime(draft.data.saved_at)}.
+              {b.lastSaved(formatTime(draft.data.saved_at))}
             </p>
           )}
         </>

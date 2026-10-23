@@ -7,6 +7,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCancelReasons, useCreateCancelReason, useUpdateCancelReason } from "@/features/queries";
+import { useT } from "@/i18n";
 import { slugKey } from "@/lib/builder/keys";
 import { REASON_KEY_MAX, REASON_NAME_MAX, reasonErrors } from "@/lib/cancel-reasons";
 import { ApiError, errorText } from "@/lib/errors";
@@ -24,27 +25,28 @@ function refusal(err: unknown): { field: "name" | "key" | "active" | "form"; tex
 
 export function CancelReasonsCard({ projectId }: { projectId: string }) {
   const reasons = useCancelReasons(projectId);
+  const texts = useT();
+  const c = texts.cancelReasons;
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>Cancellation reasons</h2>
+          <h2>{c.title}</h2>
         </CardTitle>
-        <CardDescription>
-          A field worker picks one when cancelling a started visit. Changes reach phones with their
-          next sync. A deactivated reason is no longer offered; visits that have it keep it.
-        </CardDescription>
+        <CardDescription>{c.help}</CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
-        {reasons.isPending && <p className="text-sm text-muted-foreground">Loading…</p>}
+        {reasons.isPending && (
+          <p className="text-sm text-muted-foreground">{texts.common.loading}</p>
+        )}
         {reasons.error && (
           <p role="alert" className="text-sm text-destructive">
-            Could not load: {reasons.error.message}
+            {texts.common.couldNotLoad(reasons.error.message)}
           </p>
         )}
         {reasons.data && (
           <>
-            <ul aria-label="Cancellation reasons" className="grid gap-2">
+            <ul aria-label={c.title} className="grid gap-2">
               {reasons.data.map((r) => (
                 <ReasonRow key={r.id} projectId={projectId} reason={r} />
               ))}
@@ -62,6 +64,8 @@ function ReasonRow({ projectId, reason }: { projectId: string; reason: CancelRea
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(reason.name);
   const error = update.error ? refusal(update.error) : undefined;
+  const texts = useT();
+  const c = texts.cancelReasons;
 
   const rename = (e: FormEvent) => {
     e.preventDefault();
@@ -77,7 +81,7 @@ function ReasonRow({ projectId, reason }: { projectId: string; reason: CancelRea
       {editing ? (
         <form className="flex flex-wrap items-center gap-2" onSubmit={rename}>
           <Label htmlFor={`reason-${reason.id}`} className="sr-only">
-            Name of {reason.key}
+            {c.nameOf(reason.key)}
           </Label>
           <Input
             id={`reason-${reason.id}`}
@@ -87,7 +91,7 @@ function ReasonRow({ projectId, reason }: { projectId: string; reason: CancelRea
             onChange={(e) => setName(e.target.value)}
           />
           <Button type="submit" size="sm" disabled={update.isPending || name.trim() === ""}>
-            Save
+            {texts.common.save}
           </Button>
           <Button
             type="button"
@@ -99,7 +103,7 @@ function ReasonRow({ projectId, reason }: { projectId: string; reason: CancelRea
               update.reset();
             }}
           >
-            Cancel
+            {texts.common.cancel}
           </Button>
         </form>
       ) : (
@@ -108,7 +112,7 @@ function ReasonRow({ projectId, reason }: { projectId: string; reason: CancelRea
             {reason.name}
           </span>
           <span className="font-mono text-xs text-muted-foreground">{reason.key}</span>
-          {!reason.active && <span className="text-xs text-muted-foreground">Inactive</span>}
+          {!reason.active && <span className="text-xs text-muted-foreground">{c.inactive}</span>}
           <span className="ml-auto flex gap-2">
             <Button
               size="sm"
@@ -118,7 +122,7 @@ function ReasonRow({ projectId, reason }: { projectId: string; reason: CancelRea
                 setEditing(true);
               }}
             >
-              Rename
+              {c.rename}
             </Button>
             <Button
               size="sm"
@@ -126,7 +130,7 @@ function ReasonRow({ projectId, reason }: { projectId: string; reason: CancelRea
               disabled={update.isPending}
               onClick={() => update.mutate({ reasonId: reason.id, active: !reason.active })}
             >
-              {reason.active ? "Deactivate" : "Activate"}
+              {reason.active ? c.deactivate : c.activate}
             </Button>
           </span>
         </div>
@@ -149,6 +153,7 @@ function NewReason({ projectId, taken }: { projectId: string; taken: ReadonlySet
   const [shown, setShown] = useState(false);
   const errors = reasonErrors(name, key, taken);
   const refused = create.error ? refusal(create.error) : undefined;
+  const c = useT().cancelReasons;
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -172,13 +177,9 @@ function NewReason({ projectId, taken }: { projectId: string; taken: ReadonlySet
   const keyErrorText =
     ((shown || name !== "") && errors.key) || (refused?.field === "key" && refused.text);
   return (
-    <form
-      aria-label="Add a cancellation reason"
-      className="flex flex-wrap items-start gap-3"
-      onSubmit={submit}
-    >
+    <form aria-label={c.add} className="flex flex-wrap items-start gap-3" onSubmit={submit}>
       <div className="grid gap-1">
-        <Label htmlFor="reason-name">New reason</Label>
+        <Label htmlFor="reason-name">{c.newReason}</Label>
         <Input
           id="reason-name"
           className="w-64"
@@ -194,7 +195,7 @@ function NewReason({ projectId, taken }: { projectId: string; taken: ReadonlySet
         {nameError && <p className="text-xs text-destructive">{nameError}</p>}
       </div>
       <div className="grid gap-1">
-        <Label htmlFor="reason-key">Key</Label>
+        <Label htmlFor="reason-key">{c.key}</Label>
         <Input
           id="reason-key"
           className="w-48 font-mono"
@@ -210,15 +211,15 @@ function NewReason({ projectId, taken }: { projectId: string; taken: ReadonlySet
         {keyErrorText ? (
           <p className="text-xs text-destructive">{keyErrorText}</p>
         ) : (
-          <p className="text-xs text-muted-foreground">Reports use it; it cannot change later.</p>
+          <p className="text-xs text-muted-foreground">{c.keyHelp}</p>
         )}
       </div>
       <Button type="submit" className="mt-6" disabled={create.isPending}>
-        Add reason
+        {c.addReason}
       </Button>
       {refused?.field === "form" && (
         <p role="alert" className="basis-full text-sm text-destructive">
-          Could not add: {refused.text}
+          {c.couldNotAdd(refused.text)}
         </p>
       )}
     </form>

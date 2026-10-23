@@ -9,6 +9,7 @@ import {
   usePreviewPhotoRetention,
   useUpdatePhotoRetention,
 } from "@/features/queries";
+import { useT } from "@/i18n";
 import { localDate } from "@/lib/plan";
 import {
   deletedText,
@@ -63,6 +64,7 @@ export function RetentionReminder({
 }) {
   const retention = usePhotoRetention(projectId, enabled);
   const [dismissed, setDismissed] = useState<string | undefined>();
+  const r = useT().retention;
   const data = retention.data;
   const step = data && reminderStep(data, localDate(new Date(), timeZone));
   if (!data || !step || !data.next_deletion) return null;
@@ -78,7 +80,7 @@ export function RetentionReminder({
   };
   return (
     <section
-      aria-label="Photo retention"
+      aria-label={r.title}
       className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-warning bg-warning-surface px-4 py-3 text-sm"
     >
       <span>
@@ -89,11 +91,11 @@ export function RetentionReminder({
           hash="photo-retention"
           className="font-medium underline"
         >
-          Change retention
+          {r.change}
         </Link>
       </span>
       <Button variant="ghost" size="sm" className="ml-auto" onClick={dismiss}>
-        Dismiss
+        {r.dismiss}
       </Button>
     </section>
   );
@@ -116,6 +118,8 @@ export function PhotoRetentionCard({ projectId }: { projectId: string }) {
     Number.isInteger(parsed) && parsed >= RETENTION_MONTHS.min && parsed <= RETENTION_MONTHS.max;
   const changed = valid && parsed !== saved;
   const busy = preview.isPending || update.isPending;
+  const texts = useT();
+  const r = texts.retention;
 
   const save = (n: number) =>
     update.mutate(n, {
@@ -135,23 +139,20 @@ export function PhotoRetentionCard({ projectId }: { projectId: string }) {
     <Card id="photo-retention">
       <CardHeader>
         <CardTitle>
-          <h2>Photo retention</h2>
+          <h2>{r.title}</h2>
         </CardTitle>
-        <CardDescription>
-          Photo files are deleted this many months after upload. Visits and report figures stay; a
-          deleted photo shows as “Deleted by retention policy”.
-        </CardDescription>
+        <CardDescription>{r.help}</CardDescription>
       </CardHeader>
       <CardContent>
         {retention.error && (
           <p role="alert" className="text-sm text-destructive">
-            Could not load: {retention.error.message}
+            {texts.common.couldNotLoad(retention.error.message)}
           </p>
         )}
         {retention.data && (
-          <form aria-label="Photo retention" className="grid gap-4" onSubmit={submit}>
+          <form aria-label={r.title} className="grid gap-4" onSubmit={submit}>
             <div className="grid gap-1">
-              <Label htmlFor="retention-months">Photo retention, months</Label>
+              <Label htmlFor="retention-months">{r.months}</Label>
               <Input
                 id="retention-months"
                 type="number"
@@ -166,7 +167,7 @@ export function PhotoRetentionCard({ projectId }: { projectId: string }) {
               />
               {!valid && (
                 <p className="text-xs text-destructive">
-                  From {RETENTION_MONTHS.min} to {RETENTION_MONTHS.max} months
+                  {r.range(RETENTION_MONTHS.min, RETENTION_MONTHS.max)}
                 </p>
               )}
               <p className="text-sm text-muted-foreground">{nextDeletionText(retention.data)}</p>
@@ -174,13 +175,13 @@ export function PhotoRetentionCard({ projectId }: { projectId: string }) {
             {confirming ? (
               <div
                 role="alertdialog"
-                aria-label="Shorten photo retention"
+                aria-label={r.shorten}
                 className="grid gap-3 rounded-lg border border-warning bg-warning-surface p-4 text-sm"
               >
                 <p>{shorterText(confirming)}</p>
                 <div className="flex gap-2">
                   <Button type="button" disabled={busy} onClick={() => save(confirming.months)}>
-                    {update.isPending ? "Saving…" : "Shorten retention"}
+                    {update.isPending ? texts.common.saving : r.shortenButton}
                   </Button>
                   <Button
                     type="button"
@@ -188,23 +189,23 @@ export function PhotoRetentionCard({ projectId }: { projectId: string }) {
                     disabled={busy}
                     onClick={() => setConfirming(undefined)}
                   >
-                    Cancel
+                    {texts.common.cancel}
                   </Button>
                 </div>
               </div>
             ) : (
               <div className="flex items-center gap-3">
                 <Button type="submit" disabled={!changed || busy}>
-                  {busy ? "Saving…" : "Save"}
+                  {busy ? texts.common.saving : texts.common.save}
                 </Button>
                 {update.isSuccess && months === undefined && (
-                  <span className="text-sm text-muted-foreground">Saved</span>
+                  <span className="text-sm text-muted-foreground">{texts.common.saved}</span>
                 )}
               </div>
             )}
             {(update.error || preview.error) && (
               <p role="alert" className="text-sm text-destructive">
-                Could not save: {(update.error ?? preview.error)?.message}
+                {texts.common.couldNotSave((update.error ?? preview.error)?.message ?? "")}
               </p>
             )}
           </form>

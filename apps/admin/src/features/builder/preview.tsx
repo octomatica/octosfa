@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SEARCH_DELAY_MS, useDebounced } from "@/features/list-controls";
 import { useOutletAssortment, useOutlets } from "@/features/queries";
+import { t, useT } from "@/i18n";
 import { locate } from "@/lib/builder/document";
 import {
   answerOf,
@@ -43,11 +44,12 @@ function BooleanInput({
   onChange: Change;
 }) {
   const name = useId();
+  const b = useT().builder;
   return (
     <div role="radiogroup" aria-label={label} className="flex gap-4">
       {[
-        { text: "Yes", v: true },
-        { text: "No", v: false },
+        { text: b.yes, v: true },
+        { text: b.no, v: false },
       ].map((o) => (
         <label key={o.text} className="flex items-center gap-1 text-sm">
           <input type="radio" name={name} checked={value === o.v} onChange={() => onChange(o.v)} />
@@ -78,17 +80,18 @@ function DateRangeInput({
     const next = { from: text(range.from), to: text(range.to), [side]: v };
     onChange(next.from === "" && next.to === "" ? undefined : next);
   };
+  const b = useT().builder;
   return (
     <div className="grid grid-cols-2 gap-2">
       <Input
         type="date"
-        aria-label={`${label}: from`}
+        aria-label={b.from(label)}
         value={text(range.from)}
         onChange={(e) => set("from", e.target.value)}
       />
       <Input
         type="date"
-        aria-label={`${label}: to`}
+        aria-label={b.to(label)}
         value={text(range.to)}
         onChange={(e) => set("to", e.target.value)}
       />
@@ -129,6 +132,7 @@ function MultiInput({
 
 function PhotoInput({ value, onChange }: { value: unknown; onChange: Change }) {
   const photos = Array.isArray(value) ? value.length : 0;
+  const b = useT().builder;
   return (
     <div className="flex items-center gap-2 text-sm">
       <Button
@@ -137,16 +141,14 @@ function PhotoInput({ value, onChange }: { value: unknown; onChange: Change }) {
         size="sm"
         onClick={() => onChange([...Array(photos + 1).keys()].map((i) => `preview-photo-${i + 1}`))}
       >
-        Add a test photo
+        {b.addPhoto}
       </Button>
       <span className="text-muted-foreground">
-        {photos === 0
-          ? "The camera opens on the phone."
-          : `${photos} photo${photos === 1 ? "" : "s"}`}
+        {photos === 0 ? b.cameraOpens : b.photos(photos)}
       </span>
       {photos > 0 && (
         <Button type="button" variant="ghost" size="sm" onClick={() => onChange(undefined)}>
-          Remove
+          {b.remove}
         </Button>
       )}
     </div>
@@ -185,7 +187,7 @@ function AnswerInput({ q, value, onChange }: { q: Question; value: unknown; onCh
           value={text(value)}
           onChange={(e) => onChange(orNone(e.target.value))}
         >
-          <option value="">Choose…</option>
+          <option value="">{t().builder.choose}</option>
           {q.options.map((o) => (
             <option key={o.key} value={o.key}>
               {o.label}
@@ -222,7 +224,7 @@ function QuestionView({
   setAnswers: (change: (answers: Answer[]) => Answer[]) => void;
 }) {
   return (
-    <fieldset className="grid gap-1" aria-label={`Question ${q.label || q.key}`}>
+    <fieldset className="grid gap-1" aria-label={t().builder.questionOf(q.label || q.key)}>
       <p className="text-sm font-medium">
         {q.label || q.key}
         {q.required && <span className="text-destructive"> *</span>}
@@ -255,12 +257,11 @@ function ProductRows({
   setAnswers: (change: (answers: Answer[]) => Answer[]) => void;
   hasOutlet: boolean;
 }) {
+  const b = useT().builder;
   if (products.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        {hasOutlet
-          ? "No SKU of the list at this outlet."
-          : "Choose a test outlet to see the SKU of its assortment."}
+        {hasOutlet ? b.noSkuHere : b.chooseOutletForSku}
       </p>
     );
   }
@@ -269,7 +270,7 @@ function ProductRows({
       {products.slice(0, PREVIEW_PRODUCTS).map((p) => (
         <fieldset
           key={p.id}
-          aria-label={`SKU ${p.name}`}
+          aria-label={b.skuOf(p.name)}
           className="grid gap-2 rounded-md border p-2"
         >
           <p className="text-sm font-semibold">
@@ -290,7 +291,7 @@ function ProductRows({
       ))}
       {products.length > PREVIEW_PRODUCTS && (
         <p className="text-xs text-muted-foreground">
-          and {products.length - PREVIEW_PRODUCTS} more SKU ({products.length} in all).
+          {b.moreSku(products.length - PREVIEW_PRODUCTS, products.length)}
         </p>
       )}
     </>
@@ -342,23 +343,24 @@ export function Preview() {
   const attributesText = Object.entries(attrs)
     .map(([k, v]) => `${k}: ${String(v)}`)
     .join(" · ");
+  const b = useT().builder;
 
   return (
     <div className="grid gap-3">
       <div className="grid gap-1.5">
         <Input
-          aria-label="Search outlets"
-          placeholder="Find an outlet by code or name"
+          aria-label={b.searchOutlets}
+          placeholder={b.findOutlet}
           value={find}
           onChange={(e) => setFind(e.target.value)}
         />
         <select
-          aria-label="Test outlet"
+          aria-label={b.testOutlet}
           className={inputClass}
           value={outlet?.id ?? ""}
           onChange={(e) => setOutlet(shown.find((o) => o.id === e.target.value))}
         >
-          <option value="">No outlet: no attributes, no SKU</option>
+          <option value="">{b.noOutlet}</option>
           {shown.map((o) => (
             <option key={o.id} value={o.id}>
               {o.external_code} · {o.name}
@@ -367,57 +369,46 @@ export function Preview() {
         </select>
         {outlet && (
           <p className="text-xs text-muted-foreground">
-            {attributesText ? `Attributes: ${attributesText}` : "The outlet has no attributes."}
+            {attributesText ? b.attributes(attributesText) : b.noAttributes}
           </p>
         )}
         {found.data && total === 0 && search.trim() === "" && (
-          <p className="text-xs text-muted-foreground">
-            The project has no outlets yet: conditions by outlet attributes see no values.
-          </p>
+          <p className="text-xs text-muted-foreground">{b.noOutlets}</p>
         )}
         {found.data && total === 0 && search.trim() !== "" && (
-          <p className="text-xs text-muted-foreground">No outlet matches the search.</p>
+          <p className="text-xs text-muted-foreground">{b.noMatch}</p>
         )}
         {total > outlets.length && (
-          <p className="text-xs text-muted-foreground">
-            {outlets.length} of {total} outlets: search to find another.
-          </p>
+          <p className="text-xs text-muted-foreground">{b.someOutlets(outlets.length, total)}</p>
         )}
       </div>
       <section
         className="mx-auto w-full rounded-[2rem] border-[6px] border-foreground/80 bg-background p-1 shadow-sm"
-        aria-label="Phone"
+        aria-label={b.phone}
       >
         <div className="mx-auto mb-1 h-1.5 w-16 rounded-full bg-foreground/30" aria-hidden />
         <div className="grid max-h-[720px] content-start gap-3 overflow-y-auto rounded-[1.5rem] p-3">
           {!template ? (
-            <p className="text-sm text-muted-foreground">No template yet.</p>
+            <p className="text-sm text-muted-foreground">{b.noTemplate}</p>
           ) : !result?.ok ? (
-            <Alert variant="destructive">
-              A condition of the draft cannot be evaluated. Publish lists what to fix.
-            </Alert>
+            <Alert variant="destructive">{b.cannotEvaluate}</Alert>
           ) : (
             <>
               <p className="text-base font-semibold">{template.title || template.key}</p>
               {!result.applies &&
                 (outlet ? (
-                  <Alert>
-                    This template is not offered at this outlet («Applies to»). The visit below is
-                    only for trying it.
-                  </Alert>
+                  <Alert>{b.notOffered}</Alert>
                 ) : (
-                  <p className="text-xs text-muted-foreground">
-                    Choose a test outlet to check «Applies to».
-                  </p>
+                  <p className="text-xs text-muted-foreground">{b.chooseOutletForApplies}</p>
                 ))}
               {outlet && assortment.isPending && (
-                <p className="text-xs text-muted-foreground">Loading the assortment…</p>
+                <p className="text-xs text-muted-foreground">{b.loadingAssortment}</p>
               )}
               {template.blocks.map((block, bi) =>
                 result.visibility[block.key] ? (
                   <section
                     key={nodes?.blocks[bi]?.id}
-                    aria-label={`Preview block ${block.title || block.key}`}
+                    aria-label={b.previewBlock(block.title || block.key)}
                     className="grid gap-2"
                   >
                     <h3 className="border-b pb-1 text-sm font-semibold">
@@ -462,7 +453,7 @@ export function Preview() {
           disabled={answers.length === 0}
           onClick={() => setAnswers(() => [])}
         >
-          Clear answers
+          {b.clearAnswers}
         </Button>
       </div>
     </div>

@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { useT } from "@/i18n";
 import { ApiError, cannotReach, type FormErrors } from "@/lib/errors";
 import { LIST_KIND_LABELS, type ListKind } from "@/lib/product-file";
 import {
@@ -35,6 +36,8 @@ export function CreateListForm({
 }: {
   onCreate: (list: NewList) => Promise<FormErrors | undefined>;
 }) {
+  const texts = useT();
+  const t = texts.productLists;
   const [key, setKey] = useState("");
   const [name, setName] = useState("");
   const [kind, setKind] = useState<ListKind>("static");
@@ -63,23 +66,23 @@ export function CreateListForm({
     <form onSubmit={submit} noValidate className="grid gap-4 sm:max-w-md">
       <Field
         id="list-key"
-        label="Key"
+        label={t.key}
         value={key}
         maxLength={LIST_KEY_MAX_LENGTH}
-        placeholder="e.g. main_matrix"
+        placeholder={t.keyPlaceholder}
         onChange={(e) => setKey(e.target.value)}
         error={errors.key}
       />
       <Field
         id="list-name"
-        label="List name"
+        label={t.listName}
         value={name}
         maxLength={NAME_MAX_LENGTH}
         onChange={(e) => setName(e.target.value)}
         error={errors.name}
       />
       <div className="grid gap-2">
-        <Label htmlFor="list-kind">Kind</Label>
+        <Label htmlFor="list-kind">{t.kind}</Label>
         <select
           id="list-kind"
           className="h-9 rounded-md border bg-transparent px-2 text-sm"
@@ -95,7 +98,7 @@ export function CreateListForm({
       </div>
       <FormError message={errors.form} />
       <Button type="submit" disabled={pending} className="justify-self-start">
-        Create list
+        {t.create}
       </Button>
     </form>
   );

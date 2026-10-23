@@ -30,14 +30,16 @@ import {
   useFetchConfigVersion,
   useProjects,
 } from "@/features/queries";
+import { t, useT } from "@/i18n";
 import { canPublishConfig } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import { ApiError, cannotReach } from "@/lib/errors";
 import { LoadState, PageTitle } from "./app-layout";
 
 function draftStatus(draft: ConfigDraft, hasCurrent: boolean): string {
-  if (draft.saved_at) return `Draft saved ${formatTime(draft.saved_at)}.`;
-  return hasCurrent ? "The draft is the current version." : "The draft is empty.";
+  const m = t().template;
+  if (draft.saved_at) return m.draftSaved(formatTime(draft.saved_at));
+  return hasCurrent ? m.draftIsCurrent : m.draftEmpty;
 }
 
 /**
@@ -54,13 +56,14 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
   const busy =
     save.isPending || revert.isPending || publish.isPending || outcome?.kind === "conflict";
   const current = draft.data;
+  const m = useT().template;
 
   async function upload(event: FormEvent) {
     event.preventDefault();
     if (!current) return;
     const file = fileInput.current?.files?.[0];
     if (!file) {
-      setOutcome({ kind: "error", message: "Choose a JSON file" });
+      setOutcome({ kind: "error", message: m.chooseFile });
       return;
     }
     const read = await readJsonObject(file);
@@ -105,7 +108,7 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Draft</CardTitle>
+        <CardTitle>{m.draft}</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">
         <LoadState isPending={draft.isPending} error={draft.error} />
@@ -114,7 +117,7 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
             <p className="text-sm">{draftStatus(current, hasCurrent)}</p>
             <form className="grid gap-4" onSubmit={(e) => void upload(e)} noValidate>
               <div className="grid gap-2">
-                <Label htmlFor="template-file">Template file (JSON)</Label>
+                <Label htmlFor="template-file">{m.file}</Label>
                 <Input
                   id="template-file"
                   ref={fileInput}
@@ -126,18 +129,18 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
               <div className="flex flex-wrap gap-2">
                 <Button asChild variant="outline">
                   <Link to="/projects/$projectId/builder" params={{ projectId }}>
-                    Open builder
+                    {m.openBuilder}
                   </Link>
                 </Button>
                 <Button type="submit" variant="outline" disabled={busy}>
-                  Upload to draft
+                  {m.upload}
                 </Button>
                 <Button
                   type="button"
                   disabled={busy || current.document === null}
                   onClick={() => void onPublish()}
                 >
-                  Publish
+                  {m.publish}
                 </Button>
                 {hasCurrent && (
                   <Button
@@ -146,7 +149,7 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
                     disabled={busy}
                     onClick={() => void onRevert()}
                   >
-                    Revert changes
+                    {m.revert}
                   </Button>
                 )}
                 {current.document && (
@@ -157,7 +160,7 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
                       current.document && download("visit-template-draft.json", current.document)
                     }
                   >
-                    Download draft
+                    {m.downloadDraft}
                   </Button>
                 )}
               </div>
@@ -179,6 +182,7 @@ export function VisitTemplatePage() {
   const fetchVersion = useFetchConfigVersion(projectId);
   const [downloadError, setDownloadError] = useState<string>();
   const current = versions.data?.versions.find((v) => v.version === versions.data?.current_version);
+  const m = useT().template;
 
   const onDownload = (version: number) =>
     fetchVersion(version).then(
@@ -196,15 +200,15 @@ export function VisitTemplatePage() {
         params={project?.data ? { tenantId: project.data.tenant_id } : {}}
         className="text-sm text-muted-foreground hover:underline"
       >
-        ← Projects
+        {m.back}
       </Link>
-      <PageTitle>{project?.data?.name ?? "Project"} · Visit template</PageTitle>
+      <PageTitle>{m.title(project?.data?.name)}</PageTitle>
       <LoadState isPending={versions.isPending} error={versions.error} />
       {versions.data && (
         <p className="text-sm">
           {current
-            ? `Current version: ${current.version}, published ${formatTime(current.published_at)}`
-            : "Nothing is published yet."}
+            ? m.current(current.version, formatTime(current.published_at))
+            : m.nothingPublished}
         </p>
       )}
       {user && canPublishConfig(user, projectId) && versions.data && (
@@ -212,13 +216,13 @@ export function VisitTemplatePage() {
       )}
       {versions.data && versions.data.versions.length > 0 && (
         <>
-          <h2 className="text-xl font-semibold">History</h2>
+          <h2 className="text-xl font-semibold">{m.history}</h2>
           {downloadError && <Alert variant="destructive">{downloadError}</Alert>}
-          <Table aria-label="Versions">
+          <Table aria-label={m.versions}>
             <TableHeader>
               <TableRow>
-                <TableHead>Version</TableHead>
-                <TableHead>Published</TableHead>
+                <TableHead>{m.version}</TableHead>
+                <TableHead>{m.published}</TableHead>
                 <TableHead />
               </TableRow>
             </TableHeader>
@@ -227,12 +231,12 @@ export function VisitTemplatePage() {
                 <TableRow key={v.version}>
                   <TableCell className="font-medium">
                     {v.version}
-                    {v.version === versions.data.current_version && " (current)"}
+                    {v.version === versions.data.current_version && m.currentMark}
                   </TableCell>
                   <TableCell>{formatTime(v.published_at)}</TableCell>
                   <TableCell className="text-right">
                     <Button variant="outline" size="sm" onClick={() => void onDownload(v.version)}>
-                      Download JSON
+                      {m.downloadJson}
                     </Button>
                   </TableCell>
                 </TableRow>

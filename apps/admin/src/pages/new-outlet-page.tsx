@@ -1,6 +1,7 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { OutletForm } from "@/features/outlet-form";
 import { useCreateOutlet, useProjects } from "@/features/queries";
+import { useT } from "@/i18n";
 import { createRequest, outletFormErrors } from "@/lib/outlet-form";
 import { PageTitle } from "./app-layout";
 
@@ -10,6 +11,7 @@ export function NewOutletPage() {
   const project = useProjects([projectId])[0]?.data;
   const create = useCreateOutlet(projectId);
   const navigate = useNavigate();
+  const t = useT().outlets;
   const toList = () => navigate({ to: "/projects/$projectId/outlets", params: { projectId } });
   return (
     <>
@@ -18,11 +20,11 @@ export function NewOutletPage() {
         params={{ projectId }}
         className="text-sm text-muted-foreground hover:underline"
       >
-        ← Outlets
+        {t.back}
       </Link>
-      <PageTitle>New outlet{project ? `: ${project.name}` : ""}</PageTitle>
+      <PageTitle>{t.newTitle(project?.name)}</PageTitle>
       <OutletForm
-        submitLabel="Create outlet"
+        submitLabel={t.create}
         onCancel={() => void toList()}
         onSubmit={async (values) => {
           try {

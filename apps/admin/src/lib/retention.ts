@@ -1,6 +1,7 @@
 // Photo retention in the admin app (task 7.4, В3, ADR-0086): the reminder on the home page before
 // the first deletion, the texts of the settings and the plate of a deleted photo.
 import type { components } from "@sfa/api-client";
+import { t } from "@/i18n";
 import { intlLocale } from "@/i18n/format";
 import { dateText } from "./visit-format";
 
@@ -44,33 +45,33 @@ function daysBetween(from: string, to: string): number {
 export function reminderText(retention: PhotoRetention): string {
   const next = retention.next_deletion;
   if (!next) return "";
-  const before = dateText(monthsBefore(next.date, retention.months));
-  return `${countText(next.count)} taken before ${before} will be deleted on ${dateText(next.date)}`;
+  const before = dateText(monthsBefore(next.date, retention.months)) ?? "";
+  return t().retention.reminder(countText(next.count), before, dateText(next.date) ?? "");
 }
 
 /** «Next deletion: 15 Jan 2027 — 120 photos» (settings, once deletion has started). */
 export function nextDeletionText(retention: PhotoRetention): string {
   const next = retention.next_deletion;
-  if (!next) return "No photos to delete yet";
-  return `Next deletion: ${dateText(next.date)} — ${countText(next.count)}`;
+  const r = t().retention;
+  if (!next) return r.nothingYet;
+  return r.next(dateText(next.date) ?? "", countText(next.count));
 }
 
 /** What a confirmation of a shorter term says (В3), or the plain «Save» of a longer one. */
 export function shorterText(preview: PhotoRetentionPreview): string {
   const soon = preview.soon;
   const next = preview.next_deletion;
-  const base = `Photos will be kept ${preview.months} ${preview.months === 1 ? "month" : "months"} after upload.`;
-  if (soon) {
-    return `${base} ${countText(soon.count)} will be deleted on ${dateText(soon.date)}. Deleted photos cannot be restored.`;
-  }
-  const first = next ? ` Next deletion: ${dateText(next.date)} — ${countText(next.count)}.` : "";
-  return `${base} No photo is deleted earlier than 14 days from now.${first}`;
+  const r = t().retention;
+  const base = r.keptFor(preview.months);
+  if (soon) return `${base} ${r.soon(countText(soon.count), dateText(soon.date) ?? "")}`;
+  const first = next ? ` ${r.next(dateText(next.date) ?? "", countText(next.count))}.` : "";
+  return `${base} ${r.notEarlier}${first}`;
 }
 
 /** «1 photo», «1 240 photos». */
 export function countText(count: number): string {
   const number = new Intl.NumberFormat(intlLocale()).format(count).replace(/,/g, " ");
-  return `${number} ${count === 1 ? "photo" : "photos"}`;
+  return `${number} ${t().retention.photos(count)}`;
 }
 
 /** The plate of a photo deleted by retention: «Deleted by retention policy, 15 Jan 2027». */
@@ -81,7 +82,7 @@ export function deletedText(deletedAt: string, timeZone: string): string {
     month: "short",
     year: "numeric",
   }).format(new Date(deletedAt));
-  return `Deleted by retention policy, ${day}`;
+  return t().retention.deleted(day);
 }
 
 /** Key of the dismissed step in the browser: the next step shows again (В3). */

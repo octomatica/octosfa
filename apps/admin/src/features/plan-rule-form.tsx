@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useT } from "@/i18n";
 import {
   CYCLE_WEEKS_MAX,
   type PlanOutlet,
@@ -13,6 +14,7 @@ import {
   type PlanRuleFormValues,
   POSITION_MAX,
   ruleFormValues,
+  shortDay,
   validateRuleForm,
   WEEKDAYS,
 } from "@/lib/plan";
@@ -63,12 +65,13 @@ export function OutletPicker({
   const outlets: PlanOutlet[] = found.data?.outlets ?? [];
   const shown = value && !outlets.some((o) => o.id === value.id) ? [value, ...outlets] : outlets;
   const more = (found.data?.total ?? 0) > outlets.length;
+  const t = useT().plan;
   return (
     <div className="grid gap-1.5">
       <Input
         type="search"
-        aria-label={`Search ${label.toLowerCase()}`}
-        placeholder="Find by code, name, address or city"
+        aria-label={t.searchOf(label)}
+        placeholder={t.findOutlet}
         value={find}
         onChange={(e) => setFind(e.target.value)}
       />
@@ -88,7 +91,7 @@ export function OutletPicker({
       </select>
       {more && (
         <p className="text-xs text-muted-foreground">
-          First {outlets.length} of {found.data?.total}: search to find others.
+          {t.firstOf(outlets.length, found.data?.total ?? 0)}
         </p>
       )}
     </div>
@@ -131,6 +134,8 @@ export function PlanRuleForm({
   const [errors, setErrors] = useState<PlanRuleFormErrors>({});
   const [pending, setPending] = useState(false);
   const isNew = rule === undefined;
+  const texts = useT();
+  const t = texts.plan;
   const set = <K extends keyof PlanRuleFormValues>(key: K, value: PlanRuleFormValues[K]) =>
     setValues((v) => ({ ...v, [key]: value }));
   // The stored template stays a choice even when the current version dropped it.
@@ -140,7 +145,7 @@ export function PlanRuleForm({
           ...templates,
           {
             key: values.template_key,
-            title: `${values.template_key} (not in the current version)`,
+            title: t.notInVersion(values.template_key),
           },
         ]
       : templates;
@@ -161,19 +166,19 @@ export function PlanRuleForm({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{isNew ? "New rule" : "Edit rule"}</CardTitle>
+        <CardTitle>{isNew ? t.newRule : t.editRule}</CardTitle>
       </CardHeader>
       <CardContent>
         <form
           onSubmit={submit}
           noValidate
-          aria-label="Rule form"
+          aria-label={t.form}
           className="grid gap-4 sm:grid-cols-2"
         >
           {isNew ? (
             <>
               <div className="grid gap-2">
-                <Label htmlFor={`${id}-user`}>Employee</Label>
+                <Label htmlFor={`${id}-user`}>{t.employee}</Label>
                 <select
                   id={`${id}-user`}
                   className={selectClass}
@@ -182,7 +187,7 @@ export function PlanRuleForm({
                   aria-describedby={describedBy("user_id")}
                   onChange={(e) => set("user_id", e.target.value)}
                 >
-                  <option value="">Choose an employee…</option>
+                  <option value="">{t.chooseEmployee}</option>
                   {workers.map((w) => (
                     <option key={w.id} value={w.id}>
                       {w.name}
@@ -191,35 +196,31 @@ export function PlanRuleForm({
                 </select>
                 <FieldError id={`${id}-user_id-error`} error={errors.user_id} />
                 {workers.length === 0 && (
-                  <p className="text-xs text-muted-foreground">
-                    The project has no field workers yet.
-                  </p>
+                  <p className="text-xs text-muted-foreground">{t.noWorkers}</p>
                 )}
               </div>
               <div className="grid gap-2">
-                <span className="text-sm font-medium">Outlet</span>
+                <span className="text-sm font-medium">{t.outlet}</span>
                 <OutletPicker
                   projectId={projectId}
-                  label="Outlet"
-                  empty="Choose an outlet…"
+                  label={t.outlet}
+                  empty={t.chooseOutlet}
                   value={values.outlet}
                   invalid={errors.outlet_id !== undefined}
                   onChange={(outlet) => set("outlet", outlet)}
                 />
                 <FieldError id={`${id}-outlet_id-error`} error={errors.outlet_id} />
-                <p className="text-xs text-muted-foreground">
-                  The rule assigns the outlet to the employee.
-                </p>
+                <p className="text-xs text-muted-foreground">{t.assignsOutlet}</p>
               </div>
             </>
           ) : (
-            <dl className="grid gap-1 text-sm sm:col-span-2" aria-label="Rule of">
+            <dl className="grid gap-1 text-sm sm:col-span-2" aria-label={t.ruleOf}>
               <div>
-                <dt className="inline font-medium">Employee: </dt>
+                <dt className="inline font-medium">{t.employeeLabel}</dt>
                 <dd className="inline">{rule.user.name}</dd>
               </div>
               <div>
-                <dt className="inline font-medium">Outlet: </dt>
+                <dt className="inline font-medium">{t.outletLabel}</dt>
                 <dd className="inline">
                   {rule.outlet.external_code} · {rule.outlet.name}
                 </dd>
@@ -228,12 +229,12 @@ export function PlanRuleForm({
           )}
 
           <fieldset className="grid gap-2 sm:col-span-2">
-            <legend className="mb-2 text-sm font-medium">Visits</legend>
+            <legend className="mb-2 text-sm font-medium">{t.visits}</legend>
             <div className="flex gap-4 text-sm">
               {(
                 [
-                  ["repeating", "Repeating"],
-                  ["once", "One visit"],
+                  ["repeating", t.repeating],
+                  ["once", t.oneVisit],
                 ] as const
               ).map(([kind, text]) => (
                 <label key={kind} className="flex items-center gap-2">
@@ -255,9 +256,9 @@ export function PlanRuleForm({
                 className="grid gap-2 sm:col-span-2"
                 aria-describedby={describedBy("weekdays")}
               >
-                <legend className="mb-2 text-sm font-medium">Days</legend>
+                <legend className="mb-2 text-sm font-medium">{t.days}</legend>
                 <div className="flex flex-wrap gap-4 text-sm">
-                  {WEEKDAYS.map(({ day, short }) => (
+                  {WEEKDAYS.map((day) => (
                     <label key={day} className="flex items-center gap-1">
                       <input
                         type="checkbox"
@@ -271,7 +272,7 @@ export function PlanRuleForm({
                           )
                         }
                       />
-                      {short}
+                      {shortDay(day)}
                     </label>
                   ))}
                 </div>
@@ -279,7 +280,7 @@ export function PlanRuleForm({
               </fieldset>
               <Field
                 id={`${id}-cycle`}
-                label="Every N weeks"
+                label={t.everyNWeeks}
                 inputMode="numeric"
                 value={values.cycle_weeks}
                 onChange={(e) => set("cycle_weeks", e.target.value)}
@@ -289,7 +290,7 @@ export function PlanRuleForm({
               <div />
               <Field
                 id={`${id}-from`}
-                label="Valid from"
+                label={t.validFrom}
                 type="date"
                 value={values.valid_from}
                 onChange={(e) => set("valid_from", e.target.value)}
@@ -297,7 +298,7 @@ export function PlanRuleForm({
               />
               <Field
                 id={`${id}-to`}
-                label="Valid to"
+                label={t.validTo}
                 type="date"
                 value={values.valid_to}
                 onChange={(e) => set("valid_to", e.target.value)}
@@ -307,7 +308,7 @@ export function PlanRuleForm({
           ) : (
             <Field
               id={`${id}-date`}
-              label="Date"
+              label={t.date}
               type="date"
               value={values.date}
               onChange={(e) => set("date", e.target.value)}
@@ -316,7 +317,7 @@ export function PlanRuleForm({
           )}
 
           <div className="grid gap-2 sm:col-start-1">
-            <Label htmlFor={`${id}-template`}>Template</Label>
+            <Label htmlFor={`${id}-template`}>{t.template}</Label>
             <select
               id={`${id}-template`}
               className={selectClass}
@@ -325,7 +326,7 @@ export function PlanRuleForm({
               aria-describedby={describedBy("template_key")}
               onChange={(e) => set("template_key", e.target.value)}
             >
-              <option value="">Any applicable</option>
+              <option value="">{t.anyApplicable}</option>
               {choices.map((t) => (
                 <option key={t.key} value={t.key}>
                   {t.title}
@@ -333,15 +334,13 @@ export function PlanRuleForm({
               ))}
             </select>
             <FieldError id={`${id}-template_key-error`} error={errors.template_key} />
-            <p className="text-xs text-muted-foreground">
-              «Any applicable»: the app offers the templates that apply to the outlet.
-            </p>
+            <p className="text-xs text-muted-foreground">{t.anyApplicableHelp}</p>
           </div>
           <Field
             id={`${id}-position`}
-            label="Order in the day"
+            label={t.orderInDay}
             inputMode="numeric"
-            placeholder={`Optional, 0–${POSITION_MAX}`}
+            placeholder={t.optional(POSITION_MAX)}
             value={values.position}
             onChange={(e) => set("position", e.target.value)}
             error={errors.position}
@@ -351,10 +350,10 @@ export function PlanRuleForm({
             <FormError message={errors.form} />
             <div className="flex gap-2">
               <Button type="submit" disabled={pending}>
-                {isNew ? "Create rule" : "Save"}
+                {isNew ? t.createRule : t.save}
               </Button>
               <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
-                Cancel
+                {texts.common.cancel}
               </Button>
             </div>
           </div>

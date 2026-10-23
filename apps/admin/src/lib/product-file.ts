@@ -1,6 +1,7 @@
 // The SKU and SKU list import files on the admin side (task 2.5, ADR-0030): the templates to
 // download. Choosing, checking and encoding a file is the same as for outlets (outlet-file.ts).
 import type { components } from "@sfa/api-client";
+import { t } from "@/i18n";
 import { csvText, type Template } from "./outlet-file";
 
 export type ListKind = components["schemas"]["ProductListKind"];
@@ -59,7 +60,12 @@ export const LIST_TEMPLATES: Record<ListKind, Template> = {
   },
 };
 
+// Getters: the label is read in the current language each time (ADR-0094).
 export const LIST_KIND_LABELS: Record<ListKind, string> = {
-  static: "Static list",
-  matrix: "Assortment matrix",
+  get static() {
+    return t().listKinds.static;
+  },
+  get matrix() {
+    return t().listKinds.matrix;
+  },
 };

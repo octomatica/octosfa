@@ -2,6 +2,7 @@
 // «Редактор условий»): «Show if On shelf? = No and format in (super, hyper)». Questions are named by
 // their label, options by their label, outlet and SKU attributes by key.
 import type { Condition, Literal, Op, Template } from "@sfa/config";
+import { t } from "@/i18n";
 
 /** Labels of the questions of a template and of their options, by key. */
 export type ConditionNames = {
@@ -39,11 +40,21 @@ export const OP_TEXT: Record<Op, string> = {
   gte: "≥",
   lt: "<",
   lte: "≤",
-  in: "in",
-  nin: "not in",
-  contains: "includes",
-  answered: "is answered",
-  not_answered: "is not answered",
+  get in() {
+    return t().builder.ops.in;
+  },
+  get nin() {
+    return t().builder.ops.nin;
+  },
+  get contains() {
+    return t().builder.ops.contains;
+  },
+  get answered() {
+    return t().builder.ops.answered;
+  },
+  get not_answered() {
+    return t().builder.ops.not_answered;
+  },
 };
 
 /** A value that is not filled in yet. */
@@ -58,7 +69,7 @@ const plain = (text: string): TextPart => ({ text, kind: "plain" });
 function valueText(names: ConditionNames, question: string | undefined, value: unknown): string {
   const q = question === undefined ? undefined : names.questions.get(question);
   if (q !== undefined) {
-    if (typeof value === "boolean") return value ? "Yes" : "No";
+    if (typeof value === "boolean") return value ? t().builder.yes : t().builder.no;
     if (typeof value === "string") return q.options.get(value) ?? value;
   }
   return typeof value === "string" || typeof value === "number" || typeof value === "boolean"
@@ -88,7 +99,7 @@ function compareParts(
   return parts;
 }
 
-const UNRECOGNIZED: TextPart[] = [plain("an unrecognized condition")];
+const unrecognized = (): TextPart[] => [plain(t().builder.unrecognized)];
 
 /** Whether a condition reads as more than one comparison, so that it needs parentheses inside another. */
 const isCompound = (c: unknown): boolean =>
@@ -96,23 +107,25 @@ const isCompound = (c: unknown): boolean =>
   ((Array.isArray(c.all) && c.all.length > 1) || (Array.isArray(c.any) && c.any.length > 1));
 
 function parts(condition: unknown, names: ConditionNames): TextPart[] {
-  if (!isRecord(condition)) return UNRECOGNIZED;
+  if (!isRecord(condition)) return unrecognized();
   for (const mode of ["all", "any"] as const) {
     const items = condition[mode];
     if (items === undefined) continue;
-    if (!Array.isArray(items) || items.length === 0) return UNRECOGNIZED;
+    if (!Array.isArray(items) || items.length === 0) return unrecognized();
     const out: TextPart[] = [];
     items.forEach((item, i) => {
-      if (i > 0) out.push(plain(mode === "all" ? " and " : " or "));
+      if (i > 0) out.push(plain(mode === "all" ? t().builder.and : t().builder.or));
       const inner = parts(item, names);
       if (isCompound(item)) out.push(plain("("), ...inner, plain(")"));
       else out.push(...inner);
     });
     return out;
   }
-  if ("not" in condition) return [plain("not ("), ...parts(condition.not, names), plain(")")];
+  if ("not" in condition) {
+    return [plain(t().builder.not), ...parts(condition.not, names), plain(")")];
+  }
   const op = condition.op as Op;
-  if (typeof op !== "string" || !Object.hasOwn(OP_TEXT, op)) return UNRECOGNIZED;
+  if (typeof op !== "string" || !Object.hasOwn(OP_TEXT, op)) return unrecognized();
   const value = condition.value as Literal | undefined;
   if (typeof condition.q === "string") {
     const label = names.questions.get(condition.q)?.label ?? condition.q;
@@ -122,7 +135,7 @@ function parts(condition: unknown, names: ConditionNames): TextPart[] {
     const name = condition[key];
     if (typeof name === "string") return compareParts(names, { name }, op, value);
   }
-  return UNRECOGNIZED;
+  return unrecognized();
 }
 
 /** A condition in words, by parts; nested groups of more than one item are in parentheses. */
@@ -130,19 +143,13 @@ export function describeCondition(condition: Condition, names: ConditionNames): 
   return parts(condition, names);
 }
 
-const LEAD: Record<PlaceKind, [string, string]> = {
-  visible_if: ["Show if ", "Always shown"],
-  applies_to: ["Use at outlets where ", "Use at every outlet"],
-  product_filter: ["Only SKU where ", "Every SKU of the list"],
-};
-
 /** The line under the editor: «Show if …»; no condition — what that means at this place. */
 export function describePlace(
   place: PlaceKind,
   condition: Condition | undefined,
   names: ConditionNames,
 ): TextPart[] {
-  const [lead, none] = LEAD[place];
+  const [lead, none] = t().builder.lead[place];
   return condition === undefined
     ? [plain(none)]
     : [plain(lead), ...describeCondition(condition, names)];

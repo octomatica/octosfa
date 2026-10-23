@@ -31,6 +31,8 @@ import {
   useProjects,
   useUpdatePlanRule,
 } from "@/features/queries";
+import { useT } from "@/i18n";
+import { Rich } from "@/i18n/rich";
 import { errorText } from "@/lib/errors";
 import {
   createRuleRequest,
@@ -79,6 +81,7 @@ export function VisitPlanPage() {
   const create = useCreatePlanRule(projectId);
   const update = useUpdatePlanRule(projectId);
   const titles = useMemo(() => new Map(templates.map((t) => [t.key, t.title])), [templates]);
+  const t = useT().plan;
 
   const edit = (rule: "new" | PlanRule) => {
     setNotice(undefined);
@@ -92,8 +95,8 @@ export function VisitPlanPage() {
       setNotice({
         error: false,
         text: active
-          ? `Activated the rule of ${rule.outlet.external_code}: its future visits are planned again.`
-          : `Deactivated the rule of ${rule.outlet.external_code}: its future visits leave the plan; the outlet stays assigned.`,
+          ? t.activated(rule.outlet.external_code)
+          : t.deactivated(rule.outlet.external_code),
       });
     } catch (err) {
       setNotice({ error: true, text: errorText(err) });
@@ -103,12 +106,12 @@ export function VisitPlanPage() {
   return (
     <>
       <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        ← Projects
+        {t.back}
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <PageTitle>Visit plan{project ? `: ${project.name}` : ""}</PageTitle>
+        <PageTitle>{t.title(project?.name)}</PageTitle>
         <Button size="sm" onClick={() => edit("new")} disabled={editing === "new"}>
-          New rule
+          {t.newRule}
         </Button>
       </div>
       {editing && (
@@ -128,7 +131,7 @@ export function VisitPlanPage() {
               setEditing(undefined);
               setNotice({
                 error: false,
-                text: editing === "new" ? "Rule created." : "Rule saved.",
+                text: editing === "new" ? t.created : t.saved,
               });
               return undefined;
             } catch (err) {
@@ -176,13 +179,14 @@ function TemplateCell({
   missing: boolean;
   titles: ReadonlyMap<string, string>;
 }) {
-  if (templateKey === null) return <span className="text-muted-foreground">Any applicable</span>;
+  const t = useT().plan;
+  if (templateKey === null) return <span className="text-muted-foreground">{t.anyApplicable}</span>;
   return (
     <span className="inline-flex flex-wrap items-center gap-2">
       {titles.get(templateKey) ?? templateKey}
       {missing && (
         <span className="rounded-md border border-destructive px-1.5 py-0.5 text-xs text-destructive">
-          No visit form
+          {t.noVisitForm}
         </span>
       )}
     </span>
@@ -199,16 +203,17 @@ function WorkerSelect({
   onChange: (userId: string) => void;
 }) {
   const id = useId();
+  const t = useT().plan;
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor={id}>Employee</Label>
+      <Label htmlFor={id}>{t.employee}</Label>
       <select
         id={id}
         className={selectClass}
         value={value}
         onChange={(e) => onChange(e.target.value)}
       >
-        <option value="">All employees</option>
+        <option value="">{t.allEmployees}</option>
         {workers.map((w) => (
           <option key={w.id} value={w.id}>
             {w.name}
@@ -238,36 +243,33 @@ function PlanDaySection({
   const [userId, setUserId] = useState("");
   const plan = usePlanDay(projectId, date, userId);
   const visits = plan.data?.visits ?? [];
+  const t = useT().plan;
   return (
     <section aria-labelledby={headingId} className="grid gap-4">
       <h2 id={headingId} className="text-xl font-semibold">
-        Plan for a day
+        {t.planForDay}
       </h2>
       <div className="grid max-w-xl gap-4 sm:grid-cols-2">
         <div className="grid gap-1.5">
-          <Label htmlFor={dateId}>Date</Label>
+          <Label htmlFor={dateId}>{t.date}</Label>
           <Input id={dateId} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
         <WorkerSelect workers={workers} value={userId} onChange={setUserId} />
       </div>
-      {plan.data?.preview && (
-        <p className="text-sm text-muted-foreground">
-          Preview from the rules: days after today + 7 are not sent to phones yet.
-        </p>
-      )}
+      {plan.data?.preview && <p className="text-sm text-muted-foreground">{t.preview}</p>}
       <LoadState isPending={plan.isPending && date !== ""} error={plan.error} />
       {plan.data && visits.length === 0 && (
-        <p className="text-sm text-muted-foreground">No visits planned for this day.</p>
+        <p className="text-sm text-muted-foreground">{t.noVisits}</p>
       )}
       {visits.length > 0 && (
-        <Table aria-label="Planned visits">
+        <Table aria-label={t.plannedVisits}>
           <TableHeader>
             <TableRow>
-              <TableHead>Employee</TableHead>
-              <TableHead>Order</TableHead>
-              <TableHead>Outlet</TableHead>
-              <TableHead>Address</TableHead>
-              <TableHead>Template</TableHead>
+              <TableHead>{t.employee}</TableHead>
+              <TableHead>{t.order}</TableHead>
+              <TableHead>{t.outlet}</TableHead>
+              <TableHead>{t.address}</TableHead>
+              <TableHead>{t.template}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -327,11 +329,12 @@ function RulesSection({
   const page = rules.data?.rules ?? [];
   const total = rules.data?.total ?? 0;
   const filtered = userId !== "" || outlet !== null;
+  const t = useT().plan;
 
   return (
     <section aria-labelledby={headingId} className="grid gap-4">
       <h2 id={headingId} className="text-xl font-semibold">
-        Rules
+        {t.rules}
       </h2>
       <div className="grid gap-4 sm:grid-cols-3 sm:items-end">
         <WorkerSelect
@@ -343,11 +346,11 @@ function RulesSection({
           }}
         />
         <div className="grid gap-1.5">
-          <span className="text-sm font-medium">Outlet</span>
+          <span className="text-sm font-medium">{t.outlet}</span>
           <OutletPicker
             projectId={projectId}
-            label="Outlet"
-            empty="All outlets"
+            label={t.outlet}
+            empty={t.allOutlets}
             value={outlet}
             onChange={(value) => {
               setOutlet(value);
@@ -364,29 +367,27 @@ function RulesSection({
               setOffset(0);
             }}
           />
-          Show deactivated
+          {t.showDeactivated}
         </label>
       </div>
 
       <LoadState isPending={rules.isPending} error={rules.error} />
       {rules.data && total === 0 && (
-        <p className="text-sm text-muted-foreground">
-          {filtered ? "No rules match." : "No rules yet: add a rule or import a file."}
-        </p>
+        <p className="text-sm text-muted-foreground">{filtered ? t.noMatch : t.none}</p>
       )}
       {page.length > 0 && (
-        <Table aria-label="Rules">
+        <Table aria-label={t.rules}>
           <TableHeader>
             <TableRow>
-              <TableHead>Employee</TableHead>
-              <TableHead>Outlet</TableHead>
-              <TableHead>Days</TableHead>
-              <TableHead>Valid</TableHead>
-              <TableHead>Template</TableHead>
-              <TableHead>Order</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead>{t.employee}</TableHead>
+              <TableHead>{t.outlet}</TableHead>
+              <TableHead>{t.days}</TableHead>
+              <TableHead>{t.valid}</TableHead>
+              <TableHead>{t.template}</TableHead>
+              <TableHead>{t.order}</TableHead>
+              <TableHead>{t.status}</TableHead>
               <TableHead>
-                <span className="sr-only">Actions</span>
+                <span className="sr-only">{t.actions}</span>
               </TableHead>
             </TableRow>
           </TableHeader>
@@ -407,24 +408,24 @@ function RulesSection({
                   />
                 </TableCell>
                 <TableCell>{orderText(r.position)}</TableCell>
-                <TableCell>{r.active ? "Active" : "Inactive"}</TableCell>
+                <TableCell>{r.active ? t.active : t.inactive}</TableCell>
                 <TableCell className="space-x-2 whitespace-nowrap">
                   <Button
                     size="sm"
                     variant="outline"
-                    aria-label={`Edit rule of ${r.outlet.external_code}`}
+                    aria-label={t.editOf(r.outlet.external_code)}
                     onClick={() => onEdit(r)}
                   >
-                    Edit
+                    {t.edit}
                   </Button>
                   <Button
                     size="sm"
                     variant="outline"
                     disabled={busy}
-                    aria-label={`${r.active ? "Deactivate" : "Activate"} rule of ${r.outlet.external_code}`}
+                    aria-label={(r.active ? t.deactivateOf : t.activateOf)(r.outlet.external_code)}
                     onClick={() => onActive(r, !r.active)}
                   >
-                    {r.active ? "Deactivate" : "Activate"}
+                    {r.active ? t.deactivate : t.activate}
                   </Button>
                 </TableCell>
               </TableRow>
@@ -439,20 +440,25 @@ function RulesSection({
 
 function ImportCard({ projectId }: { projectId: string }) {
   const importRules = useImportPlanRules(projectId);
+  const t = useT().plan;
   return (
     <FileImport
-      title="Import rules"
-      label="Rules file"
+      title={t.importTitle}
+      label={t.fileLabel}
       upload={(file) => importRules.mutateAsync(file)}
       pending={importRules.isPending}
-      counts={(r) =>
-        `Created: ${r.created}, deactivated: ${r.deactivated}, unchanged: ${r.unchanged}`
-      }
+      counts={(r) => t.importCounts(r.created, r.deactivated, r.unchanged)}
       template={PLAN_TEMPLATE}
     >
-      CSV (UTF-8) or XLSX, first row — column names: <code>user_email</code>,{" "}
-      <code>outlet_code</code>, then <code>weekdays</code> (Mon…Sun or 1–7) or <code>date</code> of
-      one visit. Rows of one employee and outlet replace that pair's active rules.
+      <Rich
+        text={t.importHelp}
+        values={{
+          user_email: <code>user_email</code>,
+          outlet_code: <code>outlet_code</code>,
+          weekdays: <code>weekdays</code>,
+          date: <code>date</code>,
+        }}
+      />
     </FileImport>
   );
 }

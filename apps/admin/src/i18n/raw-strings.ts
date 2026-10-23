@@ -15,6 +15,14 @@ const READ_ATTRIBUTES = new Set([
 
 const LETTER = /\p{L}/u;
 
+/** Elements whose text is code, the same in every language. */
+const VERBATIM = new Set(["code", "kbd"]);
+
+const elementName = (node: Node): string => {
+  const opening = node.openingElement as { name?: { name?: unknown } } | undefined;
+  return typeof opening?.name?.name === "string" ? opening.name.name : "";
+};
+
 export interface RawString {
   line: number;
   text: string;
@@ -52,11 +60,13 @@ export function rawStrings(source: string): RawString[] {
     if (LETTER.test(text)) found.push({ at: node.start + text.search(/\S/), text: text.trim() });
   };
   walk(ast, (node) => {
-    if (node.type === "JSXText") add(node, node.value as string);
-    else if (node.type === "JSXElement" || node.type === "JSXFragment") {
-      // {"text"} as a child.
+    if (node.type === "JSXElement" || node.type === "JSXFragment") {
+      // Code is not translated: `<code>external_code</code>`.
+      if (VERBATIM.has(elementName(node))) return;
       for (const child of node.children as Node[]) {
-        if (child.type === "JSXExpressionContainer") {
+        if (child.type === "JSXText") add(child, child.value as string);
+        else if (child.type === "JSXExpressionContainer") {
+          // {"text"} as a child.
           const text = literalText(child.expression as Node);
           if (text !== undefined) add(child, text);
         }

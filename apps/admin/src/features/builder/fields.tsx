@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useT } from "@/i18n";
 import { keyError } from "@/lib/builder/keys";
 
 function Hint({ id, error, hint }: { id: string; error?: string | undefined; hint?: string }) {
@@ -98,9 +99,10 @@ export function NumberField({ label, value, onChange, integer, min, hint }: Numb
   }, [value]);
   const parsed = text.trim() === "" ? undefined : Number(text);
   let error: string | undefined;
-  if (parsed !== undefined && !Number.isFinite(parsed)) error = "Enter a number";
-  else if (parsed !== undefined && integer && !Number.isInteger(parsed)) error = "A whole number";
-  else if (parsed !== undefined && min !== undefined && parsed < min) error = `At least ${min}`;
+  const b = useT().builder;
+  if (parsed !== undefined && !Number.isFinite(parsed)) error = b.enterNumber;
+  else if (parsed !== undefined && integer && !Number.isInteger(parsed)) error = b.wholeNumber;
+  else if (parsed !== undefined && min !== undefined && parsed < min) error = b.atLeast(min);
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{label}</Label>
@@ -203,7 +205,7 @@ export function SelectField({
  * published version has it, then read-only.
  */
 export function KeyField({
-  label = "Key",
+  label,
   value,
   editable,
   taken,
@@ -216,28 +218,30 @@ export function KeyField({
   onChange: (key: string) => void;
 }) {
   const key = typeof value === "string" ? value : "";
+  const b = useT().builder;
   return editable ? (
     <TextField
-      label={label}
+      label={label ?? b.key}
       value={key}
       keepEmpty
       onChange={(v) => onChange(v ?? "")}
       error={keyError(key, taken)}
-      hint="Used in reports and conditions. It cannot change after publication."
+      hint={b.keyHint}
     />
   ) : (
-    <ReadOnlyKey label={label} value={key} />
+    <ReadOnlyKey label={label ?? b.key} value={key} />
   );
 }
 
 function ReadOnlyKey({ label, value }: { label: string; value: string }) {
   const id = useId();
+  const b = useT().builder;
   return (
     <div className="grid gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Input id={id} value={value} readOnly aria-describedby={`${id}-hint`} className="bg-muted" />
       <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-        Published: the key cannot change.
+        {b.keyPublished}
       </p>
     </div>
   );

@@ -15,6 +15,8 @@ import { FileImport } from "@/features/file-import";
 import { PasswordDialog, useLeaveWarning } from "@/features/password-dialog";
 import { useCreateUser, useImportUsers, useProjects, useProjectUsers } from "@/features/queries";
 import { UserForm } from "@/features/user-form";
+import { useT } from "@/i18n";
+import { Rich } from "@/i18n/rich";
 import { ROLE_LABELS } from "@/lib/access";
 import { downloadCsv } from "@/lib/outlet-file";
 import {
@@ -48,12 +50,13 @@ export function UsersPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId/users" });
   const project = useProjects([projectId])[0]?.data;
   const users = useProjectUsers(projectId);
+  const t = useT().users;
   return (
     <>
       <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        ← Projects
+        {t.back}
       </Link>
-      <PageTitle>Users{project ? `: ${project.name}` : ""}</PageTitle>
+      <PageTitle>{t.title(project?.name)}</PageTitle>
       <NewUserCard projectId={projectId} users={users.data ?? []} />
       <ImportCard projectId={projectId} />
       <LoadState isPending={users.isPending} error={users.error} />
@@ -66,25 +69,23 @@ function NewUserCard({ projectId, users }: { projectId: string; users: readonly 
   const create = useCreateUser(projectId);
   const [created, setCreated] = useState<{ name: string; password: string } | undefined>();
   const [notice, setNotice] = useState<string | undefined>();
+  const t = useT().users;
   return (
     <Card>
       <CardHeader>
-        <CardTitle>New user</CardTitle>
+        <CardTitle>{t.newUser}</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">
         <UserForm
           supervisors={supervisorOptions(users)}
-          submitLabel="Add user"
+          submitLabel={t.addUser}
           onSubmit={async (values) => {
             setNotice(undefined);
             try {
               const result = await create.mutateAsync(createRequest(values));
               if (result.password)
                 setCreated({ name: result.user.name, password: result.password });
-              else
-                setNotice(
-                  `${result.user.email} already has an account: added to the project as ${result.user.name}, the password stays the same.`,
-                );
+              else setNotice(t.joined(result.user.email, result.user.name));
               return undefined;
             } catch (err) {
               return userFormErrors(err);
@@ -98,11 +99,11 @@ function NewUserCard({ projectId, users }: { projectId: string; users: readonly 
         )}
         {created && (
           <PasswordDialog
-            title={`Password of ${created.name}`}
+            title={t.passwordOf(created.name)}
             password={created.password}
             onDone={() => setCreated(undefined)}
           >
-            Give this password to {created.name}: with the email it signs in to the app.
+            {t.givePassword(created.name)}
           </PasswordDialog>
         )}
       </CardContent>
@@ -115,16 +116,15 @@ function ImportCard({ projectId }: { projectId: string }) {
   const [passwords, setPasswords] = useState<
     { fileName: string; credentials: ImportedCredential[] } | undefined
   >();
+  const t = useT().users;
   return (
     <>
       <FileImport
-        title="Import users"
-        label="User file"
+        title={t.importTitle}
+        label={t.fileLabel}
         upload={(file) => importUsers.mutateAsync(file)}
         pending={importUsers.isPending}
-        counts={(r) =>
-          `Created: ${r.created}, existing accounts added: ${r.joined}, updated: ${r.updated}, unchanged: ${r.unchanged}`
-        }
+        counts={(r) => t.importCounts(r.created, r.joined, r.updated, r.unchanged)}
         template={USER_TEMPLATE}
         onResult={(r) => {
           if (r.credentials.length === 0) return;
@@ -134,11 +134,21 @@ function ImportCard({ projectId }: { projectId: string }) {
           setPasswords(file);
         }}
       >
-        CSV (UTF-8) or XLSX, first row — column names: <code>email</code>, <code>name</code>,{" "}
-        <code>role</code> (<code>field_worker</code>, <code>supervisor</code>, <code>observer</code>
-        , <code>project_admin</code>) and <code>supervisor_email</code> — a supervisor of the
-        project or of the same file. Users are matched by email: a known one is updated, a new one
-        gets a password. Up to 300 rows per file.
+        <Rich
+          text={t.importHelp}
+          values={{
+            email: <code>email</code>,
+            name: <code>name</code>,
+            role: <code>role</code>,
+            roles: (
+              <>
+                <code>field_worker</code>, <code>supervisor</code>, <code>observer</code>,{" "}
+                <code>project_admin</code>
+              </>
+            ),
+            supervisor_email: <code>supervisor_email</code>,
+          }}
+        />
       </FileImport>
       {passwords && (
         <PasswordsFile
@@ -162,25 +172,21 @@ function PasswordsFile({
   onClose: () => void;
 }) {
   useLeaveWarning(true);
-  const count = credentials.length === 1 ? "1 new user" : `${credentials.length} new users`;
+  const texts = useT();
+  const t = texts.users;
   return (
     <section
-      aria-label="Passwords of the import"
+      aria-label={t.importPasswords}
       className="grid gap-3 rounded-lg border border-warning bg-warning-surface p-4 text-sm"
     >
-      <p className="font-medium">
-        Passwords of {count} are saved to {fileName} in your downloads.
-      </p>
-      <p>
-        This file is the only copy: the passwords are not shown again. Give each user their
-        password; a lost one is replaced by «Reset password» on the user's card.
-      </p>
+      <p className="font-medium">{t.passwordsSaved(credentials.length, fileName)}</p>
+      <p>{t.onlyCopy}</p>
       <div className="flex gap-2">
         <Button size="sm" onClick={() => downloadCsv(fileName, credentialsCsv(credentials))}>
-          Download again
+          {t.downloadAgain}
         </Button>
         <Button size="sm" variant="outline" onClick={onClose}>
-          Close
+          {texts.common.close}
         </Button>
       </div>
     </section>
@@ -193,24 +199,25 @@ function UserList({ projectId, users }: { projectId: string; users: readonly Pro
   const supervisors = users.filter((u) => u.role === "supervisor");
   const shown = filterUsers(users, filter);
   const set = (change: Partial<UserFilter>) => setFilter((f) => ({ ...f, ...change }));
+  const t = useT().users;
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap items-center gap-3">
         <Input
           type="search"
-          aria-label="Search users"
-          placeholder="Search by name or email"
+          aria-label={t.search}
+          placeholder={t.searchPlaceholder}
           className="max-w-xs"
           value={filter.search}
           onChange={(e) => set({ search: e.target.value })}
         />
         <select
-          aria-label="Role filter"
+          aria-label={t.roleFilter}
           className={SELECT}
           value={filter.role}
           onChange={(e) => set({ role: e.target.value as UserRole | "" })}
         >
-          <option value="">Any role</option>
+          <option value="">{t.anyRole}</option>
           {USER_ROLES.map((r) => (
             <option key={r} value={r}>
               {ROLE_LABELS[r]}
@@ -218,13 +225,13 @@ function UserList({ projectId, users }: { projectId: string; users: readonly Pro
           ))}
         </select>
         <select
-          aria-label="Supervisor filter"
+          aria-label={t.supervisorFilter}
           className={SELECT}
           value={filter.supervisor}
           onChange={(e) => set({ supervisor: e.target.value })}
         >
-          <option value="">Any supervisor</option>
-          <option value="none">No supervisor</option>
+          <option value="">{t.anySupervisor}</option>
+          <option value="none">{t.noSupervisor}</option>
           {supervisors.map((s) => (
             <option key={s.id} value={s.id}>
               {s.name}
@@ -232,29 +239,27 @@ function UserList({ projectId, users }: { projectId: string; users: readonly Pro
           ))}
         </select>
         <select
-          aria-label="Status filter"
+          aria-label={t.statusFilter}
           className={SELECT}
           value={filter.status}
           onChange={(e) => set({ status: e.target.value as UserFilter["status"] })}
         >
-          <option value="">Any status</option>
-          <option value="active">Active</option>
-          <option value="deactivated">Deactivated</option>
+          <option value="">{t.anyStatus}</option>
+          <option value="active">{t.active}</option>
+          <option value="deactivated">{t.deactivated}</option>
         </select>
       </div>
       {shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {users.length === 0 ? "No users yet: add a user or import a file." : "No users match."}
-        </p>
+        <p className="text-sm text-muted-foreground">{users.length === 0 ? t.none : t.noMatch}</p>
       ) : (
-        <Table aria-label="Users">
+        <Table aria-label={t.table}>
           <TableHeader>
             <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead>Supervisor</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead>{t.name}</TableHead>
+              <TableHead>{t.email}</TableHead>
+              <TableHead>{t.role}</TableHead>
+              <TableHead>{t.supervisor}</TableHead>
+              <TableHead>{t.status}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

@@ -4,6 +4,7 @@ import { type FormEvent, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { useT } from "@/i18n";
 import {
   formCoordinates,
   formValues,
@@ -36,6 +37,8 @@ export function OutletForm({
   onSubmit: (values: OutletFormValues) => Promise<OutletFormErrors | undefined>;
   onCancel: () => void;
 }) {
+  const texts = useT();
+  const t = texts.outlets;
   const zones = useMemo(knownTimeZones, []);
   const [values, setValues] = useState(() => formValues(outlet));
   const [nextRow, setNextRow] = useState(values.attributes.length);
@@ -77,29 +80,29 @@ export function OutletForm({
   }
 
   return (
-    <form onSubmit={submit} noValidate aria-label="Outlet form" className="grid gap-4">
+    <form onSubmit={submit} noValidate aria-label={t.form} className="grid gap-4">
       <Card>
         <CardHeader>
-          <CardTitle>Outlet</CardTitle>
+          <CardTitle>{t.outlet}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
-          {field("external_code", "Code", { autoComplete: "off" })}
-          {field("name", "Name")}
-          {field("address", "Address")}
-          {field("city", "City")}
-          {field("region", "Region")}
-          {field("chain", "Chain")}
-          {field("channel", "Channel")}
+          {field("external_code", t.code, { autoComplete: "off" })}
+          {field("name", t.name)}
+          {field("address", t.address)}
+          {field("city", t.city)}
+          {field("region", t.region)}
+          {field("chain", t.chain)}
+          {field("channel", t.channel)}
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>Location</CardTitle>
+          <CardTitle>{t.location}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
-          {field("latitude", "Latitude", { inputMode: "decimal", placeholder: "54.3520" })}
-          {field("longitude", "Longitude", { inputMode: "decimal", placeholder: "18.6466" })}
+          {field("latitude", t.latitude, { inputMode: "decimal", placeholder: "54.3520" })}
+          {field("longitude", t.longitude, { inputMode: "decimal", placeholder: "18.6466" })}
           <p className="text-sm sm:col-span-2">
             {coordinates ? (
               <a
@@ -108,27 +111,23 @@ export function OutletForm({
                 rel="noreferrer"
                 className="underline"
               >
-                Open on OpenStreetMap
+                {t.openMap}
               </a>
             ) : (
-              <span className="text-muted-foreground">
-                Without coordinates the app does not check the geofence at this outlet.
-              </span>
+              <span className="text-muted-foreground">{t.noGeofence}</span>
             )}
           </p>
-          {field("geofence_radius_m", "Geofence radius, m", {
+          {field("geofence_radius_m", t.radius, {
             inputMode: "numeric",
-            placeholder: "Template's radius",
+            placeholder: t.templateRadius,
           })}
           <div className="grid gap-2">
-            {field("timezone", "Time zone", {
+            {field("timezone", t.timeZone, {
               list: "outlet-time-zones",
               autoComplete: "off",
-              placeholder: "By the coordinates",
+              placeholder: t.byCoordinates,
             })}
-            <p className="text-xs text-muted-foreground">
-              Leave empty to set it by the coordinates, or the project's without them.
-            </p>
+            <p className="text-xs text-muted-foreground">{t.timezoneHelp}</p>
           </div>
           <datalist id="outlet-time-zones">
             {zones.map((zone) => (
@@ -140,25 +139,25 @@ export function OutletForm({
 
       <Card>
         <CardHeader>
-          <CardTitle>Attributes</CardTitle>
+          <CardTitle>{t.attributes}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-3">
           {values.attributes.length === 0 && (
-            <p className="text-sm text-muted-foreground">No attributes.</p>
+            <p className="text-sm text-muted-foreground">{t.noAttributes}</p>
           )}
           {values.attributes.map((a, index) => (
             <div key={a.id} className="flex flex-wrap items-center gap-2">
               <Input
-                aria-label={`Attribute ${index + 1} name`}
-                placeholder="Name, e.g. Format"
+                aria-label={t.attributeName(index + 1)}
+                placeholder={t.attributeNamePlaceholder}
                 className="max-w-56"
                 maxLength={OUTLET_TEXT_MAX_LENGTH}
                 value={a.key}
                 onChange={(e) => setAttribute(a.id, { key: e.target.value })}
               />
               <Input
-                aria-label={`Attribute ${index + 1} value`}
-                placeholder="Value"
+                aria-label={t.attributeValue(index + 1)}
+                placeholder={t.value}
                 className="max-w-72"
                 maxLength={OUTLET_TEXT_MAX_LENGTH}
                 value={a.value}
@@ -168,7 +167,7 @@ export function OutletForm({
                 type="button"
                 variant="ghost"
                 size="sm"
-                aria-label={`Remove attribute ${index + 1}`}
+                aria-label={t.removeAttribute(index + 1)}
                 onClick={() =>
                   setValues((v) => ({
                     ...v,
@@ -176,7 +175,7 @@ export function OutletForm({
                   }))
                 }
               >
-                Remove
+                {t.remove}
               </Button>
             </div>
           ))}
@@ -194,11 +193,9 @@ export function OutletForm({
               setNextRow((n) => n + 1);
             }}
           >
-            + attribute
+            {t.addAttribute}
           </Button>
-          <p className="text-xs text-muted-foreground">
-            An attribute with an empty value is removed from the outlet.
-          </p>
+          <p className="text-xs text-muted-foreground">{t.emptyRemoves}</p>
         </CardContent>
       </Card>
 
@@ -208,7 +205,7 @@ export function OutletForm({
           {submitLabel}
         </Button>
         <Button type="button" variant="outline" disabled={pending} onClick={onCancel}>
-          Cancel
+          {texts.common.cancel}
         </Button>
       </div>
     </form>

@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n";
 import type { FormErrors } from "@/lib/errors";
 import { NAME_MAX_LENGTH, validateName } from "@/lib/validation";
 import { Field, FormError } from "./field";
@@ -10,6 +11,7 @@ export function CreateTenantForm({
 }: {
   onCreate: (name: string) => Promise<FormErrors | undefined>;
 }) {
+  const t = useT().tenants;
   const [name, setName] = useState("");
   const [errors, setErrors] = useState<FormErrors>({});
   const [pending, setPending] = useState(false);
@@ -29,7 +31,7 @@ export function CreateTenantForm({
     <form onSubmit={submit} noValidate className="grid gap-4 sm:max-w-md">
       <Field
         id="tenant-name"
-        label="Client name"
+        label={t.clientName}
         value={name}
         maxLength={NAME_MAX_LENGTH}
         onChange={(e) => setName(e.target.value)}
@@ -37,7 +39,7 @@ export function CreateTenantForm({
       />
       <FormError message={errors.form} />
       <Button type="submit" disabled={pending} className="justify-self-start">
-        Create client
+        {t.create}
       </Button>
     </form>
   );

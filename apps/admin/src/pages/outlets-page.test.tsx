@@ -184,7 +184,7 @@ describe("assignments", () => {
     expect(screen.getByText("2 selected")).toBeTruthy();
     await userEvent.selectOptions(screen.getByLabelText("Field worker"), WORKER.id);
     await userEvent.click(assign);
-    expect(await screen.findByText("Assigned to 2 outlet(s)")).toBeTruthy();
+    expect(await screen.findByText("Assigned to 2 outlets")).toBeTruthy();
     expect(bodies[0]).toEqual({
       path: `${API}/projects/${IDS.project}/assignments`,
       body: { user_id: WORKER.id, outlet_ids: [outlet("1").id, outlet("2").id] },
@@ -197,7 +197,7 @@ describe("assignments", () => {
     await userEvent.click(screen.getByLabelText("Select 1"));
     await userEvent.click(screen.getByLabelText("Select 1"));
     await userEvent.click(screen.getByRole("button", { name: "Unassign" }));
-    expect(await screen.findByText("Unassigned 1 outlet(s)")).toBeTruthy();
+    expect(await screen.findByText("Unassigned 1 outlet")).toBeTruthy();
     expect(bodies[1]).toEqual({
       path: `${API}/projects/${IDS.project}/assignments/remove`,
       body: { outlet_ids: [outlet("2").id] },

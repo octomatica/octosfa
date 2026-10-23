@@ -9,6 +9,7 @@ import { CancelReasonsCard } from "@/features/cancel-reasons";
 import { useProjectSettings, useProjects, useUpdateProjectSettings } from "@/features/queries";
 import { ReportSettingsCard } from "@/features/report-settings";
 import { PhotoRetentionCard } from "@/features/retention";
+import { t, useT } from "@/i18n";
 import { LoadState, PageTitle } from "./app-layout";
 
 type ProjectSettings = components["schemas"]["ProjectSettings"];
@@ -18,9 +19,8 @@ const EDIT_WINDOW_HOURS = Array.from({ length: 24 }, (_, h) => h);
 
 /** «Until midnight», «Until 01:00 the next day» … (RFC-4 «Завершение», ADR-0036 п. 7). */
 export function editWindowText(hours: number): string {
-  return hours === 0
-    ? "Until midnight of the visit day"
-    : `Until ${String(hours).padStart(2, "0")}:00 the next day`;
+  const s = t().settings;
+  return hours === 0 ? s.untilMidnight : s.untilNextDay(`${String(hours).padStart(2, "0")}:00`);
 }
 
 /**
@@ -35,22 +35,22 @@ export function ProjectSettingsPage() {
   const settings = useProjectSettings(projectId);
   const update = useUpdateProjectSettings(projectId);
   const markRest = settings.data?.mark_rest_on_shelf ?? false;
+  const texts = useT();
+  const s = texts.settings;
   return (
     <>
       <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        ← Projects
+        {s.back}
       </Link>
-      <PageTitle>Project settings{project ? `: ${project.name}` : ""}</PageTitle>
+      <PageTitle>{s.title(project?.name)}</PageTitle>
       <LoadState isPending={settings.isPending} error={settings.error} />
       {settings.data && (
         <Card>
           <CardHeader>
             <CardTitle>
-              <h2>Mobile app</h2>
+              <h2>{s.mobileApp}</h2>
             </CardTitle>
-            <CardDescription>
-              Changes reach field workers with their next sync; no new template version is needed.
-            </CardDescription>
+            <CardDescription>{s.mobileAppHelp}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-2">
             <label className="flex items-start gap-3 text-sm">
@@ -64,17 +64,13 @@ export function ProjectSettingsPage() {
                 onChange={(e) => update.mutate({ mark_rest_on_shelf: e.target.checked })}
               />
               <span>
-                <span className="font-medium">Mark the rest: on shelf</span>
-                <span className="block text-muted-foreground">
-                  In a per-product block, one button answers “Yes” to the first question in every
-                  unanswered row of the current filter, with confirmation and 10 seconds to undo.
-                  Off by default.
-                </span>
+                <span className="font-medium">{s.markRest}</span>
+                <span className="block text-muted-foreground">{s.markRestHelp}</span>
               </span>
             </label>
             {update.error && (
               <p role="alert" className="text-sm text-destructive">
-                Could not save: {update.error.message}
+                {texts.common.couldNotSave(update.error.message)}
               </p>
             )}
           </CardContent>
@@ -99,20 +95,20 @@ function VisitTimesCard({ projectId, saved }: { projectId: string; saved: Projec
     if (reminder === "") return;
     update.mutate({ edit_window_hours: hours, sync_reminder_time: reminder });
   };
+  const texts = useT();
+  const s = texts.settings;
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>Corrections and reminder</h2>
+          <h2>{s.corrections}</h2>
         </CardTitle>
-        <CardDescription>
-          Times are local to each outlet. Changes reach field workers with their next sync.
-        </CardDescription>
+        <CardDescription>{s.correctionsHelp}</CardDescription>
       </CardHeader>
       <CardContent>
-        <form aria-label="Corrections and reminder" className="grid gap-4" onSubmit={submit}>
+        <form aria-label={s.corrections} className="grid gap-4" onSubmit={submit}>
           <div className="grid gap-1">
-            <Label htmlFor="edit-window">Correction window</Label>
+            <Label htmlFor="edit-window">{s.window}</Label>
             <select
               id="edit-window"
               className="h-9 w-80 rounded-md border bg-transparent px-2 text-sm"
@@ -125,12 +121,10 @@ function VisitTimesCard({ projectId, saved }: { projectId: string; saved: Projec
                 </option>
               ))}
             </select>
-            <p className="text-xs text-muted-foreground">
-              A field worker can correct a finished visit until then; after that it is read-only.
-            </p>
+            <p className="text-xs text-muted-foreground">{s.windowHelp}</p>
           </div>
           <div className="grid gap-1">
-            <Label htmlFor="sync-reminder">Reminder about visits not sent</Label>
+            <Label htmlFor="sync-reminder">{s.reminder}</Label>
             <Input
               id="sync-reminder"
               type="time"
@@ -139,22 +133,19 @@ function VisitTimesCard({ projectId, saved }: { projectId: string; saved: Projec
               required
               onChange={(e) => setReminder(e.target.value)}
             />
-            <p className="text-xs text-muted-foreground">
-              If visits are still waiting to be sent at this time, the phone reminds the field
-              worker.
-            </p>
+            <p className="text-xs text-muted-foreground">{s.reminderHelp}</p>
           </div>
           <div className="flex items-center gap-3">
             <Button type="submit" disabled={!changed || reminder === "" || update.isPending}>
-              {update.isPending ? "Saving…" : "Save"}
+              {update.isPending ? texts.common.saving : texts.common.save}
             </Button>
             {update.isSuccess && !changed && (
-              <span className="text-sm text-muted-foreground">Saved</span>
+              <span className="text-sm text-muted-foreground">{texts.common.saved}</span>
             )}
           </div>
           {update.error && (
             <p role="alert" className="text-sm text-destructive">
-              Could not save: {update.error.message}
+              {texts.common.couldNotSave(update.error.message)}
             </p>
           )}
         </form>

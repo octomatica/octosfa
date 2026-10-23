@@ -3,6 +3,7 @@
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useT } from "@/i18n";
 
 /**
  * While `active`, closing or reloading the tab asks the browser's «Leave site?»: the page holds
@@ -40,6 +41,7 @@ export function PasswordDialog({
   const titleId = useId();
   const [copied, setCopied] = useState<"yes" | "failed" | undefined>();
   useLeaveWarning(true);
+  const t = useT().password;
 
   async function copy() {
     try {
@@ -65,28 +67,24 @@ export function PasswordDialog({
         <div className="flex items-center gap-2">
           <Input
             readOnly
-            aria-label="Password"
+            aria-label={t.password}
             value={password}
             onFocus={(e) => e.target.select()}
             className="h-11 flex-1 bg-muted font-mono text-xl tracking-wider"
           />
           <Button variant="outline" onClick={() => void copy()}>
-            Copy
+            {t.copy}
           </Button>
         </div>
         {copied && (
           <p role="status" className="text-sm text-muted-foreground">
-            {copied === "yes"
-              ? "Copied to the clipboard."
-              : "Could not copy: select the password and copy it by hand."}
+            {copied === "yes" ? t.copied : t.copyFailed}
           </p>
         )}
-        <p className="text-sm font-medium">
-          The password is shown only now. If it is lost, reset the password.
-        </p>
+        <p className="text-sm font-medium">{t.shownOnce}</p>
         <div className="flex justify-end">
           <Button autoFocus onClick={onDone}>
-            Done
+            {t.done}
           </Button>
         </div>
       </div>

@@ -3,6 +3,7 @@
 // contracts/openapi/admin.yaml (plan.test.ts compares them with the file); the API stays the
 // authority.
 import type { components } from "@sfa/api-client";
+import { t } from "@/i18n";
 import { ApiError, cannotReach } from "./errors";
 import { dateText } from "./visit-format";
 
@@ -11,30 +12,23 @@ type CreatePlanRuleRequest = components["schemas"]["CreatePlanRuleRequestInput"]
 type UpdatePlanRuleRequest = components["schemas"]["UpdatePlanRuleRequestInput"];
 
 /** ISO weekdays 1–7, Monday first. */
-export const WEEKDAYS = [
-  { day: 1, short: "Mon" },
-  { day: 2, short: "Tue" },
-  { day: 3, short: "Wed" },
-  { day: 4, short: "Thu" },
-  { day: 5, short: "Fri" },
-  { day: 6, short: "Sat" },
-  { day: 7, short: "Sun" },
-] as const;
+export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const;
 
 export const CYCLE_WEEKS_MAX = 52;
 export const POSITION_MAX = 1_000_000;
 
-const shortDay = (day: number) => WEEKDAYS.find((d) => d.day === day)?.short ?? String(day);
+/** «Mon» of ISO day 1 in the current language. */
+export const shortDay = (day: number) => t().plan.weekdays[day - 1] ?? String(day);
 const date = (value: string) => dateText(value) ?? value;
 
 /** The days of a rule: «Mon, Thu», «Every 2 weeks: Mon», «Once: 21 Oct 2026». */
 export function daysText(rule: Pick<PlanRule, "weekdays" | "cycle_weeks" | "valid_from">): string {
-  if (rule.weekdays === null) return `Once: ${date(rule.valid_from)}`;
+  if (rule.weekdays === null) return t().plan.once(date(rule.valid_from));
   const days = [...rule.weekdays]
     .sort((a, b) => a - b)
     .map(shortDay)
     .join(", ");
-  return rule.cycle_weeks > 1 ? `Every ${rule.cycle_weeks} weeks: ${days}` : days;
+  return rule.cycle_weeks > 1 ? t().plan.everyWeeks(rule.cycle_weeks, days) : days;
 }
 
 /** Validity of a repeating rule: «20 Oct 2026 – 31 Dec 2026», «From 20 Oct 2026»; one-off — «—». */
@@ -42,7 +36,7 @@ export function periodText(rule: Pick<PlanRule, "weekdays" | "valid_from" | "val
   if (rule.weekdays === null) return "—";
   return rule.valid_to
     ? `${date(rule.valid_from)} – ${date(rule.valid_to)}`
-    : `From ${date(rule.valid_from)}`;
+    : t().plan.from(date(rule.valid_from));
 }
 
 /**
@@ -139,23 +133,24 @@ function wholeNumber(value: string, min: number, max: number): number | undefine
 /** The checks of the form; empty — the request may go. `isNew` checks the employee and outlet. */
 export function validateRuleForm(v: PlanRuleFormValues, isNew: boolean): PlanRuleFormErrors {
   const errors: PlanRuleFormErrors = {};
-  if (isNew && !v.user_id) errors.user_id = "Choose an employee";
-  if (isNew && !v.outlet) errors.outlet_id = "Choose an outlet";
+  const e = t().plan.errors;
+  if (isNew && !v.user_id) errors.user_id = e.employee;
+  if (isNew && !v.outlet) errors.outlet_id = e.outlet;
   if (v.kind === "repeating") {
-    if (v.weekdays.length === 0) errors.weekdays = "Choose at least one day";
+    if (v.weekdays.length === 0) errors.weekdays = e.days;
     if (wholeNumber(v.cycle_weeks, 1, CYCLE_WEEKS_MAX) === undefined) {
-      errors.cycle_weeks = `A whole number from 1 to ${CYCLE_WEEKS_MAX}`;
+      errors.cycle_weeks = e.wholeNumber(1, CYCLE_WEEKS_MAX);
     }
-    if (!isDate(v.valid_from)) errors.valid_from = "Choose the first day";
-    if (v.valid_to && !isDate(v.valid_to)) errors.valid_to = "Not a date";
+    if (!isDate(v.valid_from)) errors.valid_from = e.firstDay;
+    if (v.valid_to && !isDate(v.valid_to)) errors.valid_to = e.notDate;
     else if (v.valid_to && !errors.valid_from && v.valid_to < v.valid_from) {
-      errors.valid_to = "Not before the first day";
+      errors.valid_to = e.beforeFirst;
     }
   } else if (!isDate(v.date)) {
-    errors.date = "Choose the day of the visit";
+    errors.date = e.visitDay;
   }
   if (v.position.trim() && wholeNumber(v.position, 0, POSITION_MAX) === undefined) {
-    errors.position = `A whole number from 0 to ${POSITION_MAX}`;
+    errors.position = e.wholeNumber(0, POSITION_MAX);
   }
   return errors;
 }
@@ -227,7 +222,5 @@ export function withoutTemplateText(list: WithoutTemplate): string | undefined {
   const total = list.reduce((sum, t) => sum + t.rules, 0);
   if (total === 0) return undefined;
   const templates = list.map((t) => `${t.template_key} (${t.rules})`).join(", ");
-  const rules = total === 1 ? "1 plan rule uses" : `${total} plan rules use`;
-  const which = list.length === 1 ? "a template that is" : "templates that are";
-  return `${rules} ${which} not in this version: ${templates}. Their planned visits show “No visit form”.`;
+  return t().plan.withoutTemplate(total, list.length, templates);
 }
