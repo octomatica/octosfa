@@ -25,16 +25,16 @@ export interface AppDatabase {
    */
   ping(timeoutMs?: number): Promise<void>;
   /**
-   * `LISTEN channel` on a connection of its own, held until `close` (the mart worker, ADR-0064).
-   * `onNotify` gets only the fact of a notification: channels carry no payload. `onError` — the
-   * connection is gone and no more notifications come; the caller listens again.
+   * `LISTEN channel` on a connection of its own, held until `close` (the mart worker, ADR-0064;
+   * the messenger, ADR-0103). `onNotify` gets the payload of the notification (`''` — none).
+   * `onError` — the connection is gone and no more notifications come; the caller listens again.
    */
   listen(channel: string, handlers: ListenHandlers): Promise<Listener>;
   close(): Promise<void>;
 }
 
 export interface ListenHandlers {
-  onNotify: () => void;
+  onNotify: (payload: string) => void;
   onError?: (err: Error) => void;
 }
 
@@ -83,7 +83,7 @@ export function createAppDatabase(config: ConnectionConfig, options?: PoolOption
         client.release(err ?? false);
       };
       client.on("notification", (message) => {
-        if (message.channel === channel) onNotify();
+        if (message.channel === channel) onNotify(message.payload ?? "");
       });
       // Also listened to by the pool for idle clients; this one is never idle while held.
       client.on("error", (err) => {

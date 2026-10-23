@@ -107,6 +107,11 @@ export interface Auth {
    */
   guard(app: App, options?: GuardOptions): preHandlerAsyncHookHandler;
   /**
+   * The user of an access token of `app` sent over a WebSocket (ADR-0103), with its expiry;
+   * `undefined` — not a valid token of `app`, or an outbox-only one (ADR-0038).
+   */
+  socketUser(token: string, app: App): Promise<{ user: CurrentUser; expiresAt: Date } | undefined>;
+  /**
    * Accounts for the user screens (slice 4, ADR-0038, ADR-0051): lookup, creation with a generated
    * password, reset, rename, session revocation, deactivation, devices and their revocation.
    */
@@ -180,6 +185,10 @@ export function createAuth(options: AuthOptions): Auth {
       );
     },
     guard,
+    async socketUser(token, app) {
+      const verified = await tokens.verifyUntil(token, app);
+      return verified && !verified.user.uploadUntil ? verified : undefined;
+    },
     dbKeys,
     startKeyCopyRetention: (deps) => startKeyCopyRetention(dbKeys, deps),
   };

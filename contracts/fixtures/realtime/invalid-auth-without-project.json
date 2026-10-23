@@ -1,0 +1,12 @@
+{
+  "name": "auth needs the project",
+  "side": "client",
+  "frame": {
+    "type": "auth",
+    "token": "t"
+  },
+  "expect": {
+    "valid": false,
+    "device_parses": false
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "name": "an empty token is refused by the server; the app does not check lengths",
+  "side": "client",
+  "frame": {
+    "type": "auth",
+    "token": "",
+    "project_id": "0a000000-0000-4000-8000-000000000001"
+  },
+  "expect": {
+    "valid": false,
+    "device_parses": true
+  }
+}

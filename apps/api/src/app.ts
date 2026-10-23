@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import cors from "@fastify/cors";
 import swagger from "@fastify/swagger";
+import websocket from "@fastify/websocket";
 import type { AppDatabase } from "@sfa/db";
 import Fastify, {
   type FastifyBaseLogger,
@@ -23,7 +24,7 @@ import { bindLocale, messages, validatorCompiler } from "./i18n/index.ts";
 import type { AccessLog } from "./modules/access-log/index.ts";
 import type { Auth } from "./modules/auth/index.ts";
 import type { Catalog } from "./modules/catalog/index.ts";
-import type { Chat } from "./modules/chat/index.ts";
+import { type Chat, MAX_FRAME_BYTES } from "./modules/chat/index.ts";
 import type { Config } from "./modules/config/index.ts";
 import type { Plans } from "./modules/plans/index.ts";
 import type { Projects } from "./modules/projects/index.ts";
@@ -223,6 +224,9 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       request_id: request.id,
     });
   });
+
+  // The WebSocket of the messenger (ADR-0103): one route per app, frames of the app up to 16 KB.
+  await app.register(websocket, { options: { maxPayload: MAX_FRAME_BYTES } });
 
   if (options.openapi) {
     const surface = SURFACES[options.openapi];

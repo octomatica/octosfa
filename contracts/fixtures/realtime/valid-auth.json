@@ -1,0 +1,13 @@
+{
+  "name": "the first frame: a token and the project",
+  "side": "client",
+  "frame": {
+    "type": "auth",
+    "token": "access-token",
+    "project_id": "0a000000-0000-4000-8000-000000000001"
+  },
+  "expect": {
+    "valid": true,
+    "device_parses": true
+  }
+}

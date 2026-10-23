@@ -1,0 +1,14 @@
+{
+  "name": "a message event needs its number",
+  "side": "server",
+  "frame": {
+    "type": "message.created",
+    "chat_id": "1c000000-0000-4000-8000-000000000001",
+    "message_id": "1d000000-0000-4000-8000-000000000001",
+    "author_id": "0c000000-0000-4000-8000-0000000000c3"
+  },
+  "expect": {
+    "valid": false,
+    "device_parses": false
+  }
+}

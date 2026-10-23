@@ -1,0 +1,12 @@
+{
+  "name": "an event of a newer server: the app does not parse it and skips the frame",
+  "side": "server",
+  "frame": {
+    "type": "typing",
+    "chat_id": "1c000000-0000-4000-8000-000000000001"
+  },
+  "expect": {
+    "valid": false,
+    "device_parses": false
+  }
+}

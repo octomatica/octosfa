@@ -9,10 +9,17 @@ import type { VisitOutlets } from "../catalog/index.ts";
 import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
 import type { VisitTasks } from "../tasks/index.ts";
 import type { ChatVisits } from "../visits/index.ts";
+import { RealtimeHub, type RealtimeOptions } from "./realtime.ts";
 import { type RosterPerson, syncRoster } from "./roster.ts";
 import { chatRoutes } from "./routes.ts";
 import { ChatService } from "./service.ts";
 
+export {
+  CLOSE_CODES,
+  type CloseReason,
+  MAX_FRAME_BYTES,
+  type RealtimeOptions,
+} from "./realtime.ts";
 export type { RosterPerson } from "./roster.ts";
 
 export interface ChatOptions {
@@ -29,12 +36,19 @@ export interface ChatOptions {
   outlets: Pick<VisitOutlets, "describe">;
   tasks: Pick<VisitTasks, "describe">;
   visits: ChatVisits;
+  /** Heartbeat and timeouts of the WebSocket (ADR-0103); production values unless a test sets them. */
+  realtime?: RealtimeOptions | undefined;
 }
 
 export interface Chat {
-  /** `/projects/{projectId}/chats…`, `…/direct-chats`, `…/group-chats`, `…/chat-contacts`. */
+  /**
+   * `/projects/{projectId}/chats…`, `…/direct-chats`, `…/group-chats`, `…/chat-contacts` and the
+   * WebSocket `/realtime`.
+   */
   mobileRoutes: FastifyPluginAsyncZod;
   adminRoutes: FastifyPluginAsyncZod;
+  /** WebSocket connections open on this instance. */
+  connections(): number;
 }
 
 export function createChat(options: ChatOptions): Chat {
@@ -56,9 +70,20 @@ export function createChat(options: ChatOptions): Chat {
       },
     },
   });
+  const hub = new RealtimeHub(
+    {
+      appDb: options.appDb,
+      auth: options.auth,
+      service,
+      org: options.org,
+      settings: options.settings,
+    },
+    options.realtime,
+  );
   return {
-    mobileRoutes: chatRoutes(service, options.auth, "mobile"),
-    adminRoutes: chatRoutes(service, options.auth, "admin"),
+    mobileRoutes: chatRoutes(service, options.auth, "mobile", hub),
+    adminRoutes: chatRoutes(service, options.auth, "admin", hub),
+    connections: () => hub.size,
   };
 }
 

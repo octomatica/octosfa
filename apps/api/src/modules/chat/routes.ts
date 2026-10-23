@@ -6,6 +6,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
+import type { RealtimeHub } from "./realtime.ts";
 import {
   type App,
   CHAT_FORBIDDEN_CODES,
@@ -331,8 +332,22 @@ const detailsBody = (c: ChatDetailsView) => ({
 });
 
 /** The routes of the messenger for one surface; `app` decides who may act (service.ts). */
-export function chatRoutes(service: ChatService, auth: Auth, app: App): FastifyPluginAsyncZod {
+export function chatRoutes(
+  service: ChatService,
+  auth: Auth,
+  app: App,
+  hub: RealtimeHub,
+): FastifyPluginAsyncZod {
   return async (fastify) => {
+    hub.log ??= fastify.log;
+    fastify.addHook("onClose", () => hub.close());
+
+    // The WebSocket (ADR-0103): signed in by its first frame, so no guard; not in the OpenAPI
+    // documents — its frames are contracts/chat-realtime.schema.json.
+    fastify.get("/realtime", { websocket: true, schema: { hide: true } }, (socket) =>
+      hub.serve(socket, app),
+    );
+
     // Inside: `auth` is still loading when `projects` pulls this module in for the roster.
     const refusals = { 401: ErrorResponse, 403: ChatForbidden, 404: ErrorResponse } as const;
     const signedIn = auth.guard(app);

@@ -6,6 +6,11 @@ export {
 } from "./answers.ts";
 export { type ConfigChange, configChanges } from "./changes.ts";
 export {
+  CLOSE_REASONS,
+  clientFrameSchema,
+  serverFrameSchema,
+} from "./chat-realtime.ts";
+export {
   type Attributes,
   type ConditionAttributes,
   computeVisibility,
@@ -19,6 +24,18 @@ export {
   visibilityKey,
 } from "./conditions.ts";
 export { type Decimal, decimal } from "./decimal.ts";
+export type {
+  AuthFrame,
+  ChatChangedEvent,
+  ChatReadEvent,
+  ClientFrame,
+  MessageCreatedEvent,
+  MessageDeletedEvent,
+  PingFrame,
+  PongFrame,
+  ReadyFrame,
+  ServerFrame,
+} from "./generated/chat-realtime.ts";
 export type {
   AnswersReport,
   ChartReport,

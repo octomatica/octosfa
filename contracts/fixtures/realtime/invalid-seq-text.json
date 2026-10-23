@@ -1,0 +1,14 @@
+{
+  "name": "a number is not text",
+  "side": "server",
+  "frame": {
+    "type": "message.deleted",
+    "chat_id": "1c000000-0000-4000-8000-000000000001",
+    "message_id": "1d000000-0000-4000-8000-000000000001",
+    "seq": "7"
+  },
+  "expect": {
+    "valid": false,
+    "device_parses": false
+  }
+}

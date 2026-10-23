@@ -5,6 +5,7 @@
 // member, which also fills projects that existed before the messenger.
 import { sql, type Transaction } from "@sfa/db";
 import type { MembershipRole } from "../auth/index.ts";
+import { publish } from "./events.ts";
 
 /** A member as the roster needs it; `role: null` — no longer a member of the project. */
 export interface RosterPerson {
@@ -94,6 +95,10 @@ export async function syncRoster(
   }
   const ids = people.map((p) => p.id);
   const allChats = chats.map((c) => c.id);
+  /** People who joined or left, by chat: they learn it (ADR-0103), the other members do not. */
+  const moved = new Map<string, string[]>();
+  const move = (chatId: string, userId: string) =>
+    moved.set(chatId, [...(moved.get(chatId) ?? []), userId]);
   if (allChats.length > 0) {
     const { rows: current } = await tx.execute<{ id: string; chat_id: string; user_id: string }>(
       sql`
@@ -107,11 +112,13 @@ export async function syncRoster(
       await tx.execute(sql`
         UPDATE chat_member SET left_at = now(), updated_at = now()
          WHERE id = ANY(${uuidArray(leaving.map((m) => m.id))})`);
+      for (const m of leaving) move(m.chat_id, m.user_id);
     }
     for (const m of current) desired.delete(`${m.chat_id}:${m.user_id}`);
   }
   if (desired.size > 0) {
     const pairs = [...desired].map((d) => d.split(":") as [string, string]);
+    for (const [chatId, userId] of pairs) move(chatId, userId);
     // Joining reads up to the last message: the history is there, the counter does not fill up.
     await tx.execute(sql`
       INSERT INTO chat_member (tenant_id, project_id, chat_id, user_id, read_seq)
@@ -133,6 +140,13 @@ export async function syncRoster(
     if (lead === undefined) continue;
     if (lead && c.archived) restore.push(c.id);
     if (!lead && !c.archived) archive.push(c.id);
+  }
+  for (const [chatId, users] of moved) {
+    await publish(tx, { type: "chat.changed", chat_id: chatId }, { members: false, users });
+  }
+  // Archived or back: every member's chat changed.
+  for (const chatId of [...archive, ...restore]) {
+    await publish(tx, { type: "chat.changed", chat_id: chatId });
   }
   if (archive.length > 0) {
     await tx.execute(sql`

@@ -115,6 +115,22 @@ describe("listen", () => {
     expect(notified).toBe(1);
   });
 
+  test("the payload of a notification reaches the handler; none is an empty string", async () => {
+    const payloads: string[] = [];
+    const listener = await app.listen("chat_event", { onNotify: (p) => payloads.push(p) });
+    try {
+      const ctx = { tenantId: A.tenant, projectId: A.project };
+      await app.withContext(ctx, (tx) =>
+        tx.execute(sql`SELECT pg_notify('chat_event', '{"a":1}')`),
+      );
+      await app.withContext(ctx, (tx) => tx.execute(sql`NOTIFY chat_event`));
+      await tick();
+      expect(payloads).toEqual(['{"a":1}', ""]);
+    } finally {
+      await listener.close();
+    }
+  });
+
   test("a dropped connection is reported; a bad channel name is refused", async () => {
     const errors: Error[] = [];
     const listener = await app.listen("rpt_outbox", {

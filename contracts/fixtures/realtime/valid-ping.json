@@ -1,0 +1,11 @@
+{
+  "name": "ping asks for pong",
+  "side": "client",
+  "frame": {
+    "type": "ping"
+  },
+  "expect": {
+    "valid": true,
+    "device_parses": true
+  }
+}

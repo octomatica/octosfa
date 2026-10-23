@@ -1,0 +1,12 @@
+{
+  "name": "the chat changed: read it again",
+  "side": "server",
+  "frame": {
+    "type": "chat.changed",
+    "chat_id": "1c000000-0000-4000-8000-000000000001"
+  },
+  "expect": {
+    "valid": true,
+    "device_parses": true
+  }
+}
