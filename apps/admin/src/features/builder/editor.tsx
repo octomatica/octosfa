@@ -342,6 +342,7 @@ function SortableOption({ option, question }: { option: OptionNode; question: Qu
         type="button"
         className="mt-7 cursor-grab px-1 text-muted-foreground"
         aria-label={b.dragOption(name)}
+        title={b.dragOption(name)}
         {...attributes}
         {...listeners}
       >

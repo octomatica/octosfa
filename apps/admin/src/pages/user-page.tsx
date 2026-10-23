@@ -2,9 +2,9 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import {
   DeactivateIcon,
-  DeleteIcon,
   PasswordIcon,
   ReactivateIcon,
+  RemoveIcon,
   RevokeIcon,
 } from "@/components/icons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -190,7 +190,7 @@ function UserDetails({
         {(user.role === "project_admin" || user.role === "observer") && (
           <ConfirmAction
             label={t.remove}
-            icon={DeleteIcon}
+            icon={RemoveIcon}
             disabled={self}
             onConfirm={() =>
               run(async () => {

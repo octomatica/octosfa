@@ -24,7 +24,7 @@ describe("icons", () => {
     const direct = sources(SRC)
       .filter((f) => !f.endsWith(join("components", "icons.ts")))
       .filter((f) => !f.endsWith(".test.tsx") && !f.endsWith(".test.ts"))
-      .filter((f) => /from "lucide-react"/.test(readFileSync(f, "utf8")))
+      .filter((f) => /from "lucide-react(\/[^"]*)?"/.test(readFileSync(f, "utf8")))
       .map((f) => relative(SRC, f));
     expect(direct).toEqual([]);
   });

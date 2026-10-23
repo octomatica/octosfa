@@ -66,6 +66,7 @@ function Handle({ name, sortable }: { name: string; sortable: ReturnType<typeof 
       type="button"
       className="cursor-grab touch-none px-1 text-muted-foreground"
       aria-label={t().builder.drag(name)}
+      title={t().builder.drag(name)}
       {...sortable.attributes}
       {...sortable.listeners}
     >

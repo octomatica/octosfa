@@ -28,6 +28,7 @@ export {
   FilterX as ClearFiltersIcon,
   FolderKanban as ProjectsIcon,
   GripVertical as DragIcon,
+  // One picture for now; two names so «download photos» can change alone.
   Images as PhotosIcon,
   Images as PhotosDownloadIcon,
   KeyRound as PasswordIcon,
