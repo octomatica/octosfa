@@ -183,12 +183,23 @@ describe("animated", () => {
     expect(o.state.particles).toBeGreaterThan(0);
   });
 
-  test("sends drones on his own every 9–22 s while on screen", () => {
+  test("sends drones on his own (first in 6–12 s) and looks where they fly, as on the site", () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const { octopus: o } = setup();
     run(o, 4);
-    vi.advanceTimersByTime(22_000);
+    vi.advanceTimersByTime(5_900);
+    expect(o.state.drones).toBe(0);
+    vi.advanceTimersByTime(6_200);
     run(o, 0.1, 4000);
+    expect(o.state.drones).toBe(32);
+    expect(o.state.curious).toBe(true);
+    // The next ones every 9–22 s.
+    run(o, 3, 4100);
+    vi.advanceTimersByTime(8_900);
+    run(o, 0.1, 7200);
+    expect(o.state.drones).toBe(0);
+    vi.advanceTimersByTime(13_200);
+    run(o, 0.1, 7400);
     expect(o.state.drones).toBe(32);
     o.setVisible(false);
     expect(o.state.running).toBe(false);
@@ -220,6 +231,14 @@ describe("animated", () => {
     expect(o.state.particles).toBeLessThan(before);
   });
 
+  test("rebuilds the canvas for a new pixel density at the same size", () => {
+    const { canvas } = setup();
+    expect(canvas.width).toBe(1200);
+    vi.stubGlobal("devicePixelRatio", 2);
+    window.dispatchEvent(new Event("resize"));
+    expect(canvas.width).toBe(2400);
+  });
+
   test("destroy stops the loop and the listeners", () => {
     const { octopus: o, canvas } = setup();
     const remove = vi.spyOn(window, "removeEventListener");
@@ -242,6 +261,16 @@ describe("reduced motion", () => {
     size.width = 900;
     o.resize();
     expect(o.state.running).toBe(false);
+  });
+
+  test("a swarm in flight does not freeze in the still picture", () => {
+    const { octopus: o } = setup();
+    const now = run(o, 4);
+    o.click(500, 400);
+    run(o, 0.3, now);
+    expect(o.state.drones).toBe(32);
+    o.setReduced(true);
+    expect(o.state.drones).toBe(0);
   });
 
   test("follows the OS setting both ways", () => {

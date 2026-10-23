@@ -56,7 +56,8 @@ const CFG = {
   drones: 32, // сколько цифр улетает по клику
   flowMantle: 12, // скорость течения цифр по мантии (к щупальцам), ед/с
   flowArms: 1.1, // течение по щупальцам: «ячеек» в секунду
-  autoDrones: [9, 22] as const, // рой сам по себе раз в столько секунд
+  firstDrones: [6, 12] as const, // первый рой сам по себе через столько секунд
+  autoDrones: [9, 22] as const, // следующие — раз в столько секунд
 };
 
 const FONT =
@@ -1188,21 +1189,34 @@ export function createOctopus(
     body.x = W * 0.45;
     body.y = H * 0.36;
     startT = time - 10;
+    // A swarm or a wave in flight would freeze in the still picture.
+    waves.length = 0;
+    for (const p of P) {
+      p.mission = null;
+      p.flash = 0;
+    }
     snapAll();
     render();
   }
 
-  // Drones on their own, every 9–22 s while the octopus is on screen: the same thing a click does.
+  // Drones on their own while the octopus is on screen (first after 6–12 s, then every 9–22 s):
+  // the same thing a click does, so he also looks and reaches at the spot, as on the site.
+  let autoDronesSent = false;
   function scheduleDrones() {
     clearTimeout(autoTimer);
-    const delay = lerp(CFG.autoDrones[0], CFG.autoDrones[1], random()) * 1000;
-    autoTimer = setTimeout(() => {
-      if (!running) return;
-      const x = Math.min(W - 40, Math.max(40, body.x + lerp(-160, 160, random())));
-      const y = Math.min(H - 40, Math.max(40, body.y + lerp(-40, 160, random())));
-      click(x, y);
-      scheduleDrones();
-    }, delay);
+    const [from, to] = autoDronesSent ? CFG.autoDrones : CFG.firstDrones;
+    autoTimer = setTimeout(
+      () => {
+        if (!running) return;
+        autoDronesSent = true;
+        const x = Math.min(W - 40, Math.max(40, body.x + lerp(-160, 160, random())));
+        const y = Math.min(H - 40, Math.max(40, body.y + lerp(-40, 160, random())));
+        pointAt(x, y);
+        click(x, y);
+        scheduleDrones();
+      },
+      lerp(from, to, random()) * 1000,
+    );
   }
 
   function click(x: number, y: number) {
@@ -1239,25 +1253,33 @@ export function createOctopus(
   const onLeave = () => {
     mouse.inside = false;
   };
-  const onDown = (e: PointerEvent) => {
-    if (e.target !== canvas) return;
-    const [x, y] = localXY(e);
+  function pointAt(x: number, y: number) {
     mouse.x = x;
     mouse.y = y;
     mouse.inside = true;
     mouse.lastMove = time;
+  }
+  const onDown = (e: PointerEvent) => {
+    if (e.target !== canvas) return;
+    const [x, y] = localXY(e);
+    pointAt(x, y);
     click(x, y);
   };
   const onVisibility = () => sync();
+  // Browser zoom or another screen changes the pixel density without resizing the canvas box.
+  const onWindowResize = () => resize();
 
   window.addEventListener("pointermove", onMove, { passive: true });
   document.documentElement.addEventListener("pointerleave", onLeave);
   host.addEventListener("pointerdown", onDown);
   document.addEventListener("visibilitychange", onVisibility);
+  window.addEventListener("resize", onWindowResize);
 
   function resize() {
     const r = host.getBoundingClientRect();
-    if (Math.abs(r.width - W) < 1 && Math.abs(r.height - H) < 1 && built) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // The window moved to a screen with another pixel density: same size, sharper canvas.
+    if (Math.abs(r.width - W) < 1 && Math.abs(r.height - H) < 1 && dpr === DPR && built) return;
     init(!built);
     if (reduced) drawStatic();
   }
@@ -1303,6 +1325,7 @@ export function createOctopus(
       document.documentElement.removeEventListener("pointerleave", onLeave);
       host.removeEventListener("pointerdown", onDown);
       document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("resize", onWindowResize);
     },
   };
 }

@@ -74,7 +74,11 @@ test("decoration only, in the theme's colours, following the theme and the motio
     },
   );
   act(() => setThemePreference("light"));
-  const { container, unmount } = render(<OctopusBackdrop />);
+  const { container, unmount } = render(<OctopusBackdrop hint="Move the cursor" />);
+  // The hint is inside the box screen readers skip.
+  expect(screen.getByText("Move the cursor").closest("[aria-hidden]")).toBe(
+    container.firstElementChild,
+  );
 
   expect(container.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
   expect(screen.getByTestId("octopus").tagName).toBe("CANVAS");
@@ -94,6 +98,8 @@ test("decoration only, in the theme's colours, following the theme and the motio
     for (const listener of reducedListeners) listener();
   });
   expect(octopus.setReduced).toHaveBeenLastCalledWith(true);
+  // Standing still, he invites nothing.
+  expect(screen.queryByText("Move the cursor")).toBeNull();
 
   unmount();
   expect(octopus.destroy).toHaveBeenCalled();
@@ -102,8 +108,10 @@ test("decoration only, in the theme's colours, following the theme and the motio
 test("without a 2D context or the observers the page still renders", () => {
   vi.spyOn(engine, "createOctopus").mockReturnValue(null);
   vi.stubGlobal("matchMedia", undefined);
-  render(<OctopusBackdrop />);
+  render(<OctopusBackdrop hint="Move the cursor" />);
   expect(screen.getByTestId("octopus")).toBeTruthy();
+  // No octopus on screen, no hint about him.
+  expect(screen.queryByText("Move the cursor")).toBeNull();
 });
 
 test("runs without ResizeObserver and IntersectionObserver", () => {

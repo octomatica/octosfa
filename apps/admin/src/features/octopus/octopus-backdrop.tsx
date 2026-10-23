@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTheme } from "@/theme/preference";
 import { themes } from "@/theme/tokens";
 import { createOctopus, type Octopus, type OctopusColors } from "./engine";
@@ -29,12 +29,14 @@ export function octopusColors(theme: keyof typeof themes): OctopusColors {
  * (hidden from screen readers), draws in the current theme and stands still when the OS asks for
  * less motion. Nothing is loaded from the network.
  */
-export function OctopusBackdrop() {
+export function OctopusBackdrop({ hint }: { hint?: string }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const octopusRef = useRef<Octopus | null>(null);
   const { ink, accent } = octopusColors(useTheme().resolved);
   const reduced = useReducedMotion();
+  // Without a 2D canvas there is no octopus, so nothing to hint at.
+  const [alive, setAlive] = useState(false);
   // The first values for createOctopus; later changes go through the effects below.
   const initial = useRef({ colors: { ink, accent }, reduced });
 
@@ -45,6 +47,7 @@ export function OctopusBackdrop() {
     const octopus = createOctopus(host, canvas, initial.current);
     if (!octopus) return;
     octopusRef.current = octopus;
+    setAlive(true);
     const resize =
       typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => octopus.resize());
     resize?.observe(host);
@@ -64,6 +67,7 @@ export function OctopusBackdrop() {
       seen?.disconnect();
       octopus.destroy();
       octopusRef.current = null;
+      setAlive(false);
     };
   }, []);
 
@@ -83,6 +87,12 @@ export function OctopusBackdrop() {
         className="block size-full"
         style={{ touchAction: "pan-y" }}
       />
+      {/* Inside the aria-hidden box: it speaks of a picture screen readers do not get. */}
+      {hint && alive && !reduced && (
+        <p className="pointer-events-none absolute bottom-6 left-6 hidden text-muted-foreground text-xs md:block">
+          {hint}
+        </p>
+      )}
     </div>
   );
 }
