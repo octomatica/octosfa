@@ -19,6 +19,7 @@ import 'package:sfa/data/db/database.dart';
 import 'package:sfa/features/visit/visit_context.dart' show localDate;
 
 import '../test/helpers/field_harness.dart';
+import '../test/helpers/still_octopus.dart';
 
 const planWorker = String.fromEnvironment('E2E_PLAN_EMAIL');
 const password = String.fromEnvironment('E2E_PASSWORD');
@@ -26,6 +27,7 @@ const planOutletId = String.fromEnvironment('E2E_PLAN_OUTLET_ID');
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUp(stillOctopus); // the sign-in octopus never lets pumpAndSettle settle
 
   late Directory shots;
   AppDependencies? running;

@@ -9,6 +9,7 @@ import 'package:sfa/ui/widgets/number_field.dart';
 
 import '../helpers/fake_api.dart';
 import '../helpers/field_harness.dart';
+import '../helpers/still_octopus.dart';
 
 /// ADR-0094: the phone's language by default, «Language» in the account menu, kept on the phone.
 void main() {
@@ -109,6 +110,7 @@ void main() {
     late AuthHarness h;
 
     setUp(() async {
+      stillOctopus();
       dir = Directory.systemTemp.createTempSync('sfa_language_app');
       h = await AuthHarness.create(directory: dir);
       h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());

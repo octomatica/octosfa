@@ -10,6 +10,7 @@ import 'package:sfa/features/login/login_screen.dart';
 import '../helpers/fake_api.dart';
 import '../helpers/l10n.dart';
 import '../helpers/field_harness.dart';
+import '../helpers/still_octopus.dart';
 
 /// Widget tests of the login and project screens through the whole app (task 0.8 «e2e»): real
 /// repository, encrypted database and secure store; the API is faked.
@@ -18,6 +19,7 @@ void main() {
   late AuthHarness h;
 
   setUp(() async {
+    stillOctopus();
     dir = Directory.systemTemp.createTempSync('sfa_app_test');
     h = await AuthHarness.create(directory: dir);
   });
