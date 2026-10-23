@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/app/app.dart';
 import 'package:sfa/l10n/language.dart';
+import 'package:sfa/reminders/end_of_day_reminder.dart';
 import 'package:sfa/ui/widgets/number_field.dart';
 
 import '../helpers/fake_api.dart';
@@ -60,6 +61,17 @@ void main() {
       expect(File('${dir.path}/language').existsSync(), isFalse);
       expect(LanguageController.load(store).value, AppLanguage.system);
     });
+
+    test(
+      'strings outside the widgets: the choice, or the phone\'s languages',
+      () {
+        final language = LanguageController();
+        expect(language.strings(const [Locale('ru', 'RU')]).localeName, 'ru');
+        expect(language.strings(const [Locale('pl')]).localeName, 'en');
+        language.choose(AppLanguage.english);
+        expect(language.strings(const [Locale('ru')]).localeName, 'en');
+      },
+    );
 
     test('an unknown code means the phone\'s language', () {
       File('${dir.path}/language').writeAsStringSync('pl');
@@ -204,6 +216,35 @@ void main() {
       },
     );
 
+    testScreens('a language change rewrites the scheduled reminder', (
+      tester,
+    ) async {
+      final notifications = _Notifications();
+      final language = load();
+      await tester.pumpWidget(
+        SfaApp(
+          auth: h.auth,
+          work: fieldWork(h.database, dir),
+          language: language,
+          reminder: EndOfDayReminder(
+            h.database,
+            notifications,
+            strings: language.strings,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final before = notifications.calls;
+
+      language.choose(AppLanguage.russian);
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 100)),
+      );
+      await tester.pumpAndSettle();
+
+      expect(notifications.calls, greaterThan(before));
+    });
+
     testScreens('the decimal separator follows the chosen language', (
       tester,
     ) async {
@@ -234,4 +275,25 @@ void main() {
       expect(separator, ',');
     });
   });
+}
+
+/// Counts what the reminder asks of the OS.
+class _Notifications implements Notifications {
+  int calls = 0;
+
+  @override
+  Future<void> schedule(
+    int id,
+    DateTime at,
+    String title,
+    String body, {
+    required String channel,
+    required String channelDescription,
+  }) async => calls++;
+
+  @override
+  Future<void> cancel(int id) async => calls++;
+
+  @override
+  Future<bool> requestPermission() async => true;
 }

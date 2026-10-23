@@ -34,6 +34,7 @@ Future<void> main() async {
           background: const OsBackgroundTasks(),
           notifications: const LocalNotifications(),
           appVersion: await installedAppVersion(),
+          language: language,
         ),
       ),
     );

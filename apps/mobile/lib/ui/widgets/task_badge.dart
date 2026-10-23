@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/language.dart';
 import '../tokens/tokens.dart';
 
 /// The mark of an outlet with open tasks for the worker (В2, ADR-0058 p. 4): an icon and the count
@@ -21,10 +22,7 @@ class TaskBadge extends StatelessWidget {
           size: SfaSize.iconSmall,
         ),
         const SizedBox(width: SfaSpacing.xs),
-        Text(
-          count == 1 ? '1 task' : '$count tasks',
-          style: TextStyle(color: c.accent),
-        ),
+        Text(context.l10n.countTasks(count), style: TextStyle(color: c.accent)),
       ],
     );
   }

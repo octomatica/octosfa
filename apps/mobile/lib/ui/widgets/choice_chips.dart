@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/language.dart';
 import '../tokens/tokens.dart';
 
 /// One option of a choice: its stable key and its label.
@@ -44,7 +45,7 @@ class ChoiceChips extends StatelessWidget {
         ? Padding(
             padding: const EdgeInsets.only(top: SfaSpacing.s),
             child: Text(
-              '${selected.length} selected',
+              context.l10n.choiceSelected(selected.length),
               key: const Key('choice.count'),
               style: text.bodyMedium,
             ),
@@ -91,7 +92,9 @@ class ChoiceChips extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  labels.isEmpty ? 'Choose' : labels.join(', '),
+                  labels.isEmpty
+                      ? context.l10n.choiceChoose
+                      : labels.join(', '),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -168,10 +171,10 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
                 padding: const EdgeInsets.symmetric(horizontal: SfaSpacing.l),
                 child: TextField(
                   key: const Key('choice.search'),
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.search),
-                    hintText: 'Search',
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    prefixIcon: const Icon(Icons.search),
+                    hintText: context.l10n.search,
+                    border: const OutlineInputBorder(),
                   ),
                   onChanged: (q) => setState(() => _query = q),
                 ),
@@ -200,7 +203,7 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
                         },
                       ),
                     if (shown.isEmpty)
-                      const ListTile(title: Text('Nothing found')),
+                      ListTile(title: Text(context.l10n.nothingFound)),
                   ],
                 ),
               ),
@@ -210,7 +213,7 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
                   child: FilledButton(
                     key: const Key('choice.done'),
                     onPressed: () => Navigator.of(context).pop(_selected),
-                    child: Text('Done · ${_selected.length} selected'),
+                    child: Text(context.l10n.choiceDone(_selected.length)),
                   ),
                 ),
             ],

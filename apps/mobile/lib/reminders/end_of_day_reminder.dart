@@ -1,14 +1,24 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/widgets.dart' show Locale;
 
 import '../data/db/database.dart';
+import '../l10n/language.dart';
 import 'reminder_schedule.dart';
 
 /// Local notifications of the OS, as the reminder needs them.
 abstract interface class Notifications {
   /// Shows [title] and [body] at [at] (any zone: it is a moment), replacing notification [id].
-  Future<void> schedule(int id, DateTime at, String title, String body);
+  /// [channel] and [channelDescription] name the Android channel in the phone's settings.
+  Future<void> schedule(
+    int id,
+    DateTime at,
+    String title,
+    String body, {
+    required String channel,
+    required String channelDescription,
+  });
 
   Future<void> cancel(int id);
 
@@ -20,7 +30,8 @@ abstract interface class Notifications {
 /// signed-in user wait in the outbox, a local notification at the project's reminder time
 /// (19:00 by default) by the phone's clock says how many. Scheduled ahead, so it comes without
 /// network and with the app closed; [update] after every change of the outbox keeps the count right
-/// and cancels it once everything is sent.
+/// and cancels it once everything is sent. The texts are in the app's language at the moment of
+/// scheduling (ADR-0094 p. 9).
 class EndOfDayReminder {
   EndOfDayReminder(
     this._db,
@@ -28,7 +39,9 @@ class EndOfDayReminder {
     DateTime Function()? clock,
     this._wallClock,
     this.onError,
-  }) : _clock = clock ?? DateTime.now;
+    AppLocalizations Function()? strings,
+  }) : _clock = clock ?? DateTime.now,
+       _strings = strings ?? (() => lookupAppLocalizations(const Locale('en')));
 
   /// The one notification of the reminder.
   static const notificationId = 1900;
@@ -40,13 +53,10 @@ class EndOfDayReminder {
   final Notifications _notifications;
   final DateTime Function() _clock;
   final WallClock? _wallClock;
+  final AppLocalizations Function() _strings;
 
   /// A failing plugin does not break the sync or the screens: reported, the reminder skipped.
   final void Function(Object error, StackTrace stack)? onError;
-
-  static String text(int visits) =>
-      'Not uploaded: $visits visit${visits == 1 ? '' : 's'}. '
-      'Connect to the network.';
 
   /// Schedules the reminder for the visits waiting now, or cancels it when none wait.
   Future<void> update() async {
@@ -67,11 +77,14 @@ SELECT
       final at = wallClock == null
           ? nextReminderAt(_clock(), time)
           : nextReminderAt(_clock(), time, at: wallClock);
+      final l10n = _strings();
       await _notifications.schedule(
         notificationId,
         at,
-        'Visits not uploaded',
-        text(pending),
+        l10n.reminderNotificationTitle,
+        l10n.reminderNotificationBody(pending),
+        channel: l10n.reminderChannel,
+        channelDescription: l10n.reminderChannelDescription,
       );
     } catch (error, stack) {
       onError?.call(error, stack);

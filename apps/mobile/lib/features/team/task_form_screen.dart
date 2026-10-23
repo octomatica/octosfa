@@ -8,11 +8,13 @@ import '../../app/field_work.dart';
 import '../../auth/session.dart';
 import '../../data/db/database.dart';
 import '../../data/team.dart';
+import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/date_fields.dart';
 import '../../ui/widgets/photo_slot.dart' show EmptyPhotoSlot;
 import '../visit/camera_screen.dart';
 import 'task_form_bloc.dart';
+import 'team_tab.dart' show assigneeLabel;
 
 /// Opens the form of a new task (RFC-4 «Задачи»): from the «Team» tab, a member's card ([assigneeId])
 /// or an outlet's card ([outletId]; the assignee is then who plans to visit it today, ADR-0054
@@ -26,13 +28,14 @@ Future<void> openTaskForm(
   Future<void> Function()? onSaved,
 }) async {
   final team = work.team!;
+  final me = context.l10n.taskMe;
   final today = isoDay(work.clock().toLocal());
   final assignee =
       assigneeId ??
       (outletId == null
           ? null
           : await team.plannedAt(outletId, today, session.user.id));
-  final people = await assignees(team, session);
+  final people = await assignees(team, session, me: me);
   if (!context.mounted) return;
   final saved = await Navigator.of(context).push<bool>(
     MaterialPageRoute(
@@ -68,7 +71,7 @@ Future<void> openTaskEdit(
         create: (_) => TaskFormBloc.edit(work, session, task),
         child: TaskFormScreen(
           work: work,
-          people: [(task.assigneeId, task.assigneeName ?? 'Not in your team')],
+          people: [(task.assigneeId, assigneeLabel(task, context.l10n))],
           today: today,
           edited: task,
         ),
@@ -144,13 +147,16 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         final bloc = context.read<TaskFormBloc>();
         final text = Theme.of(context).textTheme;
         final c = SfaColors.of(context);
+        final l10n = context.l10n;
         final today = DateTime.parse(widget.today);
         return PopScope(
           // The example photo is written with the task: no leaving halfway.
           canPop: state.status != TaskFormStatus.saving,
           child: Scaffold(
             appBar: AppBar(
-              title: Text(edited == null ? 'New task' : 'Change task'),
+              title: Text(
+                edited == null ? l10n.taskFormNew : l10n.taskFormChange,
+              ),
             ),
             bottomNavigationBar: SafeArea(
               child: Padding(
@@ -160,7 +166,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (state.errors.contains(TaskFormError.save))
-                      _Error('Could not save the task. Try again.', c),
+                      _Error(l10n.taskFormSaveFailed, c),
                     FilledButton(
                       key: const Key('task_form.save'),
                       onPressed:
@@ -168,7 +174,9 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                               !state.processing
                           ? () => bloc.add(const TaskFormSubmitted())
                           : null,
-                      child: Text(edited == null ? 'Set task' : 'Save'),
+                      child: Text(
+                        edited == null ? l10n.taskFormSet : l10n.save,
+                      ),
                     ),
                   ],
                 ),
@@ -178,7 +186,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
               key: const Key('task_form.list'),
               padding: const EdgeInsets.all(SfaSpacing.l),
               children: [
-                Text('Who', style: text.titleSmall),
+                Text(l10n.taskFormWho, style: text.titleSmall),
                 if (edited != null)
                   Text(widget.people.first.$2, style: text.bodyLarge)
                 else
@@ -186,7 +194,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                     key: const Key('task_form.assignee'),
                     initialValue: state.assigneeId,
                     isExpanded: true,
-                    hint: const Text('Choose who does it'),
+                    hint: Text(l10n.taskFormChooseWho),
                     items: [
                       for (final (id, name) in widget.people)
                         DropdownMenuItem(value: id, child: Text(name)),
@@ -196,9 +204,9 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                     },
                   ),
                 if (state.errors.contains(TaskFormError.assignee))
-                  _Error('Choose who does the task.', c),
+                  _Error(l10n.taskFormWhoError, c),
                 const SizedBox(height: SfaSpacing.l),
-                Text('Outlet', style: text.titleSmall),
+                Text(l10n.taskFormOutlet, style: text.titleSmall),
                 FutureBuilder<OutletRow?>(
                   future: state.outletId == null
                       ? Future.value()
@@ -210,8 +218,8 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                     title: Text(
                       outlet.data?.name ??
                           (state.outletId == null
-                              ? 'Choose the outlet'
-                              : 'Outlet not on the phone'),
+                              ? l10n.taskFormChooseOutlet
+                              : l10n.taskOutletUnknown),
                     ),
                     subtitle: outlet.data?.address == null
                         ? null
@@ -225,9 +233,9 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                   ),
                 ),
                 if (state.errors.contains(TaskFormError.outlet))
-                  _Error('Choose the outlet.', c),
+                  _Error(l10n.taskFormOutletError, c),
                 const SizedBox(height: SfaSpacing.l),
-                Text('Due', style: text.titleSmall),
+                Text(l10n.taskFormDue, style: text.titleSmall),
                 DateField(
                   value: state.dueDate,
                   first: today,
@@ -245,21 +253,19 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                   maxLines: 8,
                   maxLength: maxTaskDescription,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    labelText: 'What to do',
+                  decoration: InputDecoration(
+                    labelText: l10n.taskFormWhat,
                     alignLabelWithHint: true,
                   ),
                   onChanged: (v) => bloc.add(TaskTextChanged(v)),
                 ),
                 if (state.errors.contains(TaskFormError.text))
-                  _Error('Write what to do.', c),
+                  _Error(l10n.taskFormWhatError, c),
                 SwitchListTile.adaptive(
                   key: const Key('task_form.photo_required'),
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Photo required'),
-                  subtitle: const Text(
-                    'The task can be marked done only with a photo.',
-                  ),
+                  title: Text(l10n.taskPhotoRequired),
+                  subtitle: Text(l10n.taskFormPhotoHint),
                   value: state.photoRequired,
                   onChanged: edited == null
                       ? (v) => bloc.add(TaskPhotoRequiredChanged(v))
@@ -267,7 +273,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
                 ),
                 if (edited == null) ...[
                   const SizedBox(height: SfaSpacing.s),
-                  Text('Example photo (optional)', style: text.titleSmall),
+                  Text(l10n.taskFormExample, style: text.titleSmall),
                   const SizedBox(height: SfaSpacing.s),
                   _example(context, state),
                 ],
@@ -328,7 +334,7 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
           key: const Key('task_form.example.remove'),
           onPressed: () => bloc.add(const TaskExampleRemoved()),
           icon: const Icon(Icons.delete_outline),
-          label: const Text('Remove'),
+          label: Text(context.l10n.remove),
         ),
       ],
     );
@@ -390,9 +396,9 @@ class _OutletPickerState extends State<_OutletPicker> {
               padding: const EdgeInsets.symmetric(horizontal: SfaSpacing.l),
               child: TextField(
                 key: const Key('task_form.outlet.search'),
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.search),
-                  hintText: 'Name, code or address',
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search),
+                  hintText: context.l10n.outletsSearch,
                 ),
                 onChanged: (v) => setState(() => _query = v),
               ),

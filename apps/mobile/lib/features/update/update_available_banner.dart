@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/test_id.dart';
 
@@ -54,7 +55,7 @@ class UpdateAvailableBanner extends StatelessWidget {
                       TestId(
                         'update.available.title',
                         child: Text(
-                          'Update available · $version',
+                          context.l10n.updateAvailable(version),
                           key: const Key('update.available.title'),
                           style: text.titleSmall?.copyWith(
                             color: scheme.onSecondaryContainer,
@@ -63,8 +64,7 @@ class UpdateAvailableBanner extends StatelessWidget {
                       ),
                       const SizedBox(height: SfaSpacing.xs),
                       Text(
-                        'Install the new version from TestFlight or App '
-                        'Distribution.',
+                        context.l10n.updateAvailableHint,
                         style: text.bodyMedium?.copyWith(
                           color: scheme.onSecondaryContainer,
                         ),
@@ -77,7 +77,7 @@ class UpdateAvailableBanner extends StatelessWidget {
                     'update.available.dismiss',
                     child: IconButton(
                       key: const Key('update.available.dismiss'),
-                      tooltip: 'Dismiss',
+                      tooltip: context.l10n.dismiss,
                       color: scheme.onSecondaryContainer,
                       onPressed: dismiss,
                       icon: const Icon(Icons.close),

@@ -11,6 +11,7 @@ import 'package:sfa_config/sfa_config.dart' hide Duration;
 
 import '../../app/field_work.dart';
 import '../../data/db/database.dart';
+import '../../l10n/language.dart';
 import '../../photos/gallery.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
@@ -93,9 +94,9 @@ class BlockScreen extends StatelessWidget {
       final date = state.context.date ?? isoDay(work.clock());
       final Widget body;
       if (visible[block.key] == false) {
-        body = const BlockNotice(
-          key: Key('block.hidden'),
-          text: 'This block does not apply to this visit.',
+        body = BlockNotice(
+          key: const Key('block.hidden'),
+          text: context.l10n.blockNotApplicable,
         );
       } else {
         body = ListView(
@@ -117,7 +118,12 @@ class BlockScreen extends StatelessWidget {
                           question: q,
                           error: switch (errors[q.key]) {
                             null => null,
-                            final code => errorText(q, code, visitDate: date),
+                            final code => errorText(
+                              q,
+                              code,
+                              context.l10n,
+                              visitDate: date,
+                            ),
                           },
                           child: q is PhotoQuestion
                               ? PhotoAnswer(
@@ -181,7 +187,7 @@ class NextBlockButton extends StatelessWidget {
         );
       }
     },
-    child: Text(next == null ? 'Back to the visit' : 'Next block'),
+    child: Text(next == null ? context.l10n.blockBack : context.l10n.blockNext),
   );
 }
 
@@ -243,7 +249,8 @@ class _QuestionCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(question.label, style: text.titleMedium),
-              if (question.required) Text('Required', style: text.bodyMedium),
+              if (question.required)
+                Text(context.l10n.questionRequired, style: text.bodyMedium),
               if (hint != null) Text(hint, style: text.bodyMedium),
               if (error != null)
                 Row(
@@ -327,12 +334,12 @@ class PhotoAnswer extends StatelessWidget {
         ),
         if (min != null || max != null) ...[
           const SizedBox(height: SfaSpacing.s),
-          Text(
-            [if (min != null) 'at least $min', if (max != null) 'up to $max']
-                .join(', ')
-                .replaceFirstMapped(RegExp('^.'), (m) => m[0]!.toUpperCase()),
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
+          Text(switch ((min, max)) {
+            (final min?, final max?) => context.l10n.photoLimitMinMax(min, max),
+            (final min?, null) => context.l10n.photoLimitMin(min),
+            (null, final max?) => context.l10n.photoLimitMax(max),
+            (null, null) => '',
+          }, style: Theme.of(context).textTheme.bodyMedium),
         ],
       ],
     );
@@ -356,6 +363,7 @@ class PhotoAnswer extends StatelessWidget {
   Future<void> _gallery(BuildContext context) async {
     final bloc = context.read<VisitBloc>();
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
     try {
       final path = await work.gallery.pick();
       if (path != null) {
@@ -372,9 +380,7 @@ class PhotoAnswer extends StatelessWidget {
       work.onError?.call(error, stack);
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(content: Text('The gallery could not be opened.')),
-        );
+        ..showSnackBar(SnackBar(content: Text(l10n.galleryFailed)));
     }
   }
 
@@ -415,7 +421,7 @@ Future<PhotoSource?> choosePhotoSource(BuildContext context) =>
         context: context,
         builder: (sheet) => CupertinoActionSheet(
           actions: [
-            for (final (source, label) in _sources)
+            for (final (source, label) in _sources(context))
               TestId(
                 'photo.source.${source.name}',
                 child: CupertinoActionSheetAction(
@@ -427,7 +433,7 @@ Future<PhotoSource?> choosePhotoSource(BuildContext context) =>
           ],
           cancelButton: CupertinoActionSheetAction(
             onPressed: () => Navigator.of(sheet).pop(),
-            child: const Text('Cancel'),
+            child: Text(context.l10n.cancel),
           ),
         ),
       ),
@@ -438,7 +444,7 @@ Future<PhotoSource?> choosePhotoSource(BuildContext context) =>
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              for (final (source, label) in _sources)
+              for (final (source, label) in _sources(context))
                 TestId(
                   'photo.source.${source.name}',
                   child: ListTile(
@@ -459,9 +465,9 @@ Future<PhotoSource?> choosePhotoSource(BuildContext context) =>
       ),
     };
 
-const _sources = [
-  (PhotoSource.camera, 'Camera'),
-  (PhotoSource.gallery, 'Gallery'),
+List<(PhotoSource, String)> _sources(BuildContext context) => [
+  (PhotoSource.camera, context.l10n.photoSourceCamera),
+  (PhotoSource.gallery, context.l10n.photoSourceGallery),
 ];
 
 /// A photo full screen, with «Delete» while the visit is in progress.
@@ -476,11 +482,11 @@ class PhotoViewScreen extends StatelessWidget {
     final file = File(photo.filePath);
     final delete = onDelete;
     return Scaffold(
-      appBar: AppBar(title: const Text('Photo')),
+      appBar: AppBar(title: Text(context.l10n.photoTitle)),
       body: Center(
         child: file.existsSync()
             ? InteractiveViewer(child: Image.file(file))
-            : const Text('The photo is uploaded and no longer on the phone.'),
+            : Text(context.l10n.photoGone),
       ),
       bottomNavigationBar: delete == null
           ? null
@@ -488,7 +494,7 @@ class PhotoViewScreen extends StatelessWidget {
               child: OutlinedButton.icon(
                 key: const Key('photo.delete'),
                 icon: const Icon(Icons.delete_outline),
-                label: const Text('Delete photo'),
+                label: Text(context.l10n.photoDelete),
                 onPressed: () {
                   delete();
                   Navigator.of(context).pop();

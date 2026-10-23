@@ -1,11 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:workmanager/workmanager.dart';
 
 import '../config/app_config.dart';
 import '../device/device_registration.dart';
 import '../errors/error_reporting.dart';
+import '../l10n/language.dart';
 import '../reminders/end_of_day_reminder.dart';
 import '../reminders/local_notifications.dart';
 import 'background_sync.dart';
@@ -112,10 +114,18 @@ Future<bool> _sync(AppConfig config) async {
     onSkipped: ErrorReporting.backgroundSkipped,
     onError: ErrorReporting.report,
     appVersion: version,
-    afterSession: (deps) => EndOfDayReminder(
-      deps.database,
-      const LocalNotifications(),
-      onError: ErrorReporting.report,
-    ).update(),
+    afterSession: (deps) async {
+      // The language the user chose in the app, read again: it may have changed since.
+      final language = LanguageController.load(
+        LanguageStore(await getApplicationSupportDirectory()),
+        onError: ErrorReporting.report,
+      );
+      await EndOfDayReminder(
+        deps.database,
+        const LocalNotifications(),
+        onError: ErrorReporting.report,
+        strings: language.strings,
+      ).update();
+    },
   );
 }

@@ -411,4 +411,924 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get mapYouAreHere => 'Вы здесь';
+
+  @override
+  String get answerBlockNotStarted => 'Блок не начат';
+
+  @override
+  String get answerTakePhoto => 'Сделайте фото';
+
+  @override
+  String get answerRequired => 'Нет ответа';
+
+  @override
+  String answerPhotosTooFew(int count) {
+    return 'Сделайте не меньше $count фото';
+  }
+
+  @override
+  String get answerPhotosTooMany => 'Слишком много фото: удалите лишние';
+
+  @override
+  String answerChooseAtLeast(int count) {
+    return 'Выберите не меньше $count';
+  }
+
+  @override
+  String answerChooseAtMost(int count) {
+    return 'Выберите не больше $count';
+  }
+
+  @override
+  String answerAtLeast(String min) {
+    return 'Не меньше $min';
+  }
+
+  @override
+  String answerOnOrAfter(String date) {
+    return 'Не раньше $date';
+  }
+
+  @override
+  String get answerTooSmall => 'Слишком мало';
+
+  @override
+  String answerAtMost(String max) {
+    return 'Не больше $max';
+  }
+
+  @override
+  String answerOnOrBefore(String date) {
+    return 'Не позже $date';
+  }
+
+  @override
+  String get answerTooLarge => 'Слишком много';
+
+  @override
+  String answerTooLong(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Не больше $count символа',
+      many: 'Не больше $count символов',
+      few: 'Не больше $count символов',
+      one: 'Не больше $count символа',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get answerInvalidRange => 'Начало позже конца';
+
+  @override
+  String answerPeriodTooLong(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Не больше $count дня',
+      many: 'Не больше $count дней',
+      few: 'Не больше $count дней',
+      one: 'Не больше $count дня',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get answerWholeNumber => 'Введите целое число';
+
+  @override
+  String get answerCheck => 'Проверьте ответ';
+
+  @override
+  String get rejectInvalidAnswers =>
+      'Часть ответов не соответствует форме визита.';
+
+  @override
+  String get rejectInvalidPhotos => 'Фото не соответствуют ответам визита.';
+
+  @override
+  String get rejectOutletNotAssigned => 'Точка больше не закреплена за вами.';
+
+  @override
+  String get rejectUnknownOutlet => 'Точки больше нет в проекте.';
+
+  @override
+  String get rejectUnknownTemplate => 'Сервер не знает эту форму визита.';
+
+  @override
+  String get rejectVisitConflict =>
+      'На сервере уже есть другая версия этого визита.';
+
+  @override
+  String get rejectCorrectionNotSupported =>
+      'Визит нельзя изменить после отправки.';
+
+  @override
+  String get rejectEditWindowClosed =>
+      'Время на исправление этого визита истекло.';
+
+  @override
+  String get rejectInvalidCancellation =>
+      'Отменённый визит не удалось записать.';
+
+  @override
+  String get rejectUnknownCancelReason => 'Сервер не знает эту причину отмены.';
+
+  @override
+  String get rejectUnknownTask =>
+      'Задача визита не ваша или не для этой точки.';
+
+  @override
+  String get rejectInvalidTaskResults =>
+      'Результаты задач не соответствуют задачам.';
+
+  @override
+  String get rejectVisit => 'Сервер не принял визит.';
+
+  @override
+  String get rejectPhotoVisitRejected => 'Его визит не принят.';
+
+  @override
+  String get rejectPhotoTooLarge => 'Файл фото слишком большой.';
+
+  @override
+  String get rejectPhotoFileMissing => 'Файла фото нет на этом телефоне.';
+
+  @override
+  String get rejectPhotoUploadFailed => 'Отправка раз за разом не удавалась.';
+
+  @override
+  String get rejectPhotoNotFound => 'Сервер не ждёт это фото.';
+
+  @override
+  String get rejectPhotoConflict =>
+      'На сервере уже есть другое фото с этим идентификатором.';
+
+  @override
+  String get rejectPhoto => 'Сервер не принял фото.';
+
+  @override
+  String get reminderNotificationTitle => 'Визиты не отправлены';
+
+  @override
+  String reminderNotificationBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Не отправлено $count визита. Подключитесь к сети.',
+      many: 'Не отправлено $count визитов. Подключитесь к сети.',
+      few: 'Не отправлено $count визита. Подключитесь к сети.',
+      one: 'Не отправлен $count визит. Подключитесь к сети.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get reminderChannel => 'Напоминания об отправке';
+
+  @override
+  String get reminderChannelDescription => 'Неотправленные визиты в конце дня';
+
+  @override
+  String get uploadTitle => 'Выгрузка';
+
+  @override
+  String get uploadSyncing => 'Синхронизация…';
+
+  @override
+  String uploadLastSync(String when) {
+    return 'Последняя синхронизация: $when';
+  }
+
+  @override
+  String uploadDeactivated(String when) {
+    return 'Ваша учётная запись отключена. Подключитесь к сети и отправьте визиты до $when: после этого они будут удалены с телефона. Обратитесь к супервайзеру.';
+  }
+
+  @override
+  String get uploadNoAccess =>
+      'У вас нет доступа к проекту. Обратитесь к супервайзеру.';
+
+  @override
+  String get uploadAppUnsupported =>
+      'Эта версия приложения больше не поддерживается. Сделанное всё равно отправится; обновите приложение, чтобы начинать новые визиты.';
+
+  @override
+  String get uploadConfigNewer =>
+      'В проекте новая форма визита. Обновите приложение; до тех пор визиты идут по прежней форме.';
+
+  @override
+  String get uploadWaiting => 'Ждут отправки';
+
+  @override
+  String get uploadAllSent => 'Всё отправлено.';
+
+  @override
+  String get uploadPhotosAfterVisits => 'Отправятся после своих визитов';
+
+  @override
+  String get uploadSentWithNetwork =>
+      'Они отправятся, как только появится сеть.';
+
+  @override
+  String get uploadNotAccepted => 'Не принято';
+
+  @override
+  String uploadRejectedVisit(String outlet, String when) {
+    return '$outlet, $when';
+  }
+
+  @override
+  String uploadRejectedPhoto(String when) {
+    return 'Фото, $when';
+  }
+
+  @override
+  String uploadRejectedKept(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other:
+          'Обратитесь к супервайзеру. Они хранятся на этом телефоне $days дня.',
+      many:
+          'Обратитесь к супервайзеру. Они хранятся на этом телефоне $days дней.',
+      few:
+          'Обратитесь к супервайзеру. Они хранятся на этом телефоне $days дня.',
+      one:
+          'Обратитесь к супервайзеру. Они хранятся на этом телефоне $days день.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get uploadTestDeleteKey => 'Удалить ключ базы (тест)';
+
+  @override
+  String get uploadTestKeyDeleted => 'Ключ базы удалён';
+
+  @override
+  String get uploadTestKeyDeletedBody =>
+      'Закройте приложение полностью и откройте снова. Оно попросит войти, чтобы открыть сохранённые визиты.';
+
+  @override
+  String get updateTitle => 'Обновите приложение';
+
+  @override
+  String get updateBody =>
+      'Эта версия приложения больше не поддерживается. Всё сделанное отправлено. Установите последнюю версию, чтобы начинать новые визиты.';
+
+  @override
+  String updateVersions(String installed, String required) {
+    return 'Установлена $installed, нужна $required или новее';
+  }
+
+  @override
+  String get updateChecking => 'Проверяем…';
+
+  @override
+  String get updateCheckAgain => 'Проверить снова';
+
+  @override
+  String updateAvailable(String version) {
+    return 'Доступно обновление · $version';
+  }
+
+  @override
+  String get updateAvailableHint =>
+      'Установите новую версию из TestFlight или App Distribution.';
+
+  @override
+  String get dismiss => 'Скрыть';
+
+  @override
+  String get blockOptional => 'Необязательный';
+
+  @override
+  String get blockNoRequired => 'Обязательных вопросов нет';
+
+  @override
+  String blockProgress(int done, int total) {
+    return '$done из $total обязательных';
+  }
+
+  @override
+  String blockHasGaps(String progress) {
+    return '$progress · есть пропуски';
+  }
+
+  @override
+  String get done => 'Готово';
+
+  @override
+  String choiceSelected(int count) {
+    return 'Выбрано: $count';
+  }
+
+  @override
+  String get choiceChoose => 'Выберите';
+
+  @override
+  String get search => 'Поиск';
+
+  @override
+  String get nothingFound => 'Ничего не найдено';
+
+  @override
+  String choiceDone(int count) {
+    return 'Готово · выбрано: $count';
+  }
+
+  @override
+  String get dateLabel => 'Дата';
+
+  @override
+  String get dateFrom => 'Дата с';
+
+  @override
+  String get dateTo => 'Дата по';
+
+  @override
+  String dateNotSet(String label) {
+    return '$label: не выбрано';
+  }
+
+  @override
+  String dateSet(String label, String date) {
+    return '$label: $date';
+  }
+
+  @override
+  String get clear => 'Очистить';
+
+  @override
+  String get numberLess => 'Меньше';
+
+  @override
+  String get numberMore => 'Больше';
+
+  @override
+  String get photoUploaded => 'Отправлено';
+
+  @override
+  String photoLabel(String status) {
+    return 'Фото, $status';
+  }
+
+  @override
+  String get takePhoto => 'Сделать фото';
+
+  @override
+  String get cameraDenied =>
+      'У приложения нет доступа к камере. Разрешите его в настройках телефона.';
+
+  @override
+  String get cameraUnavailable => 'Камера недоступна.';
+
+  @override
+  String get cameraClose => 'Закрыть камеру';
+
+  @override
+  String get cameraRetake => 'Переснять';
+
+  @override
+  String get cameraShutter => 'Сфотографировать';
+
+  @override
+  String cameraSaved(int count) {
+    return 'Сохранено: $count';
+  }
+
+  @override
+  String cameraSavedOf(int count, int limit) {
+    return 'Сохранено: $count из $limit';
+  }
+
+  @override
+  String get tasksTitle => 'Задачи';
+
+  @override
+  String taskDue(String date) {
+    return 'Срок $date';
+  }
+
+  @override
+  String get taskPhotoRequired => 'Нужно фото';
+
+  @override
+  String get taskCancelled => 'Отменена';
+
+  @override
+  String get taskExample => 'Пример';
+
+  @override
+  String get taskExampleMissing =>
+      'Фото-пример ещё не пришло на телефон. Синхронизируйтесь, чтобы получить его.';
+
+  @override
+  String get taskDone => 'Выполнена';
+
+  @override
+  String get taskNotDone => 'Не выполнена';
+
+  @override
+  String get taskComment => 'Комментарий';
+
+  @override
+  String get taskExamplePhoto => 'Фото-пример';
+
+  @override
+  String get blockNotApplicable => 'Этот блок не относится к этому визиту.';
+
+  @override
+  String get blockBack => 'Назад к визиту';
+
+  @override
+  String get blockNext => 'Следующий блок';
+
+  @override
+  String get questionRequired => 'Обязательный';
+
+  @override
+  String photoLimitMin(int min) {
+    return 'Не меньше $min';
+  }
+
+  @override
+  String photoLimitMax(int max) {
+    return 'Не больше $max';
+  }
+
+  @override
+  String photoLimitMinMax(int min, int max) {
+    return 'Не меньше $min, не больше $max';
+  }
+
+  @override
+  String get galleryFailed => 'Не удалось открыть галерею.';
+
+  @override
+  String get photoSourceCamera => 'Камера';
+
+  @override
+  String get photoSourceGallery => 'Галерея';
+
+  @override
+  String get photoTitle => 'Фото';
+
+  @override
+  String get photoGone => 'Фото отправлено, на телефоне его больше нет.';
+
+  @override
+  String get photoDelete => 'Удалить фото';
+
+  @override
+  String get visitEditWindowOver =>
+      'Время на исправление этого визита истекло.';
+
+  @override
+  String get visitPhotoFailed =>
+      'Фото не удалось сохранить. Сделайте его ещё раз.';
+
+  @override
+  String get visitTaskPhotoNeeded =>
+      'Для этой задачи нужно фото. Сделайте его, потом отметьте выполнение.';
+
+  @override
+  String get visitFinishFailed =>
+      'Визит не удалось завершить. Попробуйте ещё раз.';
+
+  @override
+  String get visitCancelFailed =>
+      'Визит не удалось отменить. Попробуйте ещё раз.';
+
+  @override
+  String get visitTitle => 'Визит';
+
+  @override
+  String get visitMissing =>
+      'Визит не открыть: его формы нет на телефоне. Синхронизируйтесь и попробуйте снова.';
+
+  @override
+  String get visitCancel => 'Отменить визит';
+
+  @override
+  String get visitCorrecting =>
+      'Исправление визита. Завершите его снова, чтобы отправить исправление.';
+
+  @override
+  String get visitNoLocation => 'Начат без местоположения';
+
+  @override
+  String get visitEdit => 'Исправить визит';
+
+  @override
+  String get visitFinishing => 'Завершаем…';
+
+  @override
+  String get visitCancelling => 'Отменяем…';
+
+  @override
+  String get visitFinish => 'Завершить визит';
+
+  @override
+  String get visitFinishTitle => 'Завершить визит?';
+
+  @override
+  String get visitFinishCorrection =>
+      'Исправление отправится, как только появится сеть.';
+
+  @override
+  String get visitFinishSend => 'Визит отправится, как только появится сеть.';
+
+  @override
+  String get visitNotYet => 'Пока нет';
+
+  @override
+  String get visitGapsTitle => 'Заполните, чтобы завершить визит';
+
+  @override
+  String visitGap(String block, String question) {
+    return '$block → $question';
+  }
+
+  @override
+  String visitProductGaps(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Пропуски у $count товара',
+      many: 'Пропуски у $count товаров',
+      few: 'Пропуски у $count товаров',
+      one: 'Пропуски у $count товара',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String visitElapsed(String duration) {
+    return 'В визите $duration';
+  }
+
+  @override
+  String get durationUnderMinute => 'меньше минуты';
+
+  @override
+  String durationMinutes(int minutes) {
+    return '$minutes мин';
+  }
+
+  @override
+  String visitCancelledAt(String time, String reason) {
+    return 'Отменён в $time: $reason';
+  }
+
+  @override
+  String visitFinishedAt(String time) {
+    return 'Завершён в $time';
+  }
+
+  @override
+  String visitTook(String duration) {
+    return 'Длительность: $duration';
+  }
+
+  @override
+  String visitCorrectedAt(String time) {
+    return 'Исправлен в $time';
+  }
+
+  @override
+  String visitRejected(String reason) {
+    return 'Не принят: $reason';
+  }
+
+  @override
+  String get visitCancelledReadOnly => 'Отменённый визит нельзя изменить.';
+
+  @override
+  String get visitReadOnly => 'Этот визит больше нельзя изменить.';
+
+  @override
+  String visitEditUntil(String when) {
+    return 'Исправить можно до $when.';
+  }
+
+  @override
+  String get cancelTitle => 'Отменить визит?';
+
+  @override
+  String get cancelBody =>
+      'Ответы и фото визита удалятся с телефона. Отмена с причиной отправится на сервер.';
+
+  @override
+  String get cancelNoReasons =>
+      'Причины отмены ещё не пришли на телефон. Подключитесь к сети и синхронизируйтесь.';
+
+  @override
+  String get cancelWhy => 'Почему?';
+
+  @override
+  String get cancelComment => 'Комментарий (необязательно)';
+
+  @override
+  String get cancelKeep => 'Оставить визит';
+
+  @override
+  String get skuNoProducts => 'В этой точке нет товаров для проверки.';
+
+  @override
+  String get skuMarkRest => 'Остальные: есть на полке';
+
+  @override
+  String get skuNoMatch => 'Нет товаров по этим фильтрам.';
+
+  @override
+  String get skuOtherCategory => 'Другое';
+
+  @override
+  String get skuAllAnswered => 'Для всех товаров списка уже есть ответ.';
+
+  @override
+  String skuMarkTitle(String products) {
+    return 'Отметить $products как есть на полке?';
+  }
+
+  @override
+  String skuMarkBody(String question, int seconds) {
+    return '«$question» станет «Да» для всех товаров списка без ответа. Отменить можно в течение $seconds секунд.';
+  }
+
+  @override
+  String get skuMark => 'Отметить';
+
+  @override
+  String skuMarked(String products) {
+    return 'Отмечено: $products.';
+  }
+
+  @override
+  String get undo => 'Отменить';
+
+  @override
+  String countProducts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count товара',
+      many: '$count товаров',
+      few: '$count товара',
+      one: '$count товар',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String skuFilled(int done, int total) {
+    return 'Заполнено $done из $total';
+  }
+
+  @override
+  String get skuSearch => 'Название или код';
+
+  @override
+  String get skuFilterAll => 'Все';
+
+  @override
+  String get skuFilterUnfilled => 'Не заполнены';
+
+  @override
+  String get skuFilterGaps => 'С пропусками';
+
+  @override
+  String get skuBrand => 'Бренд';
+
+  @override
+  String get skuCategory => 'Категория';
+
+  @override
+  String skuChipValue(String name, String value) {
+    return '$name: $value';
+  }
+
+  @override
+  String get skuAny => 'Любой';
+
+  @override
+  String get skuRowNotFilled => 'Не заполнен';
+
+  @override
+  String get skuRowFilled => 'Заполнен';
+
+  @override
+  String get skuRowGap => 'Есть пропуск';
+
+  @override
+  String lastPrice(String price) {
+    return 'В прошлый раз: $price';
+  }
+
+  @override
+  String get yes => 'Да';
+
+  @override
+  String get no => 'Нет';
+
+  @override
+  String get teamPeople => 'Люди';
+
+  @override
+  String teamTasks(int count) {
+    return 'Задачи ($count)';
+  }
+
+  @override
+  String teamAsOf(String time) {
+    return 'Данные на $time';
+  }
+
+  @override
+  String get teamEmpty =>
+      'В вашей команде пока никого. Состав команды задаёт администратор проекта.';
+
+  @override
+  String get teamTasksEmpty =>
+      'Задач пока нет. Поставьте задачу кнопкой «Новая задача».';
+
+  @override
+  String get teamSupervisor => 'Супервайзер';
+
+  @override
+  String teamPlannedDone(int done, int planned) {
+    return '$done из $planned по плану';
+  }
+
+  @override
+  String teamUnplanned(int count) {
+    return '$count вне плана';
+  }
+
+  @override
+  String teamOutsideGeofence(int count) {
+    return '$count вне геозоны';
+  }
+
+  @override
+  String get teamNoVisits => 'Сегодня визитов нет';
+
+  @override
+  String teamLastVisit(String outlet, String time) {
+    return 'Последний визит: $outlet, $time';
+  }
+
+  @override
+  String get teamOutletUnknownLower => 'точки нет на телефоне';
+
+  @override
+  String get teamNeverSynced => 'Ещё не синхронизировался';
+
+  @override
+  String teamNoSyncSince(String when) {
+    return 'Нет синхронизации с $when';
+  }
+
+  @override
+  String get taskStateWaiting => 'Ждёт сети';
+
+  @override
+  String get taskStateOpen => 'Открыта';
+
+  @override
+  String get taskStateExpired => 'Просрочена';
+
+  @override
+  String get taskStateRejected => 'Не принята';
+
+  @override
+  String get taskOutletUnknown => 'Точки нет на телефоне';
+
+  @override
+  String get taskNotInTeam => 'Не в вашей команде';
+
+  @override
+  String get taskChangePending => 'изменение ждёт сети';
+
+  @override
+  String get memberPlanToday => 'План на сегодня';
+
+  @override
+  String get memberNewTaskHere => 'Новая задача здесь';
+
+  @override
+  String get memberNoTasks => 'Задач нет.';
+
+  @override
+  String memberOpenTasks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count открытой задачи',
+      many: '$count открытых задач',
+      few: '$count открытые задачи',
+      one: '$count открытая задача',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get setTaskCancelTitle => 'Отменить задачу?';
+
+  @override
+  String get setTaskCancelBody =>
+      'Задача исчезнет с телефона исполнителя после его следующей синхронизации.';
+
+  @override
+  String get setTaskKeep => 'Оставить';
+
+  @override
+  String get setTaskCancel => 'Отменить задачу';
+
+  @override
+  String get setTaskTitle => 'Задача';
+
+  @override
+  String get setTaskChangePending =>
+      'Изменение на телефоне и уйдёт со следующей синхронизацией.';
+
+  @override
+  String get setTaskChange => 'Изменить текст или срок';
+
+  @override
+  String get taskRejectAssignee =>
+      'Исполнителя больше нет в проекте. Поставьте задачу другому сотруднику.';
+
+  @override
+  String get taskRejectOutlet =>
+      'Точка больше не активна. Поставьте задачу на другой точке.';
+
+  @override
+  String get taskRejectNotInTeam => 'Исполнитель больше не в вашей команде.';
+
+  @override
+  String get taskRejectConflict =>
+      'Задача с таким идентификатором уже есть. Поставьте её заново.';
+
+  @override
+  String get taskReject => 'Сервер не принял задачу.';
+
+  @override
+  String get taskMe => 'Я';
+
+  @override
+  String get taskFormNew => 'Новая задача';
+
+  @override
+  String get taskFormChange => 'Изменить задачу';
+
+  @override
+  String get taskFormSaveFailed =>
+      'Не удалось сохранить задачу. Попробуйте ещё раз.';
+
+  @override
+  String get taskFormSet => 'Поставить задачу';
+
+  @override
+  String get save => 'Сохранить';
+
+  @override
+  String get taskFormWho => 'Кто';
+
+  @override
+  String get taskFormChooseWho => 'Выберите исполнителя';
+
+  @override
+  String get taskFormWhoError => 'Выберите, кто выполнит задачу.';
+
+  @override
+  String get taskFormOutlet => 'Точка';
+
+  @override
+  String get taskFormChooseOutlet => 'Выберите точку';
+
+  @override
+  String get taskFormOutletError => 'Выберите точку.';
+
+  @override
+  String get taskFormDue => 'Срок';
+
+  @override
+  String get taskFormWhat => 'Что сделать';
+
+  @override
+  String get taskFormWhatError => 'Напишите, что сделать.';
+
+  @override
+  String get taskFormPhotoHint =>
+      'Задачу можно отметить выполненной только с фото.';
+
+  @override
+  String get taskFormExample => 'Фото-пример (необязательно)';
+
+  @override
+  String get remove => 'Удалить';
 }

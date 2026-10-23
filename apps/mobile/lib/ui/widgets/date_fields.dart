@@ -1,6 +1,7 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
+import '../../l10n/language.dart';
 import '../tokens/tokens.dart';
 
 /// `YYYY-MM-DD` of the calendar date of [d].
@@ -54,7 +55,7 @@ class DateField extends StatelessWidget {
         Expanded(
           child: _DateButton(
             key: const Key('date.open'),
-            label: 'Date',
+            label: context.l10n.dateLabel,
             day: day,
             onPressed: () => _pick(context, day),
           ),
@@ -107,7 +108,7 @@ class DateRangeField extends StatelessWidget {
         Expanded(
           child: _DateButton(
             key: const Key('date.from'),
-            label: 'From',
+            label: context.l10n.dateFrom,
             day: f,
             onPressed: () => _pick(context, f, t, editTo: false),
           ),
@@ -116,7 +117,7 @@ class DateRangeField extends StatelessWidget {
         Expanded(
           child: _DateButton(
             key: const Key('date.to'),
-            label: 'To',
+            label: context.l10n.dateTo,
             day: t,
             onPressed: () => _pick(context, f, t, editTo: true),
           ),
@@ -176,8 +177,11 @@ class _DateButton extends StatelessWidget {
             ? label
             : MaterialLocalizations.of(context).formatShortDate(day),
         semanticsLabel: day == null
-            ? '$label: not set'
-            : '$label: ${MaterialLocalizations.of(context).formatFullDate(day)}',
+            ? context.l10n.dateNotSet(label)
+            : context.l10n.dateSet(
+                label,
+                MaterialLocalizations.of(context).formatFullDate(day),
+              ),
       ),
     );
   }
@@ -191,7 +195,7 @@ class _Clear extends StatelessWidget {
   @override
   Widget build(BuildContext context) => IconButton(
     key: const Key('date.clear'),
-    tooltip: 'Clear',
+    tooltip: context.l10n.clear,
     onPressed: onPressed,
     icon: const Icon(Icons.close),
   );
@@ -216,13 +220,13 @@ Widget _panel(
             CupertinoButton(
               key: const Key('date.cancel'),
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
+              child: Text(context.l10n.cancel),
             ),
             Expanded(child: Center(child: title)),
             CupertinoButton(
               key: const Key('date.done'),
               onPressed: onDone,
-              child: const Text('Done'),
+              child: Text(context.l10n.done),
             ),
           ],
         ),
@@ -307,7 +311,10 @@ class _RangeWheelState extends State<_RangeWheel> {
     title: CupertinoSlidingSegmentedControl<bool>(
       key: const Key('date.end'),
       groupValue: _editTo,
-      children: const {false: Text('From'), true: Text('To')},
+      children: {
+        false: Text(context.l10n.dateFrom),
+        true: Text(context.l10n.dateTo),
+      },
       onValueChanged: (v) => setState(() => _editTo = v ?? false),
     ),
     child: CupertinoDatePicker(

@@ -7,17 +7,28 @@ import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/visits.dart';
 import 'package:sfa/reminders/end_of_day_reminder.dart';
 
+import '../helpers/l10n.dart';
+
 /// Keeps what the reminder asked of the OS.
 class FakeNotifications implements Notifications {
   final scheduled = <int, (DateTime, String, String)>{};
+  String? channel;
   int permissionRequests = 0;
   bool granted = true;
   Object? fails;
 
   @override
-  Future<void> schedule(int id, DateTime at, String title, String body) async {
+  Future<void> schedule(
+    int id,
+    DateTime at,
+    String title,
+    String body, {
+    required String channel,
+    required String channelDescription,
+  }) async {
     if (fails != null) throw fails!;
     scheduled[id] = (at, title, body);
+    this.channel = channel;
   }
 
   @override
@@ -90,6 +101,41 @@ void main() {
           'Not uploaded: 4 visits. Connect to the network.',
         ),
       });
+    },
+  );
+
+  test(
+    'in the app\'s language at the moment of scheduling (ADR-0094 p. 9)',
+    () async {
+      var l10n = ru;
+      reminder = EndOfDayReminder(
+        db,
+        notifications,
+        clock: () => now,
+        strings: () => l10n,
+      );
+      for (final id in ['v1', 'v2']) {
+        await finishVisit(id);
+      }
+
+      await reminder.update();
+      expect(
+        notifications.scheduled[EndOfDayReminder.notificationId]!.$2,
+        'Визиты не отправлены',
+      );
+      expect(
+        notifications.scheduled[EndOfDayReminder.notificationId]!.$3,
+        'Не отправлено 2 визита. Подключитесь к сети.',
+      );
+      expect(notifications.channel, 'Напоминания об отправке');
+
+      l10n = en;
+      await reminder.update();
+      expect(
+        notifications.scheduled[EndOfDayReminder.notificationId]!.$3,
+        'Not uploaded: 2 visits. Connect to the network.',
+      );
+      expect(notifications.channel, 'Upload reminders');
     },
   );
 

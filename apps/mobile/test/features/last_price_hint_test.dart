@@ -18,6 +18,7 @@ import 'package:sfa/l10n/language.dart';
 import '../helpers/fake_api.dart' show projectId, userId;
 import '../helpers/field_harness.dart';
 import '../helpers/product_block.dart';
+import '../helpers/l10n.dart';
 
 /// Task 5.13 (S5-10, ADR-0072): the last price of a SKU in the outlet as a line under its `money`
 /// field, never put into the answer.
@@ -222,7 +223,7 @@ void main() {
       value: '4.99',
       date: '2026-10-14',
     );
-    expect(lastPriceHint(price, 'PLN', ','), 'Last time: 4,99 PLN (14.10)');
-    expect(lastPriceHint(price, '', '.'), 'Last time: 4.99 (14.10)');
+    expect(lastPriceHint(price, 'PLN', ',', en), 'Last time: 4,99 PLN (14.10)');
+    expect(lastPriceHint(price, '', '.', en), 'Last time: 4.99 (14.10)');
   });
 }

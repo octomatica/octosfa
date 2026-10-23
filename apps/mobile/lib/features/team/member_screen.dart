@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/field_work.dart';
 import '../../auth/session.dart';
 import '../../data/team.dart';
+import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/date_fields.dart' show isoDay;
 import '../visit/visit_context.dart' show localDate;
@@ -61,6 +62,7 @@ class _MemberScreenState extends State<MemberScreen> {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final m = widget.member;
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(title: Text(m.name)),
       floatingActionButton: FloatingActionButton.extended(
@@ -73,7 +75,7 @@ class _MemberScreenState extends State<MemberScreen> {
           onSaved: widget.onTaskSaved,
         ),
         icon: const Icon(Icons.add_task),
-        label: const Text('New task'),
+        label: Text(l10n.outletNewTask),
       ),
       body: StreamBuilder<List<PlanStop>>(
         stream: _plan,
@@ -95,18 +97,15 @@ class _MemberScreenState extends State<MemberScreen> {
               ),
               children: [
                 Text(
-                  'Data as of ${timeOf(context, widget.asOf)}',
+                  l10n.teamAsOf(timeOf(context, widget.asOf)),
                   style: text.bodyMedium,
                 ),
                 MemberCard(member: m, now: _now),
                 const SizedBox(height: SfaSpacing.l),
-                Text('Plan for today', style: text.titleMedium),
+                Text(l10n.memberPlanToday, style: text.titleMedium),
                 const SizedBox(height: SfaSpacing.s),
                 if (plan.hasData && today.isEmpty)
-                  const Text(
-                    'No planned visits today.',
-                    key: Key('member.plan.empty'),
-                  ),
+                  Text(l10n.mapNoPlan, key: const Key('member.plan.empty')),
                 for (final (i, s) in today.indexed)
                   Card(
                     margin: const EdgeInsets.only(bottom: SfaSpacing.s),
@@ -116,7 +115,7 @@ class _MemberScreenState extends State<MemberScreen> {
                       leading: CircleAvatar(child: Text('${i + 1}')),
                       title: Text(s.outlet.name),
                       subtitle: Text(
-                        _tasksAt(open, s.outlet.id).ifEmpty(
+                        _tasksAt(open, s.outlet.id, l10n).ifEmpty(
                           [
                             s.outlet.address,
                             s.outlet.city,
@@ -125,7 +124,7 @@ class _MemberScreenState extends State<MemberScreen> {
                       ),
                       trailing: IconButton(
                         key: Key('member.plan.${s.plan.id}.task'),
-                        tooltip: 'New task here',
+                        tooltip: l10n.memberNewTaskHere,
                         icon: const Icon(Icons.add_task),
                         onPressed: () => openTaskForm(
                           context,
@@ -139,10 +138,13 @@ class _MemberScreenState extends State<MemberScreen> {
                     ),
                   ),
                 const SizedBox(height: SfaSpacing.l),
-                Text('Tasks', style: text.titleMedium),
+                Text(l10n.tasksTitle, style: text.titleMedium),
                 const SizedBox(height: SfaSpacing.s),
                 if (tasks.hasData && open.isEmpty)
-                  const Text('No tasks.', key: Key('member.tasks.empty')),
+                  Text(
+                    l10n.memberNoTasks,
+                    key: const Key('member.tasks.empty'),
+                  ),
                 for (final t in open)
                   SetTaskTile(
                     task: t,
@@ -166,7 +168,11 @@ class _MemberScreenState extends State<MemberScreen> {
   }
 
   /// The tasks at [outletId] still to do, in words.
-  static String _tasksAt(List<SetTask> tasks, String outletId) {
+  static String _tasksAt(
+    List<SetTask> tasks,
+    String outletId,
+    AppLocalizations l10n,
+  ) {
     final n = tasks
         .where(
           (t) =>
@@ -174,7 +180,7 @@ class _MemberScreenState extends State<MemberScreen> {
               (t.state == SetTaskState.open || t.state == SetTaskState.notSent),
         )
         .length;
-    return n == 0 ? '' : (n == 1 ? '1 open task' : '$n open tasks');
+    return n == 0 ? '' : l10n.memberOpenTasks(n);
   }
 }
 

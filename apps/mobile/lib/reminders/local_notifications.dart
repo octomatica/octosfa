@@ -14,15 +14,6 @@ class LocalNotifications implements Notifications {
   static final _plugin = FlutterLocalNotificationsPlugin();
   static Future<void>? _initialized;
 
-  static const _details = NotificationDetails(
-    android: AndroidNotificationDetails(
-      'upload_reminder',
-      'Upload reminders',
-      channelDescription: 'Visits not uploaded at the end of the day',
-    ),
-    iOS: DarwinNotificationDetails(),
-  );
-
   /// Once per isolate. Permissions are asked by [requestPermission], not at start.
   static Future<void> _init() => _initialized ??= _plugin
       .initialize(
@@ -42,7 +33,14 @@ class LocalNotifications implements Notifications {
       .then((_) {});
 
   @override
-  Future<void> schedule(int id, DateTime at, String title, String body) async {
+  Future<void> schedule(
+    int id,
+    DateTime at,
+    String title,
+    String body, {
+    required String channel,
+    required String channelDescription,
+  }) async {
     await _init();
     await _plugin.zonedSchedule(
       id: id,
@@ -50,7 +48,15 @@ class LocalNotifications implements Notifications {
       body: body,
       // A moment: the wall time was already chosen in the phone's zone.
       scheduledDate: tz.TZDateTime.from(at.toUtc(), tz.UTC),
-      notificationDetails: _details,
+      // The channel keeps its id; Android renames it when the language changes.
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          'upload_reminder',
+          channel,
+          channelDescription: channelDescription,
+        ),
+        iOS: const DarwinNotificationDetails(),
+      ),
       androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
     );
   }

@@ -2,32 +2,33 @@
 // «Отклонённые»). Codes: `VisitRejected.error` of the mobile API, the photo responses of
 // ADR-0018 and ADR-0020, and the client's own (ADR-0021). The supervisor can look into it.
 
-String visitRejectionText(String? code) => switch (code) {
-  'invalid_answers' => 'Some answers do not match the visit form.',
-  'invalid_photos' => 'The photos do not match the answers of the visit.',
-  'outlet_not_assigned' => 'The outlet is not assigned to you any more.',
-  'unknown_outlet' => 'The outlet is no longer in the project.',
-  'unknown_config_version' ||
-  'unknown_template' => 'The server does not know this visit form.',
-  'conflict' => 'The server already has a different copy of this visit.',
-  'correction_not_supported' => 'The visit cannot be changed after sending.',
-  'edit_window_closed' => 'The time to correct this visit is over.',
-  'invalid_cancellation' => 'The cancelled visit could not be recorded.',
-  'unknown_cancel_reason' => 'The server does not know this cancel reason.',
-  'unknown_task' => 'A task of the visit is not yours or not for this outlet.',
-  'invalid_task_results' => 'The task results do not match the tasks.',
-  _ => 'The server did not accept the visit.',
-};
+import '../../l10n/language.dart';
 
-String photoRejectionText(String? code) => switch (code) {
-  'visit_rejected' => 'Its visit was not accepted.',
-  'too_large' => 'The photo file is too large.',
-  'file_missing' => 'The photo file is missing on this phone.',
-  'not_uploaded' || 'size_mismatch' => 'The upload kept failing.',
-  'photo_not_found' => 'The server does not expect this photo.',
-  'conflict' => 'The server already has a different photo with this id.',
-  _ => 'The server did not accept the photo.',
-};
+String visitRejectionText(String? code, AppLocalizations l10n) =>
+    switch (code) {
+      'invalid_answers' => l10n.rejectInvalidAnswers,
+      'invalid_photos' => l10n.rejectInvalidPhotos,
+      'outlet_not_assigned' => l10n.rejectOutletNotAssigned,
+      'unknown_outlet' => l10n.rejectUnknownOutlet,
+      'unknown_config_version' ||
+      'unknown_template' => l10n.rejectUnknownTemplate,
+      'conflict' => l10n.rejectVisitConflict,
+      'correction_not_supported' => l10n.rejectCorrectionNotSupported,
+      'edit_window_closed' => l10n.rejectEditWindowClosed,
+      'invalid_cancellation' => l10n.rejectInvalidCancellation,
+      'unknown_cancel_reason' => l10n.rejectUnknownCancelReason,
+      'unknown_task' => l10n.rejectUnknownTask,
+      'invalid_task_results' => l10n.rejectInvalidTaskResults,
+      _ => l10n.rejectVisit,
+    };
 
-/// What the worker can do about any rejection (RFC-4).
-const rejectionAdvice = 'Contact your supervisor.';
+String photoRejectionText(String? code, AppLocalizations l10n) =>
+    switch (code) {
+      'visit_rejected' => l10n.rejectPhotoVisitRejected,
+      'too_large' => l10n.rejectPhotoTooLarge,
+      'file_missing' => l10n.rejectPhotoFileMissing,
+      'not_uploaded' || 'size_mismatch' => l10n.rejectPhotoUploadFailed,
+      'photo_not_found' => l10n.rejectPhotoNotFound,
+      'conflict' => l10n.rejectPhotoConflict,
+      _ => l10n.rejectPhoto,
+    };

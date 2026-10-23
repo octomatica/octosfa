@@ -7,6 +7,7 @@ import '../../app/field_work.dart';
 import '../../auth/session.dart';
 import '../../data/db/database.dart' show TeamRole;
 import '../../data/team.dart';
+import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/date_fields.dart' show isoDay;
 import 'member_screen.dart';
@@ -76,7 +77,7 @@ class _TeamTabState extends State<TeamTab> {
           onSaved: widget.onTaskSaved,
         ),
         icon: const Icon(Icons.add_task),
-        label: const Text('New task'),
+        label: Text(context.l10n.outletNewTask),
       ),
       body: BlocBuilder<TeamBloc, TeamState>(
         builder: (context, state) => RefreshIndicator.adaptive(
@@ -94,14 +95,14 @@ class _TeamTabState extends State<TeamTab> {
               SegmentedButton<_Section>(
                 key: const Key('team.section'),
                 segments: [
-                  const ButtonSegment(
+                  ButtonSegment(
                     value: _Section.people,
-                    label: Text('People'),
-                    icon: Icon(Icons.groups_outlined),
+                    label: Text(context.l10n.teamPeople),
+                    icon: const Icon(Icons.groups_outlined),
                   ),
                   ButtonSegment(
                     value: _Section.tasks,
-                    label: Text('Tasks (${_open(state.tasks)})'),
+                    label: Text(context.l10n.teamTasks(_open(state.tasks))),
                     icon: const Icon(Icons.assignment_outlined),
                   ),
                 ],
@@ -134,16 +135,13 @@ class _TeamTabState extends State<TeamTab> {
     final now = widget.work.clock();
     return [
       Text(
-        'Data as of ${timeOf(context, team.computedAt)}',
+        context.l10n.teamAsOf(timeOf(context, team.computedAt)),
         key: const Key('team.as_of'),
         style: text.bodyMedium,
       ),
       const SizedBox(height: SfaSpacing.s),
       if (team.members.isEmpty)
-        const Text(
-          'No one in your team yet. The project admin sets who reports to you.',
-          key: Key('team.empty'),
-        ),
+        Text(context.l10n.teamEmpty, key: const Key('team.empty')),
       for (final m in team.members)
         Padding(
           padding: const EdgeInsets.only(bottom: SfaSpacing.s),
@@ -168,10 +166,7 @@ class _TeamTabState extends State<TeamTab> {
 
   List<Widget> _tasks(BuildContext context, List<SetTask> tasks) => [
     if (tasks.isEmpty)
-      const Text(
-        'No tasks yet. Set one with «New task».',
-        key: Key('team.tasks.empty'),
-      ),
+      Text(context.l10n.teamTasksEmpty, key: const Key('team.tasks.empty')),
     for (final t in tasks)
       SetTaskTile(
         task: t,
@@ -210,6 +205,7 @@ class MemberCard extends StatelessWidget {
     final m = member;
     final last = m.lastVisit;
     final stale = staleSync(m.lastSyncAt, now);
+    final l10n = context.l10n;
     return Card(
       child: InkWell(
         key: Key('member.${m.id}'),
@@ -224,15 +220,15 @@ class MemberCard extends StatelessWidget {
                 children: [
                   Expanded(child: Text(m.name, style: text.titleMedium)),
                   if (m.role == TeamRole.supervisor)
-                    Text('Supervisor', style: text.bodyMedium),
+                    Text(l10n.teamSupervisor, style: text.bodyMedium),
                   if (onTap != null)
                     Icon(Icons.chevron_right, color: c.textSecondary),
                 ],
               ),
               Text(
                 [
-                  '${m.plannedDone} of ${m.planned} planned',
-                  if (m.unplanned > 0) '${m.unplanned} outside the plan',
+                  l10n.teamPlannedDone(m.plannedDone, m.planned),
+                  if (m.unplanned > 0) l10n.teamUnplanned(m.unplanned),
                 ].join(' · '),
                 key: Key('member.${m.id}.done'),
                 style: text.bodyLarge,
@@ -241,13 +237,15 @@ class MemberCard extends StatelessWidget {
                 _Line(
                   key: Key('member.${m.id}.geofence'),
                   status: SfaStatus.warning,
-                  text: '${m.outsideGeofence} outside the geofence',
+                  text: l10n.teamOutsideGeofence(m.outsideGeofence),
                 ),
               Text(
                 last == null
-                    ? 'No visits today'
-                    : 'Last visit: ${last.outletName ?? 'outlet not on the phone'}, '
-                          '${timeOf(context, last.startedAt)}',
+                    ? l10n.teamNoVisits
+                    : l10n.teamLastVisit(
+                        last.outletName ?? l10n.teamOutletUnknownLower,
+                        timeOf(context, last.startedAt),
+                      ),
                 key: Key('member.${m.id}.last_visit'),
                 style: text.bodyMedium,
               ),
@@ -256,12 +254,12 @@ class MemberCard extends StatelessWidget {
                   key: Key('member.${m.id}.stale'),
                   status: SfaStatus.warning,
                   text: m.lastSyncAt == null
-                      ? 'Has not synced yet'
-                      : 'No sync since ${_when(context, m.lastSyncAt!)}',
+                      ? l10n.teamNeverSynced
+                      : l10n.teamNoSyncSince(_when(context, m.lastSyncAt!)),
                 )
               else
                 Text(
-                  'Synced ${timeOf(context, m.lastSyncAt!)}',
+                  l10n.syncedAt(timeOf(context, m.lastSyncAt!)),
                   key: Key('member.${m.id}.sync'),
                   style: text.bodyMedium,
                 ),
@@ -305,19 +303,34 @@ class _Line extends StatelessWidget {
 }
 
 /// What a task's status says and shows (RFC-4 principle 5: an icon and words).
-(String, IconData, Color) taskStateLook(SetTaskState state, SfaColors c) =>
-    switch (state) {
-      SetTaskState.notSent => (
-        'Waiting for network',
-        Icons.cloud_queue,
-        c.pending,
-      ),
-      SetTaskState.open => ('Open', Icons.assignment_outlined, c.accent),
-      SetTaskState.done => ('Done', SfaStatus.success.icon, c.success),
-      SetTaskState.expired => ('Expired', SfaStatus.warning.icon, c.warning),
-      SetTaskState.cancelled => ('Cancelled', Icons.block, c.textSecondary),
-      SetTaskState.rejected => ('Not accepted', SfaStatus.error.icon, c.error),
-    };
+(String, IconData, Color) taskStateLook(
+  SetTaskState state,
+  SfaColors c,
+  AppLocalizations l10n,
+) => switch (state) {
+  SetTaskState.notSent => (l10n.taskStateWaiting, Icons.cloud_queue, c.pending),
+  SetTaskState.open => (
+    l10n.taskStateOpen,
+    Icons.assignment_outlined,
+    c.accent,
+  ),
+  SetTaskState.done => (l10n.taskDone, SfaStatus.success.icon, c.success),
+  SetTaskState.expired => (
+    l10n.taskStateExpired,
+    SfaStatus.warning.icon,
+    c.warning,
+  ),
+  SetTaskState.cancelled => (l10n.taskCancelled, Icons.block, c.textSecondary),
+  SetTaskState.rejected => (
+    l10n.taskStateRejected,
+    SfaStatus.error.icon,
+    c.error,
+  ),
+};
+
+/// Who does [task], in words: «Me», a name, or «Not in your team».
+String assigneeLabel(SetTask task, AppLocalizations l10n) =>
+    task.assignedToMe ? l10n.taskMe : task.assigneeName ?? l10n.taskNotInTeam;
 
 /// A task in a list: its text, where and who, the due date and the status.
 class SetTaskTile extends StatelessWidget {
@@ -329,9 +342,11 @@ class SetTaskTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final l10n = context.l10n;
     final (label, icon, color) = taskStateLook(
       task.state,
       SfaColors.of(context),
+      l10n,
     );
     return Card(
       margin: const EdgeInsets.only(bottom: SfaSpacing.s),
@@ -350,16 +365,16 @@ class SetTaskTile extends StatelessWidget {
           children: [
             Text(
               [
-                task.outletName ?? 'Outlet not on the phone',
-                task.assigneeName ?? 'Not in your team',
+                task.outletName ?? l10n.taskOutletUnknown,
+                assigneeLabel(task, l10n),
               ].join(' · '),
             ),
             Text(
               [
-                'Due ${dueOf(context, task.dueDate)}',
+                l10n.taskDue(dueOf(context, task.dueDate)),
                 label,
                 if (task.changePending && task.state != SetTaskState.notSent)
-                  'change waiting for network',
+                  l10n.taskChangePending,
               ].join(' · '),
               key: Key('set_task.${task.id}.state'),
               style: text.bodyMedium?.copyWith(color: color),

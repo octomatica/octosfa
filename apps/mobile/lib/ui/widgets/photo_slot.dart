@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 
 import '../../data/db/database.dart';
+import '../../l10n/language.dart';
 import '../tokens/tokens.dart';
 
 /// A taken photo: its thumbnail and upload state (RFC-4 «Состояние выгрузки»). The file is gone
@@ -17,17 +18,26 @@ class PhotoSlot extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SfaColors.of(context);
     final file = File(photo.filePath);
+    final l10n = context.l10n;
     final (icon, label, color) = switch (photo.status) {
-      PhotoStatus.pending => (Icons.schedule, 'Waiting for upload', c.pending),
-      PhotoStatus.uploaded => (Icons.check_circle, 'Uploaded', c.success),
-      PhotoStatus.rejected => (Icons.error_outline, 'Not accepted', c.warning),
+      PhotoStatus.pending => (Icons.schedule, l10n.visitWaiting, c.pending),
+      PhotoStatus.uploaded => (
+        Icons.check_circle,
+        l10n.photoUploaded,
+        c.success,
+      ),
+      PhotoStatus.rejected => (
+        Icons.error_outline,
+        l10n.visitNotAccepted,
+        c.warning,
+      ),
     };
     // A node of its own: next to a slot that carries a test id (TestId) it would otherwise merge
     // into the question card.
     return Semantics(
       container: true,
       button: true,
-      label: 'Photo, $label',
+      label: l10n.photoLabel(label),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(SfaRadius.control),
@@ -80,7 +90,7 @@ class EmptyPhotoSlot extends StatelessWidget {
     final c = SfaColors.of(context);
     return Semantics(
       button: true,
-      label: 'Take a photo',
+      label: context.l10n.takePhoto,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(SfaRadius.control),

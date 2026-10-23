@@ -328,11 +328,12 @@ class TaskFormBloc extends Bloc<TaskFormEvent, TaskFormState> {
   }
 }
 
-/// The members a task can be set to: the user («Me», ADR-0054 p. 1) and the team by name.
+/// The members a task can be set to: the user ([me], «Me», ADR-0054 p. 1) and the team by name.
 Future<List<(String, String)>> assignees(
   TeamData team,
-  Session session,
-) async => [
-  (session.user.id, 'Me'),
+  Session session, {
+  required String me,
+}) async => [
+  (session.user.id, me),
   for (final TeamMemberRow m in await team.members()) (m.id, m.name),
 ];

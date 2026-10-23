@@ -13,6 +13,7 @@ import 'plan_test.dart' as plan;
 import 'price_hint_test.dart' as price_hint;
 import 'product_block_test.dart' as product_block;
 import 'resilience_test.dart' as resilience;
+import 'russian_test.dart' as russian;
 import 'supervisor_test.dart' as supervisor;
 import 'sync_test.dart' as sync;
 import 'task_test.dart' as task;
@@ -24,6 +25,7 @@ void main() {
   // storage for an in-memory one, and the background engine reads the real one.
   group('app', app.main);
   group('visit', visit.main);
+  group('russian', russian.main);
   group('background', background.main);
   group('product block', product_block.main);
   group('plan', plan.main);

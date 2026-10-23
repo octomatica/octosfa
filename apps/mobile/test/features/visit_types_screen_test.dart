@@ -55,10 +55,12 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  Future<void> show(WidgetTester tester) async {
+  Future<void> show(WidgetTester tester, {Locale? locale}) async {
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: AppLocalization.delegates,
+        supportedLocales: AppLocalization.locales,
+        locale: locale,
         theme: SfaTheme.light(),
         home: HomeScreen(session: session, work: work),
       ),
@@ -301,6 +303,44 @@ void main() {
       await tester.pumpAndSettle();
       await reveal(tester, find.byKey(const Key('question.price')));
       expect(inQuestion('price', find.text('Not answered')), findsOneWidget);
+    },
+  );
+
+  testScreens(
+    'R-5: the visit in Russian; the questions stay as the client wrote them',
+    (tester) async {
+      await show(tester, locale: const Locale('ru'));
+      expect(find.text('Мой день'), findsOneWidget);
+      await tapKey(tester, 'tab.outlets');
+      await tapKey(tester, 'outlet.$outletA');
+      expect(find.text('Начать визит'), findsOneWidget);
+      await tapKey(tester, 'outlet.start.types_visit');
+      expect(find.text('Завершить визит'), findsOneWidget);
+      expect(find.textContaining('В визите'), findsOneWidget);
+
+      await tapKey(tester, 'block.main');
+      expect(find.text('Обязательный'), findsWidgets);
+      expect(inQuestion('promo_present', find.text('Да')), findsOneWidget);
+      await tester.tap(
+        inQuestion('promo_present', find.byKey(const Key('answer.no'))),
+      );
+      await tester.pumpAndSettle();
+      await reveal(tester, inQuestion('facings', find.byType(TextField)));
+      await tester.enterText(
+        inQuestion('facings', find.byType(TextField)),
+        '99',
+      );
+      await tester.pumpAndSettle();
+      expect(inQuestion('facings', find.text('Не больше 50')), findsOneWidget);
+
+      // pageBack() looks for the English «Back» tooltip.
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tapKey(tester, 'visit.finish');
+      expect(find.text('Заполните, чтобы завершить визит'), findsOneWidget);
+      // Block and question titles come from the visit form, not the catalogue.
+      expect(find.text('Main → Price'), findsOneWidget);
+      expect(find.text('Нет ответа'), findsWidgets);
     },
   );
 

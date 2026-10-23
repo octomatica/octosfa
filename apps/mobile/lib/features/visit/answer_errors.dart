@@ -1,10 +1,14 @@
 import 'package:sfa_config/sfa_config.dart' hide Duration;
 
+import '../../l10n/language.dart';
+
 /// What is wrong with an answer, in plain words: [code] of the validator for [question] (null —
-/// its block). Relative date bounds are shown as dates counted from [visitDate].
+/// its block), in the language of [l10n]. The validator reports a count only with its bound set.
+/// Relative date bounds are shown as dates counted from [visitDate].
 String errorText(
   Question? question,
-  AnswerErrorCode code, {
+  AnswerErrorCode code,
+  AppLocalizations l10n, {
   String? visitDate,
 }) {
   String date(String bound) {
@@ -17,39 +21,40 @@ String errorText(
 
   final q = question;
   return switch (code) {
-    AnswerErrorCode.required when q == null => 'The block is not started',
-    AnswerErrorCode.required when q is PhotoQuestion => 'Take a photo',
-    AnswerErrorCode.required => 'Not answered',
-    AnswerErrorCode.tooFew when q is PhotoQuestion =>
-      'Take at least ${q.minCount} photos',
-    AnswerErrorCode.tooMany when q is PhotoQuestion =>
-      'Too many photos: remove some',
+    AnswerErrorCode.required when q == null => l10n.answerBlockNotStarted,
+    AnswerErrorCode.required when q is PhotoQuestion => l10n.answerTakePhoto,
+    AnswerErrorCode.required => l10n.answerRequired,
+    AnswerErrorCode.tooFew when q is PhotoQuestion => l10n.answerPhotosTooFew(
+      q.minCount ?? 1,
+    ),
+    AnswerErrorCode.tooMany when q is PhotoQuestion => l10n.answerPhotosTooMany,
     AnswerErrorCode.tooFew when q is MultiselectQuestion =>
-      'Choose at least ${q.minSelected}',
+      l10n.answerChooseAtLeast(q.minSelected ?? 1),
     AnswerErrorCode.tooMany when q is MultiselectQuestion =>
-      'Choose at most ${q.maxSelected}',
+      l10n.answerChooseAtMost(q.maxSelected ?? 0),
     AnswerErrorCode.tooSmall => switch (q) {
-      NumberQuestion(:final min?) => 'Must be at least ${_number(min)}',
-      MoneyQuestion(:final min?) => 'Must be at least $min',
+      NumberQuestion(:final min?) => l10n.answerAtLeast(_number(min)),
+      MoneyQuestion(:final min?) => l10n.answerAtLeast(min),
       DateQuestion(:final min?) ||
-      DaterangeQuestion(:final min?) => 'Must be on or after ${date(min)}',
-      _ => 'Too small',
+      DaterangeQuestion(:final min?) => l10n.answerOnOrAfter(date(min)),
+      _ => l10n.answerTooSmall,
     },
     AnswerErrorCode.tooLarge => switch (q) {
-      NumberQuestion(:final max?) => 'Must be at most ${_number(max)}',
-      MoneyQuestion(:final max?) => 'Must be at most $max',
+      NumberQuestion(:final max?) => l10n.answerAtMost(_number(max)),
+      MoneyQuestion(:final max?) => l10n.answerAtMost(max),
       DateQuestion(:final max?) ||
-      DaterangeQuestion(:final max?) => 'Must be on or before ${date(max)}',
-      _ => 'Too large',
+      DaterangeQuestion(:final max?) => l10n.answerOnOrBefore(date(max)),
+      _ => l10n.answerTooLarge,
     },
-    AnswerErrorCode.tooLong when q is TextQuestion =>
-      'At most ${q.maxLength} characters',
-    AnswerErrorCode.invalidRange => 'The start is after the end',
+    AnswerErrorCode.tooLong when q is TextQuestion => l10n.answerTooLong(
+      q.maxLength ?? 0,
+    ),
+    AnswerErrorCode.invalidRange => l10n.answerInvalidRange,
     AnswerErrorCode.periodTooLong when q is DaterangeQuestion =>
-      'At most ${q.maxDays} days',
+      l10n.answerPeriodTooLong(q.maxDays ?? 0),
     AnswerErrorCode.invalidValue when q is NumberQuestion && q.integer =>
-      'Enter a whole number',
-    _ => 'Check the answer',
+      l10n.answerWholeNumber,
+    _ => l10n.answerCheck,
   };
 }
 
