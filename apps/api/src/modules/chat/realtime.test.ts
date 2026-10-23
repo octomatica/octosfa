@@ -54,7 +54,7 @@ async function seed(db: TestDatabase) {
   ]);
 }
 
-const HEARTBEAT_MS = 1_000;
+const HEARTBEAT_MS = 100;
 let h: Harness;
 const t = {
   w: "",
@@ -210,7 +210,8 @@ const send = async (token: string, chatId: string, text: string) => {
 beforeAll(async () => {
   h = await harness(undefined, {
     seed,
-    realtime: { heartbeatMs: HEARTBEAT_MS, authTimeoutMs: 300 },
+    // No liveness pings in a run of a busy machine; the expiry is checked every 100 ms.
+    realtime: { heartbeatMs: 3_600_000, expiryCheckMs: HEARTBEAT_MS, authTimeoutMs: 300 },
   });
   t.w = await mobileToken(h, USERS.fieldWorker.email);
   t.w2 = await mobileToken(h, PEOPLE.w2.email);

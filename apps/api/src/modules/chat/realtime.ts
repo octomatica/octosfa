@@ -33,6 +33,8 @@ export type CloseReason = keyof typeof CLOSE_CODES;
 export interface RealtimeOptions {
   /** Protocol ping and the check of the token's expiry, every so many ms (30 s). */
   heartbeatMs?: number | undefined;
+  /** The expiry is checked this often (the heartbeat by default); tests check it sooner. */
+  expiryCheckMs?: number | undefined;
   /** The `auth` frame must come within so many ms of opening (10 s). */
   authTimeoutMs?: number | undefined;
   /** Clock of the token's expiry; tests move it. */
@@ -75,6 +77,9 @@ function send(socket: WebSocket, frame: ServerFrame | string): void {
 export class RealtimeHub {
   private readonly deps: RealtimeDeps;
   private readonly heartbeatMs: number;
+  private readonly expiryCheckMs: number;
+  /** When the last protocol ping went out (the clock of the process, not the token's). */
+  private pingedAt = Date.now();
   private readonly authTimeoutMs: number;
   private readonly now: () => Date;
   private readonly byProject = new Map<string, Set<Connection>>();
@@ -95,6 +100,7 @@ export class RealtimeHub {
   constructor(deps: RealtimeDeps, options: RealtimeOptions = {}) {
     this.deps = deps;
     this.heartbeatMs = options.heartbeatMs ?? 30_000;
+    this.expiryCheckMs = options.expiryCheckMs ?? this.heartbeatMs;
     this.authTimeoutMs = options.authTimeoutMs ?? 10_000;
     this.now = options.now ?? (() => new Date());
   }
@@ -217,7 +223,7 @@ export class RealtimeHub {
     const set = this.byProject.get(conn.projectId) ?? new Set();
     set.add(conn);
     this.byProject.set(conn.projectId, set);
-    this.heartbeat ??= setInterval(() => this.beat(), this.heartbeatMs);
+    this.heartbeat ??= setInterval(() => this.beat(), this.expiryCheckMs);
   }
 
   private detach(conn: Connection): void {
@@ -234,6 +240,8 @@ export class RealtimeHub {
   /** Expired tokens close; a connection without a pong since the last ping is dropped. */
   private beat(): void {
     const now = this.now().getTime();
+    const ping = Date.now() - this.pingedAt >= this.heartbeatMs;
+    if (ping) this.pingedAt = Date.now();
     for (const set of this.byProject.values()) {
       for (const conn of set) {
         if (conn.socket.readyState !== conn.socket.OPEN) {
@@ -241,6 +249,8 @@ export class RealtimeHub {
           this.detach(conn);
         } else if (conn.expiresAt.getTime() <= now) {
           this.end(conn.socket, "token_expired");
+        } else if (!ping) {
+          // Between pings only the expiry is checked.
         } else if (!conn.alive) {
           this.detach(conn);
           conn.socket.terminate();
