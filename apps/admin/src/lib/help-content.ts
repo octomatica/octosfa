@@ -5,9 +5,17 @@
 import { type HelpArticle, parseArticle } from "./help";
 
 const HEADS = import.meta.glob<string>(
-  ["../../../../docs/help/*/*.md", "../../../../docs/help/faq.md", "!**/*.ru.md"],
+  ["../../../../docs/help/*/*.md", "../../../../docs/help/faq.md"],
   { query: "?frontmatter", import: "default", eager: true },
 );
+
+/**
+ * The English files of a glob of `docs/help/`. `*.md` also matches the Russian pairs, and a negative
+ * pattern for the `.ru.md` files excludes them only under Vitest, not in `vite build`: there every
+ * article came twice. So the pairs are dropped here, the same way in both.
+ */
+export const englishFiles = <T>(files: Record<string, T>): [string, T][] =>
+  Object.entries(files).filter(([path]) => !path.endsWith(".ru.md"));
 
 /** `../../../../docs/help/project-admin/outlets.ru.md` → `project-admin/outlets`. */
 export const idOf = (path: string) =>
@@ -17,6 +25,6 @@ export const idOf = (path: string) =>
 export const fileOf = (path: string) => path.replace(/^.*\/docs\/help\//, "");
 
 /** The articles without their texts (`body` is empty). */
-export const HELP_INDEX: readonly HelpArticle[] = Object.entries(HEADS).map(([path, head]) =>
+export const HELP_INDEX: readonly HelpArticle[] = englishFiles(HEADS).map(([path, head]) =>
   parseArticle(idOf(path), head, fileOf(path)),
 );
