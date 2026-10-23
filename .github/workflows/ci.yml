@@ -523,10 +523,11 @@ jobs:
   # Task 0.9: the staging deploy scripts against the local Docker of the runner — env file, migrations,
   # rollout, rollback on a failed health check or migration (S0-S3), checks of S0-S4, no secrets in
   # the log. The real deploy is .github/workflows/deploy-staging.yml.
-  # Task 7.9, ADR-0090: the release path of the mobile app, before a tag finds it broken on the owner's
-  # machine. actionlint over every workflow, the CHANGELOG against pubspec.yaml, and the release APK of
-  # the staging app as mobile-release.yml builds it, here without the release key: Gradle falls back to
-  # the debug key, which the check asserts (a tag build with that key is refused by fastlane).
+  # Task 7.9, ADR-0090, ADR-0095: the release path of the mobile app, before tool/release.sh finds it
+  # broken on the owner's machine. actionlint over every workflow, shellcheck of the app's tool scripts,
+  # the CHANGELOG against pubspec.yaml, and the release APK of the staging app as tool/release.sh builds
+  # it, here without the release key: Gradle falls back to the debug key, which the check asserts (a
+  # release with that key is refused by fastlane).
   mobile-release:
     name: Mobile release path (actionlint, release APK)
     needs: changes
@@ -543,6 +544,8 @@ jobs:
         env:
           SHELLCHECK_OPTS: --severity=warning
         run: actionlint
+      - name: Release and build scripts of the app (shellcheck)
+        run: shellcheck apps/mobile/tool/*.sh
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc

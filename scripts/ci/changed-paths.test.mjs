@@ -123,7 +123,7 @@ test("a Maestro flow triggers the flows", () => {
 
 test("the release path triggers its check: workflows, release script, Android build and signing", () => {
   for (const file of [
-    ".github/workflows/mobile-release.yml",
+    ".github/workflows/ci.yml",
     ".github/workflows/deploy-staging.yml",
     ".github/actionlint.yaml",
     "scripts/release/mobile-release.mjs",
@@ -131,6 +131,7 @@ test("the release path triggers its check: workflows, release script, Android bu
     "apps/mobile/fastlane/Fastfile",
     "apps/mobile/Gemfile.lock",
     "apps/mobile/tool/staging.sh",
+    "apps/mobile/tool/release.sh",
     "apps/mobile/pubspec.yaml",
   ]) {
     assert.equal(filters([file]).mobile_release, "true", file);

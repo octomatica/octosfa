@@ -9,7 +9,7 @@
 # the one emulator with mobile-it, and a PR changing just the API would hold that queue twice as long
 # (ADR-0075); a push to main runs them by `mobile_it`.
 # `mobile_release` gates the check of the release path (task 7.9): actionlint over every workflow and
-# the release APK of the staging app, as mobile-release.yml builds it on a tag, without the release key.
+# the release APK of the staging app, as tool/release.sh builds it, without the release key.
 # The workflows, the release script and what decides how the APK is built and signed.
 # `help` — the admin help articles (docs/help/, ADR-0084) changed: the `ts` job tests the admin even
 # if turbo finds no package changed (it sees none in docs/).
@@ -38,7 +38,7 @@ dart_re="$common|^(demo/|apps/mobile/)"
 e2e_re="$common|^(apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_it_re="$common|^(apps/(mobile|api)/|packages/(db|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_flows_re="$common|^apps/mobile/"
-mobile_release_re='^(\.github/(workflows/|actionlint\.yaml$)|scripts/release/|scripts/ci/install-actionlint\.sh$|apps/mobile/(android/|fastlane/|Gemfile|tool/staging\.sh$|pubspec\.(yaml|lock)$|\.fvmrc$))'
+mobile_release_re='^(\.github/(workflows/|actionlint\.yaml$)|scripts/release/|scripts/ci/install-actionlint\.sh$|apps/mobile/(android/|fastlane/|Gemfile|tool/|pubspec\.(yaml|lock)$|\.fvmrc$))'
 staging_re="$common|^(infra/staging/|docs/help/|infra/postgres/|\.github/workflows/deploy-staging\.yml$|apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
 db_re='^(\.github/workflows/ci\.yml|\.nvmrc$|pnpm-lock\.yaml$|packages/db/|infra/postgres/)'
 

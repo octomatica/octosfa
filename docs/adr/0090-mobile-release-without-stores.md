@@ -1,6 +1,6 @@
 # ADR-0090: Релиз мобилки без сторов — тег `mobile/v*`, подпись на раннере владельца, Firebase App Distribution, GitHub Release
 
-Статус: утверждён · 2026-10-23 · задача 7.9 ([#282](https://github.com/champion-automatica/octosfa/issues/282)) · уточняет п. 8 [ADR-0069](0069-mobile-versioning-and-releases.md) до [#272](https://github.com/champion-automatica/octosfa/issues/272) по решению [ADR-0079](0079-slice-7-scope.md) п. 11 (В11, Г8 плана среза 7) · затрагивает RFC-3 §«Окружения и доставка», [ADR-0013](0013-manual-test-builds.md), [ADR-0029](0029-testflight-from-owner-mac.md), [ADR-0075](0075-one-ci-runner-on-owner-machine.md)
+Статус: утверждён · 2026-10-23 · **изменён [ADR-0095](0095-local-mobile-release.md) (2026-10-23): workflow по тегу и Environment `mobile-release` убраны, релиз запускает владелец `tool/release.sh` со своей машины** · задача 7.9 ([#282](https://github.com/champion-automatica/octosfa/issues/282)) · уточняет п. 8 [ADR-0069](0069-mobile-versioning-and-releases.md) до [#272](https://github.com/champion-automatica/octosfa/issues/272) по решению [ADR-0079](0079-slice-7-scope.md) п. 11 (В11, Г8 плана среза 7) · затрагивает RFC-3 §«Окружения и доставка», [ADR-0013](0013-manual-test-builds.md), [ADR-0029](0029-testflight-from-owner-mac.md), [ADR-0075](0075-one-ci-runner-on-owner-machine.md)
 
 ## Контекст
 
