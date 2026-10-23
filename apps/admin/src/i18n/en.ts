@@ -73,6 +73,8 @@ export const en = {
   projectNav: {
     label: "Project",
     switcher: "Project",
+    hide: "Hide menu",
+    show: "Show menu",
     groups: { overview: "Overview", field: "Field work", setup: "Setup" },
     home: "Home",
     reports: "Reports",

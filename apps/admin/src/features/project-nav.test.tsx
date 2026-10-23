@@ -4,7 +4,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { App } from "@/app";
 import type { SessionUser } from "@/lib/session";
 import {
@@ -17,6 +17,7 @@ import {
   user,
 } from "@/testing/fake-api";
 import { projectMenu } from "@/testing/project-menu";
+import { MENU_HIDDEN_KEY } from "./project-nav";
 
 const API = "/api/admin/v1";
 const project = (id: string, name: string) => ({
@@ -42,6 +43,10 @@ function server() {
 }
 
 async function open(path: string, who: SessionUser) {
+  return (await openWith(path, who)).history;
+}
+
+async function openWith(path: string, who: SessionUser) {
   const fake = server();
   const body = sessionBody(who);
   fake.on(`POST ${API}/auth/login`, () => json(200, body));
@@ -49,8 +54,8 @@ async function open(path: string, who: SessionUser) {
   await api.signIn(body.user.email, "pw");
   const history = createMemoryHistory({ initialEntries: [path] });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(<App api={api} queryClient={queryClient} history={history} />);
-  return history;
+  const { unmount } = render(<App api={api} queryClient={queryClient} history={history} />);
+  return { history, unmount };
 }
 
 const admin = (...projects: string[]) =>
@@ -61,6 +66,11 @@ const admin = (...projects: string[]) =>
       role: "project_admin" as const,
     })),
   });
+
+afterEach(() => {
+  localStorage.clear();
+  vi.restoreAllMocks();
+});
 
 describe("the project menu", () => {
   test("the open section is marked, a click opens another one", async () => {
@@ -105,5 +115,36 @@ describe("the project menu", () => {
     await open("/projects", admin(DEMO.id));
     expect(await screen.findByRole("link", { name: "Demo Merch" })).toBeTruthy();
     expect(screen.queryByRole("navigation", { name: "Project" })).toBeNull();
+  });
+
+  test("«Hide menu» hides it until «Show menu», and the browser remembers it", async () => {
+    const path = `/projects/${DEMO.id}/rejections`;
+    const { unmount } = await openWith(path, admin(DEMO.id));
+    await projectMenu();
+    await userEvent.click(screen.getByRole("button", { name: "Hide menu" }));
+    expect(screen.queryByRole("navigation", { name: "Project" })).toBeNull();
+    expect(localStorage.getItem(MENU_HIDDEN_KEY)).toBe("1");
+
+    // Another visit of the admin in this browser: still hidden.
+    unmount();
+    await openWith(path, admin(DEMO.id));
+    const show = await screen.findByRole("button", { name: "Show menu" });
+    expect(screen.queryByRole("navigation", { name: "Project" })).toBeNull();
+    await userEvent.click(show);
+    expect(await projectMenu()).toBeTruthy();
+    expect(localStorage.getItem(MENU_HIDDEN_KEY)).toBeNull();
+  });
+
+  test("without storage the menu shows and still hides for the page", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("blocked");
+    });
+    await open(`/projects/${DEMO.id}/rejections`, admin(DEMO.id));
+    await projectMenu();
+    await userEvent.click(screen.getByRole("button", { name: "Hide menu" }));
+    expect(await screen.findByRole("button", { name: "Show menu" })).toBeTruthy();
   });
 });

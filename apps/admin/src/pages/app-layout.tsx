@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 import { Brand } from "@/components/brand";
 import { ExportsMenu } from "@/features/exports";
 import { ScreenHelp } from "@/features/help-panel";
-import { ProjectNav } from "@/features/project-nav";
+import { MenuToggle, ProjectNav, useMenuHidden } from "@/features/project-nav";
 import { UserMenu } from "@/features/user-menu";
 import { useT } from "@/i18n";
 import { canViewAppVersions, canViewReports } from "@/lib/access";
@@ -24,6 +24,7 @@ export function AppLayout() {
   // reports (ADR-0076 п. 10), the client observer too (task 5.11, ADR-0074).
   const projectId = useParams({ strict: false, select: (p) => p.projectId });
   const wide = useMatches({ select: (matches) => matches.some((m) => m.staticData?.wide) });
+  const [menuHidden, setMenuHidden] = useMenuHidden();
   return (
     <div className="min-h-svh">
       <header className="border-b">
@@ -66,12 +67,21 @@ export function AppLayout() {
         </div>
       </header>
       {projectId && user && !wide ? (
-        <div className="grid min-h-[calc(100svh-3.5rem)] grid-cols-[14rem_minmax(0,1fr)]">
-          <aside className="sticky top-0 max-h-svh self-start overflow-y-auto p-4">
-            <ProjectNav user={user} projectId={projectId} />
-          </aside>
-          <main className="min-w-0 border-l p-6">
-            <div className="grid max-w-5xl gap-6">
+        <div
+          className={`grid min-h-[calc(100svh-3.5rem)] ${menuHidden ? "" : "grid-cols-[14rem_minmax(0,1fr)]"}`}
+        >
+          {!menuHidden && (
+            <aside className="sticky top-0 max-h-svh self-start overflow-y-auto p-4">
+              <ProjectNav user={user} projectId={projectId} onHide={() => setMenuHidden(true)} />
+            </aside>
+          )}
+          <main className={menuHidden ? "min-w-0 p-6" : "min-w-0 border-l p-6"}>
+            {menuHidden && (
+              <div className="mb-2 -ml-2">
+                <MenuToggle hidden onToggle={() => setMenuHidden(false)} />
+              </div>
+            )}
+            <div className={menuHidden ? "mx-auto grid max-w-5xl gap-6" : "grid max-w-5xl gap-6"}>
               <Outlet />
             </div>
           </main>
