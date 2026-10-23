@@ -394,6 +394,11 @@ const SyncProjectSettings = z
      * question show the price of stream `last_prices`, never filling it in. Off by default.
      */
     price_hint: z.boolean(),
+    /**
+     * «Messenger» of the project (ADR-0100 п. 2, 8): show the tab «Chats». Chats are read online from
+     * the chat routes, never pulled. Off by default.
+     */
+    messenger_enabled: z.boolean(),
   })
   .meta({ id: "SyncProjectSettings" });
 
@@ -613,6 +618,7 @@ export function mobileRoutes(
             sync_reminder_time: settings.syncReminderTime,
             cancel_reasons: settings.cancelReasons,
             price_hint: settings.priceHint,
+            messenger_enabled: settings.messengerEnabled,
           },
           ...(teamStatus && { team_status: teamStatusRecord(teamStatus) }),
           streams: {

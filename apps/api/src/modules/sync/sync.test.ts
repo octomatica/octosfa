@@ -23,6 +23,7 @@ const DEFAULT_SETTINGS = {
   edit_window_hours: 0,
   sync_reminder_time: "19:00",
   price_hint: false,
+  messenger_enabled: false,
   cancel_reasons: [
     { key: "no_access", name: "No access", active: true },
     { key: "outlet_closed", name: "Outlet closed", active: true },

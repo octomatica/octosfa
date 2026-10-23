@@ -12,6 +12,7 @@ import {
   user,
 } from "@sfa/db";
 import type { MembershipRole } from "../auth/index.ts";
+import { chatRoster } from "../chat/index.ts";
 import { reportsOutbox } from "../reports/index.ts";
 
 export interface MemberRow {
@@ -121,6 +122,7 @@ export async function insertMember(
     .returning({ id: projectMembership.id });
   if (rows.length > 0) {
     await reportsOutbox.enqueue(tx, { kind: "member_changed", userIds: [member.userId] });
+    await syncChats(tx, member.projectId, [member.userId]);
   }
   return rows.length > 0;
 }
@@ -136,6 +138,7 @@ export async function updateMember(
     .set({ ...change, updatedAt: sql`now()` })
     .where(and(eq(projectMembership.projectId, projectId), eq(projectMembership.userId, userId)));
   await reportsOutbox.enqueue(tx, { kind: "member_changed", userIds: [userId] });
+  await syncChats(tx, projectId, [userId]);
 }
 
 /**
@@ -159,6 +162,11 @@ export async function moveReports(
     )
     .returning({ userId: projectMembership.userId });
   await reportsOutbox.enqueue(tx, { kind: "member_changed", userIds: rows.map((r) => r.userId) });
+  await syncChats(
+    tx,
+    projectId,
+    rows.map((r) => r.userId),
+  );
   return rows.map((r) => r.userId).sort();
 }
 
@@ -172,4 +180,23 @@ export async function deleteMember(
     .where(and(eq(projectMembership.projectId, projectId), eq(projectMembership.userId, userId)));
   // ADR-0062 п. 3: the member stays in `dim_user` with `is_member = false`.
   await reportsOutbox.enqueue(tx, { kind: "member_changed", userIds: [userId] });
+  await syncChats(tx, projectId, [userId]);
+}
+
+/**
+ * The team chats and «Announcements» follow the memberships (ADR-0100 п. 4, ADR-0102 п. 4): every
+ * write above hands the people it changed to `chat`, in the same transaction.
+ */
+async function syncChats(
+  tx: Transaction,
+  projectId: string,
+  userIds: readonly string[],
+): Promise<void> {
+  if (userIds.length === 0) return;
+  const people = [];
+  for (const id of userIds) {
+    const m = await getMember(tx, projectId, id);
+    people.push(m ?? { id, role: null, supervisorId: null });
+  }
+  await chatRoster.sync(tx, projectId, people);
 }

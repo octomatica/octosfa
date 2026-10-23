@@ -16,6 +16,7 @@ import type {
 import type { VisitTasks } from "../tasks/index.ts";
 import { VisitsAdmin } from "./admin.ts";
 import { adminRoutes } from "./admin-routes.ts";
+import { existingVisits } from "./chat-cards.ts";
 import { type PlanDay, relinkPlanDays } from "./plan-links.ts";
 import { type ProjectContext, taskResultsOf, type VisitTaskResult } from "./repository.ts";
 import { PhotoRetentionService } from "./retention.ts";
@@ -214,3 +215,14 @@ export interface TaskResults {
 }
 
 export const taskResults: TaskResults = { forTask: taskResultsOf };
+
+/**
+ * Visits of message cards for `chat` (task M.3, ADR-0101 п. 5), inside the caller's transaction with
+ * the project context.
+ */
+export interface ChatVisits {
+  /** The ids among `ids` that are visits of the project. */
+  existing(tx: Transaction, ids: readonly string[]): Promise<string[]>;
+}
+
+export const chatVisits: ChatVisits = { existing: existingVisits };

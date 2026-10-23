@@ -154,6 +154,19 @@ export const en = {
     draft_conflict: "The draft was saved by someone else: load the current draft",
     nothing_published: "Nothing is published yet: there is no version to revert to",
   },
+  /** The messenger (ADR-0100, ADR-0102). */
+  chat: {
+    disabled: "The messenger is off in this project",
+    notAllowed: "Not available to you in the messenger",
+    readOnly: "You can read this chat but not write to it",
+    notFound: "No such chat or message",
+    idTaken: "The message id is taken by another message",
+    invalidReply: "The quoted message is not in this chat",
+    invalidEntity: "No such outlet, visit or task in the project",
+    invalidMember: "You cannot add this person to a group",
+    notBlank: "must not be blank without a card",
+    beforeAndAfter: "Use either before or after",
+  },
   tasks: {
     forbidden: "No access to this project or task",
     notFound: "No such task",

@@ -126,6 +126,7 @@ Map<String, Object?> pullSettings({
     {'key': 'outlet_closed', 'name': 'Outlet closed', 'active': true},
   ],
   'price_hint': priceHint,
+  'messenger_enabled': false,
 };
 
 Map<String, Object?> pullBody({

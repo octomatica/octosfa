@@ -16,6 +16,7 @@ import {
   visitOutlets,
   visitProducts,
 } from "./modules/catalog/index.ts";
+import { createChat } from "./modules/chat/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
 import { createPlans, planTemplates, syncPlans, visitPlans } from "./modules/plans/index.ts";
 import {
@@ -30,7 +31,13 @@ import { createReleases } from "./modules/releases/index.ts";
 import { createReports, syncLastPrices } from "./modules/reports/index.ts";
 import { createSync, syncState } from "./modules/sync/index.ts";
 import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
-import { createVisits, planLinks, taskResults, teamVisits } from "./modules/visits/index.ts";
+import {
+  chatVisits,
+  createVisits,
+  planLinks,
+  taskResults,
+  teamVisits,
+} from "./modules/visits/index.ts";
 
 export { SURFACES, type Surface };
 
@@ -133,6 +140,16 @@ export function offlineModules() {
       settings: projectSettings,
       sync: syncState,
       storage: undefined,
+    }),
+    chat: createChat({
+      appDb,
+      auth,
+      adminScope: (user, projectId) => projects.adminScope(user, projectId),
+      org: orgStructure,
+      settings: projectSettings,
+      outlets: visitOutlets,
+      tasks: visitTasks,
+      visits: chatVisits,
     }),
     // Mobile responses tell `MIN_APP_VERSION` alone: the table cannot be read here.
     releases: createReleases({

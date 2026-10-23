@@ -23,6 +23,7 @@ import { bindLocale, messages, validatorCompiler } from "./i18n/index.ts";
 import type { AccessLog } from "./modules/access-log/index.ts";
 import type { Auth } from "./modules/auth/index.ts";
 import type { Catalog } from "./modules/catalog/index.ts";
+import type { Chat } from "./modules/chat/index.ts";
 import type { Config } from "./modules/config/index.ts";
 import type { Plans } from "./modules/plans/index.ts";
 import type { Projects } from "./modules/projects/index.ts";
@@ -65,6 +66,8 @@ export interface AppDeps {
   plans: Plans;
   tasks: Tasks;
   reports: Reports;
+  /** The messenger (ADR-0100): the same routes in both apps. */
+  chat: Chat;
   /**
    * Releases of the mobile app (ADR-0069): the section «App versions» and the minimum and latest
    * version of every mobile response.
@@ -264,6 +267,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       await mobile.register(deps.sync.mobileRoutes);
       await mobile.register(deps.visits.mobileRoutes);
       await mobile.register(deps.tasks.mobileRoutes);
+      await mobile.register(deps.chat.mobileRoutes);
     },
     { prefix: SURFACES.mobile.prefix },
   );
@@ -290,6 +294,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       await admin.register(deps.plans.adminRoutes);
       await admin.register(deps.tasks.adminRoutes);
       await admin.register(deps.reports.adminRoutes);
+      await admin.register(deps.chat.adminRoutes);
       await admin.register(deps.accessLog.adminRoutes);
       await admin.register(deps.releases.adminRoutes);
     },
