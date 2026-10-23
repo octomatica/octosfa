@@ -42,6 +42,8 @@
 
 ## Задачи
 
+Issues: M.2 [#339](https://github.com/champion-automatica/octosfa/issues/339), M.3 [#340](https://github.com/champion-automatica/octosfa/issues/340), M.4 [#341](https://github.com/champion-automatica/octosfa/issues/341), M.5 [#342](https://github.com/champion-automatica/octosfa/issues/342), M.6 [#343](https://github.com/champion-automatica/octosfa/issues/343), M.7 [#344](https://github.com/champion-automatica/octosfa/issues/344), M.8 [#345](https://github.com/champion-automatica/octosfa/issues/345), M.9 [#346](https://github.com/champion-automatica/octosfa/issues/346), M.10 [#347](https://github.com/champion-automatica/octosfa/issues/347), M.11 [#348](https://github.com/champion-automatica/octosfa/issues/348), M.12 [#349](https://github.com/champion-automatica/octosfa/issues/349).
+
 Порядок: M.1 → M.2 → M.3 → (M.4, M.5, M.6, M.7 параллельно) → (M.8, M.10 после M.3 и M.4) → M.9 после M.6 → M.11 после M.5 и M.10 → M.12. Начинаем с M.2: без таблиц и прав нельзя ни API, ни экраны. Проверку библиотеки чата для мобилки (часть M.10) можно начать сразу после M.1, на тестовых данных.
 
 ### M.1 Docs: ADR-0100, правки RFC, план
