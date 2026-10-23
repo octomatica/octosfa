@@ -17,7 +17,7 @@ import {
   sql,
 } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
-import { messages } from "../../i18n/index.ts";
+import { currentLocale, messages } from "../../i18n/index.ts";
 import type { CurrentUser } from "../auth/index.ts";
 import type { PhotoStorage } from "../visits/index.ts";
 import { localDate } from "./dates.ts";
@@ -193,6 +193,8 @@ export class ReportExports {
             title,
             params,
             job,
+            // The worker writes the file in the language of the request (ADR-0094 п. 8).
+            locale: currentLocale(),
             totalCount: total,
             createdAt: now,
             updatedAt: now,
@@ -330,17 +332,18 @@ export class ReportExports {
       filterIds(filters),
     );
     const sheets = sheetNames(views.map((v) => v.definition.title));
+    const m = messages().reportTexts.export;
     const parameters: [string, string][] = [
-      ["Report", title],
+      [m.report, title],
       // A line per sheet: its name, and the view's title when the name is not the title.
       ...views.map((v, i): [string, string] => {
         const name = sheets[i] as string;
-        return ["Sheet", name === v.definition.title ? name : `${name}: ${v.definition.title}`];
+        return [m.sheet, name === v.definition.title ? name : `${name}: ${v.definition.title}`];
       }),
       ...filterLines(filters, { catalog, today, names }),
-      ["Time zone", timezone],
-      ["Exported by", exporter],
-      ["Exported at", localTime(now, timezone)],
+      [m.timeZone, timezone],
+      [m.exportedBy, exporter],
+      [m.exportedAt, localTime(now, timezone)],
     ];
     const job: ReportExportJob = {
       kind: "excel",
@@ -426,7 +429,7 @@ export class ReportExports {
       ok: true,
       value: {
         tenantId,
-        title: `Photos ${filter.from}–${filter.to}`,
+        title: messages().reportTexts.export.photos(filter.from, filter.to),
         params: {
           from: filter.from,
           to: filter.to,

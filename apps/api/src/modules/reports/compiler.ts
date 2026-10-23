@@ -16,6 +16,8 @@ import {
   type ReportFilterCompare,
   type ReportMetric,
   type ReportRange,
+  type ReportSystemField,
+  reportFieldLabel,
 } from "@sfa/config";
 import {
   alias,
@@ -30,7 +32,7 @@ import {
   type SQL,
   sql,
 } from "@sfa/db";
-import { messages } from "../../i18n/index.ts";
+import { currentLocale, messages } from "../../i18n/index.ts";
 import type { CatalogField, FieldType, ProjectCatalog } from "./catalog.ts";
 import { isCalendarDate, type Period, type Relative, relativePeriod } from "./dates.ts";
 
@@ -1304,19 +1306,23 @@ function orderBy(def: ReportDefinition, shape: Shape, labelled: number[]): SQL {
 }
 
 /** Columns of the photo feed (`view: photos`): rows of `fact_photo`, newest first. */
-export const PHOTO_COLUMNS: ReportColumn[] = [
-  { field: "photo.id", kind: "dimension", label: "Photo", type: "text" },
-  { field: "photo.visit_id", kind: "dimension", label: "Visit", type: "text" },
-  { field: "sys.date", kind: "dimension", label: "Date", type: "date", grain: "day" },
-  { field: "sys.user", kind: "dimension", label: "Staff", type: "user" },
-  { field: "sys.outlet", kind: "dimension", label: "Outlet", type: "outlet" },
-  { field: "sys.product", kind: "dimension", label: "SKU", type: "product" },
-  { field: "photo.question", kind: "dimension", label: "Question", type: "text" },
-  { field: "photo.task_id", kind: "dimension", label: "Task", type: "text" },
-  { field: "photo.source", kind: "dimension", label: "Source", type: "text" },
-  { field: "photo.taken_at", kind: "dimension", label: "Taken at", type: "datetime" },
-  { field: "photo.old_photo", kind: "dimension", label: "Old photo", type: "boolean" },
-];
+export function photoColumns(): ReportColumn[] {
+  const m = messages().reportTexts.columns;
+  const sys = (field: ReportSystemField) => reportFieldLabel(field, currentLocale());
+  return [
+    { field: "photo.id", kind: "dimension", label: m.photo, type: "text" },
+    { field: "photo.visit_id", kind: "dimension", label: m.visit, type: "text" },
+    { field: "sys.date", kind: "dimension", label: sys("sys.date"), type: "date", grain: "day" },
+    { field: "sys.user", kind: "dimension", label: sys("sys.user"), type: "user" },
+    { field: "sys.outlet", kind: "dimension", label: sys("sys.outlet"), type: "outlet" },
+    { field: "sys.product", kind: "dimension", label: sys("sys.product"), type: "product" },
+    { field: "photo.question", kind: "dimension", label: m.question, type: "text" },
+    { field: "photo.task_id", kind: "dimension", label: m.task, type: "text" },
+    { field: "photo.source", kind: "dimension", label: m.source, type: "text" },
+    { field: "photo.taken_at", kind: "dimension", label: m.takenAt, type: "datetime" },
+    { field: "photo.old_photo", kind: "dimension", label: m.oldPhoto, type: "boolean" },
+  ];
+}
 
 function compilePhotos(def: ReportDefinition, ctx: CompileContext): CompiledReport {
   const limit = ctx.rowLimit ?? PHOTOS_LIMIT;
@@ -1344,7 +1350,7 @@ function compilePhotos(def: ReportDefinition, ctx: CompileContext): CompiledRepo
   const query = sql`SELECT ${select} FROM ${src.from()} WHERE ${P.deletedAt} IS NULL AND ${where} ORDER BY ${P.visitDate} DESC, ${P.takenAt} DESC, ${P.photoId} LIMIT ${limit + 1}`;
   return {
     query,
-    columns: PHOTO_COLUMNS,
+    columns: photoColumns(),
     labelled: [3, 4, 5],
     heavy: src.heavy,
     sources: ["photo"],
@@ -1366,20 +1372,23 @@ export function answersColumns(catalog: ProjectCatalog): ReportColumn[] {
     label,
     type,
   });
+  const m = messages();
+  const sys = (field: ReportSystemField) => reportFieldLabel(field, currentLocale());
+  const { attributes, columns } = m.reportTexts;
   return [
-    { ...dim("sys.date", "Date", "date"), grain: "day" },
-    dim("sys.outlet", "Outlet", "outlet"),
-    dim("attr.outlet.chain", "Chain", "text"),
-    dim("attr.outlet.region", "Region", "text"),
-    dim("sys.user", "Staff member", catalog.fields.has("sys.user") ? "user" : "text"),
+    { ...dim("sys.date", sys("sys.date"), "date"), grain: "day" },
+    dim("sys.outlet", sys("sys.outlet"), "outlet"),
+    dim("attr.outlet.chain", attributes.chain ?? "chain", "text"),
+    dim("attr.outlet.region", attributes.region ?? "region", "text"),
+    dim("sys.user", m.reports.staffMember, catalog.fields.has("sys.user") ? "user" : "text"),
     {
-      ...dim("sys.question", "Question", "question"),
+      ...dim("sys.question", sys("sys.question"), "question"),
       options: catalog.fields.get("sys.question")?.options,
     },
-    dim("sys.product", "SKU", "product"),
-    { ...dim("answer.value", "Value", "answer"), currency: catalog.currency },
-    { ...dim("answer.type", "Type", "text"), hidden: true },
-    { ...dim("answer.visit", "Visit", "text"), hidden: true },
+    dim("sys.product", sys("sys.product"), "product"),
+    { ...dim("answer.value", columns.value, "answer"), currency: catalog.currency },
+    { ...dim("answer.type", columns.type, "text"), hidden: true },
+    { ...dim("answer.visit", columns.visit, "text"), hidden: true },
   ];
 }
 

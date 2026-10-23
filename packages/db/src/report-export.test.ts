@@ -1,4 +1,4 @@
-// Exports of reports (task 5.9, ADR-0076, migration 0034): the checks of `report_export`, what
+// Exports of reports (task 5.9, ADR-0076, migrations 0034 and 0038): the checks of `report_export`, what
 // sfa_app may change, and the jobs the worker finds without a context. Isolation and grants are
 // covered table by table in isolation.test.ts and platform.test.ts.
 import { sql } from "drizzle-orm";
@@ -42,9 +42,22 @@ describe("report_export", () => {
       id,
     ]);
     expect(row).toEqual({ status: "queued", done_count: 0, attempts: 0 });
+    // Written without a language — English, as every export before the column (ADR-0094 п. 8).
+    const [locale] = await q("SELECT locale FROM report_export WHERE id = $1", [id]);
+    expect(locale).toEqual({ locale: "en" });
     await app.withContext(ctxA, (tx) =>
       tx.execute(sql`UPDATE report_export SET downloaded_at = now() WHERE id = ${id}`),
     );
+  });
+
+  test("the language of an export is en or ru, set when it is created", async () => {
+    await insertA("kind, locale", sql`'zip', 'ru'`);
+    expect(await rejectionCode(insertA("kind, locale", sql`'zip', 'de'`))).toBe("23514");
+    const { rows } = await insertA("kind", sql`'zip'`);
+    const update = app.withContext(ctxA, (tx) =>
+      tx.execute(sql`UPDATE report_export SET locale = 'ru' WHERE id = ${rows[0]?.id as string}`),
+    );
+    expect(await rejectionCode(update)).toBe("42501");
   });
 
   test("an Excel export needs its report, a ZIP has none", async () => {

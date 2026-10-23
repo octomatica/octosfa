@@ -229,6 +229,63 @@ export const en = {
     noQuestion: (key: string, need: string) => `There is no question ${key}; ${need} is needed`,
     questionDoesNotFit: (key: string, need: string) => `${key} does not fit: ${need} is needed`,
   },
+  /** Texts of report results and exports (ADR-0094 п. 8); system fields — `reportFieldLabel`. */
+  reportTexts: {
+    /** The title of a report without one. */
+    report: "Report",
+    /** Standard attributes of outlets and SKU. */
+    attributes: {
+      city: "City",
+      region: "Region",
+      chain: "Chain",
+      channel: "Channel",
+      brand: "Brand",
+      category: "Category",
+    } as Record<string, string>,
+    /** Columns of the photo feed and of «Answers» besides system fields and attributes. */
+    columns: {
+      photo: "Photo",
+      visit: "Visit",
+      question: "Question",
+      task: "Task",
+      source: "Source",
+      takenAt: "Taken at",
+      oldPhoto: "Old photo",
+      value: "Value",
+      type: "Type",
+    },
+    /** Lines of the sheet «Parameters» and names of an export. */
+    export: {
+      report: "Report",
+      sheet: "Sheet",
+      period: "Period",
+      allDates: "all dates",
+      filter: "Filter",
+      timeZone: "Time zone",
+      exportedBy: "Exported by",
+      exportedAt: "Exported at",
+      /** The fallback name of the sheet of view `n` (from 1): «Data», «Data 2»… */
+      data: (n: number) => (n === 1 ? "Data" : `Data ${n}`),
+      photos: (from: string, to: string) => `Photos ${from}–${to}`,
+    },
+    /** Conditions of a filter in words. */
+    conditions: {
+      yes: "yes",
+      no: "no",
+      and: "and",
+      or: "or",
+      not: "not",
+      in: "in",
+      notIn: "not in",
+      between: "between",
+      activeOn: "active on",
+      today: "today",
+      last7Days: "last 7 days",
+      last30Days: "last 30 days",
+      thisMonth: "this month",
+      prevMonth: "previous month",
+    },
+  },
   accessLog: {
     tooManyRows: (max: number) => `More than ${max} rows: narrow the period or choose a client`,
   },

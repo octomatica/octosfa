@@ -256,6 +256,72 @@ describe("an Excel export", () => {
     ]);
   });
 
+  test("ordered in Russian: titles, columns and «Parameters» in Russian, the language kept (R-4)", async () => {
+    const res = await h.app.inject({
+      method: "POST",
+      url: `${ADMIN}/projects/${P}/exports`,
+      headers: { authorization: `Bearer ${tokens.admin}`, "accept-language": "ru-RU,ru;q=0.9" },
+      payload: {
+        kind: "excel",
+        report_id: planReport,
+        period: { from: "2026-10-01", to: "2026-10-15" },
+        filters: { field: "sys.user", op: "in", value: [W] },
+      },
+    });
+    expect(res.statusCode, res.body).toBe(202);
+    expect(res.json()).toMatchObject({
+      title: "Выполнение плана 2026-10-15",
+      file_name: "Выполнение плана 2026-10-15.xlsx",
+    });
+    const id = res.json().id as string;
+    const [row] = await owner<{ locale: string }>(
+      "SELECT locale FROM report_export WHERE id = $1",
+      [id],
+    );
+    expect(row?.locale).toBe("ru");
+    const job = await jobOf(id);
+    if (job.kind !== "excel") throw new Error("not excel");
+    expect(job.sheets.map((sheet) => sheet.name)).toEqual([
+      "Выполнение плана",
+      "План и факт: сотрудники и дни",
+      "Отменённые визиты по причинам",
+    ]);
+    expect(job.sheets[1]?.columns.map((c) => c.label)).toEqual([
+      "Сотрудник",
+      "Дата",
+      "План",
+      "Выполнено",
+      "Пропущено",
+      "Выполнение плана, %",
+      "Отменено",
+    ]);
+    expect(job.parameters).toEqual([
+      ["Отчёт", "Выполнение плана"],
+      ["Лист", "Выполнение плана"],
+      ["Лист", "План и факт: сотрудники и дни"],
+      ["Лист", "Отменённые визиты по причинам"],
+      ["Период", "2026-10-01 – 2026-10-15"],
+      ["Фильтр", "Сотрудник из Anna"],
+      ["Часовой пояс", "Europe/Warsaw"],
+      ["Выгрузил", "projectAdmin"],
+      ["Выгружено", "2026-10-15 12:00"],
+    ]);
+    // An export ordered in English stays English, whoever reads the list later.
+    const english = await excel();
+    const [before] = await owner<{ locale: string }>(
+      "SELECT locale FROM report_export WHERE id = $1",
+      [english.json().id],
+    );
+    expect(before?.locale).toBe("en");
+    const listed = await h.app.inject({
+      url: `${ADMIN}/projects/${P}/exports`,
+      headers: { authorization: `Bearer ${tokens.admin}`, "accept-language": "ru" },
+    });
+    expect(listed.json().map((e: { title: string }) => e.title)).toContain(
+      "Plan completion 2026-10-15",
+    );
+  });
+
   test("a view the request names is refused: every view is exported", async () => {
     expect((await excel(tokens.admin, { view: 1 })).statusCode).toBe(400);
   });
