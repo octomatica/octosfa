@@ -592,7 +592,10 @@ jobs:
           read -r version build < <(sed -nE 's/^version:[[:space:]]*([0-9.]+)\+([0-9]+).*/\1 \2/p' pubspec.yaml)
           grep -E "^package: name='io\.octomatica\.sfa\.staging' versionCode='$build' versionName='$version'" <<<"$badging"
           grep -E "^application-label:'SFA Staging'" <<<"$badging"
-          "$tools/apksigner" verify --print-certs "$apk" | grep -E "^Signer #1 certificate DN: .*CN=Android Debug"
+          # Printed whole: apksigner's own errors (e.g. a Java it does not support) must show in the log.
+          certs="$("$tools/apksigner" verify --print-certs "$apk" 2>&1)" || { echo "$certs"; exit 1; }
+          echo "$certs"
+          grep -E "^Signer #1 certificate DN: .*CN=Android Debug" <<<"$certs"
 
   staging:
     name: Staging deploy scripts
