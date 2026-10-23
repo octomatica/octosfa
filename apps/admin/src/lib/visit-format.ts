@@ -4,6 +4,7 @@
 // (ADR-0003), so its times read the same way.
 import type { components } from "@sfa/api-client";
 import { isExistingDate } from "@sfa/config";
+import { t } from "@/i18n";
 import { intlLocale } from "@/i18n/format";
 
 type Schemas = components["schemas"];
@@ -36,12 +37,13 @@ export function localDateTime(iso: string, timeZone: string): string {
   }).format(new Date(iso));
 }
 
-export const NO_COORDINATES = "No coordinates";
+/** «No coordinates» in the current language. */
+export const noCoordinates = () => t().visits.noCoordinates;
 
 /** `52.23000, 21.01000 (±8 m)`; without a location — «No coordinates» (S1-6). */
 export function location(loc: VisitLocation | null): string {
-  if (!loc) return NO_COORDINATES;
-  const accuracy = loc.accuracy_m === null ? "" : ` (±${Math.round(loc.accuracy_m)} m)`;
+  if (!loc) return noCoordinates();
+  const accuracy = loc.accuracy_m === null ? "" : t().visits.accuracy(Math.round(loc.accuracy_m));
   return `${loc.latitude.toFixed(5)}, ${loc.longitude.toFixed(5)}${accuracy}`;
 }
 
@@ -53,25 +55,33 @@ export const NO_ANSWER = "—";
 export type VisitSummary = Schemas["VisitSummary"];
 
 export const STATUS_LABELS: Record<VisitSummary["status"], string> = {
-  in_progress: "In progress",
-  completed: "Completed",
-  cancelled: "Cancelled",
+  get in_progress() {
+    return t().visits.statuses.in_progress;
+  },
+  get completed() {
+    return t().visits.statuses.completed;
+  },
+  get cancelled() {
+    return t().visits.statuses.cancelled;
+  },
 };
 
 /** `Completed`, `Completed, corrected` or `Cancelled`. */
 export function statusText(v: Pick<VisitSummary, "status" | "corrected_at">): string {
   const status = STATUS_LABELS[v.status];
-  return v.corrected_at ? `${status}, corrected` : status;
+  return v.corrected_at ? t().visits.corrected(status) : status;
 }
 
 /** `45 s`, `2 min`, `1 h 5 min`; `null` — `—` (app builds before slice 3 did not send it). */
 export function durationText(seconds: number | null): string {
   if (seconds === null) return NO_ANSWER;
-  if (seconds < 60) return `${seconds} s`;
+  const v = t().visits;
+  if (seconds < 60) return v.seconds(seconds);
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes} min`;
+  if (minutes < 60) return v.minutes(minutes);
   const rest = minutes % 60;
-  return rest === 0 ? `${Math.floor(minutes / 60)} h` : `${Math.floor(minutes / 60)} h ${rest} min`;
+  const hours = Math.floor(minutes / 60);
+  return rest === 0 ? v.hours(hours) : v.hoursMinutes(hours, rest);
 }
 
 /**
@@ -82,11 +92,12 @@ export function durationFlagText(
   flag: VisitSummary["duration_flag"],
   bounds?: { min_minutes: number | null; max_minutes: number | null } | null,
 ): string | undefined {
+  const v = t().visits;
   if (flag === "short") {
-    return bounds?.min_minutes != null ? `shorter than ${bounds.min_minutes} min` : "too short";
+    return bounds?.min_minutes != null ? v.shorterThan(bounds.min_minutes) : v.tooShort;
   }
   if (flag === "long") {
-    return bounds?.max_minutes != null ? `longer than ${bounds.max_minutes} min` : "too long";
+    return bounds?.max_minutes != null ? v.longerThan(bounds.max_minutes) : v.tooLong;
   }
   return undefined;
 }
@@ -103,12 +114,20 @@ export function durationWithFlag(
 /** The geofence of the list: `Outside`, `Inside`, `—` (no coordinates). */
 export function geofenceText(outside: boolean | null): string {
   if (outside === null) return NO_ANSWER;
-  return outside ? "Outside" : "Inside";
+  return outside ? t().visits.outside : t().visits.inside;
 }
 
 /** `300 m`, `1.2 km`. */
 export function distanceText(metres: number): string {
-  return metres < 1000 ? `${metres} m` : `${(metres / 1000).toFixed(1)} km`;
+  const v = t().visits;
+  return metres < 1000
+    ? v.metres(metres)
+    : v.km(
+        new Intl.NumberFormat(intlLocale(), {
+          minimumFractionDigits: 1,
+          maximumFractionDigits: 1,
+        }).format(metres / 1000),
+      );
 }
 
 /**
@@ -118,10 +137,9 @@ export function distanceText(metres: number): string {
 export function geofenceDetail(
   v: Pick<VisitDetail, "start" | "distance_m" | "outside_geofence">,
 ): string {
-  if (v.start === null) return NO_COORDINATES;
-  if (v.distance_m === null) return "Not computed";
-  const zone = v.outside_geofence ? "outside the geofence" : "inside the geofence";
-  return `${distanceText(v.distance_m)} from the outlet, ${zone}`;
+  if (v.start === null) return noCoordinates();
+  if (v.distance_m === null) return t().visits.notComputed;
+  return t().visits.fromOutlet(distanceText(v.distance_m), v.outside_geofence === true);
 }
 
 /**
@@ -130,9 +148,9 @@ export function geofenceDetail(
  */
 export function clockSkewText(seconds: number): string {
   const minutes = Math.round(Math.abs(seconds) / 60);
-  if (minutes === 0) return "in sync";
-  const amount = minutes < 60 ? `${minutes} min` : durationText(minutes * 60);
-  return `${amount} ${seconds > 0 ? "ahead" : "behind"}`;
+  if (minutes === 0) return t().visits.inSync;
+  const amount = minutes < 60 ? t().visits.minutes(minutes) : durationText(minutes * 60);
+  return t().visits.skew(amount, seconds > 0);
 }
 
 /** `17 Oct 2026` of a `YYYY-MM-DD` date, as it is (no time zone); `undefined` — not a date. */
@@ -165,7 +183,7 @@ export function answerText(
   currency?: string | null,
 ): string {
   if (value === undefined || value === null) return NO_ANSWER;
-  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "boolean") return value ? t().visits.yes : t().visits.no;
   const label = (key: unknown) =>
     question?.options?.find((o) => o.key === key)?.label ??
     (typeof key === "string" ? key : json(key));
@@ -188,7 +206,7 @@ export function answerText(
       const range = value as { from?: unknown; to?: unknown };
       const from = dateText(range.from);
       const to = dateText(range.to);
-      if (from && to) return `From ${from} to ${to}`;
+      if (from && to) return t().visits.period(from, to);
       break;
     }
   }

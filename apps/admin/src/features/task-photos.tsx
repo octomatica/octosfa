@@ -1,4 +1,5 @@
 import { DeletedPhoto } from "@/features/retention";
+import { useT } from "@/i18n";
 import type { TaskResultPhoto } from "@/lib/tasks";
 import { localDateTime } from "@/lib/visit-format";
 
@@ -13,12 +14,13 @@ export function TaskPhotos({
   name: string;
   timeZone: string;
 }) {
-  if (photos.length === 0) return <span className="text-muted-foreground">No photos</span>;
+  const m = useT().tasks;
+  if (photos.length === 0) return <span className="text-muted-foreground">{m.noPhotos}</span>;
   return (
     <div className="flex flex-wrap gap-3">
       {photos.map((p, i) => {
         const uploaded = p.status === "uploaded";
-        const label = `Task photo ${i + 1} ${name}`;
+        const label = m.photoLabel(i + 1, name);
         return (
           <figure key={p.id} className="grid w-40 gap-1" aria-label={label}>
             {p.deleted_at ? (
@@ -34,13 +36,13 @@ export function TaskPhotos({
               </a>
             ) : (
               <div className="grid h-32 w-40 place-items-center rounded-md border border-dashed text-xs text-muted-foreground">
-                {uploaded ? "No preview" : "Not uploaded yet"}
+                {uploaded ? m.noPreview : m.notUploaded}
               </div>
             )}
             <figcaption className="grid text-xs">
-              <span>{uploaded ? "Uploaded" : "Waiting for upload"}</span>
+              <span>{uploaded ? m.uploaded : m.waiting}</span>
               <span className="text-muted-foreground">
-                Taken {localDateTime(p.taken_at, timeZone)}
+                {m.taken(localDateTime(p.taken_at, timeZone))}
               </span>
             </figcaption>
           </figure>

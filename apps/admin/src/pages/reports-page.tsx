@@ -8,6 +8,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useProjects, useReports } from "@/features/queries";
+import { useT } from "@/i18n";
 import { REPORT_PARAM_LABELS } from "@/lib/reports";
 import { LoadState, PageTitle } from "./app-layout";
 
@@ -20,19 +21,20 @@ export function ReportsPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId/reports" });
   const project = useProjects([projectId])[0]?.data;
   const reports = useReports(projectId);
+  const m = useT().reports;
   return (
     <>
       <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        ← Projects
+        {m.back}
       </Link>
-      <PageTitle>Reports{project ? `: ${project.name}` : ""}</PageTitle>
+      <PageTitle>{m.title(project?.name)}</PageTitle>
       <LoadState isPending={reports.isPending} error={reports.error} />
       {reports.data && (
-        <Table aria-label="Reports">
+        <Table aria-label={m.table}>
           <TableHeader>
             <TableRow>
-              <TableHead>Report</TableHead>
-              <TableHead>Visible to the client</TableHead>
+              <TableHead>{m.report}</TableHead>
+              <TableHead>{m.visibleToClient}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -48,14 +50,16 @@ export function ReportsPage() {
                   </Link>
                   {r.missing_params.length > 0 && (
                     <span className="block text-xs text-muted-foreground">
-                      Not set up: choose the{" "}
-                      {r.missing_params.map((p) => REPORT_PARAM_LABELS[p].toLowerCase()).join(", ")}{" "}
-                      in the project settings
+                      {m.notSetUp(
+                        r.missing_params
+                          .map((p) => REPORT_PARAM_LABELS[p].toLowerCase())
+                          .join(", "),
+                      )}
                     </span>
                   )}
                 </TableCell>
                 <TableCell className="text-muted-foreground">
-                  {r.visible_to_client ? "Yes" : "No"}
+                  {r.visible_to_client ? m.yes : m.no}
                 </TableCell>
               </TableRow>
             ))}

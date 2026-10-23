@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useProjects, useVisitAuthors, useVisits, type VisitQuery } from "@/features/queries";
+import { t, useT } from "@/i18n";
 import { isObserver, staffNamesHidden } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import {
@@ -19,7 +20,7 @@ import {
   geofenceText,
   localTime,
   location,
-  NO_COORDINATES,
+  noCoordinates,
   statusText,
 } from "@/lib/visit-format";
 import { gridLocaleText, gridTheme } from "@/theme/ag-grid";
@@ -40,7 +41,7 @@ function OutletCell({
       to="/projects/$projectId/visits/$visitId"
       params={{ projectId, visitId: data.id }}
       className="underline"
-      aria-label={`Open visit at ${data.outlet.external_code} on ${data.local_date}`}
+      aria-label={t().visits.openAt(data.outlet.external_code, data.local_date)}
     >
       {data.outlet.external_code} · {data.outlet.name}
     </Link>
@@ -49,23 +50,24 @@ function OutletCell({
 
 /** Columns of the list; the server orders the rows (newest first), so the grid does not sort. */
 export function visitColumns(projectId: string): ColDef<VisitSummary>[] {
+  const v = t().visits;
   return [
-    { headerName: "Date", field: "local_date", width: 120 },
+    { headerName: v.date, field: "local_date", width: 120 },
     {
-      headerName: "Start",
+      headerName: v.start,
       colId: "start",
       width: 90,
       valueGetter: ({ data }) => (data ? localTime(data.started_at, data.outlet.timezone) : ""),
     },
     {
-      headerName: "End",
+      headerName: v.end,
       colId: "end",
       width: 90,
       valueGetter: ({ data }) =>
         data?.finished_at ? localTime(data.finished_at, data.outlet.timezone) : "",
     },
     {
-      headerName: "Outlet",
+      headerName: v.outlet,
       colId: "outlet",
       flex: 2,
       minWidth: 220,
@@ -73,40 +75,40 @@ export function visitColumns(projectId: string): ColDef<VisitSummary>[] {
       cellRendererParams: { projectId },
     },
     {
-      headerName: "Employee",
+      headerName: v.employee,
       colId: "author",
       flex: 1,
       minWidth: 160,
       valueGetter: ({ data }) => data?.author.name,
     },
     {
-      headerName: "Plan",
+      headerName: v.plan,
       colId: "plan",
       width: 100,
-      valueGetter: ({ data }) => (data ? (data.planned ? "Planned" : "Unplanned") : ""),
+      valueGetter: ({ data }) => (data ? (data.planned ? v.planned : v.unplanned) : ""),
     },
     {
-      headerName: "Duration",
+      headerName: v.duration,
       colId: "duration",
       width: 150,
       valueGetter: ({ data }) => (data ? durationWithFlag(data) : ""),
       cellClass: ({ data }) => (data?.duration_flag ? WARNING : undefined),
     },
     {
-      headerName: "Geofence",
+      headerName: v.geofence,
       colId: "geofence",
       width: 100,
       valueGetter: ({ data }) => (data ? geofenceText(data.outside_geofence) : ""),
       cellClass: ({ data }) => (data?.outside_geofence ? WARNING : undefined),
     },
     {
-      headerName: "Coordinates",
+      headerName: v.coordinates,
       colId: "coordinates",
       width: 150,
-      valueGetter: ({ data }) => (data?.start ? location(data.start) : NO_COORDINATES),
+      valueGetter: ({ data }) => (data?.start ? location(data.start) : noCoordinates()),
     },
     {
-      headerName: "Status",
+      headerName: v.status,
       colId: "status",
       width: 170,
       valueGetter: ({ data }) => (data ? statusText(data) : ""),
@@ -139,17 +141,19 @@ export function VisitsPage() {
   const rows = useMemo(() => visits.data?.pages.flatMap((p) => p.visits) ?? [], [visits.data]);
   const columns = useMemo(() => visitColumns(projectId), [projectId]);
   const filtered = Object.values(filter).some((v) => v !== "");
+  const texts = useT();
+  const v = texts.visits;
 
   return (
     <>
       <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        ← Projects
+        {v.back}
       </Link>
-      <PageTitle>Visits{project ? `: ${project.name}` : ""}</PageTitle>
+      <PageTitle>{v.title(project?.name)}</PageTitle>
 
       <div className="flex flex-wrap items-end gap-4">
         <div className="grid gap-1">
-          <Label htmlFor="visits-from">From</Label>
+          <Label htmlFor="visits-from">{v.from}</Label>
           <Input
             id="visits-from"
             type="date"
@@ -160,7 +164,7 @@ export function VisitsPage() {
           />
         </div>
         <div className="grid gap-1">
-          <Label htmlFor="visits-to">To</Label>
+          <Label htmlFor="visits-to">{v.to}</Label>
           <Input
             id="visits-to"
             type="date"
@@ -172,14 +176,14 @@ export function VisitsPage() {
         </div>
         {!hidden && (
           <div className="grid gap-1">
-            <Label htmlFor="visits-author">Employee</Label>
+            <Label htmlFor="visits-author">{v.employee}</Label>
             <select
               id="visits-author"
               className={SELECT}
               value={filter.userId}
               onChange={(e) => setFilter({ ...filter, userId: e.target.value })}
             >
-              <option value="">All employees</option>
+              <option value="">{v.allEmployees}</option>
               {authors.data?.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name}
@@ -189,7 +193,7 @@ export function VisitsPage() {
           </div>
         )}
         <div className="grid gap-1">
-          <Label htmlFor="visits-status">Status</Label>
+          <Label htmlFor="visits-status">{v.status}</Label>
           <select
             id="visits-status"
             className={SELECT}
@@ -198,40 +202,38 @@ export function VisitsPage() {
               setFilter({ ...filter, status: e.target.value as VisitQuery["status"] })
             }
           >
-            <option value="">All statuses</option>
-            <option value="completed">Completed</option>
-            <option value="cancelled">Cancelled</option>
+            <option value="">{v.allStatuses}</option>
+            <option value="completed">{v.completed}</option>
+            <option value="cancelled">{v.cancelled}</option>
           </select>
         </div>
         <div className="grid gap-1">
-          <Label htmlFor="visits-plan">Plan</Label>
+          <Label htmlFor="visits-plan">{v.plan}</Label>
           <select
             id="visits-plan"
             className={SELECT}
             value={filter.plan}
             onChange={(e) => setFilter({ ...filter, plan: e.target.value as VisitQuery["plan"] })}
           >
-            <option value="">Planned and unplanned</option>
-            <option value="planned">Planned</option>
-            <option value="unplanned">Unplanned</option>
+            <option value="">{v.plannedAndNot}</option>
+            <option value="planned">{v.planned}</option>
+            <option value="unplanned">{v.unplanned}</option>
           </select>
         </div>
         {filtered && (
           <Button variant="outline" size="sm" onClick={() => setFilter(EMPTY)}>
-            Clear filters
+            {v.clearFilters}
           </Button>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">Dates and times are local to each outlet.</p>
+      <p className="text-xs text-muted-foreground">{v.localTimes}</p>
 
       <LoadState isPending={visits.isPending} error={visits.error} />
       {visits.data && rows.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          {filtered ? "No visits match." : "No visits yet."}
-        </p>
+        <p className="text-sm text-muted-foreground">{filtered ? v.noMatch : v.none}</p>
       )}
       {rows.length > 0 && (
-        <section aria-label="Visits" className="grid gap-3">
+        <section aria-label={v.table} className="grid gap-3">
           <AgGridReact<VisitSummary>
             theme={gridTheme}
             localeText={gridLocaleText()}
@@ -250,10 +252,7 @@ export function VisitsPage() {
             suppressRowVirtualisation
           />
           <div className="flex items-center gap-3 text-sm">
-            <span>
-              {rows.length} visit{rows.length === 1 ? "" : "s"}
-              {visits.hasNextPage ? " shown" : ""}
-            </span>
+            <span>{v.count(rows.length, visits.hasNextPage)}</span>
             {visits.hasNextPage && (
               <Button
                 size="sm"
@@ -261,7 +260,7 @@ export function VisitsPage() {
                 disabled={visits.isFetchingNextPage}
                 onClick={() => void visits.fetchNextPage()}
               >
-                {visits.isFetchingNextPage ? "Loading…" : "Load more"}
+                {visits.isFetchingNextPage ? texts.common.loading : v.loadMore}
               </Button>
             )}
           </div>

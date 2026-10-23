@@ -1,31 +1,9 @@
 // No interface text written straight into JSX (ADR-0094 п. 5): the Russian interface would show it
-// in English. The screens of UNTRANSLATED move to the catalog in task R.3, which empties the list.
+// in English. Every screen takes its texts from the catalog (task R.3).
 // @vitest-environment node
 import { globSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { rawStrings } from "./raw-strings";
-
-/** Screens still in English (task R.3); a translated screen leaves the list. */
-const UNTRANSLATED = new Set([
-  "features/answers-table.tsx",
-  "features/exports.tsx",
-  "features/photo-feed.tsx",
-  "features/release-form.tsx",
-  "features/release-notes.tsx",
-  "features/task-form.tsx",
-  "features/task-photos.tsx",
-  "pages/access-log-page.tsx",
-  "pages/app-versions-page.tsx",
-  "pages/help-page.tsx",
-  "pages/new-task-page.tsx",
-  "pages/rejections-page.tsx",
-  "pages/report-page.tsx",
-  "pages/reports-page.tsx",
-  "pages/task-page.tsx",
-  "pages/tasks-page.tsx",
-  "pages/visit-page.tsx",
-  "pages/visits-page.tsx",
-]);
 
 describe("rawStrings", () => {
   test('finds JSX text, {"text"} children and read attributes', () => {
@@ -71,18 +49,9 @@ test("screens take their texts from the catalog", () => {
     .filter((f) => !f.endsWith(".test.tsx"))
     .sort();
   const found = files.flatMap((file) =>
-    UNTRANSLATED.has(file)
-      ? []
-      : rawStrings(readFileSync(new URL(`../${file}`, import.meta.url), "utf8")).map(
-          (r) => `${file}:${r.line} ${r.text}`,
-        ),
+    rawStrings(readFileSync(new URL(`../${file}`, import.meta.url), "utf8")).map(
+      (r) => `${file}:${r.line} ${r.text}`,
+    ),
   );
   expect(found).toEqual([]);
-  // A translated screen leaves the list, and the list names only real files.
-  const stale = [...UNTRANSLATED].filter(
-    (file) =>
-      !files.includes(file) ||
-      rawStrings(readFileSync(new URL(`../${file}`, import.meta.url), "utf8")).length === 0,
-  );
-  expect(stale).toEqual([]);
 });

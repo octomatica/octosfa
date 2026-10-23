@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Markdown from "react-markdown";
+import { t } from "@/i18n";
 import { firstLine, hasMoreNotes } from "@/lib/app-versions";
 
 /**
@@ -32,10 +33,10 @@ export function ReleaseNotes({ notes, version }: { notes: string; version: strin
           type="button"
           className="justify-self-start text-xs text-link underline"
           aria-expanded={open}
-          aria-label={`${open ? "Less" : "More"} of the notes of ${version}`}
+          aria-label={t().appVersions.moreOf(open, version)}
           onClick={() => setOpen((o) => !o)}
         >
-          {open ? "Less" : "More"}
+          {open ? t().appVersions.less : t().appVersions.more}
         </button>
       )}
     </div>

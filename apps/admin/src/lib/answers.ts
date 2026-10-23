@@ -1,6 +1,7 @@
 // The report «Answers» (task 7.13, ADR-0087): its filters, the value of a row as in the visit card,
 // the custom period of up to 93 days.
 import { ANSWERS_MAX_DAYS, type ReportFilterCompare } from "@sfa/config";
+import { t } from "@/i18n";
 import { addDays } from "./photo-report";
 import {
   type ReportColumn,
@@ -102,4 +103,4 @@ export function periodTooLong(search: ReportSearch): boolean {
   return addDays(search.from, ANSWERS_MAX_DAYS - 1) < search.to;
 }
 
-export const PERIOD_HINT = `Up to ${ANSWERS_MAX_DAYS} days`;
+export const periodHint = () => t().reports.upToDays(ANSWERS_MAX_DAYS);

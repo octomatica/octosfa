@@ -6,6 +6,7 @@ import type { components } from "@sfa/api-client";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useCreateExport, useDownloadExport, useExport, useExports } from "@/features/queries";
+import { t } from "@/i18n";
 import { errorText } from "@/lib/errors";
 import {
   failureText,
@@ -47,7 +48,7 @@ export function ExportButton({
           })
         }
       >
-        {create.isPending ? "Starting…" : label}
+        {create.isPending ? t().exports.starting : label}
       </Button>
       {create.error && (
         <p role="alert" className="max-w-xs text-right text-sm text-destructive">
@@ -83,10 +84,10 @@ export function ExportDialog({
   const e = state.data;
   const title =
     e?.status === "done"
-      ? "The file is ready"
+      ? t().exports.ready
       : e?.status === "failed"
-        ? "The file could not be prepared"
-        : "Preparing the file…";
+        ? t().exports.failed
+        : t().exports.preparing;
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -118,12 +119,10 @@ export function ExportDialog({
           </p>
         )}
         {e?.status === "done" && <p className="text-sm text-muted-foreground">{stateText(e)}</p>}
-        <p className="text-xs text-muted-foreground">
-          You can close this window: the file stays in Exports at the top of the page for 7 days.
-        </p>
+        <p className="text-xs text-muted-foreground">{t().exports.stays}</p>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose}>
-            Close
+            {t().common.close}
           </Button>
           {e?.status === "done" && (
             <DownloadButton projectId={projectId} exportId={e.id} download={download} />
@@ -139,7 +138,7 @@ function Progress({ value: e }: { value: ReportExport }) {
     <div className="grid gap-1">
       <div
         role="progressbar"
-        aria-label="Progress"
+        aria-label={t().exports.progress}
         aria-valuemin={0}
         aria-valuemax={100}
         {...(e.progress === null ? {} : { "aria-valuenow": e.progress })}
@@ -179,7 +178,7 @@ function DownloadButton({
         disabled={link.isPending}
         onClick={() => link.mutate(exportId, { onSuccess: (l) => download(l.url) })}
       >
-        Download
+        {t().exports.download}
       </Button>
       {link.error && (
         <span role="alert" className="text-sm text-destructive">
@@ -219,11 +218,11 @@ export function ExportsMenu({
         size="sm"
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={ready > 0 ? `Exports, ${ready} ready` : "Exports"}
+        aria-label={ready > 0 ? t().exports.menuReady(ready) : t().exports.menu}
         onClick={() => setOpen((v) => !v)}
       >
         <DownloadIcon />
-        Exports
+        {t().exports.menu}
         {ready > 0 && (
           <span className="ml-1 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
             {ready}
@@ -233,19 +232,17 @@ export function ExportsMenu({
       {open && (
         <section
           id={panelId}
-          aria-label="Exports"
+          aria-label={t().exports.menu}
           className="absolute right-0 z-40 mt-2 grid w-96 gap-2 rounded-md border bg-background p-3 shadow-lg"
         >
-          <p className="text-xs text-muted-foreground">
-            Your files of the last 7 days. A download link works for 24 hours.
-          </p>
+          <p className="text-xs text-muted-foreground">{t().exports.yourFiles}</p>
           {exports.error && (
             <p role="alert" className="text-sm text-destructive">
               {errorText(exports.error)}
             </p>
           )}
           {exports.data && list.length === 0 && (
-            <p className="text-sm text-muted-foreground">No exports yet.</p>
+            <p className="text-sm text-muted-foreground">{t().exports.none}</p>
           )}
           <ul className="grid gap-2">
             {list.map((e) => (

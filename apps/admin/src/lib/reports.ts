@@ -50,21 +50,67 @@ export const REPORT_PARAMS = Object.keys(REPORT_PARAM_LABELS) as ReportParam[];
 export type PeriodPreset = RelativeDate["relative"];
 
 export const PERIOD_PRESETS: Record<PeriodPreset, string> = {
-  today: "Today",
-  last_7_days: "Last 7 days",
-  last_30_days: "Last 30 days",
-  this_month: "This month",
-  prev_month: "Previous month",
+  get today() {
+    return t().reports.presets.today;
+  },
+  get last_7_days() {
+    return t().reports.presets.last_7_days;
+  },
+  get last_30_days() {
+    return t().reports.presets.last_30_days;
+  },
+  get this_month() {
+    return t().reports.presets.this_month;
+  },
+  get prev_month() {
+    return t().reports.presets.prev_month;
+  },
 };
 
 /** Screen filters that narrow the rows: field of the catalog and the URL parameter. */
 export const SCREEN_FIELDS = {
-  chain: { field: "attr.outlet.chain", label: "Chain", outlet: true },
-  region: { field: "attr.outlet.region", label: "Region", outlet: true },
-  outlet: { field: "sys.outlet", label: "Outlet", outlet: true },
-  product: { field: "sys.product", label: "SKU", outlet: false },
-  user: { field: "sys.user", label: "Employee", outlet: false },
-  supervisor: { field: "sys.supervisor", label: "Supervisor", outlet: false },
+  chain: {
+    field: "attr.outlet.chain",
+    get label() {
+      return t().reports.fields.chain;
+    },
+    outlet: true,
+  },
+  region: {
+    field: "attr.outlet.region",
+    get label() {
+      return t().reports.fields.region;
+    },
+    outlet: true,
+  },
+  outlet: {
+    field: "sys.outlet",
+    get label() {
+      return t().reports.fields.outlet;
+    },
+    outlet: true,
+  },
+  product: {
+    field: "sys.product",
+    get label() {
+      return t().reports.fields.product;
+    },
+    outlet: false,
+  },
+  user: {
+    field: "sys.user",
+    get label() {
+      return t().reports.fields.user;
+    },
+    outlet: false,
+  },
+  supervisor: {
+    field: "sys.supervisor",
+    get label() {
+      return t().reports.fields.supervisor;
+    },
+    outlet: false,
+  },
 } as const;
 
 export type ScreenField = keyof typeof SCREEN_FIELDS;
@@ -375,10 +421,8 @@ const month = (date: Date) =>
 function dateByGrain(value: string, grain: ReportColumn["grain"]): string {
   if (grain === "month") return month(new Date(`${value}T00:00:00Z`));
   const day = dateText(value) ?? value;
-  return grain === "week" ? `Week of ${day}` : day;
+  return grain === "week" ? t().reports.weekOf(day) : day;
 }
-
-const VISIT_STATUS: Record<string, string> = { completed: "Completed", cancelled: "Cancelled" };
 
 /** A value of a dimension as people read it; empty — «Not set». */
 export function dimensionText(
@@ -386,8 +430,9 @@ export function dimensionText(
   value: ReportValue,
   labels: Record<string, string>,
 ): string {
-  if (value === null || value === "") return "Not set";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
+  const texts = t().reports;
+  if (value === null || value === "") return texts.notSet;
+  if (typeof value === "boolean") return value ? texts.yes : texts.no;
   const v = String(value);
   switch (column.type) {
     case "user":
@@ -405,7 +450,7 @@ export function dimensionText(
       return `${dateText(from) ?? from} – ${dateText(to) ?? to}`;
     }
     case "visit_status":
-      return VISIT_STATUS[v] ?? v;
+      return texts.visitStatuses[v] ?? v;
     default:
       return v;
   }
@@ -421,7 +466,7 @@ export function metricText(
   timeZone: string,
 ): string {
   if (value === null) return NO_ANSWER;
-  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (typeof value === "boolean") return value ? t().reports.yes : t().reports.no;
   if (column.type === "datetime") {
     const date = new Date(String(value));
     if (Number.isNaN(date.getTime())) return String(value);
@@ -459,8 +504,6 @@ export type RunRefusal =
   | { kind: "error"; message: string };
 
 /** RFC-5 «Генерация SQL, права и лимиты». */
-export const TOO_HEAVY = "The report is too heavy: narrow the period or remove a dimension.";
-export const BUSY = "Other reports of the project are running. Try again in a moment.";
 
 /** What a refused run means for the screen (ADR-0065 п. 8, ADR-0066 п. 3). */
 export function runRefusal(err: unknown): RunRefusal {
@@ -472,10 +515,7 @@ export function runRefusal(err: unknown): RunRefusal {
     if (body?.code === "report_busy") return { kind: "busy" };
     return { kind: "error", message: err.message };
   }
-  return {
-    kind: "error",
-    message: "Cannot reach the server. Check your connection and try again.",
-  };
+  return { kind: "error", message: t().errors.cannotReach };
 }
 
 // --- Charts ------------------------------------------------------------------------------------
