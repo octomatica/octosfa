@@ -65,11 +65,11 @@ const KEYS = ["title", "roles", "routes", "order"] as const;
 /**
  * An article from its file text: a frontmatter of `key: value` lines (lists as `[a, b]`) between
  * `---` lines, then Markdown. Throws on anything else, so a broken article fails the tests and the
- * build, never a reader.
+ * build, never a reader; the error names `file`, its path in `docs/help/`.
  */
-export function parseArticle(id: string, raw: string): HelpArticle {
+export function parseArticle(id: string, raw: string, file = `${id}.md`): HelpArticle {
   const fail = (why: string): never => {
-    throw new Error(`docs/help/${id}.md: ${why}`);
+    throw new Error(`docs/help/${file}: ${why}`);
   };
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw);
   if (!match) return fail("no frontmatter between --- lines");

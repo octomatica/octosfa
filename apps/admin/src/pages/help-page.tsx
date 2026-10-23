@@ -3,9 +3,10 @@ import { useState, useSyncExternalStore } from "react";
 import { Input } from "@/components/ui/input";
 import { HelpArticleView } from "@/features/help-article";
 import { t } from "@/i18n";
+import { useLanguage } from "@/i18n/locale";
 import { useApi } from "@/lib/api-context";
 import { helpRoles, helpTree, searchArticles, visibleArticles } from "@/lib/help";
-import { HELP_ARTICLES } from "@/lib/help-texts";
+import { helpArticles } from "@/lib/help-texts";
 import { PageTitle } from "./app-layout";
 
 /**
@@ -21,7 +22,8 @@ export function HelpPage() {
   const { article: articleId } = useSearch({ from: "/app/help" });
   const navigate = useNavigate({ from: "/help" });
   const [query, setQuery] = useState("");
-  const visible = visibleArticles(HELP_ARTICLES, helpRoles(user));
+  const { locale } = useLanguage();
+  const visible = visibleArticles(helpArticles(locale), helpRoles(user));
   const tree = helpTree(visible);
   const article = visible.find((a) => a.id === articleId) ?? visible[0];
   const hits = searchArticles(visible, query);
