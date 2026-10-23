@@ -1,6 +1,6 @@
-// Tables of slices 0–5 and 7 (ADR-0001, ADR-0003, RFC-0). Roles, grants and RLS policies are not
-// expressed here: they live in hand-written SQL migrations (drizzle/*_rls.sql) so they can be
-// reviewed as SQL.
+// Tables of slices 0–5 and 7 and of the messenger (ADR-0001, ADR-0003, RFC-0). Roles, grants and
+// RLS policies are not expressed here: they live in hand-written SQL migrations (drizzle/*_rls.sql)
+// so they can be reviewed as SQL.
 // Rule: a new table with client data gets RLS + FORCE and a row in gate/seed.sql in the same PR.
 import { sql } from "drizzle-orm";
 import {
@@ -116,6 +116,14 @@ export const project = pgTable(
      * `null` — cleared by the Project admin, never chosen automatically.
      */
     reportParams: jsonb("report_params").notNull().default({}),
+    /** «Мессенджер» (ADR-0100 п. 8, В3): off in a new project; off hides chats and closes routes. */
+    messengerEnabled: boolean("messenger_enabled").notNull().default(false),
+    /**
+     * Months chat messages and their photos and files are kept (ADR-0100 п. 7): 1–120, media never
+     * longer than messages.
+     */
+    chatRetentionMonths: integer("chat_retention_months").notNull().default(12),
+    chatMediaRetentionMonths: integer("chat_media_retention_months").notNull().default(3),
     ...timestamps,
   },
   (t) => [
@@ -126,6 +134,11 @@ export const project = pgTable(
     check("project_photo_retention_positive", sql`${t.photoRetentionMonths} > 0`),
     check("project_edit_window_hours_range", sql`${t.editWindowHours} BETWEEN 0 AND 23`),
     check("project_report_params_object", sql`jsonb_typeof(${t.reportParams}) = 'object'`),
+    check("project_chat_retention_range", sql`${t.chatRetentionMonths} BETWEEN 1 AND 120`),
+    check(
+      "project_chat_media_retention_range",
+      sql`${t.chatMediaRetentionMonths} BETWEEN 1 AND ${t.chatRetentionMonths}`,
+    ),
   ],
 );
 
@@ -1934,5 +1947,257 @@ export const platformAccessLog = pgTable(
     index("platform_access_log_tenant_at_idx").on(t.tenantId, t.at),
     index("platform_access_log_user_at_idx").on(t.userId, t.at),
     check("platform_access_log_status", sql`${t.status} BETWEEN 100 AND 599`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Messenger (task M.2, ADR-0100 п. 3, ADR-0101): chats of a project, online only — not synchronised
+// (no `change_seq`). Project-level like every table with client data; who may talk to whom is
+// checked by the `chat` module (ADR-0100 п. 4), not by RLS.
+
+/**
+ * ADR-0100 п. 3: `direct` — two people; `group` — made by hand; `team` — a supervisor's team, its
+ * members follow the org structure; `announcements` — one per project, only Project admin writes.
+ */
+export const chatKind = pgEnum("chat_kind", ["direct", "group", "team", "announcements"]);
+
+/** What a message card opens (ADR-0100 п. 3): an outlet, a visit or a task of the project. */
+export const chatEntityKind = pgEnum("chat_entity_kind", ["outlet", "visit", "task"]);
+
+/** A photo (compressed on the device, a `_400` preview by the worker) or a PDF/Excel file. */
+export const chatAttachmentKind = pgEnum("chat_attachment_kind", ["photo", "file"]);
+
+/** ADR-0100 п. 3, 6: text of a message, attachments of a message, size of a file. */
+export const CHAT_MESSAGE_MAX_LENGTH = 4000;
+export const CHAT_MAX_ATTACHMENTS = 10;
+export const CHAT_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024;
+
+/**
+ * A chat of a project (ADR-0101 п. 1). Team chats and «Announcements» are made by the server, so
+ * they have no author. `last_seq` hands out the numbers of its messages: the sender increments it
+ * in the transaction of the message, so numbers have no gaps and follow the order of commits.
+ */
+export const chat = pgTable(
+  "chat",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    kind: chatKind("kind").notNull(),
+    /** Name of a group; other chats are named by the apps (the other person, the supervisor). */
+    title: text("title"),
+    /** Who made a direct chat or a group. */
+    createdBy: uuid("created_by").references(() => user.id),
+    /** The supervisor of a team chat: an account, so that removing the member is not blocked. */
+    teamSupervisorId: uuid("team_supervisor_id").references(() => user.id),
+    /** The two people of a direct chat, the smaller id first: one chat per pair. */
+    directUserA: uuid("direct_user_a").references(() => user.id),
+    directUserB: uuid("direct_user_b").references(() => user.id),
+    /** Number of the last message; 0 — no messages yet. */
+    lastSeq: bigint("last_seq", { mode: "number" }).notNull().default(0),
+    /** Server time of the last message: the order of the chat list. */
+    lastMessageAt: timestamp("last_message_at", { withTimezone: true }),
+    /** A team chat of someone who no longer leads a team, a group closed by its author. */
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "chat_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    // Target of the keys of members, messages and attachments.
+    unique("chat_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    uniqueIndex("chat_team_unique")
+      .on(t.projectId, t.teamSupervisorId)
+      .where(sql`${t.kind} = 'team'`),
+    uniqueIndex("chat_announcements_unique")
+      .on(t.projectId)
+      .where(sql`${t.kind} = 'announcements'`),
+    uniqueIndex("chat_direct_unique")
+      .on(t.projectId, t.directUserA, t.directUserB)
+      .where(sql`${t.kind} = 'direct'`),
+    check(
+      "chat_title",
+      sql`(${t.kind} = 'group') = (${t.title} IS NOT NULL)
+        AND (${t.title} IS NULL OR (btrim(${t.title}) <> '' AND length(${t.title}) <= 100))`,
+    ),
+    check(
+      "chat_created_by",
+      sql`(${t.kind} IN ('direct', 'group')) = (${t.createdBy} IS NOT NULL)`,
+    ),
+    check("chat_team_supervisor", sql`(${t.kind} = 'team') = (${t.teamSupervisorId} IS NOT NULL)`),
+    check(
+      "chat_direct_users",
+      sql`(${t.kind} = 'direct') = (${t.directUserA} IS NOT NULL)
+        AND (${t.directUserA} IS NULL) = (${t.directUserB} IS NULL)
+        AND ${t.directUserA} < ${t.directUserB}`,
+    ),
+    check("chat_last_seq", sql`${t.lastSeq} >= 0`),
+  ],
+);
+
+/**
+ * A member of a chat (ADR-0100 п. 3): one row per chat and account, kept after leaving. Who rejoins
+ * gets the same row back and sees the whole history (В1). Read marks are one number per member.
+ */
+export const chatMember = pgTable(
+  "chat_member",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id),
+    /** `seq` of the last message the member has read; 0 — none. */
+    readSeq: bigint("read_seq", { mode: "number" }).notNull().default(0),
+    joinedAt: timestamp("joined_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Left the chat (moved to another team, deactivated, removed from a group); empty — in it. */
+    leftAt: timestamp("left_at", { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "chat_member_chat_fk",
+      columns: [t.tenantId, t.projectId, t.chatId],
+      foreignColumns: [chat.tenantId, chat.projectId, chat.id],
+    }),
+    unique("chat_member_chat_user_unique").on(t.chatId, t.userId),
+    // The chat list of a person.
+    index("chat_member_project_user_idx").on(t.projectId, t.userId),
+    check("chat_member_read_seq", sql`${t.readSeq} >= 0`),
+    check("chat_member_left_after_join", sql`${t.leftAt} IS NULL OR ${t.leftAt} >= ${t.joinedAt}`),
+  ],
+);
+
+/**
+ * A message (ADR-0100 п. 3). The id comes from the client: a repeated send is the same request.
+ * `seq` is the number in the chat — the cursor of the history and of read marks. A message deleted
+ * by its author or by retention keeps its row, loses its text and card (ADR-0100 п. 7).
+ * `reply_to_id` points to a message of the same chat: key `chat_message_reply_fk` (tenant_id,
+ * project_id, chat_id, reply_to_id) → chat_message is in the hand-written migration, because
+ * `ON DELETE SET NULL (reply_to_id)` lets the erasure of a project delete messages in batches.
+ */
+export const chatMessage = pgTable(
+  "chat_message",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    seq: bigint("seq", { mode: "number" }).notNull(),
+    authorId: uuid("author_id")
+      .notNull()
+      .references(() => user.id),
+    /** Empty — a message of attachments or of a card only, or a deleted one. */
+    text: text("text").notNull().default(""),
+    replyToId: uuid("reply_to_id"),
+    /** The card: an outlet, visit or task of the project, checked by the service. */
+    entityKind: chatEntityKind("entity_kind"),
+    entityId: uuid("entity_id"),
+    /** Server time. */
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+    /** Created + the project's retention of messages; moved by a change of the retention. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "chat_message_chat_fk",
+      columns: [t.tenantId, t.projectId, t.chatId],
+      foreignColumns: [chat.tenantId, chat.projectId, chat.id],
+    }),
+    // History by number; also the target of replies and attachments of the same chat.
+    unique("chat_message_chat_seq_unique").on(t.chatId, t.seq),
+    unique("chat_message_tenant_project_chat_id_unique").on(
+      t.tenantId,
+      t.projectId,
+      t.chatId,
+      t.id,
+    ),
+    // Messages of a person: GDPR export and anonymization (ADR-0100 п. 10).
+    index("chat_message_project_author_idx").on(t.projectId, t.authorId),
+    index("chat_message_retention_idx")
+      .on(t.projectId, t.expiresAt)
+      .where(sql`${t.deletedAt} IS NULL`),
+    check("chat_message_seq_positive", sql`${t.seq} > 0`),
+    check("chat_message_text_length", sql`length(${t.text}) <= 4000`),
+    check("chat_message_entity", sql`(${t.entityKind} IS NULL) = (${t.entityId} IS NULL)`),
+    check(
+      "chat_message_deleted_empty",
+      sql`${t.deletedAt} IS NULL OR (${t.text} = '' AND ${t.entityKind} IS NULL)`,
+    ),
+    check("chat_message_reply_not_self", sql`${t.replyToId} <> ${t.id}`),
+    check("chat_message_expires", sql`${t.expiresAt} > ${t.createdAt}`),
+  ],
+);
+
+/**
+ * A photo or file of a message (ADR-0100 п. 6). The row is written when the upload link is issued,
+ * before the message exists; sending the message sets `message_id` and the place in it (0–9, so at
+ * most 10 per message). The object lives in B2 under `{project}/chat/`; the worker deletes it after
+ * `expires_at` and sets `deleted_at` (ADR-0100 п. 7). An attachment never sent expires the same way.
+ */
+export const chatAttachment = pgTable(
+  "chat_attachment",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    chatId: uuid("chat_id").notNull(),
+    messageId: uuid("message_id"),
+    position: smallint("position"),
+    kind: chatAttachmentKind("kind").notNull(),
+    storageKey: text("storage_key").notNull(),
+    contentType: text("content_type").notNull(),
+    /** Size declared for the upload link; the link accepts only this size. */
+    sizeBytes: integer("size_bytes").notNull(),
+    fileName: text("file_name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    /** Set by `complete`: the object is in the bucket. */
+    uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
+    /** Created + the project's retention of media, never after the message's own `expires_at`. */
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    /** The object is gone (retention, or the message was deleted); the row stays. */
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    foreignKey({
+      name: "chat_attachment_chat_fk",
+      columns: [t.tenantId, t.projectId, t.chatId],
+      foreignColumns: [chat.tenantId, chat.projectId, chat.id],
+    }),
+    foreignKey({
+      name: "chat_attachment_message_fk",
+      columns: [t.tenantId, t.projectId, t.chatId, t.messageId],
+      foreignColumns: [
+        chatMessage.tenantId,
+        chatMessage.projectId,
+        chatMessage.chatId,
+        chatMessage.id,
+      ],
+    }),
+    unique("chat_attachment_message_position_unique").on(t.messageId, t.position),
+    unique("chat_attachment_storage_key_unique").on(t.storageKey),
+    index("chat_attachment_retention_idx")
+      .on(t.projectId, t.expiresAt)
+      .where(sql`${t.deletedAt} IS NULL`),
+    check(
+      "chat_attachment_position",
+      sql`(${t.messageId} IS NULL) = (${t.position} IS NULL) AND ${t.position} BETWEEN 0 AND 9`,
+    ),
+    check(
+      "chat_attachment_storage_key",
+      sql`starts_with(${t.storageKey}, ${t.projectId}::text || '/chat/')`,
+    ),
+    check("chat_attachment_size", sql`${t.sizeBytes} BETWEEN 1 AND 20971520`),
+    check(
+      "chat_attachment_file_name",
+      sql`btrim(${t.fileName}) <> '' AND length(${t.fileName}) <= 255`,
+    ),
+    check("chat_attachment_expires", sql`${t.expiresAt} > ${t.createdAt}`),
   ],
 );

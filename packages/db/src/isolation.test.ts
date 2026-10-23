@@ -130,6 +130,13 @@ test("slice 4 tables are project-level", () => {
   );
 });
 
+// C-6 (SQL part, ADR-0100): chats, members, messages and attachments of another project are invisible.
+test("messenger tables are project-level", () => {
+  expect(projectTables.map((t) => t.name)).toEqual(
+    expect.arrayContaining(["chat", "chat_attachment", "chat_member", "chat_message"]),
+  );
+});
+
 // S1-11 (SQL part), S1-D1: two projects of one tenant (A and A2) see only their own rows.
 describe.each(projectTables)("$name (project-level)", ({ name }) => {
   const table = sql.raw(quoteTable(name));
