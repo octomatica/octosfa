@@ -35,9 +35,11 @@ test("R.3: the admin in Russian, chosen in the user menu", async ({ page }, test
 
   await page.getByRole("link", { name: "Справка", exact: true }).click();
   await heading(page, "Справка");
+  // R-7: the article is the Russian one.
+  await expect(page.getByRole("article", { name: "Клиенты и проекты" })).toBeVisible();
   await shot("04-help");
 
-  await page.getByRole("link", { name: "Клиенты" }).click();
+  await page.getByRole("link", { name: "Клиенты", exact: true }).click();
   await page.getByRole("link", { name: "Acme", exact: true }).click();
   await shot("05-client");
 
