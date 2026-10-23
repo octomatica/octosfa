@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import { ApiError, CANNOT_REACH, type FormErrors } from "@/lib/errors";
+import { ApiError, cannotReach, type FormErrors } from "@/lib/errors";
 import { LIST_KIND_LABELS, type ListKind } from "@/lib/product-file";
 import {
   LIST_KEY_MAX_LENGTH,
@@ -19,7 +19,7 @@ export interface NewList {
 
 /** A refused new list next to its field: a taken key (409) and a bad key at the key. */
 export function listFormErrors(err: unknown): FormErrors {
-  if (!(err instanceof ApiError)) return { form: CANNOT_REACH };
+  if (!(err instanceof ApiError)) return { form: cannotReach() };
   if (err.status === 409 || (err.status === 400 && /key/i.test(err.message)))
     return { key: err.message };
   if (err.status === 400 && /name/i.test(err.message)) return { name: err.message };

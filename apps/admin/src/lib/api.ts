@@ -1,6 +1,7 @@
 // The admin API for this page: the generated client (@sfa/api-client) plus the session of
 // ADR-0002 — access token in memory, refresh token in the API's httpOnly cookie.
 import { createAdminClient } from "@sfa/api-client";
+import { currentLocale } from "@/i18n/locale";
 import { type Session, SessionStore, toSession } from "./session";
 
 /** An access token this close to its expiry is renewed before the request. */
@@ -27,7 +28,12 @@ export type SignInResult =
   | { ok: false; status: number; message: string };
 
 export function createApi(options: ApiOptions) {
-  const send = options.fetch ?? ((request: Request) => globalThis.fetch(request));
+  const fetchRequest = options.fetch ?? ((request: Request) => globalThis.fetch(request));
+  /** Every request names the language of the interface: the API answers in it (ADR-0094 п. 6). */
+  const send = (request: Request) => {
+    request.headers.set("accept-language", currentLocale());
+    return fetchRequest(request);
+  };
   const now = options.now ?? Date.now;
   const exclusive = options.exclusive ?? webLock;
   const session = new SessionStore();

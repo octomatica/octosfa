@@ -39,6 +39,14 @@ Open the menu with your email at the top right and choose **System**, **Light** 
 **Theme**. **System** follows the setting of your computer. The choice is kept in this browser.
 **Sign out** is in the same menu.
 
+### How do I switch the language to Russian?
+
+Open the menu with your email at the top right and choose **System**, **English** or **Русский**
+under **Language**. **System** follows the language of your browser: Russian if the browser is set to
+Russian, otherwise English. The screen changes at once, and the choice is kept in this browser. The
+texts your project wrote itself, like questions of the visit template and names of outlets, stay as
+they were written.
+
 ## Importing files
 
 ### Which files can I import?

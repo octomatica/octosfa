@@ -25,7 +25,7 @@ import {
   VERSION_PATTERN,
   validateReleaseForm,
 } from "./app-versions";
-import { ApiError, CANNOT_REACH } from "./errors";
+import { ApiError, cannotReach } from "./errors";
 
 const schemas = parse(
   readFileSync(new URL("../../../../contracts/openapi/admin.yaml", import.meta.url), "utf8"),
@@ -219,6 +219,6 @@ describe("form", () => {
     });
     expect(refused(403, "Platform admin only")).toEqual({ form: "Platform admin only" });
     expect(refused(400, "body/unknown Something")).toEqual({ form: "body/unknown Something" });
-    expect(releaseFormErrors(new TypeError("fetch failed"))).toEqual({ form: CANNOT_REACH });
+    expect(releaseFormErrors(new TypeError("fetch failed"))).toEqual({ form: cannotReach() });
   });
 });

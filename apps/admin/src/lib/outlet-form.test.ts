@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import type { components } from "@sfa/api-client";
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
-import { ApiError, CANNOT_REACH } from "./errors";
+import { ApiError, cannotReach } from "./errors";
 import {
   createRequest,
   formCoordinates,
@@ -213,7 +213,7 @@ describe("outletFormErrors", () => {
     ],
     [new ApiError(400, "body/colour Unrecognized key"), { form: "body/colour Unrecognized key" }],
     [new ApiError(403, "Forbidden"), { form: "Forbidden" }],
-    [new TypeError("Failed to fetch"), { form: CANNOT_REACH }],
+    [new TypeError("Failed to fetch"), { form: cannotReach() }],
   ])("%s → %j", (err, errors) => {
     expect(outletFormErrors(err)).toEqual(errors);
   });

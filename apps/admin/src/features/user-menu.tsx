@@ -1,27 +1,19 @@
 // The user menu of the header (task 7.10, RFC-4): who is signed in, the theme System / Light / Dark,
-// «Sign out».
+// the language System / English / Русский (ADR-0094 п. 2), «Sign out».
 import { useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n";
+import { LANGUAGE_PREFERENCES, setLanguagePreference, useLanguage } from "@/i18n/locale";
 import { cn } from "@/lib/utils";
-import {
-  setThemePreference,
-  THEME_PREFERENCES,
-  type ThemePreference,
-  useTheme,
-} from "@/theme/preference";
-
-const THEME_LABELS: Record<ThemePreference, string> = {
-  system: "System",
-  light: "Light",
-  dark: "Dark",
-};
+import { setThemePreference, THEME_PREFERENCES, useTheme } from "@/theme/preference";
 
 export function UserMenu({ email, onSignOut }: { email: string; onSignOut: () => void }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
-  const themeName = useId();
   const box = useRef<HTMLDivElement>(null);
-  const { preference } = useTheme();
+  const t = useT().userMenu;
+  const theme = useTheme().preference;
+  const language = useLanguage().preference;
   useEffect(() => {
     if (!open) return;
     const away = (event: MouseEvent) => {
@@ -44,7 +36,7 @@ export function UserMenu({ email, onSignOut }: { email: string; onSignOut: () =>
         size="sm"
         aria-expanded={open}
         aria-controls={panelId}
-        aria-label={`User menu, ${email}`}
+        aria-label={t.button(email)}
         onClick={() => setOpen((v) => !v)}
       >
         <span className="text-muted-foreground">{email}</span>
@@ -53,42 +45,75 @@ export function UserMenu({ email, onSignOut }: { email: string; onSignOut: () =>
       {open && (
         <section
           id={panelId}
-          aria-label="User menu"
+          aria-label={t.title}
           className="absolute right-0 z-40 mt-2 grid w-64 gap-3 rounded-md border bg-card p-3 text-card-foreground shadow-lg"
         >
           <p className="truncate text-sm font-medium">{email}</p>
-          <fieldset className="grid gap-1">
-            <legend className="mb-1 text-xs text-muted-foreground">Theme</legend>
-            <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
-              {THEME_PREFERENCES.map((p) => (
-                <label
-                  key={p}
-                  className={cn(
-                    "cursor-pointer rounded px-2 py-1 text-center text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
-                    preference === p
-                      ? "bg-background font-medium text-foreground shadow-xs"
-                      : "text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  <input
-                    type="radio"
-                    name={themeName}
-                    value={p}
-                    checked={preference === p}
-                    onChange={() => setThemePreference(p)}
-                    className="sr-only"
-                  />
-                  {THEME_LABELS[p]}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <Choice
+            legend={t.theme}
+            options={THEME_PREFERENCES}
+            labels={t.themes}
+            value={theme}
+            onChange={setThemePreference}
+          />
+          <Choice
+            legend={t.language}
+            options={LANGUAGE_PREFERENCES}
+            labels={t.languages}
+            value={language}
+            onChange={setLanguagePreference}
+          />
           <Button variant="outline" size="sm" onClick={onSignOut}>
-            Sign out
+            {t.signOut}
           </Button>
         </section>
       )}
     </div>
+  );
+}
+
+/** A row of radio buttons that looks like a segmented control. */
+function Choice<T extends string>({
+  legend,
+  options,
+  labels,
+  value,
+  onChange,
+}: {
+  legend: string;
+  options: readonly T[];
+  labels: Record<T, string>;
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  const name = useId();
+  return (
+    <fieldset className="grid gap-1">
+      <legend className="mb-1 text-xs text-muted-foreground">{legend}</legend>
+      <div className="grid grid-cols-3 gap-1 rounded-md bg-muted p-1">
+        {options.map((option) => (
+          <label
+            key={option}
+            className={cn(
+              "cursor-pointer rounded px-2 py-1 text-center text-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring",
+              value === option
+                ? "bg-background font-medium text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            <input
+              type="radio"
+              name={name}
+              value={option}
+              checked={value === option}
+              onChange={() => onChange(option)}
+              className="sr-only"
+            />
+            {labels[option]}
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 

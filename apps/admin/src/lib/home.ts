@@ -2,6 +2,8 @@
 // their change against the previous month, chart series, rows of «Needs attention» and where each
 // of them leads, the section tiles of the role.
 import type { components } from "@sfa/api-client";
+import { t } from "@/i18n";
+import { intlLocale } from "@/i18n/format";
 import {
   canManagePlan,
   canPublishConfig,
@@ -23,18 +25,14 @@ export type AttentionItem = Schemas["AttentionItem"];
 /** «Needs attention» shows this many rows before «Show all» (В5). */
 export const ATTENTION_ROWS = 10;
 
-export const TILE_LABELS: Record<HomeTile["key"], string> = {
-  plan_completion: "Plan completion",
-  oos: "OOS",
-  visits: "Visits",
-  photos: "Photos",
-};
+/** The label of a tile in the current language. */
+export const tileLabel = (key: HomeTile["key"]) => t().home.tiles[key];
 
 /** Percent tiles change in percentage points, counters — in percent. */
 const PERCENT_TILES: readonly HomeTile["key"][] = ["plan_completion", "oos"];
 
 const number = (n: number, digits: number) =>
-  n.toLocaleString("en-GB", { maximumFractionDigits: digits, minimumFractionDigits: 0 });
+  n.toLocaleString(intlLocale(), { maximumFractionDigits: digits, minimumFractionDigits: 0 });
 
 /** The value of a tile as people read it; nothing — `—`. */
 export function tileValue(tile: HomeTile): string {
@@ -63,7 +61,10 @@ export function tileChange(tile: HomeTile): TileChange | undefined {
   const rounded = Math.round(delta * 10) / 10;
   const direction = rounded > 0 ? "up" : rounded < 0 ? "down" : "same";
   const sign = rounded > 0 ? "+" : rounded < 0 ? "−" : "";
-  return { direction, text: `${sign}${number(Math.abs(rounded), 1)}${percent ? " pp" : "%"}` };
+  return {
+    direction,
+    text: `${sign}${number(Math.abs(rounded), 1)}${percent ? ` ${t().home.points}` : "%"}`,
+  };
 }
 
 /** «1–15 Sep» style period of a comparison. */
@@ -139,29 +140,28 @@ export function attentionLink(
 /** How long ago: «30 h», «3 days». */
 function since(at: string, now: number): string {
   const hours = Math.max(0, Math.floor((now - new Date(at).getTime()) / 3_600_000));
-  return hours < 48 ? `${hours} h` : `${Math.floor(hours / 24)} days`;
+  return hours < 48 ? t().home.hours(hours) : t().home.days(Math.floor(hours / 24));
 }
 
 /** The text of a row: what is wrong and with whom. */
 export function attentionText(item: AttentionItem, now: number): { title: string; detail: string } {
+  const h = t().home;
   switch (item.kind) {
     case "no_sync":
       return {
         title: item.name,
         detail:
-          item.last_sync_at === null
-            ? "Never synced"
-            : `No sync for ${since(item.last_sync_at, now)}`,
+          item.last_sync_at === null ? h.neverSynced : h.noSyncFor(since(item.last_sync_at, now)),
       };
     case "task_overdue":
       return {
-        title: `Task overdue since ${dateText(item.due_date) ?? item.due_date}`,
+        title: h.taskOverdue(dateText(item.due_date) ?? item.due_date),
         detail: `${item.assignee_name} · ${item.outlet_name}`,
       };
     case "oos_growth":
       return {
-        title: `OOS up: ${item.name}`,
-        detail: `${number(item.previous, 1)}% → ${number(item.share, 1)}% in the last 7 days`,
+        title: h.oosUp(item.name),
+        detail: h.oosChange(number(item.previous, 1), number(item.share, 1)),
       };
   }
 }
@@ -180,35 +180,31 @@ export interface SectionTile {
 /** Sections of the project the user may open (RFC-5: outlets, visits, reports, tasks, builder). */
 export function sectionTiles(user: SessionUser, projectId: string): SectionTile[] {
   const out: SectionTile[] = [];
+  const s = t().home.sectionTiles;
   if (canManagePlan(user, projectId))
     out.push({
-      label: "Outlets",
+      ...s.outlets,
       to: "/projects/$projectId/outlets",
-      description: "Import, edit, assign staff",
     });
   if (canViewVisits(user, projectId))
     out.push({
-      label: "Visits",
+      ...s.visits,
       to: "/projects/$projectId/visits",
-      description: "Visits with answers and photos",
     });
   if (canViewReports(user, projectId))
     out.push({
-      label: "Reports",
+      ...s.reports,
       to: "/projects/$projectId/reports",
-      description: "Standard reports of the project",
     });
   if (canViewTeamWork(user, projectId))
     out.push({
-      label: "Tasks",
+      ...s.tasks,
       to: "/projects/$projectId/tasks",
-      description: "Tasks for outlets and their results",
     });
   if (canPublishConfig(user, projectId))
     out.push({
-      label: "Visit builder",
+      ...s.builder,
       to: "/projects/$projectId/builder",
-      description: "Blocks and questions of the visit",
     });
   return out;
 }

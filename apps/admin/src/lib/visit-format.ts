@@ -4,6 +4,7 @@
 // (ADR-0003), so its times read the same way.
 import type { components } from "@sfa/api-client";
 import { isExistingDate } from "@sfa/config";
+import { intlLocale } from "@/i18n/format";
 
 type Schemas = components["schemas"];
 export type VisitDetail = Schemas["VisitDetail"];
@@ -14,7 +15,7 @@ export type VisitProduct = Schemas["VisitProduct"];
 
 /** `09:05` in `timeZone`. */
 export function localTime(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat(intlLocale(), {
     timeZone,
     hour: "2-digit",
     minute: "2-digit",
@@ -24,7 +25,7 @@ export function localTime(iso: string, timeZone: string): string {
 
 /** `17 Oct 2026, 09:05` in `timeZone`. */
 export function localDateTime(iso: string, timeZone: string): string {
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat(intlLocale(), {
     timeZone,
     day: "numeric",
     month: "short",
@@ -138,7 +139,7 @@ export function clockSkewText(seconds: number): string {
 export function dateText(value: unknown): string | undefined {
   if (typeof value !== "string" || !isExistingDate(value)) return undefined;
   const date = new Date(`${value}T00:00:00Z`);
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat(intlLocale(), {
     timeZone: "UTC",
     day: "numeric",
     month: "short",

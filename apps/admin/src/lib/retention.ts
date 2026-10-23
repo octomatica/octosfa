@@ -1,6 +1,7 @@
 // Photo retention in the admin app (task 7.4, В3, ADR-0086): the reminder on the home page before
 // the first deletion, the texts of the settings and the plate of a deleted photo.
 import type { components } from "@sfa/api-client";
+import { intlLocale } from "@/i18n/format";
 import { dateText } from "./visit-format";
 
 export type PhotoRetention = components["schemas"]["PhotoRetention"];
@@ -68,13 +69,13 @@ export function shorterText(preview: PhotoRetentionPreview): string {
 
 /** «1 photo», «1 240 photos». */
 export function countText(count: number): string {
-  const number = new Intl.NumberFormat("en-GB").format(count).replace(/,/g, " ");
+  const number = new Intl.NumberFormat(intlLocale()).format(count).replace(/,/g, " ");
   return `${number} ${count === 1 ? "photo" : "photos"}`;
 }
 
 /** The plate of a photo deleted by retention: «Deleted by retention policy, 15 Jan 2027». */
 export function deletedText(deletedAt: string, timeZone: string): string {
-  const day = new Intl.DateTimeFormat("en-GB", {
+  const day = new Intl.DateTimeFormat(intlLocale(), {
     timeZone,
     day: "numeric",
     month: "short",

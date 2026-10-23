@@ -13,6 +13,7 @@ import {
   type RouterHistory,
   redirect,
 } from "@tanstack/react-router";
+import { useT } from "./i18n";
 import { type Area, listPath, redirectFor } from "./lib/access";
 import type { Api } from "./lib/api";
 import { parseReportSearch } from "./lib/reports";
@@ -50,11 +51,12 @@ const guard =
   };
 
 function NotFound() {
+  const t = useT().notFound;
   return (
     <main className="grid gap-2 p-6">
-      <h1 className="text-2xl font-semibold">Page not found</h1>
+      <h1 className="text-2xl font-semibold">{t.title}</h1>
       <Link to="/" className="text-sm underline">
-        Go to the start page
+        {t.home}
       </Link>
     </main>
   );

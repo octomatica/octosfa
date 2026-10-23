@@ -22,7 +22,7 @@ import {
   NO_COORDINATES,
   statusText,
 } from "@/lib/visit-format";
-import { gridTheme } from "@/theme/ag-grid";
+import { gridLocaleText, gridTheme } from "@/theme/ag-grid";
 import { LoadState, PageTitle } from "./app-layout";
 
 type VisitSummary = components["schemas"]["VisitSummary"];
@@ -234,6 +234,7 @@ export function VisitsPage() {
         <section aria-label="Visits" className="grid gap-3">
           <AgGridReact<VisitSummary>
             theme={gridTheme}
+            localeText={gridLocaleText()}
             rowData={rows}
             columnDefs={columns}
             defaultColDef={{ sortable: false, suppressMovable: true }}

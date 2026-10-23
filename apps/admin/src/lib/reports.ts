@@ -9,6 +9,7 @@ import type {
   ReportFilter,
   ReportFilterCompare,
 } from "@sfa/config";
+import { intlLocale } from "@/i18n/format";
 import { ApiError } from "./errors";
 import { dateText, durationText, NO_ANSWER } from "./visit-format";
 
@@ -354,15 +355,16 @@ export function pivotLayout(result: ReportResult, rowDims: number): PivotLayout 
 
 // --- Values ------------------------------------------------------------------------------------
 
-const MONTH = new Intl.DateTimeFormat("en-GB", {
-  timeZone: "UTC",
-  month: "short",
-  year: "numeric",
-});
+const month = (date: Date) =>
+  new Intl.DateTimeFormat(intlLocale(), {
+    timeZone: "UTC",
+    month: "short",
+    year: "numeric",
+  }).format(date);
 
 /** A date of a dimension by its grain: `17 Oct 2026`, `Week of 12 Oct 2026`, `Oct 2026`. */
 function dateByGrain(value: string, grain: ReportColumn["grain"]): string {
-  if (grain === "month") return MONTH.format(new Date(`${value}T00:00:00Z`));
+  if (grain === "month") return month(new Date(`${value}T00:00:00Z`));
   const day = dateText(value) ?? value;
   return grain === "week" ? `Week of ${day}` : day;
 }
@@ -401,7 +403,7 @@ export function dimensionText(
 }
 
 const decimals = (n: number, max: number) =>
-  n.toLocaleString("en-GB", { maximumFractionDigits: max, minimumFractionDigits: 0 });
+  n.toLocaleString(intlLocale(), { maximumFractionDigits: max, minimumFractionDigits: 0 });
 
 /** A value of a metric as people read it; empty (nothing to count) — `—`. */
 export function metricText(
@@ -414,7 +416,7 @@ export function metricText(
   if (column.type === "datetime") {
     const date = new Date(String(value));
     if (Number.isNaN(date.getTime())) return String(value);
-    return new Intl.DateTimeFormat("en-GB", {
+    return new Intl.DateTimeFormat(intlLocale(), {
       timeZone,
       day: "numeric",
       month: "short",

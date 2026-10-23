@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n";
 
 /**
  * A button whose action asks first, in place: «Reset password» → what it does → «Yes, reset
@@ -8,7 +9,7 @@ import { Button } from "@/components/ui/button";
  */
 export function ConfirmAction({
   label,
-  confirmLabel = `Yes, ${label.toLowerCase()}`,
+  confirmLabel,
   children,
   disabled,
   variant = "outline",
@@ -22,6 +23,7 @@ export function ConfirmAction({
   variant?: "default" | "outline";
   onConfirm: () => Promise<void> | void;
 }) {
+  const t = useT();
   const [asking, setAsking] = useState(false);
   const [pending, setPending] = useState(false);
   if (!asking) {
@@ -48,10 +50,10 @@ export function ConfirmAction({
             }
           }}
         >
-          {confirmLabel}
+          {confirmLabel ?? t.common.confirm(label)}
         </Button>
         <Button size="sm" variant="ghost" disabled={pending} onClick={() => setAsking(false)}>
-          Cancel
+          {t.common.cancel}
         </Button>
       </div>
     </fieldset>

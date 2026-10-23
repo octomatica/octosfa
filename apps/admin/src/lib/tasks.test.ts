@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
-import { ApiError, CANNOT_REACH } from "./errors";
+import { ApiError, cannotReach } from "./errors";
 import {
   createRequest,
   defaultAssignee,
@@ -205,7 +205,7 @@ describe("taskFormErrors", () => {
       form: "The task is done or cancelled: it cannot be changed.",
     });
     expect(taskFormErrors(new ApiError(503, "No storage"))).toEqual({ form: "No storage" });
-    expect(taskFormErrors(new TypeError("fetch failed"))).toEqual({ form: CANNOT_REACH });
+    expect(taskFormErrors(new TypeError("fetch failed"))).toEqual({ form: cannotReach() });
   });
 });
 
