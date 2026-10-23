@@ -9,8 +9,9 @@ As a client observer you see how the agency's team works in your project: the ho
 and the visits with their answers and photos. Everything is read only.
 
 If you have one project, it opens right after you sign in. With several projects, **Projects** in
-the top bar lists them; the project name opens its home page, **Reports** and **Visits** open those
-sections.
+the top bar lists them, and the project name opens its home page. The menu on the left of the
+project has **Home**, **Reports** and **Visits**; with several projects, the list at its top
+switches to another one.
 
 ## The project home
 
@@ -20,7 +21,6 @@ sections.
 - **Visits by day** and **OOS by week** — charts; the OOS title opens the availability report.
 - **Needs attention** — SKU whose out-of-stock share grew by 10 percentage points or more over the
   last 7 days. A row opens the availability report for that SKU.
-- **Sections** — shortcuts to Visits and Reports.
 
 The figures are updated within a minute after a visit reaches the server. Field workers often work
 without a connection, so a visit may arrive later the same day.

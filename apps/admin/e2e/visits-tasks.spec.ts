@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
+import { openSection } from "./api";
 import { API_URL, PASSWORD, USERS } from "./env";
 
 const ADMIN_API = `${API_URL}/api/admin/v1`;
@@ -157,7 +158,7 @@ test("S4-1: a task on two outlets; the result of a done one in its card and its 
   const seeded = await seed();
   await signIn(page, USERS.projectAdmin);
 
-  await page.getByRole("link", { name: "Tasks of Acme Retail" }).click();
+  await openSection(page, "Acme Retail", "Tasks");
   await expect(page.getByRole("heading", { name: "Tasks: Acme Retail" })).toBeVisible();
   await page.getByRole("link", { name: "New task" }).click();
 

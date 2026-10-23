@@ -18,7 +18,6 @@ import {
   homeChartData,
   type ProjectHome,
   periodText,
-  sectionTiles,
   tileChange,
   tileLabel,
   tileValue,
@@ -29,8 +28,8 @@ const ARROWS = { up: "▲", down: "▼", same: "■" } as const;
 
 /**
  * The home page of a project (task 5.10, RFC-5 «Главная страница проекта», В5, ADR-0073): four tiles
- * of the month, visits by day and OOS by week, «Needs attention» on the right, sections of the
- * role below. Every tile, chart and row opens its report with the same filter.
+ * of the month, visits by day and OOS by week, «Needs attention» on the right; the sections are in
+ * the side menu (issue 322). Every tile, chart and row opens its report with the same filter.
  */
 export function ProjectHomePage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId" });
@@ -41,9 +40,6 @@ export function ProjectHomePage() {
   const t = useT().home;
   return (
     <>
-      <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        {t.backToProjects}
-      </Link>
       <PageTitle>{project?.name ?? t.project}</PageTitle>
       {project && (
         <RetentionReminder
@@ -93,24 +89,6 @@ export function ProjectHomePage() {
             </div>
           </div>
           <Attention home={home.data} projectId={projectId} />
-          {user && (
-            <nav
-              aria-label={t.sections}
-              className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5 lg:col-span-2"
-            >
-              {sectionTiles(user, projectId).map((s) => (
-                <Link
-                  key={s.to}
-                  to={s.to}
-                  params={{ projectId }}
-                  className="rounded-xl border p-4 hover:bg-muted"
-                >
-                  <span className="block font-medium">{s.label}</span>
-                  <span className="block text-sm text-muted-foreground">{s.description}</span>
-                </Link>
-              ))}
-            </nav>
-          )}
         </div>
       )}
     </>

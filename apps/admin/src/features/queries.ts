@@ -43,9 +43,11 @@ export function useCreateTenant() {
   });
 }
 
-export function useTenantProjects(tenantId: string) {
+/** Projects of a client; `enabled: false` — not asked (the project menu of a non-Platform admin). */
+export function useTenantProjects(tenantId: string, enabled = true) {
   const { client } = useApi();
   return useQuery({
+    enabled: enabled && tenantId !== "",
     queryKey: queryKeys.tenantProjects(tenantId),
     queryFn: async () =>
       unwrap(

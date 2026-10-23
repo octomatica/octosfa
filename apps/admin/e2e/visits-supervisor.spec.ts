@@ -9,6 +9,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
+import { openSection } from "./api";
 import { PASSWORD, USERS } from "./env";
 
 const TEAM_WORKER = "team-worker@e2e.test";
@@ -119,7 +120,7 @@ test("S4-3: a supervisor sees the visits and refused uploads of the team only", 
   const seeded = await seed();
   await signIn(page, USERS.supervisor);
 
-  await page.getByRole("link", { name: "Visits of Acme Audit" }).click();
+  await openSection(page, "Acme Audit", "Visits");
   await expect(page.getByRole("heading", { name: "Visits: Acme Audit" })).toBeVisible();
   const grid = page.getByRole("region", { name: "Visits" });
   await expect(grid.getByText("Team Worker")).toBeVisible();
@@ -137,7 +138,7 @@ test("S4-3: a supervisor sees the visits and refused uploads of the team only", 
   await expect(page.getByText("No such visit in this project.")).toBeVisible();
 
   await page.goto("/projects");
-  await page.getByRole("link", { name: "Rejected uploads of Acme Audit" }).click();
+  await openSection(page, "Acme Audit", "Rejected uploads");
   await expect(page.getByRole("heading", { name: "Rejected uploads: Acme Audit" })).toBeVisible();
   const journal = page.getByRole("region", { name: "Rejected uploads" });
   await expect(

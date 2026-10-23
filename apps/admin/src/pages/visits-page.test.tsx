@@ -20,6 +20,7 @@ import {
   sessionBody,
   user,
 } from "@/testing/fake-api";
+import { openSection, projectMenu } from "@/testing/project-menu";
 
 type VisitSummary = components["schemas"]["VisitSummary"];
 type VisitDetail = components["schemas"]["VisitDetail"];
@@ -197,26 +198,27 @@ const member = (role: SessionUser["memberships"][number]["role"]) =>
   user({ memberships: [{ tenant_id: IDS.tenant, project_id: IDS.project, role }] });
 
 describe("navigation", () => {
-  test("Project admin: own projects link to their visits", async () => {
+  test("Project admin: «Visits» in the menu of a project", async () => {
     const history = await open(server(), "/projects");
-    await userEvent.click(await screen.findByRole("link", { name: "Visits of Demo Merch" }));
+    await openSection("Demo Merch", "Visits");
     expect(await screen.findByRole("heading", { name: "Visits: Demo Merch" })).toBeTruthy();
     expect(history.location.pathname).toBe(`/projects/${IDS.project}/visits`);
   });
 
   test("an observer: the visits, not the agency's work or setup (5.11, В1)", async () => {
-    await open(server(), "/projects", member("observer"));
-    expect(await screen.findByRole("link", { name: "Visits of Demo Merch" })).toBeTruthy();
+    await open(server(), `/projects/${IDS.project}/visits`, member("observer"));
+    const menu = await projectMenu();
+    expect(menu.getByRole("link", { name: "Visits" })).toBeTruthy();
     for (const section of [
-      /Rejected uploads of/,
-      /Tasks of/,
-      /Visit template of/,
-      /Outlets of/,
-      /Settings of/,
-      /Visit plan of/,
-      /Users of/,
+      "Rejected uploads",
+      "Tasks",
+      "Visit template",
+      "Outlets",
+      "Settings",
+      "Visit plan",
+      "Users",
     ]) {
-      expect(screen.queryByRole("link", { name: section })).toBeNull();
+      expect(menu.queryByRole("link", { name: section })).toBeNull();
     }
   });
 
@@ -268,20 +270,22 @@ describe("navigation", () => {
   });
 
   test("a supervisor gets the visits and refused uploads, not the project setup (4.5)", async () => {
-    await open(server(), "/projects", member("supervisor"));
-    expect(await screen.findByRole("link", { name: "Visits of Demo Merch" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Rejected uploads of Demo Merch" })).toBeTruthy();
+    await open(server(), `/projects/${IDS.project}/visits`, member("supervisor"));
+    const menu = await projectMenu();
+    expect(menu.getByRole("link", { name: "Visits" })).toBeTruthy();
+    expect(menu.getByRole("link", { name: "Rejected uploads" })).toBeTruthy();
     // Task 4.9: the tasks of the team too.
-    expect(screen.getByRole("link", { name: "Tasks of Demo Merch" })).toBeTruthy();
-    for (const section of [/Outlets of/, /Settings of/, /Visit plan of/, /Products of/]) {
-      expect(screen.queryByRole("link", { name: section })).toBeNull();
+    expect(menu.getByRole("link", { name: "Tasks" })).toBeTruthy();
+    for (const section of ["Outlets", "Settings", "Visit plan", "Products"]) {
+      expect(menu.queryByRole("link", { name: section })).toBeNull();
     }
   });
 
-  test("Platform admin: projects of a client link to their visits", async () => {
+  test("Platform admin: a project of a client has its visits and rejected uploads in the menu", async () => {
     await open(server(), `/tenants/${IDS.tenant}`, platformAdmin());
-    expect(await screen.findByRole("link", { name: "Visits of Demo Merch" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Rejected uploads of Demo Merch" })).toBeTruthy();
+    await openSection("Demo Merch", "Visits");
+    expect(await screen.findByRole("heading", { name: "Visits: Demo Merch" })).toBeTruthy();
+    expect((await projectMenu()).getByRole("link", { name: "Rejected uploads" })).toBeTruthy();
   });
 });
 

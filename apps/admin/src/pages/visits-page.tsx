@@ -146,9 +146,6 @@ export function VisitsPage() {
 
   return (
     <>
-      <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        {v.back}
-      </Link>
       <PageTitle>{v.title(project?.name)}</PageTitle>
 
       <div className="flex flex-wrap items-end gap-4">

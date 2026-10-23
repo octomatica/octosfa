@@ -7,6 +7,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
+import { projectMenu } from "./api";
 import { PASSWORD, USERS } from "./env";
 
 const TEAM = "home-team@e2e.test";
@@ -91,7 +92,7 @@ test("5.10: the home page of a project and of a supervisor's team", async ({ pag
   await seed();
   await signIn(page, USERS.platformAdmin);
   await page.getByRole("link", { name: "Acme", exact: true }).click();
-  await page.getByRole("link", { name: "Home of Acme Audit" }).click();
+  await page.getByRole("link", { name: "Acme Audit", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Acme Audit" })).toBeVisible();
 
   // S5-7: the rows of «Needs attention».
@@ -101,8 +102,7 @@ test("5.10: the home page of a project and of a supervisor's team", async ({ pag
   await expect(rows.getByRole("link", { name: /Home Team · Home shop/ })).toBeVisible();
   await expect(rows.getByRole("link", { name: /Home Other · Home shop/ })).toBeVisible();
   await expect(page.getByRole("img", { name: "Visits by day" })).toBeVisible();
-  const sections = page.getByRole("navigation", { name: "Sections" });
-  await expect(sections.getByRole("link", { name: /^Visit builder/ })).toBeVisible();
+  await expect(projectMenu(page).getByRole("link", { name: "Users" })).toBeVisible();
 
   // A tile opens its report for this month with the same number.
   const tile = page.getByRole("link", { name: /^Plan completion: / });
@@ -135,15 +135,11 @@ test("5.10: the home page of a project and of a supervisor's team", async ({ pag
   await page.getByRole("button", { name: /^User menu/ }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, USERS.supervisor);
-  await page.getByRole("link", { name: "Home of Acme Audit" }).click();
+  await page.getByRole("link", { name: "Acme Audit", exact: true }).click();
   await expect(
     attention(page).getByRole("link", { name: /Home Team\s*Never synced/ }),
   ).toBeVisible();
   await expect(attention(page).getByRole("link", { name: /Home Team · Home shop/ })).toBeVisible();
   await expect(attention(page).getByText("Home Other")).toHaveCount(0);
-  await expect(
-    page
-      .getByRole("navigation", { name: "Sections" })
-      .getByRole("link", { name: /^Visit builder/ }),
-  ).toHaveCount(0);
+  await expect(projectMenu(page).getByRole("link", { name: "Users" })).toHaveCount(0);
 });

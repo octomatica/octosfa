@@ -337,7 +337,7 @@ test("S5-2, S5-6, S5-1, S5-8: visits sent through the API reach the reports, the
   const sup = await adminLogin(supEmail, zeta.passwords[supEmail] ?? "");
   expect(await homeTiles(zeta.project, sup.access_token)).toMatchObject({ visits: 1, photos: 1 });
   await signIn(page, supEmail, zeta.passwords[supEmail]);
-  await expect(page.getByRole("link", { name: "Reports of Zeta Fresh" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Zeta Fresh", exact: true })).toBeVisible();
   await openReport(page, zeta.project, "Team activity");
   await expect(visits(TEAM)).toHaveText("1");
   await expect(activity.getByText(OTHER)).toHaveCount(0);
@@ -391,7 +391,7 @@ test("S7-10: «Answers» of the client with names hidden and of the supervisor",
   // The supervisor: the answers of the team only, with the name.
   const supEmail = "zeta-sup@e2e.test";
   await signIn(page, supEmail, zeta.passwords[supEmail]);
-  await expect(page.getByRole("link", { name: "Reports of Zeta Fresh" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Zeta Fresh", exact: true })).toBeVisible();
   await openReport(page, zeta.project, "Answers");
   await expect(shelf).toHaveCount(1);
   await expect(shelf).toContainText(TEAM);

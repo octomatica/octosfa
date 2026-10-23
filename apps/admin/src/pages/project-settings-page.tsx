@@ -1,5 +1,5 @@
 import type { components } from "@sfa/api-client";
-import { Link, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -39,9 +39,6 @@ export function ProjectSettingsPage() {
   const s = texts.settings;
   return (
     <>
-      <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        {s.back}
-      </Link>
       <PageTitle>{s.title(project?.name)}</PageTitle>
       <LoadState isPending={settings.isPending} error={settings.error} />
       {settings.data && (

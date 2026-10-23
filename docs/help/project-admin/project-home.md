@@ -8,11 +8,22 @@ order: 5
 ## Your projects
 
 **Projects** in the top bar lists the projects where you have a role, with **Your role**, the
-**Status** and the **Time zone** of each. **Sections** links to the screens of the project you may
-open: Reports, Visit template, Outlets, Products, Product lists, Settings, Visit plan, Users,
-Visits, Tasks and Rejected uploads. The project name opens the project home.
+**Status** and the **Time zone** of each. The project name opens the project home.
 
 A Platform admin finds projects under **Clients**, by client.
+
+## The project menu
+
+Every screen of a project has its menu on the left:
+
+- **Overview** — **Home** and **Reports**.
+- **Field work** — **Visits**, **Tasks** and **Rejected uploads**.
+- **Setup** — **Visit plan**, **Outlets**, **Products**, **Product lists**, **Visit template**,
+  **Users** and **Settings**.
+
+The open screen is highlighted. With several projects, the list at the top of the menu switches to
+another project and opens its home page. The visit builder takes the whole window, so it has no
+menu: **← Visit template** leads back.
 
 ## Set up a new project
 
@@ -41,7 +52,6 @@ The home page shows how the project goes this month:
 - **Needs attention** — staff with a planned visit today or yesterday who have not synced for more
   than 24 hours (or never), overdue tasks, and SKU whose OOS share grew by 10 percentage points or more over
   the last 7 days. Each row opens the report or the task behind it. **Show all** lists every row.
-- **Sections** — shortcuts to Outlets, Visits, Reports, Tasks and the Visit builder.
 
 ### Photo retention reminder
 

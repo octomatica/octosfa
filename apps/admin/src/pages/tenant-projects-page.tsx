@@ -40,16 +40,7 @@ export function TenantProjectsPage() {
         (projects.data.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t.noProjects}</p>
         ) : (
-          <ProjectsTable
-            rows={projects.data.map((project) => ({
-              project,
-              manage: true,
-              visits: true,
-              plan: true,
-              users: true,
-              reports: true,
-            }))}
-          />
+          <ProjectsTable rows={projects.data.map((project) => ({ project }))} />
         ))}
     </>
   );

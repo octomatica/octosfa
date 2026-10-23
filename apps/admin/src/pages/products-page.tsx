@@ -1,4 +1,4 @@
-import { Link, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
 import {
@@ -29,9 +29,6 @@ export function ProductsPage() {
   const t = texts.products;
   return (
     <>
-      <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        {texts.home.backToProjects}
-      </Link>
       <PageTitle>{t.title(project?.name)}</PageTitle>
       <FileImport
         title={t.importTitle}

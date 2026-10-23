@@ -195,13 +195,6 @@ export function VisitTemplatePage() {
 
   return (
     <>
-      <Link
-        to={user?.is_platform_admin && project?.data ? "/tenants/$tenantId" : "/projects"}
-        params={project?.data ? { tenantId: project.data.tenant_id } : {}}
-        className="text-sm text-muted-foreground hover:underline"
-      >
-        {m.back}
-      </Link>
       <PageTitle>{m.title(project?.data?.name)}</PageTitle>
       <LoadState isPending={versions.isPending} error={versions.error} />
       {versions.data && (

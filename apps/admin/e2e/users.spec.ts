@@ -5,6 +5,7 @@
 // «Acme Retail» that the other specifications count stay as they are.
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { openSection } from "./api";
 import { API_URL, PASSWORD, USERS } from "./env";
 
 const MOBILE_API = `${API_URL}/api/mobile/v1`;
@@ -34,7 +35,7 @@ async function openUsers(page: Page) {
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("link", { name: "Acme", exact: true }).click();
-  await page.getByRole("link", { name: "Users of Acme Audit" }).click();
+  await openSection(page, "Acme Audit", "Users");
   await expect(page.getByRole("heading", { name: "Users: Acme Audit" })).toBeVisible();
 }
 

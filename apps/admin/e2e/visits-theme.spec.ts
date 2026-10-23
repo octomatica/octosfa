@@ -3,6 +3,7 @@
 // drawn in the dark theme. Runs after visits-reports.spec.ts, which fills the reports of «Acme Audit»
 // and chooses its availability question. Changes nothing on the stack.
 import { expect, type Page, test } from "@playwright/test";
+import { openSection } from "./api";
 import { PASSWORD, USERS } from "./env";
 
 /** Background of the dark theme (#0B0D17) and of the light one. */
@@ -27,7 +28,7 @@ test("7.10: dark theme of the system, the choice in the user menu, a report in t
   await page.getByLabel("Password").fill(PASSWORD);
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("link", { name: "Acme", exact: true }).click();
-  await page.getByRole("link", { name: "Reports of Acme Audit" }).click();
+  await openSection(page, "Acme Audit", "Reports");
   await page.getByRole("link", { name: "Availability (OOS)" }).click();
   const oos = page.getByRole("region", { name: "OOS by SKU, chain and region: rows" });
   await expect(oos.getByText("Cola 0.5")).toBeVisible();

@@ -5,6 +5,7 @@
 // global-setup.ts. Nothing is published for «Acme Retail» yet (visit-template.spec.ts runs later
 // and starts from no version): the rules take «Any applicable».
 import { expect, type Page, test } from "@playwright/test";
+import { goToSection, openSection, projectMenu } from "./api";
 import { PASSWORD, USERS } from "./env";
 
 async function signIn(page: Page, email: string) {
@@ -31,7 +32,7 @@ test("S3-2, S3-P1: a rule from the form, a rules file with a bad row, the plan o
   page,
 }) => {
   await signIn(page, USERS.projectAdmin);
-  await page.getByRole("link", { name: "Visit plan of Acme Retail" }).click();
+  await openSection(page, "Acme Retail", "Visit plan");
   await expect(page.getByRole("heading", { name: "Visit plan: Acme Retail" })).toBeVisible();
   await expect(page.getByText("No rules yet: add a rule or import a file.")).toBeVisible();
 
@@ -108,8 +109,7 @@ test("S3-2, S3-P1: a rule from the form, a rules file with a bad row, the plan o
   await expect(visits.getByRole("row", { name: /SHOP-003/ })).toBeVisible();
 
   // The rule assigned its outlet to the field worker; deactivation keeps it (ADR-0039 п. 4).
-  await page.getByRole("link", { name: "← Projects" }).click();
-  await page.getByRole("link", { name: "Outlets of Acme Retail" }).click();
+  await goToSection(page, "Outlets");
   await expect(
     page.getByRole("table", { name: "Outlets" }).getByRole("row", { name: /SHOP-001/ }),
   ).toContainText(USERS.fieldWorker);
@@ -117,9 +117,8 @@ test("S3-2, S3-P1: a rule from the form, a rules file with a bad row, the plan o
 
 test("an observer gets no visit plan", async ({ page }) => {
   await signIn(page, USERS.observer);
-  // One project: the home page first (S5-1), «← Projects» — the list.
+  // One project: the home page first (S5-1), its menu without the section.
   await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
-  await page.getByRole("link", { name: "← Projects" }).click();
-  await expect(page.getByRole("row", { name: /Acme Retail/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Visit plan/ })).toHaveCount(0);
+  await expect(projectMenu(page).getByRole("link", { name: "Home" })).toBeVisible();
+  await expect(projectMenu(page).getByRole("link", { name: "Visit plan" })).toHaveCount(0);
 });

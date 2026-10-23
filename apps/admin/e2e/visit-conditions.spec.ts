@@ -4,6 +4,7 @@
 // it published); the other specs work on «Acme Retail».
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { goToSection, openSection } from "./api";
 import { PASSWORD, USERS } from "./env";
 
 async function signIn(page: Page, email: string) {
@@ -28,7 +29,7 @@ test("S2-4 in the builder: a block by the outlet format, a question by an answer
   await page.getByRole("link", { name: "Acme", exact: true }).click();
 
   // Test outlets of the project: the extra column becomes the attribute «format».
-  await page.getByRole("link", { name: "Outlets of Acme Audit" }).click();
+  await openSection(page, "Acme Audit", "Outlets");
   await page.getByLabel("Outlet file").setInputFiles({
     name: "audit-outlets.csv",
     mimeType: "text/csv",
@@ -40,8 +41,7 @@ test("S2-4 in the builder: a block by the outlet format, a question by an answer
   await page.getByRole("button", { name: "Import" }).click();
   await expect(page.getByRole("status")).toHaveText("Created: 2, updated: 0, unchanged: 0");
 
-  await page.goBack();
-  await page.getByRole("link", { name: "Visit template of Acme Audit" }).click();
+  await goToSection(page, "Visit template");
   await page.getByRole("link", { name: "Open builder" }).click();
   await expect(tree(page).getByRole("button", { name: "Template Store visit" })).toBeVisible();
 

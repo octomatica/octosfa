@@ -53,9 +53,6 @@ export function UsersPage() {
   const t = useT().users;
   return (
     <>
-      <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        {t.back}
-      </Link>
       <PageTitle>{t.title(project?.name)}</PageTitle>
       <NewUserCard projectId={projectId} users={users.data ?? []} />
       <ImportCard projectId={projectId} />

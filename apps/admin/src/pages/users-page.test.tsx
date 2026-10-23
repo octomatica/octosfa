@@ -18,6 +18,7 @@ import {
   refused,
   sessionBody,
 } from "@/testing/fake-api";
+import { openSection, projectMenu } from "@/testing/project-menu";
 
 const API = "/api/admin/v1";
 const USERS = `${API}/projects/${IDS.project}/users`;
@@ -82,9 +83,9 @@ const bodiesOf = (fake: FakeServer, route: string) =>
 afterEach(() => vi.restoreAllMocks());
 
 describe("navigation", () => {
-  test("Project admin: own projects link to their users", async () => {
+  test("Project admin: «Users» in the menu of a project", async () => {
     const history = await open(server(), "/projects");
-    await userEvent.click(await screen.findByRole("link", { name: "Users of Demo Merch" }));
+    await openSection("Demo Merch", "Users");
     expect(await screen.findByRole("heading", { name: "Users: Demo Merch" })).toBeTruthy();
     expect(history.location.pathname).toBe(`/projects/${IDS.project}/users`);
   });
@@ -94,14 +95,14 @@ describe("navigation", () => {
     supervisor.memberships = [
       { tenant_id: IDS.tenant, project_id: IDS.project, role: "supervisor" },
     ];
-    await open(server(), "/projects", supervisor);
-    expect(await screen.findByText("Demo Merch")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Users/ })).toBeNull();
+    await open(server(), `/projects/${IDS.project}/visits`, supervisor);
+    expect((await projectMenu()).queryByRole("link", { name: "Users" })).toBeNull();
   });
 
-  test("Platform admin: projects of a client link to their users", async () => {
+  test("Platform admin: a project of a client has «Users» in its menu", async () => {
     await open(server(), `/tenants/${IDS.tenant}`, platformAdmin());
-    expect(await screen.findByRole("link", { name: "Users of Demo Merch" })).toBeTruthy();
+    await openSection("Demo Merch", "Users");
+    expect(await screen.findByRole("heading", { name: "Users: Demo Merch" })).toBeTruthy();
   });
 
   test("the API refuses: the screen says so", async () => {

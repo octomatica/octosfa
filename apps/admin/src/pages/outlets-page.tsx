@@ -36,9 +36,6 @@ export function OutletsPage() {
   const t = useT();
   return (
     <>
-      <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        {t.home.backToProjects}
-      </Link>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <PageTitle>{t.outlets.title(project?.name)}</PageTitle>
         <Button asChild size="sm">
