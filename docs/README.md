@@ -15,7 +15,7 @@
 | [План MVP](mvp-plan.md) | 8 вертикальных срезов, ход MVP по срезам, список «после MVP», срез 0, чек-лист, допущения о пилоте |
 | [ADR](adr/README.md) | записи об изменённых решениях, список со статусами |
 | [GDPR](gdpr/processing-register.md) | реестр обработки и [субобработчики](gdpr/subprocessors.md) для DPA; запросы клиента — [runbook](runbooks/gdpr-requests.md) |
-| [Приёмочные сценарии](scenarios/README.md) | сценарии и задачи по срезам: [срез 0](scenarios/slice-0.md) (закрыт), [срез 1](scenarios/slice-1.md) (закрыт), [срез 2](scenarios/slice-2.md) (закрыт), [срез 3](scenarios/slice-3.md) (задачи слиты, ждёт приёмки), [срез 4](scenarios/slice-4.md) (задачи слиты, ждёт приёмки), [срез 5](scenarios/slice-5.md) (задачи слиты, ждёт приёмки), [срез 7](scenarios/slice-7.md) (задачи слиты, кроме прогона нагрузочного теста; ждёт приёмки); срез 6 вне MVP; [русский язык](scenarios/i18n-ru.md) (#310, вне срезов) |
+| [Приёмочные сценарии](scenarios/README.md) | сценарии и задачи по срезам: [срез 0](scenarios/slice-0.md) (закрыт), [срез 1](scenarios/slice-1.md) (закрыт), [срез 2](scenarios/slice-2.md) (закрыт), [срез 3](scenarios/slice-3.md) (задачи слиты, ждёт приёмки), [срез 4](scenarios/slice-4.md) (задачи слиты, ждёт приёмки), [срез 5](scenarios/slice-5.md) (задачи слиты, ждёт приёмки), [срез 7](scenarios/slice-7.md) (задачи слиты, кроме прогона нагрузочного теста; ждёт приёмки); срез 6 вне MVP; [русский язык](scenarios/i18n-ru.md) (#310, вне срезов); [мессенджер команды](scenarios/messenger.md) (#44, вне срезов) |
 | [Runbooks](runbooks/README.md) | что делать при сбое на staging: письма Sentry, воркер, B2, смена секретов, ключ подписи Android |
 
 Диаграммы остались в исходных документах Claude Docs — ссылки внутри каждого файла.
