@@ -24,7 +24,7 @@ export const reportTemplateTextsJson: Record<string, Record<string, Record<strin
     },
     "plan_completion": {
       "title": "Выполнение плана",
-      "views.0.title": "План и факт: сотрудники и дни",
+      "views.0.title": "План и факт сотрудников по дням",
       "views.1.title": "Выполнение плана",
       "views.2.title": "Отменённые визиты по причинам"
     },

@@ -45,9 +45,11 @@ describe("translations of the templates", () => {
   test.each(templates.map((t) => [t.key, t] as const))(
     "%s: view titles fit a sheet name of Excel in both languages (ADR-0076 п. 6)",
     (key, t) => {
+      const fits = (name: string) => name.length <= 31 && !/[:\\/?*[\]]/.test(name);
       t.views.forEach((view, i) => {
-        expect(view.title.length).toBeLessThanOrEqual(31);
-        expect((ru[key]?.[`views.${i}.title`] ?? "").length).toBeLessThanOrEqual(31);
+        expect(fits(view.title), view.title).toBe(true);
+        const translated = ru[key]?.[`views.${i}.title`] ?? "";
+        expect(fits(translated), translated).toBe(true);
       });
     },
   );
