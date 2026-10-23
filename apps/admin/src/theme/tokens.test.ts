@@ -88,7 +88,7 @@ it("keeps the accent of the icon in both themes", () => {
   expect(themes.light.primary).toBe("#484BF2");
   expect(themes.dark.primary).toBe("#484BF2");
   expect(themes.dark.link).toBe("#8B8EF7");
-  expect(themes.dark.background).toBe("#09103E");
+  expect(themes.dark.background).toBe("#0B0D17");
 });
 
 function sources(dir: string): string[] {

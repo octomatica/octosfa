@@ -5,8 +5,8 @@
 import { expect, type Page, test } from "@playwright/test";
 import { PASSWORD, USERS } from "./env";
 
-/** Background of the dark theme (#09103E) and of the light one. */
-const DARK_BG = "rgb(9, 16, 62)";
+/** Background of the dark theme (#0B0D17) and of the light one. */
+const DARK_BG = "rgb(11, 13, 23)";
 const LIGHT_BG = "rgb(255, 255, 255)";
 
 const isDark = (page: Page) =>

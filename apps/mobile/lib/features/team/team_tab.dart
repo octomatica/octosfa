@@ -145,17 +145,20 @@ class _TeamTabState extends State<TeamTab> {
           key: Key('team.empty'),
         ),
       for (final m in team.members)
-        MemberCard(
-          member: m,
-          now: now,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => MemberScreen(
-                session: widget.session,
-                work: widget.work,
-                member: m,
-                asOf: team.computedAt,
-                onTaskSaved: widget.onTaskSaved,
+        Padding(
+          padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+          child: MemberCard(
+            member: m,
+            now: now,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => MemberScreen(
+                  session: widget.session,
+                  work: widget.work,
+                  member: m,
+                  asOf: team.computedAt,
+                  onTaskSaved: widget.onTaskSaved,
+                ),
               ),
             ),
           ),
@@ -331,6 +334,7 @@ class SetTaskTile extends StatelessWidget {
       SfaColors.of(context),
     );
     return Card(
+      margin: const EdgeInsets.only(bottom: SfaSpacing.s),
       child: ListTile(
         key: Key('set_task.${task.id}'),
         minTileHeight: SfaSize.listRow,
