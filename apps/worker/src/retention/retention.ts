@@ -161,6 +161,8 @@ async function deleteServiceRows(
 }
 
 export interface RetentionSchedule {
+  /** When the last run ended, failed or not (ms since epoch); the start of the schedule before. */
+  lastRun(): number;
   /** Stops the timer and waits for a running pass. */
   stop(): Promise<void>;
 }
@@ -170,6 +172,7 @@ export function startRetention(deps: RetentionDeps, intervalMs: number): Retenti
   let timer: NodeJS.Timeout | undefined;
   let running: Promise<unknown> | undefined;
   let stopped = false;
+  let lastRun = Date.now();
   const tick = async () => {
     try {
       running = runRetention(deps);
@@ -178,11 +181,13 @@ export function startRetention(deps: RetentionDeps, intervalMs: number): Retenti
       deps.logger.warn({ code: errorCode(err) }, "retention: run failed");
     } finally {
       running = undefined;
+      lastRun = Date.now();
       if (!stopped) timer = setTimeout(() => void tick(), intervalMs);
     }
   };
   void tick();
   return {
+    lastRun: () => lastRun,
     async stop() {
       stopped = true;
       clearTimeout(timer);

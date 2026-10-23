@@ -1,13 +1,44 @@
 // Errors of background work to Sentry (RFC-3 «Наблюдаемость», task 0.11 for the API): environment,
 // release, tags `job`, `tenant`, `project`. No user, no request, no breadcrumbs: the worker has no
 // people in its context, and an event never carries more than the exception itself — whose text
-// `scrubEvent` cleans of query parameters, emails and tokens (#38).
+// `scrubEvent` cleans of query parameters, emails and tokens (#38). Alerts (task 7.1, ADR-0092):
+// warnings of thresholds and the heartbeat of the worker's cron monitor.
 import * as Sentry from "@sentry/node";
+
+/** The worker's cron monitor in Sentry (ADR-0092 п. 2): the SDK creates and updates it. */
+export const HEARTBEAT_MONITOR = "worker";
+export const HEARTBEAT_CONFIG = {
+  schedule: { type: "interval", value: 5, unit: "minute" },
+  // Missed after 5 + 3 minutes without a check-in: the email comes within 10 (S7-2).
+  checkinMargin: 3,
+  maxRuntime: 5,
+  failureIssueThreshold: 1,
+  recoveryThreshold: 1,
+} satisfies NonNullable<Parameters<typeof Sentry.captureCheckIn>[1]>;
+
+/** A threshold of the alerts job that is crossed in a project (ADR-0092 п. 3). */
+export interface ThresholdWarning {
+  /** `outbox_lag`, `export_stuck`, … */
+  threshold: string;
+  tenant: string;
+  project: string;
+  /** What was measured and the limit, in the unit of the threshold: numbers, never values of rows. */
+  value: number;
+  limit: number;
+}
 
 export interface ErrorReporter {
   captureJobError(err: unknown, tags: { job: string; tenant?: string; project?: string }): void;
   /** Waits for queued events (shutdown). */
   close(timeoutMs?: number): Promise<void>;
+}
+
+/** What the alerts job sends (ADR-0092). */
+export interface AlertReporter {
+  /** A warning event: one Sentry issue per threshold and project (the fingerprint). */
+  captureThreshold(warning: ThresholdWarning): void;
+  /** A check-in of the worker's heartbeat: `error` — a loop is stuck; silence — the worker stopped. */
+  checkIn(status: "ok" | "error"): void;
 }
 
 export interface ErrorReporterOptions {
@@ -22,7 +53,7 @@ export interface ErrorReporterOptions {
 
 const PROCESS_INTEGRATIONS = new Set(["OnUncaughtException", "OnUnhandledRejection"]);
 
-export function createErrorReporter(options: ErrorReporterOptions): ErrorReporter {
+export function createErrorReporter(options: ErrorReporterOptions): ErrorReporter & AlertReporter {
   Sentry.init({
     dsn: options.dsn,
     environment: options.environment,
@@ -48,6 +79,26 @@ export function createErrorReporter(options: ErrorReporterOptions): ErrorReporte
         if (tags.project) scope.setTag("project", tags.project);
         Sentry.captureException(err);
       });
+    },
+    captureThreshold(warning) {
+      Sentry.withScope((scope) => {
+        scope.setLevel("warning");
+        scope.setTag("service", "worker");
+        scope.setTag("job", "alerts");
+        scope.setTag("alert", "threshold");
+        scope.setTag("threshold", warning.threshold);
+        scope.setTag("tenant", warning.tenant);
+        scope.setTag("project", warning.project);
+        scope.setExtras({ value: warning.value, limit: warning.limit });
+        scope.setFingerprint(["threshold", warning.threshold, warning.project]);
+        Sentry.captureMessage(
+          `threshold ${warning.threshold}: ${warning.value} > ${warning.limit}`,
+          "warning",
+        );
+      });
+    },
+    checkIn(status) {
+      Sentry.captureCheckIn({ monitorSlug: HEARTBEAT_MONITOR, status }, HEARTBEAT_CONFIG);
     },
     async close(timeoutMs = 2_000) {
       await Sentry.close(timeoutMs);

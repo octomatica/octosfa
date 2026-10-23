@@ -25,6 +25,7 @@ CLAUDE.md                  этот файл
 docs/rfc/                  RFC — источник решений
 docs/adr/                  записи об изменённых решениях
 docs/scenarios/            приёмочные сценарии по срезам
+docs/runbooks/             runbooks staging: алерты Sentry, сбои, секреты, ключ подписи (ADR-0092)
 docs/help/                 справка и FAQ админки (Markdown в бандле админки, ADR-0084)
 contracts/                 JSON Schema, OpenAPI, общие фикстуры (TS и Dart)
 demo/                      демо-набор: точки (CSV, XLSX) и шаблон визита для staging и тестов

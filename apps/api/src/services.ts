@@ -26,6 +26,7 @@ import {
   orgStructure,
   projectDirectory,
   projectLookup,
+  projectNameDirectory,
   projectSettings,
 } from "./modules/projects/index.ts";
 import { createReleases } from "./modules/releases/index.ts";
@@ -163,6 +164,7 @@ export function createServices(
     db: authDb,
     auth,
     accounts: auth.accounts,
+    projects: projectNameDirectory,
     minAppVersion: config.minAppVersion,
     onVersionsError: (err) => logger.warn({ err }, "app versions not read: the last known stay"),
   });

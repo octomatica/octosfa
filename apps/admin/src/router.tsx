@@ -104,6 +104,17 @@ const accessLogRoute = createRoute({
   component: AccessLogPage,
 });
 
+/**
+ * Releases of the mobile app (task 7.7, ADR-0069 п. 12–15): Platform admin, Project admin and the
+ * observer read, Platform admin adds and edits. Loaded on demand with the Markdown of the notes.
+ */
+const appVersionsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/app-versions",
+  beforeLoad: guard("app_versions"),
+  component: lazyRouteComponent(() => import("./pages/app-versions-page"), "AppVersionsPage"),
+});
+
 const tenantProjectsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: "/tenants/$tenantId",
@@ -292,6 +303,7 @@ const routeTree = rootRoute.addChildren([
     indexRoute,
     tenantsRoute,
     accessLogRoute,
+    appVersionsRoute,
     tenantProjectsRoute,
     projectsRoute,
     projectHomeRoute,
