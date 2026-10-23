@@ -250,17 +250,197 @@ abstract class AppLocalizations {
   /// **'Continue'**
   String get reminderContinue;
 
-  /// No description provided for @accountMenu.
-  ///
-  /// In en, this message translates to:
-  /// **'Account'**
-  String get accountMenu;
-
   /// No description provided for @accountLanguage.
   ///
   /// In en, this message translates to:
   /// **'Language'**
   String get accountLanguage;
+
+  /// No description provided for @settingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settingsTitle;
+
+  /// No description provided for @settingsVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'Version'**
+  String get settingsVersion;
+
+  /// No description provided for @settingsVersionValue.
+  ///
+  /// In en, this message translates to:
+  /// **'{version}, build {build}'**
+  String settingsVersionValue(String version, String build);
+
+  /// No description provided for @settingsTechInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Technical information'**
+  String get settingsTechInfo;
+
+  /// No description provided for @settingsTechInfoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'For support'**
+  String get settingsTechInfoHint;
+
+  /// No description provided for @techInfoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'If something does not work, send this to support. There are no passwords here.'**
+  String get techInfoHint;
+
+  /// No description provided for @techInfoShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Share'**
+  String get techInfoShare;
+
+  /// No description provided for @techInfoCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get techInfoCopy;
+
+  /// No description provided for @techInfoCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get techInfoCopied;
+
+  /// No description provided for @techInfoSubject.
+  ///
+  /// In en, this message translates to:
+  /// **'OctoSFA: technical information'**
+  String get techInfoSubject;
+
+  /// No description provided for @techApp.
+  ///
+  /// In en, this message translates to:
+  /// **'App'**
+  String get techApp;
+
+  /// No description provided for @techEnvironment.
+  ///
+  /// In en, this message translates to:
+  /// **'Environment'**
+  String get techEnvironment;
+
+  /// No description provided for @techServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Server'**
+  String get techServer;
+
+  /// No description provided for @techDeviceId.
+  ///
+  /// In en, this message translates to:
+  /// **'Device ID'**
+  String get techDeviceId;
+
+  /// No description provided for @techDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Device'**
+  String get techDevice;
+
+  /// No description provided for @techOs.
+  ///
+  /// In en, this message translates to:
+  /// **'OS'**
+  String get techOs;
+
+  /// No description provided for @techLanguage.
+  ///
+  /// In en, this message translates to:
+  /// **'App language'**
+  String get techLanguage;
+
+  /// No description provided for @techPhoneLocale.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone language'**
+  String get techPhoneLocale;
+
+  /// No description provided for @techTimeZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Time zone'**
+  String get techTimeZone;
+
+  /// No description provided for @techPhoneTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone time'**
+  String get techPhoneTime;
+
+  /// No description provided for @techFreeSpace.
+  ///
+  /// In en, this message translates to:
+  /// **'Free space'**
+  String get techFreeSpace;
+
+  /// No description provided for @techFreeSpaceValue.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} GB'**
+  String techFreeSpaceValue(String size);
+
+  /// No description provided for @techUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'unknown'**
+  String get techUnknown;
+
+  /// No description provided for @techUser.
+  ///
+  /// In en, this message translates to:
+  /// **'User'**
+  String get techUser;
+
+  /// No description provided for @techUserId.
+  ///
+  /// In en, this message translates to:
+  /// **'User ID'**
+  String get techUserId;
+
+  /// No description provided for @techProject.
+  ///
+  /// In en, this message translates to:
+  /// **'Project'**
+  String get techProject;
+
+  /// No description provided for @techProjectId.
+  ///
+  /// In en, this message translates to:
+  /// **'Project ID'**
+  String get techProjectId;
+
+  /// No description provided for @techLastSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Last sync'**
+  String get techLastSync;
+
+  /// No description provided for @techWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to be sent'**
+  String get techWaiting;
+
+  /// No description provided for @techRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected'**
+  String get techRejected;
+
+  /// No description provided for @techNothing.
+  ///
+  /// In en, this message translates to:
+  /// **'nothing'**
+  String get techNothing;
 
   /// The app follows the language of the phone (ADR-0094).
   ///

@@ -25,8 +25,55 @@
   "reminderBody": "If visits are still on the phone in the evening, the app reminds you to connect to the network. It needs permission to show notifications.",
   "reminderLater": "No, thanks",
   "reminderContinue": "Continue",
-  "accountMenu": "Account",
   "accountLanguage": "Language",
+  "settingsTitle": "Settings",
+  "settingsVersion": "Version",
+  "settingsVersionValue": "{version}, build {build}",
+  "@settingsVersionValue": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "build": {
+        "type": "String"
+      }
+    }
+  },
+  "settingsTechInfo": "Technical information",
+  "settingsTechInfoHint": "For support",
+  "techInfoHint": "If something does not work, send this to support. There are no passwords here.",
+  "techInfoShare": "Share",
+  "techInfoCopy": "Copy",
+  "techInfoCopied": "Copied",
+  "techInfoSubject": "OctoSFA: technical information",
+  "techApp": "App",
+  "techEnvironment": "Environment",
+  "techServer": "Server",
+  "techDeviceId": "Device ID",
+  "techDevice": "Device",
+  "techOs": "OS",
+  "techLanguage": "App language",
+  "techPhoneLocale": "Phone language",
+  "techTimeZone": "Time zone",
+  "techPhoneTime": "Phone time",
+  "techFreeSpace": "Free space",
+  "techFreeSpaceValue": "{size} GB",
+  "@techFreeSpaceValue": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "techUnknown": "unknown",
+  "techUser": "User",
+  "techUserId": "User ID",
+  "techProject": "Project",
+  "techProjectId": "Project ID",
+  "techLastSync": "Last sync",
+  "techWaiting": "Waiting to be sent",
+  "techRejected": "Rejected",
+  "techNothing": "nothing",
   "languageSystem": "System",
   "@languageSystem": {
     "description": "The app follows the language of the phone (ADR-0094)."

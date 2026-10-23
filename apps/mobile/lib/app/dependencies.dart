@@ -12,6 +12,7 @@ import '../config/app_config.dart';
 import '../data/db/database.dart';
 import '../data/db/database_id.dart';
 import '../data/db/open_database.dart';
+import '../device/about_app.dart';
 import '../device/device_registration.dart';
 import '../l10n/language.dart';
 import '../security/key_backup.dart';
@@ -120,6 +121,11 @@ class AppDependencies {
       onError: onSyncError,
       // ADR-0042 p. 9: the test hook of acceptance S3-9, only in the staging build.
       deleteDatabaseKey: config.stagingBuild ? secrets.forgetAllForTest : null,
+      about: AboutApp(
+        device: registration,
+        environment: config.sentryEnvironment,
+        apiBaseUrl: config.apiBaseUrl,
+      ),
       tiles: switch (config.stadiaMapsApiKey) {
         final key? => MapTiles(
           apiKey: key,

@@ -97,6 +97,10 @@ void main() {
     expect(importersOf('storage_space'), ['lib/device/storage.dart']);
   });
 
+  test('only the share adapter uses share_plus', () {
+    expect(importersOf('share_plus'), ['lib/device/share.dart']);
+  });
+
   test('no foreground service permission from workmanager (ADR-0022)', () {
     final manifest = File('android/app/src/main/AndroidManifest.xml')
         .readAsStringSync();

@@ -1,6 +1,6 @@
 // Integration test of task R.7 (scenario R-5) on a device or emulator against the API in containers
 // (integration_test/stack.sh): sign-in and a visit in Russian. The texts come from the app's
-// catalogue, the data from the server; the language is chosen as in the account menu.
+// catalogue, the data from the server; the language is chosen as in the settings.
 //
 //   integration_test/stack.sh up
 //   fvm flutter test integration_test/russian_test.dart --dart-define-from-file=integration_test/stack.json
@@ -76,7 +76,7 @@ void main() {
   });
 
   testWidgets('R-5: sign-in and a visit in Russian', (tester) async {
-    // «Русский» in the account menu, not kept: the other tests stay in the phone's language.
+    // «Русский» in the settings, not kept: the other tests stay in the phone's language.
     final language = LanguageController(AppLanguage.russian);
     running = await AppDependencies.create(
       AppConfig.fromEnvironment(),

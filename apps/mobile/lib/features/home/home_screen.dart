@@ -14,14 +14,15 @@ import '../update/update_available_banner.dart';
 import '../upload/upload_screen.dart';
 import 'my_day_tab.dart';
 import 'outlets_tab.dart';
+import '../settings/settings_screen.dart';
 import 'sign_out.dart';
 
 /// The main screen of a signed-in worker (RFC-4 «Карта экранов»): «My day» and «Outlets», and
 /// «Team» for a supervisor (RFC-4 «Режим супервайзера»); the project name and `SyncBadge` on top. Everything comes from the local database: it opens without
 /// network (S0-6). An app older than the minimum version shows «Update the app» instead, once no
 /// visit is in progress and the outbox is sent (ADR-0044); an app older than the latest released
-/// version only shows «Update available» on «My day» (ADR-0069 p. 6). The menu on top signs out
-/// (ADR-0060).
+/// version only shows «Update available» on «My day» (ADR-0069 p. 6). The gear on top opens
+/// «Settings» with «Sign out» (ADR-0060).
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -37,7 +38,7 @@ class HomeScreen extends StatefulWidget {
   /// Null without a sync (widget tests of other screens).
   final SyncControls? sync;
 
-  /// Signs out; the session then replaces this screen with sign-in. Null: no account menu.
+  /// Signs out; the session then replaces this screen with sign-in. Null: no settings.
   final VoidCallback? onSignOut;
 
   @override
@@ -69,6 +70,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _refresh() async => widget.sync?.syncNow();
 
+  /// The last sync state: «Sign out» in «Settings» warns with it.
+  SyncStatus? _latest;
+
   /// Sign-out was confirmed: it may wait for a running sync session (ADR-0060).
   bool _signingOut = false;
 
@@ -86,6 +90,8 @@ class _HomeScreenState extends State<HomeScreen> {
       case SignOutChoice.syncNow:
         await sync?.syncNow();
       case SignOutChoice.signOut:
+        // From «Settings»: back to this screen, which sign-in then replaces.
+        Navigator.of(context).popUntil((route) => route.isFirst);
         setState(() => _signingOut = true);
         widget.onSignOut?.call();
     }
@@ -126,6 +132,7 @@ class _HomeScreenState extends State<HomeScreen> {
             onCheck: sync.syncNow,
           );
         }
+        _latest = status;
         return _home(sync, status);
       },
     );
@@ -149,9 +156,20 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           if (widget.onSignOut != null)
-            AccountMenu(
-              user: widget.session.user,
-              onSignOut: () => unawaited(_signOut(status)),
+            IconButton(
+              key: const Key('account.menu'),
+              tooltip: l10n.settingsTitle,
+              icon: const Icon(Icons.settings_outlined),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => SettingsScreen(
+                    session: widget.session,
+                    work: widget.work,
+                    sync: sync,
+                    onSignOut: () => unawaited(_signOut(_latest)),
+                  ),
+                ),
+              ),
             ),
         ],
         bottom: sync == null || status == null
