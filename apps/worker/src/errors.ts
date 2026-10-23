@@ -1,11 +1,11 @@
 // Errors of background work to Sentry (RFC-3 «Наблюдаемость», task 0.11 for the API): environment,
 // release, tags `job`, `tenant`, `project`. No user, no request, no breadcrumbs: the worker has no
 // people in its context, and an event never carries more than the exception itself — whose text
-// `scrubEvent` cleans of query parameters, emails and tokens (#38). Alerts (task 7.1, ADR-0090):
+// `scrubEvent` cleans of query parameters, emails and tokens (#38). Alerts (task 7.1, ADR-0092):
 // warnings of thresholds and the heartbeat of the worker's cron monitor.
 import * as Sentry from "@sentry/node";
 
-/** The worker's cron monitor in Sentry (ADR-0090 п. 2): the SDK creates and updates it. */
+/** The worker's cron monitor in Sentry (ADR-0092 п. 2): the SDK creates and updates it. */
 export const HEARTBEAT_MONITOR = "worker";
 export const HEARTBEAT_CONFIG = {
   schedule: { type: "interval", value: 5, unit: "minute" },
@@ -16,7 +16,7 @@ export const HEARTBEAT_CONFIG = {
   recoveryThreshold: 1,
 } satisfies NonNullable<Parameters<typeof Sentry.captureCheckIn>[1]>;
 
-/** A threshold of the alerts job that is crossed in a project (ADR-0090 п. 3). */
+/** A threshold of the alerts job that is crossed in a project (ADR-0092 п. 3). */
 export interface ThresholdWarning {
   /** `outbox_lag`, `export_stuck`, … */
   threshold: string;
@@ -33,7 +33,7 @@ export interface ErrorReporter {
   close(timeoutMs?: number): Promise<void>;
 }
 
-/** What the alerts job sends (ADR-0090). */
+/** What the alerts job sends (ADR-0092). */
 export interface AlertReporter {
   /** A warning event: one Sentry issue per threshold and project (the fingerprint). */
   captureThreshold(warning: ThresholdWarning): void;

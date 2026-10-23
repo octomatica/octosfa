@@ -98,7 +98,7 @@ test("scrubText and scrubEvent: emails, JWT and Bearer credentials; no user or r
   });
 });
 
-test("ADR-0090: a threshold is a warning with its tags and fingerprint, one issue per project", async () => {
+test("ADR-0092: a threshold is a warning with its tags and fingerprint, one issue per project", async () => {
   const events: Sentry.Event[] = [];
   const reporter = createErrorReporter({
     dsn: "https://public@sentry.example/1",
@@ -134,7 +134,7 @@ test("ADR-0090: a threshold is a warning with its tags and fingerprint, one issu
   expect(events[0]?.user).toBeUndefined();
 });
 
-test("ADR-0090: the heartbeat checks in to the worker's monitor with its schedule", async () => {
+test("ADR-0092: the heartbeat checks in to the worker's monitor with its schedule", async () => {
   const checkIns: Record<string, unknown>[] = [];
   const reporter = createErrorReporter({
     dsn: "https://public@sentry.example/1",

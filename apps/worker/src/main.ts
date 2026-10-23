@@ -1,4 +1,4 @@
-// The worker process (RFC-3, ADR-0064, ADR-0067, ADR-0076, ADR-0086, ADR-0090): marts from
+// The worker process (RFC-3, ADR-0064, ADR-0067, ADR-0076, ADR-0086, ADR-0092): marts from
 // rpt_outbox, retention (with the photo storage — of files too), alerts and, with Valkey and the
 // photo storage configured, thumbnails of photos and exports to Excel and ZIP. Like the API, `start` loads the
 // configuration, connects as sfa_app and returns `undefined` after a `fatal` line when it cannot
@@ -119,7 +119,7 @@ export async function start(
 
   // The first round fills never-filled projects before their events (ADR-0064 п. 4).
   worker.start();
-  // Alerts (ADR-0090): thresholds and the heartbeat of the loops above to Sentry.
+  // Alerts (ADR-0092): thresholds and the heartbeat of the loops above to Sentry.
   alerts = startAlerts({
     db,
     logger,

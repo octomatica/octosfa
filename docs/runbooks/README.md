@@ -22,4 +22,4 @@ dc() { docker compose -p octosfa-staging --env-file .env -f "releases/$REL/compo
 
 Не печатайте `.env` и `docker inspect` контейнеров: там значения секретов. Подробно об устройстве staging — [infra/CLAUDE.md](../../infra/CLAUDE.md#staging).
 
-Решения: алерты — [ADR-0090](../adr/0090-alerts-in-sentry.md), секреты — [ADR-0006](../adr/0006-staging-secrets.md), релизы мобилки — [ADR-0069](../adr/0069-mobile-versioning-and-releases.md).
+Решения: алерты — [ADR-0092](../adr/0092-alerts-in-sentry.md), секреты — [ADR-0006](../adr/0006-staging-secrets.md), релизы мобилки — [ADR-0069](../adr/0069-mobile-versioning-and-releases.md).

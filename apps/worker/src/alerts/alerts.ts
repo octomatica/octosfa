@@ -1,4 +1,4 @@
-// The alerts job (task 7.1, Г1, ADR-0090): every 5 minutes it checks the thresholds of every
+// The alerts job (task 7.1, Г1, ADR-0092): every 5 minutes it checks the thresholds of every
 // project and checks in to the worker's cron monitor in Sentry. A crossed threshold is sent once
 // per window while it lasts; one that cleared is forgotten, so its next crossing is sent at once.
 // The check-in is `ok` when the loops of the process are alive, `error` when one is stuck; a
@@ -12,7 +12,7 @@ import { type Breach, projectBreaches } from "./thresholds.ts";
 
 /** Г1: the job runs every 5 minutes. */
 export const ALERTS_INTERVAL_MS = 5 * 60_000;
-/** ADR-0090 п. 3: a threshold that stays crossed is sent again after 6 hours. */
+/** ADR-0092 п. 3: a threshold that stays crossed is sent again after 6 hours. */
 export const REPEAT_AFTER_MS = 6 * 60 * 60_000;
 
 /** A loop of the process and when it last showed life (ms since epoch). */

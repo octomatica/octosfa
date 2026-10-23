@@ -1,4 +1,4 @@
-// Thresholds of the alerts job (task 7.1, Г1, ADR-0090 п. 3): what the database says about the
+// Thresholds of the alerts job (task 7.1, Г1, ADR-0092 п. 3): what the database says about the
 // pipeline of each project. Read as sfa_app with the project's context, like the marts (ADR-0064);
 // only counts and ages leave this file, never values of rows.
 import { type AppDatabase, sql } from "@sfa/db";
@@ -12,7 +12,7 @@ export const EXPORT_RUNNING_MINUTES = 15;
 export const PHOTO_PENDING_HOURS = 24;
 /** Г1: share of refused visit uploads within a day, per cent. */
 export const REJECTED_SHARE_PERCENT = 5;
-/** ADR-0090 п. 3: below this many uploads a day the share says nothing (one of three is 33 %). */
+/** ADR-0092 п. 3: below this many uploads a day the share says nothing (one of three is 33 %). */
 export const REJECTED_MIN_UPLOADS = 20;
 
 export type ThresholdName = "outbox_lag" | "export_stuck" | "photo_pending" | "rejected_share";
