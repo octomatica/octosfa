@@ -1,0 +1,363 @@
+// GDPR erasure (task 7.5, ADR-0090): deleting all data of a project and anonymizing a person on a
+// request of the client (the controller, RFC-0). Exported only as `@sfa/db/erasure`; the only
+// importer is apps/api/src/gdpr (biome.json `noRestrictedImports`).
+//
+// Runs as the schema owner `sfa_owner` (ADR-0007), like a data migration: the application roles
+// deliberately cannot delete visits, photos or config versions, and must not get that right for a
+// command run once a year. The owner bypasses RLS, so every statement names the project or the user
+// it touches; table names come only from the constants below, values only from parameters.
+import pg from "pg";
+
+/**
+ * Tables with rows of a project, children before parents, deleted in batches before the final
+ * transaction (each batch commits: a crash loses no work, a re-run continues). Every table of the
+ * schemas `public` and `rpt` with a `project_id` column is here, in `FINAL_ONLY_TABLES` or in
+ * `KEPT_TABLES` — `src/erasure.test.ts` fails otherwise.
+ */
+export const BATCHED_TABLES = [
+  // Marts and their queue (RFC-5): derived data, keyed to the project only.
+  "rpt.fact_answer",
+  "rpt.fact_photo",
+  "rpt.fact_visit",
+  "rpt.fact_plan",
+  "rpt.fact_task",
+  "rpt.dim_outlet",
+  "rpt.dim_product",
+  "rpt.dim_user",
+  "rpt.last_price",
+  "rpt_outbox",
+  "report_export",
+  "report",
+  "user_sync_state",
+  "visit_rejection",
+  "config_draft",
+  // Visits: answers and photos point to visits and task results, task results to visits.
+  "answer",
+  "photo",
+  "visit_task",
+  "visit",
+  "visit_plan",
+  "visit_plan_rule",
+  // Catalog.
+  "outlet_assortment",
+  "product_list_item",
+  "product_list_rule",
+  "product_list",
+  "assignment",
+  "product",
+  "product_attribute",
+  "outlet",
+  "outlet_attribute",
+  "cancel_reason",
+] as const;
+
+/**
+ * Deleted only in the final transaction: `config_version` is immutable (its trigger is disabled
+ * only there, ADR-0090 п. 3); `project_membership` points to itself (supervisor), so it goes in one
+ * statement, after the tasks that point to it.
+ */
+export const FINAL_ONLY_TABLES = ["config_version", "project_membership"] as const;
+
+/**
+ * Kept on purpose: the access log of Platform admins outlives the data of a project (ADR-0085) —
+ * it answers the client "who of the contractor looked at our data", also after the deletion. It
+ * holds ids, routes and times, no personal data of the client's staff.
+ */
+export const KEPT_TABLES = ["platform_access_log"] as const;
+
+/** Rows per batch: small enough for short locks and transactions, large enough to finish. */
+export const ERASE_BATCH = 5000;
+
+/** Domain of the addresses of anonymized accounts: `.invalid` is reserved (RFC 2606). */
+export const ANONYMIZED_DOMAIN = "anonymized.invalid";
+const ANONYMIZED_EMAIL = /^former-employee-(\d+)@anonymized\.invalid$/;
+/** Advisory lock key of anonymization: numbers are given out one at a time. */
+const ANONYMIZE_LOCK = "sfa:anonymize";
+
+const quote = (table: string) =>
+  table
+    .split(".")
+    .map((part) => `"${part}"`)
+    .join(".");
+
+/** Pool of the schema owner (DATABASE_URL_OWNER); one connection is enough for a command. */
+export function createOwnerPool(url: string): pg.Pool {
+  const pool = new pg.Pool({ connectionString: url, max: 2 });
+  pool.on("error", () => {});
+  return pool;
+}
+
+export interface ProjectRow {
+  id: string;
+  name: string;
+  status: string;
+  tenantId: string;
+  tenantName: string;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Projects by id, or by the names of the client and the project ignoring case (ADR-0003: a project
+ * name is unique within its client, so at most one).
+ */
+export async function findProjects(
+  pool: pg.Pool,
+  ref: { tenant?: string; project: string },
+): Promise<ProjectRow[]> {
+  const byId = UUID.test(ref.project);
+  const { rows } = await pool.query<ProjectRow>(
+    `SELECT p.id, p.name, p.status, t.id AS "tenantId", t.name AS "tenantName"
+       FROM project p JOIN tenant t ON t.id = p.tenant_id
+      WHERE ${byId ? "p.id = $1::uuid" : "lower(p.name) = lower($1) AND lower(t.name) = lower($2)"}`,
+    byId ? [ref.project] : [ref.project, ref.tenant ?? ""],
+  );
+  return rows;
+}
+
+export interface ProjectInventory {
+  /** Rows of the project per table, in the order of deletion; tables without rows included. */
+  tables: { table: string; rows: number }[];
+  /** Accounts that are members of this project only (not Platform admins): anonymized with it. */
+  accountsToAnonymize: number;
+}
+
+/** Accounts whose only memberships are in the project; not Platform admins, not anonymized yet. */
+const ONLY_HERE = `
+  SELECT u.id FROM "user" u
+   WHERE NOT u.is_platform_admin
+     AND u.email NOT LIKE '%@${ANONYMIZED_DOMAIN}'
+     AND EXISTS (SELECT 1 FROM project_membership m WHERE m.user_id = u.id AND m.project_id = $1)
+     AND NOT EXISTS (SELECT 1 FROM project_membership m WHERE m.user_id = u.id AND m.project_id <> $1)`;
+
+/** What `eraseProject` would delete; changes nothing. */
+export async function projectInventory(
+  pool: pg.Pool,
+  projectId: string,
+): Promise<ProjectInventory> {
+  const tables: ProjectInventory["tables"] = [];
+  for (const table of [...BATCHED_TABLES, ...FINAL_ONLY_TABLES]) {
+    const { rows } = await pool.query<{ n: string }>(
+      `SELECT count(*) AS n FROM ${quote(table)} WHERE project_id = $1`,
+      [projectId],
+    );
+    tables.push({ table, rows: Number(rows[0]?.n ?? 0) });
+  }
+  const { rows } = await pool.query<{ n: string }>(`SELECT count(*) AS n FROM (${ONLY_HERE}) a`, [
+    projectId,
+  ]);
+  return { tables, accountsToAnonymize: Number(rows[0]?.n ?? 0) };
+}
+
+/**
+ * Archives the project (ADR-0003: the contract ended): background work over live projects (daily
+ * plan expansion, retention) leaves it alone while it is being deleted. Returns false if there is
+ * no such project.
+ */
+export async function archiveProject(pool: pg.Pool, projectId: string): Promise<boolean> {
+  const { rowCount } = await pool.query(
+    `UPDATE project SET status = 'archived', updated_at = now() WHERE id = $1`,
+    [projectId],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
+export interface EraseOptions {
+  batchSize?: number;
+  /** After every committed batch; tests fail here to simulate a crash. */
+  onBatch?: (table: string, deleted: number) => void | Promise<void>;
+}
+
+export interface EraseResult {
+  /** Deleted rows per table (both phases); `project` — 1 if the row was there. */
+  deleted: Record<string, number>;
+  /** Accounts anonymized because they were members of this project only. */
+  anonymized: number;
+}
+
+/**
+ * Deletes every row of the project (ADR-0090 п. 2): the tables in batches, then one transaction
+ * that deletes what is left (also rows written meanwhile), the config versions, the memberships and
+ * the project row, and anonymizes the accounts that were members of this project only. Idempotent:
+ * a re-run after a crash continues; on a project that is gone it deletes nothing.
+ */
+export async function eraseProject(
+  pool: pg.Pool,
+  projectId: string,
+  options: EraseOptions = {},
+): Promise<EraseResult> {
+  const batch = options.batchSize ?? ERASE_BATCH;
+  const deleted: Record<string, number> = {};
+  const add = (table: string, n: number) => {
+    deleted[table] = (deleted[table] ?? 0) + n;
+  };
+
+  for (const table of BATCHED_TABLES) {
+    const name = quote(table);
+    for (;;) {
+      // (tableoid, ctid) identifies a row also in a partitioned table (answer, photo, rpt facts).
+      const { rowCount } = await pool.query(
+        `DELETE FROM ${name} WHERE (tableoid, ctid) IN (
+           SELECT tableoid, ctid FROM ${name} WHERE project_id = $1 LIMIT $2)`,
+        [projectId, batch],
+      );
+      const n = rowCount ?? 0;
+      if (n === 0) break;
+      add(table, n);
+      await options.onBatch?.(table, n);
+      if (n < batch) break;
+    }
+  }
+
+  const client = await pool.connect();
+  let anonymized = 0;
+  try {
+    await client.query("BEGIN");
+    // The trigger is disabled below under this lock: nobody else sees it disabled. Taken before
+    // the project row, so a publication (config_version, then project) cannot deadlock with us.
+    await client.query("LOCK TABLE config_version IN ACCESS EXCLUSIVE MODE");
+    const project = await client.query(`SELECT id FROM project WHERE id = $1 FOR UPDATE`, [
+      projectId,
+    ]);
+    if (project.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return { deleted, anonymized };
+    }
+    const accounts = await client.query<{ id: string }>(ONLY_HERE, [projectId]);
+    for (const table of BATCHED_TABLES) {
+      const r = await client.query(`DELETE FROM ${quote(table)} WHERE project_id = $1`, [
+        projectId,
+      ]);
+      add(table, r.rowCount ?? 0);
+    }
+    await client.query(`UPDATE project SET current_config_version_id = NULL WHERE id = $1`, [
+      projectId,
+    ]);
+    await client.query("ALTER TABLE config_version DISABLE TRIGGER config_version_immutable");
+    const versions = await client.query(`DELETE FROM config_version WHERE project_id = $1`, [
+      projectId,
+    ]);
+    await client.query("ALTER TABLE config_version ENABLE TRIGGER config_version_immutable");
+    add("config_version", versions.rowCount ?? 0);
+    const members = await client.query(`DELETE FROM project_membership WHERE project_id = $1`, [
+      projectId,
+    ]);
+    add("project_membership", members.rowCount ?? 0);
+    await client.query(`DELETE FROM project WHERE id = $1`, [projectId]);
+    add("project", 1);
+    for (const { id } of accounts.rows) {
+      if ((await anonymizeIn(client, id)).outcome === "anonymized") anonymized += 1;
+    }
+    await client.query("COMMIT");
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+  return { deleted, anonymized };
+}
+
+export interface AccountRow {
+  id: string;
+  email: string;
+  name: string;
+  isPlatformAdmin: boolean;
+  deactivatedAt: Date | null;
+  memberships: { tenant: string; project: string; role: string }[];
+  /** Devices not revoked yet, sessions not revoked yet, visits authored (all projects). */
+  activeDevices: number;
+  activeSessions: number;
+  visits: number;
+}
+
+/** The account with this email (ignoring case) and what anonymizing it touches; changes nothing. */
+export async function findAccount(pool: pg.Pool, email: string): Promise<AccountRow | undefined> {
+  const { rows } = await pool.query<Omit<AccountRow, "memberships">>(
+    `SELECT u.id, u.email, u.name, u.is_platform_admin AS "isPlatformAdmin",
+            u.deactivated_at AS "deactivatedAt",
+            (SELECT count(*)::int FROM device d WHERE d.user_id = u.id AND d.revoked_at IS NULL)
+              AS "activeDevices",
+            (SELECT count(*)::int FROM auth_session s WHERE s.user_id = u.id AND s.revoked_at IS NULL)
+              AS "activeSessions",
+            (SELECT count(*)::int FROM visit v WHERE v.user_id = u.id) AS visits
+       FROM "user" u WHERE lower(u.email) = lower($1)`,
+    [email],
+  );
+  const account = rows[0];
+  if (!account) return undefined;
+  const memberships = await pool.query<AccountRow["memberships"][number]>(
+    `SELECT t.name AS tenant, p.name AS project, m.role::text AS role
+       FROM project_membership m
+       JOIN project p ON p.id = m.project_id
+       JOIN tenant t ON t.id = m.tenant_id
+      WHERE m.user_id = $1
+      ORDER BY t.name, p.name`,
+    [account.id],
+  );
+  return { ...account, memberships: memberships.rows };
+}
+
+export type AnonymizeResult =
+  | { outcome: "anonymized"; number: number; name: string }
+  | { outcome: "already" | "platform_admin" | "not_found" };
+
+/**
+ * Anonymizes an account in one transaction (ADR-0090 п. 5, В4): the name becomes «Former employee
+ * N», the email `former-employee-N@anonymized.invalid` (the address is free again), no password,
+ * deactivated, every device and session revoked, copies of database keys deleted; marts rebuild
+ * the name (`rpt_enqueue_account_changed`). Visits, answers and photos stay: they are the client's
+ * data for its reports.
+ */
+export async function anonymizeAccount(pool: pg.Pool, userId: string): Promise<AnonymizeResult> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await anonymizeIn(client, userId);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function anonymizeIn(client: pg.PoolClient, userId: string): Promise<AnonymizeResult> {
+  await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [ANONYMIZE_LOCK]);
+  const { rows } = await client.query<{ email: string; is_platform_admin: boolean }>(
+    `SELECT email, is_platform_admin FROM "user" WHERE id = $1 FOR UPDATE`,
+    [userId],
+  );
+  const account = rows[0];
+  if (!account) return { outcome: "not_found" };
+  if (ANONYMIZED_EMAIL.test(account.email)) return { outcome: "already" };
+  if (account.is_platform_admin) return { outcome: "platform_admin" };
+
+  const last = await client.query<{ n: number | null }>(
+    `SELECT max(substring(email FROM '^former-employee-(\\d+)@')::int) AS n
+       FROM "user" WHERE email LIKE 'former-employee-%@${ANONYMIZED_DOMAIN}'`,
+  );
+  const number = (last.rows[0]?.n ?? 0) + 1;
+  const name = `Former employee ${number}`;
+  await client.query(
+    `UPDATE "user"
+        SET name = $2, email = $3, password_hash = NULL,
+            deactivated_at = coalesce(deactivated_at, now()), updated_at = now()
+      WHERE id = $1`,
+    [userId, name, `former-employee-${number}@${ANONYMIZED_DOMAIN}`],
+  );
+  await client.query(
+    `UPDATE device SET revoked_at = now(), updated_at = now()
+      WHERE user_id = $1 AND revoked_at IS NULL`,
+    [userId],
+  );
+  await client.query(
+    `UPDATE auth_session SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`,
+    [userId],
+  );
+  await client.query(`DELETE FROM db_key_copy WHERE user_id = $1`, [userId]);
+  await client.query(`SELECT rpt_enqueue_account_changed($1)`, [userId]);
+  return { outcome: "anonymized", number, name };
+}
