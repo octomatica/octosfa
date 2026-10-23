@@ -46,7 +46,9 @@ test("7.10: dark theme of the system, the choice in the user menu, a report in t
 
   // Light in the user menu beats the system and survives a reload.
   await page.getByRole("button", { name: /^User menu/ }).click();
-  await expect(page.getByRole("radio", { name: "System" })).toBeChecked();
+  await expect(
+    page.getByRole("group", { name: "Theme" }).getByRole("radio", { name: "System" }),
+  ).toBeChecked();
   await page.getByText("Light", { exact: true }).click();
   expect(await isDark(page)).toBe(false);
   expect(await background(page, ".ag-root-wrapper")).toBe(LIGHT_BG);
