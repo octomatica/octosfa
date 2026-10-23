@@ -1,5 +1,5 @@
-// GDPR erasure (task 7.5, ADR-0091): deleting all data of a project and anonymizing a person on a
-// request of the client (the controller, RFC-0). Exported only as `@sfa/db/erasure`; the only
+// GDPR erasure (task 7.5, ADR-0091): deleting all data of a project or of a whole client (ADR-0096)
+// and anonymizing a person on a request of the client (the controller, RFC-0). Exported only as `@sfa/db/erasure`; the only
 // importer is apps/api/src/gdpr (biome.json `noRestrictedImports`).
 //
 // Runs as the schema owner `sfa_owner` (ADR-0007), like a data migration: the application roles
@@ -256,6 +256,97 @@ export async function eraseProject(
     client.release();
   }
   return { deleted, anonymized };
+}
+
+export interface TenantRow {
+  id: string;
+  name: string;
+  status: string;
+  /** Projects of the client, by name. */
+  projects: ProjectRow[];
+}
+
+/** The client by id, or by name ignoring case (the name is unique so, ADR-0003). */
+export async function findTenant(pool: pg.Pool, ref: string): Promise<TenantRow | undefined> {
+  const byId = UUID.test(ref);
+  const { rows } = await pool.query<Omit<TenantRow, "projects">>(
+    `SELECT id, name, status FROM tenant WHERE ${byId ? "id = $1::uuid" : "lower(name) = lower($1)"}`,
+    [ref],
+  );
+  const found = rows[0];
+  if (!found) return undefined;
+  const projects = await pool.query<ProjectRow>(
+    `SELECT p.id, p.name, p.status, p.tenant_id AS "tenantId", $2::text AS "tenantName"
+       FROM project p WHERE p.tenant_id = $1 ORDER BY lower(p.name)`,
+    [found.id, found.name],
+  );
+  return { ...found, projects: projects.rows };
+}
+
+/**
+ * Accounts with memberships of this client only (not Platform admins, not anonymized yet): deleting
+ * its projects one by one anonymizes each of them with the last project it was a member of.
+ */
+export async function tenantAccountsToAnonymize(pool: pg.Pool, tenantId: string): Promise<number> {
+  const { rows } = await pool.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM "user" u
+      WHERE NOT u.is_platform_admin
+        AND u.email NOT LIKE '%@${ANONYMIZED_DOMAIN}'
+        AND EXISTS (SELECT 1 FROM project_membership m WHERE m.user_id = u.id AND m.tenant_id = $1)
+        AND NOT EXISTS (SELECT 1 FROM project_membership m WHERE m.user_id = u.id AND m.tenant_id <> $1)`,
+    [tenantId],
+  );
+  return rows[0]?.n ?? 0;
+}
+
+/**
+ * Archives the client and all its projects (ADR-0003): nobody signs in, background work over live
+ * projects leaves them alone while they are being deleted. Returns false if there is no such client.
+ */
+export async function archiveTenant(pool: pg.Pool, tenantId: string): Promise<boolean> {
+  const { rowCount } = await pool.query(
+    `UPDATE tenant SET status = 'archived', updated_at = now() WHERE id = $1`,
+    [tenantId],
+  );
+  await pool.query(
+    `UPDATE project SET status = 'archived', updated_at = now() WHERE tenant_id = $1`,
+    [tenantId],
+  );
+  return (rowCount ?? 0) > 0;
+}
+
+/**
+ * Deletes the client row once it has no projects (ADR-0096): only `project` points to `tenant`.
+ * The row lock waits for a project being created meanwhile, which then fails on its key.
+ */
+export async function eraseTenant(
+  pool: pg.Pool,
+  tenantId: string,
+): Promise<"deleted" | "projects_left" | "not_found"> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const found = await client.query(`SELECT id FROM tenant WHERE id = $1 FOR UPDATE`, [tenantId]);
+    if (found.rowCount === 0) {
+      await client.query("ROLLBACK");
+      return "not_found";
+    }
+    const left = await client.query(`SELECT 1 FROM project WHERE tenant_id = $1 LIMIT 1`, [
+      tenantId,
+    ]);
+    if ((left.rowCount ?? 0) > 0) {
+      await client.query("ROLLBACK");
+      return "projects_left";
+    }
+    await client.query(`DELETE FROM tenant WHERE id = $1`, [tenantId]);
+    await client.query("COMMIT");
+    return "deleted";
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export interface AccountRow {
