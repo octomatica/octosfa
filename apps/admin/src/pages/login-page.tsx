@@ -4,6 +4,7 @@ import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FormError } from "@/features/field";
+import { OctopusBackdrop, useReducedMotion } from "@/features/octopus/octopus-backdrop";
 import { t as texts, useT } from "@/i18n";
 import { homePath } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
@@ -30,6 +31,7 @@ export function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState(false);
+  const reduced = useReducedMotion();
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -48,8 +50,10 @@ export function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center bg-muted p-6">
-      <Card className="w-full max-w-sm">
+    <main className="relative flex min-h-svh items-end justify-center overflow-hidden bg-background p-6 md:items-center lg:justify-end lg:pr-[10vw]">
+      <OctopusBackdrop />
+      {/* The octopus swims behind the form: it stays in front and takes no part in his reactions. */}
+      <Card className="relative z-10 w-full max-w-sm shadow-lg">
         <CardHeader>
           <CardTitle>
             <Brand />
@@ -81,6 +85,11 @@ export function LoginPage() {
           </form>
         </CardContent>
       </Card>
+      {!reduced && (
+        <p className="pointer-events-none absolute bottom-6 left-6 z-10 hidden text-muted-foreground text-xs md:block">
+          {t.octopusHint}
+        </p>
+      )}
     </main>
   );
 }
