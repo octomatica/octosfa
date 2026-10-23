@@ -2,12 +2,14 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/features/visit/visit_screen.dart';
+import 'package:sfa/l10n/language.dart';
 
 void main() {
   Future<Future<bool>> ask(WidgetTester tester, TargetPlatform platform) async {
     late Future<bool> answer;
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         theme: ThemeData(platform: platform),
         home: Builder(
           builder: (context) => TextButton(

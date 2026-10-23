@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/language.dart';
 import '../../sync/sync_status.dart';
 import '../tokens/tokens.dart';
 
@@ -24,48 +25,55 @@ SyncBadgeState syncBadgeState(SyncStatus s) {
   return SyncBadgeState.synced;
 }
 
-String _count(int n, String one) => '$n $one${n == 1 ? '' : 's'}';
-
 /// What the badge says, in plain words. [now] — for tests.
 String syncBadgeText(
   SyncStatus s,
-  MaterialLocalizations l10n, {
+  MaterialLocalizations material,
+  AppLocalizations l10n, {
   DateTime? now,
 }) {
   switch (syncBadgeState(s)) {
     case SyncBadgeState.uploading:
-      return 'Uploading…';
+      return l10n.syncUploading;
     case SyncBadgeState.attention:
       final until = s.uploadUntil;
       if (until != null) {
         // Deactivated (ADR-0038): the deadline matters more than anything else. Once it is over,
         // the next connection deletes the data (ADR-0038 p. 4).
-        if (!until.isAfter(now ?? DateTime.now())) return 'Upload time is over';
+        if (!until.isAfter(now ?? DateTime.now())) return l10n.syncUploadOver;
         final local = until.toLocal();
-        return 'Upload possible until ${l10n.formatShortDate(local)} '
-            '${l10n.formatTimeOfDay(TimeOfDay.fromDateTime(local), alwaysUse24HourFormat: true)}';
+        return l10n.syncUploadUntil(
+          material.formatShortDate(local),
+          material.formatTimeOfDay(
+            TimeOfDay.fromDateTime(local),
+            alwaysUse24HourFormat: true,
+          ),
+        );
       }
       final parts = [
-        if (s.rejectedVisits > 0) _count(s.rejectedVisits, 'visit'),
-        if (s.rejectedPhotos > 0) _count(s.rejectedPhotos, 'photo'),
+        if (s.rejectedVisits > 0) l10n.countVisits(s.rejectedVisits),
+        if (s.rejectedPhotos > 0) l10n.countPhotos(s.rejectedPhotos),
       ];
-      if (parts.isNotEmpty) {
-        return '${parts.join(', ')} not accepted';
-      }
-      if (s.noAccess) return 'No access to the project';
-      return 'Update the app';
+      if (parts.isNotEmpty) return l10n.syncNotAccepted(parts.join(', '));
+      if (s.noAccess) return l10n.syncNoAccess;
+      return l10n.syncUpdateApp;
     case SyncBadgeState.waiting:
       final parts = [
-        if (s.pendingVisits > 0) _count(s.pendingVisits, 'visit'),
-        if (s.pendingPhotos > 0) _count(s.pendingPhotos, 'photo'),
+        if (s.pendingVisits > 0) l10n.countVisits(s.pendingVisits),
+        if (s.pendingPhotos > 0) l10n.countPhotos(s.pendingPhotos),
         // Set, changed and example photos of supervisor's tasks (ADR-0059).
-        if (s.pendingTasks > 0) _count(s.pendingTasks, 'task'),
+        if (s.pendingTasks > 0) l10n.countTasks(s.pendingTasks),
       ];
-      return '${parts.join(', ')} waiting for network';
+      return l10n.syncWaiting(parts.join(', '));
     case SyncBadgeState.synced:
       final at = s.lastSuccessAt;
-      if (at == null) return 'Not synced yet';
-      return 'Synced ${l10n.formatTimeOfDay(TimeOfDay.fromDateTime(at.toLocal()), alwaysUse24HourFormat: true)}';
+      if (at == null) return l10n.syncNever;
+      return l10n.syncedAt(
+        material.formatTimeOfDay(
+          TimeOfDay.fromDateTime(at.toLocal()),
+          alwaysUse24HourFormat: true,
+        ),
+      );
   }
 }
 
@@ -87,7 +95,11 @@ class SyncBadge extends StatelessWidget {
       SyncBadgeState.uploading => (Icons.cloud_upload_outlined, c.pending),
       SyncBadgeState.attention => (SfaStatus.warning.icon, c.warning),
     };
-    final text = syncBadgeText(status, MaterialLocalizations.of(context));
+    final text = syncBadgeText(
+      status,
+      MaterialLocalizations.of(context),
+      context.l10n,
+    );
     return Semantics(
       button: true,
       liveRegion: true,

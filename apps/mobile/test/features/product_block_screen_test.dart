@@ -8,6 +8,7 @@ import 'package:sfa/auth/session.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/features/home/home_screen.dart';
 import 'package:sfa/ui/tokens/tokens.dart';
+import 'package:sfa/l10n/language.dart';
 
 import '../helpers/fake_api.dart' show projectId, userId;
 import '../helpers/field_harness.dart';
@@ -56,6 +57,7 @@ void main() {
   Future<void> startVisit(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         theme: SfaTheme.light(),
         home: HomeScreen(session: session, work: work),
       ),

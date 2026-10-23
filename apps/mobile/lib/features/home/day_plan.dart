@@ -1,5 +1,6 @@
 import '../../data/db/database.dart';
 import '../../data/field_data.dart';
+import '../../l10n/language.dart';
 import '../visit/start_visit.dart';
 import '../visit/visit_context.dart';
 
@@ -185,3 +186,12 @@ bool correctableStatus(VisitRow visit) =>
     visit.cancelledAt == null &&
     (visit.status == VisitStatus.completed ||
         visit.status == VisitStatus.accepted);
+
+/// A planned visit's status in words, in the list and on the map (RFC-4 principle 5).
+String planStatusText(PlanStatus status, AppLocalizations l10n) =>
+    switch (status) {
+      PlanStatus.notStarted => l10n.planNotStarted,
+      PlanStatus.inProgress => l10n.planInProgress,
+      PlanStatus.completed => l10n.planDone,
+      PlanStatus.cancelled => l10n.planCancelled,
+    };

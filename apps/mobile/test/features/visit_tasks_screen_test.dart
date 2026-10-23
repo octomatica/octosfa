@@ -11,6 +11,7 @@ import 'package:sfa/features/home/home_screen.dart';
 import 'package:sfa/features/visit/tasks_block.dart';
 import 'package:sfa/ui/tokens/tokens.dart';
 import 'package:sfa/ui/widgets/test_id.dart';
+import 'package:sfa/l10n/language.dart';
 
 import '../helpers/closing.dart';
 import '../helpers/fake_api.dart' show projectId, userId;
@@ -54,6 +55,7 @@ void main() {
   Future<void> show(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         theme: SfaTheme.light(),
         home: HomeScreen(session: session, work: work),
       ),

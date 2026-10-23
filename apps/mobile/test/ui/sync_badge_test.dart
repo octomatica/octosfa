@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/sync/sync_status.dart';
 import 'package:sfa/ui/widgets/sync_badge.dart';
 
+import '../helpers/l10n.dart';
+
 void main() {
-  const l10n = DefaultMaterialLocalizations();
+  const material = DefaultMaterialLocalizations();
 
   test('four states, in order of what matters (RFC-4 SyncBadge)', () {
     expect(syncBadgeState(const SyncStatus()), SyncBadgeState.synced);
@@ -43,15 +45,15 @@ void main() {
     final s = SyncStatus(pendingVisits: 2, uploadUntil: until);
     expect(syncBadgeState(s), SyncBadgeState.attention);
     expect(
-      syncBadgeText(s, l10n, now: DateTime(2026, 10, 20, 9, 0)),
+      syncBadgeText(s, material, en, now: DateTime(2026, 10, 20, 9, 0)),
       startsWith('Upload possible until '),
     );
     expect(
-      syncBadgeText(s, l10n, now: DateTime(2026, 10, 20, 9, 0)),
+      syncBadgeText(s, material, en, now: DateTime(2026, 10, 20, 9, 0)),
       endsWith('18:00'),
     );
     expect(
-      syncBadgeText(s, l10n, now: DateTime(2026, 10, 26, 9, 0)),
+      syncBadgeText(s, material, en, now: DateTime(2026, 10, 26, 9, 0)),
       'Upload time is over',
     );
   });
@@ -60,45 +62,55 @@ void main() {
     expect(
       syncBadgeText(
         SyncStatus(lastSuccessAt: DateTime(2026, 10, 18, 14, 32)),
-        l10n,
+        material,
+        en,
       ),
       'Synced 14:32',
     );
-    expect(syncBadgeText(const SyncStatus(), l10n), 'Not synced yet');
+    expect(syncBadgeText(const SyncStatus(), material, en), 'Not synced yet');
     expect(
       syncBadgeText(
         const SyncStatus(pendingVisits: 3, pendingPhotos: 41),
-        l10n,
+        material,
+        en,
       ),
       '3 visits, 41 photos waiting for network',
     );
     expect(
-      syncBadgeText(const SyncStatus(pendingPhotos: 1), l10n),
+      syncBadgeText(const SyncStatus(pendingPhotos: 1), material, en),
       '1 photo waiting for network',
     );
     expect(
-      syncBadgeText(const SyncStatus(rejectedVisits: 1), l10n),
+      syncBadgeText(const SyncStatus(rejectedVisits: 1), material, en),
       '1 visit not accepted',
     );
     expect(
-      syncBadgeText(const SyncStatus(noAccess: true), l10n),
+      syncBadgeText(const SyncStatus(noAccess: true), material, en),
       'No access to the project',
     );
     expect(
-      syncBadgeText(const SyncStatus(configUpdateRequired: true), l10n),
+      syncBadgeText(const SyncStatus(configUpdateRequired: true), material, en),
       'Update the app',
     );
     expect(
-      syncBadgeText(const SyncStatus(requiredAppVersion: '2.0.0'), l10n),
+      syncBadgeText(
+        const SyncStatus(requiredAppVersion: '2.0.0'),
+        material,
+        en,
+      ),
       'Update the app',
     );
     expect(
       syncBadgeText(
         const SyncStatus(requiredAppVersion: '2.0.0', pendingVisits: 4),
-        l10n,
+        material,
+        en,
       ),
       '4 visits waiting for network',
     );
-    expect(syncBadgeText(const SyncStatus(running: true), l10n), 'Uploading…');
+    expect(
+      syncBadgeText(const SyncStatus(running: true), material, en),
+      'Uploading…',
+    );
   });
 }

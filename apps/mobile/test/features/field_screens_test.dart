@@ -11,6 +11,7 @@ import 'package:sfa/features/home/home_screen.dart';
 import 'package:sfa/location/geolocation.dart';
 import 'package:sfa/sync/sync_status.dart';
 import 'package:sfa/ui/tokens/tokens.dart';
+import 'package:sfa/l10n/language.dart';
 
 import '../helpers/fake_api.dart' show projectId, userId;
 import '../helpers/field_harness.dart';
@@ -62,6 +63,7 @@ void main() {
   Future<void> show(WidgetTester tester, {bool withSync = true}) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         theme: SfaTheme.light(),
         home: HomeScreen(
           session: session,

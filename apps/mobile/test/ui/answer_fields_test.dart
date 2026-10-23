@@ -6,6 +6,7 @@ import 'package:sfa/ui/widgets/choice_chips.dart';
 import 'package:sfa/ui/widgets/date_fields.dart';
 import 'package:sfa/ui/widgets/number_field.dart';
 import 'package:sfa/ui/widgets/text_answer_field.dart';
+import 'package:sfa/l10n/language.dart';
 
 /// Widget tests of the answer fields of RFC-4 «Поля по типам вопросов» (task 2.12). Each field
 /// runs inside [_Answer], which feeds the saved value back like the visit database does.
@@ -18,6 +19,7 @@ void main() {
   }) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         theme: SfaTheme.light().copyWith(platform: platform),
         home: Scaffold(
           body: Padding(

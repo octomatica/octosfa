@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/features/visit/camera_screen.dart';
+import 'package:sfa/l10n/language.dart';
 
 import '../helpers/field_harness.dart';
 
@@ -18,6 +19,7 @@ void main() {
       final camera = FakeCamera(dir);
       await tester.pumpWidget(
         MaterialApp(
+          localizationsDelegates: AppLocalization.delegates,
           home: CameraScreen(camera: camera, onDone: (_) {}),
         ),
       );
@@ -45,6 +47,7 @@ void main() {
     final camera = FakeCamera(dir);
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         home: CameraScreen(camera: camera, onDone: (_) {}),
       ),
     );
@@ -64,6 +67,7 @@ void main() {
     final kept = <String>[];
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         home: CameraScreen(camera: FakeCamera(dir), onDone: kept.add, limit: 3),
       ),
     );
@@ -89,6 +93,7 @@ void main() {
   testWidgets('with no limit the count has no total', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         home: CameraScreen(camera: FakeCamera(dir), onDone: (_) {}),
       ),
     );
@@ -105,6 +110,7 @@ void main() {
     final camera = FakeCamera(dir, unavailable: 'no_camera');
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         home: CameraScreen(camera: camera, onDone: (_) {}),
       ),
     );

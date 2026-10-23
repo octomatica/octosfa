@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app/app_loader.dart';
 import 'background/os_background_tasks.dart';
@@ -6,6 +7,7 @@ import 'app/dependencies.dart';
 import 'config/app_config.dart';
 import 'device/device_registration.dart';
 import 'errors/error_reporting.dart';
+import 'l10n/language.dart';
 import 'reminders/local_notifications.dart';
 import 'sync/process_ports.dart';
 
@@ -15,8 +17,14 @@ Future<void> main() async {
   await ErrorReporting.run(config, () async {
     WidgetsFlutterBinding.ensureInitialized();
     await OsBackgroundTasks.initialize();
+    // Before the first screen: even a start-up error is in the chosen language (ADR-0094).
+    final language = LanguageController.load(
+      LanguageStore(await getApplicationSupportDirectory()),
+      onError: ErrorReporting.report,
+    );
     runApp(
       AppLoader(
+        language: language,
         create: () async => AppDependencies.create(
           config,
           onDatabaseReset: ErrorReporting.databaseReset,

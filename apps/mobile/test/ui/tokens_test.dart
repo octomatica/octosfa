@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/ui/tokens/tokens.dart';
+import 'package:sfa/l10n/language.dart';
 
 /// WCAG contrast ratio of two opaque colours.
 double contrast(Color a, Color b) {
@@ -156,6 +157,7 @@ void main() {
     late SfaColors seen;
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         theme: SfaTheme.light(),
         darkTheme: SfaTheme.dark(),
         home: Builder(
