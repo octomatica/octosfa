@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:sfa_config/sfa_config.dart' show BlockProgress;
 
+import '../../l10n/language.dart';
 import '../tokens/tokens.dart';
 
 /// A block in the visit overview: its title, «X of Y required» (from `visitProgress` of
@@ -27,11 +28,12 @@ class BlockHeader extends StatelessWidget {
     final c = SfaColors.of(context);
     final p = this.progress;
     final complete = p.complete;
+    final l10n = context.l10n;
     final progress = !p.needed
-        ? 'Optional'
+        ? l10n.blockOptional
         : p.total == 0
-        ? 'No required questions'
-        : '${p.done} of ${p.total} required';
+        ? l10n.blockNoRequired
+        : l10n.blockProgress(p.done, p.total);
     return Card(
       child: ListTile(
         minTileHeight: SfaSize.listRow,
@@ -48,7 +50,7 @@ class BlockHeader extends StatelessWidget {
                   const SizedBox(width: SfaSpacing.xs),
                   Flexible(
                     child: Text(
-                      '$progress · has gaps',
+                      l10n.blockHasGaps(progress),
                       style: TextStyle(color: c.warning),
                     ),
                   ),
@@ -59,7 +61,7 @@ class BlockHeader extends StatelessWidget {
             ? Icon(
                 SfaStatus.success.icon,
                 color: c.success,
-                semanticLabel: 'Done',
+                semanticLabel: l10n.planDone,
               )
             : const Icon(Icons.chevron_right),
       ),

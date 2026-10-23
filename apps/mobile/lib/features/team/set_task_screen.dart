@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../app/field_work.dart';
 import '../../auth/session.dart';
 import '../../data/team.dart';
+import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import 'task_form_screen.dart';
 import 'team_tab.dart';
@@ -31,21 +32,18 @@ class SetTaskScreen extends StatelessWidget {
       context: context,
       builder: (context) => AlertDialog.adaptive(
         key: const Key('set_task.cancel.confirm'),
-        title: const Text('Cancel the task?'),
-        content: const Text(
-          'The task disappears from the phone of the person who does it after '
-          'their next sync.',
-        ),
+        title: Text(context.l10n.setTaskCancelTitle),
+        content: Text(context.l10n.setTaskCancelBody),
         actions: [
           TextButton(
             key: const Key('set_task.cancel.no'),
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Keep it'),
+            child: Text(context.l10n.setTaskKeep),
           ),
           TextButton(
             key: const Key('set_task.cancel.yes'),
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Cancel task'),
+            child: Text(context.l10n.setTaskCancel),
           ),
         ],
       ),
@@ -66,7 +64,7 @@ class SetTaskScreen extends StatelessWidget {
     builder: (context, snapshot) {
       final task = snapshot.data?.where((t) => t.id == taskId).firstOrNull;
       return Scaffold(
-        appBar: AppBar(title: const Text('Task')),
+        appBar: AppBar(title: Text(context.l10n.setTaskTitle)),
         body: task == null ? const SizedBox.shrink() : _body(context, task),
       );
     },
@@ -75,7 +73,8 @@ class SetTaskScreen extends StatelessWidget {
   Widget _body(BuildContext context, SetTask task) {
     final text = Theme.of(context).textTheme;
     final c = SfaColors.of(context);
-    final (label, icon, color) = taskStateLook(task.state, c);
+    final l10n = context.l10n;
+    final (label, icon, color) = taskStateLook(task.state, c, l10n);
     final example = task.examplePath;
     return ListView(
       key: const Key('set_task.list'),
@@ -100,24 +99,21 @@ class SetTaskScreen extends StatelessWidget {
         ),
         if (task.state == SetTaskState.rejected)
           Text(
-            rejectionText(task.rejection),
+            rejectionText(task.rejection, l10n),
             key: const Key('set_task.rejection'),
           ),
         if (task.changePending && task.state != SetTaskState.notSent)
-          const Text(
-            'The change is on the phone and goes with the next sync.',
-            key: Key('set_task.change_pending'),
+          Text(
+            l10n.setTaskChangePending,
+            key: const Key('set_task.change_pending'),
           ),
         const SizedBox(height: SfaSpacing.l),
         Text(task.description, style: text.bodyLarge),
         const SizedBox(height: SfaSpacing.m),
-        Text(
-          task.outletName ?? 'Outlet not on the phone',
-          style: text.titleSmall,
-        ),
-        Text(task.assigneeName ?? 'Not in your team'),
-        Text('Due ${dueOf(context, task.dueDate)}'),
-        if (task.photoRequired) const Text('Photo required'),
+        Text(task.outletName ?? l10n.taskOutletUnknown, style: text.titleSmall),
+        Text(assigneeLabel(task, l10n)),
+        Text(l10n.taskDue(dueOf(context, task.dueDate))),
+        if (task.photoRequired) Text(l10n.taskPhotoRequired),
         if (example != null && File(example).existsSync()) ...[
           const SizedBox(height: SfaSpacing.m),
           ClipRRect(
@@ -141,13 +137,13 @@ class SetTaskScreen extends StatelessWidget {
               task: task,
               onSaved: onSaved,
             ),
-            child: const Text('Change text or due date'),
+            child: Text(l10n.setTaskChange),
           ),
           const SizedBox(height: SfaSpacing.s),
           OutlinedButton(
             key: const Key('set_task.cancel'),
             onPressed: () => _cancel(context, task),
-            child: const Text('Cancel task'),
+            child: Text(l10n.setTaskCancel),
           ),
         ],
       ],
@@ -156,11 +152,10 @@ class SetTaskScreen extends StatelessWidget {
 }
 
 /// Why the server did not accept a task, in plain words (`TaskRejected.code`, ADR-0054 p. 7).
-String rejectionText(String? code) => switch (code) {
-  'invalid_assignee' => 'The person is no longer in the project. Set the task again to someone else.',
-  'invalid_outlet' =>
-    'The outlet is no longer active. Set the task again at another outlet.',
-  '403' => 'The person is no longer in your team.',
-  'conflict' => 'A task with this id already exists. Set it again.',
-  _ => 'The server did not accept the task.',
+String rejectionText(String? code, AppLocalizations l10n) => switch (code) {
+  'invalid_assignee' => l10n.taskRejectAssignee,
+  'invalid_outlet' => l10n.taskRejectOutlet,
+  '403' => l10n.taskRejectNotInTeam,
+  'conflict' => l10n.taskRejectConflict,
+  _ => l10n.taskReject,
 };

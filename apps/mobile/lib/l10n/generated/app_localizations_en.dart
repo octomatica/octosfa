@@ -414,4 +414,907 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mapYouAreHere => 'You are here';
+
+  @override
+  String get answerBlockNotStarted => 'The block is not started';
+
+  @override
+  String get answerTakePhoto => 'Take a photo';
+
+  @override
+  String get answerRequired => 'Not answered';
+
+  @override
+  String answerPhotosTooFew(int count) {
+    return 'Take at least $count photos';
+  }
+
+  @override
+  String get answerPhotosTooMany => 'Too many photos: remove some';
+
+  @override
+  String answerChooseAtLeast(int count) {
+    return 'Choose at least $count';
+  }
+
+  @override
+  String answerChooseAtMost(int count) {
+    return 'Choose at most $count';
+  }
+
+  @override
+  String answerAtLeast(String min) {
+    return 'Must be at least $min';
+  }
+
+  @override
+  String answerOnOrAfter(String date) {
+    return 'Must be on or after $date';
+  }
+
+  @override
+  String get answerTooSmall => 'Too small';
+
+  @override
+  String answerAtMost(String max) {
+    return 'Must be at most $max';
+  }
+
+  @override
+  String answerOnOrBefore(String date) {
+    return 'Must be on or before $date';
+  }
+
+  @override
+  String get answerTooLarge => 'Too large';
+
+  @override
+  String answerTooLong(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'At most $count characters',
+      one: 'At most 1 character',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get answerInvalidRange => 'The start is after the end';
+
+  @override
+  String answerPeriodTooLong(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'At most $count days',
+      one: 'At most 1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get answerWholeNumber => 'Enter a whole number';
+
+  @override
+  String get answerCheck => 'Check the answer';
+
+  @override
+  String get rejectInvalidAnswers =>
+      'Some answers do not match the visit form.';
+
+  @override
+  String get rejectInvalidPhotos =>
+      'The photos do not match the answers of the visit.';
+
+  @override
+  String get rejectOutletNotAssigned =>
+      'The outlet is not assigned to you any more.';
+
+  @override
+  String get rejectUnknownOutlet => 'The outlet is no longer in the project.';
+
+  @override
+  String get rejectUnknownTemplate =>
+      'The server does not know this visit form.';
+
+  @override
+  String get rejectVisitConflict =>
+      'The server already has a different copy of this visit.';
+
+  @override
+  String get rejectCorrectionNotSupported =>
+      'The visit cannot be changed after sending.';
+
+  @override
+  String get rejectEditWindowClosed =>
+      'The time to correct this visit is over.';
+
+  @override
+  String get rejectInvalidCancellation =>
+      'The cancelled visit could not be recorded.';
+
+  @override
+  String get rejectUnknownCancelReason =>
+      'The server does not know this cancel reason.';
+
+  @override
+  String get rejectUnknownTask =>
+      'A task of the visit is not yours or not for this outlet.';
+
+  @override
+  String get rejectInvalidTaskResults =>
+      'The task results do not match the tasks.';
+
+  @override
+  String get rejectVisit => 'The server did not accept the visit.';
+
+  @override
+  String get rejectPhotoVisitRejected => 'Its visit was not accepted.';
+
+  @override
+  String get rejectPhotoTooLarge => 'The photo file is too large.';
+
+  @override
+  String get rejectPhotoFileMissing =>
+      'The photo file is missing on this phone.';
+
+  @override
+  String get rejectPhotoUploadFailed => 'The upload kept failing.';
+
+  @override
+  String get rejectPhotoNotFound => 'The server does not expect this photo.';
+
+  @override
+  String get rejectPhotoConflict =>
+      'The server already has a different photo with this id.';
+
+  @override
+  String get rejectPhoto => 'The server did not accept the photo.';
+
+  @override
+  String get reminderNotificationTitle => 'Visits not uploaded';
+
+  @override
+  String reminderNotificationBody(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Not uploaded: $count visits. Connect to the network.',
+      one: 'Not uploaded: 1 visit. Connect to the network.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get reminderChannel => 'Upload reminders';
+
+  @override
+  String get reminderChannelDescription =>
+      'Visits not uploaded at the end of the day';
+
+  @override
+  String get uploadTitle => 'Upload';
+
+  @override
+  String get uploadSyncing => 'Syncing…';
+
+  @override
+  String uploadLastSync(String when) {
+    return 'Last sync: $when';
+  }
+
+  @override
+  String uploadDeactivated(String when) {
+    return 'Your account is deactivated. Connect to the network to send your visits by $when: after that they are deleted from this phone. Contact your supervisor.';
+  }
+
+  @override
+  String get uploadNoAccess =>
+      'You have no access to the project. Contact your supervisor.';
+
+  @override
+  String get uploadAppUnsupported =>
+      'This version of the app is no longer supported. What you did is still sent; update the app to start new visits.';
+
+  @override
+  String get uploadConfigNewer =>
+      'The project uses a newer visit form. Update the app; until then visits use the previous form.';
+
+  @override
+  String get uploadWaiting => 'Waiting to be sent';
+
+  @override
+  String get uploadAllSent => 'Everything is sent.';
+
+  @override
+  String get uploadPhotosAfterVisits => 'Sent after their visits';
+
+  @override
+  String get uploadSentWithNetwork =>
+      'They are sent as soon as there is network.';
+
+  @override
+  String get uploadNotAccepted => 'Not accepted';
+
+  @override
+  String uploadRejectedVisit(String outlet, String when) {
+    return '$outlet, $when';
+  }
+
+  @override
+  String uploadRejectedPhoto(String when) {
+    return 'Photo, $when';
+  }
+
+  @override
+  String uploadRejectedKept(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Contact your supervisor. They stay on this phone for $days days.',
+      one: 'Contact your supervisor. They stay on this phone for 1 day.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get uploadTestDeleteKey => 'Delete database key (test)';
+
+  @override
+  String get uploadTestKeyDeleted => 'Database key deleted';
+
+  @override
+  String get uploadTestKeyDeletedBody =>
+      'Close the app completely and open it again. It will ask you to sign in to unlock the saved visits.';
+
+  @override
+  String get updateTitle => 'Update the app';
+
+  @override
+  String get updateBody =>
+      'This version of the app is no longer supported. Everything you did is sent. Install the latest version to start new visits.';
+
+  @override
+  String updateVersions(String installed, String required) {
+    return 'Installed $installed, required $required or later';
+  }
+
+  @override
+  String get updateChecking => 'Checking…';
+
+  @override
+  String get updateCheckAgain => 'Check again';
+
+  @override
+  String updateAvailable(String version) {
+    return 'Update available · $version';
+  }
+
+  @override
+  String get updateAvailableHint =>
+      'Install the new version from TestFlight or App Distribution.';
+
+  @override
+  String get dismiss => 'Dismiss';
+
+  @override
+  String get blockOptional => 'Optional';
+
+  @override
+  String get blockNoRequired => 'No required questions';
+
+  @override
+  String blockProgress(int done, int total) {
+    return '$done of $total required';
+  }
+
+  @override
+  String blockHasGaps(String progress) {
+    return '$progress · has gaps';
+  }
+
+  @override
+  String get done => 'Done';
+
+  @override
+  String choiceSelected(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String get choiceChoose => 'Choose';
+
+  @override
+  String get search => 'Search';
+
+  @override
+  String get nothingFound => 'Nothing found';
+
+  @override
+  String choiceDone(int count) {
+    return 'Done · $count selected';
+  }
+
+  @override
+  String get dateLabel => 'Date';
+
+  @override
+  String get dateFrom => 'From';
+
+  @override
+  String get dateTo => 'To';
+
+  @override
+  String dateNotSet(String label) {
+    return '$label: not set';
+  }
+
+  @override
+  String dateSet(String label, String date) {
+    return '$label: $date';
+  }
+
+  @override
+  String get clear => 'Clear';
+
+  @override
+  String get numberLess => 'Less';
+
+  @override
+  String get numberMore => 'More';
+
+  @override
+  String get photoUploaded => 'Uploaded';
+
+  @override
+  String photoLabel(String status) {
+    return 'Photo, $status';
+  }
+
+  @override
+  String get takePhoto => 'Take a photo';
+
+  @override
+  String get cameraDenied =>
+      'The app has no access to the camera. Allow it in the phone settings.';
+
+  @override
+  String get cameraUnavailable => 'The camera is not available.';
+
+  @override
+  String get cameraClose => 'Close the camera';
+
+  @override
+  String get cameraRetake => 'Retake';
+
+  @override
+  String get cameraShutter => 'Take the photo';
+
+  @override
+  String cameraSaved(int count) {
+    return '$count saved';
+  }
+
+  @override
+  String cameraSavedOf(int count, int limit) {
+    return '$count of $limit saved';
+  }
+
+  @override
+  String get tasksTitle => 'Tasks';
+
+  @override
+  String taskDue(String date) {
+    return 'Due $date';
+  }
+
+  @override
+  String get taskPhotoRequired => 'Photo required';
+
+  @override
+  String get taskCancelled => 'Cancelled';
+
+  @override
+  String get taskExample => 'Example';
+
+  @override
+  String get taskExampleMissing =>
+      'The example photo has not reached the phone yet. Sync to get it.';
+
+  @override
+  String get taskDone => 'Done';
+
+  @override
+  String get taskNotDone => 'Not done';
+
+  @override
+  String get taskComment => 'Comment';
+
+  @override
+  String get taskExamplePhoto => 'Example photo';
+
+  @override
+  String get blockNotApplicable => 'This block does not apply to this visit.';
+
+  @override
+  String get blockBack => 'Back to the visit';
+
+  @override
+  String get blockNext => 'Next block';
+
+  @override
+  String get questionRequired => 'Required';
+
+  @override
+  String photoLimitMin(int min) {
+    return 'At least $min';
+  }
+
+  @override
+  String photoLimitMax(int max) {
+    return 'Up to $max';
+  }
+
+  @override
+  String photoLimitMinMax(int min, int max) {
+    return 'At least $min, up to $max';
+  }
+
+  @override
+  String get galleryFailed => 'The gallery could not be opened.';
+
+  @override
+  String get photoSourceCamera => 'Camera';
+
+  @override
+  String get photoSourceGallery => 'Gallery';
+
+  @override
+  String get photoTitle => 'Photo';
+
+  @override
+  String get photoGone => 'The photo is uploaded and no longer on the phone.';
+
+  @override
+  String get photoDelete => 'Delete photo';
+
+  @override
+  String get visitEditWindowOver => 'The time to correct this visit is over.';
+
+  @override
+  String get visitPhotoFailed => 'The photo could not be saved. Take it again.';
+
+  @override
+  String get visitTaskPhotoNeeded =>
+      'This task needs a photo. Take one, then mark it done.';
+
+  @override
+  String get visitFinishFailed => 'The visit could not be finished. Try again.';
+
+  @override
+  String get visitCancelFailed =>
+      'The visit could not be cancelled. Try again.';
+
+  @override
+  String get visitTitle => 'Visit';
+
+  @override
+  String get visitMissing =>
+      'This visit cannot be opened: its form is not on the phone. Sync and try again.';
+
+  @override
+  String get visitCancel => 'Cancel visit';
+
+  @override
+  String get visitCorrecting =>
+      'Correcting the visit. Finish it again to send the correction.';
+
+  @override
+  String get visitNoLocation => 'Started without location';
+
+  @override
+  String get visitEdit => 'Edit visit';
+
+  @override
+  String get visitFinishing => 'Finishing…';
+
+  @override
+  String get visitCancelling => 'Cancelling…';
+
+  @override
+  String get visitFinish => 'Finish visit';
+
+  @override
+  String get visitFinishTitle => 'Finish the visit?';
+
+  @override
+  String get visitFinishCorrection =>
+      'The correction will be sent as soon as there is network.';
+
+  @override
+  String get visitFinishSend => 'It will be sent as soon as there is network.';
+
+  @override
+  String get visitNotYet => 'Not yet';
+
+  @override
+  String get visitGapsTitle => 'Fill these in to finish the visit';
+
+  @override
+  String visitGap(String block, String question) {
+    return '$block → $question';
+  }
+
+  @override
+  String visitProductGaps(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count products have gaps',
+      one: '1 product has gaps',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String visitElapsed(String duration) {
+    return 'In the visit for $duration';
+  }
+
+  @override
+  String get durationUnderMinute => 'less than a minute';
+
+  @override
+  String durationMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String visitCancelledAt(String time, String reason) {
+    return 'Cancelled at $time: $reason';
+  }
+
+  @override
+  String visitFinishedAt(String time) {
+    return 'Finished at $time';
+  }
+
+  @override
+  String visitTook(String duration) {
+    return 'Took $duration';
+  }
+
+  @override
+  String visitCorrectedAt(String time) {
+    return 'Corrected at $time';
+  }
+
+  @override
+  String visitRejected(String reason) {
+    return 'Not accepted: $reason';
+  }
+
+  @override
+  String get visitCancelledReadOnly => 'A cancelled visit cannot be changed.';
+
+  @override
+  String get visitReadOnly => 'This visit can no longer be changed.';
+
+  @override
+  String visitEditUntil(String when) {
+    return 'You can correct it until $when.';
+  }
+
+  @override
+  String get cancelTitle => 'Cancel the visit?';
+
+  @override
+  String get cancelBody =>
+      'Its answers and photos are deleted from the phone. The cancellation with its reason is sent to the server.';
+
+  @override
+  String get cancelNoReasons =>
+      'The cancel reasons have not reached the phone yet. Connect to the network and sync.';
+
+  @override
+  String get cancelWhy => 'Why?';
+
+  @override
+  String get cancelComment => 'Comment (optional)';
+
+  @override
+  String get cancelKeep => 'Keep the visit';
+
+  @override
+  String get skuNoProducts => 'There are no products to check at this outlet.';
+
+  @override
+  String get skuMarkRest => 'Mark the rest: on shelf';
+
+  @override
+  String get skuNoMatch => 'No products match the filters.';
+
+  @override
+  String get skuOtherCategory => 'Other';
+
+  @override
+  String get skuAllAnswered => 'Every product in the list is answered.';
+
+  @override
+  String skuMarkTitle(String products) {
+    return 'Mark $products as on the shelf?';
+  }
+
+  @override
+  String skuMarkBody(String question, int seconds) {
+    return '«$question» becomes «Yes» for every product of this list without an answer. You can undo it for $seconds seconds.';
+  }
+
+  @override
+  String get skuMark => 'Mark';
+
+  @override
+  String skuMarked(String products) {
+    return 'Marked $products.';
+  }
+
+  @override
+  String get undo => 'Undo';
+
+  @override
+  String countProducts(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count products',
+      one: '1 product',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String skuFilled(int done, int total) {
+    return 'Filled $done of $total';
+  }
+
+  @override
+  String get skuSearch => 'Name or code';
+
+  @override
+  String get skuFilterAll => 'All';
+
+  @override
+  String get skuFilterUnfilled => 'Not filled';
+
+  @override
+  String get skuFilterGaps => 'With gaps';
+
+  @override
+  String get skuBrand => 'Brand';
+
+  @override
+  String get skuCategory => 'Category';
+
+  @override
+  String skuChipValue(String name, String value) {
+    return '$name: $value';
+  }
+
+  @override
+  String get skuAny => 'Any';
+
+  @override
+  String get skuRowNotFilled => 'Not filled';
+
+  @override
+  String get skuRowFilled => 'Filled';
+
+  @override
+  String get skuRowGap => 'Has a gap';
+
+  @override
+  String lastPrice(String price) {
+    return 'Last time: $price';
+  }
+
+  @override
+  String get yes => 'Yes';
+
+  @override
+  String get no => 'No';
+
+  @override
+  String get teamPeople => 'People';
+
+  @override
+  String teamTasks(int count) {
+    return 'Tasks ($count)';
+  }
+
+  @override
+  String teamAsOf(String time) {
+    return 'Data as of $time';
+  }
+
+  @override
+  String get teamEmpty =>
+      'No one in your team yet. The project admin sets who reports to you.';
+
+  @override
+  String get teamTasksEmpty => 'No tasks yet. Set one with «New task».';
+
+  @override
+  String get teamSupervisor => 'Supervisor';
+
+  @override
+  String teamPlannedDone(int done, int planned) {
+    return '$done of $planned planned';
+  }
+
+  @override
+  String teamUnplanned(int count) {
+    return '$count outside the plan';
+  }
+
+  @override
+  String teamOutsideGeofence(int count) {
+    return '$count outside the geofence';
+  }
+
+  @override
+  String get teamNoVisits => 'No visits today';
+
+  @override
+  String teamLastVisit(String outlet, String time) {
+    return 'Last visit: $outlet, $time';
+  }
+
+  @override
+  String get teamOutletUnknownLower => 'outlet not on the phone';
+
+  @override
+  String get teamNeverSynced => 'Has not synced yet';
+
+  @override
+  String teamNoSyncSince(String when) {
+    return 'No sync since $when';
+  }
+
+  @override
+  String get taskStateWaiting => 'Waiting for network';
+
+  @override
+  String get taskStateOpen => 'Open';
+
+  @override
+  String get taskStateExpired => 'Expired';
+
+  @override
+  String get taskStateRejected => 'Not accepted';
+
+  @override
+  String get taskOutletUnknown => 'Outlet not on the phone';
+
+  @override
+  String get taskNotInTeam => 'Not in your team';
+
+  @override
+  String get taskChangePending => 'change waiting for network';
+
+  @override
+  String get memberPlanToday => 'Plan for today';
+
+  @override
+  String get memberNewTaskHere => 'New task here';
+
+  @override
+  String get memberNoTasks => 'No tasks.';
+
+  @override
+  String memberOpenTasks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count open tasks',
+      one: '1 open task',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get setTaskCancelTitle => 'Cancel the task?';
+
+  @override
+  String get setTaskCancelBody =>
+      'The task disappears from the phone of the person who does it after their next sync.';
+
+  @override
+  String get setTaskKeep => 'Keep it';
+
+  @override
+  String get setTaskCancel => 'Cancel task';
+
+  @override
+  String get setTaskTitle => 'Task';
+
+  @override
+  String get setTaskChangePending =>
+      'The change is on the phone and goes with the next sync.';
+
+  @override
+  String get setTaskChange => 'Change text or due date';
+
+  @override
+  String get taskRejectAssignee =>
+      'The person is no longer in the project. Set the task again to someone else.';
+
+  @override
+  String get taskRejectOutlet =>
+      'The outlet is no longer active. Set the task again at another outlet.';
+
+  @override
+  String get taskRejectNotInTeam => 'The person is no longer in your team.';
+
+  @override
+  String get taskRejectConflict =>
+      'A task with this id already exists. Set it again.';
+
+  @override
+  String get taskReject => 'The server did not accept the task.';
+
+  @override
+  String get taskMe => 'Me';
+
+  @override
+  String get taskFormNew => 'New task';
+
+  @override
+  String get taskFormChange => 'Change task';
+
+  @override
+  String get taskFormSaveFailed => 'Could not save the task. Try again.';
+
+  @override
+  String get taskFormSet => 'Set task';
+
+  @override
+  String get save => 'Save';
+
+  @override
+  String get taskFormWho => 'Who';
+
+  @override
+  String get taskFormChooseWho => 'Choose who does it';
+
+  @override
+  String get taskFormWhoError => 'Choose who does the task.';
+
+  @override
+  String get taskFormOutlet => 'Outlet';
+
+  @override
+  String get taskFormChooseOutlet => 'Choose the outlet';
+
+  @override
+  String get taskFormOutletError => 'Choose the outlet.';
+
+  @override
+  String get taskFormDue => 'Due';
+
+  @override
+  String get taskFormWhat => 'What to do';
+
+  @override
+  String get taskFormWhatError => 'Write what to do.';
+
+  @override
+  String get taskFormPhotoHint =>
+      'The task can be marked done only with a photo.';
+
+  @override
+  String get taskFormExample => 'Example photo (optional)';
+
+  @override
+  String get remove => 'Remove';
 }

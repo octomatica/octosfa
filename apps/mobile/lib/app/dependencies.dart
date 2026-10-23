@@ -13,6 +13,7 @@ import '../data/db/database.dart';
 import '../data/db/database_id.dart';
 import '../data/db/open_database.dart';
 import '../device/device_registration.dart';
+import '../l10n/language.dart';
 import '../security/key_backup.dart';
 import '../security/key_recovery.dart';
 import '../security/secure_store.dart';
@@ -54,8 +55,8 @@ class AppDependencies {
   /// reports unexpected errors of the sync and the field screens. [lock] makes sync sessions and
   /// refreshes wait for a background task's and [background] schedules the upload task
   /// (ADR-0022). [appVersion] goes with every request and is compared with the minimum version
-  /// (ADR-0044); null — not told, never «update the app». Other parameters replace platform parts
-  /// in tests.
+  /// (ADR-0044); null — not told, never «update the app». [language] gives the reminder its texts
+  /// (ADR-0094 p. 9); null — English. Other parameters replace platform parts in tests.
   static Future<AppDependencies> create(
     AppConfig config, {
     SecureStore? store,
@@ -71,6 +72,7 @@ class AppDependencies {
     Notifications? notifications,
     HttpClientAdapter? http,
     String? appVersion,
+    LanguageController? language,
   }) async {
     loadTimeZones();
     final secrets = store ?? SecureStore();
@@ -136,7 +138,12 @@ class AppDependencies {
       background,
       notifications == null
           ? null
-          : EndOfDayReminder(database, notifications, onError: onSyncError),
+          : EndOfDayReminder(
+              database,
+              notifications,
+              onError: onSyncError,
+              strings: language?.strings,
+            ),
     );
   }
 

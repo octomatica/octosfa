@@ -6,11 +6,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../auth/auth_repository.dart';
 import '../background/background_tasks.dart';
 import '../errors/error_reporting.dart';
+import '../l10n/language.dart';
 import '../reminders/end_of_day_reminder.dart';
 import '../features/login/login_bloc.dart';
 import '../features/login/login_screen.dart';
 import '../features/home/home_screen.dart';
-import '../l10n/language.dart';
 import '../session/session_bloc.dart';
 import '../sync/sync_scheduler.dart';
 import '../sync/sync_service.dart';
@@ -86,7 +86,17 @@ class _SfaAppState extends State<SfaApp> {
   final _navigator = GlobalKey<NavigatorState>();
 
   @override
+  void initState() {
+    super.initState();
+    _language.addListener(_languageChanged);
+  }
+
+  /// A scheduled reminder is rewritten in the new language (ADR-0094 p. 9).
+  void _languageChanged() => unawaited(widget.reminder?.update());
+
+  @override
   void dispose() {
+    _language.removeListener(_languageChanged);
     if (widget.language == null) _language.dispose();
     unawaited(_pending?.cancel());
     _scheduler?.stop();

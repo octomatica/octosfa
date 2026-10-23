@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/language.dart';
 import '../tokens/tokens.dart';
 import 'test_id.dart';
 
@@ -14,9 +15,9 @@ class YesNoToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      Expanded(child: _segment(context, true, 'Yes')),
+      Expanded(child: _segment(context, true, context.l10n.yes)),
       const SizedBox(width: SfaSpacing.s),
-      Expanded(child: _segment(context, false, 'No')),
+      Expanded(child: _segment(context, false, context.l10n.no)),
     ],
   );
 

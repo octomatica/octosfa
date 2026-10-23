@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../l10n/language.dart';
 import '../../photos/camera.dart';
 import '../../ui/tokens/tokens.dart';
 
@@ -128,15 +129,14 @@ class _CameraScreenState extends State<CameraScreen>
     final session = _session;
     final Widget view;
     if (_error != null) {
+      final denied =
+          _error is CameraUnavailableException &&
+          (_error! as CameraUnavailableException).code == 'denied';
       view = Center(
         child: Padding(
           padding: const EdgeInsets.all(SfaSpacing.xl),
           child: Text(
-            _error is CameraUnavailableException &&
-                    (_error! as CameraUnavailableException).code == 'denied'
-                ? 'The app has no access to the camera. Allow it in the phone '
-                      'settings.'
-                : 'The camera is not available.',
+            denied ? context.l10n.cameraDenied : context.l10n.cameraUnavailable,
             key: const Key('camera.error'),
             textAlign: TextAlign.center,
             style: const TextStyle(color: SfaCameraColors.foreground),
@@ -161,7 +161,7 @@ class _CameraScreenState extends State<CameraScreen>
               alignment: Alignment.topLeft,
               child: IconButton(
                 key: const Key('camera.close'),
-                tooltip: 'Close the camera',
+                tooltip: context.l10n.cameraClose,
                 color: SfaCameraColors.foreground,
                 icon: const Icon(Icons.close),
                 onPressed: () => Navigator.of(context).pop(),
@@ -196,7 +196,7 @@ class _CameraScreenState extends State<CameraScreen>
                                 ),
                               ),
                               onPressed: _retake,
-                              child: const Text('Retake'),
+                              child: Text(context.l10n.cameraRetake),
                             ),
                           ),
                           const SizedBox(width: SfaSpacing.l),
@@ -204,14 +204,14 @@ class _CameraScreenState extends State<CameraScreen>
                             child: FilledButton(
                               key: const Key('camera.done'),
                               onPressed: _done,
-                              child: const Text('Done'),
+                              child: Text(context.l10n.done),
                             ),
                           ),
                         ],
                       )
                     : Semantics(
                         button: true,
-                        label: 'Take the photo',
+                        label: context.l10n.cameraShutter,
                         child: GestureDetector(
                           key: const Key('camera.shutter'),
                           onTap: session == null ? null : _capture,
@@ -249,7 +249,10 @@ class _KeptCount extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = limit == null ? '$kept saved' : '$kept of $limit saved';
+    final limit = this.limit;
+    final text = limit == null
+        ? context.l10n.cameraSaved(kept)
+        : context.l10n.cameraSavedOf(kept, limit);
     return Semantics(
       liveRegion: true,
       child: DecoratedBox(

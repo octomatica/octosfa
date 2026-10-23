@@ -248,7 +248,7 @@ void main() {
     );
 
     test('the assignees: the user first, then the team', () async {
-      expect(await assignees(work.team!, session), [
+      expect(await assignees(work.team!, session, me: 'Me'), [
         (userId, 'Me'),
         (memberId, 'Anna'),
         (otherMemberId, 'Boris'),

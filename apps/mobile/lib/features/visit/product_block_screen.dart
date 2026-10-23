@@ -8,6 +8,7 @@ import '../../app/field_work.dart';
 import '../../data/db/database.dart';
 import '../../data/field_data.dart' show lastPriceKey;
 import '../../data/visits.dart' show SnapshotItem;
+import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
 import '../../ui/widgets/date_fields.dart' show isoDay;
@@ -232,14 +233,14 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
               : null,
         ),
         body: !shown
-            ? const BlockNotice(
-                key: Key('block.hidden'),
-                text: 'This block does not apply to this visit.',
+            ? BlockNotice(
+                key: const Key('block.hidden'),
+                text: context.l10n.blockNotApplicable,
               )
             : items.isEmpty
-            ? const BlockNotice(
-                key: Key('block.empty'),
-                text: 'There are no products to check at this outlet.',
+            ? BlockNotice(
+                key: const Key('block.empty'),
+                text: context.l10n.skuNoProducts,
               )
             : _list(context, block, rows, state.currency, date),
         bottomNavigationBar: BottomActionBar(
@@ -250,8 +251,8 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
                   child: OutlinedButton(
                     key: const Key('block.mark_rest'),
                     onPressed: () => _markRest(context, block, markQuestion),
-                    child: const Text(
-                      'Mark the rest: on shelf',
+                    child: Text(
+                      context.l10n.skuMarkRest,
                       textAlign: TextAlign.center,
                     ),
                   ),
@@ -299,9 +300,9 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
     String date,
   ) {
     if (rows.isEmpty) {
-      return const BlockNotice(
-        key: Key('rows.none'),
-        text: 'No products match the filters.',
+      return BlockNotice(
+        key: const Key('rows.none'),
+        text: context.l10n.skuNoMatch,
       );
     }
     // Groups by category in snapshot order: the snapshot is ordered by category (ADR-0033 p. 2).
@@ -322,7 +323,10 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
             slivers: [
               SliverPersistentHeader(
                 pinned: true,
-                delegate: _CategoryHeader(category ?? 'Other', items.length),
+                delegate: _CategoryHeader(
+                  category ?? context.l10n.skuOtherCategory,
+                  items.length,
+                ),
               ),
               SliverList.builder(
                 itemCount: items.length,
@@ -357,37 +361,32 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
     final rows = _rows ?? const [];
     final products = restToMark(bloc.state, block, rows);
     final messenger = ScaffoldMessenger.of(context);
+    final l10n = context.l10n;
     if (products.isEmpty) {
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(
-          const SnackBar(
-            content: Text('Every product in the list is answered.'),
-          ),
-        );
+        ..showSnackBar(SnackBar(content: Text(l10n.skuAllAnswered)));
       return;
     }
-    final count = _products(products.length);
+    final count = l10n.countProducts(products.length);
     final ok = await showAdaptiveDialog<bool>(
       context: context,
       builder: (dialog) => AlertDialog.adaptive(
-        title: Text('Mark $count as on the shelf?'),
+        title: Text(l10n.skuMarkTitle(count)),
         content: Text(
-          '«${question.label}» becomes «Yes» for every product of this list '
-          'without an answer. You can undo it for '
-          '${VisitBloc.undoWindow.inSeconds} seconds.',
+          l10n.skuMarkBody(question.label, VisitBloc.undoWindow.inSeconds),
         ),
         actions: [
           adaptiveAction(
             dialog,
             key: const Key('mark_rest.cancel'),
-            label: 'Cancel',
+            label: l10n.cancel,
             onPressed: () => Navigator.of(dialog).pop(false),
           ),
           adaptiveAction(
             dialog,
             key: const Key('mark_rest.confirm'),
-            label: 'Mark',
+            label: l10n.skuMark,
             onPressed: () => Navigator.of(dialog).pop(true),
           ),
         ],
@@ -403,20 +402,22 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
       ..showSnackBar(
         SnackBar(
           key: const Key('mark_rest.done'),
-          content: Text('Marked ${_products(mark.products.length)}.'),
+          content: Text(
+            context.l10n.skuMarked(
+              context.l10n.countProducts(mark.products.length),
+            ),
+          ),
           duration: VisitBloc.undoWindow,
           persist: false,
           action: SnackBarAction(
             key: const Key('mark_rest.undo'),
-            label: 'Undo',
+            label: context.l10n.undo,
             onPressed: () => bloc.add(const RestMarkUndone()),
           ),
         ),
       );
   }
 }
-
-String _products(int n) => n == 1 ? '1 product' : '$n products';
 
 /// A dialog action that looks native: a Cupertino action on iOS, a text button elsewhere.
 Widget adaptiveAction(
@@ -453,7 +454,7 @@ class _Counter extends StatelessWidget {
               .length;
         },
         builder: (context, done) => Text(
-          'Filled $done of $total',
+          context.l10n.skuFilled(done, total),
           key: const Key('block.counter'),
           style: Theme.of(context).textTheme.bodyMedium,
         ),
@@ -501,13 +502,13 @@ class _Filters extends StatelessWidget implements PreferredSizeWidget {
               decoration: InputDecoration(
                 isDense: true,
                 prefixIcon: const Icon(Icons.search),
-                hintText: 'Name or code',
+                hintText: context.l10n.skuSearch,
                 border: const OutlineInputBorder(),
                 suffixIcon: filters.query.isEmpty
                     ? null
                     : IconButton(
                         key: const Key('rows.search.clear'),
-                        tooltip: 'Clear',
+                        tooltip: context.l10n.clear,
                         icon: const Icon(Icons.close),
                         onPressed: () {
                           search.clear();
@@ -526,10 +527,10 @@ class _Filters extends StatelessWidget implements PreferredSizeWidget {
               scrollDirection: Axis.horizontal,
               child: Row(
                 children: [
-                  for (final (status, label) in const [
-                    (RowFilter.all, 'All'),
-                    (RowFilter.unfilled, 'Not filled'),
-                    (RowFilter.gaps, 'With gaps'),
+                  for (final (status, label) in [
+                    (RowFilter.all, context.l10n.skuFilterAll),
+                    (RowFilter.unfilled, context.l10n.skuFilterUnfilled),
+                    (RowFilter.gaps, context.l10n.skuFilterGaps),
                   ])
                     Padding(
                       padding: const EdgeInsets.only(right: SfaSpacing.s),
@@ -544,7 +545,7 @@ class _Filters extends StatelessWidget implements PreferredSizeWidget {
                   if (brands.length > 1)
                     _ValueChip(
                       key: const Key('rows.brand'),
-                      name: 'Brand',
+                      name: context.l10n.skuBrand,
                       value: filters.brand,
                       values: brands,
                       onChanged: (v) =>
@@ -553,7 +554,7 @@ class _Filters extends StatelessWidget implements PreferredSizeWidget {
                   if (categories.length > 1)
                     _ValueChip(
                       key: const Key('rows.category'),
-                      name: 'Category',
+                      name: context.l10n.skuCategory,
                       value: filters.category,
                       values: categories,
                       onChanged: (v) =>
@@ -591,7 +592,9 @@ class _ValueChip extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(right: SfaSpacing.s),
     child: FilterChip(
-      label: Text(value == null ? name : '$name: $value'),
+      label: Text(
+        value == null ? name : context.l10n.skuChipValue(name, value!),
+      ),
       selected: value != null,
       onSelected: (_) async {
         final picked = await showModalBottomSheet<(String?,)>(
@@ -605,7 +608,7 @@ class _ValueChip extends StatelessWidget {
                   ListTile(
                     key: Key('rows.value.${v ?? '*'}'),
                     minTileHeight: SfaSize.listRow,
-                    title: Text(v ?? 'Any'),
+                    title: Text(v ?? context.l10n.skuAny),
                     trailing: v == value ? const Icon(Icons.check) : null,
                     onTap: () => Navigator.of(sheet).pop((v,)),
                   ),
@@ -786,10 +789,18 @@ class _RowView extends StatelessWidget {
       RowStatus.empty => (
         Icons.radio_button_unchecked,
         c.textSecondary,
-        'Not filled',
+        context.l10n.skuRowNotFilled,
       ),
-      RowStatus.done => (SfaStatus.success.icon, c.success, 'Filled'),
-      RowStatus.gap => (SfaStatus.warning.icon, c.warning, 'Has a gap'),
+      RowStatus.done => (
+        SfaStatus.success.icon,
+        c.success,
+        context.l10n.skuRowFilled,
+      ),
+      RowStatus.gap => (
+        SfaStatus.warning.icon,
+        c.warning,
+        context.l10n.skuRowGap,
+      ),
     };
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -911,7 +922,12 @@ class _RowView extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(top: SfaSpacing.xs),
             child: Text(
-              lastPriceHint(price, row.currency, decimalSeparator(context)),
+              lastPriceHint(
+                price,
+                row.currency,
+                decimalSeparator(context),
+                context.l10n,
+              ),
               key: const Key('question.last_price'),
               style: text.bodySmall?.copyWith(color: c.textSecondary),
             ),
@@ -930,7 +946,7 @@ class _RowView extends StatelessWidget {
                 const SizedBox(width: SfaSpacing.xs),
                 Flexible(
                   child: Text(
-                    errorText(q, code, visitDate: row.visitDate),
+                    errorText(q, code, context.l10n, visitDate: row.visitDate),
                     style: TextStyle(color: c.warning),
                   ),
                 ),
@@ -944,9 +960,14 @@ class _RowView extends StatelessWidget {
 
 /// The hint under a `money` field of a SKU (S5-10): «Last time: 4,99 PLN (14.10)» with the region's
 /// [separator]. Only shown, never put into the field: the worker types what is on the shelf now.
-String lastPriceHint(LastPriceRow price, String currency, String separator) {
+String lastPriceHint(
+  LastPriceRow price,
+  String currency,
+  String separator,
+  AppLocalizations l10n,
+) {
   final value = price.value.replaceFirst('.', separator);
   final date = price.date.split('-');
   final day = date.length == 3 ? ' (${date[2]}.${date[1]})' : '';
-  return 'Last time: $value${currency.isEmpty ? '' : ' $currency'}$day';
+  return l10n.lastPrice('$value${currency.isEmpty ? '' : ' $currency'}$day');
 }

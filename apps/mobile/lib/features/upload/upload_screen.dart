@@ -6,6 +6,7 @@ import '../../app/field_work.dart';
 import '../../auth/session.dart';
 import '../../data/db/database.dart';
 import '../../data/field_data.dart';
+import '../../l10n/language.dart';
 import '../../sync/sync_status.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
@@ -44,7 +45,7 @@ class _UploadScreenState extends State<UploadScreen> {
     builder: (context, statusSnapshot) {
       final status = statusSnapshot.data ?? const SyncStatus();
       return Scaffold(
-        appBar: AppBar(title: const Text('Upload')),
+        appBar: AppBar(title: Text(context.l10n.uploadTitle)),
         body: StreamBuilder<List<VisitSummary>>(
           stream: _visits,
           builder: (context, visitsSnapshot) => StreamBuilder<List<PhotoRow>>(
@@ -63,7 +64,11 @@ class _UploadScreenState extends State<UploadScreen> {
             onPressed: status.running
                 ? null
                 : () => unawaited(widget.sync.syncNow()),
-            child: Text(status.running ? 'Syncing…' : 'Sync now'),
+            child: Text(
+              status.running
+                  ? context.l10n.uploadSyncing
+                  : context.l10n.syncNow,
+            ),
           ),
         ),
       );
@@ -77,7 +82,8 @@ class _UploadScreenState extends State<UploadScreen> {
     List<PhotoRow> photos,
   ) {
     final text = Theme.of(context).textTheme;
-    final l10n = MaterialLocalizations.of(context);
+    final material = MaterialLocalizations.of(context);
+    final l10n = context.l10n;
     final waiting = visits
         .where((v) => v.visit.status == VisitStatus.completed)
         .toList();
@@ -97,9 +103,8 @@ class _UploadScreenState extends State<UploadScreen> {
       children: [
         Text(
           last == null
-              ? 'Not synced yet'
-              : 'Last sync: ${l10n.formatShortDate(last)} '
-                    '${l10n.formatTimeOfDay(TimeOfDay.fromDateTime(last), alwaysUse24HourFormat: true)}',
+              ? l10n.syncNever
+              : l10n.uploadLastSync(_when(material, last)),
           key: const Key('upload.last'),
           style: text.bodyLarge,
         ),
@@ -108,92 +113,74 @@ class _UploadScreenState extends State<UploadScreen> {
           StatusMessage(
             key: const Key('upload.deactivated'),
             status: SfaStatus.warning,
-            text:
-                'Your account is deactivated. Connect to the network to send '
-                'your visits by ${_when(l10n, until)}: after that they are '
-                'deleted from this phone. $rejectionAdvice',
+            text: l10n.uploadDeactivated(_when(material, until)),
           ),
         ],
         if (status.noAccess && status.uploadUntil == null) ...[
           const SizedBox(height: SfaSpacing.m),
-          const StatusMessage(
-            status: SfaStatus.warning,
-            text: 'You have no access to the project. $rejectionAdvice',
-          ),
+          StatusMessage(status: SfaStatus.warning, text: l10n.uploadNoAccess),
         ],
         if (status.appUpdateRequired) ...[
           const SizedBox(height: SfaSpacing.m),
-          const StatusMessage(
-            key: Key('upload.app_update'),
+          StatusMessage(
+            key: const Key('upload.app_update'),
             status: SfaStatus.warning,
-            text:
-                'This version of the app is no longer supported. What you did '
-                'is still sent; update the app to start new visits.',
+            text: l10n.uploadAppUnsupported,
           ),
         ],
         if (status.configUpdateRequired) ...[
           const SizedBox(height: SfaSpacing.m),
-          const StatusMessage(
+          StatusMessage(
             status: SfaStatus.warning,
-            text:
-                'The project uses a newer visit form. Update the app; until '
-                'then visits use the previous form.',
+            text: l10n.uploadConfigNewer,
           ),
         ],
         const SizedBox(height: SfaSpacing.xl),
-        Text('Waiting to be sent', style: text.titleLarge),
+        Text(l10n.uploadWaiting, style: text.titleLarge),
         const SizedBox(height: SfaSpacing.s),
         if (waiting.isEmpty && pendingPhotos == 0)
-          const StatusMessage(
-            status: SfaStatus.success,
-            text: 'Everything is sent.',
-          )
+          StatusMessage(status: SfaStatus.success, text: l10n.uploadAllSent)
         else ...[
           for (final v in waiting)
             ListTile(
               key: Key('upload.visit.${v.visit.id}'),
               minTileHeight: SfaSize.listRow,
               leading: const Icon(Icons.schedule),
-              title: Text(v.outlet?.name ?? 'Outlet'),
-              subtitle: Text(_when(l10n, v.visit.startedAt)),
+              title: Text(v.outlet?.name ?? l10n.outletFallback),
+              subtitle: Text(_when(material, v.visit.startedAt)),
             ),
           if (pendingPhotos > 0)
             ListTile(
               key: const Key('upload.photos'),
               minTileHeight: SfaSize.listRow,
               leading: const Icon(Icons.photo_outlined),
-              title: Text(
-                '$pendingPhotos photo${pendingPhotos == 1 ? '' : 's'}',
-              ),
-              subtitle: const Text('Sent after their visits'),
+              title: Text(l10n.countPhotos(pendingPhotos)),
+              subtitle: Text(l10n.uploadPhotosAfterVisits),
             ),
           const SizedBox(height: SfaSpacing.s),
-          Text(
-            'They are sent as soon as there is network.',
-            style: text.bodyMedium,
-          ),
+          Text(l10n.uploadSentWithNetwork, style: text.bodyMedium),
         ],
         if (rejected.isNotEmpty || rejectedPhotos.isNotEmpty) ...[
           const SizedBox(height: SfaSpacing.xl),
-          Text('Not accepted', style: text.titleLarge),
+          Text(l10n.uploadNotAccepted, style: text.titleLarge),
           const SizedBox(height: SfaSpacing.s),
           for (final v in rejected)
             _Rejected(
               key: Key('upload.rejected.${v.visit.id}'),
-              title:
-                  '${v.outlet?.name ?? 'Outlet'}, '
-                  '${_when(l10n, v.visit.startedAt)}',
-              reason: visitRejectionText(v.visit.rejection),
+              title: l10n.uploadRejectedVisit(
+                v.outlet?.name ?? l10n.outletFallback,
+                _when(material, v.visit.startedAt),
+              ),
+              reason: visitRejectionText(v.visit.rejection, l10n),
             ),
           for (final p in rejectedPhotos)
             _Rejected(
               key: Key('upload.rejected_photo.${p.id}'),
-              title: 'Photo, ${_when(l10n, p.takenAt)}',
-              reason: photoRejectionText(p.rejection),
+              title: l10n.uploadRejectedPhoto(_when(material, p.takenAt)),
+              reason: photoRejectionText(p.rejection, l10n),
             ),
           Text(
-            '$rejectionAdvice They stay on this phone for '
-            '${rejectedRetention.inDays} days.',
+            l10n.uploadRejectedKept(rejectedRetention.inDays),
             style: text.bodyLarge,
           ),
         ],
@@ -202,7 +189,7 @@ class _UploadScreenState extends State<UploadScreen> {
           OutlinedButton(
             key: const Key('upload.test.delete_key'),
             onPressed: () => _deleteKey(context, deleteKey),
-            child: const Text('Delete database key (test)'),
+            child: Text(l10n.uploadTestDeleteKey),
           ),
         ],
       ],
@@ -220,13 +207,10 @@ class _UploadScreenState extends State<UploadScreen> {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (context) => const AlertDialog(
-        key: Key('upload.test.key_deleted'),
-        title: Text('Database key deleted'),
-        content: Text(
-          'Close the app completely and open it again. It will ask you to '
-          'sign in to unlock the saved visits.',
-        ),
+      builder: (context) => AlertDialog(
+        key: const Key('upload.test.key_deleted'),
+        title: Text(context.l10n.uploadTestKeyDeleted),
+        content: Text(context.l10n.uploadTestKeyDeletedBody),
       ),
     );
   }

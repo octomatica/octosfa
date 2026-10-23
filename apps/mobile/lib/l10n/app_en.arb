@@ -251,5 +251,670 @@
   "mapNoPlan": "No planned visits today.",
   "mapNoCoordinates": "The outlets of today's plan have no coordinates.",
   "mapMyLocation": "My location",
-  "mapYouAreHere": "You are here"
+  "mapYouAreHere": "You are here",
+  "answerBlockNotStarted": "The block is not started",
+  "answerTakePhoto": "Take a photo",
+  "answerRequired": "Not answered",
+  "answerPhotosTooFew": "Take at least {count} photos",
+  "@answerPhotosTooFew": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "answerPhotosTooMany": "Too many photos: remove some",
+  "answerChooseAtLeast": "Choose at least {count}",
+  "@answerChooseAtLeast": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "answerChooseAtMost": "Choose at most {count}",
+  "@answerChooseAtMost": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "answerAtLeast": "Must be at least {min}",
+  "@answerAtLeast": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      }
+    }
+  },
+  "answerOnOrAfter": "Must be on or after {date}",
+  "@answerOnOrAfter": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "answerTooSmall": "Too small",
+  "answerAtMost": "Must be at most {max}",
+  "@answerAtMost": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "answerOnOrBefore": "Must be on or before {date}",
+  "@answerOnOrBefore": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "answerTooLarge": "Too large",
+  "answerTooLong": "{count, plural, =1{At most 1 character} other{At most {count} characters}}",
+  "@answerTooLong": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "answerInvalidRange": "The start is after the end",
+  "answerPeriodTooLong": "{count, plural, =1{At most 1 day} other{At most {count} days}}",
+  "@answerPeriodTooLong": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "answerWholeNumber": "Enter a whole number",
+  "answerCheck": "Check the answer",
+  "rejectInvalidAnswers": "Some answers do not match the visit form.",
+  "rejectInvalidPhotos": "The photos do not match the answers of the visit.",
+  "rejectOutletNotAssigned": "The outlet is not assigned to you any more.",
+  "rejectUnknownOutlet": "The outlet is no longer in the project.",
+  "rejectUnknownTemplate": "The server does not know this visit form.",
+  "rejectVisitConflict": "The server already has a different copy of this visit.",
+  "rejectCorrectionNotSupported": "The visit cannot be changed after sending.",
+  "rejectEditWindowClosed": "The time to correct this visit is over.",
+  "rejectInvalidCancellation": "The cancelled visit could not be recorded.",
+  "rejectUnknownCancelReason": "The server does not know this cancel reason.",
+  "rejectUnknownTask": "A task of the visit is not yours or not for this outlet.",
+  "rejectInvalidTaskResults": "The task results do not match the tasks.",
+  "rejectVisit": "The server did not accept the visit.",
+  "rejectPhotoVisitRejected": "Its visit was not accepted.",
+  "rejectPhotoTooLarge": "The photo file is too large.",
+  "rejectPhotoFileMissing": "The photo file is missing on this phone.",
+  "rejectPhotoUploadFailed": "The upload kept failing.",
+  "rejectPhotoNotFound": "The server does not expect this photo.",
+  "rejectPhotoConflict": "The server already has a different photo with this id.",
+  "rejectPhoto": "The server did not accept the photo.",
+  "reminderNotificationTitle": "Visits not uploaded",
+  "reminderNotificationBody": "{count, plural, =1{Not uploaded: 1 visit. Connect to the network.} other{Not uploaded: {count} visits. Connect to the network.}}",
+  "@reminderNotificationBody": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderChannel": "Upload reminders",
+  "@reminderChannel": {
+    "description": "The name of the notification channel in the Android settings."
+  },
+  "reminderChannelDescription": "Visits not uploaded at the end of the day",
+  "uploadTitle": "Upload",
+  "uploadSyncing": "Syncing…",
+  "uploadLastSync": "Last sync: {when}",
+  "@uploadLastSync": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "uploadDeactivated": "Your account is deactivated. Connect to the network to send your visits by {when}: after that they are deleted from this phone. Contact your supervisor.",
+  "@uploadDeactivated": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "uploadNoAccess": "You have no access to the project. Contact your supervisor.",
+  "uploadAppUnsupported": "This version of the app is no longer supported. What you did is still sent; update the app to start new visits.",
+  "uploadConfigNewer": "The project uses a newer visit form. Update the app; until then visits use the previous form.",
+  "uploadWaiting": "Waiting to be sent",
+  "uploadAllSent": "Everything is sent.",
+  "uploadPhotosAfterVisits": "Sent after their visits",
+  "uploadSentWithNetwork": "They are sent as soon as there is network.",
+  "uploadNotAccepted": "Not accepted",
+  "uploadRejectedVisit": "{outlet}, {when}",
+  "@uploadRejectedVisit": {
+    "placeholders": {
+      "outlet": {
+        "type": "String"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "uploadRejectedPhoto": "Photo, {when}",
+  "@uploadRejectedPhoto": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "uploadRejectedKept": "{days, plural, =1{Contact your supervisor. They stay on this phone for 1 day.} other{Contact your supervisor. They stay on this phone for {days} days.}}",
+  "@uploadRejectedKept": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "uploadTestDeleteKey": "Delete database key (test)",
+  "uploadTestKeyDeleted": "Database key deleted",
+  "uploadTestKeyDeletedBody": "Close the app completely and open it again. It will ask you to sign in to unlock the saved visits.",
+  "updateTitle": "Update the app",
+  "updateBody": "This version of the app is no longer supported. Everything you did is sent. Install the latest version to start new visits.",
+  "updateVersions": "Installed {installed}, required {required} or later",
+  "@updateVersions": {
+    "placeholders": {
+      "installed": {
+        "type": "String"
+      },
+      "required": {
+        "type": "String"
+      }
+    }
+  },
+  "updateChecking": "Checking…",
+  "updateCheckAgain": "Check again",
+  "updateAvailable": "Update available · {version}",
+  "@updateAvailable": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "updateAvailableHint": "Install the new version from TestFlight or App Distribution.",
+  "dismiss": "Dismiss",
+  "blockOptional": "Optional",
+  "blockNoRequired": "No required questions",
+  "blockProgress": "{done} of {total} required",
+  "@blockProgress": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "blockHasGaps": "{progress} · has gaps",
+  "@blockHasGaps": {
+    "placeholders": {
+      "progress": {
+        "type": "String"
+      }
+    }
+  },
+  "done": "Done",
+  "choiceSelected": "{count} selected",
+  "@choiceSelected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "choiceChoose": "Choose",
+  "search": "Search",
+  "nothingFound": "Nothing found",
+  "choiceDone": "Done · {count} selected",
+  "@choiceDone": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dateLabel": "Date",
+  "dateFrom": "From",
+  "dateTo": "To",
+  "dateNotSet": "{label}: not set",
+  "@dateNotSet": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "dateSet": "{label}: {date}",
+  "@dateSet": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      },
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "clear": "Clear",
+  "numberLess": "Less",
+  "numberMore": "More",
+  "photoUploaded": "Uploaded",
+  "photoLabel": "Photo, {status}",
+  "@photoLabel": {
+    "placeholders": {
+      "status": {
+        "type": "String"
+      }
+    }
+  },
+  "takePhoto": "Take a photo",
+  "cameraDenied": "The app has no access to the camera. Allow it in the phone settings.",
+  "cameraUnavailable": "The camera is not available.",
+  "cameraClose": "Close the camera",
+  "cameraRetake": "Retake",
+  "cameraShutter": "Take the photo",
+  "cameraSaved": "{count} saved",
+  "@cameraSaved": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "cameraSavedOf": "{count} of {limit} saved",
+  "@cameraSavedOf": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "limit": {
+        "type": "int"
+      }
+    }
+  },
+  "tasksTitle": "Tasks",
+  "taskDue": "Due {date}",
+  "@taskDue": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "taskPhotoRequired": "Photo required",
+  "taskCancelled": "Cancelled",
+  "taskExample": "Example",
+  "taskExampleMissing": "The example photo has not reached the phone yet. Sync to get it.",
+  "taskDone": "Done",
+  "taskNotDone": "Not done",
+  "taskComment": "Comment",
+  "taskExamplePhoto": "Example photo",
+  "blockNotApplicable": "This block does not apply to this visit.",
+  "blockBack": "Back to the visit",
+  "blockNext": "Next block",
+  "questionRequired": "Required",
+  "photoLimitMin": "At least {min}",
+  "@photoLimitMin": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      }
+    }
+  },
+  "photoLimitMax": "Up to {max}",
+  "@photoLimitMax": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "photoLimitMinMax": "At least {min}, up to {max}",
+  "@photoLimitMinMax": {
+    "placeholders": {
+      "min": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "galleryFailed": "The gallery could not be opened.",
+  "photoSourceCamera": "Camera",
+  "photoSourceGallery": "Gallery",
+  "photoTitle": "Photo",
+  "photoGone": "The photo is uploaded and no longer on the phone.",
+  "photoDelete": "Delete photo",
+  "visitEditWindowOver": "The time to correct this visit is over.",
+  "visitPhotoFailed": "The photo could not be saved. Take it again.",
+  "visitTaskPhotoNeeded": "This task needs a photo. Take one, then mark it done.",
+  "visitFinishFailed": "The visit could not be finished. Try again.",
+  "visitCancelFailed": "The visit could not be cancelled. Try again.",
+  "visitTitle": "Visit",
+  "visitMissing": "This visit cannot be opened: its form is not on the phone. Sync and try again.",
+  "visitCancel": "Cancel visit",
+  "visitCorrecting": "Correcting the visit. Finish it again to send the correction.",
+  "visitNoLocation": "Started without location",
+  "visitEdit": "Edit visit",
+  "visitFinishing": "Finishing…",
+  "visitCancelling": "Cancelling…",
+  "visitFinish": "Finish visit",
+  "visitFinishTitle": "Finish the visit?",
+  "visitFinishCorrection": "The correction will be sent as soon as there is network.",
+  "visitFinishSend": "It will be sent as soon as there is network.",
+  "visitNotYet": "Not yet",
+  "visitGapsTitle": "Fill these in to finish the visit",
+  "visitGap": "{block} → {question}",
+  "@visitGap": {
+    "placeholders": {
+      "block": {
+        "type": "String"
+      },
+      "question": {
+        "type": "String"
+      }
+    }
+  },
+  "visitProductGaps": "{count, plural, =1{1 product has gaps} other{{count} products have gaps}}",
+  "@visitProductGaps": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "visitElapsed": "In the visit for {duration}",
+  "@visitElapsed": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "durationUnderMinute": "less than a minute",
+  "durationMinutes": "{minutes} min",
+  "@durationMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "visitCancelledAt": "Cancelled at {time}: {reason}",
+  "@visitCancelledAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "visitFinishedAt": "Finished at {time}",
+  "@visitFinishedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "visitTook": "Took {duration}",
+  "@visitTook": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "visitCorrectedAt": "Corrected at {time}",
+  "@visitCorrectedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "visitRejected": "Not accepted: {reason}",
+  "@visitRejected": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "visitCancelledReadOnly": "A cancelled visit cannot be changed.",
+  "visitReadOnly": "This visit can no longer be changed.",
+  "visitEditUntil": "You can correct it until {when}.",
+  "@visitEditUntil": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "cancelTitle": "Cancel the visit?",
+  "cancelBody": "Its answers and photos are deleted from the phone. The cancellation with its reason is sent to the server.",
+  "cancelNoReasons": "The cancel reasons have not reached the phone yet. Connect to the network and sync.",
+  "cancelWhy": "Why?",
+  "cancelComment": "Comment (optional)",
+  "cancelKeep": "Keep the visit",
+  "skuNoProducts": "There are no products to check at this outlet.",
+  "skuMarkRest": "Mark the rest: on shelf",
+  "skuNoMatch": "No products match the filters.",
+  "skuOtherCategory": "Other",
+  "skuAllAnswered": "Every product in the list is answered.",
+  "skuMarkTitle": "Mark {products} as on the shelf?",
+  "@skuMarkTitle": {
+    "placeholders": {
+      "products": {
+        "type": "String"
+      }
+    }
+  },
+  "skuMarkBody": "«{question}» becomes «Yes» for every product of this list without an answer. You can undo it for {seconds} seconds.",
+  "@skuMarkBody": {
+    "placeholders": {
+      "question": {
+        "type": "String"
+      },
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "skuMark": "Mark",
+  "skuMarked": "Marked {products}.",
+  "@skuMarked": {
+    "placeholders": {
+      "products": {
+        "type": "String"
+      }
+    }
+  },
+  "undo": "Undo",
+  "countProducts": "{count, plural, =1{1 product} other{{count} products}}",
+  "@countProducts": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "skuFilled": "Filled {done} of {total}",
+  "@skuFilled": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "skuSearch": "Name or code",
+  "skuFilterAll": "All",
+  "skuFilterUnfilled": "Not filled",
+  "skuFilterGaps": "With gaps",
+  "skuBrand": "Brand",
+  "skuCategory": "Category",
+  "skuChipValue": "{name}: {value}",
+  "@skuChipValue": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "skuAny": "Any",
+  "skuRowNotFilled": "Not filled",
+  "skuRowFilled": "Filled",
+  "skuRowGap": "Has a gap",
+  "lastPrice": "Last time: {price}",
+  "@lastPrice": {
+    "placeholders": {
+      "price": {
+        "type": "String"
+      }
+    }
+  },
+  "yes": "Yes",
+  "no": "No",
+  "teamPeople": "People",
+  "teamTasks": "Tasks ({count})",
+  "@teamTasks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "teamAsOf": "Data as of {time}",
+  "@teamAsOf": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "teamEmpty": "No one in your team yet. The project admin sets who reports to you.",
+  "teamTasksEmpty": "No tasks yet. Set one with «New task».",
+  "teamSupervisor": "Supervisor",
+  "teamPlannedDone": "{done} of {planned} planned",
+  "@teamPlannedDone": {
+    "placeholders": {
+      "done": {
+        "type": "int"
+      },
+      "planned": {
+        "type": "int"
+      }
+    }
+  },
+  "teamUnplanned": "{count} outside the plan",
+  "@teamUnplanned": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "teamOutsideGeofence": "{count} outside the geofence",
+  "@teamOutsideGeofence": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "teamNoVisits": "No visits today",
+  "teamLastVisit": "Last visit: {outlet}, {time}",
+  "@teamLastVisit": {
+    "placeholders": {
+      "outlet": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "teamOutletUnknownLower": "outlet not on the phone",
+  "teamNeverSynced": "Has not synced yet",
+  "teamNoSyncSince": "No sync since {when}",
+  "@teamNoSyncSince": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "taskStateWaiting": "Waiting for network",
+  "taskStateOpen": "Open",
+  "taskStateExpired": "Expired",
+  "taskStateRejected": "Not accepted",
+  "taskOutletUnknown": "Outlet not on the phone",
+  "taskNotInTeam": "Not in your team",
+  "taskChangePending": "change waiting for network",
+  "memberPlanToday": "Plan for today",
+  "memberNewTaskHere": "New task here",
+  "memberNoTasks": "No tasks.",
+  "memberOpenTasks": "{count, plural, =1{1 open task} other{{count} open tasks}}",
+  "@memberOpenTasks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "setTaskCancelTitle": "Cancel the task?",
+  "setTaskCancelBody": "The task disappears from the phone of the person who does it after their next sync.",
+  "setTaskKeep": "Keep it",
+  "setTaskCancel": "Cancel task",
+  "setTaskTitle": "Task",
+  "setTaskChangePending": "The change is on the phone and goes with the next sync.",
+  "setTaskChange": "Change text or due date",
+  "taskRejectAssignee": "The person is no longer in the project. Set the task again to someone else.",
+  "taskRejectOutlet": "The outlet is no longer active. Set the task again at another outlet.",
+  "taskRejectNotInTeam": "The person is no longer in your team.",
+  "taskRejectConflict": "A task with this id already exists. Set it again.",
+  "taskReject": "The server did not accept the task.",
+  "taskMe": "Me",
+  "taskFormNew": "New task",
+  "taskFormChange": "Change task",
+  "taskFormSaveFailed": "Could not save the task. Try again.",
+  "taskFormSet": "Set task",
+  "save": "Save",
+  "taskFormWho": "Who",
+  "taskFormChooseWho": "Choose who does it",
+  "taskFormWhoError": "Choose who does the task.",
+  "taskFormOutlet": "Outlet",
+  "taskFormChooseOutlet": "Choose the outlet",
+  "taskFormOutletError": "Choose the outlet.",
+  "taskFormDue": "Due",
+  "taskFormWhat": "What to do",
+  "taskFormWhatError": "Write what to do.",
+  "taskFormPhotoHint": "The task can be marked done only with a photo.",
+  "taskFormExample": "Example photo (optional)",
+  "remove": "Remove"
 }

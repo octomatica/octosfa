@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../app/field_work.dart';
 import '../../data/db/database.dart';
 import '../../data/tasks.dart';
+import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/photo_slot.dart';
 import '../../ui/widgets/text_answer_field.dart';
@@ -37,7 +38,10 @@ class TasksBlock extends StatelessWidget {
     key: const Key('visit.tasks'),
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('Tasks', style: Theme.of(context).textTheme.titleMedium),
+      Text(
+        context.l10n.tasksTitle,
+        style: Theme.of(context).textTheme.titleMedium,
+      ),
       const SizedBox(height: SfaSpacing.s),
       for (final t in tasks)
         Padding(
@@ -99,17 +103,18 @@ class TaskCard extends StatelessWidget {
             const SizedBox(height: SfaSpacing.xs),
             Text(
               [
-                'Due $due',
-                if (row.photoRequired) 'Photo required',
+                context.l10n.taskDue(due),
+                if (row.photoRequired) context.l10n.taskPhotoRequired,
                 // Cancelled after this visit wrote a result of it (ADR-0058 p. 4).
-                if (row.status == TaskStatus.cancelled) 'Cancelled',
+                if (row.status == TaskStatus.cancelled)
+                  context.l10n.taskCancelled,
               ].join(' · '),
               key: Key('task.$id.due'),
               style: text.bodyMedium,
             ),
             if (example != null && File(example).existsSync()) ...[
               const SizedBox(height: SfaSpacing.s),
-              Text('Example', style: text.bodyMedium),
+              Text(context.l10n.taskExample, style: text.bodyMedium),
               const SizedBox(height: SfaSpacing.xs),
               Align(
                 alignment: Alignment.centerLeft,
@@ -118,8 +123,7 @@ class TaskCard extends StatelessWidget {
             ] else if (editable && row.examplePhotoId != null) ...[
               const SizedBox(height: SfaSpacing.s),
               Text(
-                'The example photo has not reached the phone yet. Sync to '
-                'get it.',
+                context.l10n.taskExampleMissing,
                 key: Key('task.$id.example_missing'),
                 style: text.bodyMedium,
               ),
@@ -140,11 +144,14 @@ class TaskCard extends StatelessWidget {
         key: Key('task.$id.done'),
         contentPadding: EdgeInsets.zero,
         controlAffinity: ListTileControlAffinity.leading,
-        title: const Text('Done'),
+        title: Text(context.l10n.taskDone),
         value: task.done,
         onChanged: (v) => bloc.add(TaskDoneChanged(id, done: v ?? false)),
       ),
-      Text('Comment', style: Theme.of(context).textTheme.bodyMedium),
+      Text(
+        context.l10n.taskComment,
+        style: Theme.of(context).textTheme.bodyMedium,
+      ),
       const SizedBox(height: SfaSpacing.xs),
       TextAnswerField(
         key: Key('task.$id.comment'),
@@ -164,7 +171,7 @@ class TaskCard extends StatelessWidget {
     final comment = task.comment;
     return [
       Text(
-        task.done ? 'Done' : 'Not done',
+        task.done ? context.l10n.taskDone : context.l10n.taskNotDone,
         key: Key('task.${task.task.id}.state'),
         style: TextStyle(color: task.done ? c.success : c.textSecondary),
       ),
@@ -241,13 +248,13 @@ class _Example extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
     button: true,
-    label: 'Example photo',
+    label: context.l10n.taskExamplePhoto,
     child: InkWell(
       borderRadius: BorderRadius.circular(SfaRadius.control),
       onTap: () => Navigator.of(context).push(
         MaterialPageRoute<void>(
           builder: (_) => Scaffold(
-            appBar: AppBar(title: const Text('Example')),
+            appBar: AppBar(title: Text(context.l10n.taskExample)),
             body: Center(
               child: InteractiveViewer(child: Image.file(File(path))),
             ),

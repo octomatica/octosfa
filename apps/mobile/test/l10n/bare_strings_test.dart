@@ -6,29 +6,6 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Screens whose texts R.7 moves to the catalogue (docs/scenarios/i18n-ru.md). The list only
-/// shrinks: a listed file without bare strings fails the test too.
-const _notYetTranslated = {
-  'lib/features/team/member_screen.dart',
-  'lib/features/team/set_task_screen.dart',
-  'lib/features/team/task_form_screen.dart',
-  'lib/features/team/team_tab.dart',
-  'lib/features/update/update_app_screen.dart',
-  'lib/features/update/update_available_banner.dart',
-  'lib/features/upload/upload_screen.dart',
-  'lib/features/visit/block_screen.dart',
-  'lib/features/visit/camera_screen.dart',
-  'lib/features/visit/product_block_screen.dart',
-  'lib/features/visit/tasks_block.dart',
-  'lib/features/visit/visit_screen.dart',
-  'lib/ui/widgets/block_header.dart',
-  'lib/ui/widgets/choice_chips.dart',
-  'lib/ui/widgets/date_fields.dart',
-  'lib/ui/widgets/number_field.dart',
-  'lib/ui/widgets/photo_slot.dart',
-  'lib/ui/widgets/task_badge.dart',
-};
-
 /// The product name is the same in every language.
 const _names = {'OctoSFA'};
 
@@ -159,19 +136,10 @@ void main() {
       final found = bareStrings(file.readAsStringSync(), path);
       if (found.isNotEmpty) offenders[path] = found;
     }
-    final unexpected = {
-      for (final MapEntry(:key, :value) in offenders.entries)
-        if (!_notYetTranslated.contains(key)) key: value,
-    };
     expect(
-      unexpected,
+      offenders,
       isEmpty,
       reason: 'move these texts to lib/l10n/app_en.arb and app_ru.arb',
-    );
-    expect(
-      _notYetTranslated.difference(offenders.keys.toSet()),
-      isEmpty,
-      reason: 'translated: remove these files from _notYetTranslated',
     );
   });
 

@@ -723,6 +723,1434 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You are here'**
   String get mapYouAreHere;
+
+  /// No description provided for @answerBlockNotStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'The block is not started'**
+  String get answerBlockNotStarted;
+
+  /// No description provided for @answerTakePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a photo'**
+  String get answerTakePhoto;
+
+  /// No description provided for @answerRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Not answered'**
+  String get answerRequired;
+
+  /// No description provided for @answerPhotosTooFew.
+  ///
+  /// In en, this message translates to:
+  /// **'Take at least {count} photos'**
+  String answerPhotosTooFew(int count);
+
+  /// No description provided for @answerPhotosTooMany.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many photos: remove some'**
+  String get answerPhotosTooMany;
+
+  /// No description provided for @answerChooseAtLeast.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose at least {count}'**
+  String answerChooseAtLeast(int count);
+
+  /// No description provided for @answerChooseAtMost.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose at most {count}'**
+  String answerChooseAtMost(int count);
+
+  /// No description provided for @answerAtLeast.
+  ///
+  /// In en, this message translates to:
+  /// **'Must be at least {min}'**
+  String answerAtLeast(String min);
+
+  /// No description provided for @answerOnOrAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'Must be on or after {date}'**
+  String answerOnOrAfter(String date);
+
+  /// No description provided for @answerTooSmall.
+  ///
+  /// In en, this message translates to:
+  /// **'Too small'**
+  String get answerTooSmall;
+
+  /// No description provided for @answerAtMost.
+  ///
+  /// In en, this message translates to:
+  /// **'Must be at most {max}'**
+  String answerAtMost(String max);
+
+  /// No description provided for @answerOnOrBefore.
+  ///
+  /// In en, this message translates to:
+  /// **'Must be on or before {date}'**
+  String answerOnOrBefore(String date);
+
+  /// No description provided for @answerTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Too large'**
+  String get answerTooLarge;
+
+  /// No description provided for @answerTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{At most 1 character} other{At most {count} characters}}'**
+  String answerTooLong(int count);
+
+  /// No description provided for @answerInvalidRange.
+  ///
+  /// In en, this message translates to:
+  /// **'The start is after the end'**
+  String get answerInvalidRange;
+
+  /// No description provided for @answerPeriodTooLong.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{At most 1 day} other{At most {count} days}}'**
+  String answerPeriodTooLong(int count);
+
+  /// No description provided for @answerWholeNumber.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a whole number'**
+  String get answerWholeNumber;
+
+  /// No description provided for @answerCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the answer'**
+  String get answerCheck;
+
+  /// No description provided for @rejectInvalidAnswers.
+  ///
+  /// In en, this message translates to:
+  /// **'Some answers do not match the visit form.'**
+  String get rejectInvalidAnswers;
+
+  /// No description provided for @rejectInvalidPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'The photos do not match the answers of the visit.'**
+  String get rejectInvalidPhotos;
+
+  /// No description provided for @rejectOutletNotAssigned.
+  ///
+  /// In en, this message translates to:
+  /// **'The outlet is not assigned to you any more.'**
+  String get rejectOutletNotAssigned;
+
+  /// No description provided for @rejectUnknownOutlet.
+  ///
+  /// In en, this message translates to:
+  /// **'The outlet is no longer in the project.'**
+  String get rejectUnknownOutlet;
+
+  /// No description provided for @rejectUnknownTemplate.
+  ///
+  /// In en, this message translates to:
+  /// **'The server does not know this visit form.'**
+  String get rejectUnknownTemplate;
+
+  /// No description provided for @rejectVisitConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'The server already has a different copy of this visit.'**
+  String get rejectVisitConflict;
+
+  /// No description provided for @rejectCorrectionNotSupported.
+  ///
+  /// In en, this message translates to:
+  /// **'The visit cannot be changed after sending.'**
+  String get rejectCorrectionNotSupported;
+
+  /// No description provided for @rejectEditWindowClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'The time to correct this visit is over.'**
+  String get rejectEditWindowClosed;
+
+  /// No description provided for @rejectInvalidCancellation.
+  ///
+  /// In en, this message translates to:
+  /// **'The cancelled visit could not be recorded.'**
+  String get rejectInvalidCancellation;
+
+  /// No description provided for @rejectUnknownCancelReason.
+  ///
+  /// In en, this message translates to:
+  /// **'The server does not know this cancel reason.'**
+  String get rejectUnknownCancelReason;
+
+  /// No description provided for @rejectUnknownTask.
+  ///
+  /// In en, this message translates to:
+  /// **'A task of the visit is not yours or not for this outlet.'**
+  String get rejectUnknownTask;
+
+  /// No description provided for @rejectInvalidTaskResults.
+  ///
+  /// In en, this message translates to:
+  /// **'The task results do not match the tasks.'**
+  String get rejectInvalidTaskResults;
+
+  /// No description provided for @rejectVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not accept the visit.'**
+  String get rejectVisit;
+
+  /// No description provided for @rejectPhotoVisitRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Its visit was not accepted.'**
+  String get rejectPhotoVisitRejected;
+
+  /// No description provided for @rejectPhotoTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The photo file is too large.'**
+  String get rejectPhotoTooLarge;
+
+  /// No description provided for @rejectPhotoFileMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The photo file is missing on this phone.'**
+  String get rejectPhotoFileMissing;
+
+  /// No description provided for @rejectPhotoUploadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The upload kept failing.'**
+  String get rejectPhotoUploadFailed;
+
+  /// No description provided for @rejectPhotoNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'The server does not expect this photo.'**
+  String get rejectPhotoNotFound;
+
+  /// No description provided for @rejectPhotoConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'The server already has a different photo with this id.'**
+  String get rejectPhotoConflict;
+
+  /// No description provided for @rejectPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not accept the photo.'**
+  String get rejectPhoto;
+
+  /// No description provided for @reminderNotificationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Visits not uploaded'**
+  String get reminderNotificationTitle;
+
+  /// No description provided for @reminderNotificationBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Not uploaded: 1 visit. Connect to the network.} other{Not uploaded: {count} visits. Connect to the network.}}'**
+  String reminderNotificationBody(int count);
+
+  /// The name of the notification channel in the Android settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload reminders'**
+  String get reminderChannel;
+
+  /// No description provided for @reminderChannelDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Visits not uploaded at the end of the day'**
+  String get reminderChannelDescription;
+
+  /// No description provided for @uploadTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Upload'**
+  String get uploadTitle;
+
+  /// No description provided for @uploadSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get uploadSyncing;
+
+  /// No description provided for @uploadLastSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Last sync: {when}'**
+  String uploadLastSync(String when);
+
+  /// No description provided for @uploadDeactivated.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account is deactivated. Connect to the network to send your visits by {when}: after that they are deleted from this phone. Contact your supervisor.'**
+  String uploadDeactivated(String when);
+
+  /// No description provided for @uploadNoAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'You have no access to the project. Contact your supervisor.'**
+  String get uploadNoAccess;
+
+  /// No description provided for @uploadAppUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This version of the app is no longer supported. What you did is still sent; update the app to start new visits.'**
+  String get uploadAppUnsupported;
+
+  /// No description provided for @uploadConfigNewer.
+  ///
+  /// In en, this message translates to:
+  /// **'The project uses a newer visit form. Update the app; until then visits use the previous form.'**
+  String get uploadConfigNewer;
+
+  /// No description provided for @uploadWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to be sent'**
+  String get uploadWaiting;
+
+  /// No description provided for @uploadAllSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything is sent.'**
+  String get uploadAllSent;
+
+  /// No description provided for @uploadPhotosAfterVisits.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent after their visits'**
+  String get uploadPhotosAfterVisits;
+
+  /// No description provided for @uploadSentWithNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'They are sent as soon as there is network.'**
+  String get uploadSentWithNetwork;
+
+  /// No description provided for @uploadNotAccepted.
+  ///
+  /// In en, this message translates to:
+  /// **'Not accepted'**
+  String get uploadNotAccepted;
+
+  /// No description provided for @uploadRejectedVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'{outlet}, {when}'**
+  String uploadRejectedVisit(String outlet, String when);
+
+  /// No description provided for @uploadRejectedPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo, {when}'**
+  String uploadRejectedPhoto(String when);
+
+  /// No description provided for @uploadRejectedKept.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{Contact your supervisor. They stay on this phone for 1 day.} other{Contact your supervisor. They stay on this phone for {days} days.}}'**
+  String uploadRejectedKept(int days);
+
+  /// No description provided for @uploadTestDeleteKey.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete database key (test)'**
+  String get uploadTestDeleteKey;
+
+  /// No description provided for @uploadTestKeyDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Database key deleted'**
+  String get uploadTestKeyDeleted;
+
+  /// No description provided for @uploadTestKeyDeletedBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the app completely and open it again. It will ask you to sign in to unlock the saved visits.'**
+  String get uploadTestKeyDeletedBody;
+
+  /// No description provided for @updateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Update the app'**
+  String get updateTitle;
+
+  /// No description provided for @updateBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This version of the app is no longer supported. Everything you did is sent. Install the latest version to start new visits.'**
+  String get updateBody;
+
+  /// No description provided for @updateVersions.
+  ///
+  /// In en, this message translates to:
+  /// **'Installed {installed}, required {required} or later'**
+  String updateVersions(String installed, String required);
+
+  /// No description provided for @updateChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get updateChecking;
+
+  /// No description provided for @updateCheckAgain.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get updateCheckAgain;
+
+  /// No description provided for @updateAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Update available · {version}'**
+  String updateAvailable(String version);
+
+  /// No description provided for @updateAvailableHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Install the new version from TestFlight or App Distribution.'**
+  String get updateAvailableHint;
+
+  /// No description provided for @dismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Dismiss'**
+  String get dismiss;
+
+  /// No description provided for @blockOptional.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional'**
+  String get blockOptional;
+
+  /// No description provided for @blockNoRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'No required questions'**
+  String get blockNoRequired;
+
+  /// No description provided for @blockProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {total} required'**
+  String blockProgress(int done, int total);
+
+  /// No description provided for @blockHasGaps.
+  ///
+  /// In en, this message translates to:
+  /// **'{progress} · has gaps'**
+  String blockHasGaps(String progress);
+
+  /// No description provided for @done.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get done;
+
+  /// No description provided for @choiceSelected.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} selected'**
+  String choiceSelected(int count);
+
+  /// No description provided for @choiceChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose'**
+  String get choiceChoose;
+
+  /// No description provided for @search.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get search;
+
+  /// No description provided for @nothingFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found'**
+  String get nothingFound;
+
+  /// No description provided for @choiceDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done · {count} selected'**
+  String choiceDone(int count);
+
+  /// No description provided for @dateLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get dateLabel;
+
+  /// No description provided for @dateFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'From'**
+  String get dateFrom;
+
+  /// No description provided for @dateTo.
+  ///
+  /// In en, this message translates to:
+  /// **'To'**
+  String get dateTo;
+
+  /// No description provided for @dateNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}: not set'**
+  String dateNotSet(String label);
+
+  /// No description provided for @dateSet.
+  ///
+  /// In en, this message translates to:
+  /// **'{label}: {date}'**
+  String dateSet(String label, String date);
+
+  /// No description provided for @clear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get clear;
+
+  /// No description provided for @numberLess.
+  ///
+  /// In en, this message translates to:
+  /// **'Less'**
+  String get numberLess;
+
+  /// No description provided for @numberMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get numberMore;
+
+  /// No description provided for @photoUploaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploaded'**
+  String get photoUploaded;
+
+  /// No description provided for @photoLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo, {status}'**
+  String photoLabel(String status);
+
+  /// No description provided for @takePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Take a photo'**
+  String get takePhoto;
+
+  /// No description provided for @cameraDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'The app has no access to the camera. Allow it in the phone settings.'**
+  String get cameraDenied;
+
+  /// No description provided for @cameraUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The camera is not available.'**
+  String get cameraUnavailable;
+
+  /// No description provided for @cameraClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close the camera'**
+  String get cameraClose;
+
+  /// No description provided for @cameraRetake.
+  ///
+  /// In en, this message translates to:
+  /// **'Retake'**
+  String get cameraRetake;
+
+  /// No description provided for @cameraShutter.
+  ///
+  /// In en, this message translates to:
+  /// **'Take the photo'**
+  String get cameraShutter;
+
+  /// No description provided for @cameraSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} saved'**
+  String cameraSaved(int count);
+
+  /// No description provided for @cameraSavedOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} of {limit} saved'**
+  String cameraSavedOf(int count, int limit);
+
+  /// No description provided for @tasksTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get tasksTitle;
+
+  /// No description provided for @taskDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Due {date}'**
+  String taskDue(String date);
+
+  /// No description provided for @taskPhotoRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo required'**
+  String get taskPhotoRequired;
+
+  /// No description provided for @taskCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get taskCancelled;
+
+  /// No description provided for @taskExample.
+  ///
+  /// In en, this message translates to:
+  /// **'Example'**
+  String get taskExample;
+
+  /// No description provided for @taskExampleMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'The example photo has not reached the phone yet. Sync to get it.'**
+  String get taskExampleMissing;
+
+  /// No description provided for @taskDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get taskDone;
+
+  /// No description provided for @taskNotDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Not done'**
+  String get taskNotDone;
+
+  /// No description provided for @taskComment.
+  ///
+  /// In en, this message translates to:
+  /// **'Comment'**
+  String get taskComment;
+
+  /// No description provided for @taskExamplePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Example photo'**
+  String get taskExamplePhoto;
+
+  /// No description provided for @blockNotApplicable.
+  ///
+  /// In en, this message translates to:
+  /// **'This block does not apply to this visit.'**
+  String get blockNotApplicable;
+
+  /// No description provided for @blockBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the visit'**
+  String get blockBack;
+
+  /// No description provided for @blockNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next block'**
+  String get blockNext;
+
+  /// No description provided for @questionRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Required'**
+  String get questionRequired;
+
+  /// No description provided for @photoLimitMin.
+  ///
+  /// In en, this message translates to:
+  /// **'At least {min}'**
+  String photoLimitMin(int min);
+
+  /// No description provided for @photoLimitMax.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to {max}'**
+  String photoLimitMax(int max);
+
+  /// No description provided for @photoLimitMinMax.
+  ///
+  /// In en, this message translates to:
+  /// **'At least {min}, up to {max}'**
+  String photoLimitMinMax(int min, int max);
+
+  /// No description provided for @galleryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The gallery could not be opened.'**
+  String get galleryFailed;
+
+  /// No description provided for @photoSourceCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get photoSourceCamera;
+
+  /// No description provided for @photoSourceGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Gallery'**
+  String get photoSourceGallery;
+
+  /// No description provided for @photoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo'**
+  String get photoTitle;
+
+  /// No description provided for @photoGone.
+  ///
+  /// In en, this message translates to:
+  /// **'The photo is uploaded and no longer on the phone.'**
+  String get photoGone;
+
+  /// No description provided for @photoDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete photo'**
+  String get photoDelete;
+
+  /// No description provided for @visitEditWindowOver.
+  ///
+  /// In en, this message translates to:
+  /// **'The time to correct this visit is over.'**
+  String get visitEditWindowOver;
+
+  /// No description provided for @visitPhotoFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The photo could not be saved. Take it again.'**
+  String get visitPhotoFailed;
+
+  /// No description provided for @visitTaskPhotoNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'This task needs a photo. Take one, then mark it done.'**
+  String get visitTaskPhotoNeeded;
+
+  /// No description provided for @visitFinishFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The visit could not be finished. Try again.'**
+  String get visitFinishFailed;
+
+  /// No description provided for @visitCancelFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The visit could not be cancelled. Try again.'**
+  String get visitCancelFailed;
+
+  /// No description provided for @visitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit'**
+  String get visitTitle;
+
+  /// No description provided for @visitMissing.
+  ///
+  /// In en, this message translates to:
+  /// **'This visit cannot be opened: its form is not on the phone. Sync and try again.'**
+  String get visitMissing;
+
+  /// No description provided for @visitCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel visit'**
+  String get visitCancel;
+
+  /// No description provided for @visitCorrecting.
+  ///
+  /// In en, this message translates to:
+  /// **'Correcting the visit. Finish it again to send the correction.'**
+  String get visitCorrecting;
+
+  /// No description provided for @visitNoLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Started without location'**
+  String get visitNoLocation;
+
+  /// No description provided for @visitEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit visit'**
+  String get visitEdit;
+
+  /// No description provided for @visitFinishing.
+  ///
+  /// In en, this message translates to:
+  /// **'Finishing…'**
+  String get visitFinishing;
+
+  /// No description provided for @visitCancelling.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelling…'**
+  String get visitCancelling;
+
+  /// No description provided for @visitFinish.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish visit'**
+  String get visitFinish;
+
+  /// No description provided for @visitFinishTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Finish the visit?'**
+  String get visitFinishTitle;
+
+  /// No description provided for @visitFinishCorrection.
+  ///
+  /// In en, this message translates to:
+  /// **'The correction will be sent as soon as there is network.'**
+  String get visitFinishCorrection;
+
+  /// No description provided for @visitFinishSend.
+  ///
+  /// In en, this message translates to:
+  /// **'It will be sent as soon as there is network.'**
+  String get visitFinishSend;
+
+  /// No description provided for @visitNotYet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not yet'**
+  String get visitNotYet;
+
+  /// No description provided for @visitGapsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Fill these in to finish the visit'**
+  String get visitGapsTitle;
+
+  /// No description provided for @visitGap.
+  ///
+  /// In en, this message translates to:
+  /// **'{block} → {question}'**
+  String visitGap(String block, String question);
+
+  /// No description provided for @visitProductGaps.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 product has gaps} other{{count} products have gaps}}'**
+  String visitProductGaps(int count);
+
+  /// No description provided for @visitElapsed.
+  ///
+  /// In en, this message translates to:
+  /// **'In the visit for {duration}'**
+  String visitElapsed(String duration);
+
+  /// No description provided for @durationUnderMinute.
+  ///
+  /// In en, this message translates to:
+  /// **'less than a minute'**
+  String get durationUnderMinute;
+
+  /// No description provided for @durationMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String durationMinutes(int minutes);
+
+  /// No description provided for @visitCancelledAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled at {time}: {reason}'**
+  String visitCancelledAt(String time, String reason);
+
+  /// No description provided for @visitFinishedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Finished at {time}'**
+  String visitFinishedAt(String time);
+
+  /// No description provided for @visitTook.
+  ///
+  /// In en, this message translates to:
+  /// **'Took {duration}'**
+  String visitTook(String duration);
+
+  /// No description provided for @visitCorrectedAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Corrected at {time}'**
+  String visitCorrectedAt(String time);
+
+  /// No description provided for @visitRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not accepted: {reason}'**
+  String visitRejected(String reason);
+
+  /// No description provided for @visitCancelledReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'A cancelled visit cannot be changed.'**
+  String get visitCancelledReadOnly;
+
+  /// No description provided for @visitReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This visit can no longer be changed.'**
+  String get visitReadOnly;
+
+  /// No description provided for @visitEditUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'You can correct it until {when}.'**
+  String visitEditUntil(String when);
+
+  /// No description provided for @cancelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the visit?'**
+  String get cancelTitle;
+
+  /// No description provided for @cancelBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Its answers and photos are deleted from the phone. The cancellation with its reason is sent to the server.'**
+  String get cancelBody;
+
+  /// No description provided for @cancelNoReasons.
+  ///
+  /// In en, this message translates to:
+  /// **'The cancel reasons have not reached the phone yet. Connect to the network and sync.'**
+  String get cancelNoReasons;
+
+  /// No description provided for @cancelWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'Why?'**
+  String get cancelWhy;
+
+  /// No description provided for @cancelComment.
+  ///
+  /// In en, this message translates to:
+  /// **'Comment (optional)'**
+  String get cancelComment;
+
+  /// No description provided for @cancelKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep the visit'**
+  String get cancelKeep;
+
+  /// No description provided for @skuNoProducts.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no products to check at this outlet.'**
+  String get skuNoProducts;
+
+  /// No description provided for @skuMarkRest.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark the rest: on shelf'**
+  String get skuMarkRest;
+
+  /// No description provided for @skuNoMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No products match the filters.'**
+  String get skuNoMatch;
+
+  /// No description provided for @skuOtherCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get skuOtherCategory;
+
+  /// No description provided for @skuAllAnswered.
+  ///
+  /// In en, this message translates to:
+  /// **'Every product in the list is answered.'**
+  String get skuAllAnswered;
+
+  /// No description provided for @skuMarkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark {products} as on the shelf?'**
+  String skuMarkTitle(String products);
+
+  /// No description provided for @skuMarkBody.
+  ///
+  /// In en, this message translates to:
+  /// **'«{question}» becomes «Yes» for every product of this list without an answer. You can undo it for {seconds} seconds.'**
+  String skuMarkBody(String question, int seconds);
+
+  /// No description provided for @skuMark.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark'**
+  String get skuMark;
+
+  /// No description provided for @skuMarked.
+  ///
+  /// In en, this message translates to:
+  /// **'Marked {products}.'**
+  String skuMarked(String products);
+
+  /// No description provided for @undo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undo;
+
+  /// No description provided for @countProducts.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 product} other{{count} products}}'**
+  String countProducts(int count);
+
+  /// No description provided for @skuFilled.
+  ///
+  /// In en, this message translates to:
+  /// **'Filled {done} of {total}'**
+  String skuFilled(int done, int total);
+
+  /// No description provided for @skuSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Name or code'**
+  String get skuSearch;
+
+  /// No description provided for @skuFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get skuFilterAll;
+
+  /// No description provided for @skuFilterUnfilled.
+  ///
+  /// In en, this message translates to:
+  /// **'Not filled'**
+  String get skuFilterUnfilled;
+
+  /// No description provided for @skuFilterGaps.
+  ///
+  /// In en, this message translates to:
+  /// **'With gaps'**
+  String get skuFilterGaps;
+
+  /// No description provided for @skuBrand.
+  ///
+  /// In en, this message translates to:
+  /// **'Brand'**
+  String get skuBrand;
+
+  /// No description provided for @skuCategory.
+  ///
+  /// In en, this message translates to:
+  /// **'Category'**
+  String get skuCategory;
+
+  /// No description provided for @skuChipValue.
+  ///
+  /// In en, this message translates to:
+  /// **'{name}: {value}'**
+  String skuChipValue(String name, String value);
+
+  /// No description provided for @skuAny.
+  ///
+  /// In en, this message translates to:
+  /// **'Any'**
+  String get skuAny;
+
+  /// No description provided for @skuRowNotFilled.
+  ///
+  /// In en, this message translates to:
+  /// **'Not filled'**
+  String get skuRowNotFilled;
+
+  /// No description provided for @skuRowFilled.
+  ///
+  /// In en, this message translates to:
+  /// **'Filled'**
+  String get skuRowFilled;
+
+  /// No description provided for @skuRowGap.
+  ///
+  /// In en, this message translates to:
+  /// **'Has a gap'**
+  String get skuRowGap;
+
+  /// No description provided for @lastPrice.
+  ///
+  /// In en, this message translates to:
+  /// **'Last time: {price}'**
+  String lastPrice(String price);
+
+  /// No description provided for @yes.
+  ///
+  /// In en, this message translates to:
+  /// **'Yes'**
+  String get yes;
+
+  /// No description provided for @no.
+  ///
+  /// In en, this message translates to:
+  /// **'No'**
+  String get no;
+
+  /// No description provided for @teamPeople.
+  ///
+  /// In en, this message translates to:
+  /// **'People'**
+  String get teamPeople;
+
+  /// No description provided for @teamTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks ({count})'**
+  String teamTasks(int count);
+
+  /// No description provided for @teamAsOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Data as of {time}'**
+  String teamAsOf(String time);
+
+  /// No description provided for @teamEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No one in your team yet. The project admin sets who reports to you.'**
+  String get teamEmpty;
+
+  /// No description provided for @teamTasksEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No tasks yet. Set one with «New task».'**
+  String get teamTasksEmpty;
+
+  /// No description provided for @teamSupervisor.
+  ///
+  /// In en, this message translates to:
+  /// **'Supervisor'**
+  String get teamSupervisor;
+
+  /// No description provided for @teamPlannedDone.
+  ///
+  /// In en, this message translates to:
+  /// **'{done} of {planned} planned'**
+  String teamPlannedDone(int done, int planned);
+
+  /// No description provided for @teamUnplanned.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} outside the plan'**
+  String teamUnplanned(int count);
+
+  /// No description provided for @teamOutsideGeofence.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} outside the geofence'**
+  String teamOutsideGeofence(int count);
+
+  /// No description provided for @teamNoVisits.
+  ///
+  /// In en, this message translates to:
+  /// **'No visits today'**
+  String get teamNoVisits;
+
+  /// No description provided for @teamLastVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Last visit: {outlet}, {time}'**
+  String teamLastVisit(String outlet, String time);
+
+  /// No description provided for @teamOutletUnknownLower.
+  ///
+  /// In en, this message translates to:
+  /// **'outlet not on the phone'**
+  String get teamOutletUnknownLower;
+
+  /// No description provided for @teamNeverSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Has not synced yet'**
+  String get teamNeverSynced;
+
+  /// No description provided for @teamNoSyncSince.
+  ///
+  /// In en, this message translates to:
+  /// **'No sync since {when}'**
+  String teamNoSyncSince(String when);
+
+  /// No description provided for @taskStateWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for network'**
+  String get taskStateWaiting;
+
+  /// No description provided for @taskStateOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get taskStateOpen;
+
+  /// No description provided for @taskStateExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get taskStateExpired;
+
+  /// No description provided for @taskStateRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not accepted'**
+  String get taskStateRejected;
+
+  /// No description provided for @taskOutletUnknown.
+  ///
+  /// In en, this message translates to:
+  /// **'Outlet not on the phone'**
+  String get taskOutletUnknown;
+
+  /// No description provided for @taskNotInTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'Not in your team'**
+  String get taskNotInTeam;
+
+  /// No description provided for @taskChangePending.
+  ///
+  /// In en, this message translates to:
+  /// **'change waiting for network'**
+  String get taskChangePending;
+
+  /// No description provided for @memberPlanToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Plan for today'**
+  String get memberPlanToday;
+
+  /// No description provided for @memberNewTaskHere.
+  ///
+  /// In en, this message translates to:
+  /// **'New task here'**
+  String get memberNewTaskHere;
+
+  /// No description provided for @memberNoTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'No tasks.'**
+  String get memberNoTasks;
+
+  /// No description provided for @memberOpenTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 open task} other{{count} open tasks}}'**
+  String memberOpenTasks(int count);
+
+  /// No description provided for @setTaskCancelTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the task?'**
+  String get setTaskCancelTitle;
+
+  /// No description provided for @setTaskCancelBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The task disappears from the phone of the person who does it after their next sync.'**
+  String get setTaskCancelBody;
+
+  /// No description provided for @setTaskKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep it'**
+  String get setTaskKeep;
+
+  /// No description provided for @setTaskCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel task'**
+  String get setTaskCancel;
+
+  /// No description provided for @setTaskTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Task'**
+  String get setTaskTitle;
+
+  /// No description provided for @setTaskChangePending.
+  ///
+  /// In en, this message translates to:
+  /// **'The change is on the phone and goes with the next sync.'**
+  String get setTaskChangePending;
+
+  /// No description provided for @setTaskChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change text or due date'**
+  String get setTaskChange;
+
+  /// No description provided for @taskRejectAssignee.
+  ///
+  /// In en, this message translates to:
+  /// **'The person is no longer in the project. Set the task again to someone else.'**
+  String get taskRejectAssignee;
+
+  /// No description provided for @taskRejectOutlet.
+  ///
+  /// In en, this message translates to:
+  /// **'The outlet is no longer active. Set the task again at another outlet.'**
+  String get taskRejectOutlet;
+
+  /// No description provided for @taskRejectNotInTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'The person is no longer in your team.'**
+  String get taskRejectNotInTeam;
+
+  /// No description provided for @taskRejectConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'A task with this id already exists. Set it again.'**
+  String get taskRejectConflict;
+
+  /// No description provided for @taskReject.
+  ///
+  /// In en, this message translates to:
+  /// **'The server did not accept the task.'**
+  String get taskReject;
+
+  /// No description provided for @taskMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Me'**
+  String get taskMe;
+
+  /// No description provided for @taskFormNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New task'**
+  String get taskFormNew;
+
+  /// No description provided for @taskFormChange.
+  ///
+  /// In en, this message translates to:
+  /// **'Change task'**
+  String get taskFormChange;
+
+  /// No description provided for @taskFormSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the task. Try again.'**
+  String get taskFormSaveFailed;
+
+  /// No description provided for @taskFormSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Set task'**
+  String get taskFormSet;
+
+  /// No description provided for @save.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get save;
+
+  /// No description provided for @taskFormWho.
+  ///
+  /// In en, this message translates to:
+  /// **'Who'**
+  String get taskFormWho;
+
+  /// No description provided for @taskFormChooseWho.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose who does it'**
+  String get taskFormChooseWho;
+
+  /// No description provided for @taskFormWhoError.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose who does the task.'**
+  String get taskFormWhoError;
+
+  /// No description provided for @taskFormOutlet.
+  ///
+  /// In en, this message translates to:
+  /// **'Outlet'**
+  String get taskFormOutlet;
+
+  /// No description provided for @taskFormChooseOutlet.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the outlet'**
+  String get taskFormChooseOutlet;
+
+  /// No description provided for @taskFormOutletError.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose the outlet.'**
+  String get taskFormOutletError;
+
+  /// No description provided for @taskFormDue.
+  ///
+  /// In en, this message translates to:
+  /// **'Due'**
+  String get taskFormDue;
+
+  /// No description provided for @taskFormWhat.
+  ///
+  /// In en, this message translates to:
+  /// **'What to do'**
+  String get taskFormWhat;
+
+  /// No description provided for @taskFormWhatError.
+  ///
+  /// In en, this message translates to:
+  /// **'Write what to do.'**
+  String get taskFormWhatError;
+
+  /// No description provided for @taskFormPhotoHint.
+  ///
+  /// In en, this message translates to:
+  /// **'The task can be marked done only with a photo.'**
+  String get taskFormPhotoHint;
+
+  /// No description provided for @taskFormExample.
+  ///
+  /// In en, this message translates to:
+  /// **'Example photo (optional)'**
+  String get taskFormExample;
+
+  /// No description provided for @remove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get remove;
 }
 
 class _AppLocalizationsDelegate

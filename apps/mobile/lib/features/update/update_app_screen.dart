@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../l10n/language.dart';
 import '../../sync/sync_status.dart';
 import '../../ui/tokens/tokens.dart';
 
@@ -35,21 +36,20 @@ class UpdateAppScreen extends StatelessWidget {
             const Icon(Icons.system_update, size: SfaSize.iconLarge),
             const SizedBox(height: SfaSpacing.l),
             Text(
-              'Update the app',
+              context.l10n.updateTitle,
               style: text.headlineSmall,
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: SfaSpacing.m),
             Text(
-              'This version of the app is no longer supported. Everything you '
-              'did is sent. Install the latest version to start new visits.',
+              context.l10n.updateBody,
               style: text.bodyLarge,
               textAlign: TextAlign.center,
             ),
             if (installed != null && required != null) ...[
               const SizedBox(height: SfaSpacing.m),
               Text(
-                'Installed $installed, required $required or later',
+                context.l10n.updateVersions(installed, required),
                 key: const Key('update.versions'),
                 style: text.bodyMedium,
                 textAlign: TextAlign.center,
@@ -60,7 +60,11 @@ class UpdateAppScreen extends StatelessWidget {
               OutlinedButton(
                 key: const Key('update.check'),
                 onPressed: status.running ? null : check,
-                child: Text(status.running ? 'Checking…' : 'Check again'),
+                child: Text(
+                  status.running
+                      ? context.l10n.updateChecking
+                      : context.l10n.updateCheckAgain,
+                ),
               ),
             ],
           ],

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/widgets.dart';
 
@@ -89,6 +90,20 @@ class LanguageController extends ValueNotifier<AppLanguage> {
       onError?.call(e, stack);
     }
     return LanguageController(language, store, onError);
+  }
+
+  /// The strings of the app outside the widgets (the reminder): the chosen language, or with
+  /// «System» the phone's [device] languages (default: the OS's now).
+  AppLocalizations strings([List<Locale>? device]) {
+    final chosen = value.locale;
+    return lookupAppLocalizations(
+      resolveLanguage(
+        chosen == null
+            ? device ?? PlatformDispatcher.instance.locales
+            : [chosen],
+        AppLocalization.locales,
+      ),
+    );
   }
 
   final LanguageStore? _store;

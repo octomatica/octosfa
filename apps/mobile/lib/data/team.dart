@@ -143,6 +143,7 @@ class SetTask {
     this.changePending = false,
     this.rejection,
     this.canChange = false,
+    this.assignedToMe = false,
   });
 
   final String id;
@@ -156,8 +157,12 @@ class SetTask {
   final bool photoRequired;
   final SetTaskState state;
 
-  /// «Me», a team member's name, or null when the phone does not know them (no longer in the team).
+  /// A team member's name; null for the user ([assignedToMe]) and for one the phone does not know
+  /// (no longer in the team).
   final String? assigneeName;
+
+  /// The user set it to themselves: the screens say «Me» in their language.
+  final bool assignedToMe;
 
   /// Null when the outlet is not on the phone.
   final String? outletName;
@@ -357,7 +362,6 @@ class TeamData {
     final today = _isoDay(now.toLocal());
     final names = {
       for (final m in await _db.select(_db.teamMembers).get()) m.id: m.name,
-      me: 'Me',
     };
     final team = names.keys.where((id) => id != me).toSet();
     final outlets = {
@@ -395,6 +399,7 @@ class TeamData {
           description: change?.description ?? u.description,
           photoRequired: u.photoRequired,
           assigneeName: names[u.assigneeId],
+          assignedToMe: u.assigneeId == me,
           outletName: outlets[u.outletId],
           state: rejected
               ? SetTaskState.rejected
@@ -435,6 +440,7 @@ class TeamData {
           photoRequired: t.photoRequired,
           state: state,
           assigneeName: names[t.assigneeId],
+          assignedToMe: t.assigneeId == me,
           outletName: outlets[t.outletId],
           doneAt: t.doneAt,
           examplePath: t.examplePath ?? upload?.examplePath,

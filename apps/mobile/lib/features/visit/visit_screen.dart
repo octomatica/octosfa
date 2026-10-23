@@ -13,6 +13,7 @@ import 'package:sfa_config/sfa_config.dart' hide Duration;
 import '../../api/generated/models/sync_cancel_reason.dart';
 import '../../app/field_work.dart';
 import '../../data/db/database.dart';
+import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/block_header.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
@@ -98,7 +99,7 @@ class _VisitScreenState extends State<VisitScreen> {
       return;
     }
     setState(() {});
-    _say(context, 'The time to correct this visit is over.');
+    _say(context, context.l10n.visitEditWindowOver);
   }
 
   @override
@@ -128,25 +129,20 @@ class _VisitScreenState extends State<VisitScreen> {
       ),
       BlocListener<VisitBloc, VisitState>(
         listenWhen: (a, b) => b.photoFailed > a.photoFailed,
-        listener: (context, _) =>
-            _say(context, 'The photo could not be saved. Take it again.'),
+        listener: (context, _) => _say(context, context.l10n.visitPhotoFailed),
       ),
       BlocListener<VisitBloc, VisitState>(
         listenWhen: (a, b) => b.taskPhotoNeeded > a.taskPhotoNeeded,
-        listener: (context, _) => _say(
-          context,
-          'This task needs a photo. Take one, then mark it done.',
-        ),
+        listener: (context, _) =>
+            _say(context, context.l10n.visitTaskPhotoNeeded),
       ),
       BlocListener<VisitBloc, VisitState>(
         listenWhen: (a, b) => b.finishFailed > a.finishFailed,
-        listener: (context, _) =>
-            _say(context, 'The visit could not be finished. Try again.'),
+        listener: (context, _) => _say(context, context.l10n.visitFinishFailed),
       ),
       BlocListener<VisitBloc, VisitState>(
         listenWhen: (a, b) => b.cancelFailed > a.cancelFailed,
-        listener: (context, _) =>
-            _say(context, 'The visit could not be cancelled. Try again.'),
+        listener: (context, _) => _say(context, context.l10n.visitCancelFailed),
       ),
     ],
     child: BlocBuilder<VisitBloc, VisitState>(builder: _build),
@@ -157,13 +153,10 @@ class _VisitScreenState extends State<VisitScreen> {
     final template = state.template;
     if (state.stage == VisitStage.missing) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Visit')),
-        body: const Padding(
-          padding: EdgeInsets.all(SfaSpacing.l),
-          child: Text(
-            'This visit cannot be opened: its form is not on the phone. '
-            'Sync and try again.',
-          ),
+        appBar: AppBar(title: Text(context.l10n.visitTitle)),
+        body: Padding(
+          padding: const EdgeInsets.all(SfaSpacing.l),
+          child: Text(context.l10n.visitMissing),
         ),
       );
     }
@@ -181,7 +174,7 @@ class _VisitScreenState extends State<VisitScreen> {
         state.stage == VisitStage.finished;
     return Scaffold(
       appBar: AppBar(
-        title: Text(outlet?.name ?? 'Visit'),
+        title: Text(outlet?.name ?? context.l10n.visitTitle),
         actions: [
           // A correction is finished again, not cancelled (ADR-0040 p. 2).
           if (state.stage == VisitStage.open && !state.isCorrection)
@@ -194,9 +187,9 @@ class _VisitScreenState extends State<VisitScreen> {
                     key: const Key('visit.cancel'),
                     onTap: () => _cancel(context, state.cancelReasons),
                     // The item itself must stay a PopupMenuEntry: its content carries the id.
-                    child: const TestId(
+                    child: TestId(
                       'visit.cancel',
-                      child: Text('Cancel visit'),
+                      child: Text(context.l10n.visitCancel),
                     ),
                   ),
                 ],
@@ -225,7 +218,7 @@ class _VisitScreenState extends State<VisitScreen> {
               Padding(
                 padding: const EdgeInsets.only(top: SfaSpacing.xs),
                 child: Text(
-                  'Correcting the visit. Finish it again to send the correction.',
+                  context.l10n.visitCorrecting,
                   key: const Key('visit.correcting'),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
@@ -234,7 +227,7 @@ class _VisitScreenState extends State<VisitScreen> {
               Padding(
                 padding: const EdgeInsets.only(top: SfaSpacing.xs),
                 child: Text(
-                  'Started without location',
+                  context.l10n.visitNoLocation,
                   key: const Key('visit.no_location'),
                   style: Theme.of(context).textTheme.bodyMedium,
                 ),
@@ -275,7 +268,7 @@ class _VisitScreenState extends State<VisitScreen> {
                     child: FilledButton.tonal(
                       key: const Key('visit.edit'),
                       onPressed: () => _edit(context, state),
-                      child: const Text('Edit visit'),
+                      child: Text(context.l10n.visitEdit),
                     ),
                   )
                 : null)
@@ -290,9 +283,9 @@ class _VisitScreenState extends State<VisitScreen> {
                           const FinishRequested(),
                         ),
                   child: Text(switch (state.stage) {
-                    VisitStage.finishing => 'Finishing…',
-                    VisitStage.cancelling => 'Cancelling…',
-                    _ => 'Finish visit',
+                    VisitStage.finishing => context.l10n.visitFinishing,
+                    VisitStage.cancelling => context.l10n.visitCancelling,
+                    _ => context.l10n.visitFinish,
                   }),
                 ),
               ),
@@ -341,15 +334,16 @@ Future<bool> confirmFinish(
   BuildContext context, {
   bool correction = false,
 }) async {
-  const title = 'Finish the visit?';
+  final l10n = context.l10n;
+  final title = l10n.visitFinishTitle;
   final message = correction
-      ? 'The correction will be sent as soon as there is network.'
-      : 'It will be sent as soon as there is network.';
+      ? l10n.visitFinishCorrection
+      : l10n.visitFinishSend;
   final Future<bool?> asked = switch (Theme.of(context).platform) {
     TargetPlatform.iOS || TargetPlatform.macOS => showCupertinoModalPopup<bool>(
       context: context,
       builder: (sheet) => CupertinoActionSheet(
-        title: const Text(title),
+        title: Text(title),
         message: Text(message),
         actions: [
           TestId(
@@ -358,14 +352,14 @@ Future<bool> confirmFinish(
               key: const Key('confirm.finish'),
               isDefaultAction: true,
               onPressed: () => Navigator.of(sheet).pop(true),
-              child: const Text('Finish visit'),
+              child: Text(l10n.visitFinish),
             ),
           ),
         ],
         cancelButton: CupertinoActionSheetAction(
           key: const Key('confirm.cancel'),
           onPressed: () => Navigator.of(sheet).pop(false),
-          child: const Text('Not yet'),
+          child: Text(l10n.visitNotYet),
         ),
       ),
     ),
@@ -393,14 +387,14 @@ Future<bool> confirmFinish(
                 child: FilledButton(
                   key: const Key('confirm.finish'),
                   onPressed: () => Navigator.of(sheet).pop(true),
-                  child: const Text('Finish visit'),
+                  child: Text(l10n.visitFinish),
                 ),
               ),
               const SizedBox(height: SfaSpacing.s),
               TextButton(
                 key: const Key('confirm.cancel'),
                 onPressed: () => Navigator.of(sheet).pop(false),
-                child: const Text('Not yet'),
+                child: Text(l10n.visitNotYet),
               ),
             ],
           ),
@@ -429,7 +423,7 @@ Future<void> _showGaps(
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: SfaSpacing.l),
             child: Text(
-              'Fill these in to finish the visit',
+              sheet.l10n.visitGapsTitle,
               style: Theme.of(sheet).textTheme.titleLarge,
             ),
           ),
@@ -444,12 +438,13 @@ Future<void> _showGaps(
               title: Text(
                 gap.question == null
                     ? gap.block.title
-                    : '${gap.block.title} → ${gap.question!.label}',
+                    : sheet.l10n.visitGap(gap.block.title, gap.question!.label),
               ),
               subtitle: Text(
                 errorText(
                   gap.question,
                   gap.code,
+                  sheet.l10n,
                   visitDate: state.context.date,
                 ),
               ),
@@ -469,9 +464,7 @@ Future<void> _showGaps(
                 color: SfaColors.of(sheet).warning,
               ),
               title: Text(block.title),
-              subtitle: Text(
-                count == 1 ? '1 product has gaps' : '$count products have gaps',
-              ),
+              subtitle: Text(sheet.l10n.visitProductGaps(count)),
               trailing: const Icon(Icons.chevron_right),
               onTap: () {
                 Navigator.of(sheet).pop();
@@ -536,9 +529,8 @@ class _ElapsedState extends State<_Elapsed> {
     final visit = widget.visit;
     final elapsed =
         work.visits.elapsed(visit) ?? work.clock().difference(visit.startedAt);
-    final minutes = elapsed.inMinutes;
     return Text(
-      'In the visit for ${minutes < 1 ? 'less than a minute' : '$minutes min'}',
+      context.l10n.visitElapsed(_minutes(elapsed.inMilliseconds, context.l10n)),
       style: Theme.of(context).textTheme.bodyMedium,
     );
   }
@@ -558,16 +550,19 @@ class _Closed extends StatelessWidget {
     final finished = visit.finishedAt;
     final duration = visit.clockAnchorMs == null ? visit.durationMs : null;
     final corrected = visit.correctedAt;
+    final l10n = context.l10n;
     final lines = [
       if (visit.cancelledAt case final at?)
-        'Cancelled at ${_time(context, at)}: '
-            '${cancelReasonName(reasons, visit.cancelReason)}'
+        l10n.visitCancelledAt(
+          _time(context, at),
+          cancelReasonName(reasons, visit.cancelReason),
+        )
       else if (finished != null)
-        'Finished at ${_time(context, finished)}',
-      if (duration != null) 'Took ${_minutes(duration)}',
-      if (corrected != null) 'Corrected at ${_time(context, corrected)}',
+        l10n.visitFinishedAt(_time(context, finished)),
+      if (duration != null) l10n.visitTook(_minutes(duration, l10n)),
+      if (corrected != null) l10n.visitCorrectedAt(_time(context, corrected)),
       if (visit.status == VisitStatus.rejected)
-        'Not accepted: ${visitRejectionText(visit.rejection)}',
+        l10n.visitRejected(visitRejectionText(visit.rejection, l10n)),
     ];
     return Text(
       lines.join('\n'),
@@ -594,8 +589,8 @@ class _EditWindow extends StatelessWidget {
       final visit = state.content?.visit;
       return Text(
         visit?.cancelledAt != null
-            ? 'A cancelled visit cannot be changed.'
-            : 'This visit can no longer be changed.',
+            ? context.l10n.visitCancelledReadOnly
+            : context.l10n.visitReadOnly,
         key: const Key('visit.read_only'),
         style: style,
       );
@@ -611,7 +606,7 @@ class _EditWindow extends StatelessWidget {
         ? _time(context, until)
         : '${l10n.formatMediumDate(local)}, ${_time(context, until)}';
     return Text(
-      'You can correct it until $when.',
+      context.l10n.visitEditUntil(when),
       key: const Key('visit.edit_until'),
       style: style,
     );
@@ -622,9 +617,9 @@ class _EditWindow extends StatelessWidget {
 String cancelReasonName(List<SyncCancelReason> reasons, String? key) =>
     reasons.where((r) => r.key == key).firstOrNull?.name ?? key ?? '';
 
-String _minutes(int ms) {
+String _minutes(int ms, AppLocalizations l10n) {
   final minutes = ms ~/ 60000;
-  return minutes < 1 ? 'less than a minute' : '$minutes min';
+  return minutes < 1 ? l10n.durationUnderMinute : l10n.durationMinutes(minutes);
 }
 
 String _time(BuildContext context, DateTime at) =>
@@ -677,6 +672,7 @@ class _CancelSheetState extends State<_CancelSheet> {
     final text = Theme.of(context).textTheme;
     final reasons = widget.reasons;
     final reason = _reason;
+    final l10n = context.l10n;
     return SafeArea(
       child: Padding(
         padding: EdgeInsets.fromLTRB(
@@ -691,21 +687,14 @@ class _CancelSheetState extends State<_CancelSheet> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Cancel the visit?', style: text.titleLarge),
+              Text(l10n.cancelTitle, style: text.titleLarge),
               const SizedBox(height: SfaSpacing.s),
-              const Text(
-                'Its answers and photos are deleted from the phone. The '
-                'cancellation with its reason is sent to the server.',
-              ),
+              Text(l10n.cancelBody),
               const SizedBox(height: SfaSpacing.m),
               if (reasons.isEmpty)
-                const Text(
-                  'The cancel reasons have not reached the phone yet. Connect '
-                  'to the network and sync.',
-                  key: Key('cancel.no_reasons'),
-                )
+                Text(l10n.cancelNoReasons, key: const Key('cancel.no_reasons'))
               else ...[
-                Text('Why?', style: text.titleMedium),
+                Text(l10n.cancelWhy, style: text.titleMedium),
                 RadioGroup<String>(
                   groupValue: reason,
                   onChanged: (v) => setState(() => _reason = v),
@@ -730,9 +719,7 @@ class _CancelSheetState extends State<_CancelSheet> {
                   maxLength: 1000,
                   minLines: 1,
                   maxLines: 3,
-                  decoration: const InputDecoration(
-                    hintText: 'Comment (optional)',
-                  ),
+                  decoration: InputDecoration(hintText: l10n.cancelComment),
                 ),
               ],
               const SizedBox(height: SfaSpacing.m),
@@ -745,14 +732,14 @@ class _CancelSheetState extends State<_CancelSheet> {
                       : () =>
                             Navigator.of(context)
                                 .pop((reason: reason, comment: _comment.text)),
-                  child: const Text('Cancel visit'),
+                  child: Text(l10n.visitCancel),
                 ),
               ),
               const SizedBox(height: SfaSpacing.s),
               TextButton(
                 key: const Key('cancel.keep'),
                 onPressed: () => Navigator.of(context).pop(),
-                child: const Text('Keep the visit'),
+                child: Text(l10n.cancelKeep),
               ),
             ],
           ),

@@ -3,6 +3,9 @@ import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/field_data.dart';
 import 'package:sfa/features/visit/answer_errors.dart';
 import 'package:sfa/features/visit/visit_context.dart';
+
+import '../helpers/l10n.dart';
+
 import 'package:sfa/ui/widgets/date_fields.dart' show isoDay;
 import 'package:sfa_config/sfa_config.dart' hide Duration;
 
@@ -78,7 +81,7 @@ void main() {
       for (final q in config.templates.single.blocks.single.questions) q.key: q,
     };
     String text(String? key, AnswerErrorCode code) =>
-        errorText(questions[key], code, visitDate: '2026-10-18');
+        errorText(questions[key], code, en, visitDate: '2026-10-18');
 
     test('says what is wrong in plain words', () {
       expect(text(null, AnswerErrorCode.required), 'The block is not started');
