@@ -15,6 +15,7 @@
     "auth:list-devices": "node --env-file-if-exists=../../.env scripts/list-devices.ts",
     "auth:revoke-device": "node --env-file-if-exists=../../.env scripts/revoke-device.ts",
     "gdpr:delete-project-data": "node --env-file-if-exists=../../.env scripts/delete-project-data.ts",
+    "gdpr:delete-client-data": "node --env-file-if-exists=../../.env scripts/delete-client-data.ts",
     "gdpr:anonymize-user": "node --env-file-if-exists=../../.env scripts/anonymize-user.ts",
     "demo:generate": "node scripts/generate-demo-data.ts",
     "demo:visits": "node --env-file-if-exists=../../.env scripts/seed-demo-visits.ts",
