@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { startContainer } from "./testing.ts";
+import { psqlStatements, startContainer } from "./testing.ts";
 
 const portTaken = new Error(
   "(HTTP code 500) server error - failed to set up container networking: error while calling " +
@@ -37,5 +37,35 @@ describe("startContainer", () => {
     };
     await expect(startContainer(start)).rejects.toBe(pullFailed);
     expect(calls).toBe(1);
+  });
+});
+
+describe("psqlStatements", () => {
+  test("drops meta-commands, quotes variables, keeps $$ bodies whole", () => {
+    const script = [
+      "-- a comment;",
+      "\\set ON_ERROR_STOP on",
+      "SELECT set_config('x.p', :'project', false);",
+      "DO $$",
+      "BEGIN",
+      "  PERFORM 1;",
+      "  COMMIT;",
+      "END",
+      "$$;",
+      "CREATE FUNCTION f() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;",
+      "ANALYZE visit;",
+      "",
+    ].join("\n");
+    expect(psqlStatements(script, { project: "it's" })).toEqual([
+      "-- a comment;\nSELECT set_config('x.p', 'it''s', false);",
+      "DO $$\nBEGIN\n  PERFORM 1;\n  COMMIT;\nEND\n$$;",
+      "CREATE FUNCTION f() RETURNS int LANGUAGE sql AS $$ SELECT 1 $$;",
+      "ANALYZE visit;",
+    ]);
+  });
+
+  test("an unset variable or a statement without `;` is an error", () => {
+    expect(() => psqlStatements("SELECT :'missing';", {})).toThrow(/missing is not set/);
+    expect(() => psqlStatements("SELECT 1", {})).toThrow(/no `;`/);
   });
 });

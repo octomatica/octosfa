@@ -1,0 +1,155 @@
+# Stand of the load test (task 7.14, ADR-0093) on a temporary Vultr server: Postgres, Valkey, MinIO
+# (photo storage for presigned links; no file is uploaded), the API and the mart worker from one
+# image, k6. Only through run.sh: it writes .env (random passwords of a throwaway database) and
+# sets the size of Postgres. Nothing is published outside the server: no ports.
+#
+# CPU of the 8 vCPU server: Postgres the first DB_CPUS cores (the size of a production node is what
+# is measured), API cores 4-5, worker 6, k6 and the rest 6-7; run.sh sets the sets (*_CPUSET).
+
+x-app-db: &app-db
+  DATABASE_URL_APP: postgres://sfa_app:${SFA_APP_DB_PASSWORD:?is not set}@postgres:5432/sfa
+x-storage: &storage
+  S3_ENDPOINT: http://minio:9000
+  S3_REGION: us-east-1
+  S3_BUCKET_PHOTOS: sfa-photos
+  S3_FORCE_PATH_STYLE: "true"
+  S3_ACCESS_KEY_ID: loadtest
+  S3_SECRET_ACCESS_KEY: ${MINIO_PASSWORD:?is not set}
+x-api-env: &api-env
+  <<: [*app-db, *storage]
+  DATABASE_URL_PLATFORM: postgres://sfa_platform:${SFA_PLATFORM_DB_PASSWORD:?is not set}@postgres:5432/sfa
+  JWT_SECRET: ${JWT_SECRET:?is not set}
+  DB_KEY_SECRET: ${DB_KEY_SECRET:?is not set}
+  ADMIN_ORIGIN: http://localhost
+  SENTRY_ENVIRONMENT: loadtest
+  LOG_LEVEL: warn
+  # A thousand phones sign in from one address (k6).
+  LOGIN_LIMIT_PER_IP: "1000000"
+  LOGIN_LIMIT_PER_EMAIL: "1000"
+
+services:
+  postgres:
+    image: postgres:16.10-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_DB: sfa
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?is not set}
+    # Settings of the measured size: run.sh derives them from DB_CPUS and DB_MEM_GB.
+    command: ${PG_COMMAND:?is not set}
+    cpuset: ${DB_CPUSET:?is not set}
+    mem_limit: ${DB_MEM_GB:?is not set}g
+    shm_size: 1g
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./history.sql:/loadtest/history.sql:ro
+      - ../postgres/owner.sql:/loadtest/owner.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sfa"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+
+  valkey:
+    image: valkey/valkey:8.1.10-alpine
+    cpuset: ${AUX_CPUSET:-6-7}
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    image: bitnamilegacy/minio:2025.7.23-debian-12-r3
+    cpuset: ${AUX_CPUSET:-6-7}
+    environment:
+      MINIO_ROOT_USER: loadtest
+      MINIO_ROOT_PASSWORD: ${MINIO_PASSWORD:?is not set}
+      MINIO_DEFAULT_BUCKETS: sfa-photos
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  migrate:
+    profiles: [ops]
+    image: ${API_IMAGE:?is not set}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://sfa_owner:${SFA_OWNER_DB_PASSWORD:?is not set}@postgres:5432/sfa
+      SFA_APP_DB_PASSWORD: ${SFA_APP_DB_PASSWORD:?is not set}
+      SFA_PLATFORM_DB_PASSWORD: ${SFA_PLATFORM_DB_PASSWORD:?is not set}
+    command: ["node", "packages/db/scripts/migrate.ts"]
+
+  platform-admin:
+    profiles: [ops]
+    image: ${API_IMAGE:?is not set}
+    environment:
+      DATABASE_URL_PLATFORM: postgres://sfa_platform:${SFA_PLATFORM_DB_PASSWORD:?is not set}@postgres:5432/sfa
+      PLATFORM_ADMIN_EMAIL: platform@loadtest.example
+      PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:?is not set}
+    command: ["node", "apps/api/scripts/create-platform-admin.ts"]
+
+  # The project, its team and plan, and the visits of the peak (apps/api/scripts/loadtest-setup.ts).
+  setup:
+    profiles: [ops]
+    image: ${API_IMAGE:?is not set}
+    cpuset: ${SETUP_CPUSET:-4-7}
+    environment:
+      <<: *api-env
+    volumes:
+      - ../../demo:/app/demo:ro
+      - ./data:/out
+    command:
+      ["node", "apps/api/scripts/loadtest-setup.ts", "--platform-admin", "platform@loadtest.example",
+       "--out", "/out", "--workers", "${WORKERS:-1000}"]
+
+  api:
+    image: ${API_IMAGE:?is not set}
+    cpuset: ${API_CPUSET:-4-5}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *api-env
+      HOST: 0.0.0.0
+      PORT: "3000"
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  worker:
+    image: ${API_IMAGE:?is not set}
+    cpuset: ${WORKER_CPUSET:-6}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    environment:
+      <<: [*app-db, *storage]
+      REDIS_URL: redis://valkey:6379
+      SENTRY_ENVIRONMENT: loadtest
+      LOG_LEVEL: warn
+      HEALTH_PORT: "3001"
+    command: ["node", "apps/worker/bin/worker.ts"]
+
+  k6:
+    profiles: [ops]
+    image: grafana/k6:1.0.0
+    cpuset: ${K6_CPUSET:-7}
+    volumes:
+      - ./k6:/scripts:ro
+      - ./data:/data:ro
+      - ./results:/results
+
+volumes:
+  postgres-data:

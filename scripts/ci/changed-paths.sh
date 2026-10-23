@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Path filters for CI. Usage: scripts/ci/changed-paths.sh <base-ref>
-# Prints `ts=`, `dart=`, `db=`, `e2e=`, `mobile_it=`, `mobile_flows=`, `staging=` and `help=` (true|false, GITHUB_OUTPUT format) to stdout.
+# Prints `ts=`, `dart=`, `db=`, `e2e=`, `mobile_it=`, `mobile_flows=`, `staging=`, `help=` and `loadtest=` (true|false, GITHUB_OUTPUT format) to stdout.
 # `db` gates the migrations job (gate 6): migrations, the gate seed and the code applying them.
 # `e2e` gates the admin e2e job: the admin and everything its scenarios run on (API image with the
 # mart worker, database).
@@ -10,6 +10,8 @@
 # (ADR-0075); a push to main runs them by `mobile_it`.
 # `help` — the admin help articles (docs/help/, ADR-0084) changed: the `ts` job tests the admin even
 # if turbo finds no package changed (it sees none in docs/).
+# `loadtest` — the load-test stand (infra/loadtest/, ADR-0093): its history.sql is run by the tests of
+# the API and the worker, which turbo does not see as affected; the `ts` job runs them.
 # `staging` gates the staging deploy scripts job: infra/staging, the images and what they contain
 # (the API image also carries the worker).
 # Whole-repo triggers (workflow, CI scripts, contracts) enable both sides.
@@ -28,7 +30,7 @@ files="$(printf '%s\n' "$all" | awk '!/\.md$/ || /^docs\/help\//')"
 match() { [ -n "$files" ] && printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
 
 common='^(\.github/workflows/ci\.yml|scripts/ci/|scripts/coverage-changed-lines|contracts/|\.nvmrc$)'
-ts_re="$common|^(demo/|docs/help/|apps/(admin|api|worker)/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|turbo\.json$|tsconfig\.base\.json$|biome\.json$|\.claude/)"
+ts_re="$common|^(demo/|docs/help/|infra/loadtest/|apps/(admin|api|worker)/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|turbo\.json$|tsconfig\.base\.json$|biome\.json$|\.claude/)"
 dart_re="$common|^(demo/|apps/mobile/)"
 e2e_re="$common|^(apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_it_re="$common|^(apps/(mobile|api)/|packages/(db|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
@@ -44,3 +46,4 @@ echo "mobile_it=$(match "$mobile_it_re")"
 echo "mobile_flows=$(match "$mobile_flows_re")"
 echo "staging=$(match "$staging_re")"
 echo "help=$(match '^docs/help/')"
+echo "loadtest=$(match '^infra/loadtest/')"
