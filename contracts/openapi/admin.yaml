@@ -2101,12 +2101,19 @@ components:
                     type: string
                     format: uuid
                     pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+                  project_name:
+                    type: string
+                  tenant_name:
+                    type: string
+                    description: The client of the project
                   devices:
                     type: integer
                     minimum: -9007199254740991
                     maximum: 9007199254740991
                 required:
                   - project_id
+                  - project_name
+                  - tenant_name
                   - devices
                 additionalProperties: false
           required:
@@ -2114,7 +2121,8 @@ components:
             - below_minimum
           additionalProperties: false
           description: Devices in use (mobile members, not revoked, active user, live
-            session) older than the minimum, by project
+            session) older than the minimum, by project, ordered by client and
+            project name
       required:
         - releases
         - min_app_version
