@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Path filters for CI. Usage: scripts/ci/changed-paths.sh <base-ref>
-# Prints `ts=`, `dart=`, `db=`, `e2e=`, `mobile_it=`, `mobile_flows=`, `staging=` and `help=` (true|false, GITHUB_OUTPUT format) to stdout.
+# Prints `ts=`, `dart=`, `db=`, `e2e=`, `mobile_it=`, `mobile_flows=`, `mobile_release=`, `staging=` and `help=` (true|false, GITHUB_OUTPUT format) to stdout.
 # `db` gates the migrations job (gate 6): migrations, the gate seed and the code applying them.
 # `e2e` gates the admin e2e job: the admin and everything its scenarios run on (API image with the
 # mart worker, database).
@@ -8,6 +8,9 @@
 # `mobile_flows` gates the Maestro flows of a PR (pilot, ADR-0071): the app and its flows only. They share
 # the one emulator with mobile-it, and a PR changing just the API would hold that queue twice as long
 # (ADR-0075); a push to main runs them by `mobile_it`.
+# `mobile_release` gates the check of the release path (task 7.9): actionlint over every workflow and
+# the release APK of the staging app, as mobile-release.yml builds it on a tag, without the release key.
+# The workflows, the release script and what decides how the APK is built and signed.
 # `help` — the admin help articles (docs/help/, ADR-0084) changed: the `ts` job tests the admin even
 # if turbo finds no package changed (it sees none in docs/).
 # `staging` gates the staging deploy scripts job: infra/staging, the images and what they contain
@@ -33,6 +36,7 @@ dart_re="$common|^(demo/|apps/mobile/)"
 e2e_re="$common|^(apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_it_re="$common|^(apps/(mobile|api)/|packages/(db|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_flows_re="$common|^apps/mobile/"
+mobile_release_re='^(\.github/(workflows/|actionlint\.yaml$)|scripts/release/|scripts/ci/install-actionlint\.sh$|apps/mobile/(android/|fastlane/|Gemfile|tool/staging\.sh$|pubspec\.(yaml|lock)$|\.fvmrc$))'
 staging_re="$common|^(infra/staging/|docs/help/|infra/postgres/|\.github/workflows/deploy-staging\.yml$|apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
 db_re='^(\.github/workflows/ci\.yml|\.nvmrc$|pnpm-lock\.yaml$|packages/db/|infra/postgres/)'
 
@@ -42,5 +46,6 @@ echo "db=$(match "$db_re")"
 echo "e2e=$(match "$e2e_re")"
 echo "mobile_it=$(match "$mobile_it_re")"
 echo "mobile_flows=$(match "$mobile_flows_re")"
+echo "mobile_release=$(match "$mobile_release_re")"
 echo "staging=$(match "$staging_re")"
 echo "help=$(match '^docs/help/')"

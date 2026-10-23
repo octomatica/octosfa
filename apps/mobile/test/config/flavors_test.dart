@@ -31,6 +31,25 @@ void main() {
     );
   });
 
+  // ADR-0090: the release workflow signs with the release key from its environment; without it
+  // (local builds, the CI check) the debug key, which the fastlane lane refuses to distribute.
+  test('Android: release is signed with the release key when its keystore is given', () {
+    expect(
+      gradle,
+      contains(
+        'val uploadKeystore = System.getenv("SFA_UPLOAD_KEYSTORE").orEmpty()',
+      ),
+    );
+    expect(gradle, contains('storeFile = file(uploadKeystore)'));
+    expect(
+      gradle,
+      contains(
+        'signingConfig = signingConfigs.getByName(if (uploadKeystore.isNotEmpty()) "upload" else "debug")',
+      ),
+    );
+    expect(gradle, isNot(contains('storePassword = "')));
+  });
+
   test('iOS: the staging scheme builds io.octomatica.sfa.staging', () {
     final scheme = File('$schemes/${AppConfig.stagingFlavor}.xcscheme')
         .readAsStringSync();
