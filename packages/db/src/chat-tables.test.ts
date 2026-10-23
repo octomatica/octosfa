@@ -315,3 +315,15 @@ test("a message of project A cannot point into a chat of project A2", async () =
   const found = await inA(sql`SELECT id FROM chat_message WHERE id = ${ROWS.messageA2}`);
   expect(found.rows).toEqual([]);
 });
+
+// ADR-0101 п. 5: the erasure of a project (as the owner) may delete a message before its replies.
+test("deleting a message sets its replies to no reply, nothing else", async () => {
+  const chatId = await newGroup();
+  const parent = await send(chatId, "Question");
+  const reply = await send(chatId, "Answer", parent);
+  await q("DELETE FROM chat_message WHERE id = $1", [parent]);
+  const [row] = await q("SELECT text, reply_to_id, chat_id FROM chat_message WHERE id = $1", [
+    reply,
+  ]);
+  expect(row).toEqual({ text: "Answer", reply_to_id: null, chat_id: chatId });
+});

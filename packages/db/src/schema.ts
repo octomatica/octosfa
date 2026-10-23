@@ -2118,6 +2118,10 @@ export const chatMessage = pgTable(
       t.chatId,
       t.id,
     ),
+    // Target side of the reply key: the erasure of a project sets replies null per deleted message.
+    index("chat_message_reply_idx")
+      .on(t.tenantId, t.projectId, t.chatId, t.replyToId)
+      .where(sql`${t.replyToId} IS NOT NULL`),
     // Messages of a person: GDPR export and anonymization (ADR-0100 п. 10).
     index("chat_message_project_author_idx").on(t.projectId, t.authorId),
     index("chat_message_retention_idx")
@@ -2159,7 +2163,7 @@ export const chatAttachment = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** Set by `complete`: the object is in the bucket. */
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
-    /** Created + the project's retention of media, never after the message's own `expires_at`. */
+    /** Created + the project's retention of media; the service keeps it within the message's term. */
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     /** The object is gone (retention, or the message was deleted); the row stays. */
     deletedAt: timestamp("deleted_at", { withTimezone: true }),
@@ -2181,6 +2185,8 @@ export const chatAttachment = pgTable(
       ],
     }),
     unique("chat_attachment_message_position_unique").on(t.messageId, t.position),
+    // Attachments of a chat: the key to the chat on deletion, uploads not sent yet.
+    index("chat_attachment_chat_idx").on(t.tenantId, t.projectId, t.chatId),
     unique("chat_attachment_storage_key_unique").on(t.storageKey),
     index("chat_attachment_retention_idx")
       .on(t.projectId, t.expiresAt)

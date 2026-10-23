@@ -117,6 +117,8 @@ ALTER TABLE "chat_message" ADD CONSTRAINT "chat_message_chat_fk" FOREIGN KEY ("t
 CREATE UNIQUE INDEX "chat_team_unique" ON "chat" USING btree ("project_id","team_supervisor_id") WHERE "chat"."kind" = 'team';--> statement-breakpoint
 CREATE UNIQUE INDEX "chat_announcements_unique" ON "chat" USING btree ("project_id") WHERE "chat"."kind" = 'announcements';--> statement-breakpoint
 CREATE UNIQUE INDEX "chat_direct_unique" ON "chat" USING btree ("project_id","direct_user_a","direct_user_b") WHERE "chat"."kind" = 'direct';--> statement-breakpoint
+CREATE INDEX "chat_attachment_chat_idx" ON "chat_attachment" USING btree ("tenant_id","project_id","chat_id");--> statement-breakpoint
+CREATE INDEX "chat_message_reply_idx" ON "chat_message" USING btree ("tenant_id","project_id","chat_id","reply_to_id") WHERE "chat_message"."reply_to_id" IS NOT NULL;--> statement-breakpoint
 CREATE INDEX "chat_attachment_retention_idx" ON "chat_attachment" USING btree ("project_id","expires_at") WHERE "chat_attachment"."deleted_at" IS NULL;--> statement-breakpoint
 CREATE INDEX "chat_member_project_user_idx" ON "chat_member" USING btree ("project_id","user_id");--> statement-breakpoint
 CREATE INDEX "chat_message_project_author_idx" ON "chat_message" USING btree ("project_id","author_id");--> statement-breakpoint
@@ -126,7 +128,7 @@ ALTER TABLE "project" ADD CONSTRAINT "project_chat_media_retention_range" CHECK 
 
 -- A reply points to a message of the same chat. SET NULL of the reply column only (PostgreSQL 15+):
 -- the erasure of a project deletes messages in batches (ADR-0091), and a batch may take a message
--- before its replies. Nobody else deletes messages.
+-- before its replies (`chat_message_reply_idx` finds them). Nobody else deletes messages.
 ALTER TABLE "chat_message" ADD CONSTRAINT "chat_message_reply_fk"
   FOREIGN KEY ("tenant_id", "project_id", "chat_id", "reply_to_id")
   REFERENCES "public"."chat_message" ("tenant_id", "project_id", "chat_id", "id")
