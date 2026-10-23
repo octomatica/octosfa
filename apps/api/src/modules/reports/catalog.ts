@@ -1,6 +1,7 @@
 // The field catalog of a project (RFC-5 «Семантический слой», ADR-0065 п. 1): system fields, the
 // fields and attributes of outlets and SKU, the questions of every published config version. The
-// compiler checks a definition against it; the admin app shows it.
+// compiler checks a definition against it; the admin app shows it. Labels of system fields and
+// standard attributes are in the language of the request (ADR-0094 п. 8).
 import {
   parseVisitConfig,
   type Question,
@@ -8,9 +9,11 @@ import {
   REPORT_SYSTEM_FIELDS,
   type ReportAgg,
   type ReportSystemField,
+  reportFieldLabel,
   STANDARD_OUTLET_ATTRIBUTES,
   STANDARD_PRODUCT_ATTRIBUTES,
 } from "@sfa/config";
+import { currentLocale, messages } from "../../i18n/index.ts";
 
 export type QuestionType = Question["type"];
 
@@ -94,15 +97,6 @@ export const DIMENSION_QUESTION_TYPES: ReadonlySet<QuestionType> = new Set([
   "daterange",
 ]);
 
-const STANDARD_LABELS: Record<string, string> = {
-  city: "City",
-  region: "Region",
-  chain: "Chain",
-  channel: "Channel",
-  brand: "Brand",
-  category: "Category",
-};
-
 /** An extra attribute of outlets or SKU of the project (`catalog`). */
 export interface AttributeEntry {
   key: string;
@@ -184,7 +178,7 @@ function attributeFields(
     archived,
   });
   return [
-    ...standard.map((key) => field(key, STANDARD_LABELS[key] ?? key, false)),
+    ...standard.map((key) => field(key, messages().reportTexts.attributes[key] ?? key, false)),
     ...extra.filter((a) => !standard.includes(a.key)).map((a) => field(a.key, a.name, !a.active)),
   ];
 }
@@ -192,7 +186,7 @@ function attributeFields(
 const systemFields = (): CatalogField[] =>
   Object.entries(REPORT_SYSTEM_FIELDS).map(([id, f]) => ({
     id,
-    label: f.label,
+    label: reportFieldLabel(id as ReportSystemField, currentLocale()),
     type: SYSTEM_FIELD_TYPES[id as ReportSystemField],
     dimension: f.kind === "dimension",
     metric: f.kind === "metric",

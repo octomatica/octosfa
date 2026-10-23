@@ -1,7 +1,9 @@
 // The Excel file of an export (RFC-5 «Выгрузка в Excel», ADR-0076 п. 2): ExcelJS writes it as a
 // stream, row by row, without holding the rows in memory. Sheet «Data» — the report with headers by
 // the labels of its fields, numbers as numbers, dates as dates, money in the project's currency;
-// sheet «Parameters» — the report, its filters, period, who and when.
+// sheet «Parameters» — the report, its filters, period, who and when. The API wrote the texts of
+// the export in the language of its request; the worker writes its own in the same language
+// (`report_export.locale`, ADR-0094 п. 8).
 import type { Writable } from "node:stream";
 import type { ExportColumn } from "@sfa/db";
 import ExcelJS from "exceljs";
@@ -21,7 +23,25 @@ export interface Cell {
   numFmt?: string | undefined;
 }
 
-const STATUS: Record<string, string> = { completed: "Completed", cancelled: "Cancelled" };
+/** Languages of an export. */
+export type ExportLocale = "en" | "ru";
+
+/** Texts the worker writes itself: the sheet «Parameters», its line of rows and some values. */
+export const EXPORT_TEXTS = {
+  en: {
+    parameters: "Parameters",
+    rows: "Rows",
+    status: { completed: "Completed", cancelled: "Cancelled" } as Record<string, string>,
+    photos: (n: number) => (n === 1 ? "1 photo" : `${n} photos`),
+  },
+  ru: {
+    parameters: "Параметры",
+    rows: "Строк",
+    status: { completed: "Завершён", cancelled: "Отменён" } as Record<string, string>,
+    // «фото» does not change with the number.
+    photos: (n: number) => `${n} фото`,
+  },
+} satisfies Record<ExportLocale, unknown>;
 
 /** The wall clock of `at` in `timezone` as a Date whose UTC fields carry it (Excel has no zones). */
 export function wallClock(at: Date, timezone: string): Date {
@@ -72,7 +92,12 @@ function dateCell(text: string): Cell {
  * The value of «Answers» (ADR-0087 п. 4, 8) by the question type of its row: yes/no — a boolean,
  * numbers and money — numbers, a date — a date, a period — `from – to`, photos — «N photos».
  */
-export function answerCell(column: ExportColumn, raw: unknown, type: unknown): Cell {
+export function answerCell(
+  column: ExportColumn,
+  raw: unknown,
+  type: unknown,
+  locale: ExportLocale = "en",
+): Cell {
   if (raw === null || raw === undefined) return { value: null };
   const text = String(raw);
   switch (type) {
@@ -87,7 +112,7 @@ export function answerCell(column: ExportColumn, raw: unknown, type: unknown): C
     case "daterange":
       return { value: text.replace("/", " – ") };
     case "photo":
-      return { value: text === "1" ? "1 photo" : `${text} photos` };
+      return { value: EXPORT_TEXTS[locale].photos(Number(text)) };
     default:
       return { value: text };
   }
@@ -98,11 +123,17 @@ export function answerCell(column: ExportColumn, raw: unknown, type: unknown): C
  * SKU), or the question type of the row for an `answer` value. Numbers come from Postgres as text
  * when they are `numeric`.
  */
-export function cellOf(column: ExportColumn, raw: unknown, label: unknown, timezone: string): Cell {
+export function cellOf(
+  column: ExportColumn,
+  raw: unknown,
+  label: unknown,
+  timezone: string,
+  locale: ExportLocale = "en",
+): Cell {
   if (raw === null || raw === undefined) return { value: null };
   switch (column.type) {
     case "answer":
-      return answerCell(column, raw, label);
+      return answerCell(column, raw, label, locale);
     case "integer":
       return { value: asNumber(raw), numFmt: "#,##0" };
     case "number":
@@ -132,7 +163,7 @@ export function cellOf(column: ExportColumn, raw: unknown, label: unknown, timez
     case "product":
       return { value: typeof label === "string" ? label : String(raw) };
     case "visit_status":
-      return { value: STATUS[String(raw)] ?? String(raw) };
+      return { value: EXPORT_TEXTS[locale].status[String(raw)] ?? String(raw) };
     default: {
       const text = String(raw);
       return { value: column.options?.[text] ?? text };
@@ -163,6 +194,8 @@ export interface ExcelInput {
   maxRows: number;
   timezone: string;
   parameters: [string, string][];
+  /** Language of the texts the worker writes; unset — English. */
+  locale?: ExportLocale | undefined;
   /** Rows written so far in all sheets, after each batch. */
   onRows?: (rows: number) => Promise<void> | void;
 }
@@ -174,6 +207,7 @@ export async function writeExcel(input: ExcelInput, out: Writable): Promise<numb
     useStyles: true,
     useSharedStrings: false,
   });
+  const texts = EXPORT_TEXTS[input.locale ?? "en"];
   let rows = 0;
   for (const sheet of input.sheets) {
     const data = workbook.addWorksheet(sheet.name, { views: [{ state: "frozen", ySplit: 1 }] });
@@ -204,7 +238,7 @@ export async function writeExcel(input: ExcelInput, out: Writable): Promise<numb
                 : labelled.has(i)
                   ? raw[`l${i}`]
                   : undefined;
-            const cell = cellOf(column, raw[`c${i}`], label, input.timezone);
+            const cell = cellOf(column, raw[`c${i}`], label, input.timezone, input.locale);
             const target = row.getCell(n + 1);
             target.value = cell.value;
             if (cell.numFmt !== undefined) target.numFmt = cell.numFmt;
@@ -216,9 +250,9 @@ export async function writeExcel(input: ExcelInput, out: Writable): Promise<numb
     });
     data.commit();
   }
-  const params = workbook.addWorksheet("Parameters");
+  const params = workbook.addWorksheet(texts.parameters);
   params.columns = [{ width: 16 }, { width: 80 }];
-  for (const [name, value] of [...input.parameters, ["Rows", String(rows)]] as const) {
+  for (const [name, value] of [...input.parameters, [texts.rows, String(rows)]] as const) {
     const row = params.addRow([name, value]);
     row.getCell(1).font = { bold: true };
     row.commit();

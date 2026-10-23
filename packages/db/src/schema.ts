@@ -1506,6 +1506,11 @@ export const reportExport = pgTable(
     /** The screen's filters as the API received them (shown again by the admin app). */
     params: jsonb("params").notNull().default({}),
     job: jsonb("job").$type<ReportExportJob>().notNull(),
+    /**
+     * Language of the request that created the export (ADR-0094 п. 8): the worker writes the sheet
+     * «Parameters» and the values it names itself in it; the API wrote the rest of the texts.
+     */
+    locale: text("locale").$type<"en" | "ru">().notNull().default("en"),
     status: reportExportStatus("status").notNull().default("queued"),
     /** Rows (Excel) or photos (ZIP) written so far. */
     doneCount: integer("done_count").notNull().default(0),
@@ -1545,6 +1550,7 @@ export const reportExport = pgTable(
     check("report_export_counts", sql`${t.doneCount} >= 0 AND ${t.attempts} >= 0`),
     check("report_export_job_object", sql`jsonb_typeof(${t.job}) = 'object'`),
     check("report_export_expires", sql`${t.expiresAt} > ${t.createdAt}`),
+    check("report_export_locale", sql`${t.locale} IN ('en', 'ru')`),
   ],
 );
 

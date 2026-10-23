@@ -6,7 +6,7 @@ import { PassThrough } from "node:stream";
 import { type AppDatabase, type ReportExportJob, sql } from "@sfa/db";
 import type { ProjectContext } from "../marts/outbox.ts";
 import type { PhotoFiles } from "../thumbs/files.ts";
-import { TooManyRowsError, writeExcel, XLSX_TYPE } from "./excel.ts";
+import { type ExportLocale, TooManyRowsError, writeExcel, XLSX_TYPE } from "./excel.ts";
 import { isTimeout, withCursor } from "./query.ts";
 import { type PhotoRow, writeZip, ZIP_TYPE } from "./zip.ts";
 
@@ -54,6 +54,7 @@ interface Row extends Record<string, unknown> {
   status: string;
   attempts: number;
   job: ReportExportJob;
+  locale: ExportLocale;
   created_at: Date;
   expired: boolean;
 }
@@ -80,7 +81,7 @@ export async function runExport(deps: ExportDeps, job: ExportJob): Promise<Expor
   const [row] = await db.withContext(project, async (tx) => {
     const rows = (
       await tx.execute<Row>(sql`
-        SELECT kind, status, attempts, job, created_at, expires_at <= now() AS expired
+        SELECT kind, status, attempts, job, locale, created_at, expires_at <= now() AS expired
           FROM report_export WHERE id = ${job.exportId}`)
     ).rows;
     const pending =
@@ -132,7 +133,7 @@ export async function runExport(deps: ExportDeps, job: ExportJob): Promise<Expor
     const key = exportKey(job.projectId, job.exportId, new Date(row.created_at), ext);
     const written =
       row.job.kind === "excel"
-        ? await excelFile(deps, project, row.job, key, limits, started, progress)
+        ? await excelFile(deps, project, row.job, row.locale, key, limits, started, progress)
         : await zipFile(deps, project, row.job, key, limits, progress);
     await db.withContext(project, (tx) =>
       tx.execute(sql`
@@ -165,6 +166,7 @@ async function excelFile(
   deps: ExportDeps,
   project: ProjectContext,
   job: Extract<ReportExportJob, { kind: "excel" }>,
+  locale: ExportLocale,
   key: string,
   limits: ExportLimits,
   started: number,
@@ -203,6 +205,7 @@ async function excelFile(
         maxRows: job.maxRows,
         timezone: job.timezone,
         parameters: job.parameters,
+        locale,
         onRows: (rows) => progress(rows),
       },
       out,

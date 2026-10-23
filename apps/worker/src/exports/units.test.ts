@@ -231,6 +231,58 @@ describe("the workbook", () => {
     expect(data.getRow(2).getCell(2).numFmt).toBe('#,##0.00 "PLN"');
   });
 
+  test("an export ordered in Russian: «Параметры» and the worker's own values (ADR-0094 п. 8)", async () => {
+    const out = new PassThrough();
+    const file = buffer(out);
+    await writeExcel(
+      {
+        sheets: [
+          {
+            // The API named the sheet and its columns in the language of the request.
+            name: "Данные",
+            columns: [
+              { field: "sys.visit_status", label: "Статус визита", type: "visit_status" },
+              { field: "answer.value", label: "Значение", type: "answer" },
+              { field: "answer.type", label: "Тип", type: "text", hidden: true },
+            ],
+            labelled: [],
+            read: (write) =>
+              write(
+                batches(
+                  [
+                    { c0: "completed", c1: "1", c2: "photo" },
+                    { c0: "cancelled", c1: "3", c2: "photo" },
+                  ],
+                  5,
+                ),
+              ),
+          },
+        ],
+        maxRows: 10,
+        timezone: "UTC",
+        parameters: [["Отчёт", "Цены"]],
+        locale: "ru",
+      },
+      out,
+    );
+    const workbook = new ExcelJS.Workbook();
+    await workbook.xlsx.load((await file) as unknown as ExcelJS.Buffer);
+    expect(workbook.worksheets.map((w) => w.name)).toEqual(["Данные", "Параметры"]);
+    expect(
+      (workbook.getWorksheet("Данные") as ExcelJS.Worksheet).getSheetValues().slice(1),
+    ).toEqual([
+      [undefined, "Статус визита", "Значение"],
+      [undefined, "Завершён", "1 фото"],
+      [undefined, "Отменён", "3 фото"],
+    ]);
+    expect(
+      (workbook.getWorksheet("Параметры") as ExcelJS.Worksheet).getSheetValues().slice(1),
+    ).toEqual([
+      [undefined, "Отчёт", "Цены"],
+      [undefined, "Строк", "2"],
+    ]);
+  });
+
   test("more rows than the limit — refused", async () => {
     const out = new PassThrough();
     void buffer(out).catch(() => {});

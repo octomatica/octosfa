@@ -1,18 +1,20 @@
 // Running reports for the admin app (task 5.4, ADR-0065 п. 7–10): who may run what, the field
 // catalog with its cache, the screen's filters, the limits and the journal `reports.query`.
 import {
+  localizedReportViews,
   parseReportDefinition,
   REPORT_PARAMS,
   REPORT_TEMPLATE_PARAMS,
   type ReportDefinition,
   type ReportParseResult,
   type ReportTemplate,
+  reportTemplateTitle,
   standardReportTemplates,
   type TemplateParam,
 } from "@sfa/config";
 import { type AppDatabase, and, eq, isNotNull, report, sql, type Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
-import { messages } from "../../i18n/index.ts";
+import { currentLocale, messages } from "../../i18n/index.ts";
 import type { CurrentUser } from "../auth/index.ts";
 import type { ReportAttributes } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
@@ -427,7 +429,10 @@ export class ReportsService {
         missing,
       };
     }
-    const raw = Array.isArray(loaded.row.views) ? loaded.row.views : [];
+    const stored = Array.isArray(loaded.row.views) ? (loaded.row.views as unknown[]) : [];
+    // Texts of a standard report in the language of the request (ADR-0094 п. 8).
+    const raw =
+      template === undefined ? stored : localizedReportViews(template, stored, currentLocale());
     const { hidden } = loaded.ctx;
     const views: ReportDefinition[] = [];
     for (const v of raw) {
@@ -436,7 +441,10 @@ export class ReportsService {
       // The observer sees views without the fields hidden from the client (ADR-0074 п. 3).
       views.push(hidden === undefined ? parsed.value : clientView(parsed.value, hidden));
     }
-    const title = template?.title ?? views[0]?.title ?? "Report";
+    const title =
+      template === undefined
+        ? (views[0]?.title ?? messages().reportTexts.report)
+        : reportTemplateTitle(template, currentLocale());
     return {
       ok: true,
       value: { ctx: loaded.ctx, views, templateKey: loaded.row.templateKey, title },
@@ -696,14 +704,15 @@ export class ReportsService {
     }
     const template = TEMPLATES().get(r.templateKey);
     if (template === undefined) return [];
+    const locale = currentLocale();
     return [
       {
         id: r.id,
         templateKey: r.templateKey,
-        title: template.title,
+        title: reportTemplateTitle(template, locale),
         visibleToClient: template.visible_to_client,
         missing: missingParams(template, views),
-        views,
+        views: localizedReportViews(template, views, locale),
       },
     ];
   }

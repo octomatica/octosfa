@@ -82,3 +82,25 @@ await writeFile(
     "",
   ].join("\n"),
 );
+
+// Their texts in other languages (ADR-0094 п. 8): `i18n/<locale>.json`, by template key — the
+// path of a text in the template (`title`, `views.0.metrics.1.label`) and its translation.
+const textsDir = resolve(templatesDir, "i18n");
+const textFiles = (await readdir(textsDir)).filter((f) => f.endsWith(".json")).sort();
+const texts = {};
+for (const file of textFiles) {
+  texts[file.slice(0, -".json".length)] = JSON.parse(
+    await readFile(resolve(textsDir, file), "utf8"),
+  );
+}
+await writeFile(
+  resolve(root, "src/generated/report-template-texts.ts"),
+  [
+    "// GENERATED CODE - DO NOT MODIFY BY HAND",
+    "// Source: contracts/report-templates/i18n/*.json. Regenerate: pnpm --filter @sfa/config generate",
+    "",
+    "/** Texts of the standard report templates by language, template key and path, verbatim. */",
+    `export const reportTemplateTextsJson: Record<string, Record<string, Record<string, string>>> = ${JSON.stringify(texts, null, 2)};`,
+    "",
+  ].join("\n"),
+);

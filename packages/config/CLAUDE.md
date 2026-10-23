@@ -19,7 +19,9 @@ Zod-схемы конфигурации визита, вычислитель у�
 | `src/changes.ts` | `configChanges(previous, next)` — сводка изменений между версиями (2.8, [ADR-0028](../../docs/adr/0028-config-draft.md) п. 8): шаблоны, блоки и вопросы по ключу, `added`/`removed`/`changed` с изменёнными полями (`order`, `block` — перенос вопроса) и условиями отдельно. Только сервер и админка |
 | `src/generated/report-definition.ts` | **Сгенерировано** из `contracts/report-definition.schema.json`: `ReportDefinition` (ветки по `view`), `ReportTemplate` и схема константой. Руками не правится; из `index.ts` экспортируется поимённо (часть имён — с префиксом `Report`, чтобы не столкнуться с типами конфига) |
 | `src/generated/report-templates.ts` | **Сгенерировано** из `contracts/report-templates/*.json` (ADR-0066 п. 1): шаблоны стандартных отчётов дословно, константа `reportTemplatesJson`. Руками не правится |
+| `src/generated/report-template-texts.ts` | **Сгенерировано** из `contracts/report-templates/i18n/*.json` (ADR-0094 п. 8): тексты шаблонов по языку, ключу шаблона и пути, константа `reportTemplateTextsJson`. Руками не правится |
 | `src/reports.ts` | `standardReportTemplates()` — шаблоны разобранные, по `order` (5.5); Zod-схемы `reportDefinitionSchema`, `reportTemplateSchema`; `parseReportDefinition` (схема + `schema_version`, `sort` по существующей метрике, `baseline` только с `deviation_pct`, без плейсхолдеров), `parseReportTemplate` (плюс объявленные и использованные параметры), `instantiateReportTemplate` (подстановка привязок проекта, необязательные без привязки выбрасываются); системные поля, агрегаты по типу вопроса, смысл параметров. Фикстуры `contracts/fixtures/reports/`, `contracts/fixtures/report-templates/` и шаблоны `contracts/report-templates/` — только этот пакет |
+| `src/report-texts.ts` | тексты отчётов по языку (`en`, `ru`; ADR-0094 п. 8): `reportTemplateTexts` (пути всех текстов шаблона), `reportTemplateTitle`, `localizedReportViews` (сохранённые виды стандартного отчёта — перевод по месту вида и английскому тексту, текст не из шаблона остаётся), `reportFieldLabel` (подписи системных полей) |
 | `scripts/generate.mjs` | генератор |
 
 ## Правила
@@ -35,7 +37,7 @@ Zod-схемы конфигурации визита, вычислитель у�
 ## Команды
 
 ```sh
-pnpm --filter @sfa/config generate    # типы и схемы из contracts/{visit-config,visit-answers,report-definition}.schema.json и шаблоны contracts/report-templates/
+pnpm --filter @sfa/config generate    # типы и схемы из contracts/{visit-config,visit-answers,report-definition}.schema.json, шаблоны contracts/report-templates/ и их тексты i18n/
 pnpm --filter @sfa/config lint        # Biome: форматирование + линтер (без записи)
 pnpm --filter @sfa/config format      # применить форматирование
 pnpm --filter @sfa/config typecheck   # tsc --noEmit, strict (общий tsconfig.base.json)

@@ -108,15 +108,15 @@ const seriesSheet = (name: string, n: number): ExportSheet => ({
 async function insertExport(
   world: World,
   job: ReportExportJob,
-  extra: { status?: string; updatedAt?: string; createdBy?: string } = {},
+  extra: { status?: string; updatedAt?: string; createdBy?: string; locale?: string } = {},
 ) {
   const id = randomUUID();
   await query(
     db.ownerUrl,
     `INSERT INTO report_export (id, tenant_id, project_id, created_by, kind, report_id, title, job,
-                                status, created_at, updated_at, expires_at)
+                                status, created_at, updated_at, expires_at, locale)
      VALUES ($1, $2, $3, $4, $5, $6, 'Export', $7, $8, now(), coalesce($9::timestamptz, now()),
-             now() + interval '7 days')`,
+             now() + interval '7 days', coalesce($10, 'en'))`,
     [
       id,
       world.tenant,
@@ -127,6 +127,7 @@ async function insertExport(
       JSON.stringify(job),
       extra.status ?? "queued",
       extra.updatedAt ?? null,
+      extra.locale ?? null,
     ],
   );
   return id;
@@ -215,6 +216,18 @@ describe("an Excel export", () => {
       [undefined, "Exported by", "Admin Exports"],
       [undefined, "Rows", "3"],
     ]);
+  });
+
+  test("an export ordered in Russian: the worker's sheet and line in Russian (ADR-0094 п. 8)", async () => {
+    const id = await insertExport(w, excelJob(), { locale: "ru" });
+    const result = await runExport({ db: app, files }, ids(w, id));
+    expect(result).toMatchObject({ outcome: "done", count: 1 });
+    const workbook = new ExcelJS.Workbook();
+    const key = (await rowOf(id))?.storage_key as string;
+    await workbook.xlsx.load((await object(key)) as unknown as ExcelJS.Buffer);
+    expect(workbook.worksheets.map((s) => s.name)).toEqual(["Data", "Параметры"]);
+    const params = workbook.getWorksheet("Параметры") as ExcelJS.Worksheet;
+    expect(params.getSheetValues().slice(1).at(-1)).toEqual([undefined, "Строк", "1"]);
   });
 
   test("a repeated run of a done export does nothing; an expired one is not run", async () => {

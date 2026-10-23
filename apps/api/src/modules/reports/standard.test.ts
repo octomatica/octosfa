@@ -159,6 +159,60 @@ describe("an existing project", () => {
     expect(await reportRows(P)).toEqual(before);
   });
 
+  test("in Russian: titles of reports and views, labels of metrics (ADR-0094 п. 8, R-4)", async () => {
+    const res = await h.app.inject({
+      url: `${ADMIN}/projects/${P}/reports`,
+      headers: { authorization: `Bearer ${tokens.admin}`, "accept-language": "ru" },
+    });
+    expect(res.statusCode).toBe(200);
+    const entries: Entry[] = res.json();
+    expect(entries.map((e) => e.title)).toEqual([
+      "Выполнение плана",
+      "Активность команды",
+      "Наличие (OOS)",
+      "Цены",
+      "Промо",
+      "Фотоотчёт",
+      "Задачи",
+      "Ответы",
+      // An own report is the project's text.
+      "Mine",
+    ]);
+    const availability = byKey(entries, "availability");
+    expect(availability.views.map((v) => v.title)).toEqual([
+      "OOS по SKU, сетям и регионам",
+      "OOS по неделям",
+      "OOS",
+    ]);
+    expect(availability.views[0]?.metrics).toEqual([
+      expect.objectContaining({ field: "q.on_shelf", label: "OOS, %" }),
+      expect.objectContaining({ field: "q.on_shelf", label: "Проверки" }),
+    ]);
+    // The stored views stay English: the language is of the response, not of the row.
+    const [stored] = await query<{ views: { title: string }[] }>(
+      h.db.ownerUrl,
+      "SELECT views FROM report WHERE id = $1",
+      [availability.id],
+    );
+    expect(stored?.views[0]?.title).toBe("OOS by SKU, chain and region");
+    // A run: the columns the screen and Excel show.
+    const run = await h.app.inject({
+      method: "POST",
+      url: `${ADMIN}/projects/${P}/reports/${byKey(entries, "tasks").id}/run`,
+      headers: { authorization: `Bearer ${tokens.admin}`, "accept-language": "ru" },
+      payload: { view: 0 },
+    });
+    expect(run.statusCode, run.body).toBe(200);
+    expect(run.json().columns.map((c: { label: string }) => c.label)).toEqual([
+      "Сотрудник",
+      "Задачи",
+      "Выполнено",
+      "Просрочено",
+      "Отменено",
+      "Выполнено задач, %",
+    ]);
+  });
+
   test("the settings show the choices and what can be chosen", async () => {
     const res = await call("GET", `/projects/${P}/report-settings`);
     expect(res.statusCode).toBe(200);

@@ -1,4 +1,4 @@
-// Exports of reports (task 5.9, ADR-0076, migration 0034): the checks of `report_export`, what
+// Exports of reports (task 5.9, ADR-0076, migrations 0034 and 0038): the checks of `report_export`, what
 // sfa_app may change, and the jobs the worker finds without a context. Isolation and grants are
 // covered table by table in isolation.test.ts and platform.test.ts.
 import { sql } from "drizzle-orm";
@@ -42,9 +42,22 @@ describe("report_export", () => {
       id,
     ]);
     expect(row).toEqual({ status: "queued", done_count: 0, attempts: 0 });
+    // Written without a language — English, as every export before the column (ADR-0094 п. 8).
+    const [locale] = await q("SELECT locale FROM report_export WHERE id = $1", [id]);
+    expect(locale).toEqual({ locale: "en" });
     await app.withContext(ctxA, (tx) =>
       tx.execute(sql`UPDATE report_export SET downloaded_at = now() WHERE id = ${id}`),
     );
+  });
+
+  test("the language of an export is en or ru, set when it is created", async () => {
+    await insertA("kind, locale", sql`'zip', 'ru'`);
+    expect(await rejectionCode(insertA("kind, locale", sql`'zip', 'de'`))).toBe("23514");
+    const { rows } = await insertA("kind", sql`'zip'`);
+    const update = app.withContext(ctxA, (tx) =>
+      tx.execute(sql`UPDATE report_export SET locale = 'ru' WHERE id = ${rows[0]?.id as string}`),
+    );
+    expect(await rejectionCode(update)).toBe("42501");
   });
 
   test("an Excel export needs its report, a ZIP has none", async () => {
@@ -107,6 +120,11 @@ describe("report_export_pending", () => {
   test("queued and stalled running exports of every project, ids only, without a context", async () => {
     // From gate/seed.sql: the queued ZIP of project A2.
     const seeded = "0a000000-0000-4000-8000-000000000131";
+    // The seed is dated: keep its export in its 7 days whatever the day of the run.
+    await q(
+      `UPDATE report_export SET created_at = now(), expires_at = now() + interval '7 days' WHERE id = $1`,
+      [seeded],
+    );
     const { rows } = await insertA("kind", sql`'zip'`);
     const queued = rows[0]?.id as string;
     const running = (await insertA("kind, status", sql`'zip', 'running'`)).rows[0]?.id as string;

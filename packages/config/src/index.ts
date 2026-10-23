@@ -64,6 +64,13 @@ export {
 } from "./publish-conditions.ts";
 export { type PublishLocale, publishTexts } from "./publish-texts.ts";
 export {
+  localizedReportViews,
+  type ReportLocale,
+  reportFieldLabel,
+  reportTemplateTitle,
+  templateTexts as reportTemplateTexts,
+} from "./report-texts.ts";
+export {
   ANSWERS_MAX_DAYS,
   ANSWERS_PAGE_SIZE,
   type InstantiateResult,
