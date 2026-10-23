@@ -33,7 +33,7 @@
           "options": {
             "paths": {
               "@sfa/db/platform": "sfa_platform pool (ADR-0001): only apps/api modules auth, projects/platform, access-log and releases/platform may import it. Adding an importer is a sensitive change.",
-              "@sfa/db/erasure": "GDPR erasure as the schema owner (ADR-0090): only apps/api/src/gdpr may import it. Adding an importer is a sensitive change."
+              "@sfa/db/erasure": "GDPR erasure as the schema owner (ADR-0091): only apps/api/src/gdpr may import it. Adding an importer is a sensitive change."
             },
             "patterns": [
               {
@@ -42,7 +42,7 @@
               },
               {
                 "group": ["**/packages/db/src/erasure*"],
-                "message": "GDPR erasure as the schema owner (ADR-0090): only apps/api/src/gdpr may import it. Adding an importer is a sensitive change."
+                "message": "GDPR erasure as the schema owner (ADR-0091): only apps/api/src/gdpr may import it. Adding an importer is a sensitive change."
               }
             ]
           }

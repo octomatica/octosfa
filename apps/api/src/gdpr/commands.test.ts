@@ -1,4 +1,4 @@
-// GDPR commands (task 7.5, ADR-0090), scenario S7-4 against MinIO and the database of
+// GDPR commands (task 7.5, ADR-0091), scenario S7-4 against MinIO and the database of
 // packages/db/gate/seed.sql: project A of client A is deleted; project A2 of the same client and
 // project B of client B keep their rows and files.
 import { fileURLToPath } from "node:url";

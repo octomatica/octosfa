@@ -1,6 +1,6 @@
 # Субобработчики OctoSFA
 
-Приложение к DPA с клиентом (RFC-0: клиент — контроллер, мы — обработчик; [ADR-0090](../adr/0090-gdpr-erasure-commands.md) п. 9). Список меняется только через PR. О новом субобработчике клиента предупреждаем заранее, срок — по DPA.
+Приложение к DPA с клиентом (RFC-0: клиент — контроллер, мы — обработчик; [ADR-0091](../adr/0091-gdpr-erasure-commands.md) п. 9). Список меняется только через PR. О новом субобработчике клиента предупреждаем заранее, срок — по DPA.
 
 Состояние на 2026-10-23: MVP работает на staging, production и публикации в сторах нет ([ADR-0079](../adr/0079-slice-7-scope.md), [#271](https://github.com/champion-automatica/octosfa/issues/271), [#272](https://github.com/champion-automatica/octosfa/issues/272)). Для production список проверяется заново.
 

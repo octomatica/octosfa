@@ -1,9 +1,9 @@
-// GDPR operator commands (task 7.5, ADR-0090, В4 of slice 7): `delete-project-data` and
+// GDPR operator commands (task 7.5, ADR-0091, В4 of slice 7): `delete-project-data` and
 // `anonymize-user`, run by us on a request of the client (the controller, RFC-0) by
 // docs/runbooks/gdpr-requests.md. Both print a report and change nothing by default; `--execute`
 // asks to type the project name (or the email) before anything irreversible.
 // They connect as the schema owner (DATABASE_URL_OWNER): the application roles cannot delete
-// visits, photos or config versions, nor change an email (ADR-0090 п. 1).
+// visits, photos or config versions, nor change an email (ADR-0091 п. 1).
 import { parseArgs } from "node:util";
 import {
   ANONYMIZED_DOMAIN,
@@ -68,7 +68,7 @@ function printUsage(io: GdprIO, usage: PrefixUsage[]) {
 /**
  * `delete-project-data --tenant <client> --project <project> [--execute]`, or `--project <id>`.
  * Deletes every row of the project, its files in the bucket and the project itself; members of
- * this project only are anonymized (ADR-0090 п. 2–4). A project that is gone from the database but
+ * this project only are anonymized (ADR-0091 п. 2–4). A project that is gone from the database but
  * still has files (a crash between the steps) is found by id: then only the files go.
  * Exit code: 0 — report printed or everything deleted; 1 — nothing (more) done.
  */
@@ -177,7 +177,7 @@ export async function runDeleteProjectData(argv: string[], io: GdprIO): Promise<
 }
 
 /**
- * `anonymize-user <email> [--execute] [--all-clients]` (ADR-0090 п. 5, В4): the person becomes
+ * `anonymize-user <email> [--execute] [--all-clients]` (ADR-0091 п. 5, В4): the person becomes
  * «Former employee N»; visits and photos stay. An account with memberships of several clients needs
  * `--all-clients` (each of them is a controller of its data). Exit code: 0 — report printed,
  * anonymized or already anonymized; 1 — nothing done.

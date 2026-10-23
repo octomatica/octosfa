@@ -1,4 +1,4 @@
-// GDPR erasure (task 7.5, ADR-0090) against gate/seed.sql: project A has a row in every table of
+// GDPR erasure (task 7.5, ADR-0091) against gate/seed.sql: project A has a row in every table of
 // project data; project A2 (same client) and B (other client) must stay as they were.
 import { beforeEach, describe, expect, test } from "vitest";
 import { A, A2, ADMIN_USER, B, migratedDatabase, ownerQuery, SUPERVISOR_A } from "../test/db.ts";

@@ -1,4 +1,4 @@
-// Files of a project in the photo bucket (task 7.5, ADR-0090 п. 4): visit and task photos with
+// Files of a project in the photo bucket (task 7.5, ADR-0091 п. 4): visit and task photos with
 // their thumbnails under `{project}/`, exports under `exports/{project}/` (RFC-1, ADR-0054,
 // ADR-0067, ADR-0076). Listed and deleted by prefix, so a file the database no longer knows about
 // (a thumbnail written meanwhile, a failed upload) goes as well.

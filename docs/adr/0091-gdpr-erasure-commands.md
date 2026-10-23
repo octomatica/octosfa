@@ -1,4 +1,4 @@
-# ADR-0090: Запросы GDPR — команды `delete-project-data` и `anonymize-user` под владельцем схемы, удаление по списку таблиц, файлы по префиксу
+# ADR-0091: Запросы GDPR — команды `delete-project-data` и `anonymize-user` под владельцем схемы, удаление по списку таблиц, файлы по префиксу
 
 Статус: утверждён (архитектор; «команды, а не кнопки», состав удаления и обезличивания — решение владельца [В4](../scenarios/slice-7.md#q4)) · 2026-10-23 · затрагивает RFC-3 §«GDPR»; RFC-0 §«Решения» (контроллер и обработчик); [ADR-0007](0007-schema-owner-role.md); [ADR-0085](0085-platform-access-log.md); [ADR-0086](0086-photo-retention.md); задача 7.5 ([#277](https://github.com/champion-automatica/octosfa/issues/277))
 

@@ -1,4 +1,4 @@
-// GDPR erasure (task 7.5, ADR-0090): deleting all data of a project and anonymizing a person on a
+// GDPR erasure (task 7.5, ADR-0091): deleting all data of a project and anonymizing a person on a
 // request of the client (the controller, RFC-0). Exported only as `@sfa/db/erasure`; the only
 // importer is apps/api/src/gdpr (biome.json `noRestrictedImports`).
 //
@@ -53,7 +53,7 @@ export const BATCHED_TABLES = [
 
 /**
  * Deleted only in the final transaction: `config_version` is immutable (its trigger is disabled
- * only there, ADR-0090 п. 3); `project_membership` points to itself (supervisor), so it goes in one
+ * only there, ADR-0091 п. 3); `project_membership` points to itself (supervisor), so it goes in one
  * statement, after the tasks that point to it.
  */
 export const FINAL_ONLY_TABLES = ["config_version", "project_membership"] as const;
@@ -176,7 +176,7 @@ export interface EraseResult {
 }
 
 /**
- * Deletes every row of the project (ADR-0090 п. 2): the tables in batches, then one transaction
+ * Deletes every row of the project (ADR-0091 п. 2): the tables in batches, then one transaction
  * that deletes what is left (also rows written meanwhile), the config versions, the memberships and
  * the project row, and anonymizes the accounts that were members of this project only. Idempotent:
  * a re-run after a crash continues; on a project that is gone it deletes nothing.
@@ -303,7 +303,7 @@ export type AnonymizeResult =
   | { outcome: "already" | "platform_admin" | "not_found" };
 
 /**
- * Anonymizes an account in one transaction (ADR-0090 п. 5, В4): the name becomes «Former employee
+ * Anonymizes an account in one transaction (ADR-0091 п. 5, В4): the name becomes «Former employee
  * N», the email `former-employee-N@anonymized.invalid` (the address is free again), no password,
  * deactivated, every device and session revoked, copies of database keys deleted; marts rebuild
  * the name (`rpt_enqueue_account_changed`). Visits, answers and photos stay: they are the client's

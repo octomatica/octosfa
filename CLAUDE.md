@@ -26,7 +26,7 @@ docs/rfc/                  RFC — источник решений
 docs/adr/                  записи об изменённых решениях
 docs/scenarios/            приёмочные сценарии по срезам
 docs/help/                 справка и FAQ админки (Markdown в бандле админки, ADR-0084)
-docs/gdpr/                 реестр обработки и субобработчики для DPA (ADR-0090)
+docs/gdpr/                 реестр обработки и субобработчики для DPA (ADR-0091)
 docs/runbooks/             процедуры оператора (запросы GDPR и др.)
 contracts/                 JSON Schema, OpenAPI, общие фикстуры (TS и Dart)
 demo/                      демо-набор: точки (CSV, XLSX) и шаблон визита для staging и тестов
