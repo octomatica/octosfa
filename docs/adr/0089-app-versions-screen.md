@@ -1,6 +1,6 @@
 # ADR-0089: Экран «App versions» — имена проектов в ответе API, минимум отмечается правкой строки, ссылка на пользователей проекта
 
-Статус: утверждён (архитектор), п. 2–3 (интерфейс) — предложены, ждут владельца · 2026-10-22 · реализует [ADR-0069](0069-mobile-versioning-and-releases.md) п. 12–15 в админке (задача 7.7, [#279](https://github.com/champion-automatica/octosfa/issues/279)); дополняет [ADR-0081](0081-app-release-table-and-versions-api.md) п. 5
+Статус: утверждён (архитектор; п. 2–3, интерфейс — владельцем 2026-10-23) · 2026-10-22 · реализует [ADR-0069](0069-mobile-versioning-and-releases.md) п. 12–15 в админке (задача 7.7, [#279](https://github.com/champion-automatica/octosfa/issues/279)); дополняет [ADR-0081](0081-app-release-table-and-versions-api.md) п. 5
 
 ## Контекст
 
