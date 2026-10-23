@@ -19,6 +19,7 @@ import {
   visitOutlets,
   visitProducts,
 } from "./modules/catalog/index.ts";
+import { createChat } from "./modules/chat/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
 import { createPlans, planTemplates, syncPlans, visitPlans } from "./modules/plans/index.ts";
 import {
@@ -34,6 +35,7 @@ import { createReports, syncLastPrices } from "./modules/reports/index.ts";
 import { createSync, syncState } from "./modules/sync/index.ts";
 import { createTasks, syncTasks, visitTasks } from "./modules/tasks/index.ts";
 import {
+  chatVisits,
   createS3PhotoStorage,
   createVisits,
   type PhotoStorage,
@@ -159,6 +161,16 @@ export function createServices(
     storage: photoStorage,
     ...now,
   });
+  const chat = createChat({
+    appDb: db,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    org: orgStructure,
+    settings: projectSettings,
+    outlets: visitOutlets,
+    tasks: visitTasks,
+    visits: chatVisits,
+  });
   // ADR-0069 п. 4: the minimum from `app_release` (sfa_platform), `MIN_APP_VERSION` its floor.
   const releases = createReleases({
     db: authDb,
@@ -198,6 +210,7 @@ export function createServices(
     plans,
     tasks,
     reports,
+    chat,
     releases,
     async close() {
       await Promise.all([db.close(), authDb.close()]);

@@ -5,8 +5,20 @@
 import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 
+import '../models/chat_add_members_request_input.dart';
+import '../models/chat_contact.dart';
+import '../models/chat_details.dart';
+import '../models/chat_history.dart';
+import '../models/chat_list.dart';
+import '../models/chat_message.dart';
+import '../models/chat_message_upload_input.dart';
+import '../models/chat_read_request_input.dart';
+import '../models/chat_read_result.dart';
 import '../models/db_key.dart';
 import '../models/db_key_input.dart';
+import '../models/delete_api_mobile_v1_projects_project_id_chats_chat_id_members_user_id_response_enum2.dart';
+import '../models/direct_chat_request_input.dart';
+import '../models/group_chat_request_input.dart';
 import '../models/mobile_login_request_input.dart';
 import '../models/mobile_login_response.dart';
 import '../models/mobile_refresh_request_input.dart';
@@ -191,5 +203,102 @@ abstract class FallbackClient {
   getApiMobileV1ProjectsProjectIdTasksTaskIdExamplePhoto({
     @Path('projectId') required String projectId,
     @Path('taskId') required String taskId,
+  });
+
+  /// The user's chats with unread counters, the latest message first (field worker, supervisor)
+  @GET('/api/mobile/v1/projects/{projectId}/chats')
+  Future<ChatList> getApiMobileV1ProjectsProjectIdChats({
+    @Path('projectId') required String projectId,
+  });
+
+  /// People the user may start a direct chat with, by name (field worker, supervisor, ADR-0100 п. 4)
+  @GET('/api/mobile/v1/projects/{projectId}/chat-contacts')
+  Future<List<ChatContact>> getApiMobileV1ProjectsProjectIdChatContacts({
+    @Path('projectId') required String projectId,
+  });
+
+  /// The direct chat with a person: 201 — made now, 200 — the chat of the pair as it is.
+  ///
+  /// A person the user may not talk to (another team, the observer, deactivated) — 403 `not_allowed`.
+  @POST('/api/mobile/v1/projects/{projectId}/direct-chats')
+  Future<ChatDetails> postApiMobileV1ProjectsProjectIdDirectChats({
+    @Path('projectId') required String projectId,
+    @Body() required DirectChatRequestInput body,
+  });
+
+  /// A group: a supervisor of their subtree, the Project admin of any members; the author is in it
+  @POST('/api/mobile/v1/projects/{projectId}/group-chats')
+  Future<ChatDetails> postApiMobileV1ProjectsProjectIdGroupChats({
+    @Path('projectId') required String projectId,
+    @Body() required GroupChatRequestInput body,
+  });
+
+  /// A chat of the user with its members; a chat they are not in — 404
+  @GET('/api/mobile/v1/projects/{projectId}/chats/{chatId}')
+  Future<ChatDetails> getApiMobileV1ProjectsProjectIdChatsChatId({
+    @Path('projectId') required String projectId,
+    @Path('chatId') required String chatId,
+  });
+
+  /// A page of the history in `seq` order: the latest, older (`before`) or newer (`after`)
+  @GET('/api/mobile/v1/projects/{projectId}/chats/{chatId}/messages')
+  Future<ChatHistory> getApiMobileV1ProjectsProjectIdChatsChatIdMessages({
+    @Path('projectId') required String projectId,
+    @Path('chatId') required String chatId,
+    @Query('limit') int? limit = 50,
+    @Query('before') int? before,
+    @Query('after') int? after,
+  });
+
+  /// Send a message; the id comes from the client, so repeating it is safe. 201 — sent, 200 — already sent (the message as it is now).
+  ///
+  /// A chat the user may only read — 403 `read_only`; the same id with another chat, author or content — 409 `conflict`.
+  @PUT(
+    '/api/mobile/v1/projects/{projectId}/chats/{chatId}/messages/{messageId}',
+  )
+  Future<ChatMessage>
+  putApiMobileV1ProjectsProjectIdChatsChatIdMessagesMessageId({
+    @Path('projectId') required String projectId,
+    @Path('chatId') required String chatId,
+    @Path('messageId') required String messageId,
+    @Body() required ChatMessageUploadInput body,
+  });
+
+  /// Delete one's own message: the text and the card go at once, «Message deleted» stays; again — 200
+  @DELETE(
+    '/api/mobile/v1/projects/{projectId}/chats/{chatId}/messages/{messageId}',
+  )
+  Future<ChatMessage>
+  deleteApiMobileV1ProjectsProjectIdChatsChatIdMessagesMessageId({
+    @Path('projectId') required String projectId,
+    @Path('chatId') required String chatId,
+    @Path('messageId') required String messageId,
+  });
+
+  /// Read up to a number: the mark never goes back nor past the last message
+  @POST('/api/mobile/v1/projects/{projectId}/chats/{chatId}/read')
+  Future<ChatReadResult> postApiMobileV1ProjectsProjectIdChatsChatIdRead({
+    @Path('projectId') required String projectId,
+    @Path('chatId') required String chatId,
+    @Body() required ChatReadRequestInput body,
+  });
+
+  /// Add people to a group (its author, the Project admin), by the rules of making one
+  @POST('/api/mobile/v1/projects/{projectId}/chats/{chatId}/members')
+  Future<ChatDetails> postApiMobileV1ProjectsProjectIdChatsChatIdMembers({
+    @Path('projectId') required String projectId,
+    @Path('chatId') required String chatId,
+    @Body() required ChatAddMembersRequestInput body,
+  });
+
+  /// Leave a group, or remove someone from it (its author, the Project admin); the messages stay
+  @DELETE('/api/mobile/v1/projects/{projectId}/chats/{chatId}/members/{userId}')
+  Future<
+    DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum2?
+  >
+  deleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserId({
+    @Path('projectId') required String projectId,
+    @Path('chatId') required String chatId,
+    @Path('userId') required String userId,
   });
 }

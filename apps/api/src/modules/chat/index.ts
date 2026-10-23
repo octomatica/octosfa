@@ -1,0 +1,80 @@
+// Module `chat`: the messenger of a project (#44, task M.3, ADR-0100, ADR-0102) — chats, messages,
+// read marks, who talks to whom; online only, outside the sync of RFC-1.
+// This file is the public service of the module: other modules import only from here, never its
+// internal files or tables (checked by src/modules/boundaries.test.ts).
+import type { AppDatabase, Transaction } from "@sfa/db";
+import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import type { Auth, CurrentUser } from "../auth/index.ts";
+import type { VisitOutlets } from "../catalog/index.ts";
+import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
+import type { VisitTasks } from "../tasks/index.ts";
+import type { ChatVisits } from "../visits/index.ts";
+import { type RosterPerson, syncRoster } from "./roster.ts";
+import { chatRoutes } from "./routes.ts";
+import { ChatService } from "./service.ts";
+
+export type { RosterPerson } from "./roster.ts";
+
+export interface ChatOptions {
+  /** sfa_app pool: everything runs with the tenant and project of the request. */
+  appDb: AppDatabase;
+  auth: Auth;
+  /** The tenant and the user's role in a project of the admin app (`adminScope` of `projects`). */
+  adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
+  /** Members of the project with their supervisors (`orgStructure` of `projects`). */
+  org: Pick<OrgStructure, "members">;
+  /** The switch and the retention of the messenger (`projectSettings` of `projects`). */
+  settings: Pick<ProjectSettings, "messenger">;
+  /** Cards of messages: outlets (`visitOutlets`), tasks (`visitTasks`), visits (`chatVisits`). */
+  outlets: Pick<VisitOutlets, "describe">;
+  tasks: Pick<VisitTasks, "describe">;
+  visits: ChatVisits;
+}
+
+export interface Chat {
+  /** `/projects/{projectId}/chats…`, `…/direct-chats`, `…/group-chats`, `…/chat-contacts`. */
+  mobileRoutes: FastifyPluginAsyncZod;
+  adminRoutes: FastifyPluginAsyncZod;
+}
+
+export function createChat(options: ChatOptions): Chat {
+  const service = new ChatService({
+    appDb: options.appDb,
+    adminScope: options.adminScope,
+    org: options.org,
+    settings: options.settings,
+    cards: {
+      async exists(tx, entity) {
+        switch (entity.kind) {
+          case "outlet":
+            return (await options.outlets.describe(tx, [entity.id])).length > 0;
+          case "task":
+            return (await options.tasks.describe(tx, [entity.id])).length > 0;
+          case "visit":
+            return (await options.visits.existing(tx, [entity.id])).length > 0;
+        }
+      },
+    },
+  });
+  return {
+    mobileRoutes: chatRoutes(service, options.auth, "mobile"),
+    adminRoutes: chatRoutes(service, options.auth, "admin"),
+  };
+}
+
+/**
+ * The chats the server keeps (ADR-0100 п. 4, ADR-0102 п. 4) for `projects`: called in the
+ * transaction of every write of a membership, with the project in the context, with the people
+ * whose membership changed (`role: null` — removed). `complete` — `people` is every member of the
+ * project (turning the messenger on).
+ */
+export interface ChatRoster {
+  sync(
+    tx: Transaction,
+    projectId: string,
+    people: readonly RosterPerson[],
+    options?: { complete?: boolean },
+  ): Promise<void>;
+}
+
+export const chatRoster: ChatRoster = { sync: syncRoster };

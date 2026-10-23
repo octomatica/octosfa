@@ -101,6 +101,11 @@ const ProjectSettings = z
      * screen shows the last price of that SKU in the outlet; never filled in. Off by default.
      */
     price_hint: z.boolean(),
+    /**
+     * «Messenger» (ADR-0100 п. 8): the apps show «Chats» and the chat routes answer; off — 403 and
+     * hidden, the messages stay until their retention. Off in a new project.
+     */
+    messenger_enabled: z.boolean(),
   })
   .meta({ id: "ProjectSettings" });
 
@@ -113,6 +118,7 @@ const UpdateProjectSettingsRequest = z
       .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: () => messages().projects.notTime })
       .optional(),
     price_hint: z.boolean().optional(),
+    messenger_enabled: z.boolean().optional(),
   })
   .meta({ id: "UpdateProjectSettingsRequest" });
 
@@ -168,6 +174,7 @@ const settingsBody = (s: DeviceSettings) => ({
   edit_window_hours: s.editWindowHours,
   sync_reminder_time: s.syncReminderTime,
   price_hint: s.priceHint,
+  messenger_enabled: s.messengerEnabled,
 });
 
 const reasonBody = (r: CancelReason) => ({ id: r.id, key: r.key, name: r.name, active: r.active });
@@ -341,6 +348,7 @@ export function adminRoutes(service: ProjectsService, auth: Auth): FastifyPlugin
             editWindowHours: body.edit_window_hours,
             syncReminderTime: body.sync_reminder_time,
             priceHint: body.price_hint,
+            messengerEnabled: body.messenger_enabled,
           }),
         );
       },

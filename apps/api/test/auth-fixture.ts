@@ -30,6 +30,7 @@ import {
   visitOutlets,
   visitProducts,
 } from "../src/modules/catalog/index.ts";
+import { createChat } from "../src/modules/chat/index.ts";
 import { configDocuments, createConfig } from "../src/modules/config/index.ts";
 import {
   createPlans,
@@ -56,6 +57,7 @@ import {
 import { createSync, syncState } from "../src/modules/sync/index.ts";
 import { createTasks, syncTasks, visitTasks } from "../src/modules/tasks/index.ts";
 import {
+  chatVisits,
   createVisits,
   type PhotoStorage,
   planLinks,
@@ -314,6 +316,16 @@ export async function harness(
     now: () => now,
     ...(options.reportLimits === undefined ? {} : { limits: options.reportLimits }),
   });
+  const chat = createChat({
+    appDb,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    org: orgStructure,
+    settings: projectSettings,
+    outlets: visitOutlets,
+    tasks: visitTasks,
+    visits: chatVisits,
+  });
   const sink = new LogSink();
   const app = await buildApp(
     {
@@ -329,6 +341,7 @@ export async function harness(
       plans,
       tasks,
       reports,
+      chat,
       releases,
       errors: options.errors,
     },

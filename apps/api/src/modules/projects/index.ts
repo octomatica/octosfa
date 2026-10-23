@@ -36,7 +36,9 @@ import {
   editWindowHours,
   hasCancelReason,
   hideStaffNames,
+  type MessengerSettings,
   type MobileSettings,
+  messengerSettings,
   mobileSettings,
   photoRetentionMonths,
   projectTimezone,
@@ -54,7 +56,12 @@ export type { CancelReason } from "./cancel-reasons.ts";
 export type { ProjectName, ProjectRef, ProjectSummary } from "./platform/store.ts";
 export type { ProjectAccount, ProjectMember, ProjectRow } from "./repository.ts";
 export type { AdminProjectScope, AdminRole } from "./service.ts";
-export type { CancelReasonEntry, DeviceSettings, MobileSettings } from "./settings.ts";
+export type {
+  CancelReasonEntry,
+  DeviceSettings,
+  MessengerSettings,
+  MobileSettings,
+} from "./settings.ts";
 export { hiddenStaffName } from "./settings.ts";
 export { hasIanaShape } from "./timezone.ts";
 
@@ -178,6 +185,8 @@ export interface ProjectSettings {
   /** «Hide staff names from the client» (ADR-0074 п. 5); read by `reports` and `visits`. */
   hideStaffNames(tx: AppTransaction, projectId: string): Promise<boolean | undefined>;
   setHideStaffNames(tx: AppTransaction, projectId: string, hide: boolean): Promise<void>;
+  /** The switch and the retention of the messenger (ADR-0100 п. 7, 8); read by `chat`. */
+  messenger(tx: AppTransaction, projectId: string): Promise<MessengerSettings | undefined>;
 }
 
 export const projectSettings: ProjectSettings = {
@@ -193,6 +202,7 @@ export const projectSettings: ProjectSettings = {
   setReportParams,
   hideStaffNames,
   setHideStaffNames,
+  messenger: messengerSettings,
 };
 
 /**

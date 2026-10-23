@@ -2,6 +2,9 @@
 // context): they never read the `project` table themselves.
 import { and, asc, cancelReason, eq, project, sql, type Transaction } from "@sfa/db";
 import { messages } from "../../i18n/index.ts";
+import { chatRoster } from "../chat/index.ts";
+import { listMembers } from "./members.ts";
+import { lockOrg } from "./org.ts";
 
 /**
  * Photo retention of the project in months (RFC-0 «Масштаб»); `undefined` — no such project.
@@ -74,6 +77,11 @@ export interface DeviceSettings {
   syncReminderTime: string;
   /** «Подсказка прошлой цены» (RFC-4 «Блок по SKU», ADR-0068): stream `last_prices` is filled. */
   priceHint: boolean;
+  /**
+   * «Мессенджер» (ADR-0100 п. 8): the apps show «Chats», the routes of `chat` answer; off by
+   * default (В3).
+   */
+  messengerEnabled: boolean;
 }
 
 /** A change of the settings: a field left out (or `undefined`) keeps its value. */
@@ -85,6 +93,7 @@ const deviceColumns = {
   // `time` comes back as `HH:MM:SS`; settings are set to the minute.
   syncReminderTime: sql<string>`to_char(${project.syncReminderTime}, 'HH24:MI')`,
   priceHint: project.priceHint,
+  messengerEnabled: project.messengerEnabled,
 };
 
 /** Settings of the project for devices; `undefined` — no such project in the context. */
@@ -127,6 +136,7 @@ export async function mobileSettings(
       editWindowHours: project.editWindowHours,
       syncReminderTime: project.syncReminderTime,
       priceHint: project.priceHint,
+      messengerEnabled: project.messengerEnabled,
     })
     .from(project)
     .where(eq(project.id, projectId));
@@ -142,27 +152,68 @@ export async function mobileSettings(
 
 /**
  * Changes the given settings and returns all of them; `undefined` — no such project in the context.
- * An empty change writes nothing.
+ * An empty change writes nothing. Turning the messenger on brings the team chats and
+ * «Announcements» in line with every member (ADR-0102 п. 4): projects older than the messenger get
+ * them then.
  */
 export async function updateDeviceSettings(
   tx: Transaction,
   projectId: string,
   change: DeviceSettingsChange,
 ): Promise<DeviceSettings | undefined> {
-  const { markRestOnShelf, editWindowHours, syncReminderTime, priceHint } = change;
+  const { markRestOnShelf, editWindowHours, syncReminderTime, priceHint, messengerEnabled } =
+    change;
   if (
     markRestOnShelf === undefined &&
     editWindowHours === undefined &&
     syncReminderTime === undefined &&
-    priceHint === undefined
+    priceHint === undefined &&
+    messengerEnabled === undefined
   ) {
     return deviceSettings(tx, projectId);
   }
   const [row] = await tx
     .update(project)
-    .set({ markRestOnShelf, editWindowHours, syncReminderTime, priceHint, updatedAt: sql`now()` })
+    .set({
+      markRestOnShelf,
+      editWindowHours,
+      syncReminderTime,
+      priceHint,
+      messengerEnabled,
+      updatedAt: sql`now()`,
+    })
     .where(eq(project.id, projectId))
     .returning(deviceColumns);
+  if (row && messengerEnabled) {
+    // A write of a membership meanwhile would sync against an older list (ADR-0051 п. 5 lock).
+    await lockOrg(tx, projectId);
+    const members = await listMembers(tx, projectId);
+    await chatRoster.sync(tx, projectId, members, { complete: true });
+  }
+  return row;
+}
+
+/** The messenger of the project (ADR-0100 п. 7, 8); `undefined` — no such project in the context. */
+export interface MessengerSettings {
+  enabled: boolean;
+  /** Months messages are kept. */
+  retentionMonths: number;
+  /** Months photos and files are kept, never longer than the messages. */
+  mediaRetentionMonths: number;
+}
+
+export async function messengerSettings(
+  tx: Transaction,
+  projectId: string,
+): Promise<MessengerSettings | undefined> {
+  const [row] = await tx
+    .select({
+      enabled: project.messengerEnabled,
+      retentionMonths: project.chatRetentionMonths,
+      mediaRetentionMonths: project.chatMediaRetentionMonths,
+    })
+    .from(project)
+    .where(eq(project.id, projectId));
   return row;
 }
 
