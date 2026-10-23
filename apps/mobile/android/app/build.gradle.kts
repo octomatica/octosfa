@@ -24,7 +24,8 @@ android {
         applicationId = "io.octomatica.sfa"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // Android 10+ (RFC-1); sentry_flutter 10 needs at least API 26.
+        minSdk = 29
         targetSdk = flutter.targetSdkVersion
         // Uses the version code from pubspec.yaml. When using split APKs, 1000 * ABI_VERSION
         // is added automatically by Flutter. (https://developer.android.com/studio/build/configure-apk-splits#configure-APK-versions)
@@ -51,10 +52,10 @@ android {
         }
     }
 
-    // The release key of the tester builds (ADR-0090): a keystore on the owner's release runner, its
-    // path in SFA_UPLOAD_KEYSTORE, passwords and alias from the workflow's Environment secrets; never in
-    // the repository. Without it a release build is signed with this machine's debug key (local
-    // builds, the CI check), and fastlane refuses to send such a build to testers.
+    // The release key of the tester builds (ADR-0090, ADR-0095): a keystore on the owner's machine,
+    // its path in SFA_UPLOAD_KEYSTORE, passwords and alias from the environment (tool/release.sh asks);
+    // never in the repository. Without it a release build is signed with this machine's debug key
+    // (local builds, the CI check), and fastlane refuses to send such a build to testers.
     val uploadKeystore = System.getenv("SFA_UPLOAD_KEYSTORE").orEmpty()
     signingConfigs {
         if (uploadKeystore.isNotEmpty()) {

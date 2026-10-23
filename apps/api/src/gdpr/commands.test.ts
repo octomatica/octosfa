@@ -7,12 +7,22 @@ import { runSqlFile } from "@sfa/db/migrate";
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { migratedDatabase, query } from "../../test/db.ts";
 import { type Minio, startMinio } from "../../test/minio.ts";
-import { type GdprIO, runAnonymizeUser, runDeleteProjectData, storageFromEnv } from "./commands.ts";
+import {
+  type GdprIO,
+  runAnonymizeUser,
+  runDeleteClientData,
+  runDeleteProjectData,
+  storageFromEnv,
+} from "./commands.ts";
 import { createProjectFiles, type ProjectFiles } from "./storage.ts";
 
 const seed = fileURLToPath(new URL("../../../../packages/db/gate/seed.sql", import.meta.url));
 
-const A = { tenant: "Gate tenant A", project: "0a000000-0000-4000-8000-000000000002" };
+const A = {
+  tenant: "Gate tenant A",
+  tenantId: "0a000000-0000-4000-8000-000000000001",
+  project: "0a000000-0000-4000-8000-000000000002",
+};
 const A2 = "0a000000-0000-4000-8000-000000000012";
 const B = "0b000000-0000-4000-8000-000000000002";
 const MEMBER_A = "0a000000-0000-4000-8000-000000000003";
@@ -61,7 +71,7 @@ async function exists(key: string): Promise<boolean> {
 beforeEach(async () => {
   ({ ownerUrl } = await migratedDatabase());
   await runSqlFile(ownerUrl, seed);
-  await files.remove(A.project);
+  for (const p of [A.project, A2]) await files.remove(p);
   for (const p of [A.project, A2, B]) for (const k of keysOf(p)) await put(k);
 });
 
@@ -241,6 +251,153 @@ describe("delete-project-data", () => {
       accessKeyId: "k",
       secretAccessKey: "s",
     });
+  });
+});
+
+describe("delete-client-data", () => {
+  const tenants = async (id: string) =>
+    (
+      await query<{ n: number }>(ownerUrl, "SELECT count(*)::int AS n FROM tenant WHERE id = $1", [
+        id,
+      ])
+    )[0]?.n;
+  const name = async (id: string) =>
+    (await query<{ name: string }>(ownerUrl, `SELECT name FROM "user" WHERE id = $1`, [id]))[0]
+      ?.name;
+
+  test("the report lists the projects and changes nothing", async () => {
+    const before = await rows(A.project);
+    const run = io();
+    expect(await runDeleteClientData(["--tenant", "GATE TENANT A"], run.io)).toBe(0);
+    expect(run.lines[0]).toBe(`client Gate tenant A (${A.tenantId}), status active, 2 project(s)`);
+    expect(run.lines[1]).toMatch(
+      new RegExp(
+        `^  project Gate project \\(${A.project}\\), status draft: \\d+ row\\(s\\), 4 object\\(s\\), 4 bytes$`,
+      ),
+    );
+    expect(run.lines[2]).toMatch(
+      new RegExp(`^  project .+ \\(${A2}\\), .+, 4 object\\(s\\), 4 bytes$`),
+    );
+    expect(run.lines).toContain("  accounts to anonymize (members of this client only): 3");
+    expect(run.lines.at(-1)).toMatch(/^report only, nothing changed/);
+    expect(run.asked).toEqual([]);
+    expect(await rows(A.project)).toEqual(before);
+    expect(await tenants(A.tenantId)).toBe(1);
+  });
+
+  test("a wrong confirmation changes nothing", async () => {
+    const run = io("Gate tenant B");
+    expect(await runDeleteClientData(["--tenant", A.tenantId, "--execute"], run.io)).toBe(1);
+    expect(run.lines.at(-1)).toBe("error: the confirmation does not match, nothing changed");
+    expect((await rows(A.project))?.projects).toBe(1);
+    expect(await exists(keysOf(A2)[0] as string)).toBe(true);
+  });
+
+  test("deletes every project, its files and the client; the other client stays", async () => {
+    const b = await rows(B);
+    const run = io("Gate tenant A");
+    expect(await runDeleteClientData(["--tenant", "gate tenant a", "--execute"], run.io)).toBe(0);
+    expect(run.asked).toEqual([
+      "This deletes all data of the client irreversibly. Type the client name to confirm: ",
+    ]);
+    expect(run.lines.at(-1)).toBe(
+      `receipt: client ${A.tenantId} "Gate tenant A" with 2 project(s) deleted at 2026-10-23T10:00:00.000Z`,
+    );
+    expect(run.lines.at(-2)).toMatch(/^deleted: \d+ row\(s\), 8 object\(s\); anonymized 3 account/);
+    for (const p of [A.project, A2]) {
+      expect(await rows(p)).toEqual({ visits: 0, photos: 0, outlets: 0, projects: 0 });
+      for (const k of keysOf(p)) expect(await exists(k)).toBe(false);
+    }
+    expect(await tenants(A.tenantId)).toBe(0);
+    expect(await name(MEMBER_A)).toMatch(/^Former employee \d+$/);
+    expect(await rows(B)).toEqual(b);
+    expect(await name(MEMBER_B)).toBe("Member B");
+    for (const k of keysOf(B)) expect(await exists(k)).toBe(true);
+
+    const again = io("Gate tenant A");
+    expect(await runDeleteClientData(["--tenant", "Gate tenant A"], again.io)).toBe(1);
+    expect(again.lines).toEqual(["error: no such client, nothing changed"]);
+  });
+
+  test("a member of another client keeps the account", async () => {
+    await query(
+      ownerUrl,
+      `INSERT INTO project_membership (tenant_id, project_id, user_id, role)
+       SELECT tenant_id, id, $1, 'observer' FROM project WHERE id = $2`,
+      [MEMBER_A, B],
+    );
+    const run = io("Gate tenant A");
+    expect(await runDeleteClientData(["--tenant", A.tenant, "--execute"], run.io)).toBe(0);
+    expect(await name(MEMBER_A)).toBe("Member A");
+  });
+
+  test("a re-run continues after a crash; the client row goes last", async () => {
+    // Files are refused on the second project: its rows stay, the client too.
+    let calls = 0;
+    const crash = io("Gate tenant A", {
+      files: {
+        ...files,
+        remove: async (p: string) => {
+          calls += 1;
+          if (p === A2) throw new Error("storage refused to delete");
+          return files.remove(p);
+        },
+        close: () => {},
+      },
+    });
+    await expect(
+      runDeleteClientData(["--tenant", A.tenant, "--execute"], crash.io),
+    ).rejects.toThrow("storage refused");
+    expect(calls).toBe(3);
+    expect(crash.lines.at(-1)).toBe(
+      `deleting project ${(await query<{ name: string }>(ownerUrl, "SELECT name FROM project WHERE id = $1", [A2]))[0]?.name} (${A2})`,
+    );
+    expect((await rows(A.project))?.projects).toBe(0);
+    expect((await rows(A2))?.projects).toBe(1);
+    expect(await tenants(A.tenantId)).toBe(1);
+
+    const report = io();
+    expect(await runDeleteClientData(["--tenant", A.tenant], report.io)).toBe(0);
+    expect(report.lines[0]).toBe(
+      `client Gate tenant A (${A.tenantId}), status archived, 1 project(s)`,
+    );
+
+    const rerun = io("Gate tenant A");
+    expect(await runDeleteClientData(["--tenant", A.tenant, "--execute"], rerun.io)).toBe(0);
+    expect(await tenants(A.tenantId)).toBe(0);
+    for (const k of keysOf(A2)) expect(await exists(k)).toBe(false);
+  });
+
+  test("files that do not go keep the rows and the client", async () => {
+    const before = await rows(A.project);
+    const stuck = io("Gate tenant A", {
+      files: { ...files, remove: async () => 0, close: () => {} },
+    });
+    expect(await runDeleteClientData(["--tenant", A.tenant, "--execute"], stuck.io)).toBe(1);
+    expect(stuck.lines.at(-1)).toBe(
+      "error: not finished (4 object(s) left); run the command again",
+    );
+    expect(await rows(A.project)).toEqual(before);
+    expect(await tenants(A.tenantId)).toBe(1);
+    const rerun = io("Gate tenant A");
+    expect(await runDeleteClientData(["--tenant", A.tenant, "--execute"], rerun.io)).toBe(0);
+    expect(await tenants(A.tenantId)).toBe(0);
+  });
+
+  test("refuses without arguments, the owner URL or storage", async () => {
+    const run = io();
+    expect(await runDeleteClientData([], run.io)).toBe(1);
+    expect(run.lines[0]).toMatch(/^usage:/);
+    expect(await runDeleteClientData(["--bogus"], run.io)).toBe(1);
+    const noDb = io("", { env: {} });
+    expect(await runDeleteClientData(["--tenant", A.tenant], noDb.io)).toBe(1);
+    expect(noDb.lines).toEqual(["error: not set: DATABASE_URL_OWNER"]);
+    const noStorage = io();
+    const { files: _, ...withoutFiles } = noStorage.io;
+    expect(await runDeleteClientData(["--tenant", A.tenant], withoutFiles)).toBe(1);
+    expect(noStorage.lines).toEqual([
+      "error: not set: S3_BUCKET_PHOTOS, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY",
+    ]);
   });
 });
 

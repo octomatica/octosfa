@@ -3,8 +3,8 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 /// fastlane delivers the staging app to TestFlight from the owner's Mac (ADR-0029) and to Firebase App
-/// Distribution from the release workflow on a tag (ADR-0090); CI never runs either lane, so its
-/// files are checked against the Xcode and Gradle projects here.
+/// Distribution from the owner's machine; tool/release.sh runs both for a release (ADR-0095). CI never
+/// runs either lane, so its files are checked against the Xcode and Gradle projects here.
 void main() {
   final appfile = File('fastlane/Appfile').readAsStringSync();
   final fastfile = File('fastlane/Fastfile').readAsStringSync();
@@ -53,12 +53,33 @@ void main() {
     expect(fastfile, contains('distribute_external: false'));
   });
 
-  test('the release workflow runs the Android lane through bundler', () {
-    final workflow = File('../../.github/workflows/mobile-release.yml')
-        .readAsStringSync();
-    expect(workflow, contains('run: bundle exec fastlane android staging'));
-    expect(workflow, contains('tags: ["mobile/v*"]'));
-    expect(workflow, contains('environment: mobile-release'));
+  test('tool/release.sh checks the version first, then runs both lanes, tag and release', () {
+    final script = File('tool/release.sh').readAsStringSync();
+    final check = script.indexOf('mobile-release.mjs check "\$tag"');
+    final android = script.indexOf('bundle exec fastlane android staging');
+    final ios = script.indexOf('bundle exec fastlane ios staging');
+    final tag = script.indexOf('git push origin "\$tag"');
+    final release = script.indexOf('gh release create "\$tag"');
+    final admin = script.indexOf('mobile-release.mjs publish');
+    for (final step in [check, android, ios, tag, release, admin]) {
+      expect(step, greaterThan(0));
+    }
+    expect(
+      check < android &&
+          android < ios &&
+          ios < tag &&
+          tag < release &&
+          release < admin,
+      isTrue,
+    );
+    // Only from main, and secrets asked for without echo.
+    expect(script, contains('git merge-base --is-ancestor HEAD origin/main'));
+    expect(script, contains('read -rsp'));
+    expect(script, isNot(contains('workflow')));
+    expect(
+      File('../../.github/workflows/mobile-release.yml').existsSync(),
+      isFalse,
+    );
     expect(
       File('fastlane/Pluginfile').readAsStringSync(),
       contains('gem "fastlane-plugin-firebase_app_distribution"'),
@@ -71,8 +92,7 @@ void main() {
     for (final name in [
       'SENTRY_DSN',
       'SFA_UPLOAD_KEYSTORE',
-      'FIREBASE_APP_DISTRIBUTION_CREDENTIALS',
-      'FIREBASE_TESTER_GROUPS',
+      'FIREBASE_APP_DISTRIBUTION_CREDENTIALS_PATH',
       'RELEASE_NOTES_FILE',
     ]) {
       expect(android, contains('required_env("$name")'), reason: name);
@@ -101,7 +121,7 @@ void main() {
     expect(android, contains('"tool", "staging.sh"), "build", "apk"'));
     expect(android, contains('"app-staging-release.apk"'));
     expect(android, contains('android_artifact_type: "APK"'));
-    expect(android, contains('service_credentials_json_data: credentials'));
+    expect(android, contains('service_credentials_file: credentials'));
     expect(fastfile, contains('"package_name") == package'));
   });
 

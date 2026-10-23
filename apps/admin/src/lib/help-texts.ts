@@ -4,10 +4,10 @@
 // Russian pair `<name>.ru.md` (ADR-0094 п. 10); the reader gets the one of the interface language.
 import type { Locale } from "@/i18n/locale";
 import { type HelpArticle, parseArticle } from "./help";
-import { fileOf, idOf } from "./help-content";
+import { englishFiles, fileOf, idOf } from "./help-content";
 
 const FILES = import.meta.glob<string>(
-  ["../../../../docs/help/*/*.md", "../../../../docs/help/faq.md", "!**/*.ru.md"],
+  ["../../../../docs/help/*/*.md", "../../../../docs/help/faq.md"],
   { query: "?raw", import: "default", eager: true },
 );
 
@@ -16,14 +16,14 @@ const RU_FILES = import.meta.glob<string>(
   { query: "?raw", import: "default", eager: true },
 );
 
-const parse = (files: Record<string, string>) =>
-  Object.entries(files).map(([path, raw]) => parseArticle(idOf(path), raw, fileOf(path)));
+const parse = (files: [string, string][]) =>
+  files.map(([path, raw]) => parseArticle(idOf(path), raw, fileOf(path)));
 
 /** The English articles: the source, and the set of articles every language has. */
-export const HELP_ARTICLES: readonly HelpArticle[] = parse(FILES);
+export const HELP_ARTICLES: readonly HelpArticle[] = parse(englishFiles(FILES));
 
 /** The Russian pairs as they are in `docs/help/`, for the tests of the pairs. */
-export const HELP_ARTICLES_RU: readonly HelpArticle[] = parse(RU_FILES);
+export const HELP_ARTICLES_RU: readonly HelpArticle[] = parse(Object.entries(RU_FILES));
 
 const ruById = new Map(HELP_ARTICLES_RU.map((a) => [a.id, a]));
 const RU: readonly HelpArticle[] = HELP_ARTICLES.map((a) => ruById.get(a.id) ?? a);

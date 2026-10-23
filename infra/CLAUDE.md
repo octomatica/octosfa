@@ -177,7 +177,7 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
 - порты на `localhost` общие для всех пользователей машины: код CI дотянется до твоих локальных сервисов (`pnpm infra:up` с паролями из `.env`, dev-серверы). Пока раннер включён, не держи на них ничего ценного. Стек CI занимает `127.0.0.1:3200` и `3201`: свой `integration_test/stack.sh up` на этой же машине запускай с другими `MOBILE_IT_API_PORT` и `MOBILE_IT_S3_PORT`;
 - диск зашифрован: на Mac — FileVault, на Manjaro — LUKS (обычно включается при установке системы).
 
-**Джоб `mobile-flows`** (Maestro, пилот [ADR-0071](../docs/adr/0071-maestro-ui-flows.md)) идёт туда же, куда `mobile-it`, по той же переменной: тот же эмулятор `emulator-5584` и те же порты стека, поэтому на одной машине два джоба идут друг за другом. В PR flows идут только при изменениях `apps/mobile/`, иначе PR с одним API занимали бы эмулятор вдвое дольше (дополнение ADR-0075); на push в `main` — вместе с `mobile-it`. Ставить ничего не нужно: `scripts/ci/install-maestro.sh` сам скачивает закреплённую версию Maestro (проверка SHA-256) в `~/.cache/octosfa/maestro-<версия>` пользователя `octosfa-ci` и берёт её оттуда в следующих прогонах; нужна Java 17+, она уже стоит для Gradle. Приложение во flows ходит в API по `10.0.2.2` (адрес хоста из эмулятора), а не через `adb reverse`, чтобы авиарежим резал сеть. Откат пилота — удалить джоб и каталог `~/.cache/octosfa/maestro-*`.
+**Джоб `mobile-flows`** (Maestro, пилот [ADR-0071](../docs/adr/0071-maestro-ui-flows.md)) идёт туда же, куда `mobile-it`, по той же переменной: тот же эмулятор `emulator-5584` и те же порты стека, поэтому на одной машине два джоба идут друг за другом: flows ждут зелёного `mobile-it` своего прогона и встают в очередь после него, так обязательный джоб не ждёт необязательный (дополнение ADR-0071). В PR flows идут только при изменениях `apps/mobile/`, иначе PR с одним API занимали бы эмулятор вдвое дольше (дополнение ADR-0075); на push в `main` — вместе с `mobile-it`. Ставить ничего не нужно: `scripts/ci/install-maestro.sh` сам скачивает закреплённую версию Maestro (проверка SHA-256) в `~/.cache/octosfa/maestro-<версия>` пользователя `octosfa-ci` и берёт её оттуда в следующих прогонах; нужна Java 17+, она уже стоит для Gradle. Приложение во flows ходит в API по `10.0.2.2` (адрес хоста из эмулятора), а не через `adb reverse`, чтобы авиарежим резал сеть. Откат пилота — удалить джоб и каталог `~/.cache/octosfa/maestro-*`.
 
 На M1 эмулятор не работает внутри виртуальной машины macOS (нужна вложенная виртуализация), поэтому изоляция — отдельный пользователь, не VM.
 
@@ -279,33 +279,3 @@ CI-джоб `mobile-it` (эмулятор Android) может идти на ма
 **Если Testcontainers не стартует на rootless Docker** (ошибка про Ryuk или сокет): добавь в `.env` экземпляров `TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/run/user/<uid>/docker.sock` и перезапусти службы. Пока не починено — очисти `CI_RUNNER`.
 
 **Откат:** очистить переменную `CI_RUNNER` — `ts` и `dart` снова на GitHub со следующего прогона.
-
-## Релиз мобилки
-
-Workflow `.github/workflows/mobile-release.yml` ([ADR-0090](../docs/adr/0090-mobile-release-without-stores.md)): тег `mobile/vX.Y.Z` → на раннере `octosfa-ci` этой машины сборка `io.octomatica.sfa.staging`, подпись ключом релизов, рассылка тестерам Firebase App Distribution; затем на облачном раннере — GitHub Release с APK. Сам процесс релиза — [apps/mobile/CLAUDE.md](../apps/mobile/CLAUDE.md#релиз). Облачного запасного варианта нет: машина выключена — job ждёт в очереди; когда она вернулась, Actions → прогон → Re-run all jobs.
-
-**Где что лежит.** Код любого PR выполняется на этой машине под тем же `octosfa-ci`, поэтому всё, что лежит у этого пользователя (файлы, `.env` раннера), считается видимым для веток. Отсюда разделение:
-
-| Что | Где | Почему |
-|---|---|---|
-| файл ключа `octosfa-upload.jks` | `/home/octosfa-ci/release/`, `chmod 600`; путь — `SFA_UPLOAD_KEYSTORE` в `.env` раннера; копия — в твоём менеджере паролей | без паролей файл бесполезен; потеря ключа = тестеры переустанавливают приложение, а в #272 — замена upload key через поддержку Google |
-| пароли и алиас ключа, ключ сервисного аккаунта App Distribution, `SENTRY_DSN` мобилки, `STADIA_MAPS_API_KEY` | секреты GitHub Environment `mobile-release` | Environment отдаёт их только тегам `mobile/v*`, код PR их не получает |
-| группы тестеров | переменная Environment `FIREBASE_TESTER_GROUPS` | не секрет |
-
-**Настройка (один раз, владелец).**
-
-1. **Ключ.** Под своим пользователем, в пустом каталоге: `keytool -genkeypair -v -keystore octosfa-upload.jks -storetype PKCS12 -keyalg RSA -keysize 4096 -validity 10000 -alias upload` (keytool из `jdk17-openjdk`; спросит пароль — в PKCS12 он один на хранилище и ключ — и имя: `CN=Octomatica`). Файл и пароль — в менеджер паролей. Затем: `sudo install -d -m 700 -o octosfa-ci -g octosfa-ci /home/octosfa-ci/release && sudo install -m 600 -o octosfa-ci -g octosfa-ci octosfa-upload.jks /home/octosfa-ci/release/` и удали свою копию с диска.
-2. **Ruby и Bundler** для fastlane: `sudo pacman -S --needed ruby base-devel`; под `octosfa-ci` (`sudo machinectl shell octosfa-ci@`): `gem install bundler -v "$(tail -1 <путь к клону>/apps/mobile/Gemfile.lock | tr -d ' ')"` (Ruby в Manjaro ставит gem’ы в домашний каталог), затем `ruby -e 'puts Gem.user_dir'` — добавь его `/bin` в `~/actions-runner-ci-1/.path` (одна строка PATH через `:`).
-3. **`.env` раннера** `~/actions-runner-ci-1/.env` — добавь `SFA_UPLOAD_KEYSTORE=/home/octosfa-ci/release/octosfa-upload.jks`; `ANDROID_HOME` и `JAVA_HOME` там уже есть (раздел «Раннеры ts и dart»). Перезапусти службу: `sudo sh -c 'cd /home/octosfa-ci/actions-runner-ci-1 && ./svc.sh stop && ./svc.sh start'`.
-4. **App Distribution.** Firebase Console → проект → App Distribution → выбрать Android-приложение `io.octomatica.sfa.staging` → Get started. Testers & Groups → Add group, например «Testers» (alias `testers`) → добавить email тестеров. Каждый тестер один раз принимает приглашение из письма и ставит App Tester (или открывает ссылку в браузере телефона).
-5. **Сервисный аккаунт.** Google Cloud Console того же проекта → IAM & Admin → Service accounts → Create: `app-distribution-release`, роль **Firebase App Distribution Admin**, больше ничего → Keys → Add key → JSON. Содержимое файла — в секрет (шаг 6), файл удали.
-6. **Environment.** GitHub → репозиторий → Settings → Environments → New environment `mobile-release`. Deployment branches and tags → Selected branches and tags → Add deployment branch or tag rule → Ref type **Tag**, шаблон `mobile/v*`. Environment secrets: `SFA_UPLOAD_KEYSTORE_PASSWORD` и `SFA_UPLOAD_KEY_PASSWORD` (оба — пароль шага 1), `SFA_UPLOAD_KEY_ALIAS` (`upload`), `FIREBASE_APP_DISTRIBUTION_CREDENTIALS` (JSON шага 5 целиком), `SENTRY_DSN` (DSN мобильного проекта Sentry, тот же, что для TestFlight), `STADIA_MAPS_API_KEY`. Environment variables: `FIREBASE_TESTER_GROUPS` = `testers` (несколько — через запятую).
-7. **По желанию — защита тегов.** Settings → Rules → Rulesets → New tag ruleset: Target `mobile/v*`, Restrict creations/updates/deletions, в Bypass list — только ты. Тогда тег релиза не поставит никто, кроме тебя.
-
-**Проверка:** PR «Release X.Y.Z» слит → тег → Actions → «Mobile release»: job `Android to App Distribution` (~10 мин; первый — дольше: `bundle install` и Gradle), потом `GitHub Release`. Письмо приходит тестерам группы; в Releases — «Mobile X.Y.Z (N)» с APK.
-
-**Первая сборка с ключом релизов** не ставится поверх staging-APK, собранного раньше на другой машине или отладочным ключом: «App not installed». Отправить всё из «Upload», удалить старое приложение, поставить из App Distribution. Дальше обновления ставятся поверх.
-
-**Если упало:** `check` — тег не совпадает с `pubspec.yaml` или нет секции в `CHANGELOG.md`: удали тег (`git push origin :refs/tags/mobile/vX.Y.Z`), поправь PR-ом, поставь снова. `bundle install` — нет компилятора или Bundler (шаг 2). Подпись — неверный пароль или путь (шаги 1, 3, 6). App Distribution 403 — роль сервисного аккаунта или приложение не подключено (шаги 4–5).
-
-**Откат:** удалить тег и GitHub Release; сборку — в Firebase Console → App Distribution → Releases. Отказ от workflow — удалить Environment `mobile-release` (секреты уходят вместе с ним) и вернуться к ручной сборке ([apps/mobile/CLAUDE.md](../apps/mobile/CLAUDE.md#тестовая-сборка-staging)).

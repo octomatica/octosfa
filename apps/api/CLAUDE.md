@@ -135,6 +135,7 @@ pnpm --filter @sfa/api auth:revoke-device <email> <device id>      # тольк�
 ```sh
 # Запросы GDPR (7.5, ADR-0091): владелец схемы, DATABASE_URL_OWNER и S3_*; без --execute — только отчёт
 pnpm --filter @sfa/api gdpr:delete-project-data --tenant <клиент> --project <проект> [--execute]   # или --project <id>
+pnpm --filter @sfa/api gdpr:delete-client-data --tenant <клиент или id> [--execute]   # все проекты клиента и сам клиент (ADR-0096)
 pnpm --filter @sfa/api gdpr:anonymize-user <email> [--execute] [--all-clients]
 ```
 

@@ -4,9 +4,12 @@ What field staff, supervisors and project admins notice in the OctoSFA mobile ap
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: `X.Y.Z` of `pubspec.yaml`
 ([ADR-0069](../../docs/adr/0069-mobile-versioning-and-releases.md)). A PR that changes what people see
 or do in the app adds a line under `Unreleased`; the release PR moves those lines under its version.
-The section of a version is the release note testers get with the build.
+The section of a version is the release note testers get with the build. CI warns on a PR that changes
+`lib/` without touching this file.
 
 ## [Unreleased]
+
+## [1.0.0] - 2026-10-23
 
 ### Added
 
@@ -18,3 +21,7 @@ The section of a version is the release note testers get with the build.
 - "Update available" strip on My day when a newer version is out, and the "Update the app" screen when this version is no longer supported.
 - Russian interface: the app follows the phone's language, or the one chosen under "Language" in Settings. Every screen is translated: sign-in, My day, the visit, the team, uploads, updates and the reminder.
 - Settings behind the gear on the main screen: who is signed in and the project, language, app version and sign-out; "Technical information" for support (device, versions, ids, sync state) with "Share" and "Copy".
+
+### Changed
+
+- The app needs Android 10 or newer; it no longer installs on Android 7, 8 and 9.
