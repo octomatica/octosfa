@@ -65,7 +65,8 @@ test("R.3: the admin in Russian, chosen in the user menu", async ({ page }, test
   const filters = page.getByRole("region", { name: "Фильтры" });
   await expect(filters.getByLabel("Период")).toBeVisible();
   await expect(filters.getByRole("option", { name: "Последние 30 дней" })).toBeAttached();
-  await expect(page.getByText("Cola 0.5").first()).toBeVisible();
+  const rows = page.getByRole("region", { name: /: строки$/ }).first();
+  await expect(rows.getByText("Cola 0.5").first()).toBeVisible();
   await shot("10-report");
 
   // The choice survives a reload.
