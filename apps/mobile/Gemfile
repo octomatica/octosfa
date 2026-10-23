@@ -1,5 +1,10 @@
-# fastlane for the staging test build in TestFlight (ADR-0029): `bundle install`, then
-# `bundle exec fastlane ios staging` from apps/mobile. See fastlane/Fastfile.
+# fastlane for the staging test builds: `bundle install`, then from apps/mobile
+# `bundle exec fastlane ios staging` (TestFlight from the owner's Mac, ADR-0029) or
+# `bundle exec fastlane android staging` (Firebase App Distribution from the release workflow, ADR-0090).
+# See fastlane/Fastfile.
 source "https://rubygems.org"
 
 gem "fastlane", "~> 2.241"
+
+plugins_path = File.join(File.dirname(__FILE__), "fastlane", "Pluginfile")
+eval_gemfile(plugins_path) if File.exist?(plugins_path)

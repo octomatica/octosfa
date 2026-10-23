@@ -56,5 +56,8 @@ integration_test/stack.json
 /fastlane/README.md
 /fastlane/test_output/
 *.p8
+# The Android release key (ADR-0090) lives only on the release runner and in its backup
+*.jks
+*.keystore
 *.mobileprovision
 *.cer

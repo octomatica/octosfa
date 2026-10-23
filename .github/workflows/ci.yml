@@ -35,6 +35,7 @@ jobs:
       e2e: ${{ steps.paths.outputs.e2e }}
       mobile_it: ${{ steps.paths.outputs.mobile_it }}
       mobile_flows: ${{ steps.paths.outputs.mobile_flows }}
+      mobile_release: ${{ steps.paths.outputs.mobile_release }}
       staging: ${{ steps.paths.outputs.staging }}
       help: ${{ steps.paths.outputs.help }}
       base: ${{ steps.base.outputs.base }}
@@ -516,6 +517,86 @@ jobs:
   # Task 0.9: the staging deploy scripts against the local Docker of the runner — env file, migrations,
   # rollout, rollback on a failed health check or migration (S0-S3), checks of S0-S4, no secrets in
   # the log. The real deploy is .github/workflows/deploy-staging.yml.
+  # Task 7.9, ADR-0090: the release path of the mobile app, before a tag finds it broken on the owner's
+  # machine. actionlint over every workflow, the CHANGELOG against pubspec.yaml, and the release APK of
+  # the staging app as mobile-release.yml builds it, here without the release key: Gradle falls back to
+  # the debug key, which the check asserts (a tag build with that key is refused by fastlane).
+  mobile-release:
+    name: Mobile release path (actionlint, release APK)
+    needs: changes
+    if: needs.changes.outputs.mobile_release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install actionlint (pinned)
+        run: scripts/ci/install-actionlint.sh
+      # shellcheck is on GitHub's runner; its `info` notes (e.g. ssh arguments expanded locally on
+      # purpose in deploy-staging.yml) are not failures.
+      - name: Workflows (actionlint)
+        env:
+          SHELLCHECK_OPTS: --severity=warning
+        run: actionlint
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - name: CHANGELOG.md and pubspec.yaml agree
+        run: node scripts/release/mobile-release.mjs lint
+      - name: Read Flutter version from apps/mobile/.fvmrc
+        id: fvm
+        run: echo "flutter=$(jq -r .flutter apps/mobile/.fvmrc)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            apps/mobile/android/*.gradle*
+            apps/mobile/android/app/*.gradle*
+            apps/mobile/android/gradle.properties
+            apps/mobile/android/gradle/wrapper/gradle-wrapper.properties
+            apps/mobile/pubspec.lock
+            apps/mobile/.fvmrc
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
+        with:
+          flutter-version: ${{ steps.fvm.outputs.flutter }}
+          channel: stable
+          cache: true
+      - name: apps/mobile - pub get
+        working-directory: apps/mobile
+        run: flutter pub get
+      - name: apps/mobile - Firebase config (Android)
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: scripts/ci/firebase-config.sh android
+      # The project asks Gradle for an 8 GB heap; on GitHub's 2-core runner (8 GB) the release build
+      # (R8, the Kotlin daemon next to it) then exhausts memory and the runner shuts down mid-build.
+      # User-level properties override the project's, here only.
+      - name: Gradle memory for GitHub's runner
+        run: |
+          mkdir -p ~/.gradle
+          {
+            echo "org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError"
+            echo "kotlin.daemon.jvmargs=-Xmx1g"
+            echo "org.gradle.caching=true"
+          } >> ~/.gradle/gradle.properties
+      - name: Release APK of the staging app, without the release key
+        working-directory: apps/mobile
+        env:
+          FLUTTER: flutter
+        run: |
+          tool/staging.sh build apk
+          apk=build/app/outputs/flutter-apk/app-staging-release.apk
+          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          badging="$("$tools/aapt2" dump badging "$apk")"
+          read -r version build < <(sed -nE 's/^version:[[:space:]]*([0-9.]+)\+([0-9]+).*/\1 \2/p' pubspec.yaml)
+          grep -E "^package: name='io\.octomatica\.sfa\.staging' versionCode='$build' versionName='$version'" <<<"$badging"
+          grep -E "^application-label:'SFA Staging'" <<<"$badging"
+          # Printed whole: apksigner's own errors (e.g. a Java it does not support) must show in the log.
+          certs="$("$tools/apksigner" verify --print-certs "$apk" 2>&1)" || { echo "$certs"; exit 1; }
+          echo "$certs"
+          grep -E "^(Signer #1|V2 Signer): certificate DN: .*CN=Android Debug" <<<"$certs"
+
   staging:
     name: Staging deploy scripts
     needs: changes
@@ -610,7 +691,7 @@ jobs:
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, ts, dart, migrations, e2e, mobile-it, staging, security]
+    needs: [changes, ts, dart, migrations, e2e, mobile-it, mobile-release, staging, security]
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate needed jobs
@@ -622,13 +703,13 @@ jobs:
             echo "::error::at least one required job failed or was cancelled"
             exit 1
           fi
-          # `changes` and `security` must actually run; only ts/dart/migrations/e2e/mobile-it/staging may be skipped.
+          # `changes` and `security` must actually run; only ts/dart/migrations/e2e/mobile-it/mobile-release/staging may be skipped.
           for j in changes security; do
             [ "$(echo "$NEEDS" | jq -r ".$j.result")" = "success" ] || { echo "::error::$j did not succeed"; exit 1; }
           done
           # Path-filter outputs must be exactly true/false. Empty means the filter step broke:
-          # skipping ts/dart/migrations/e2e/mobile-it/staging on that basis would turn this check green with nothing verified.
-          for o in ts dart db e2e mobile_it staging; do
+          # skipping ts/dart/migrations/e2e/mobile-it/mobile-release/staging on that basis would turn this check green with nothing verified.
+          for o in ts dart db e2e mobile_it mobile_release staging; do
             v="$(echo "$NEEDS" | jq -r ".changes.outputs.$o")"
             case "$v" in
               true | false) echo "changes.$o = $v" ;;

@@ -1,0 +1,2 @@
+# fastlane plugins (ADR-0090): Firebase App Distribution for the Android tester build, lane `android staging`.
+gem "fastlane-plugin-firebase_app_distribution", "~> 1.0"

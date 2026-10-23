@@ -2,8 +2,9 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// fastlane delivers the staging app to TestFlight from the owner's Mac (ADR-0029); CI does not
-/// run it (ADR-0013), so its files are checked against the Xcode project here.
+/// fastlane delivers the staging app to TestFlight from the owner's Mac (ADR-0029) and to Firebase App
+/// Distribution from the release workflow on a tag (ADR-0090); CI never runs either lane, so its
+/// files are checked against the Xcode and Gradle projects here.
 void main() {
   final appfile = File('fastlane/Appfile').readAsStringSync();
   final fastfile = File('fastlane/Fastfile').readAsStringSync();
@@ -52,9 +53,67 @@ void main() {
     expect(fastfile, contains('distribute_external: false'));
   });
 
-  test('the App Store Connect key and fastlane output stay out of git', () {
+  test('the release workflow runs the Android lane through bundler', () {
+    final workflow = File('../../.github/workflows/mobile-release.yml')
+        .readAsStringSync();
+    expect(workflow, contains('run: bundle exec fastlane android staging'));
+    expect(workflow, contains('tags: ["mobile/v*"]'));
+    expect(workflow, contains('environment: mobile-release'));
+    expect(
+      File('fastlane/Pluginfile').readAsStringSync(),
+      contains('gem "fastlane-plugin-firebase_app_distribution"'),
+    );
+    expect(File('Gemfile').readAsStringSync(), contains('eval_gemfile'));
+  });
+
+  test('Android: the lane refuses a build without the release key', () {
+    final android = fastfile.substring(fastfile.indexOf('platform :android'));
+    for (final name in [
+      'SENTRY_DSN',
+      'SFA_UPLOAD_KEYSTORE',
+      'FIREBASE_APP_DISTRIBUTION_CREDENTIALS',
+      'FIREBASE_TESTER_GROUPS',
+      'RELEASE_NOTES_FILE',
+    ]) {
+      expect(android, contains('required_env("$name")'), reason: name);
+    }
+    expect(
+      android,
+      contains(
+        '%w[SFA_UPLOAD_KEYSTORE_PASSWORD SFA_UPLOAD_KEY_ALIAS SFA_UPLOAD_KEY_PASSWORD]',
+      ),
+    );
+    // The same names Gradle reads to sign the release build.
+    final gradle = File('android/app/build.gradle.kts').readAsStringSync();
+    for (final name in [
+      'SFA_UPLOAD_KEYSTORE',
+      'SFA_UPLOAD_KEYSTORE_PASSWORD',
+      'SFA_UPLOAD_KEY_ALIAS',
+      'SFA_UPLOAD_KEY_PASSWORD',
+    ]) {
+      expect(gradle, contains('System.getenv("$name")'), reason: name);
+    }
+  });
+
+  test('Android: the staging APK goes to App Distribution, its app from google-services.json', () {
+    final android = fastfile.substring(fastfile.indexOf('platform :android'));
+    expect(android, contains('firebase_android_app_id(STAGING_APP)'));
+    expect(android, contains('"tool", "staging.sh"), "build", "apk"'));
+    expect(android, contains('"app-staging-release.apk"'));
+    expect(android, contains('android_artifact_type: "APK"'));
+    expect(android, contains('service_credentials_json_data: credentials'));
+    expect(fastfile, contains('"package_name") == package'));
+  });
+
+  test('signing keys, the App Store Connect key and fastlane output stay out of git', () {
     final ignored = File('.gitignore').readAsStringSync();
-    for (final pattern in ['*.p8', '/fastlane/report.xml', '/.bundle/']) {
+    for (final pattern in [
+      '*.p8',
+      '*.jks',
+      '*.keystore',
+      '/fastlane/report.xml',
+      '/.bundle/',
+    ]) {
       expect(ignored, contains(pattern), reason: pattern);
     }
   });

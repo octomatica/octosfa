@@ -1,0 +1,6 @@
+# actionlint (CI job `mobile-release`, task 7.9): labels of the self-hosted runners on the owner's
+# machine (ADR-0037, ADR-0075).
+self-hosted-runner:
+  labels:
+    - octosfa-ci
+    - octosfa-mobile

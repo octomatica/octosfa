@@ -55,6 +55,7 @@ status=0
   -e "API_URL=http://127.0.0.1:$port" \
   -e "FIELD_EMAIL=$(value E2E_FIELD_EMAIL)" \
   -e "ADMIN_EMAIL=$(value E2E_ADMIN_EMAIL)" \
+  -e "PLATFORM_EMAIL=$(value E2E_PLATFORM_EMAIL)" \
   -e "PASSWORD=$(value E2E_PASSWORD)" \
   -e "PROJECT_NAME=$(value E2E_PROJECT_NAME)" \
   -e "PROJECT_ID=$(value E2E_PROJECT_ID)" \

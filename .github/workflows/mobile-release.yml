@@ -1,0 +1,130 @@
+name: Mobile release
+
+# Task 7.9, ADR-0090 (changes ADR-0069 p. 8 until the stores, #272): the tag mobile/vX.Y.Z, set by the
+# owner on the merge commit of the PR "Release X.Y.Z", builds the staging app io.octomatica.sfa.staging
+# for Android, signs it with the release key and sends it to the testers of Firebase App Distribution;
+# the GitHub Release gets the CHANGELOG section, the notes generated from PR titles and the APK.
+# iOS goes to TestFlight from the owner's Mac (tool/testflight.sh, ADR-0029), not from here.
+#
+# The `android` job runs only on the owner's machine (runner label octosfa-ci, ADR-0075), with no
+# cloud fallback: the keystore lives there. A machine that is off leaves the job queued; re-run the
+# workflow when it is back. Signing passwords, the App Distribution key, the Sentry DSN and the map key
+# are secrets of the Environment `mobile-release`, which GitHub hands only to `mobile/v*` tags: the
+# same runner executes the code of every PR, which must not see them (infra/CLAUDE.md#релиз-мобилки).
+
+on:
+  push:
+    tags: ["mobile/v*"]
+
+# One release at a time; a second tag waits instead of cancelling a half-sent release.
+concurrency:
+  group: mobile-release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  android:
+    name: Android to App Distribution
+    runs-on: [self-hosted, Linux, X64, octosfa-ci]
+    environment: mobile-release
+    timeout-minutes: 40
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      build: ${{ steps.check.outputs.build }}
+      previous_tag: ${{ steps.check.outputs.previous_tag }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # Before any build: the tag, pubspec.yaml and the CHANGELOG section name the same version.
+      - name: Tag, pubspec.yaml and CHANGELOG.md agree
+        id: check
+        run: |
+          node scripts/release/mobile-release.mjs check "$GITHUB_REF_NAME" | tee -a "$GITHUB_OUTPUT"
+          node scripts/release/mobile-release.mjs notes "${GITHUB_REF_NAME#mobile/v}" > "$RUNNER_TEMP/release-notes.md"
+      - name: Flutter of apps/mobile/.fvmrc
+        working-directory: apps/mobile
+        run: fvm install
+      - name: apps/mobile - pub get
+        working-directory: apps/mobile
+        run: fvm flutter pub get
+      - name: apps/mobile - Firebase config (Android)
+        env:
+          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
+        run: scripts/ci/firebase-config.sh android
+      # Ruby and Bundler are the machine's (infra/CLAUDE.md#релиз-мобилки); gems stay in the home of the
+      # runner's user between releases (checkout cleans the work directory).
+      - name: fastlane (bundle install)
+        working-directory: apps/mobile
+        run: |
+          echo "BUNDLE_PATH=$HOME/.cache/octosfa-release-bundle" >> "$GITHUB_ENV"
+          BUNDLE_PATH="$HOME/.cache/octosfa-release-bundle" bundle install
+      - name: Build, sign and send to App Distribution
+        working-directory: apps/mobile
+        env:
+          FLUTTER: fvm flutter
+          RELEASE_NOTES_FILE: ${{ runner.temp }}/release-notes.md
+          # SFA_UPLOAD_KEYSTORE (the keystore's path) comes from the runner's .env.
+          SFA_UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.SFA_UPLOAD_KEYSTORE_PASSWORD }}
+          SFA_UPLOAD_KEY_ALIAS: ${{ secrets.SFA_UPLOAD_KEY_ALIAS }}
+          SFA_UPLOAD_KEY_PASSWORD: ${{ secrets.SFA_UPLOAD_KEY_PASSWORD }}
+          FIREBASE_APP_DISTRIBUTION_CREDENTIALS: ${{ secrets.FIREBASE_APP_DISTRIBUTION_CREDENTIALS }}
+          FIREBASE_TESTER_GROUPS: ${{ vars.FIREBASE_TESTER_GROUPS }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          STADIA_MAPS_API_KEY: ${{ secrets.STADIA_MAPS_API_KEY }}
+          LC_ALL: C.UTF-8
+        run: bundle exec fastlane android staging
+      - name: APK for the GitHub Release
+        env:
+          VERSION: ${{ steps.check.outputs.version }}
+          BUILD: ${{ steps.check.outputs.build }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/release"
+          cp apps/mobile/build/app/outputs/flutter-apk/app-staging-release.apk \
+            "$RUNNER_TEMP/release/octosfa-staging-$VERSION-$BUILD.apk"
+          cp "$RUNNER_TEMP/release-notes.md" "$RUNNER_TEMP/release/"
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: mobile-release
+          path: ${{ runner.temp }}/release/
+          retention-days: 7
+      # google-services.json is gitignored but stays in the runner's work directory otherwise.
+      - name: Remove the Firebase config
+        if: always()
+        run: rm -f apps/mobile/android/app/google-services.json
+
+  # On GitHub's runner: only the token of this workflow is needed, the owner's machine is not.
+  github-release:
+    name: GitHub Release
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mobile-release
+          path: release
+      # Body: the CHANGELOG section (for people, English), then GitHub's notes from the titles of the
+      # PRs since the previous mobile tag (for us, Russian), ADR-0069 p. 7.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.android.outputs.version }}
+          BUILD: ${{ needs.android.outputs.build }}
+          PREVIOUS_TAG: ${{ needs.android.outputs.previous_tag }}
+        run: |
+          args=(--title "Mobile $VERSION ($BUILD)" --notes-file release/release-notes.md --generate-notes --verify-tag)
+          [ -n "$PREVIOUS_TAG" ] && args+=(--notes-start-tag "$PREVIOUS_TAG")
+          gh release create "$GITHUB_REF_NAME" release/*.apk "${args[@]}"
