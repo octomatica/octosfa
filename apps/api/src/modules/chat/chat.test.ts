@@ -238,6 +238,11 @@ describe("chats the server keeps (ADR-0102 п. 4)", () => {
       .members.map((m: { id: string }) => m.id)
       .sort();
     expect(members).toEqual([S, W, PEOPLE.w3.id, PEOPLE.gone.id].sort());
+    const inactive = details
+      .json()
+      .members.filter((m: { active: boolean }) => !m.active)
+      .map((m: { id: string }) => m.id);
+    expect(inactive).toEqual([PEOPLE.gone.id]);
     expect(details.json().can_manage).toBe(false);
   });
 
@@ -266,6 +271,34 @@ describe("chats the server keeps (ADR-0102 п. 4)", () => {
     const team = await chatOf(t.s2, "team");
     const members = (await call(t.s2, "GET", `/chats/${team.id}`)).json().members;
     expect(members.map((m: { id: string }) => m.id)).toContain(id);
+  });
+
+  test("a removed Project admin leaves «Announcements»; their direct chats close", async () => {
+    const res = await h.app.inject({
+      method: "POST",
+      url: `${ADMIN}/projects/${P}/users`,
+      headers: { authorization: `Bearer ${t.pa}` },
+      payload: { email: "pa2@example.test", name: "PA2", role: "project_admin" },
+    });
+    expect(res.statusCode).toBe(201);
+    const id = res.json().user.id as string;
+    const announcements = await chatOf(t.pa, "announcements");
+    const ids = async () =>
+      (await call(t.pa, "GET", `/chats/${announcements.id}`))
+        .json()
+        .members.map((m: { id: string }) => m.id);
+    expect(await ids()).toContain(id);
+    const direct = (await call(t.w, "POST", "/direct-chats", { user_id: id })).json().id;
+    const removed = await h.app.inject({
+      method: "DELETE",
+      url: `${ADMIN}/projects/${P}/users/${id}`,
+      headers: { authorization: `Bearer ${t.pa}` },
+    });
+    expect(removed.statusCode).toBe(204);
+    expect(await ids()).not.toContain(id);
+    const closed = (await chats(t.w)).chats.find((c) => c.id === direct);
+    expect(closed?.can_write).toBe(false);
+    expect(closed?.peer).toEqual({ id, name: null });
   });
 });
 
@@ -473,6 +506,17 @@ describe("messages", () => {
     await call(t.w3, "POST", `/chats/${team.id}/read`, { seq: last });
     const page = (await call(t.s, "GET", `/chats/${team.id}/messages?limit=1`)).json();
     expect(page.messages[0].read_count).toBe(2);
+    // A reply in the history quotes its message.
+    const reply = await send(t.w, team.id, { text: "Ответ", reply_to_id: latest.messages[0].id });
+    const withReply = (await call(t.s, "GET", `/chats/${team.id}/messages?limit=1`)).json();
+    expect(withReply.messages[0].id).toBe(reply.json().id);
+    expect(withReply.messages[0].reply_to).toMatchObject({
+      id: latest.messages[0].id,
+      seq: sent[3],
+      author: { id: S, name: "supervisor" },
+      text: "m3",
+      deleted: false,
+    });
   });
 });
 
@@ -539,6 +583,23 @@ describe("groups", () => {
     });
     expect(group.statusCode).toBe(201);
     expect(group.json().members).toHaveLength(4);
+    // A Project admin in the group changes it, with anyone; a supervisor only within the subtree.
+    const id = group.json().id as string;
+    const added = await call(t.pa, "POST", `/chats/${id}/members`, { user_ids: [PEOPLE.s2.id] });
+    expect(added.statusCode).toBe(200);
+    expect((await call(t.pa, "DELETE", `/chats/${id}/members/${W}`)).statusCode).toBe(204);
+    expect(
+      (await call(t.sAdmin, "DELETE", `/chats/${id}/members/${PEOPLE.w2.id}`)).json().code,
+    ).toBe("not_allowed");
+  });
+
+  test("a supervisor in the admin app: a group outside their subtree — 422", async () => {
+    const res = await call(t.sAdmin, "POST", "/group-chats", {
+      title: "Чужие",
+      member_ids: [PEOPLE.w2.id],
+    });
+    expect(res.statusCode).toBe(422);
+    expect(res.json().code).toBe("invalid_member");
   });
 });
 

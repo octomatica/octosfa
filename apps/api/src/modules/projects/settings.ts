@@ -4,6 +4,7 @@ import { and, asc, cancelReason, eq, project, sql, type Transaction } from "@sfa
 import { messages } from "../../i18n/index.ts";
 import { chatRoster } from "../chat/index.ts";
 import { listMembers } from "./members.ts";
+import { lockOrg } from "./org.ts";
 
 /**
  * Photo retention of the project in months (RFC-0 «Масштаб»); `undefined` — no such project.
@@ -184,6 +185,8 @@ export async function updateDeviceSettings(
     .where(eq(project.id, projectId))
     .returning(deviceColumns);
   if (row && messengerEnabled) {
+    // A write of a membership meanwhile would sync against an older list (ADR-0051 п. 5 lock).
+    await lockOrg(tx, projectId);
     const members = await listMembers(tx, projectId);
     await chatRoster.sync(tx, projectId, members, { complete: true });
   }

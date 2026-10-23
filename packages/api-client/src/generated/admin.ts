@@ -7420,6 +7420,7 @@ export interface components {
             name: string | null;
             role: components["schemas"]["ChatRole"] | null;
             read_seq: number;
+            active: boolean;
         };
         ChatDetails: {
             /** Format: uuid */

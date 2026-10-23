@@ -112,6 +112,8 @@ export interface ChatView extends ChatRow {
 export interface ChatMemberView extends ChatPersonView {
   role: MembershipRole | null;
   readSeq: number;
+  /** Takes part now: a member of the project, not deactivated. */
+  active: boolean;
 }
 
 export interface ChatDetailsView extends ChatView {
@@ -307,6 +309,7 @@ export class ChatService {
         name: org.get(m.userId)?.name ?? null,
         role: org.get(m.userId)?.role ?? null,
         readSeq: m.readSeq,
+        active: ChatService.active(org, m.userId),
       })),
       canManage:
         chat.kind === "group" &&
@@ -413,6 +416,8 @@ export class ChatService {
     for (let attempt = 0; ; attempt++) {
       try {
         const result = await this.session(user, projectId, app, async (tx, s) => {
+          // Before the membership check on purpose: a repeat of one's own message answers it as it
+          // is even after leaving the chat, and the id is random — nobody else's is reachable.
           const existing = await findMessage(tx, id);
           if (existing) {
             const same =

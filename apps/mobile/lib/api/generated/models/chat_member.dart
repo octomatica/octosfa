@@ -15,6 +15,7 @@ class ChatMember {
     required this.name,
     required this.role,
     required this.readSeq,
+    required this.active,
   });
 
   factory ChatMember.fromJson(Map<String, Object?> json) =>
@@ -25,6 +26,7 @@ class ChatMember {
   final ChatRole? role;
   @JsonKey(name: 'read_seq')
   final int readSeq;
+  final bool active;
 
   Map<String, Object?> toJson() => _$ChatMemberToJson(this);
 }

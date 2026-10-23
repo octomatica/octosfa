@@ -81,7 +81,7 @@ const ChatMessage = z
     deleted_at: z.iso.datetime().nullable(),
     /**
      * Other current members who have read it (deactivated people not counted): «read by N of M» of a
-     * group, where M is `members` of the chat minus the author.
+     * group, where M is the `active` members of the chat minus the author.
      */
     read_count: z.number().int(),
   })
@@ -138,6 +138,11 @@ const ChatMember = ChatPerson.extend({
   /** `null` — no longer a member of the project. */
   role: ChatRole.nullable(),
   read_seq: z.number().int(),
+  /**
+   * Takes part now; `false` — deactivated or no longer a member of the project: not counted in
+   * «read by N of M».
+   */
+  active: z.boolean(),
 }).meta({ id: "ChatMember" });
 
 const ChatDetails = ChatBody.extend({
@@ -320,6 +325,7 @@ const detailsBody = (c: ChatDetailsView) => ({
     name: m.name,
     role: m.role === "observer" ? null : m.role,
     read_seq: m.readSeq,
+    active: m.active,
   })),
   can_manage: c.canManage,
 });
