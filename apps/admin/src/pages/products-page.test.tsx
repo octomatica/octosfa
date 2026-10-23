@@ -17,6 +17,7 @@ import {
   refused,
   sessionBody,
 } from "@/testing/fake-api";
+import { openSection, projectMenu } from "@/testing/project-menu";
 import { attributesText } from "./products-page";
 
 const API = "/api/admin/v1";
@@ -82,32 +83,31 @@ const productRequests = (fake: FakeServer) =>
     .map((r) => new URL(r.url));
 
 describe("navigation", () => {
-  test("Project admin: own projects link to their products and product lists", async () => {
+  test("Project admin: «Products» and «Product lists» in the menu of a project", async () => {
     const fake = server().on(`GET ${API}/projects/${IDS.project}/product-lists`, () =>
       json(200, []),
     );
     const history = await open(fake, "/projects");
-    await userEvent.click(await screen.findByRole("link", { name: "Products of Demo Merch" }));
+    await openSection("Demo Merch", "Products");
     expect(await screen.findByRole("heading", { name: "Products: Demo Merch" })).toBeTruthy();
     expect(history.location.pathname).toBe(`/projects/${IDS.project}/products`);
 
-    await userEvent.click(screen.getByRole("link", { name: "← Projects" }));
-    await userEvent.click(await screen.findByRole("link", { name: "Product lists of Demo Merch" }));
+    await userEvent.click((await projectMenu()).getByRole("link", { name: "Product lists" }));
     expect(await screen.findByRole("heading", { name: "Product lists: Demo Merch" })).toBeTruthy();
   });
 
   test("an observer gets no links", async () => {
     const observer = projectAdmin();
     observer.memberships = [{ tenant_id: IDS.tenant, project_id: IDS.project, role: "observer" }];
-    await open(server(), "/projects", observer);
-    expect(await screen.findByText("Demo Merch")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Product/ })).toBeNull();
+    await open(server(), `/projects/${IDS.project}/visits`, observer);
+    expect((await projectMenu()).queryByRole("link", { name: /Product/ })).toBeNull();
   });
 
-  test("Platform admin: projects of a client link to their products and lists", async () => {
+  test("Platform admin: a project of a client has its products and lists in the menu", async () => {
     await open(server(), `/tenants/${IDS.tenant}`, platformAdmin());
-    expect(await screen.findByRole("link", { name: "Products of Demo Merch" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Product lists of Demo Merch" })).toBeTruthy();
+    await openSection("Demo Merch", "Products");
+    expect(await screen.findByRole("heading", { name: "Products: Demo Merch" })).toBeTruthy();
+    expect((await projectMenu()).getByRole("link", { name: "Product lists" })).toBeTruthy();
   });
 });
 

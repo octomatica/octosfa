@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, type Page, test } from "@playwright/test";
+import { openSection, projectMenu } from "./api";
 import { PASSWORD, USERS } from "./env";
 
 const slice1 = readFileSync(
@@ -21,7 +22,7 @@ async function signIn(page: Page, email: string) {
 
 async function openTemplate(page: Page, email: string) {
   await signIn(page, email);
-  await page.getByRole("link", { name: "Visit template of Acme Retail" }).click();
+  await openSection(page, "Acme Retail", "Visit template");
   await expect(page.getByRole("heading", { name: "Acme Retail · Visit template" })).toBeVisible();
 }
 
@@ -152,9 +153,8 @@ test("S2-8: the draft keeps edits over a reload; Revert changes brings back vers
 
 test("an observer gets no visit template (ADR-0074)", async ({ page }) => {
   await signIn(page, USERS.observer);
-  // One project: the home page first (S5-1), «← Projects» — the list.
+  // One project: the home page first (S5-1), its menu without the section.
   await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
-  await page.getByRole("link", { name: "← Projects" }).click();
-  await expect(page.getByRole("row", { name: /Acme Retail/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Visit template of/ })).toHaveCount(0);
+  await expect(projectMenu(page).getByRole("link", { name: "Home" })).toBeVisible();
+  await expect(projectMenu(page).getByRole("link", { name: "Visit template" })).toHaveCount(0);
 });

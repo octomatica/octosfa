@@ -24,9 +24,6 @@ export function ReportsPage() {
   const m = useT().reports;
   return (
     <>
-      <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        {m.back}
-      </Link>
       <PageTitle>{m.title(project?.name)}</PageTitle>
       <LoadState isPending={reports.isPending} error={reports.error} />
       {reports.data && (

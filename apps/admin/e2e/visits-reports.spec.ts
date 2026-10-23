@@ -11,6 +11,7 @@ import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
+import { openSection } from "./api";
 import { PASSWORD, USERS } from "./env";
 
 // Required at run time: Playwright's own loader cannot link exceljs' dependencies as an import.
@@ -125,7 +126,7 @@ test("5.7: reports of a project, the availability question, a supervisor's team"
   await seed();
   await signIn(page, USERS.platformAdmin);
   await page.getByRole("link", { name: "Acme", exact: true }).click();
-  await page.getByRole("link", { name: "Reports of Acme Audit" }).click();
+  await openSection(page, "Acme Audit", "Reports");
   await expect(page.getByRole("heading", { name: "Reports: Acme Audit" })).toBeVisible();
   const list = page.getByRole("table", { name: "Reports" });
   await expect(list.getByRole("link")).toHaveCount(8);
@@ -167,7 +168,7 @@ test("5.7: reports of a project, the availability question, a supervisor's team"
   await page.getByRole("button", { name: /^User menu/ }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await signIn(page, USERS.supervisor);
-  await page.getByRole("link", { name: "Reports of Acme Audit" }).click();
+  await openSection(page, "Acme Audit", "Reports");
   await page.getByRole("link", { name: "Plan completion" }).click();
   await expect(kpi(page)).toHaveText("50%");
   await expect(plan.getByText("Report Team")).toBeVisible();
@@ -182,7 +183,7 @@ test("5.7: reports of a project, the availability question, a supervisor's team"
 test("7.13: «Answers» — a row per answer, the filters, the Excel file", async ({ page }) => {
   await signIn(page, USERS.platformAdmin);
   await page.getByRole("link", { name: "Acme", exact: true }).click();
-  await page.getByRole("link", { name: "Reports of Acme Audit" }).click();
+  await openSection(page, "Acme Audit", "Reports");
   await page.getByRole("table", { name: "Reports" }).getByRole("link", { name: "Answers" }).click();
   const table = page.getByRole("region", { name: "Answers: table" });
   const rows = table.getByRole("row").filter({ hasText: "On shelf?" });

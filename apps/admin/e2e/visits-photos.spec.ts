@@ -8,6 +8,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
+import { openSection } from "./api";
 import { PASSWORD, USERS } from "./env";
 
 /** A day `n` days ago (UTC): far enough from midnight to be in the past in the project's zone too. */
@@ -125,7 +126,7 @@ test("5.8: the photo report by visit, the employee filter, the photo and its vis
   await seed();
   await signIn(page, USERS.platformAdmin);
   await page.getByRole("link", { name: "Acme", exact: true }).click();
-  await page.getByRole("link", { name: "Reports of Acme Audit" }).click();
+  await openSection(page, "Acme Audit", "Reports");
   await page
     .getByRole("table", { name: "Reports" })
     .getByRole("link", { name: "Photo report" })

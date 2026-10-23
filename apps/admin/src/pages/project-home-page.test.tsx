@@ -20,6 +20,7 @@ import {
   sessionBody,
   user,
 } from "@/testing/fake-api";
+import { projectMenu } from "@/testing/project-menu";
 
 type ProjectHome = components["schemas"]["ProjectHome"];
 
@@ -111,7 +112,7 @@ const HOME_PATH = `/projects/${IDS.project}`;
 describe("project home page", () => {
   test("the project name in «Projects» opens the home page", async () => {
     const history = await open(server(), "/projects");
-    await userEvent.click(await screen.findByRole("link", { name: "Home of Demo Merch" }));
+    await userEvent.click(await screen.findByRole("link", { name: "Demo Merch" }));
     expect(await screen.findByRole("heading", { name: "Demo Merch" })).toBeTruthy();
     expect(history.location.pathname).toBe(HOME_PATH);
   });
@@ -179,23 +180,23 @@ describe("project home page", () => {
     expect(history.location.pathname).toBe(`${HOME_PATH}/tasks/${uid(20)}`);
   });
 
-  test("sections of a supervisor; a tile without its question says it is not set up", async () => {
+  test("the menu of a supervisor; a tile without its question says it is not set up", async () => {
     const supervisor = user({
       memberships: [{ tenant_id: IDS.tenant, project_id: IDS.project, role: "supervisor" }],
     });
     await open(server(), HOME_PATH, supervisor);
-    const sections = await screen.findByRole("navigation", { name: "Sections" });
-    expect(
-      within(sections)
-        .getAllByRole("link")
-        .map((l) => l.textContent),
-    ).toEqual([
-      "VisitsVisits with answers and photos",
-      "ReportsStandard reports of the project",
-      "TasksTasks for outlets and their results",
+    const menu = await projectMenu();
+    expect(menu.getAllByRole("link").map((l) => l.textContent)).toEqual([
+      "Home",
+      "Reports",
+      "Visits",
+      "Tasks",
+      "Rejected uploads",
+      "Visit template",
     ]);
+    expect(menu.getByRole("link", { name: "Home" }).getAttribute("aria-current")).toBe("page");
+    expect(await screen.findByText("Not set up yet")).toBeTruthy();
     expect(screen.queryByRole("link", { name: "OOS: set up" })).toBeNull();
-    expect(screen.getByText("Not set up yet")).toBeTruthy();
   });
 
   test("nothing to attend to; a refused tile; the API refusing the page", async () => {

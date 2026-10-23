@@ -1,0 +1,106 @@
+import { describe, expect, test } from "vitest";
+import { setLanguagePreference } from "@/i18n/locale";
+import { IDS, platformAdmin, projectAdmin, user } from "@/testing/fake-api";
+import type { Role } from "./access";
+import { isSectionActive, projectSections } from "./project-nav";
+
+const menu = (u: ReturnType<typeof user>) =>
+  projectSections(u, IDS.project).map((g) => [g.label, g.sections.map((s) => s.label)]);
+const member = (...roles: Role[]) =>
+  user({
+    memberships: roles.map((role) => ({ tenant_id: IDS.tenant, project_id: IDS.project, role })),
+  });
+
+describe("the side menu of a project by role (issue 322)", () => {
+  test("Project admin and Platform admin: every section", () => {
+    const all = [
+      ["Overview", ["Home", "Reports"]],
+      ["Field work", ["Visits", "Tasks", "Rejected uploads"]],
+      [
+        "Setup",
+        [
+          "Visit plan",
+          "Outlets",
+          "Products",
+          "Product lists",
+          "Visit template",
+          "Users",
+          "Settings",
+        ],
+      ],
+    ];
+    expect(menu(projectAdmin())).toEqual(all);
+    expect(menu(platformAdmin())).toEqual(all);
+  });
+
+  test("supervisor: the team's work and the visit template, nothing to set up", () => {
+    expect(menu(member("supervisor"))).toEqual([
+      ["Overview", ["Home", "Reports"]],
+      ["Field work", ["Visits", "Tasks", "Rejected uploads"]],
+      ["Setup", ["Visit template"]],
+    ]);
+  });
+
+  test("observer: home, reports and visits only (5.11)", () => {
+    expect(menu(member("observer"))).toEqual([
+      ["Overview", ["Home", "Reports"]],
+      ["Field work", ["Visits"]],
+    ]);
+  });
+
+  test("an observer who is also a supervisor gets the supervisor's sections", () => {
+    expect(menu(member("observer", "supervisor"))).toEqual(menu(member("supervisor")));
+  });
+
+  test("another project's member: nothing", () => {
+    const other = user({
+      memberships: [{ tenant_id: IDS.tenant, project_id: "other", role: "project_admin" }],
+    });
+    expect(menu(other)).toEqual([]);
+  });
+
+  test("in Russian", () => {
+    setLanguagePreference("ru");
+    try {
+      expect(menu(member("observer"))).toEqual([
+        ["Обзор", ["Главная", "Отчёты"]],
+        ["Работа в поле", ["Визиты"]],
+      ]);
+    } finally {
+      setLanguagePreference("system");
+    }
+  });
+});
+
+describe("the open section", () => {
+  const section = (to: string) => {
+    const found = projectSections(projectAdmin(), IDS.project)
+      .flatMap((g) => g.sections)
+      .find((s) => s.to === to);
+    if (!found) throw new Error(`no section ${to}`);
+    return found;
+  };
+
+  test("a section is open on its screen and the screens under it", () => {
+    const visits = section("/projects/$projectId/visits");
+    expect(isSectionActive(visits, "/projects/$projectId/visits")).toBe(true);
+    expect(isSectionActive(visits, "/projects/$projectId/visits/$visitId")).toBe(true);
+    expect(isSectionActive(visits, "/projects/$projectId/rejections")).toBe(false);
+  });
+
+  test("the home page is open only on itself", () => {
+    const home = section("/projects/$projectId");
+    expect(isSectionActive(home, "/projects/$projectId")).toBe(true);
+    expect(isSectionActive(home, "/projects/$projectId/visits")).toBe(false);
+  });
+
+  test("the visit template is open in the builder too", () => {
+    const template = section("/projects/$projectId/template");
+    expect(isSectionActive(template, "/projects/$projectId/builder")).toBe(true);
+  });
+
+  test("products are not open on product lists", () => {
+    const products = section("/projects/$projectId/products");
+    expect(isSectionActive(products, "/projects/$projectId/product-lists")).toBe(false);
+  });
+});

@@ -36,14 +36,10 @@ export function RejectionsPage() {
   // Reception is a server time: shown in the project's zone (an outlet may be unknown).
   const timeZone = project?.timezone ?? "UTC";
   const m = useT().rejections;
-  const back = useT().reports.back;
   const loadingText = useT().common.loading;
 
   return (
     <>
-      <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        {back}
-      </Link>
       <PageTitle>{m.title(project?.name)}</PageTitle>
       <p className="text-sm text-muted-foreground">{m.intro}</p>
 

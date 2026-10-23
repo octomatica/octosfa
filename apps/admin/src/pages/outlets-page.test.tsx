@@ -17,6 +17,7 @@ import {
   refused,
   sessionBody,
 } from "@/testing/fake-api";
+import { openSection, projectMenu } from "@/testing/project-menu";
 
 const API = "/api/admin/v1";
 const PROJECT = {
@@ -82,10 +83,10 @@ const outletRequests = (fake: FakeServer) =>
     .map((r) => new URL(r.url));
 
 describe("navigation", () => {
-  test("Project admin: own projects link to their outlets", async () => {
+  test("Project admin: «Outlets» in the menu of a project", async () => {
     const fake = server();
     const history = await open(fake, "/projects");
-    await userEvent.click(await screen.findByRole("link", { name: "Outlets of Demo Merch" }));
+    await openSection("Demo Merch", "Outlets");
     expect(await screen.findByRole("heading", { name: "Outlets: Demo Merch" })).toBeTruthy();
     expect(history.location.pathname).toBe(`/projects/${IDS.project}/outlets`);
   });
@@ -93,14 +94,14 @@ describe("navigation", () => {
   test("an observer gets no link", async () => {
     const observer = projectAdmin();
     observer.memberships = [{ tenant_id: IDS.tenant, project_id: IDS.project, role: "observer" }];
-    await open(server(), "/projects", observer);
-    expect(await screen.findByText("Demo Merch")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Outlets/ })).toBeNull();
+    await open(server(), `/projects/${IDS.project}/visits`, observer);
+    expect((await projectMenu()).queryByRole("link", { name: "Outlets" })).toBeNull();
   });
 
-  test("Platform admin: projects of a client link to their outlets", async () => {
+  test("Platform admin: a project of a client has «Outlets» in its menu", async () => {
     await open(server(), `/tenants/${IDS.tenant}`, platformAdmin());
-    expect(await screen.findByRole("link", { name: "Outlets of Demo Merch" })).toBeTruthy();
+    await openSection("Demo Merch", "Outlets");
+    expect(await screen.findByRole("heading", { name: "Outlets: Demo Merch" })).toBeTruthy();
   });
 });
 

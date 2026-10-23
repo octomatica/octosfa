@@ -1,19 +1,11 @@
 // The home page of a project (task 5.10, RFC-5 «Главная страница проекта», ADR-0073): tiles with
 // their change against the previous month, chart series, rows of «Needs attention» and where each
-// of them leads, the section tiles of the role.
+// of them leads.
 import type { components } from "@sfa/api-client";
 import { t } from "@/i18n";
 import { intlLocale } from "@/i18n/format";
-import {
-  canManagePlan,
-  canPublishConfig,
-  canViewReports,
-  canViewTeamWork,
-  canViewVisits,
-} from "./access";
 import type { ChartData, ReportColumn, ReportSearch } from "./reports";
 import { dimensionText } from "./reports";
-import type { SessionUser } from "./session";
 import { dateText } from "./visit-format";
 
 type Schemas = components["schemas"];
@@ -164,47 +156,4 @@ export function attentionText(item: AttentionItem, now: number): { title: string
         detail: h.oosChange(number(item.previous, 1), number(item.share, 1)),
       };
   }
-}
-
-export interface SectionTile {
-  label: string;
-  to:
-    | "/projects/$projectId/outlets"
-    | "/projects/$projectId/visits"
-    | "/projects/$projectId/reports"
-    | "/projects/$projectId/tasks"
-    | "/projects/$projectId/builder";
-  description: string;
-}
-
-/** Sections of the project the user may open (RFC-5: outlets, visits, reports, tasks, builder). */
-export function sectionTiles(user: SessionUser, projectId: string): SectionTile[] {
-  const out: SectionTile[] = [];
-  const s = t().home.sectionTiles;
-  if (canManagePlan(user, projectId))
-    out.push({
-      ...s.outlets,
-      to: "/projects/$projectId/outlets",
-    });
-  if (canViewVisits(user, projectId))
-    out.push({
-      ...s.visits,
-      to: "/projects/$projectId/visits",
-    });
-  if (canViewReports(user, projectId))
-    out.push({
-      ...s.reports,
-      to: "/projects/$projectId/reports",
-    });
-  if (canViewTeamWork(user, projectId))
-    out.push({
-      ...s.tasks,
-      to: "/projects/$projectId/tasks",
-    });
-  if (canPublishConfig(user, projectId))
-    out.push({
-      ...s.builder,
-      to: "/projects/$projectId/builder",
-    });
-  return out;
 }

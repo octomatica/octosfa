@@ -4,6 +4,7 @@
 // deactivated in the form).
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { openSection, projectMenu } from "./api";
 import { PASSWORD, USERS } from "./env";
 
 async function signIn(page: Page, email: string) {
@@ -15,7 +16,7 @@ async function signIn(page: Page, email: string) {
 
 async function openOutlets(page: Page) {
   await signIn(page, USERS.projectAdmin);
-  await page.getByRole("link", { name: "Outlets of Acme Retail" }).click();
+  await openSection(page, "Acme Retail", "Outlets");
   await expect(page.getByRole("heading", { name: "Outlets: Acme Retail" })).toBeVisible();
 }
 
@@ -153,9 +154,8 @@ test("S3-6: an outlet created in the form, changed and deactivated; it stays in 
 
 test("an observer sees the project but not its outlets screen", async ({ page }) => {
   await signIn(page, USERS.observer);
-  // One project: the home page first (S5-1), «← Projects» — the list.
+  // One project: the home page first (S5-1), its menu without the section.
   await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
-  await page.getByRole("link", { name: "← Projects" }).click();
-  await expect(page.getByRole("row", { name: /Acme Retail/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Outlets/ })).toHaveCount(0);
+  await expect(projectMenu(page).getByRole("link", { name: "Home" })).toBeVisible();
+  await expect(projectMenu(page).getByRole("link", { name: "Outlets" })).toHaveCount(0);
 });

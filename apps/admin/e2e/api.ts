@@ -85,3 +85,17 @@ export async function signOut(page: Page) {
   await page.getByRole("button", { name: /^User menu/ }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
 }
+
+/** The side menu of the open project (issue 322); `name` — its label in the interface language. */
+export const projectMenu = (page: Page, name = "Project") => page.getByRole("navigation", { name });
+
+/** Opens `section` of the open project from its side menu. */
+export async function goToSection(page: Page, section: string) {
+  await projectMenu(page).getByRole("link", { name: section, exact: true }).click();
+}
+
+/** From a list of projects: opens `project`, then its `section` from the side menu. */
+export async function openSection(page: Page, project: string, section: string) {
+  await page.getByRole("link", { name: project, exact: true }).click();
+  await goToSection(page, section);
+}

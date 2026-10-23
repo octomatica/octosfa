@@ -4,6 +4,7 @@
 // specs work on «Acme Retail» and expect nothing published there.
 import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
+import { goToSection, openSection } from "./api";
 import { PASSWORD, USERS } from "./env";
 
 async function signIn(page: Page, email: string) {
@@ -45,14 +46,13 @@ test("2.9: build a template of single and per_product blocks, drag a question, p
   await page.getByRole("link", { name: "Acme", exact: true }).click();
 
   // A SKU list of the project for the per_product block.
-  await page.getByRole("link", { name: "Product lists of Acme Audit" }).click();
+  await openSection(page, "Acme Audit", "Product lists");
   await page.getByLabel("Key").fill("audit_list");
   await page.getByLabel("List name").fill("Audit list");
   await page.getByRole("button", { name: "Create list" }).click();
   await expect(page.getByRole("cell", { name: "audit_list" })).toBeVisible();
 
-  await page.goBack();
-  await page.getByRole("link", { name: "Visit template of Acme Audit" }).click();
+  await goToSection(page, "Visit template");
   await page.getByRole("link", { name: "Open builder" }).click();
   await expect(page.getByRole("heading", { name: "Acme Audit · Visit builder" })).toBeVisible();
   await expect(page.getByText("No templates yet.")).toBeVisible();

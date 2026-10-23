@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
+import { goToSection, projectMenu } from "./api";
 import { API_URL, PASSWORD, USERS } from "./env";
 
 const ADMIN_API = `${API_URL}/api/admin/v1`;
@@ -101,12 +102,12 @@ test("S5-1, S5-9: the observer signs in to the home page, reads client reports, 
   await expect(page).toHaveURL(new RegExp(`/projects/${project}$`));
   await expect(page.getByRole("heading", { name: "Acme Retail" })).toBeVisible();
   await expect(page.getByRole("region", { name: "This month" })).toBeVisible();
-  const sections = page.getByRole("navigation", { name: "Sections" });
-  await expect(sections.getByRole("link")).toHaveCount(2);
-  await expect(sections.getByRole("link", { name: /Visits/ })).toBeVisible();
-  await expect(sections.getByRole("link", { name: /Tasks/ })).toHaveCount(0);
+  const sections = projectMenu(page);
+  await expect(sections.getByRole("link")).toHaveCount(3);
+  await expect(sections.getByRole("link", { name: "Visits" })).toBeVisible();
+  await expect(sections.getByRole("link", { name: "Tasks" })).toHaveCount(0);
 
-  await sections.getByRole("link", { name: /Reports/ }).click();
+  await goToSection(page, "Reports");
   const list = page.getByRole("table", { name: "Reports" });
   await expect(list.getByRole("link")).toHaveCount(6);
   await expect(list.getByRole("link", { name: "Team activity" })).toHaveCount(0);

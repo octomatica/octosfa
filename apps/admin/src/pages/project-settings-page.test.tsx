@@ -17,6 +17,7 @@ import {
   refused,
   sessionBody,
 } from "@/testing/fake-api";
+import { openSection } from "@/testing/project-menu";
 
 const API = "/api/admin/v1";
 const PROJECT = {
@@ -167,9 +168,9 @@ const patches = (fake: FakeServer) =>
   );
 
 describe("project settings", () => {
-  test("own projects link to their settings", async () => {
+  test("«Settings» in the menu of a project", async () => {
     const history = await open(server(), "/projects");
-    await userEvent.click(await screen.findByRole("link", { name: "Settings of Demo Merch" }));
+    await openSection("Demo Merch", "Settings");
     await waitFor(() =>
       expect(history.location.pathname).toBe(`/projects/${IDS.project}/settings`),
     );

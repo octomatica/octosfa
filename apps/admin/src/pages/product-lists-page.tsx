@@ -1,5 +1,5 @@
 import type { components } from "@sfa/api-client";
-import { Link, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -43,9 +43,6 @@ export function ProductListsPage() {
   const t = texts.productLists;
   return (
     <>
-      <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        {texts.home.backToProjects}
-      </Link>
       <PageTitle>{t.title(project?.name)}</PageTitle>
       <Card>
         <CardHeader>

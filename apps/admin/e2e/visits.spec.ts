@@ -11,6 +11,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { request as httpRequest } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import pg from "pg";
+import { goToSection, openSection, projectMenu } from "./api";
 import { API_URL, MINIO_HOST, MINIO_PORT, PASSWORD, USERS } from "./env";
 
 const ADMIN_API = `${API_URL}/api/admin/v1`;
@@ -257,7 +258,7 @@ test("S1-A1, S1-6: visits sent by the mobile API are listed, filtered and open a
   const seeded = await seed(await jpegOf(page));
 
   await signIn(page, USERS.projectAdmin);
-  await page.getByRole("link", { name: "Visits of Acme Retail" }).click();
+  await openSection(page, "Acme Retail", "Visits");
   await expect(page.getByRole("heading", { name: "Visits: Acme Retail" })).toBeVisible();
 
   const grid = page.getByRole("region", { name: "Visits" });
@@ -361,12 +362,13 @@ test("S1-11: the observer reads the visits (5.11); a supervisor none of another 
   expect(await status(observer.access_token, audit)).toBe(404);
 
   await signIn(page, USERS.observer);
-  // One project: the home page first (S5-1), «← Projects» — the list.
+  // One project: the home page first (S5-1), «Projects» of the header — the list.
   await expect(page).toHaveURL(/\/projects\/[0-9a-f-]{36}$/);
-  await page.getByRole("link", { name: "← Projects" }).click();
+  await expect(projectMenu(page).getByRole("link", { name: "Visits" })).toBeVisible();
+  await expect(projectMenu(page).getByRole("link", { name: "Rejected uploads" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Projects", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Projects" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Visits of Acme Retail" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /^Rejected uploads of/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Acme Retail", exact: true })).toBeVisible();
 });
 
 /** A template with every question type and a per_product block (S2-A1). */
@@ -542,7 +544,7 @@ test("S2-A1: the card shows answers of all types, SKU answers as a table, a gall
   });
 
   await signIn(page, USERS.projectAdmin);
-  await page.getByRole("link", { name: "Visits of Acme Retail" }).click();
+  await openSection(page, "Acme Retail", "Visits");
   await page.getByRole("link", { name: `Open visit at ${OUTLET_CODE} on 2026-10-19` }).click();
   await expect(page).toHaveURL(new RegExp(`/visits/${visit}$`));
   await expect(
@@ -591,7 +593,7 @@ test("S3-4, S3-5: a reason and the correction window from the settings, then the
   page,
 }) => {
   await signIn(page, USERS.projectAdmin);
-  await page.getByRole("link", { name: "Settings of Acme Retail" }).click();
+  await openSection(page, "Acme Retail", "Settings");
   // A window past midnight: the correction below is accepted even if the run straddles it.
   await page.getByLabel("Correction window").selectOption({ label: "Until 03:00 the next day" });
   // The settings «Reports» (5.7) have a Save of their own.
@@ -700,8 +702,7 @@ test("S3-4, S3-5: a reason and the correction window from the settings, then the
   });
 
   // S3-4: the cancelled visit, found by the status filter, with its reason.
-  await page.getByRole("link", { name: "← Projects" }).click();
-  await page.getByRole("link", { name: "Visits of Acme Retail" }).click();
+  await goToSection(page, "Visits");
   await page.getByLabel("Status").selectOption("cancelled");
   const grid = page.getByRole("region", { name: "Visits" });
   await expect(grid.getByRole("row").filter({ hasText: "Cancelled" })).toHaveCount(1);

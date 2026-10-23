@@ -1,6 +1,5 @@
 import { describe, expect, test } from "vitest";
 import { setLanguagePreference } from "@/i18n/locale";
-import { projectAdmin, user } from "@/testing/fake-api";
 import {
   type AttentionItem,
   attentionLink,
@@ -8,12 +7,10 @@ import {
   type HomeTile,
   homeChartData,
   periodText,
-  sectionTiles,
   tileChange,
   tileValue,
 } from "./home";
 
-const PROJECT = "0a000000-0000-4000-8000-000000000002";
 const tile = (t: Partial<HomeTile>): HomeTile => ({
   key: "visits",
   report_id: null,
@@ -161,38 +158,8 @@ describe("needs attention", () => {
       expect(attentionText(task, now).title).toBe("Задача просрочена с 10 окт. 2026 г.");
       expect(tileChange(tile({ key: "oos", value: 35.5, previous: 25 }))?.text).toBe("+10,5 п. п.");
       expect(tileValue(tile({ value: 1234 }))).toBe("1\u00a0234");
-      expect(sectionTiles(projectAdmin(), PROJECT)[0]).toMatchObject({
-        label: "Точки",
-        description: "Импорт, правка, назначение сотрудников",
-      });
     } finally {
       setLanguagePreference("system");
     }
-  });
-});
-
-describe("sections by role", () => {
-  test("Project admin: outlets, visits, reports, tasks, builder", () => {
-    expect(sectionTiles(projectAdmin(), PROJECT).map((s) => s.label)).toEqual([
-      "Outlets",
-      "Visits",
-      "Reports",
-      "Tasks",
-      "Visit builder",
-    ]);
-  });
-
-  test("supervisor: visits, reports, tasks; observer: visits and reports (5.11)", () => {
-    const member = (role: "supervisor" | "observer") =>
-      user({ memberships: [{ tenant_id: "t", project_id: PROJECT, role }] });
-    expect(sectionTiles(member("supervisor"), PROJECT).map((s) => s.label)).toEqual([
-      "Visits",
-      "Reports",
-      "Tasks",
-    ]);
-    expect(sectionTiles(member("observer"), PROJECT).map((s) => s.label)).toEqual([
-      "Visits",
-      "Reports",
-    ]);
   });
 });

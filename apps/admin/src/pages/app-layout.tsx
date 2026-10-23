@@ -3,12 +3,16 @@ import { useSyncExternalStore } from "react";
 import { Brand } from "@/components/brand";
 import { ExportsMenu } from "@/features/exports";
 import { ScreenHelp } from "@/features/help-panel";
+import { ProjectNav } from "@/features/project-nav";
 import { UserMenu } from "@/features/user-menu";
 import { useT } from "@/i18n";
 import { canViewAppVersions, canViewReports } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 
-/** Frame of the signed-in screens: navigation, help (task 7.11), the user, sign-out. */
+/**
+ * Frame of the signed-in screens: navigation, help (task 7.11), the user, sign-out; on the screens of
+ * a project — its side menu (issue 322), except the wide visit builder, which needs the whole window.
+ */
 export function AppLayout() {
   const api = useApi();
   const t = useT();
@@ -23,7 +27,7 @@ export function AppLayout() {
   return (
     <div className="min-h-svh">
       <header className="border-b">
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-6 px-6">
+        <div className="flex h-14 items-center gap-6 px-6">
           <span className="font-semibold">
             <Brand />
           </span>
@@ -61,11 +65,24 @@ export function AppLayout() {
           </div>
         </div>
       </header>
-      <main
-        className={wide ? "grid gap-6 overflow-x-auto p-6" : "mx-auto grid max-w-5xl gap-6 p-6"}
-      >
-        <Outlet />
-      </main>
+      {projectId && user && !wide ? (
+        <div className="grid min-h-[calc(100svh-3.5rem)] grid-cols-[14rem_minmax(0,1fr)]">
+          <aside className="sticky top-0 max-h-svh self-start overflow-y-auto p-4">
+            <ProjectNav user={user} projectId={projectId} />
+          </aside>
+          <main className="min-w-0 border-l p-6">
+            <div className="grid max-w-5xl gap-6">
+              <Outlet />
+            </div>
+          </main>
+        </div>
+      ) : (
+        <main
+          className={wide ? "grid gap-6 overflow-x-auto p-6" : "mx-auto grid max-w-5xl gap-6 p-6"}
+        >
+          <Outlet />
+        </main>
+      )}
     </div>
   );
 }

@@ -66,9 +66,6 @@ export function TasksPage() {
 
   return (
     <>
-      <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        {m.back}
-      </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PageTitle>{m.title(project?.name)}</PageTitle>
         <Button asChild>

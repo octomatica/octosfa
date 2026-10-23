@@ -19,6 +19,7 @@ import {
   sessionBody,
   user,
 } from "@/testing/fake-api";
+import { projectMenu } from "@/testing/project-menu";
 
 const PROJECT = {
   id: IDS.project,
@@ -480,11 +481,11 @@ describe("Visit template page", () => {
     expect(fake.calls()).not.toContain(`GET ${BASE}/config-draft`);
   });
 
-  test("Platform admin publishes and goes back to the client's projects", async () => {
+  test("Platform admin publishes; the template is the open section of the menu", async () => {
     await open(server(), platformAdmin());
     expect(await screen.findByRole("button", { name: "Publish" })).toBeTruthy();
-    const back = screen.getByRole("link", { name: "← Projects" });
-    await waitFor(() => expect(back.getAttribute("href")).toBe(`/tenants/${IDS.tenant}`));
+    const template = (await projectMenu()).getByRole("link", { name: "Visit template" });
+    expect(template.getAttribute("aria-current")).toBe("page");
   });
 });
 

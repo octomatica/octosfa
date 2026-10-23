@@ -19,6 +19,7 @@ import {
   sessionBody,
   user,
 } from "@/testing/fake-api";
+import { openSection, projectMenu } from "@/testing/project-menu";
 
 type ReportListEntry = components["schemas"]["ReportListEntry"];
 type ReportResult = components["schemas"]["ReportResult"];
@@ -395,9 +396,9 @@ const reportPath = (report: ReportListEntry, search = "") =>
   `/projects/${IDS.project}/reports/${report.id}${search}`;
 
 describe("navigation and the list", () => {
-  test("Project admin: a project links to its reports; the list says what is not set up", async () => {
+  test("Project admin: «Reports» in the menu of a project; the list says what is not set up", async () => {
     const history = await open(withRuns(server()), "/projects");
-    await userEvent.click(await screen.findByRole("link", { name: "Reports of Demo Merch" }));
+    await openSection("Demo Merch", "Reports");
     expect(await screen.findByRole("heading", { name: "Reports: Demo Merch" })).toBeTruthy();
     expect(history.location.pathname).toBe(`/projects/${IDS.project}/reports`);
     const list = await screen.findByRole("table", { name: "Reports" });
@@ -414,14 +415,15 @@ describe("navigation and the list", () => {
   });
 
   test("a supervisor gets the reports", async () => {
-    await open(server(), "/projects", member("supervisor"));
-    expect(await screen.findByRole("link", { name: "Reports of Demo Merch" })).toBeTruthy();
+    await open(server(), `/projects/${IDS.project}/reports`, member("supervisor"));
+    expect((await projectMenu()).getByRole("link", { name: "Reports" })).toBeTruthy();
   });
 
   test("an observer: reports and the home page (5.11)", async () => {
-    await open(server(), "/projects", member("observer"));
-    expect(await screen.findByRole("link", { name: "Reports of Demo Merch" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Home of Demo Merch" })).toBeTruthy();
+    await open(server(), `/projects/${IDS.project}/reports`, member("observer"));
+    const menu = await projectMenu();
+    expect(menu.getByRole("link", { name: "Reports" }).getAttribute("aria-current")).toBe("page");
+    expect(menu.getByRole("link", { name: "Home" })).toBeTruthy();
   });
 
   test("an observer of a project hiding names: no Employee or Supervisor filter (S5-9)", async () => {
@@ -439,9 +441,10 @@ describe("navigation and the list", () => {
     expect(screen.queryByRole("link", { name: /settings/i })).toBeNull();
   });
 
-  test("Platform admin: projects of a client link to their reports", async () => {
-    await open(server(), `/tenants/${IDS.tenant}`, platformAdmin());
-    expect(await screen.findByRole("link", { name: "Reports of Demo Merch" })).toBeTruthy();
+  test("Platform admin: a project of a client has «Reports» in its menu", async () => {
+    await open(withRuns(server()), `/tenants/${IDS.tenant}`, platformAdmin());
+    await openSection("Demo Merch", "Reports");
+    expect(await screen.findByRole("heading", { name: "Reports: Demo Merch" })).toBeTruthy();
   });
 });
 

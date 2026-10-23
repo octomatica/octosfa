@@ -19,6 +19,7 @@ import {
   refused,
   sessionBody,
 } from "@/testing/fake-api";
+import { openSection, projectMenu } from "@/testing/project-menu";
 
 const API = "/api/admin/v1";
 const BASE = `${API}/projects/${IDS.project}`;
@@ -185,24 +186,24 @@ const urls = (fake: FakeServer, route: string) =>
 const region = (name: string) => screen.getByRole("region", { name });
 
 describe("navigation", () => {
-  test("Project admin: own projects link to their visit plan", async () => {
+  test("Project admin: «Visit plan» in the menu of a project", async () => {
     const history = await open(server(), "/projects");
-    await userEvent.click(await screen.findByRole("link", { name: "Visit plan of Demo Merch" }));
+    await openSection("Demo Merch", "Visit plan");
     expect(await screen.findByRole("heading", { name: "Visit plan: Demo Merch" })).toBeTruthy();
     expect(history.location.pathname).toBe(`/projects/${IDS.project}/plan`);
   });
 
-  test("an observer gets no link; Platform admin does", async () => {
+  test("an observer gets no link", async () => {
     const observer = projectAdmin();
     observer.memberships = [{ tenant_id: IDS.tenant, project_id: IDS.project, role: "observer" }];
-    await open(server(), "/projects", observer);
-    expect(await screen.findByText("Demo Merch")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: /Visit plan/ })).toBeNull();
+    await open(server(), `/projects/${IDS.project}/visits`, observer);
+    expect((await projectMenu()).queryByRole("link", { name: "Visit plan" })).toBeNull();
   });
 
-  test("Platform admin: projects of a client link to their visit plan", async () => {
+  test("Platform admin: a project of a client has «Visit plan» in its menu", async () => {
     await open(server(), `/tenants/${IDS.tenant}`, platformAdmin());
-    expect(await screen.findByRole("link", { name: "Visit plan of Demo Merch" })).toBeTruthy();
+    await openSection("Demo Merch", "Visit plan");
+    expect(await screen.findByRole("heading", { name: "Visit plan: Demo Merch" })).toBeTruthy();
   });
 });
 

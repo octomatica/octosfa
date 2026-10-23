@@ -1,5 +1,5 @@
 import type { components } from "@sfa/api-client";
-import { Link, useParams } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import { useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -105,9 +105,6 @@ export function VisitPlanPage() {
 
   return (
     <>
-      <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        {t.back}
-      </Link>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <PageTitle>{t.title(project?.name)}</PageTitle>
         <Button size="sm" onClick={() => edit("new")} disabled={editing === "new"}>

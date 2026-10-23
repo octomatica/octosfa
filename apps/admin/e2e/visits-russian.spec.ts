@@ -3,6 +3,7 @@
 // screenshots of the run are for proofreading the Russian texts. Runs after visits-reports.spec.ts,
 // which fills the reports of «Acme Audit». Changes nothing on the stack.
 import { expect, type Page, test } from "@playwright/test";
+import { projectMenu } from "./api";
 import { PASSWORD, USERS } from "./env";
 
 const heading = (page: Page, name: string | RegExp) =>
@@ -43,22 +44,22 @@ test("R.3: the admin in Russian, chosen in the user menu", async ({ page }, test
   await page.getByRole("link", { name: "Acme", exact: true }).click();
   await shot("05-client");
 
-  await page.getByRole("link", { name: "Визиты проекта Acme Audit" }).click();
+  const menu = projectMenu(page, "Проект");
+  await page.getByRole("link", { name: "Acme Audit", exact: true }).click();
+  await expect(menu.getByText("Работа в поле")).toBeVisible();
+  await menu.getByRole("link", { name: "Визиты", exact: true }).click();
   await heading(page, "Визиты: Acme Audit");
   await shot("06-visits");
-  await page.goBack();
 
-  await page.getByRole("link", { name: "Пользователи проекта Acme Audit" }).click();
+  await menu.getByRole("link", { name: "Пользователи", exact: true }).click();
   await heading(page, "Пользователи: Acme Audit");
   await shot("07-users");
-  await page.goBack();
 
-  await page.getByRole("link", { name: "Настройки проекта Acme Audit" }).click();
+  await menu.getByRole("link", { name: "Настройки", exact: true }).click();
   await heading(page, "Настройки проекта: Acme Audit");
   await shot("08-settings");
-  await page.goBack();
 
-  await page.getByRole("link", { name: "Отчёты проекта Acme Audit" }).click();
+  await menu.getByRole("link", { name: "Отчёты", exact: true }).click();
   await heading(page, "Отчёты: Acme Audit");
   await expect(page.getByRole("columnheader", { name: "Виден клиенту" })).toBeVisible();
   await shot("09-reports");

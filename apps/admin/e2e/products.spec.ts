@@ -4,6 +4,7 @@
 // SHOP-003 of «Acme Retail» come from there.
 import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { goToSection, openSection } from "./api";
 import { PASSWORD, USERS } from "./env";
 
 async function signIn(page: Page, email: string) {
@@ -36,7 +37,7 @@ test("S2-2, S2-I1, S2-3: SKU by template, a matrix by file with bad rows, the as
   page,
 }) => {
   await signIn(page, USERS.projectAdmin);
-  await page.getByRole("link", { name: "Products of Acme Retail" }).click();
+  await openSection(page, "Acme Retail", "Products");
   await expect(page.getByRole("heading", { name: "Products: Acme Retail" })).toBeVisible();
   await expect(page.getByText("No products yet: import a file.")).toBeVisible();
 
@@ -56,8 +57,7 @@ test("S2-2, S2-I1, S2-3: SKU by template, a matrix by file with bad rows, the as
   await expect(products.getByRole("row", { name: /SKU-001/ })).toHaveCount(0);
   await expect(products.getByRole("row", { name: /SKU-002/ })).toContainText("Snacks");
 
-  await page.getByRole("link", { name: "← Projects" }).click();
-  await page.getByRole("link", { name: "Product lists of Acme Retail" }).click();
+  await goToSection(page, "Product lists");
   await expect(page.getByText("No lists yet: create one.")).toBeVisible();
   await page.getByLabel("Key").fill("main_matrix");
   await page.getByLabel("List name").fill("Main matrix");
@@ -86,8 +86,7 @@ test("S2-2, S2-I1, S2-3: SKU by template, a matrix by file with bad rows, the as
   await expect(rules.getByRole("row", { name: /SHOP-002/ })).toContainText("SKU-002");
   await expect(page.getByRole("row", { name: /main_matrix/ })).toContainText("2 rules");
 
-  await page.getByRole("link", { name: "← Projects" }).click();
-  await page.getByRole("link", { name: "Outlets of Acme Retail" }).click();
+  await goToSection(page, "Outlets");
   await page.getByRole("link", { name: "SHOP-001" }).click();
   await expect(
     page.getByRole("heading", { name: "Outlet: SHOP-001 · Hypermarket Centre" }),
