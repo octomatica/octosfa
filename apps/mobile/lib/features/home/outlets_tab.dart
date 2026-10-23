@@ -119,30 +119,35 @@ class _OutletsTabState extends State<OutletsTab> {
           else if (shown != null && shown.isEmpty)
             const Text('No outlet matches the search.'),
           for (final o in shown ?? const <OutletRow>[])
-            Card(
-              child: TestId(
-                'outlet.${o.id}',
-                child: ListTile(
-                  key: Key('outlet.${o.id}'),
-                  minTileHeight: SfaSize.listRow,
-                  title: Text(o.name),
-                  subtitle: _subtitle(
-                    [
-                      o.address,
-                      o.city,
-                    ].whereType<String>().join(', ').ifEmpty(o.externalCode),
-                    openTaskCount(tasks?[o.id], now),
-                    Key('outlet.${o.id}.tasks'),
-                  ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => openOutlet(
-                    context,
-                    session: widget.session,
-                    work: widget.work,
-                    outlet: o,
-                    onCompleted: widget.onCompleted,
-                    onVisitClosed: widget.onVisitClosed,
-                    onTaskSaved: widget.supervisor ? widget.onTaskSaved : null,
+            Padding(
+              padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+              child: Card(
+                child: TestId(
+                  'outlet.${o.id}',
+                  child: ListTile(
+                    key: Key('outlet.${o.id}'),
+                    minTileHeight: SfaSize.listRow,
+                    title: Text(o.name),
+                    subtitle: _subtitle(
+                      [
+                        o.address,
+                        o.city,
+                      ].whereType<String>().join(', ').ifEmpty(o.externalCode),
+                      openTaskCount(tasks?[o.id], now),
+                      Key('outlet.${o.id}.tasks'),
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => openOutlet(
+                      context,
+                      session: widget.session,
+                      work: widget.work,
+                      outlet: o,
+                      onCompleted: widget.onCompleted,
+                      onVisitClosed: widget.onVisitClosed,
+                      onTaskSaved: widget.supervisor
+                          ? widget.onTaskSaved
+                          : null,
+                    ),
                   ),
                 ),
               ),

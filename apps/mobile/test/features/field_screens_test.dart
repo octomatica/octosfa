@@ -153,6 +153,24 @@ void main() {
     },
   );
 
+  testScreens('outlet cards are apart, not glued to each other', (
+    tester,
+  ) async {
+    await seedField(db);
+    await show(tester);
+    await tapKey(tester, 'tab.outlets');
+
+    Rect card(String id) => tester.getRect(
+      find.ancestor(
+        of: find.byKey(Key('outlet.$id')),
+        matching: find.byType(Card),
+      ),
+    );
+    final (a, b) = (card(outletA), card(outletB));
+    final (upper, lower) = a.top < b.top ? (a, b) : (b, a);
+    expect(lower.top - upper.bottom, SfaSpacing.s);
+  });
+
   testScreens('S1-1: a visit from start to the outbox', (tester) async {
     await seedField(db, config: slice1Config(templates: ['slice1_visit']));
     await show(tester);

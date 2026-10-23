@@ -109,6 +109,7 @@ class _MemberScreenState extends State<MemberScreen> {
                   ),
                 for (final (i, s) in today.indexed)
                   Card(
+                    margin: const EdgeInsets.only(bottom: SfaSpacing.s),
                     child: ListTile(
                       key: Key('member.plan.${s.plan.id}'),
                       minTileHeight: SfaSize.listRow,
