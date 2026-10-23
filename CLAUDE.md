@@ -25,6 +25,7 @@ CLAUDE.md                  этот файл
 docs/rfc/                  RFC — источник решений
 docs/adr/                  записи об изменённых решениях
 docs/scenarios/            приёмочные сценарии по срезам
+docs/runbooks/             runbooks staging: алерты Sentry, сбои, секреты, ключ подписи (ADR-0092)
 docs/help/                 справка и FAQ админки (Markdown в бандле админки, ADR-0084)
 docs/gdpr/                 реестр обработки и субобработчики для DPA (ADR-0091)
 docs/runbooks/             процедуры оператора (запросы GDPR и др.)

@@ -5,6 +5,7 @@
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import type { AccountAccess, Auth, AuthDatabase } from "../auth/index.ts";
+import type { ProjectNames } from "../projects/index.ts";
 import { NO_MINIMUM_APP_VERSION } from "../sync/index.ts";
 import { adminRoutes } from "./routes.ts";
 import { ReleasesService } from "./service.ts";
@@ -21,6 +22,8 @@ export interface ReleasesOptions {
   auth: Auth;
   /** Devices in use by version (`auth.accounts`). */
   accounts: Pick<AccountAccess, "deviceVersions">;
+  /** Names of projects for the warning «devices need an update» (`projects`). */
+  projects: ProjectNames;
   /** `MIN_APP_VERSION` (ADR-0044): the floor of the minimum; unset — `0.0.0`. */
   minAppVersion?: string | undefined;
   /** A failed read of the versions for mobile responses; the last known ones stay. */
@@ -43,6 +46,7 @@ export function createReleases(options: ReleasesOptions): Releases {
   const service = new ReleasesService({
     db: options.db,
     accounts: options.accounts,
+    projects: options.projects,
     floor: options.minAppVersion ?? NO_MINIMUM_APP_VERSION,
     ...(options.onVersionsError ? { onVersionsError: options.onVersionsError } : {}),
     ...(options.nowMs ? { nowMs: options.nowMs } : {}),

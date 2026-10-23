@@ -12,9 +12,11 @@ import {
   findProject,
   liveProjects,
   type PlatformDatabase,
+  type ProjectName,
   type ProjectRef,
   type ProjectSummary,
   projectName,
+  projectNames,
   type Transaction,
   tenantIdOfProject,
 } from "./platform/store.ts";
@@ -49,7 +51,7 @@ import { usersRoutes } from "./users-routes.ts";
 
 export { ADMIN_PROJECT_ROLES, type ProjectAccess, type ProjectFilter } from "./access.ts";
 export type { CancelReason } from "./cancel-reasons.ts";
-export type { ProjectRef, ProjectSummary } from "./platform/store.ts";
+export type { ProjectName, ProjectRef, ProjectSummary } from "./platform/store.ts";
 export type { ProjectAccount, ProjectMember, ProjectRow } from "./repository.ts";
 export type { AdminProjectScope, AdminRole } from "./service.ts";
 export type { CancelReasonEntry, DeviceSettings, MobileSettings } from "./settings.ts";
@@ -115,6 +117,17 @@ export interface ProjectDirectory {
 }
 
 export const projectDirectory: ProjectDirectory = { projectName };
+
+/**
+ * Names of projects and their clients through the sfa_platform pool, for screens across clients
+ * («App versions», task 7.7): no tenant context, so a Platform admin reading them is not access to
+ * client data (ADR-0085).
+ */
+export interface ProjectNames {
+  projectNames(db: PlatformDatabase, projectIds: readonly string[]): Promise<ProjectName[]>;
+}
+
+export const projectNameDirectory: ProjectNames = { projectNames };
 
 /**
  * Project settings for other modules, read inside their transaction of the sfa_app pool with the

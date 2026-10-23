@@ -8,7 +8,7 @@ export type Role = SessionUser["memberships"][number]["role"];
 export const ADMIN_ROLES: readonly Role[] = ["project_admin", "observer", "supervisor"];
 
 /** What a route requires of the user. */
-export type Area = "guest" | "signed_in" | "platform_admin";
+export type Area = "guest" | "signed_in" | "platform_admin" | "app_versions";
 
 export const PATHS = {
   login: "/login",
@@ -43,6 +43,9 @@ export function redirectFor(area: Area, user: SessionUser | undefined): string |
     case "platform_admin":
       if (!user) return PATHS.login;
       return user.is_platform_admin ? undefined : homePath(user);
+    case "app_versions":
+      if (!user) return PATHS.login;
+      return canViewAppVersions(user) ? undefined : homePath(user);
   }
 }
 
@@ -129,6 +132,18 @@ export function canManagePlan(user: SessionUser, projectId: string): boolean {
   return (
     user.is_platform_admin ||
     user.memberships.some((m) => m.project_id === projectId && m.role === "project_admin")
+  );
+}
+
+/**
+ * Who sees «App versions» (task 7.7, ADR-0069 п. 13, ADR-0081 п. 5): Platform admin, and whoever is
+ * Project admin or observer in a project. Supervisors and field workers learn of versions on the
+ * phone; the API refuses them.
+ */
+export function canViewAppVersions(user: SessionUser): boolean {
+  return (
+    user.is_platform_admin ||
+    user.memberships.some((m) => m.role === "project_admin" || m.role === "observer")
   );
 }
 

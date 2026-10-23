@@ -1,6 +1,7 @@
 // Releases of the mobile app for the admin section «App versions» (task 7.6, ADR-0069 п. 7,
 // 12–15): every admin role reads, Platform admin adds and edits; devices in use by version.
 import type { AccountAccess, CurrentUser, MembershipRole } from "../auth/index.ts";
+import type { ProjectNames } from "../projects/index.ts";
 import { isOutdated, parseAppVersion } from "../sync/index.ts";
 import {
   insertRelease,
@@ -37,7 +38,7 @@ export interface DevicesSummary {
   /** `all` — every project (Platform admin); `own` — the user's projects as Project admin or observer. */
   scope: "all" | "own";
   /** Devices in use older than the minimum, by project (the warning «3 devices need an update»). */
-  belowMinimum: { projectId: string; devices: number }[];
+  belowMinimum: { projectId: string; projectName: string; tenantName: string; devices: number }[];
 }
 
 export interface ReleaseList {
@@ -65,6 +66,8 @@ export type ReleaseResult = { ok: true; value: ReleaseRow } | { ok: false; reaso
 export interface ReleasesDeps {
   db: PlatformDatabase;
   accounts: Pick<AccountAccess, "deviceVersions">;
+  /** Names of the projects of the warning (task 7.7): the admin opens no project to show them. */
+  projects: ProjectNames;
   /** `MIN_APP_VERSION`, `0.0.0` when unset. */
   floor: string;
   /** A failed read of the versions for mobile responses (logged by the caller). */
@@ -161,6 +164,7 @@ export class ReleasesService {
     for (const d of devices) {
       if (isOutdated(d.appVersion, min)) below.set(d.projectId, (below.get(d.projectId) ?? 0) + 1);
     }
+    const names = await this.deps.projects.projectNames(this.deps.db, [...below.keys()]);
     return {
       releases: rows.sort(byVersionDesc).map((r) => ({
         ...r,
@@ -172,7 +176,13 @@ export class ReleasesService {
       latestVersion: latest ?? null,
       devices: {
         scope: projects === undefined ? "all" : "own",
-        belowMinimum: [...below].map(([projectId, n]) => ({ projectId, devices: n })),
+        // By client and project name; a project gone between the two reads is left out.
+        belowMinimum: names.map((p) => ({
+          projectId: p.id,
+          projectName: p.name,
+          tenantName: p.tenantName,
+          devices: below.get(p.id) ?? 0,
+        })),
       },
     };
   }

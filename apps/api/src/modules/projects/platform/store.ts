@@ -1,7 +1,7 @@
 // Platform part of `projects` (ADR-0001): the operations across tenants, through the sfa_platform
 // pool — list and create tenants, find the tenant of a project, the project name for mobile sign-in.
 // Everything inside one tenant goes through sfa_app with the tenant context (../repository.ts).
-import { and, eq, project, sql, tenant } from "@sfa/db";
+import { and, eq, inArray, project, sql, tenant } from "@sfa/db";
 import type { PlatformDatabase, Transaction } from "@sfa/db/platform";
 
 export type { PlatformDatabase, Transaction };
@@ -103,4 +103,26 @@ export async function projectName(tx: Transaction, projectId: string) {
     .from(project)
     .where(eq(project.id, projectId));
   return row?.name;
+}
+
+export interface ProjectName {
+  id: string;
+  name: string;
+  tenantName: string;
+}
+
+/** Names of projects and their clients, by id (the section «App versions», task 7.7). */
+export function projectNames(
+  db: PlatformDatabase,
+  projectIds: readonly string[],
+): Promise<ProjectName[]> {
+  if (projectIds.length === 0) return Promise.resolve([]);
+  return db.transaction((tx) =>
+    tx
+      .select({ id: project.id, name: project.name, tenantName: tenant.name })
+      .from(project)
+      .innerJoin(tenant, eq(tenant.id, project.tenantId))
+      .where(inArray(project.id, [...projectIds]))
+      .orderBy(tenant.name, project.name, project.id),
+  );
 }
