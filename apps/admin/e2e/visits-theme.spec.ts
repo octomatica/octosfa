@@ -46,10 +46,10 @@ test("7.10: dark theme of the system, the choice in the user menu, a report in t
 
   // Light in the user menu beats the system and survives a reload.
   await page.getByRole("button", { name: /^User menu/ }).click();
-  await expect(
-    page.getByRole("group", { name: "Theme" }).getByRole("radio", { name: "System" }),
-  ).toBeChecked();
-  await page.getByText("Light", { exact: true }).click();
+  // The menu has Theme and Language, both with «System».
+  const theme = page.getByRole("group", { name: "Theme" });
+  await expect(theme.getByRole("radio", { name: "System" })).toBeChecked();
+  await theme.getByText("Light", { exact: true }).click();
   expect(await isDark(page)).toBe(false);
   expect(await background(page, ".ag-root-wrapper")).toBe(LIGHT_BG);
   await expect(
@@ -63,6 +63,6 @@ test("7.10: dark theme of the system, the choice in the user menu, a report in t
 
   // Back to System: dark again.
   await page.getByRole("button", { name: /^User menu/ }).click();
-  await page.getByText("System", { exact: true }).click();
+  await page.getByRole("group", { name: "Theme" }).getByText("System", { exact: true }).click();
   expect(await isDark(page)).toBe(true);
 });
