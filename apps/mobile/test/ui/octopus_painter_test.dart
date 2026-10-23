@@ -30,8 +30,8 @@ void main() {
             painter: OctopusPainter(
               sim: sim,
               atlas: ValueNotifier(withAtlas ? atlas : null),
-              ink: OctoBrand.ink,
-              accent: OctoBrand.accent,
+              ink: SfaColors.light.textPrimary,
+              accent: SfaColors.light.accent,
               repaint: ValueNotifier(0),
             ),
           ),

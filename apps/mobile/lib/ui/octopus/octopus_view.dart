@@ -133,9 +133,10 @@ class _OctopusViewState extends State<OctopusView>
   @override
   Widget build(BuildContext context) {
     _ticker.muted = !TickerMode.valuesOf(context).enabled;
+    final colors = SfaColors.of(context);
     return ExcludeSemantics(
       child: ColoredBox(
-        color: OctoBrand.background,
+        color: colors.background,
         child: LayoutBuilder(
           builder: (context, constraints) {
             final size = constraints.biggest;
@@ -165,8 +166,8 @@ class _OctopusViewState extends State<OctopusView>
                   painter: OctopusPainter(
                     sim: sim,
                     atlas: _atlas,
-                    ink: OctoBrand.ink,
-                    accent: OctoBrand.accent,
+                    ink: colors.textPrimary,
+                    accent: colors.accent,
                     repaint: _frame,
                   ),
                 ),

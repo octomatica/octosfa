@@ -82,9 +82,9 @@ class _LoginScreenState extends State<LoginScreen> {
             : media.size.height * 0.4;
         return Scaffold(
           body: AnnotatedRegion<SystemUiOverlayStyle>(
-            value: octopusHeight == 0
-                ? SystemUiOverlayStyle.dark
-                : SystemUiOverlayStyle.light,
+            value: Theme.of(context).brightness == Brightness.dark
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark,
             child: Column(
               children: [
                 AnimatedSize(
