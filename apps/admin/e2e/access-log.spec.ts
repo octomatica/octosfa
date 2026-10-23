@@ -41,8 +41,10 @@ test("S7-5: a row for Platform admin, none for the Project admin, the page is Pl
 
   // …and its visits of its own project write nothing.
   const quiet = new Date(Date.now() - 1_000).toISOString();
+  const listed = page.waitForResponse((r) => /\/projects\/[^/]+\/visits(\?|$)/.test(r.url()));
   await page.goto(`/projects/${retail}/visits`);
   await expect(page.getByRole("heading", { name: "Visits" })).toBeVisible();
+  expect((await listed).status()).toBe(200);
   await signOut(page);
   expect(await entriesSince(quiet, admin)).toEqual([]);
 
@@ -52,17 +54,19 @@ test("S7-5: a row for Platform admin, none for the Project admin, the page is Pl
   await expect(page.getByRole("link", { name: "Access log" })).toBeVisible();
   await page.goto(`/projects/${retail}/visits`);
   await expect(page.getByRole("heading", { name: "Visits" })).toBeVisible();
-  const written = await entriesSince(since, admin);
-  expect(written.length).toBeGreaterThan(0);
-  expect(written.every((e) => e.user.name === USERS.platformAdmin)).toBe(true);
-  expect(written).toContainEqual(
-    expect.objectContaining({
-      method: "GET",
-      route: expect.stringMatching(/\/projects\/:projectId\/visits$/),
-      tenant: expect.objectContaining({ name: "Acme" }),
-      project: { id: retail, name: "Acme Retail" },
-    }),
-  );
+  // The row of a request is written as the request ends, after the heading may already show.
+  await expect(async () => {
+    const written = await entriesSince(since, admin);
+    expect(written.every((e) => e.user.name === USERS.platformAdmin)).toBe(true);
+    expect(written).toContainEqual(
+      expect.objectContaining({
+        method: "GET",
+        route: expect.stringMatching(/\/projects\/:projectId\/visits$/),
+        tenant: expect.objectContaining({ name: "Acme" }),
+        project: { id: retail, name: "Acme Retail" },
+      }),
+    );
+  }).toPass({ timeout: 10_000 });
 
   await page.getByRole("link", { name: "Access log" }).click();
   await expect(page.getByRole("heading", { name: "Access log" })).toBeVisible();
