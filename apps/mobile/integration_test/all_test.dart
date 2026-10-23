@@ -16,6 +16,7 @@ import 'resilience_test.dart' as resilience;
 import 'supervisor_test.dart' as supervisor;
 import 'sync_test.dart' as sync;
 import 'task_test.dart' as task;
+import 'update_test.dart' as update;
 import 'visit_test.dart' as visit;
 
 void main() {
@@ -27,6 +28,7 @@ void main() {
   group('product block', product_block.main);
   group('plan', plan.main);
   group('closing', closing.main);
+  group('update', update.main);
   group('sync', sync.main);
   group('task', task.main);
   group('supervisor', supervisor.main);

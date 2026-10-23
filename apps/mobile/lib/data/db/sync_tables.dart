@@ -538,4 +538,12 @@ class SyncState extends Table {
 
   /// The minimum app version the API told last (`X-Min-App-Version`, ADR-0044).
   static const minAppVersion = 'app.min_version';
+
+  /// The latest released app version the API told last (`X-Latest-App-Version`, ADR-0069 p. 6);
+  /// absent — none is released.
+  static const latestAppVersion = 'app.latest_version';
+
+  /// The version whose «Update available» strip the worker closed: it is not shown again for it
+  /// (ADR-0069 p. 6).
+  static const dismissedAppVersion = 'app.update_dismissed';
 }

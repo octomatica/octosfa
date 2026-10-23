@@ -16,6 +16,10 @@ const schemaVersionHeader = 'x-config-schema-version';
 /// config to (RFC-1 «Минимальная версия приложения», ADR-0044).
 const minAppVersionHeader = 'x-min-app-version';
 
+/// Header of mobile API responses once a version is released: the highest released app version
+/// (ADR-0069 p. 6, ADR-0081 p. 3). No header next to [minAppVersionHeader] — nothing is released.
+const latestAppVersionHeader = 'x-latest-app-version';
+
 /// `major.minor.patch`, an ignored suffix after `-` and a build number after `+` (missing — 0):
 /// the same rule as the API (`apps/api/src/modules/sync/app-version.ts`).
 final _version = RegExp(
@@ -44,41 +48,68 @@ bool isOutdated(String? installed, String? minimum) {
   return false;
 }
 
-/// Tells the API the app version in every request and keeps the minimum version every response
-/// tells, errors included (ADR-0044 p. 2, 4). [onMinimum] stores it on every response that names
-/// it: the background task keeps the same row from its own isolate, so a value remembered here
-/// could be stale. Its failure does not fail the request ([onStoreError]).
+/// Tells the API the app version in every request and keeps the minimum and the latest version
+/// every response tells, errors included (ADR-0044 p. 2, 4; ADR-0069 p. 6). [onVersions] stores
+/// them on every response that names the minimum: the background task keeps the same rows from its
+/// own isolate, so a value remembered here could be stale. Its failure does not fail the request
+/// ([onStoreError]).
 class AppVersionInterceptor extends Interceptor {
-  AppVersionInterceptor(this.installed, this.onMinimum, {this.onStoreError});
+  AppVersionInterceptor(this.installed, this.onVersions, {this.onStoreError});
 
-  /// Keeps the minimum in `sync_state` of [database] ([SyncState.minAppVersion]); an unchanged
-  /// value is not written, so the status streams do not re-read on every request.
+  /// Keeps the minimum and the latest version in `sync_state` of [database]
+  /// ([SyncState.minAppVersion], [SyncState.latestAppVersion]); an unchanged value is not written,
+  /// so the status streams do not re-read on every request.
   factory AppVersionInterceptor.storing(
     String installed,
     AppDatabase database, {
     void Function(Object error, StackTrace stack)? onStoreError,
   }) => AppVersionInterceptor(
     installed,
-    (minimum) => database.transaction(() async {
-      final row = await (database.select(
-        database.syncState,
-      )..where((s) => s.key.equals(SyncState.minAppVersion))).getSingleOrNull();
-      if (row?.value == minimum) return;
-      await database
-          .into(database.syncState)
-          .insertOnConflictUpdate(
-            SyncStateCompanion.insert(
-              key: SyncState.minAppVersion,
-              value: Value(minimum),
-            ),
-          );
+    (minimum, latest) => database.transaction(() async {
+      final rows =
+          await (database.select(database.syncState)..where(
+                (s) => s.key.isIn([
+                  SyncState.minAppVersion,
+                  SyncState.latestAppVersion,
+                ]),
+              ))
+              .get();
+      final stored = {for (final r in rows) r.key: r.value};
+      if (stored[SyncState.minAppVersion] != minimum) {
+        await database
+            .into(database.syncState)
+            .insertOnConflictUpdate(
+              SyncStateCompanion.insert(
+                key: SyncState.minAppVersion,
+                value: Value(minimum),
+              ),
+            );
+      }
+      if (latest == null) {
+        if (stored.containsKey(SyncState.latestAppVersion)) {
+          await (database.delete(
+            database.syncState,
+          )..where((s) => s.key.equals(SyncState.latestAppVersion))).go();
+        }
+      } else if (stored[SyncState.latestAppVersion] != latest) {
+        await database
+            .into(database.syncState)
+            .insertOnConflictUpdate(
+              SyncStateCompanion.insert(
+                key: SyncState.latestAppVersion,
+                value: Value(latest),
+              ),
+            );
+      }
     }),
     onStoreError: onStoreError,
   );
 
   /// Version of this app (`1.4.0+12`).
   final String installed;
-  final Future<void> Function(String minimum) onMinimum;
+
+  /// The minimum and the latest released version of a response; latest null — none is released.
+  final Future<void> Function(String minimum, String? latest) onVersions;
   final void Function(Object error, StackTrace stack)? onStoreError;
 
   @override
@@ -108,11 +139,16 @@ class AppVersionInterceptor extends Interceptor {
   }
 
   Future<void> _note(Headers headers) async {
-    final value = headers.value(minAppVersionHeader)?.trim();
-    // A response without the header (a proxy error page) says nothing about the minimum.
-    if (value == null || value.isEmpty) return;
+    final minimum = headers.value(minAppVersionHeader)?.trim();
+    // A response without the minimum (a proxy error page) says nothing about either version; with
+    // it, a missing latest version means none is released (any more: a release was withdrawn).
+    if (minimum == null || minimum.isEmpty) return;
+    final latest = headers.value(latestAppVersionHeader)?.trim();
     try {
-      await onMinimum(value);
+      await onVersions(
+        minimum,
+        latest == null || latest.isEmpty ? null : latest,
+      );
     } catch (error, stack) {
       onStoreError?.call(error, stack);
     }

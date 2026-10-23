@@ -9,6 +9,7 @@ import '../../ui/widgets/sync_badge.dart';
 import '../../ui/widgets/test_id.dart';
 import '../team/team_tab.dart';
 import '../update/update_app_screen.dart';
+import '../update/update_available_banner.dart';
 import '../upload/upload_screen.dart';
 import 'my_day_tab.dart';
 import 'outlets_tab.dart';
@@ -17,7 +18,9 @@ import 'sign_out.dart';
 /// The main screen of a signed-in worker (RFC-4 «Карта экранов»): «My day» and «Outlets», and
 /// «Team» for a supervisor (RFC-4 «Режим супервайзера»); the project name and `SyncBadge` on top. Everything comes from the local database: it opens without
 /// network (S0-6). An app older than the minimum version shows «Update the app» instead, once no
-/// visit is in progress and the outbox is sent (ADR-0044). The menu on top signs out (ADR-0060).
+/// visit is in progress and the outbox is sent (ADR-0044); an app older than the latest released
+/// version only shows «Update available» on «My day» (ADR-0069 p. 6). The menu on top signs out
+/// (ADR-0060).
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
@@ -131,6 +134,8 @@ class _HomeScreenState extends State<HomeScreen> {
     final supervisor = _supervisor;
     // No longer a supervisor (the last pull said so): back to «My day».
     final tab = !supervisor && _tab == 2 ? 0 : _tab;
+    final available = status?.availableAppVersion;
+    final dismiss = sync?.dismissAppUpdate;
     return Scaffold(
       appBar: AppBar(
         title: TestId(
@@ -170,34 +175,17 @@ class _HomeScreenState extends State<HomeScreen> {
             ? const Center(
                 child: CircularProgressIndicator(key: Key('signOut.progress')),
               )
-            : IndexedStack(
-                index: tab,
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  MyDayTab(
-                    session: widget.session,
-                    work: widget.work,
-                    onRefresh: _refresh,
-                    onCompleted: sync == null ? null : _completed,
-                    onVisitClosed: _visitClosed,
-                    onFindOutlet: () => setState(() => _tab = 1),
-                  ),
-                  OutletsTab(
-                    session: widget.session,
-                    work: widget.work,
-                    onRefresh: _refresh,
-                    onCompleted: sync == null ? null : _completed,
-                    onVisitClosed: _visitClosed,
-                    supervisor: supervisor,
-                    onTaskSaved: sync?.visitCompleted,
-                  ),
-                  if (supervisor)
-                    TeamTab(
-                      session: widget.session,
-                      work: widget.work,
-                      onRefresh: _refresh,
-                      // Up only, as a finished visit: the task goes at once.
-                      onTaskSaved: sync?.visitCompleted,
+                  if (tab == 0 && available != null)
+                    UpdateAvailableBanner(
+                      version: available,
+                      onDismiss: dismiss == null
+                          ? null
+                          : () => unawaited(dismiss(available)),
                     ),
+                  Expanded(child: _tabs(sync, tab, supervisor)),
                 ],
               ),
       ),
@@ -234,6 +222,37 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  Widget _tabs(SyncControls? sync, int tab, bool supervisor) => IndexedStack(
+    index: tab,
+    children: [
+      MyDayTab(
+        session: widget.session,
+        work: widget.work,
+        onRefresh: _refresh,
+        onCompleted: sync == null ? null : _completed,
+        onVisitClosed: _visitClosed,
+        onFindOutlet: () => setState(() => _tab = 1),
+      ),
+      OutletsTab(
+        session: widget.session,
+        work: widget.work,
+        onRefresh: _refresh,
+        onCompleted: sync == null ? null : _completed,
+        onVisitClosed: _visitClosed,
+        supervisor: supervisor,
+        onTaskSaved: sync?.visitCompleted,
+      ),
+      if (supervisor)
+        TeamTab(
+          session: widget.session,
+          work: widget.work,
+          onRefresh: _refresh,
+          // Up only, as a finished visit: the task goes at once.
+          onTaskSaved: sync?.visitCompleted,
+        ),
+    ],
+  );
 }
 
 /// Why the app asks for notifications, before the system asks (Г9). True: go on to the system

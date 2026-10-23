@@ -13,7 +13,8 @@ import '../helpers/sync_harness.dart';
 const _v1 = 'aaaaaaaa-0000-4000-8000-000000000001';
 
 /// ADR-0044: the app tells its version, keeps the minimum of every answer, and its sync status
-/// says «update the app» only while it is older.
+/// says «update the app» only while it is older. ADR-0069 p. 6 (task 7.8): it keeps the latest
+/// released version too and offers it until the worker closes the strip for that version.
 void main() {
   group('isOutdated', () {
     test('compares major, minor, patch, then the build number', () {
@@ -62,6 +63,120 @@ void main() {
                   ..where((s) => s.key.equals(SyncState.minAppVersion)))
                 .getSingleOrNull())
             ?.value;
+
+    Future<String?> latest() async =>
+        (await (h.db.select(h.db.syncState)
+                  ..where((s) => s.key.equals(SyncState.latestAppVersion)))
+                .getSingleOrNull())
+            ?.value;
+
+    test('keeps the latest version; the minimum without it clears it; no minimum changes nothing', () async {
+      var headers = <String, String>{
+        minAppVersionHeader: '1.0.0',
+        latestAppVersionHeader: '1.4.0',
+      };
+      h.api.routes[pullPath] = (_, _) => FakeReply(200, pullBody(), headers);
+      await h.sync.sync();
+      expect(await latest(), '1.4.0');
+      var status = await h.sync.watchStatus().first;
+      expect(status.availableAppVersion, '1.4.0');
+      expect(status.appUpdateRequired, isFalse);
+      expect(status.appBlocked, isFalse);
+
+      // A proxy page has no minimum: it says nothing about either.
+      headers = {};
+      await h.sync.sync();
+      expect(await latest(), '1.4.0');
+
+      // The release was withdrawn: the API sends the minimum alone.
+      headers = {minAppVersionHeader: '1.0.0'};
+      await h.sync.sync();
+      expect(await latest(), isNull);
+      status = await h.sync.watchStatus().first;
+      expect(status.availableAppVersion, isNull);
+    });
+
+    test('a 426 keeps the latest version too', () async {
+      h.api.routes[pullPath] = (_, _) => const FakeReply(
+        426,
+        {
+          'statusCode': 426,
+          'error': 'Upgrade Required',
+          'message': 'Update the app',
+          'code': 'app_update_required',
+          'min_app_version': '1.4.0',
+        },
+        {minAppVersionHeader: '1.4.0', latestAppVersionHeader: '1.5.0'},
+      );
+      await h.sync.sync();
+      expect(await latest(), '1.5.0');
+      // A required update says more: no «Update available» next to «Update the app».
+      final status = await h.sync.watchStatus().first;
+      expect(status.appUpdateRequired, isTrue);
+      expect(status.availableAppVersion, isNull);
+    });
+
+    test('the same or an older latest version offers nothing', () async {
+      var released = '1.3.0';
+      h.api.routes[pullPath] = (_, _) => FakeReply(200, pullBody(), {
+        minAppVersionHeader: '1.0.0',
+        latestAppVersionHeader: released,
+      });
+      // 1.3.0+5 is a build of 1.3.0: up to date.
+      await h.sync.sync();
+      expect((await h.sync.watchStatus().first).availableAppVersion, isNull);
+      released = '1.2.9';
+      await h.sync.sync();
+      expect((await h.sync.watchStatus().first).availableAppVersion, isNull);
+      released = 'latest';
+      await h.sync.sync();
+      expect((await h.sync.watchStatus().first).availableAppVersion, isNull);
+    });
+
+    test(
+      'closed for a version: hidden for it, shown again for a newer one',
+      () async {
+        var released = '1.4.0';
+        h.api.routes[pullPath] = (_, _) => FakeReply(200, pullBody(), {
+          minAppVersionHeader: '1.0.0',
+          latestAppVersionHeader: released,
+        });
+        await h.sync.sync();
+        final statuses = <SyncStatus>[];
+        final watching = h.sync.watchStatus().listen(statuses.add);
+        await pumpEventQueue();
+        expect(statuses.last.availableAppVersion, '1.4.0');
+
+        await h.sync.dismissAppUpdate('1.4.0');
+        await pumpEventQueue();
+        expect(statuses.last.availableAppVersion, isNull);
+        await h.sync.sync();
+        await pumpEventQueue();
+        expect(statuses.last.availableAppVersion, isNull);
+
+        released = '1.5.0';
+        await h.sync.sync();
+        await pumpEventQueue();
+        expect(statuses.last.availableAppVersion, '1.5.0');
+        await watching.cancel();
+      },
+    );
+
+    test(
+      'offline nothing changes: the last known version is still offered',
+      () async {
+        h.api.routes[pullPath] = (_, _) => FakeReply(200, pullBody(), {
+          minAppVersionHeader: '1.0.0',
+          latestAppVersionHeader: '1.4.0',
+        });
+        await h.sync.sync();
+        h.api.routes[pullPath] = (_, _) => const FakeReply.offline();
+        await h.sync.sync();
+        final status = await h.sync.watchStatus().first;
+        expect(status.availableAppVersion, '1.4.0');
+        expect(status.appBlocked, isFalse);
+      },
+    );
 
     test('every request tells the version and the schema version', () async {
       h.api.routes[pullPath] = (_, _) => FakeReply(200, pullBody());

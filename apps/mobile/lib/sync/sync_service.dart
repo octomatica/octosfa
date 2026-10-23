@@ -1864,6 +1864,17 @@ SELECT
     return controller.stream;
   }
 
+  /// The worker closed «Update available» for [version]: not shown again until a newer one is
+  /// released (ADR-0069 p. 6).
+  Future<void> dismissAppUpdate(String version) => _db
+      .into(_db.syncState)
+      .insertOnConflictUpdate(
+        SyncStateCompanion.insert(
+          key: SyncState.dismissedAppVersion,
+          value: Value(version),
+        ),
+      );
+
   static const _statusQuery =
       '''
 SELECT
@@ -1881,6 +1892,8 @@ SELECT
   (SELECT value FROM sync_state WHERE key = 'config.update_required') AS update_required,
   (SELECT value FROM sync_state WHERE key = 'auth.upload_until') AS upload_until,
   (SELECT value FROM sync_state WHERE key = 'app.min_version') AS min_app_version,
+  (SELECT value FROM sync_state WHERE key = 'app.latest_version') AS latest_app_version,
+  (SELECT value FROM sync_state WHERE key = 'app.update_dismissed') AS dismissed_app_version,
   (SELECT count(*) FROM visits v
      WHERE v.status = 'draft' AND v.user_id = (SELECT id FROM users)) AS draft_visits,
   $_pendingTasksQuery AS pending_tasks
@@ -1891,6 +1904,13 @@ SELECT
     final until = row.read<String?>('upload_until');
     final minimum = row.read<String?>('min_app_version');
     final outdated = isOutdated(_appVersion, minimum);
+    final latest = row.read<String?>('latest_app_version');
+    // A required update says more than «Update available» (ADR-0069 p. 6: not older than the
+    // minimum).
+    final available =
+        !outdated &&
+        isOutdated(_appVersion, latest) &&
+        row.read<String?>('dismissed_app_version') != latest;
     return SyncStatus(
       pendingVisits: row.read<int>('pending_visits'),
       pendingPhotos: row.read<int>('pending_photos'),
@@ -1902,6 +1922,7 @@ SELECT
       uploadUntil: until == null ? null : DateTime.tryParse(until),
       requiredAppVersion: outdated ? minimum : null,
       installedAppVersion: outdated ? _appVersion : null,
+      availableAppVersion: available ? latest : null,
       visitInProgress: row.read<int>('draft_visits') > 0,
       pendingTasks: row.read<int>('pending_tasks'),
     );

@@ -102,6 +102,7 @@ class SyncControls {
     required this.watchStatus,
     required this.syncNow,
     required this.visitCompleted,
+    this.dismissAppUpdate,
     this.reminderPermission,
   });
 
@@ -113,6 +114,10 @@ class SyncControls {
 
   /// A visit was finished: send it now.
   final Future<void> Function() visitCompleted;
+
+  /// The worker closed «Update available» for this version (ADR-0069 p. 6); null — the strip has
+  /// no close button.
+  final Future<void> Function(String version)? dismissAppUpdate;
 
   /// Asking once for the reminder at the end of the day (ADR-0046, Г9); null without reminders.
   final ReminderPermission? reminderPermission;
