@@ -1,6 +1,7 @@
 // Help and FAQ of the admin (task 7.11, ADR-0084): Markdown articles from `docs/help/`, built into
 // the bundle. Here — the format of an article, who sees it, the article of a screen and the search;
 // the index comes from `help-content.ts`, the texts from `help-texts.ts`.
+import { t } from "@/i18n";
 import { ADMIN_ROLES } from "./access";
 import type { SessionUser } from "./session";
 
@@ -16,10 +17,30 @@ export const HELP_ROLES: readonly HelpRole[] = [
 
 /** Sections of the tree in their order: a folder of `docs/help/` each; FAQ is its own item. */
 export const HELP_SECTIONS = [
-  { dir: "platform-admin", title: "Platform admin" },
-  { dir: "project-admin", title: "Project admin" },
-  { dir: "supervisor", title: "Supervisor" },
-  { dir: "observer", title: "Client observer" },
+  {
+    dir: "platform-admin",
+    get title() {
+      return t().help.sections["platform-admin"];
+    },
+  },
+  {
+    dir: "project-admin",
+    get title() {
+      return t().help.sections["project-admin"];
+    },
+  },
+  {
+    dir: "supervisor",
+    get title() {
+      return t().help.sections.supervisor;
+    },
+  },
+  {
+    dir: "observer",
+    get title() {
+      return t().help.sections.observer;
+    },
+  },
 ] as const;
 
 export const FAQ_ID = "faq";

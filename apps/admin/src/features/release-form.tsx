@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { t } from "@/i18n";
 import {
   type AppRelease,
   formValues,
@@ -49,6 +50,7 @@ export function ReleaseForm({
   const [confirming, setConfirming] = useState<number | undefined>();
   const prefix = release ? `release-${release.id}` : "new-release";
   const set = (change: Partial<ReleaseFormValues>) => setValues((v) => ({ ...v, ...change }));
+  const f = t().appVersions.form;
 
   async function save() {
     setPending(true);
@@ -72,12 +74,12 @@ export function ReleaseForm({
     <form
       onSubmit={submit}
       noValidate
-      aria-label={release ? `Release ${release.version}` : "New release"}
+      aria-label={release ? f.release(release.version) : f.newRelease}
       className="grid gap-4 rounded-lg border p-4 sm:grid-cols-2"
     >
       <Field
         id={`${prefix}-version`}
-        label="Version"
+        label={f.version}
         placeholder="1.2.0"
         autoComplete="off"
         value={values.version}
@@ -86,7 +88,7 @@ export function ReleaseForm({
       />
       <Field
         id={`${prefix}-build`}
-        label="Build"
+        label={f.build}
         inputMode="numeric"
         autoComplete="off"
         value={values.build}
@@ -98,7 +100,7 @@ export function ReleaseForm({
         aria-invalid={errors.platforms ? true : undefined}
         aria-describedby={errors.platforms ? `${prefix}-platforms-error` : undefined}
       >
-        <legend className="mb-2 text-sm font-medium">Platforms</legend>
+        <legend className="mb-2 text-sm font-medium">{f.platforms}</legend>
         <div className="flex gap-4">
           {PLATFORMS.map((p) => (
             <Label key={p} className="font-normal">
@@ -120,7 +122,7 @@ export function ReleaseForm({
         <FieldError id={`${prefix}-platforms-error`} message={errors.platforms} />
       </fieldset>
       <div className="grid gap-2">
-        <Label htmlFor={`${prefix}-status`}>Status</Label>
+        <Label htmlFor={`${prefix}-status`}>{f.status}</Label>
         <select
           id={`${prefix}-status`}
           className={SELECT}
@@ -138,7 +140,7 @@ export function ReleaseForm({
       </div>
       <Field
         id={`${prefix}-date`}
-        label="Release date"
+        label={f.date}
         type="date"
         value={values.releasedAt}
         onChange={(e) => set({ releasedAt: e.target.value })}
@@ -154,24 +156,22 @@ export function ReleaseForm({
               aria-describedby={`${prefix}-minimum-hint`}
               onChange={(e) => set({ minSupported: e.target.checked })}
             />
-            Minimum supported
+            {f.minimum}
           </Label>
           <p id={`${prefix}-minimum-hint`} className="text-xs text-muted-foreground">
-            {values.status === "released"
-              ? "Older apps send their data, then ask to update. Takes the mark off the previous minimum."
-              : "Only a released version can be the minimum."}
+            {values.status === "released" ? f.minimumHint : f.onlyReleasedHint}
           </p>
           <FieldError id={`${prefix}-minimum-error`} message={errors.minSupported} />
         </div>
       )}
       <div className="grid gap-2 sm:col-span-2">
-        <Label htmlFor={`${prefix}-notes`}>Release notes (Markdown)</Label>
+        <Label htmlFor={`${prefix}-notes`}>{f.notes}</Label>
         <textarea
           id={`${prefix}-notes`}
           rows={5}
           maxLength={NOTES_MAX_LENGTH}
           className="rounded-md border bg-transparent px-3 py-2 text-sm"
-          placeholder={"What changed for users, in English.\n\n- Faster sync\n- Fixed photo upload"}
+          placeholder={f.notesPlaceholder}
           value={values.notes}
           aria-invalid={errors.notes ? true : undefined}
           aria-describedby={errors.notes ? `${prefix}-notes-error` : undefined}
@@ -184,21 +184,21 @@ export function ReleaseForm({
         {confirming === undefined ? (
           <div className="flex gap-2">
             <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : release ? "Save" : "Add release"}
+              {pending ? t().common.saving : release ? t().common.save : t().appVersions.add}
             </Button>
             <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>
-              Cancel
+              {t().common.cancel}
             </Button>
           </div>
         ) : (
           <fieldset
-            aria-label="Confirm the minimum"
+            aria-label={f.confirm}
             className="grid gap-3 rounded-lg border border-warning bg-warning-surface p-4 text-sm"
           >
             <p>{minimumConfirmationText(confirming, values.version.trim())}</p>
             <div className="flex gap-2">
               <Button type="button" disabled={pending} onClick={() => void save()}>
-                {pending ? "Saving…" : `Yes, make ${values.version.trim()} the minimum`}
+                {pending ? t().common.saving : f.makeMinimum(values.version.trim())}
               </Button>
               <Button
                 type="button"
@@ -206,7 +206,7 @@ export function ReleaseForm({
                 disabled={pending}
                 onClick={() => setConfirming(undefined)}
               >
-                Back
+                {f.back}
               </Button>
             </div>
           </fieldset>

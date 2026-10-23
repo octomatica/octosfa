@@ -7,6 +7,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { usePhotoReport } from "@/features/queries";
 import { DeletedPhoto } from "@/features/retention";
+import { useT } from "@/i18n";
 import {
   feedVisits,
   outletText,
@@ -37,6 +38,8 @@ export function PhotoFeed({
   canOpenVisit: boolean;
 }) {
   const feed = usePhotoReport(projectId, query);
+  const texts = useT();
+  const p = texts.photos;
   const visits = useMemo(() => feedVisits(feed.data?.pages ?? []), [feed.data]);
   // The order of the feed, for «previous» and «next» in the viewer.
   const all = useMemo(
@@ -78,15 +81,14 @@ export function PhotoFeed({
     if (next) setOpenedId(next.id);
   };
 
-  if (feed.isPending) return <p className="text-sm text-muted-foreground">Loading photos…</p>;
+  if (feed.isPending) return <p className="text-sm text-muted-foreground">{p.loading}</p>;
   if (feed.error && !feed.data)
     return (
       <p role="alert" className="text-sm text-destructive">
-        Could not load the photos: {feed.error.message}
+        {p.couldNotLoad(feed.error.message)}
       </p>
     );
-  if (visits.length === 0)
-    return <p className="text-sm text-muted-foreground">No photos for these filters.</p>;
+  if (visits.length === 0) return <p className="text-sm text-muted-foreground">{p.none}</p>;
   return (
     <>
       <div className="grid gap-6">
@@ -109,12 +111,12 @@ export function PhotoFeed({
             disabled={isFetchingNextPage}
             onClick={() => void fetchNextPage()}
           >
-            {isFetchingNextPage ? "Loading…" : "Load more photos"}
+            {isFetchingNextPage ? texts.common.loading : p.loadMore}
           </Button>
         )}
         {feed.isFetchNextPageError && (
           <p role="alert" className="text-sm text-destructive">
-            Could not load more photos.
+            {p.couldNotLoadMore}
           </p>
         )}
       </div>
@@ -153,17 +155,18 @@ function VisitPhotos({
   canOpenVisit: boolean;
   onOpen: (photo: PhotoReportItem) => void;
 }) {
-  const outlet = visit.outlet.name ?? "Unknown outlet";
+  const p = useT().photos;
+  const outlet = visit.outlet.name ?? p.unknownOutlet;
   const day = dateText(visit.visit_date) ?? visit.visit_date;
   return (
-    <section aria-label={`Visit at ${outlet} on ${day}`} className="grid gap-2">
+    <section aria-label={p.visitAt(outlet, day)} className="grid gap-2">
       <header className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm">
         <span className="font-medium">{outletText(visit)}</span>
         <span className="text-muted-foreground">
-          {day}, {localTime(visit.started_at, timeZone)} · {visit.user.name ?? "Unknown employee"}
+          {day}, {localTime(visit.started_at, timeZone)} · {visit.user.name ?? p.unknownEmployee}
         </span>
         {visit.status === "cancelled" && (
-          <span className="rounded bg-muted px-1.5 text-xs">Cancelled</span>
+          <span className="rounded bg-muted px-1.5 text-xs">{p.cancelled}</span>
         )}
         {canOpenVisit && (
           <Link
@@ -171,7 +174,7 @@ function VisitPhotos({
             params={{ projectId, visitId: visit.visit_id }}
             className="text-link hover:underline"
           >
-            Open visit
+            {p.openVisit}
           </Link>
         )}
       </header>
@@ -187,15 +190,16 @@ function VisitPhotos({
 }
 
 function Marks({ photo, timeZone }: { photo: PhotoReportItem; timeZone: string }) {
+  const p = useT().photos;
   return (
     <>
       {/* RFC-4 «Фото»: a gallery photo is marked with the date it was taken (from EXIF). */}
       {photo.source === "gallery" && (
         <span className="text-warning">
-          From gallery, taken {localDateTime(photo.taken_at, timeZone)}
+          {p.fromGallery(localDateTime(photo.taken_at, timeZone))}
         </span>
       )}
-      {photo.old_photo && <span className="text-warning">Old photo</span>}
+      {photo.old_photo && <span className="text-warning">{p.oldPhoto}</span>}
     </>
   );
 }
@@ -210,12 +214,13 @@ function PhotoCard({
   onOpen: () => void;
 }) {
   const name = photoName(photo);
+  const p = useT().photos;
   return (
-    <figure className="grid w-44 gap-1" aria-label={`Photo ${name}`}>
+    <figure className="grid w-44 gap-1" aria-label={p.photo(name)}>
       <button
         type="button"
         onClick={onOpen}
-        aria-label={`Open photo ${name}`}
+        aria-label={p.openPhoto(name)}
         className="rounded-md focus-visible:outline-2 focus-visible:outline-ring"
       >
         {photo.deleted_at ? (
@@ -230,7 +235,7 @@ function PhotoCard({
           />
         ) : (
           <span className="grid h-44 w-44 place-items-center rounded-md border border-dashed text-xs text-muted-foreground">
-            No preview
+            {p.noPreview}
           </span>
         )}
       </button>
@@ -270,6 +275,8 @@ function PhotoViewer({
   const name = photoName(photo);
   const src = photo.url ?? photo.thumb_url;
   const dialog = useRef<HTMLDivElement>(null);
+  const texts = useT();
+  const p = texts.photos;
   // Focus goes into the window and back to the photo that opened it.
   useEffect(() => {
     const opener = document.activeElement;
@@ -311,13 +318,13 @@ function PhotoViewer({
           </h2>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={!onPrevious} onClick={onPrevious}>
-              ← Previous
+              {p.previous}
             </Button>
             <Button variant="outline" size="sm" disabled={!onNext} onClick={onNext}>
-              Next →
+              {p.next}
             </Button>
             <Button ref={close} size="sm" onClick={onClose}>
-              Close
+              {texts.common.close}
             </Button>
           </div>
         </div>
@@ -331,21 +338,21 @@ function PhotoViewer({
         ) : photo.deleted_at ? (
           <DeletedPhoto deletedAt={photo.deleted_at} timeZone={timeZone} className="h-44 w-full" />
         ) : (
-          <p className="text-sm text-muted-foreground">The photo file is not available.</p>
+          <p className="text-sm text-muted-foreground">{p.notAvailable}</p>
         )}
         <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-muted-foreground">Outlet</dt>
+          <dt className="text-muted-foreground">{p.outlet}</dt>
           <dd>{outletText(visit)}</dd>
-          <dt className="text-muted-foreground">Taken</dt>
+          <dt className="text-muted-foreground">{p.taken}</dt>
           <dd>{localDateTime(photo.taken_at, timeZone)}</dd>
-          <dt className="text-muted-foreground">Employee</dt>
-          <dd>{visit.user.name ?? "Unknown employee"}</dd>
-          <dt className="text-muted-foreground">Question</dt>
+          <dt className="text-muted-foreground">{p.employee}</dt>
+          <dd>{visit.user.name ?? p.unknownEmployee}</dd>
+          <dt className="text-muted-foreground">{p.question}</dt>
           <dd>{photoTitle(photo)}</dd>
           {photo.product && (
             <>
-              <dt className="text-muted-foreground">SKU</dt>
-              <dd>{photo.product.name ?? "Unknown SKU"}</dd>
+              <dt className="text-muted-foreground">{p.sku}</dt>
+              <dd>{photo.product.name ?? p.unknownSku}</dd>
             </>
           )}
         </dl>
@@ -359,12 +366,12 @@ function PhotoViewer({
               params={{ projectId, visitId: visit.visit_id }}
               className="text-link hover:underline"
             >
-              Open visit
+              {p.openVisit}
             </Link>
           )}
           {photo.url && (
             <a href={photo.url} target="_blank" rel="noreferrer" className="hover:underline">
-              Open original in a new tab
+              {p.original}
             </a>
           )}
         </div>

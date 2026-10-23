@@ -2,6 +2,7 @@
 // checks of the task form, its request bodies, a refused request next to its field. Limits mirror
 // `TaskCreateInput` in admin.yaml (tasks.test.ts compares them); the API stays the authority.
 import type { components } from "@sfa/api-client";
+import { t } from "@/i18n";
 import { ApiError, cannotReach } from "./errors";
 
 type Schemas = components["schemas"];
@@ -21,10 +22,18 @@ export const TASK_OUTLETS_MAX = 200;
 
 /** `expired` is an open task after its due date (ADR-0054 п. 4). */
 export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
-  open: "Open",
-  expired: "Overdue",
-  done: "Done",
-  cancelled: "Cancelled",
+  get open() {
+    return t().tasks.statuses.open;
+  },
+  get expired() {
+    return t().tasks.statuses.expired;
+  },
+  get done() {
+    return t().tasks.statuses.done;
+  },
+  get cancelled() {
+    return t().tasks.statuses.cancelled;
+  },
 };
 
 /** Statuses in the order of the status filter. */
@@ -39,7 +48,7 @@ export const outletText = (o: { external_code: string; name: string }) =>
   `${o.external_code} · ${o.name}`;
 
 /** A person of a task; `null` — not a member of the project (a Platform admin, a removed member). */
-export const personText = (p: { name: string | null }) => p.name ?? "Not a project member";
+export const personText = (p: { name: string | null }) => p.name ?? t().tasks.notMember;
 
 /**
  * Who the task goes to by default (В2, ADR-0057 п. 2): the first of the outlet's assignees the user
@@ -86,12 +95,12 @@ export const hasErrors = (e: TaskFormErrors) =>
 /** What is wrong with a new task; `today` — today in the project's time zone. */
 export function validateTaskForm(v: TaskFormValues, today: string): TaskFormErrors {
   const errors: TaskFormErrors = {};
-  if (v.items.length === 0) errors.outlets = "Add at least one outlet";
-  else if (v.items.length > TASK_OUTLETS_MAX)
-    errors.outlets = `At most ${TASK_OUTLETS_MAX} outlets at once`;
+  const e = t().tasks.errors;
+  if (v.items.length === 0) errors.outlets = e.addOutlet;
+  else if (v.items.length > TASK_OUTLETS_MAX) errors.outlets = e.tooMany(TASK_OUTLETS_MAX);
   const items: Record<number, string> = {};
   v.items.forEach((item, i) => {
-    if (!item.assigneeId) items[i] = "Choose who does the task";
+    if (!item.assigneeId) items[i] = e.chooseWho;
   });
   if (Object.keys(items).length > 0) errors.items = items;
   Object.assign(
@@ -99,9 +108,8 @@ export function validateTaskForm(v: TaskFormValues, today: string): TaskFormErro
     validateTaskEdit({ dueDate: v.dueDate, description: v.description }, today),
   );
   if (v.photo) {
-    if (v.photo.type !== "image/jpeg") errors.photo = "The example photo must be a JPEG file";
-    else if (v.photo.size > EXAMPLE_PHOTO_MAX_BYTES)
-      errors.photo = "The photo must be at most 2 MB";
+    if (v.photo.type !== "image/jpeg") errors.photo = e.jpeg;
+    else if (v.photo.size > EXAMPLE_PHOTO_MAX_BYTES) errors.photo = e.size;
   }
   return errors;
 }
@@ -112,13 +120,14 @@ export function validateTaskEdit(
   today: string,
 ): Pick<TaskFormErrors, "dueDate" | "description"> {
   const errors: Pick<TaskFormErrors, "dueDate" | "description"> = {};
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(v.dueDate)) errors.dueDate = "Choose the due date";
+  const e = t().tasks.errors;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v.dueDate)) errors.dueDate = e.chooseDue;
   // Online the admin sees today: a past date is a typo, the API refuses it too (ADR-0054 п. 4).
-  else if (v.dueDate < today) errors.dueDate = "The due date must not be before today";
+  else if (v.dueDate < today) errors.dueDate = e.pastDue;
   const text = v.description.trim();
-  if (text === "") errors.description = "Describe the task";
+  if (text === "") errors.description = e.describe;
   else if (v.description.length > TASK_DESCRIPTION_MAX)
-    errors.description = `At most ${TASK_DESCRIPTION_MAX} characters`;
+    errors.description = e.tooLong(TASK_DESCRIPTION_MAX);
   return errors;
 }
 
@@ -152,33 +161,26 @@ export function editRequest(
  */
 export function taskFormErrors(err: unknown, action: "set" | "change" = "set"): TaskFormErrors {
   if (!(err instanceof ApiError)) return { form: cannotReach() };
-  if (err.status === 403)
-    return {
-      form:
-        action === "set"
-          ? "You may set tasks only to your team."
-          : "You may change only the tasks you set and those of your team.",
-    };
+  const e = t().tasks.errors;
+  if (err.status === 403) return { form: action === "set" ? e.ownTeam : e.changeOwn };
   if (err.status === 400) {
     const item = /body\/items\/(\d+)[/ ]/.exec(err.message);
     if (item) return { items: { [Number(item[1])]: itemMessage(err.message) } };
-    if (err.message.includes("body/due_date"))
-      return { dueDate: "The due date must not be before today" };
-    if (err.message.includes("body/description")) return { description: "Describe the task" };
+    if (err.message.includes("body/due_date")) return { dueDate: e.pastDue };
+    if (err.message.includes("body/description")) return { description: e.describe };
     if (err.message.includes("body/example_photo")) return { photo: photoMessage(err.message) };
   }
-  if (err.status === 409) return { form: "The task is done or cancelled: it cannot be changed." };
+  if (err.status === 409) return { form: e.closed };
   return { form: err.message };
 }
 
 /** By the path: `body/items/N` — the item repeats another, `…/assignee_id`, `…/outlet_id`. */
 function itemMessage(message: string): string {
-  if (/body\/items\/\d+ /.test(message)) return "This outlet and assignee are already in the list";
-  if (message.includes("assignee_id")) return "Not an active field worker or supervisor";
-  return "Not an active outlet of the project";
+  const e = t().tasks.errors;
+  if (/body\/items\/\d+ /.test(message)) return e.repeated;
+  if (message.includes("assignee_id")) return e.notAssignee;
+  return e.notOutlet;
 }
 
 const photoMessage = (message: string) =>
-  message.includes("JPEG")
-    ? "The example photo must be a JPEG file"
-    : "The photo must be at most 2 MB";
+  message.includes("JPEG") ? t().tasks.errors.jpeg : t().tasks.errors.size;

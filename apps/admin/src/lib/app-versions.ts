@@ -3,6 +3,7 @@
 // `CreateAppReleaseRequestInput` in admin.yaml (app-versions.test.ts compares them); the API stays
 // the authority.
 import type { components } from "@sfa/api-client";
+import { t } from "@/i18n";
 import { intlLocale } from "@/i18n/format";
 import { ApiError, cannotReach } from "./errors";
 
@@ -25,9 +26,15 @@ export const PLATFORM_LABELS: Record<ReleasePlatform, string> = {
 
 export const STATUSES: readonly ReleaseStatus[] = ["testing", "released", "withdrawn"];
 export const STATUS_LABELS: Record<ReleaseStatus, string> = {
-  testing: "Testing",
-  released: "Released",
-  withdrawn: "Withdrawn",
+  get testing() {
+    return t().appVersions.statuses.testing;
+  },
+  get released() {
+    return t().appVersions.statuses.released;
+  },
+  get withdrawn() {
+    return t().appVersions.statuses.withdrawn;
+  },
 };
 
 export const platformsText = (platforms: readonly ReleasePlatform[]) =>
@@ -64,11 +71,7 @@ export function firstLine(notes: string): string {
 export const hasMoreNotes = (notes: string) => notes.trim().includes("\n");
 
 /** «1 device needs an update», «3 devices need an update». */
-export const needUpdateText = (devices: number) =>
-  devices === 1 ? "1 device needs an update" : `${devices} devices need an update`;
-
-/** «1 device», «3 devices». */
-export const devicesText = (devices: number) => (devices === 1 ? "1 device" : `${devices} devices`);
+export const needUpdateText = (devices: number) => t().appVersions.needUpdate(devices);
 
 export interface ReleaseFormValues {
   version: string;
@@ -115,27 +118,24 @@ export function validateReleaseForm(
   values: ReleaseFormValues,
   release?: AppRelease,
 ): ReleaseFormErrors {
+  const texts = t().appVersions.errors;
   const errors: ReleaseFormErrors = {};
   const version = values.version.trim();
-  if (version === "") errors.version = "Version is required";
-  else if (!VERSION_PATTERN.test(version))
-    errors.version = "A version is MAJOR.MINOR.PATCH, e.g. 1.2.0";
+  if (version === "") errors.version = texts.version;
+  else if (!VERSION_PATTERN.test(version)) errors.version = texts.versionPattern;
   const build = values.build.trim();
-  if (build === "") errors.build = "Build is required";
+  if (build === "") errors.build = texts.build;
   else if (!/^\d+$/.test(build) || Number(build) < 1 || Number(build) > BUILD_MAX)
-    errors.build = "A build is a whole number from 1";
-  if (values.platforms.length === 0) errors.platforms = "Choose at least one platform";
+    errors.build = texts.buildNumber;
+  if (values.platforms.length === 0) errors.platforms = texts.platforms;
   if (values.status === "released" && values.releasedAt === "")
-    errors.releasedAt = "A released version needs its release date";
-  if (values.notes.length > NOTES_MAX_LENGTH)
-    errors.notes = `Notes must be at most ${NOTES_MAX_LENGTH} characters`;
+    errors.releasedAt = texts.releaseDate;
+  if (values.notes.length > NOTES_MAX_LENGTH) errors.notes = texts.notes(NOTES_MAX_LENGTH);
   if (values.minSupported && values.status !== "released")
-    errors.minSupported = release?.min_supported
-      ? "This is the minimum supported version: uncheck Minimum supported to change its status"
-      : "Only a released version can be the minimum supported one";
+    errors.minSupported = release?.min_supported ? texts.isMinimum : texts.onlyReleased;
   // The confirmation counts devices below the saved version (`devices_below_version`).
   else if (values.minSupported && release && !release.min_supported && version !== release.version)
-    errors.minSupported = "Save the new version first, then mark it as the minimum";
+    errors.minSupported = texts.saveFirst;
   return errors;
 }
 
@@ -179,11 +179,9 @@ export function minimumConfirmation(
 
 /** What marking `version` the minimum does to the devices in use older than it (ADR-0044 п. 7). */
 export function minimumConfirmationText(devices: number, version: string): string {
-  if (devices === 0) return `No device in use is older than ${version}.`;
-  const one = devices === 1;
-  return `${devicesText(devices)} in use ${one ? "is" : "are"} older than ${version}. ${
-    one ? "It sends its" : "They send their"
-  } data first, then new visits cannot be started on ${one ? "it" : "them"} until the app is updated.`;
+  const texts = t().appVersions;
+  if (devices === 0) return texts.noDeviceOlder(version);
+  return texts.confirmation(devices, version);
 }
 
 const FIELD_OF: Record<string, keyof ReleaseFormErrors> = {

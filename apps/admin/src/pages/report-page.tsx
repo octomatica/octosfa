@@ -32,12 +32,14 @@ import {
   useReports,
 } from "@/features/queries";
 import { ReportChart } from "@/features/report-chart";
+import { t } from "@/i18n";
+import { Rich } from "@/i18n/rich";
 import { canManageReportSettings, canViewVisits, isObserver, staffNamesHidden } from "@/lib/access";
 import {
   answersOptions,
   answersRunFilters,
-  PERIOD_HINT,
   periodBounds,
+  periodHint,
   periodTooLong,
 } from "@/lib/answers";
 import { useApi } from "@/lib/api-context";
@@ -49,7 +51,6 @@ import {
 } from "@/lib/photo-report";
 import {
   applicableSearch,
-  BUSY,
   cellKey,
   chartData,
   choicesDefinition,
@@ -79,7 +80,6 @@ import {
   type ScreenField,
   screenOptions,
   screenOrder,
-  TOO_HEAVY,
 } from "@/lib/reports";
 import { gridLocaleText, gridTheme } from "@/theme/ag-grid";
 import { LoadState, PageTitle } from "./app-layout";
@@ -122,12 +122,12 @@ export function ReportPage() {
         params={{ projectId }}
         className="text-sm text-muted-foreground hover:underline"
       >
-        ← Reports
+        {t().reports.backToReports}
       </Link>
-      <PageTitle>{report?.title ?? "Report"}</PageTitle>
+      <PageTitle>{report?.title ?? t().reports.reportFallback}</PageTitle>
       <LoadState isPending={reports.isPending} error={reports.error} />
       {reports.data && !report && (
-        <p className="text-sm text-muted-foreground">This report is not in the project.</p>
+        <p className="text-sm text-muted-foreground">{t().reports.notInProject}</p>
       )}
       {/* The observer waits for the project: it says whether staff names are hidden (S5-9). */}
       {report && (project || !(user && isObserver(user, projectId))) && (
@@ -229,13 +229,13 @@ function ReportScreen({
           {feed ? (
             <ExportButton
               projectId={projectId}
-              label="Download photos"
+              label={t().reports.downloadPhotos}
               request={() => ({ kind: "zip", ...feed })}
             />
           ) : (
             <ExportButton
               projectId={projectId}
-              label="Excel"
+              label={t().reports.excel}
               // Every view, a sheet each (ADR-0076 п. 3), with the filters on the screen.
               request={() => ({ kind: "excel", report_id: report.id, ...filters })}
             />
@@ -338,13 +338,13 @@ function ReportFilters({
     ? periodBounds(from || undefined, to || undefined)
     : {};
   /** A custom period the screen keeps but does not apply: longer than «Answers» takes. */
-  const fits = (f: string, t: string) =>
-    !periodLimit || !periodTooLong({ period: "custom", from: f, to: t });
+  const fits = (f: string, until: string) =>
+    !periodLimit || !periodTooLong({ period: "custom", from: f, to: until });
   return (
-    <section aria-label="Filters" className="flex flex-wrap items-end gap-4">
+    <section aria-label={t().reports.filters} className="flex flex-wrap items-end gap-4">
       {options.period && (
         <div className="grid gap-1">
-          <Label htmlFor="report-period">Period</Label>
+          <Label htmlFor="report-period">{t().reports.period}</Label>
           <select
             id="report-period"
             className={SELECT}
@@ -364,14 +364,14 @@ function ReportFilters({
                 {label}
               </option>
             ))}
-            <option value="custom">Custom dates</option>
+            <option value="custom">{t().reports.customDates}</option>
           </select>
         </div>
       )}
       {options.period && custom && (
         <>
           <div className="grid gap-1">
-            <Label htmlFor="report-from">From</Label>
+            <Label htmlFor="report-from">{t().reports.from}</Label>
             <Input
               id="report-from"
               type="date"
@@ -387,7 +387,7 @@ function ReportFilters({
             />
           </div>
           <div className="grid gap-1">
-            <Label htmlFor="report-to">To</Label>
+            <Label htmlFor="report-to">{t().reports.to}</Label>
             <Input
               id="report-to"
               type="date"
@@ -406,14 +406,14 @@ function ReportFilters({
             <p
               className={`self-center text-xs ${from && to && !fits(from, to) ? "text-destructive" : "text-muted-foreground"}`}
             >
-              {PERIOD_HINT}
+              {periodHint()}
             </p>
           )}
         </>
       )}
       {options.date && (
         <div className="grid gap-1">
-          <Label htmlFor="report-date">Date</Label>
+          <Label htmlFor="report-date">{t().reports.date}</Label>
           <Input
             id="report-date"
             type="date"
@@ -435,7 +435,7 @@ function ReportFilters({
       {extra?.(set)}
       {Object.keys(search).length > 0 && (
         <Button variant="outline" size="sm" onClick={() => onChange({})}>
-          Reset filters
+          {t().reports.resetFilters}
         </Button>
       )}
     </section>
@@ -497,7 +497,7 @@ function ChoiceFilter({
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value || undefined)}
       >
-        <option value="">All</option>
+        <option value="">{t().reports.all}</option>
         {all.map((c) => (
           <option key={c.value} value={c.value}>
             {c.text}
@@ -528,12 +528,12 @@ function PhotoFilters({
     .filter((f) => f.type === "photo" && f.id.startsWith("q."))
     .map((f) => ({
       value: f.id.slice("q.".length),
-      text: f.archived ? `${f.label} (not in the template)` : f.label,
+      text: f.archived ? t().reports.notInTemplate(f.label) : f.label,
     }));
   return (
     <ChoiceFilter
       id="report-filter-question"
-      label="Question"
+      label={t().reports.question}
       value={search.question}
       choices={questions}
       onChange={(question) => set({ question })}
@@ -559,13 +559,13 @@ function AnswerQuestionFilter({
     .filter((f) => f.id.startsWith("q."))
     .map((f) => ({
       value: f.id.slice("q.".length),
-      text: f.archived ? `${f.label} (not in the template)` : f.label,
+      text: f.archived ? t().reports.notInTemplate(f.label) : f.label,
     }))
     .sort((a, b) => a.text.localeCompare(b.text));
   return (
     <ChoiceFilter
       id="report-filter-question"
-      label="Question"
+      label={t().reports.question}
       value={search.question}
       choices={questions}
       onChange={(question) => set({ question })}
@@ -652,17 +652,27 @@ function NotConfigured({ projectId, missing }: { projectId: string; missing: Rep
   const names = missing.map((p) => REPORT_PARAM_LABELS[p].toLowerCase()).join(", ");
   return (
     <div role="status" className="grid gap-2 rounded-md border p-4 text-sm">
-      <p className="font-medium">This report is not set up yet.</p>
+      <p className="font-medium">{t().reports.notSetUpYet}</p>
       {user && canManageReportSettings(user, projectId) ? (
         <p>
-          Choose the {names} in the{" "}
-          <Link to="/projects/$projectId/settings" params={{ projectId }} className="underline">
-            project settings
-          </Link>
-          .
+          <Rich
+            text={t().reports.chooseIn}
+            values={{
+              names,
+              settings: (
+                <Link
+                  to="/projects/$projectId/settings"
+                  params={{ projectId }}
+                  className="underline"
+                >
+                  {t().reports.projectSettings}
+                </Link>
+              ),
+            }}
+          />
         </p>
       ) : (
-        <p>The project admin has to choose the {names} in the project settings.</p>
+        <p>{t().reports.adminHasTo(names)}</p>
       )}
     </div>
   );
@@ -672,13 +682,13 @@ function NotConfigured({ projectId, missing }: { projectId: string; missing: Rep
 function refusalText(refusal: RunRefusal): string {
   switch (refusal.kind) {
     case "not_configured":
-      return "This report is not set up yet.";
+      return t().reports.notSetUpYet;
     case "too_heavy":
-      return TOO_HEAVY;
+      return t().reports.tooHeavy;
     case "busy":
-      return BUSY;
+      return t().reports.busy;
     case "error":
-      return `Could not run the report: ${refusal.message}`;
+      return t().reports.couldNotRun(refusal.message);
   }
 }
 
@@ -694,7 +704,7 @@ function RunState({
   error: Error | null;
   onRetry: () => void;
 }) {
-  if (isPending) return <p className="text-sm text-muted-foreground">Running the report…</p>;
+  if (isPending) return <p className="text-sm text-muted-foreground">{t().reports.running}</p>;
   if (!error) return null;
   const refusal = runRefusal(error);
   if (refusal.kind === "not_configured")
@@ -705,7 +715,7 @@ function RunState({
       <span>{message}</span>
       {refusal.kind === "busy" && (
         <Button size="sm" variant="outline" onClick={onRetry}>
-          Try again
+          {t().reports.tryAgain}
         </Button>
       )}
     </div>
@@ -715,9 +725,7 @@ function RunState({
 function Truncated({ result }: { result: ReportResult | undefined }) {
   if (!result?.truncated) return null;
   return (
-    <p className="text-xs text-muted-foreground">
-      Only the first {result.rows.length} rows are shown. Narrow the filters to see the rest.
-    </p>
+    <p className="text-xs text-muted-foreground">{t().reports.truncated(result.rows.length)}</p>
   );
 }
 
@@ -842,7 +850,7 @@ function ChartView({
 }) {
   const data = useMemo(() => chartData(result), [result]);
   if (data.categories.length === 0)
-    return <p className="text-sm text-muted-foreground">No data.</p>;
+    return <p className="text-sm text-muted-foreground">{t().reports.noData}</p>;
   return <ReportChart data={data} kind={kind} timeZone={timeZone} label={title} />;
 }
 
@@ -875,7 +883,7 @@ function PivotTreeView({
       lines.push({
         id: `${pathId(path)}:state`,
         level: path.length,
-        label: run?.error ? refusalText(runRefusal(run.error)) : "Loading…",
+        label: run?.error ? refusalText(runRefusal(run.error)) : t().common.loading,
         placeholder: true,
         retry: run?.error ? () => void run.refetch() : undefined,
       });
@@ -904,7 +912,7 @@ function PivotTreeView({
       lines.push({
         id: `${pathId(path)}:truncated`,
         level: path.length,
-        label: `Only the first ${layout.lines.length} rows of this group are shown.`,
+        label: t().reports.groupTruncated(layout.lines.length),
         placeholder: true,
       });
   };
@@ -984,7 +992,7 @@ function GroupCell({
         {data.label}
         {data.retry && (
           <button type="button" className="ml-2 underline" onClick={data.retry}>
-            Try again
+            {t().reports.tryAgain}
           </button>
         )}
       </span>
@@ -996,7 +1004,7 @@ function GroupCell({
         type="button"
         className="inline-block w-6 text-muted-foreground"
         aria-expanded={data.open}
-        aria-label={`${data.open ? "Collapse" : "Expand"} ${data.label}`}
+        aria-label={data.open ? t().reports.collapse(data.label) : t().reports.expand(data.label)}
         onClick={() => onToggle(path)}
       >
         {data.open ? "▾" : "▸"}
@@ -1022,7 +1030,7 @@ function PhotosCell({ data, value, link }: ICellRendererParams<GridLine> & { lin
       params={{ projectId: link.projectId, reportId: link.reportId }}
       search={search}
       className="underline"
-      aria-label={`${text} photos: open in the photo report`}
+      aria-label={t().reports.photosLink(text)}
     >
       {text}
     </Link>
@@ -1098,9 +1106,10 @@ function ResultGrid({
       : layout.metrics.map((m, n) => metric(m, n, null));
     return [...dims, ...metrics];
   }, [layout, timeZone, header, onToggle, photos]);
-  if (lines.length === 0) return <p className="text-sm text-muted-foreground">No data.</p>;
+  if (lines.length === 0)
+    return <p className="text-sm text-muted-foreground">{t().reports.noData}</p>;
   return (
-    <section aria-label={`${title}: rows`}>
+    <section aria-label={t().reports.rowsOf(title)}>
       <AgGridReact<GridLine>
         theme={gridTheme}
         localeText={gridLocaleText()}

@@ -2,6 +2,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useMemo } from "react";
 import { useCreateTasks, useProjects, useTaskAssignees, useTaskOutlets } from "@/features/queries";
 import { TaskForm } from "@/features/task-form";
+import { useT } from "@/i18n";
 import { fileBase64 } from "@/lib/outlet-file";
 import { localDate } from "@/lib/plan";
 import { createRequest, taskFormErrors } from "@/lib/tasks";
@@ -32,6 +33,7 @@ export function NewTaskPage() {
     assignees.data &&
     assignees.isFetchedAfterMount &&
     (outletId === undefined || (initial.data && initial.isFetchedAfterMount));
+  const m = useT().tasks;
 
   return (
     <>
@@ -40,17 +42,15 @@ export function NewTaskPage() {
         params={{ projectId }}
         className="text-sm text-muted-foreground hover:underline"
       >
-        ← Tasks
+        {m.backToTasks}
       </Link>
-      <PageTitle>New task{project?.data ? `: ${project.data.name}` : ""}</PageTitle>
+      <PageTitle>{m.newTaskTitle(project?.data?.name)}</PageTitle>
       <LoadState
         isPending={!ready && !assignees.error && !project?.error && !initial.error}
         error={assignees.error ?? project?.error ?? initial.error}
       />
       {ready && outletId !== undefined && initial.data?.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          This outlet is deactivated or not assigned to your team: choose outlets below.
-        </p>
+        <p className="text-sm text-muted-foreground">{m.outletUnavailable}</p>
       )}
       {ready && (
         <TaskForm

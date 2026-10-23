@@ -12,6 +12,7 @@ import {
 import { AgGridReact } from "ag-grid-react";
 import { useCallback, useMemo } from "react";
 import { Button } from "@/components/ui/button";
+import { t } from "@/i18n";
 import { answersColumnIndex, answerValueText } from "@/lib/answers";
 import {
   dimensionText,
@@ -54,7 +55,7 @@ function ValueCell({
       to="/projects/$projectId/visits/$visitId"
       params={{ projectId: links.projectId, visitId }}
       className="underline"
-      aria-label={`${value}: open the visit`}
+      aria-label={t().reports.openVisitOf(value ?? "")}
     >
       {value}
     </Link>
@@ -129,10 +130,10 @@ export function AnswersTable({
   );
   if (!first) return null;
   if (lines.length === 0)
-    return <p className="text-sm text-muted-foreground">No answers match the filters.</p>;
+    return <p className="text-sm text-muted-foreground">{t().reports.noAnswers}</p>;
   return (
     <div className="grid gap-2">
-      <section className="h-[600px] w-full" aria-label={`${title}: table`}>
+      <section className="h-[600px] w-full" aria-label={t().reports.tableOf(title)}>
         <AgGridReact<Line>
           theme={themeQuartz}
           localeText={gridLocaleText()}
@@ -151,7 +152,7 @@ export function AnswersTable({
         </span>
         {hasNextPage && (
           <Button size="sm" variant="outline" disabled={isFetchingNextPage} onClick={onNextPage}>
-            {isFetchingNextPage ? "Loading…" : "Load more"}
+            {isFetchingNextPage ? t().common.loading : t().reports.loadMore}
           </Button>
         )}
       </div>

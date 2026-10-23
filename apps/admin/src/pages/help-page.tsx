@@ -3,6 +3,7 @@ import { useState, useSyncExternalStore } from "react";
 import { Input } from "@/components/ui/input";
 import { HelpArticleView } from "@/features/help-article";
 import { useLanguage } from "@/i18n/locale";
+import { t } from "@/i18n";
 import { useApi } from "@/lib/api-context";
 import { helpRoles, helpTree, searchArticles, visibleArticles } from "@/lib/help";
 import { helpArticles } from "@/lib/help-texts";
@@ -44,35 +45,33 @@ export function HelpPage() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <PageTitle>Help</PageTitle>
+        <PageTitle>{t().help.title}</PageTitle>
         <Input
           type="search"
-          aria-label="Search help"
-          placeholder="Search help"
+          aria-label={t().help.search}
+          placeholder={t().help.search}
           className="max-w-sm"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
       {visible.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          There are no help articles for your role yet.
-        </p>
+        <p className="text-sm text-muted-foreground">{t().help.noArticles}</p>
       ) : (
         <div className="grid items-start gap-6 md:grid-cols-[14rem_1fr]">
-          <nav aria-label="Help sections" className="grid gap-4 text-sm">
+          <nav aria-label={t().help.sectionsNav} className="grid gap-4 text-sm">
             {tree.sections.map((s) => (
               <section key={s.dir} className="grid gap-1">
                 <h2 className="px-2 font-semibold text-muted-foreground">{s.title}</h2>
                 <ul>{s.articles.map((a) => item(a.id, a.title))}</ul>
               </section>
             ))}
-            {tree.faq && <ul>{item(tree.faq.id, "FAQ")}</ul>}
+            {tree.faq && <ul>{item(tree.faq.id, t().help.faq)}</ul>}
           </nav>
           {query.trim() ? (
-            <section aria-label="Search results" className="grid gap-3 text-sm">
+            <section aria-label={t().help.results} className="grid gap-3 text-sm">
               {hits.length === 0 ? (
-                <p className="text-muted-foreground">Nothing found.</p>
+                <p className="text-muted-foreground">{t().help.nothingFound}</p>
               ) : (
                 <ul className="grid gap-3">
                   {hits.map(({ article: a, snippet }) => (

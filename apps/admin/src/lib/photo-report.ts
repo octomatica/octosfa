@@ -2,6 +2,7 @@
 // of the feed API, the choices of its filters, visits continued across pages, texts of a card.
 import type { components } from "@sfa/api-client";
 import { isExistingDate, type ReportDefinition } from "@sfa/config";
+import { t } from "@/i18n";
 import type { PeriodPreset, ReportSearch, ScreenField } from "./reports";
 import { SCREEN_FIELDS } from "./reports";
 
@@ -134,18 +135,18 @@ export function feedVisits(pages: readonly PhotoReportPage[]): PhotoReportVisit[
 
 /** What a photo is of: its question, or a task result. */
 export function photoTitle(photo: PhotoReportItem): string {
-  if (photo.question_key === null) return "Task photo";
+  if (photo.question_key === null) return t().photos.taskPhoto;
   return photo.question_label ?? photo.question_key;
 }
 
 /** «Shelf photo · Cola 0.5»: the question and the SKU of a photo. */
 export function photoName(photo: PhotoReportItem): string {
-  const sku = photo.product ? (photo.product.name ?? "Unknown SKU") : undefined;
+  const sku = photo.product ? (photo.product.name ?? t().photos.unknownSku) : undefined;
   return sku ? `${photoTitle(photo)} · ${sku}` : photoTitle(photo);
 }
 
 /** «Zabka · Main St 1, Gdansk»: the outlet of a visit with its chain and address. */
 export function outletText(visit: PhotoReportVisit): string {
   const { name, chain, address } = visit.outlet;
-  return [name ?? "Unknown outlet", chain, address].filter(Boolean).join(" · ");
+  return [name ?? t().photos.unknownOutlet, chain, address].filter(Boolean).join(" · ");
 }
