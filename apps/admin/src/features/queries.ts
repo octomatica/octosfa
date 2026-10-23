@@ -1561,3 +1561,47 @@ export function useAccessLogCsv() {
       ) as Blob,
   });
 }
+
+const appReleasesKey = ["app-releases"] as const;
+
+/** Releases of the mobile app with devices in use (task 7.7, ADR-0081). */
+export function useAppReleases() {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: appReleasesKey,
+    queryFn: async () => unwrap(await client.GET("/api/admin/v1/app-releases")),
+  });
+}
+
+/** Platform admin: add a release. */
+export function useCreateAppRelease() {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: components["schemas"]["CreateAppReleaseRequestInput"]) =>
+      unwrap(await client.POST("/api/admin/v1/app-releases", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: appReleasesKey }),
+  });
+}
+
+/** Platform admin: change a release; marking the minimum takes it off the previous one. */
+export function useUpdateAppRelease() {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      releaseId,
+      body,
+    }: {
+      releaseId: string;
+      body: components["schemas"]["UpdateAppReleaseRequestInput"];
+    }) =>
+      unwrap(
+        await client.PATCH("/api/admin/v1/app-releases/{releaseId}", {
+          params: { path: { releaseId } },
+          body,
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: appReleasesKey }),
+  });
+}
