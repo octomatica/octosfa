@@ -50,6 +50,7 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 - Valkey (5.2): контейнер `valkey` (AOF, том `valkey-data`, без порта и пароля), поднимается шагом «database» `deploy.sh`; воркер работает с ним с превью фото (5.6) и выгрузок (5.9). Production — Managed Valkey (срез 7).
 - Фото (1.13) — Backblaze B2, бакет `octosfa-staging-photos`, S3-совместимый API. Ключ B2 только на этот бакет (ADR-0006). API получает `S3_*` ([apps/api/CLAUDE.md](../apps/api/CLAUDE.md), таблица переменных), их пишет `make-env.sh` из `B2_*` ниже; `S3_FORCE_PATH_STYLE=false` (бакет в имени хоста). Телефон загружает фото прямо в B2 по ссылке от API, через сервер staging файлы не идут.
 - Sentry (0.11): API получает `SENTRY_DSN` из секрета `SENTRY_DSN_API` и `SENTRY_ENVIRONMENT=staging`; версия (sha) вшита в образ. Админка — DSN, окружение и sha вшиваются при сборке образа.
+- Алерты (7.1, [ADR-0090](../docs/adr/0090-alerts-in-sentry.md)): воркер шлёт пороги и пульс монитора cron `worker` в проект API; проверку доступности `/health` и правила писем владелец ставит в Sentry по [docs/runbooks/sentry-alerts.md](../docs/runbooks/sentry-alerts.md). Что делать по письму — [docs/runbooks/](../docs/runbooks/README.md).
 
 **Sentry в Environment `staging`** (дополняют имена [ADR-0010](../docs/adr/0010-staging-shared-server.md)):
 

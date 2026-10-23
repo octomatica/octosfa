@@ -1,11 +1,12 @@
-// The worker process (RFC-3, ADR-0064, ADR-0067, ADR-0076, ADR-0086): marts from rpt_outbox,
-// retention (with the photo storage — of files too) and, with Valkey and the photo storage
-// configured, thumbnails of photos and exports to Excel and ZIP. Like the API, `start` loads the
+// The worker process (RFC-3, ADR-0064, ADR-0067, ADR-0076, ADR-0086, ADR-0090): marts from
+// rpt_outbox, retention (with the photo storage — of files too), alerts and, with Valkey and the
+// photo storage configured, thumbnails of photos and exports to Excel and ZIP. Like the API, `start` loads the
 // configuration, connects as sfa_app and returns `undefined` after a `fatal` line when it cannot
 // start; bin/worker.ts turns that into the exit code.
 import type { Server } from "node:http";
 import { createAppDatabase } from "@sfa/db";
 import type { DestinationStream } from "pino";
+import { type AlertsSchedule, startAlerts } from "./alerts/alerts.ts";
 import { ConfigError, loadConfig, type WorkerConfig } from "./config.ts";
 import { createErrorReporter } from "./errors.ts";
 import { createExportQueue, startExportDispatcher, startExportWorker } from "./exports/queue.ts";
@@ -84,9 +85,12 @@ export async function start(
     ? startExportDispatcher({ db, queue: exportQueue, logger })
     : undefined;
   if (!files) logger.warn("the photo storage is not set: retention keeps photo files");
-  const retention = startRetention({ db, files, logger, errors }, config.retentionMinutes * 60_000);
+  const retentionMs = config.retentionMinutes * 60_000;
+  const retention = startRetention({ db, files, logger, errors }, retentionMs);
+  const martsStaleMs = Math.max(300_000, config.pollSeconds * 3_000);
+  let alerts: AlertsSchedule | undefined;
   const closeThumbs = async () => {
-    await Promise.all([dispatcher?.stop(), retention.stop()]);
+    await Promise.all([dispatcher?.stop(), retention.stop(), alerts?.stop()]);
     await Promise.all([
       thumbWorker?.close(),
       thumbQueue?.close(),
@@ -101,7 +105,7 @@ export async function start(
       {
         db,
         lastBeat: worker.lastBeat,
-        staleAfterMs: Math.max(300_000, config.pollSeconds * 3_000),
+        staleAfterMs: martsStaleMs,
       },
       config.healthPort,
     );
@@ -115,6 +119,17 @@ export async function start(
 
   // The first round fills never-filled projects before their events (ADR-0064 п. 4).
   worker.start();
+  // Alerts (ADR-0090): thresholds and the heartbeat of the loops above to Sentry.
+  alerts = startAlerts({
+    db,
+    logger,
+    errors,
+    loops: [
+      { name: "marts", lastBeat: worker.lastBeat, staleAfterMs: martsStaleMs },
+      // A run may take long when much is due; twice the interval and half an hour more.
+      { name: "retention", lastBeat: retention.lastRun, staleAfterMs: 2 * retentionMs + 1_800_000 },
+    ],
+  });
   const stop = async () => {
     await worker.stop();
     await closeThumbs();
