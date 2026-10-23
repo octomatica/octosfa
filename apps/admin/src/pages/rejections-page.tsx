@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useProjects, useVisitAuthors, useVisitRejections } from "@/features/queries";
+import { useT } from "@/i18n";
 import { detailsText, outletText, reasonText } from "@/lib/rejections";
 import { localDateTime } from "@/lib/visit-format";
 import { LoadState, PageTitle } from "./app-layout";
@@ -34,27 +35,28 @@ export function RejectionsPage() {
   );
   // Reception is a server time: shown in the project's zone (an outlet may be unknown).
   const timeZone = project?.timezone ?? "UTC";
+  const m = useT().rejections;
+  const back = useT().reports.back;
+  const loadingText = useT().common.loading;
 
   return (
     <>
       <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        ← Projects
+        {back}
       </Link>
-      <PageTitle>Rejected uploads{project ? `: ${project.name}` : ""}</PageTitle>
-      <p className="text-sm text-muted-foreground">
-        Visit uploads the server refused, newest first, with the reason.
-      </p>
+      <PageTitle>{m.title(project?.name)}</PageTitle>
+      <p className="text-sm text-muted-foreground">{m.intro}</p>
 
       <div className="flex flex-wrap items-end gap-4">
         <div className="grid gap-1">
-          <Label htmlFor="rejections-author">Employee</Label>
+          <Label htmlFor="rejections-author">{m.employee}</Label>
           <select
             id="rejections-author"
             className={SELECT}
             value={userId}
             onChange={(e) => setUserId(e.target.value)}
           >
-            <option value="">All employees</option>
+            <option value="">{m.allEmployees}</option>
             {authors.data?.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -63,25 +65,23 @@ export function RejectionsPage() {
           </select>
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">Times are in the project's time zone.</p>
+      <p className="text-xs text-muted-foreground">{m.timeZone}</p>
 
       <LoadState isPending={rejections.isPending} error={rejections.error} />
       {rejections.data && rows.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          {userId ? "No rejected uploads of this employee." : "No rejected uploads."}
-        </p>
+        <p className="text-sm text-muted-foreground">{userId ? m.noneOfEmployee : m.none}</p>
       )}
       {rows.length > 0 && (
-        <section aria-label="Rejected uploads" className="grid gap-3">
+        <section aria-label={m.table} className="grid gap-3">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Received</TableHead>
-                <TableHead>Employee</TableHead>
-                <TableHead>Outlet</TableHead>
-                <TableHead>Reason</TableHead>
-                <TableHead>Details</TableHead>
-                <TableHead>Visit</TableHead>
+                <TableHead>{m.columns.received}</TableHead>
+                <TableHead>{m.columns.employee}</TableHead>
+                <TableHead>{m.columns.outlet}</TableHead>
+                <TableHead>{m.columns.reason}</TableHead>
+                <TableHead>{m.columns.details}</TableHead>
+                <TableHead>{m.columns.visit}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -104,11 +104,11 @@ export function RejectionsPage() {
                         className="underline"
                       >
                         {r.revision !== null && r.revision > 1
-                          ? `Correction ${r.revision} · open visit`
-                          : "Open visit"}
+                          ? m.correction(r.revision)
+                          : m.openVisit}
                       </Link>
                     ) : (
-                      "Not accepted"
+                      m.notAccepted
                     )}
                   </TableCell>
                 </TableRow>
@@ -116,10 +116,7 @@ export function RejectionsPage() {
             </TableBody>
           </Table>
           <div className="flex items-center gap-3 text-sm">
-            <span>
-              {rows.length} rejected upload{rows.length === 1 ? "" : "s"}
-              {rejections.hasNextPage ? " shown" : ""}
-            </span>
+            <span>{m.count(rows.length, rejections.hasNextPage)}</span>
             {rejections.hasNextPage && (
               <Button
                 size="sm"
@@ -127,7 +124,7 @@ export function RejectionsPage() {
                 disabled={rejections.isFetchingNextPage}
                 onClick={() => void rejections.fetchNextPage()}
               >
-                {rejections.isFetchingNextPage ? "Loading…" : "Load more"}
+                {rejections.isFetchingNextPage ? loadingText : m.loadMore}
               </Button>
             )}
           </div>

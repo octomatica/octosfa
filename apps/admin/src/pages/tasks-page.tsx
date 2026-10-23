@@ -19,6 +19,7 @@ import {
   useTaskOutlets,
   useTasks,
 } from "@/features/queries";
+import { useT } from "@/i18n";
 import {
   type AdminTask,
   outletText,
@@ -60,35 +61,34 @@ export function TasksPage() {
     setQ((v) => ({ ...v, [key]: value }));
   const filtered = Object.values(q).some(Boolean);
   const badRange = q.dueFrom !== "" && q.dueTo !== "" && q.dueTo < q.dueFrom;
+  const texts = useT();
+  const m = texts.tasks;
 
   return (
     <>
       <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        ← Projects
+        {m.back}
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <PageTitle>Tasks{project ? `: ${project.name}` : ""}</PageTitle>
+        <PageTitle>{m.title(project?.name)}</PageTitle>
         <Button asChild>
           <Link to="/projects/$projectId/tasks/new" params={{ projectId }}>
-            New task
+            {m.newTask}
           </Link>
         </Button>
       </div>
-      <p className="text-sm text-muted-foreground">
-        Tasks reach the employee's phone with the next sync and show at the top of the visit to
-        their outlet.
-      </p>
+      <p className="text-sm text-muted-foreground">{m.help}</p>
 
       <div className="flex flex-wrap items-end gap-4">
         <div className="grid gap-1">
-          <Label htmlFor="tasks-status">Status</Label>
+          <Label htmlFor="tasks-status">{m.status}</Label>
           <select
             id="tasks-status"
             className={SELECT}
             value={q.status}
             onChange={(e) => set("status", e.target.value as TaskQuery["status"])}
           >
-            <option value="">Any status</option>
+            <option value="">{m.anyStatus}</option>
             {TASK_STATUSES.map((s) => (
               <option key={s} value={s}>
                 {TASK_STATUS_LABELS[s]}
@@ -97,14 +97,14 @@ export function TasksPage() {
           </select>
         </div>
         <div className="grid gap-1">
-          <Label htmlFor="tasks-assignee">Assignee</Label>
+          <Label htmlFor="tasks-assignee">{m.assignee}</Label>
           <select
             id="tasks-assignee"
             className={SELECT}
             value={q.assigneeId}
             onChange={(e) => set("assigneeId", e.target.value)}
           >
-            <option value="">Everyone</option>
+            <option value="">{m.everyone}</option>
             {assignees.data?.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name}
@@ -113,12 +113,12 @@ export function TasksPage() {
           </select>
         </div>
         <div className="grid gap-1">
-          <Label htmlFor="tasks-outlet">Outlet</Label>
+          <Label htmlFor="tasks-outlet">{m.outlet}</Label>
           <div className="flex gap-2">
             <Input
               type="search"
-              aria-label="Search outlets"
-              placeholder="Find an outlet"
+              aria-label={m.searchOutlets}
+              placeholder={m.findOutlet}
               className="h-9 w-40"
               value={findOutlet}
               onChange={(e) => setFindOutlet(e.target.value)}
@@ -129,11 +129,11 @@ export function TasksPage() {
               value={q.outletId}
               onChange={(e) => set("outletId", e.target.value)}
             >
-              <option value="">All outlets</option>
+              <option value="">{m.allOutlets}</option>
               {/* The chosen outlet stays a choice while the search shows others. */}
               {q.outletId && !outlets.data?.some((o) => o.id === q.outletId) && (
                 <option value={q.outletId}>
-                  {rows.find((r) => r.outlet.id === q.outletId)?.outlet.name ?? "Chosen outlet"}
+                  {rows.find((r) => r.outlet.id === q.outletId)?.outlet.name ?? m.chosenOutlet}
                 </option>
               )}
               {outlets.data?.map((o) => (
@@ -145,7 +145,7 @@ export function TasksPage() {
           </div>
         </div>
         <div className="grid gap-1">
-          <Label htmlFor="tasks-from">Due from</Label>
+          <Label htmlFor="tasks-from">{m.dueFrom}</Label>
           <Input
             id="tasks-from"
             type="date"
@@ -155,7 +155,7 @@ export function TasksPage() {
           />
         </div>
         <div className="grid gap-1">
-          <Label htmlFor="tasks-to">Due to</Label>
+          <Label htmlFor="tasks-to">{m.dueTo}</Label>
           <Input
             id="tasks-to"
             type="date"
@@ -174,33 +174,31 @@ export function TasksPage() {
               setFindOutlet("");
             }}
           >
-            Clear filters
+            {m.clearFilters}
           </Button>
         )}
       </div>
       {badRange && (
         <p role="alert" className="text-sm text-destructive">
-          «Due to» is before «Due from».
+          {m.badRange}
         </p>
       )}
 
       {!badRange && <LoadState isPending={tasks.isPending} error={tasks.error} />}
       {tasks.data && rows.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          {filtered ? "No tasks match the filters." : "No tasks yet."}
-        </p>
+        <p className="text-sm text-muted-foreground">{filtered ? m.noMatch : m.none}</p>
       )}
       {rows.length > 0 && (
-        <section aria-label="Tasks" className="grid gap-3">
+        <section aria-label={m.table} className="grid gap-3">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Due</TableHead>
-                <TableHead>Outlet</TableHead>
-                <TableHead>Assignee</TableHead>
-                <TableHead>Task</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Set by</TableHead>
+                <TableHead>{m.due}</TableHead>
+                <TableHead>{m.outlet}</TableHead>
+                <TableHead>{m.assignee}</TableHead>
+                <TableHead>{m.task}</TableHead>
+                <TableHead>{m.status}</TableHead>
+                <TableHead>{m.setBy}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -220,7 +218,7 @@ export function TasksPage() {
                   </TableCell>
                   <TableCell className={STATUS_CLASS[t.status]}>
                     {TASK_STATUS_LABELS[t.status]}
-                    {t.photo_required ? " · photo" : ""}
+                    {t.photo_required ? m.photoMark : ""}
                   </TableCell>
                   <TableCell>{personText(t.author)}</TableCell>
                 </TableRow>
@@ -228,10 +226,7 @@ export function TasksPage() {
             </TableBody>
           </Table>
           <div className="flex items-center gap-3 text-sm">
-            <span>
-              {rows.length} task{rows.length === 1 ? "" : "s"}
-              {tasks.hasNextPage ? " shown" : ""}
-            </span>
+            <span>{m.count(rows.length, tasks.hasNextPage)}</span>
             {tasks.hasNextPage && (
               <Button
                 size="sm"
@@ -239,7 +234,7 @@ export function TasksPage() {
                 disabled={tasks.isFetchingNextPage}
                 onClick={() => void tasks.fetchNextPage()}
               >
-                {tasks.isFetchingNextPage ? "Loading…" : "Load more"}
+                {tasks.isFetchingNextPage ? texts.common.loading : m.loadMore}
               </Button>
             )}
           </div>

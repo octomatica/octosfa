@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useVisit } from "@/features/queries";
 import { DeletedPhoto } from "@/features/retention";
 import { TaskPhotos } from "@/features/task-photos";
+import { t, useT } from "@/i18n";
 import { canViewTeamWork } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import { ApiError } from "@/lib/errors";
@@ -37,6 +38,7 @@ export function VisitPage() {
   const { projectId, visitId } = useParams({ from: "/app/projects/$projectId/visits/$visitId" });
   const visit = useVisit(projectId, visitId);
   const notFound = visit.error instanceof ApiError && visit.error.status === 404;
+  const v = useT().visits;
   return (
     <>
       <Link
@@ -44,11 +46,11 @@ export function VisitPage() {
         params={{ projectId }}
         className="text-sm text-muted-foreground hover:underline"
       >
-        ← Visits
+        {v.backToVisits}
       </Link>
       {notFound ? (
         <p role="alert" className="text-sm text-destructive">
-          No such visit in this project.
+          {v.notFound}
         </p>
       ) : (
         <LoadState isPending={visit.isPending} error={visit.error} />
@@ -69,55 +71,53 @@ export function visitFacts(visit: VisitDetail): Fact[] {
   const zone = visit.outlet.timezone;
   const at = (iso: string) => `${localDateTime(iso, zone)} (${zone})`;
   const cancelled = visit.status === "cancelled";
+  const v = t().visits;
   return [
-    ["Outlet", [visit.outlet.external_code, visit.outlet.name].join(" · ")],
-    ["Address", [visit.outlet.address, visit.outlet.city].filter(Boolean).join(", ") || "—"],
-    ["Employee", visit.author.name],
-    ["Local date", visit.local_date],
-    ["Plan", visit.planned ? "Planned visit" : "Unplanned"],
-    ["Status", statusText(visit)],
+    [v.outlet, [visit.outlet.external_code, visit.outlet.name].join(" · ")],
+    [v.address, [visit.outlet.address, visit.outlet.city].filter(Boolean).join(", ") || "—"],
+    [v.employee, visit.author.name],
+    [v.localDate, visit.local_date],
+    [v.plan, visit.planned ? v.plannedVisit : v.unplanned],
+    [v.status, statusText(visit)],
     // RFC-4 «Прерывание», S3-4: a cancelled visit comes with its reason, without answers.
     ...(cancelled
       ? ([
-          ["Cancelled at", visit.cancelled_at ? at(visit.cancelled_at) : "—"],
-          ["Cancellation reason", visit.cancel_reason?.name ?? "—"],
-          ...(visit.cancel_comment ? [["Comment", visit.cancel_comment] as Fact] : []),
+          [v.cancelledAt, visit.cancelled_at ? at(visit.cancelled_at) : "—"],
+          [v.reason, visit.cancel_reason?.name ?? "—"],
+          ...(visit.cancel_comment ? [[v.comment, visit.cancel_comment] as Fact] : []),
         ] as Fact[])
       : []),
-    ["Started", at(visit.started_at)],
-    ["Start location", location(visit.start)],
+    [v.started, at(visit.started_at)],
+    [v.startLocation, location(visit.start)],
     // S3-3: distance from the outlet and the geofence, as the server computed them at reception.
-    ["Distance", geofenceDetail(visit), visit.outside_geofence === true],
+    [v.distance, geofenceDetail(visit), visit.outside_geofence === true],
     ...(cancelled
       ? []
       : ([
-          ["Finished", visit.finished_at ? at(visit.finished_at) : "—"],
-          ["Finish location", location(visit.finish)],
+          [v.finished, visit.finished_at ? at(visit.finished_at) : "—"],
+          [v.finishLocation, location(visit.finish)],
         ] as Fact[])),
-    ["Duration", durationWithFlag(visit, visit.template), visit.duration_flag !== null],
-    [
-      "Template",
-      `${visit.template?.title ?? "Unknown template"}, config version ${visit.config_version}`,
-    ],
+    [v.duration, durationWithFlag(visit, visit.template), visit.duration_flag !== null],
+    [v.template, v.templateVersion(visit.template?.title, visit.config_version)],
     // S3-5: the latest revision is shown; «corrected» with the time the server accepted it.
     [
-      "Revision",
+      v.revision,
       visit.corrected_at
-        ? `${visit.revision}, corrected ${at(visit.corrected_at)}`
+        ? v.correctedAt(visit.revision, at(visit.corrected_at))
         : String(visit.revision),
     ],
-    ["Received", at(visit.received_at)],
+    [v.received, at(visit.received_at)],
     // RFC-1 «Время»: the device clock when the visit was first sent; over 10 minutes is flagged.
     [
-      "Device clock",
+      v.deviceClock,
       visit.clock_skew_flagged
-        ? `${clockSkewText(visit.clock_skew_seconds)}, check the times`
+        ? v.checkTimes(clockSkewText(visit.clock_skew_seconds))
         : clockSkewText(visit.clock_skew_seconds),
       visit.clock_skew_flagged,
     ],
     // ADR-0027: what the app evaluated conditions by (only the attributes they read).
     ...(visit.context
-      ? ([["Outlet attributes at start", attributesText(visit.context.outlet)]] as Fact[])
+      ? ([[v.attributesAtStart, attributesText(visit.context.outlet)]] as Fact[])
       : []),
   ];
 }
@@ -125,15 +125,14 @@ export function visitFacts(visit: VisitDetail): Fact[] {
 function VisitCard({ visit }: { visit: VisitDetail }) {
   const { blocks, other } = cardContent(visit);
   const facts = visitFacts(visit);
+  const v = useT().visits;
   return (
     <>
-      <PageTitle>
-        Visit: {visit.outlet.external_code} · {visit.outlet.name}
-      </PageTitle>
+      <PageTitle>{v.cardTitle(visit.outlet.external_code, visit.outlet.name)}</PageTitle>
       <Card>
         <CardContent>
           <dl
-            aria-label="Visit details"
+            aria-label={v.details}
             className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm"
           >
             {facts.map(([term, value, warn]) => (
@@ -147,9 +146,7 @@ function VisitCard({ visit }: { visit: VisitDetail }) {
       </Card>
       {/* ADR-0040 п. 2: a cancelled visit comes as its header only, without answers and photos. */}
       {visit.status === "cancelled" && (
-        <p className="text-sm text-muted-foreground">
-          The visit was cancelled before it was finished: it has no answers or photos.
-        </p>
+        <p className="text-sm text-muted-foreground">{v.cancelledNoAnswers}</p>
       )}
       {visit.status !== "cancelled" &&
         blocks.map((b) => (
@@ -168,11 +165,11 @@ function VisitCard({ visit }: { visit: VisitDetail }) {
         <Card>
           <CardHeader>
             <CardTitle>
-              <h2>Other answers</h2>
+              <h2>{v.otherAnswers}</h2>
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <ul aria-label="Other answers" className="grid gap-4">
+            <ul aria-label={v.otherAnswers} className="grid gap-4">
               {other.map((a) => (
                 <Question
                   key={`${a.key} ${a.productId ?? ""}`}
@@ -207,14 +204,15 @@ function Block({ block: b, visit }: { block: CardBlock; visit: VisitDetail }) {
 
 /** Answers of a per_product block by SKU (S2-A1): a row per SKU of the snapshot, a column per question. */
 function ProductTable({ block: b, visit }: { block: CardProductBlock; visit: VisitDetail }) {
-  if (b.rows.length === 0) return <p className="text-sm text-muted-foreground">No SKU</p>;
+  const v = useT().visits;
+  if (b.rows.length === 0) return <p className="text-sm text-muted-foreground">{v.noSku}</p>;
   return (
     <div className="overflow-x-auto">
       <table aria-label={b.title} className="w-full text-sm">
         <thead>
           <tr className="border-b text-left">
             <th scope="col" className="py-2 pr-4 font-medium">
-              SKU
+              {v.sku}
             </th>
             {b.questions.map((q) => (
               <th key={q.key} scope="col" className="py-2 pr-4 font-medium">
@@ -267,7 +265,8 @@ function Photos({
   name: string;
   visit: VisitDetail;
 }) {
-  if (photos.length === 0) return <span>No photos</span>;
+  const v = useT().visits;
+  if (photos.length === 0) return <span>{v.noPhotos}</span>;
   return (
     <div className="flex flex-wrap gap-3">
       {photos.map((p, i) => (
@@ -278,12 +277,13 @@ function Photos({
 }
 
 function Question({ question: q, visit }: { question: CardQuestion; visit: VisitDetail }) {
+  const v = useT().visits;
   return (
     <li className="grid gap-2 text-sm">
       <div className="flex flex-wrap gap-x-4">
         <span className="font-medium">{q.label}</span>
         {q.type !== "photo" && <span>{answerText(q.value, q, visit.currency)}</span>}
-        {q.type === "photo" && q.photos.length === 0 && <span>No photos</span>}
+        {q.type === "photo" && q.photos.length === 0 && <span>{v.noPhotos}</span>}
       </div>
       {q.photos.length > 0 && <Photos photos={q.photos} name={q.label} visit={visit} />}
     </li>
@@ -292,8 +292,9 @@ function Question({ question: q, visit }: { question: CardQuestion; visit: Visit
 
 function Photo({ photo, name, timeZone }: { photo: VisitPhoto; name: string; timeZone: string }) {
   const uploaded = photo.status === "uploaded";
+  const v = useT().visits;
   return (
-    <figure className="grid w-40 gap-1" aria-label={`Photo ${name}`}>
+    <figure className="grid w-40 gap-1" aria-label={v.photo(name)}>
       {photo.deleted_at ? (
         <DeletedPhoto deletedAt={photo.deleted_at} timeZone={timeZone} />
       ) : uploaded && photo.url ? (
@@ -307,15 +308,15 @@ function Photo({ photo, name, timeZone }: { photo: VisitPhoto; name: string; tim
         </a>
       ) : (
         <div className="grid h-32 w-40 place-items-center rounded-md border border-dashed text-xs text-muted-foreground">
-          {uploaded ? "No preview" : "Not uploaded yet"}
+          {uploaded ? v.noPreview : v.notUploaded}
         </div>
       )}
       <figcaption className="grid text-xs">
-        <span>{uploaded ? "Uploaded" : "Waiting for upload"}</span>
+        <span>{uploaded ? v.uploaded : v.waiting}</span>
         {/* RFC-4 «Фото»: a gallery photo is marked, with the date it was taken (from EXIF). */}
         {photo.source === "gallery" && (
           <span className="text-warning">
-            From gallery, taken {localDateTime(photo.taken_at, timeZone)}
+            {v.fromGallery(localDateTime(photo.taken_at, timeZone))}
           </span>
         )}
       </figcaption>
@@ -331,15 +332,16 @@ function TaskResults({ projectId, visit }: { projectId: string; visit: VisitDeta
   const user = useApi().session.get()?.user;
   // The observer reads the results but has no task screen (ADR-0074 п. 6).
   const team = user !== undefined && canViewTeamWork(user, projectId);
+  const v = useT().visits;
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>Tasks</h2>
+          <h2>{v.tasks}</h2>
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <ul aria-label="Task results" className="grid gap-4">
+        <ul aria-label={v.taskResults} className="grid gap-4">
           {visit.task_results.map((r) => (
             <li key={r.task_id} className="grid gap-2 text-sm">
               <div className="flex flex-wrap gap-x-4">
@@ -349,16 +351,18 @@ function TaskResults({ projectId, visit }: { projectId: string; visit: VisitDeta
                     params={{ projectId, taskId: r.task_id }}
                     className="font-medium underline"
                   >
-                    {r.task?.description ?? "Task"}
+                    {r.task?.description ?? v.task}
                   </Link>
                 ) : (
-                  <span className="font-medium">{r.task?.description ?? "Task"}</span>
+                  <span className="font-medium">{r.task?.description ?? v.task}</span>
                 )}
                 {r.task && (
-                  <span className="text-muted-foreground">due {dateText(r.task.due_date)}</span>
+                  <span className="text-muted-foreground">
+                    {v.due(dateText(r.task.due_date) ?? "")}
+                  </span>
                 )}
                 <span className={r.done ? "text-success" : undefined}>
-                  {r.done ? "Done" : "Not marked done"}
+                  {r.done ? v.done : v.notMarked}
                 </span>
               </div>
               {r.comment && <p className="whitespace-pre-wrap">{r.comment}</p>}

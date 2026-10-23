@@ -9,6 +9,7 @@ import { FormError } from "@/features/field";
 import { useProjects, useTask, useUpdateTask } from "@/features/queries";
 import { DeletedPhoto } from "@/features/retention";
 import { TaskPhotos } from "@/features/task-photos";
+import { useT } from "@/i18n";
 import { ApiError } from "@/lib/errors";
 import { localDate } from "@/lib/plan";
 import {
@@ -39,6 +40,7 @@ export function TaskPage() {
   const task = useTask(projectId, taskId);
   const project = useProjects([projectId])[0]?.data;
   const notFound = task.error instanceof ApiError && task.error.status === 404;
+  const m = useT().tasks;
   return (
     <>
       <Link
@@ -46,11 +48,11 @@ export function TaskPage() {
         params={{ projectId }}
         className="text-sm text-muted-foreground hover:underline"
       >
-        ← Tasks
+        {m.backToTasks}
       </Link>
       {notFound ? (
         <p role="alert" className="text-sm text-destructive">
-          No such task in this project.
+          {m.notFound}
         </p>
       ) : (
         <LoadState isPending={task.isPending} error={task.error} />
@@ -77,18 +79,20 @@ function TaskCard({
   const [notice, setNotice] = useState<{ error: boolean; text: string } | undefined>();
   const update = useUpdateTask(projectId, task.id);
   const at = (iso: string) => localDateTime(iso, timeZone);
+  const texts = useT();
+  const m = texts.tasks;
   const facts: Fact[] = [
-    ["Outlet", outletText(task.outlet)],
-    ["Address", [task.outlet.address, task.outlet.city].filter(Boolean).join(", ") || "—"],
-    ["Assignee", personText(task.assignee)],
-    ["Due date", dateText(task.due_date)],
-    ["Status", TASK_STATUS_LABELS[task.status]],
-    ["Photo required", task.photo_required ? "Yes" : "No"],
-    ["Set by", `${personText(task.author)}, ${at(task.created_at)}`],
+    [m.outlet, outletText(task.outlet)],
+    [m.address, [task.outlet.address, task.outlet.city].filter(Boolean).join(", ") || "—"],
+    [m.assignee, personText(task.assignee)],
+    [m.dueDate, dateText(task.due_date)],
+    [m.status, TASK_STATUS_LABELS[task.status]],
+    [m.photoRequired, task.photo_required ? m.yes : m.no],
+    [m.setBy, `${personText(task.author)}, ${at(task.created_at)}`],
     ...(task.done_at
       ? ([
           [
-            "Done",
+            m.done,
             <>
               {at(task.done_at)}
               {task.done_visit_id && (
@@ -99,7 +103,7 @@ function TaskCard({
                     params={{ projectId, visitId: task.done_visit_id }}
                     className="underline"
                   >
-                    open visit
+                    {m.openVisitLower}
                   </Link>
                 </>
               )}
@@ -107,30 +111,30 @@ function TaskCard({
           ],
         ] as Fact[])
       : []),
-    ...(task.cancelled_at ? ([["Cancelled", at(task.cancelled_at)]] as Fact[]) : []),
+    ...(task.cancelled_at ? ([[m.cancelled, at(task.cancelled_at)]] as Fact[]) : []),
   ];
 
   async function cancel() {
     setNotice(undefined);
     try {
       await update.mutateAsync({ status: "cancelled" });
-      setNotice({ error: false, text: "Cancelled: the task leaves the phone with the next sync." });
+      setNotice({ error: false, text: m.cancelledNotice });
     } catch (err) {
       setNotice({
         error: true,
-        text: taskFormErrors(err, "change").form ?? "Could not cancel the task.",
+        text: taskFormErrors(err, "change").form ?? m.couldNotCancel,
       });
     }
   }
 
   return (
     <>
-      <PageTitle>Task: {outletText(task.outlet)}</PageTitle>
+      <PageTitle>{m.cardTitle(outletText(task.outlet))}</PageTitle>
       <Card>
         <CardContent className="grid gap-4">
           <p className="whitespace-pre-wrap text-base">{task.description}</p>
           <dl
-            aria-label="Task details"
+            aria-label={m.details}
             className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm"
           >
             {facts.map(([term, value]) => (
@@ -138,7 +142,7 @@ function TaskCard({
                 <dt className="text-muted-foreground">{term}</dt>
                 <dd
                   className={
-                    term === "Status" && task.status === "expired" ? "text-warning" : undefined
+                    term === m.status && task.status === "expired" ? "text-warning" : undefined
                   }
                 >
                   {value}
@@ -147,34 +151,33 @@ function TaskCard({
             ))}
           </dl>
           {task.has_example_photo && (
-            <figure className="grid w-40 gap-1" aria-label="Example photo">
+            <figure className="grid w-40 gap-1" aria-label={m.examplePhotoLabel}>
               {task.example_photo_deleted_at ? (
                 <DeletedPhoto deletedAt={task.example_photo_deleted_at} timeZone={timeZone} />
               ) : task.example_photo_url ? (
                 <a href={task.example_photo_url} target="_blank" rel="noreferrer">
                   <img
                     src={task.example_photo_url}
-                    alt="Example"
+                    alt={m.example}
                     className="h-32 w-40 rounded-md border object-cover"
                     referrerPolicy="no-referrer"
                   />
                 </a>
               ) : (
                 <div className="grid h-32 w-40 place-items-center rounded-md border border-dashed text-xs text-muted-foreground">
-                  Not uploaded yet
+                  {m.notUploaded}
                 </div>
               )}
-              <figcaption className="text-xs">Example photo</figcaption>
+              <figcaption className="text-xs">{m.examplePhotoLabel}</figcaption>
             </figure>
           )}
           {isChangeable(task) && task.can_change && !editing && (
             <div className="flex flex-wrap items-start gap-2">
               <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
-                Edit
+                {m.edit}
               </Button>
-              <ConfirmAction label="Cancel task" onConfirm={cancel}>
-                The task leaves the employee's phone with their next sync. A cancelled task cannot
-                be opened again.
+              <ConfirmAction label={m.cancelTask} onConfirm={cancel}>
+                {m.cancelHelp}
               </ConfirmAction>
             </div>
           )}
@@ -199,7 +202,7 @@ function TaskCard({
               setEditing(false);
               setNotice({
                 error: false,
-                text: "Saved: the employee gets the change with the next sync.",
+                text: m.savedNotice,
               });
               return undefined;
             } catch (err) {
@@ -231,6 +234,8 @@ function EditTask({
   const [values, setValues] = useState({ description: task.description, dueDate: task.due_date });
   const [errors, setErrors] = useState<TaskFormErrors>({});
   const [pending, setPending] = useState(false);
+  const texts = useT();
+  const m = texts.tasks;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -248,12 +253,12 @@ function EditTask({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Edit task</CardTitle>
+        <CardTitle>{m.editTask}</CardTitle>
       </CardHeader>
       <CardContent>
-        <form onSubmit={submit} noValidate aria-label="Edit task" className="grid gap-4">
+        <form onSubmit={submit} noValidate aria-label={m.editTask} className="grid gap-4">
           <div className="grid gap-2">
-            <Label htmlFor={`${id}-text`}>Task</Label>
+            <Label htmlFor={`${id}-text`}>{m.task}</Label>
             <textarea
               id={`${id}-text`}
               className="min-h-24 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
@@ -265,7 +270,7 @@ function EditTask({
             {errors.description && <p className="text-sm text-destructive">{errors.description}</p>}
           </div>
           <div className="grid gap-2 sm:max-w-56">
-            <Label htmlFor={`${id}-due`}>Due date</Label>
+            <Label htmlFor={`${id}-due`}>{m.dueDate}</Label>
             <Input
               id={`${id}-due`}
               type="date"
@@ -279,10 +284,10 @@ function EditTask({
           <FormError message={errors.form} />
           <div className="flex gap-2">
             <Button type="submit" disabled={pending}>
-              {pending ? "Saving…" : "Save"}
+              {pending ? texts.common.saving : texts.common.save}
             </Button>
             <Button type="button" variant="ghost" onClick={onCancel}>
-              Cancel
+              {texts.common.cancel}
             </Button>
           </div>
         </form>
@@ -302,20 +307,19 @@ function Results({
   timeZone: string;
 }) {
   const { results } = task;
+  const m = useT().tasks;
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2>Result</h2>
+          <h2>{m.result}</h2>
         </CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">
         {results.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            No visit has sent a result yet. The employee marks the task in a visit to this outlet.
-          </p>
+          <p className="text-sm text-muted-foreground">{m.noResults}</p>
         ) : (
-          <ul aria-label="Results" className="grid gap-4">
+          <ul aria-label={m.results} className="grid gap-4">
             {results.map((r) => (
               <Result
                 key={r.visit_id}
@@ -327,7 +331,7 @@ function Results({
             ))}
           </ul>
         )}
-        <p className="text-xs text-muted-foreground">Times are in the project's time zone.</p>
+        <p className="text-xs text-muted-foreground">{m.projectTime}</p>
       </CardContent>
     </Card>
   );
@@ -345,33 +349,36 @@ function Result({
   closing: boolean;
   timeZone: string;
 }) {
+  const m = useT().tasks;
   return (
     <li
       className="grid gap-2 border-b pb-4 text-sm last:border-0 last:pb-0"
-      aria-label={`Result of ${personText(r.author)}`}
+      aria-label={m.resultOf(personText(r.author))}
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
         <span className={r.done ? "font-medium text-success" : "font-medium"}>
-          {r.done ? "Done" : "Not marked done"}
+          {r.done ? m.done : m.notMarked}
         </span>
         <span>{personText(r.author)}</span>
         <span className="text-muted-foreground">
-          visit {localDateTime(r.started_at, timeZone)}, received{" "}
-          {localDateTime(r.received_at, timeZone)}
+          {m.visitTimes(
+            localDateTime(r.started_at, timeZone),
+            localDateTime(r.received_at, timeZone),
+          )}
         </span>
         <Link
           to="/projects/$projectId/visits/$visitId"
           params={{ projectId, visitId: r.visit_id }}
           className="underline"
         >
-          Open visit
+          {m.openVisit}
         </Link>
-        {closing && <span className="text-xs text-muted-foreground">closed the task</span>}
+        {closing && <span className="text-xs text-muted-foreground">{m.closed}</span>}
       </div>
       <p className="whitespace-pre-wrap">
-        {r.comment ?? <span className="text-muted-foreground">No comment</span>}
+        {r.comment ?? <span className="text-muted-foreground">{m.noComment}</span>}
       </p>
-      <TaskPhotos photos={r.photos} name={`of ${personText(r.author)}`} timeZone={timeZone} />
+      <TaskPhotos photos={r.photos} name={m.ofPerson(personText(r.author))} timeZone={timeZone} />
     </li>
   );
 }

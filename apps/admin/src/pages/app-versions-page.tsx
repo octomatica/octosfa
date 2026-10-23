@@ -12,6 +12,7 @@ import {
 import { useAppReleases, useCreateAppRelease, useUpdateAppRelease } from "@/features/queries";
 import { ReleaseForm } from "@/features/release-form";
 import { ReleaseNotes } from "@/features/release-notes";
+import { t } from "@/i18n";
 import { canManageUsers } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import {
@@ -45,13 +46,10 @@ function BelowMinimumWarning({
   if (projects.length === 0) return null;
   return (
     <section
-      aria-label="Devices below the minimum"
+      aria-label={t().appVersions.belowMinimum}
       className="grid gap-2 rounded-lg border border-warning bg-warning-surface p-4 text-sm"
     >
-      <p className="font-medium">
-        Devices in use with an app older than {minimum}: they send their data, but new visits cannot
-        be started until the app is updated.
-      </p>
+      <p className="font-medium">{t().appVersions.olderThan(minimum)}</p>
       <ul className="grid gap-1">
         {projects.map((p) => (
           <li key={p.project_id}>
@@ -68,7 +66,7 @@ function BelowMinimumWarning({
                   params={{ projectId: p.project_id }}
                   className="text-link underline"
                 >
-                  Users and their devices
+                  {t().appVersions.usersAndDevices}
                 </Link>
               </>
             )}
@@ -82,9 +80,11 @@ function BelowMinimumWarning({
 function Badges({ release }: { release: AppRelease }) {
   return (
     <span className="flex flex-wrap gap-1">
-      {release.latest && <span className={`${BADGE} border-primary text-link`}>Latest</span>}
+      {release.latest && (
+        <span className={`${BADGE} border-primary text-link`}>{t().appVersions.latest}</span>
+      )}
       {release.min_supported && (
-        <span className={`${BADGE} border-warning text-warning`}>Minimum supported</span>
+        <span className={`${BADGE} border-warning text-warning`}>{t().appVersions.minimum}</span>
       )}
     </span>
   );
@@ -129,7 +129,7 @@ export function AppVersionsPage() {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <PageTitle>App versions</PageTitle>
+        <PageTitle>{t().appVersions.title}</PageTitle>
         {canEdit && !adding && (
           <Button
             onClick={() => {
@@ -137,26 +137,23 @@ export function AppVersionsPage() {
               setEditing(undefined);
             }}
           >
-            Add release
+            {t().appVersions.add}
           </Button>
         )}
       </div>
-      <p className="text-sm text-muted-foreground">
-        Releases of the mobile app. Phones show «Update available» for the latest released version;
-        an app older than the minimum supported one sends its data and then asks to be updated.
-      </p>
+      <p className="text-sm text-muted-foreground">{t().appVersions.intro}</p>
       <LoadState isPending={list.isPending} error={list.error} />
       {data && (
         <>
           <dl className="flex flex-wrap gap-x-8 gap-y-1 text-sm">
             <div className="flex gap-2">
-              <dt className="text-muted-foreground">Latest</dt>
-              <dd className="font-medium">{data.latest_version ?? "None released yet"}</dd>
+              <dt className="text-muted-foreground">{t().appVersions.latest}</dt>
+              <dd className="font-medium">{data.latest_version ?? t().appVersions.noneReleased}</dd>
             </div>
             <div className="flex gap-2">
-              <dt className="text-muted-foreground">Minimum supported</dt>
+              <dt className="text-muted-foreground">{t().appVersions.minimum}</dt>
               <dd className="font-medium">
-                {data.min_app_version === "0.0.0" ? "None" : data.min_app_version}
+                {data.min_app_version === "0.0.0" ? t().appVersions.none : data.min_app_version}
               </dd>
             </div>
           </dl>
@@ -169,17 +166,17 @@ export function AppVersionsPage() {
           )}
           {adding && <ReleaseForm onSubmit={save()} onCancel={() => setAdding(false)} />}
           {data.releases.length === 0 ? (
-            <p className="text-sm text-muted-foreground">No releases yet.</p>
+            <p className="text-sm text-muted-foreground">{t().appVersions.noReleases}</p>
           ) : (
-            <Table aria-label="Releases">
+            <Table aria-label={t().appVersions.releases}>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Version</TableHead>
-                  <TableHead>Platforms</TableHead>
-                  <TableHead>Released</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Notes</TableHead>
-                  <TableHead className="text-right">Devices on this version</TableHead>
+                  <TableHead>{t().appVersions.columns.version}</TableHead>
+                  <TableHead>{t().appVersions.columns.platforms}</TableHead>
+                  <TableHead>{t().appVersions.columns.released}</TableHead>
+                  <TableHead>{t().appVersions.columns.status}</TableHead>
+                  <TableHead>{t().appVersions.columns.notes}</TableHead>
+                  <TableHead className="text-right">{t().appVersions.columns.devices}</TableHead>
                   {canEdit && <TableHead />}
                 </TableRow>
               </TableHeader>
@@ -190,7 +187,9 @@ export function AppVersionsPage() {
                       <div className="grid gap-1">
                         <span>
                           <span className="font-medium">{r.version}</span>{" "}
-                          <span className="text-muted-foreground">build {r.build}</span>
+                          <span className="text-muted-foreground">
+                            {t().appVersions.build(r.build)}
+                          </span>
                         </span>
                         <Badges release={r} />
                       </div>
@@ -207,13 +206,13 @@ export function AppVersionsPage() {
                         <Button
                           size="sm"
                           variant="outline"
-                          aria-label={`Edit ${r.version}`}
+                          aria-label={t().appVersions.editVersion(r.version)}
                           onClick={() => {
                             setEditing(r.id);
                             setAdding(false);
                           }}
                         >
-                          Edit
+                          {t().appVersions.edit}
                         </Button>
                       </TableCell>
                     )}
@@ -234,9 +233,7 @@ export function AppVersionsPage() {
             </Table>
           )}
           <p className="text-xs text-muted-foreground">
-            Devices in use: phones of field staff and supervisors{" "}
-            {data.devices.scope === "all" ? "in every project" : "in your projects"}, signed in and
-            not revoked, by the version they last reported (any build).
+            {t().appVersions.devicesInUse(data.devices.scope === "all")}
           </p>
         </>
       )}

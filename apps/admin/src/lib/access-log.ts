@@ -1,6 +1,7 @@
 // The Access log page of Platform admin (task 7.3, slice 7 В5): its filters as API query
 // parameters and the texts of a row. Types — from the generated client.
 import type { components } from "@sfa/api-client";
+import { t } from "@/i18n";
 
 export type AccessLogEntry = components["schemas"]["AccessLogEntry"];
 
@@ -51,9 +52,12 @@ export function operationText(e: Pick<AccessLogEntry, "method" | "route">): stri
 }
 
 /** Name of what was accessed; a client or project whose data is deleted shows its id. */
-export const tenantText = (e: AccessLogEntry) => e.tenant.name ?? `Deleted client ${e.tenant.id}`;
+export const tenantText = (e: AccessLogEntry) =>
+  e.tenant.name ?? t().accessLog.deletedClient(e.tenant.id);
 export const projectText = (e: AccessLogEntry) =>
-  e.project ? (e.project.name ?? `Deleted project ${e.project.id}`) : "Client level";
+  e.project
+    ? (e.project.name ?? t().accessLog.deletedProject(e.project.id))
+    : t().accessLog.clientLevel;
 
 /** Name of the CSV file: the client and the period, when chosen. */
 export function csvFileName(f: AccessLogFilters, tenantName?: string): string {

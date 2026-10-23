@@ -1,27 +1,23 @@
 // Exports of reports to Excel and of photos to ZIP (task 5.9, ADR-0076, В3): texts of an export's
 // state, its size, the number of the header badge, and starting the download of a file.
 import type { components } from "@sfa/api-client";
+import { t } from "@/i18n";
 import { intlLocale } from "@/i18n/format";
 
 export type ReportExport = components["schemas"]["ReportExport"];
 
 /** Why an export failed, in words (codes of `ReportExport.error`). */
-const FAILURES: Record<string, string> = {
-  too_many_rows: "The report has more than 1,000,000 rows. Narrow the period and try again.",
-  too_heavy: "The report took too long to prepare. Narrow the period or the filters and try again.",
-  stopped:
-    "Preparing the file stopped several times. Narrow the period or the filters and try again.",
-};
-
 export function failureText(error: string | null): string {
-  return (error && FAILURES[error]) ?? "The file could not be prepared. Try again.";
+  const texts = t().exports;
+  return (error && texts.failures[error]) ?? texts.failedGeneric;
 }
 
 /** «12.3 MB». */
 export function sizeText(bytes: number | null): string {
   if (bytes === null) return "";
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KB", "MB", "GB"];
+  const names = t().exports.units;
+  if (bytes < 1024) return `${bytes} ${names.b}`;
+  const units = [names.kb, names.mb, names.gb];
   let value = bytes / 1024;
   let unit = 0;
   while (value >= 1024 && unit < units.length - 1) {
@@ -33,16 +29,17 @@ export function sizeText(bytes: number | null): string {
 
 /** What is going on: «Waiting…», «1,200 rows», «40 of 120 photos», «Ready · 1.2 MB», «Failed». */
 export function stateText(e: ReportExport): string {
+  const texts = t().exports;
   switch (e.status) {
     case "queued":
-      return "Waiting to start…";
+      return texts.waiting;
     case "running":
-      if (e.kind === "zip" && e.total !== null) return `${e.done} of ${e.total} photos`;
-      return `${e.done.toLocaleString(intlLocale())} rows`;
+      if (e.kind === "zip" && e.total !== null) return texts.photosOf(e.done, e.total);
+      return texts.rows(e.done.toLocaleString(intlLocale()));
     case "done":
-      return `Ready · ${sizeText(e.size_bytes)}`;
+      return texts.readySize(sizeText(e.size_bytes));
     case "failed":
-      return "Failed";
+      return texts.failedShort;
   }
 }
 

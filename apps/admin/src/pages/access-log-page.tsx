@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAccessLog, useAccessLogAdmins, useAccessLogCsv, useTenants } from "@/features/queries";
+import { useT } from "@/i18n";
 import { intlLocale } from "@/i18n/format";
 import {
   accessLogQuery,
@@ -61,31 +62,30 @@ export function AccessLogPage() {
   const csv = useAccessLogCsv();
   const rows = useMemo(() => log.data?.pages.flatMap((p) => p.items) ?? [], [log.data]);
   const set = (change: Partial<typeof filters>) => setFilters((f) => ({ ...f, ...change }));
+  const texts = useT();
+  const m = texts.accessLog;
 
   const exportCsv = async () => {
     const blob = await csv.mutateAsync(query);
-    const tenant = tenants.data?.find((t) => t.id === filters.tenantId)?.name;
+    const tenant = tenants.data?.find((x) => x.id === filters.tenantId)?.name;
     saveFile(csvFileName(filters, tenant), blob);
   };
 
   return (
     <>
-      <PageTitle>Access log</PageTitle>
-      <p className="text-sm text-muted-foreground">
-        Every request of a Platform admin to data of a client: who, when, which client and project,
-        what operation. Kept for 24 months. Clients do not see this page; send them the CSV.
-      </p>
+      <PageTitle>{m.title}</PageTitle>
+      <p className="text-sm text-muted-foreground">{m.intro}</p>
 
       <div className="flex flex-wrap items-end gap-4">
         <div className="grid gap-1">
-          <Label htmlFor="access-log-admin">Platform admin</Label>
+          <Label htmlFor="access-log-admin">{m.admin}</Label>
           <select
             id="access-log-admin"
             className={SELECT}
             value={filters.userId}
             onChange={(e) => set({ userId: e.target.value })}
           >
-            <option value="">All admins</option>
+            <option value="">{m.allAdmins}</option>
             {admins.data?.map((a) => (
               <option key={a.id} value={a.id}>
                 {a.name} ({a.email})
@@ -94,23 +94,23 @@ export function AccessLogPage() {
           </select>
         </div>
         <div className="grid gap-1">
-          <Label htmlFor="access-log-client">Client</Label>
+          <Label htmlFor="access-log-client">{m.client}</Label>
           <select
             id="access-log-client"
             className={SELECT}
             value={filters.tenantId}
             onChange={(e) => set({ tenantId: e.target.value })}
           >
-            <option value="">All clients</option>
-            {tenants.data?.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
+            <option value="">{m.allClients}</option>
+            {tenants.data?.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
               </option>
             ))}
           </select>
         </div>
         <div className="grid gap-1">
-          <Label htmlFor="access-log-from">From</Label>
+          <Label htmlFor="access-log-from">{m.from}</Label>
           <Input
             id="access-log-from"
             type="date"
@@ -119,7 +119,7 @@ export function AccessLogPage() {
           />
         </div>
         <div className="grid gap-1">
-          <Label htmlFor="access-log-to">To</Label>
+          <Label htmlFor="access-log-to">{m.to}</Label>
           <Input
             id="access-log-to"
             type="date"
@@ -132,38 +132,36 @@ export function AccessLogPage() {
           disabled={!valid || csv.isPending}
           onClick={() => void exportCsv().catch(() => undefined)}
         >
-          {csv.isPending ? "Preparing…" : "Export CSV"}
+          {csv.isPending ? m.preparing : m.exportCsv}
         </Button>
       </div>
-      <p className="text-xs text-muted-foreground">
-        Times and days are in your browser's time zone; the CSV has times in UTC.
-      </p>
+      <p className="text-xs text-muted-foreground">{m.timeZone}</p>
       {csv.error && (
         <p role="alert" className="text-sm text-destructive">
-          Could not export: {csv.error.message}
+          {m.couldNotExport(csv.error.message)}
         </p>
       )}
       {!valid && (
         <p role="alert" className="text-sm text-destructive">
-          «To» is before «From».
+          {m.badPeriod}
         </p>
       )}
 
       {valid && <LoadState isPending={log.isPending} error={log.error} />}
       {valid && log.data && rows.length === 0 && (
-        <p className="text-sm text-muted-foreground">No access in this period.</p>
+        <p className="text-sm text-muted-foreground">{m.none}</p>
       )}
       {valid && rows.length > 0 && (
-        <section aria-label="Access log" className="grid gap-3">
+        <section aria-label={m.title} className="grid gap-3">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Time</TableHead>
-                <TableHead>Platform admin</TableHead>
-                <TableHead>Client</TableHead>
-                <TableHead>Project</TableHead>
-                <TableHead>Operation</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>{m.columns.time}</TableHead>
+                <TableHead>{m.columns.admin}</TableHead>
+                <TableHead>{m.columns.client}</TableHead>
+                <TableHead>{m.columns.project}</TableHead>
+                <TableHead>{m.columns.operation}</TableHead>
+                <TableHead>{m.columns.status}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -180,10 +178,7 @@ export function AccessLogPage() {
             </TableBody>
           </Table>
           <div className="flex items-center gap-3 text-sm">
-            <span>
-              {rows.length} request{rows.length === 1 ? "" : "s"}
-              {log.hasNextPage ? " shown" : ""}
-            </span>
+            <span>{m.count(rows.length, log.hasNextPage)}</span>
             {log.hasNextPage && (
               <Button
                 size="sm"
@@ -191,7 +186,7 @@ export function AccessLogPage() {
                 disabled={log.isFetchingNextPage}
                 onClick={() => void log.fetchNextPage()}
               >
-                {log.isFetchingNextPage ? "Loading…" : "Load more"}
+                {log.isFetchingNextPage ? texts.common.loading : m.loadMore}
               </Button>
             )}
           </div>

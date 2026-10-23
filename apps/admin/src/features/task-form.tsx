@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useT } from "@/i18n";
 import {
   defaultAssignee,
   hasErrors,
@@ -48,22 +49,21 @@ function OutletSearch({
   const search = useDebounced(find, SEARCH_DELAY_MS);
   const found = useTaskOutlets(projectId, { search });
   const offered = (found.data ?? []).filter((o) => !chosen.has(o.id));
+  const m = useT().tasks;
   return (
     <div className="grid gap-2">
       <Input
         type="search"
-        aria-label="Search outlets"
-        placeholder="Find by code, name, address or city"
+        aria-label={m.searchOutlets}
+        placeholder={m.findPlaceholder}
         value={find}
         onChange={(e) => setFind(e.target.value)}
       />
       {found.data && found.data.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          No outlets found. A supervisor sees the outlets assigned to their team.
-        </p>
+        <p className="text-sm text-muted-foreground">{m.noOutletsFound}</p>
       )}
       {offered.length > 0 && (
-        <ul aria-label="Found outlets" className="grid max-h-56 gap-1 overflow-y-auto text-sm">
+        <ul aria-label={m.foundOutlets} className="grid max-h-56 gap-1 overflow-y-auto text-sm">
           {offered.map((o) => (
             <li
               key={o.id}
@@ -81,10 +81,10 @@ function OutletSearch({
                 type="button"
                 size="sm"
                 variant="outline"
-                aria-label={`Add ${outletText(o)}`}
+                aria-label={m.addOf(outletText(o))}
                 onClick={() => onAdd(o)}
               >
-                Add
+                {m.add}
               </Button>
             </li>
           ))}
@@ -98,8 +98,9 @@ function OutletSearch({
 function PhotoPreview({ file }: { file: File }) {
   const url = useMemo(() => URL.createObjectURL(file), [file]);
   useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  const m = useT().tasks;
   return (
-    <img src={url} alt="Chosen example" className="h-32 w-40 rounded-md border object-cover" />
+    <img src={url} alt={m.chosenExample} className="h-32 w-40 rounded-md border object-cover" />
   );
 }
 
@@ -156,22 +157,21 @@ export function TaskForm({
   const describedBy = (field: keyof TaskFormErrors) =>
     errors[field] ? `${id}-${field}-error` : undefined;
   const count = values.items.length;
+  const texts = useT();
+  const m = texts.tasks;
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle>New task</CardTitle>
+        <CardTitle>{m.newTask}</CardTitle>
       </CardHeader>
       <CardContent>
-        <form onSubmit={submit} noValidate aria-label="Task form" className="grid gap-5">
+        <form onSubmit={submit} noValidate aria-label={m.form} className="grid gap-5">
           <fieldset className="grid gap-3" aria-describedby={describedBy("outlets")}>
-            <legend className="mb-1 text-sm font-medium">Outlets</legend>
-            <p className="text-xs text-muted-foreground">
-              Each outlet gets its own task. The assignee is the field worker of the outlet; change
-              it if needed.
-            </p>
+            <legend className="mb-1 text-sm font-medium">{m.outlets}</legend>
+            <p className="text-xs text-muted-foreground">{m.outletsHelp}</p>
             {count > 0 && (
-              <ul aria-label="Outlets of the task" className="grid gap-2">
+              <ul aria-label={m.outletsOfTask} className="grid gap-2">
                 {values.items.map((item, i) => {
                   const error = errors.items?.[i];
                   return (
@@ -179,7 +179,7 @@ export function TaskForm({
                       <div className="flex flex-wrap items-center gap-3">
                         <span className="min-w-48 flex-1 text-sm">{outletText(item.outlet)}</span>
                         <select
-                          aria-label={`Assignee at ${outletText(item.outlet)}`}
+                          aria-label={m.assigneeAt(outletText(item.outlet))}
                           aria-invalid={error ? true : undefined}
                           aria-describedby={error ? `${id}-item-${i}-error` : undefined}
                           className={`${selectClass} max-w-64`}
@@ -192,11 +192,11 @@ export function TaskForm({
                             )
                           }
                         >
-                          <option value="">Choose who does it…</option>
+                          <option value="">{m.chooseWho}</option>
                           {assignees.map((a) => (
                             <option key={a.id} value={a.id}>
                               {a.name}
-                              {a.role === "supervisor" ? " (supervisor)" : ""}
+                              {a.role === "supervisor" ? m.supervisorMark : ""}
                             </option>
                           ))}
                         </select>
@@ -204,10 +204,10 @@ export function TaskForm({
                           type="button"
                           size="sm"
                           variant="ghost"
-                          aria-label={`Remove ${outletText(item.outlet)}`}
+                          aria-label={m.removeOf(outletText(item.outlet))}
                           onClick={() => setItems(values.items.filter((_, j) => j !== i))}
                         >
-                          Remove
+                          {m.remove}
                         </Button>
                       </div>
                       <FieldError id={`${id}-item-${i}-error`} error={error} />
@@ -230,7 +230,7 @@ export function TaskForm({
           </fieldset>
 
           <div className="grid gap-2 sm:max-w-56">
-            <Label htmlFor={`${id}-due`}>Due date</Label>
+            <Label htmlFor={`${id}-due`}>{m.dueDate}</Label>
             <Input
               id={`${id}-due`}
               type="date"
@@ -241,19 +241,16 @@ export function TaskForm({
               onChange={(e) => set("dueDate", e.target.value)}
             />
             <FieldError id={`${id}-dueDate-error`} error={errors.dueDate} />
-            <p className="text-xs text-muted-foreground">
-              The last day, in the project's time zone. After it the task is overdue and leaves the
-              phone.
-            </p>
+            <p className="text-xs text-muted-foreground">{m.dueHelp}</p>
           </div>
 
           <div className="grid gap-2">
-            <Label htmlFor={`${id}-text`}>Task</Label>
+            <Label htmlFor={`${id}-text`}>{m.task}</Label>
             <textarea
               id={`${id}-text`}
               className={textareaClass}
               maxLength={TASK_DESCRIPTION_MAX}
-              placeholder="What to do at the outlet"
+              placeholder={m.whatToDo}
               value={values.description}
               aria-invalid={errors.description ? true : undefined}
               aria-describedby={describedBy("description")}
@@ -268,11 +265,11 @@ export function TaskForm({
               checked={values.photoRequired}
               onChange={(e) => set("photoRequired", e.target.checked)}
             />
-            Photo required: the employee marks the task done only with a photo
+            {m.photoRequiredHelp}
           </label>
 
           <div className="grid gap-2">
-            <Label htmlFor={`${id}-photo`}>Example photo (optional)</Label>
+            <Label htmlFor={`${id}-photo`}>{m.examplePhoto}</Label>
             {values.photo ? (
               <div className="flex items-end gap-3">
                 <PhotoPreview file={values.photo} />
@@ -285,7 +282,7 @@ export function TaskForm({
                     setErrors(({ photo: _, ...rest }) => rest);
                   }}
                 >
-                  Remove photo
+                  {m.removePhoto}
                 </Button>
               </div>
             ) : (
@@ -299,18 +296,16 @@ export function TaskForm({
               />
             )}
             <FieldError id={`${id}-photo-error`} error={errors.photo} />
-            <p className="text-xs text-muted-foreground">
-              JPEG up to 2 MB. The employee sees it in the task on the phone, also offline.
-            </p>
+            <p className="text-xs text-muted-foreground">{m.photoHelp}</p>
           </div>
 
           <FormError message={errors.form} />
           <div className="flex gap-2">
             <Button type="submit" disabled={pending}>
-              {pending ? "Setting…" : count > 1 ? `Set ${count} tasks` : "Set task"}
+              {pending ? m.setting : m.setTasks(count)}
             </Button>
             <Button type="button" variant="ghost" onClick={onCancel}>
-              Cancel
+              {texts.common.cancel}
             </Button>
           </div>
         </form>
