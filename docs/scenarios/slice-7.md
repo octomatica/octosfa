@@ -1,6 +1,6 @@
 # Срез 7: готовность к запуску — сценарии и задачи
 
-> Статус: **план утверждён владельцем** · 2026-10-22 · В2 и В9 владелец решил сам: production и публикация в сторах — не в срезе 7, всё работает на staging ([#271](https://github.com/champion-automatica/octosfa/issues/271), [#272](https://github.com/champion-automatica/octosfa/issues/272) — «после MVP»); В1, В3–В8, В10, В11 приняты по рекомендации; В12 и пробелы Г1–Г9 решены архитектором. Всё записано в [ADR-0079](../adr/0079-slice-7-scope.md). Раздел «Визуальный стиль админки» в [RFC-4](../rfc/0004-ux.md#визуальный-стиль-админки) утверждён ([В7](#q7)).
+> Статус: **задачи 7.1–7.14 и 7.16 слиты 2026-10-22…23, ждёт приёмки**; нагрузочный тест на стенде Vultr не запускался (решение владельца 2026-10-23 «пока не тратить»), поэтому 7.15 не заведена — [«Приёмка и хвосты»](#приёмка-и-хвосты) · план утверждён владельцем 2026-10-22 · В2 и В9 владелец решил сам: production и публикация в сторах — не в срезе 7, всё работает на staging ([#271](https://github.com/champion-automatica/octosfa/issues/271), [#272](https://github.com/champion-automatica/octosfa/issues/272) — «после MVP»); В1, В3–В8, В10, В11 приняты по рекомендации; В12 и пробелы Г1–Г9 решены архитектором. Всё записано в [ADR-0079](../adr/0079-slice-7-scope.md). Раздел «Визуальный стиль админки» в [RFC-4](../rfc/0004-ux.md#визуальный-стиль-админки) утверждён ([В7](#q7)).
 > Основа: [план MVP §«Срезы»](../mvp-plan.md#срезы) (строка «7»); [RFC-3](../rfc/0003-architecture-and-process.md) §«Наблюдаемость и безопасность»; [RFC-0](../rfc/0000-domain-model.md) §«Масштаб» (срок хранения фото, напоминания), §«Решения» (клиент — контроллер, мы — обработчик); [RFC-5](../rfc/0005-reporting.md) §«Предагрегаты и цели по скорости», §«Стандартные отчёты» («Ответы»); [RFC-4](../rfc/0004-ux.md) (стиль). Отложенное в срез 7: [ADR-0005](../adr/0005-unowned-rfc-3-items.md) (журнал доступа Platform admin), [ADR-0069](../adr/0069-mobile-versioning-and-releases.md) (версии и релизы), [ADR-0078](../adr/0078-report-builder-out-of-mvp.md) (отчёт «Ответы», нагрузочный тест, предагрегаты), issues [#145](https://github.com/champion-automatica/octosfa/issues/145), [#258](https://github.com/champion-automatica/octosfa/issues/258), [#268](https://github.com/champion-automatica/octosfa/issues/268).
 > Задачи заведены GitHub Issues 2026-10-22 (столбец «Issue»); PR задачи закрывает свой issue (`Closes #N`).
 > Кто решает (владелец 2026-10-20): технические решения принимает архитектор, владелец отвечает только на вопросы объёма, продукта, интерфейса и денег.
@@ -16,6 +16,7 @@
 7. [Отложено: production и сторы](#отложено-production-и-сторы).
 8. [Расхождения со строкой плана MVP](#расхождения-со-строкой-плана-mvp).
 9. [Что нужно от владельца](#что-нужно-от-владельца-для-среза-7).
+10. [Приёмка и хвосты](#приёмка-и-хвосты).
 
 ---
 
@@ -25,7 +26,7 @@
 | --- | --- |
 | Предыдущий срез принят | **нет**: срез 5 — все 16 задач слиты 2026-10-22, ждёт приёмки ([slice-5.md §«Приёмка и хвосты»](slice-5.md#приёмка-и-хвосты)); срез 4 ждёт приёмки на staging; срез 3 — ручного прогона [#191](https://github.com/champion-automatica/octosfa/issues/191). Срез 6 вынесен из MVP ([ADR-0078](../adr/0078-report-builder-out-of-mvp.md)). Начинать ли срез 7 до приёмок — [В1](#q1) |
 | 1. Требования | RFC-0…5 утверждены. «DPA для клиентов» из плана MVP нужен до настоящих данных клиента, а их в срезе 7 нет ([В10](#q10)). Раздел стиля админки в RFC-4 — [В7](#q7). Остальные пробелы — в [«Пробелы RFC»](#пробелы-rfc), закрываются ADR задач до кода |
-| 2. Контракты | **не пройден**: `app_release` и admin API релизов, заголовок `X-Latest-App-Version` в `mobile.yaml` (7.6); детальный вид в `ReportDefinition` и шаблон `answers` (7.13); `platform_access_log` и API журнала (7.3); удаление фото по сроку (7.4). Идут первыми задачами волны 1 |
+| 2. Контракты | **пройден**: PR #292 (7.6), #296 (7.13), #294 (7.3), #295 (7.4) — было: `app_release` и admin API релизов, заголовок `X-Latest-App-Version` в `mobile.yaml` (7.6); детальный вид в `ReportDefinition` и шаблон `answers` (7.13); `platform_access_log` и API журнала (7.3); удаление фото по сроку (7.4). Идут первыми задачами волны 1 |
 | 3. План среза | этот документ |
 
 ---
@@ -92,7 +93,7 @@
 
 | # | Пробел | Решение | Кто |
 | --- | --- | --- | --- |
-| <a id="g1"></a>Г1 | **Алерты и метрики** (RFC-3 §«Наблюдаемость»: метрики синхронизации, алерт «визиты не доходят 24 ч») | всё в **Sentry**, без Prometheus и Grafana: ошибки всех частей, проверки доступности `api…/health` и админки раз в минуту, check-in воркера (цикл витрин, удаление по сроку, разворот плана). Задача воркера раз в 5 мин проверяет пороги и шлёт предупреждение: старейшее событие `rpt_outbox` > 5 мин, выгрузка в работе > 15 мин, фото без `complete` > 24 ч, доля отклонённых визитов за сутки > 5 %. Получатель — владелец (email). «Сотрудник без синхронизации > 24 ч» для людей — уже на главной ([ADR-0073](../adr/0073-project-home-page.md)). Окружение — staging; production подключит те же правила ([#271](https://github.com/champion-automatica/octosfa/issues/271)). Если лимитов бесплатного плана Sentry не хватит — платный план, решение владельца | 7.1 |
+| <a id="g1"></a>Г1 | **Алерты и метрики** (RFC-3 §«Наблюдаемость»: метрики синхронизации, алерт «визиты не доходят 24 ч») | всё в **Sentry**, без Prometheus и Grafana: ошибки всех частей, проверки доступности `api…/health` и админки раз в минуту, check-in воркера (цикл витрин, удаление по сроку, разворот плана). Задача воркера раз в 5 мин проверяет пороги и шлёт предупреждение: старейшее событие `rpt_outbox` > 5 мин, выгрузка в работе > 15 мин, фото без `complete` > 24 ч, доля отклонённых визитов за сутки > 5 %. Получатель — владелец (email). «Сотрудник без синхронизации > 24 ч» для людей — уже на главной ([ADR-0073](../adr/0073-project-home-page.md)). Окружение — staging; production подключит те же правила ([#271](https://github.com/champion-automatica/octosfa/issues/271)). Если лимитов бесплатного плана Sentry не хватит — платный план, решение владельца. Сделано по [ADR-0092](../adr/0092-alerts-in-sentry.md): владелец выбрал бесплатный план — один монитор cron `worker` и одна проверка доступности (только API), правила писем владелец заводит по [runbook](../runbooks/sentry-alerts.md) | 7.1 |
 | <a id="g2"></a>Г2 | **Как удалять по сроку и что ещё хранится ограниченно** | ежедневная задача воркера: фото с `expires_at` < сейчас пачками — удалить оригинал и превью `_400` в B2, `photo.deleted_at`, событие в `rpt_outbox` → `fact_photo.deleted`; фото-примеры задач — так же. Смена срока пересчитывает `expires_at` не удалённых фото от даты загрузки (сокращение — не раньше чем через 14 дней, [В3](#q3)). Напоминание считается на лету (ближайший `expires_at`), состояние «закрыто» — в браузере. Служебные данные: строки `report_export` — 30 дней после срока файла, `visit_rejection` — 12 месяцев, журнал доступа — 24 месяца, логи контейнеров — 14 дней (ротация Docker), Sentry — по плану (90 дней) | 7.4 |
 | <a id="g3"></a>Г3 | **Где писать журнал доступа** | в одном месте, где API выставляет Platform admin контекст клиента ([ADR-0001](../adr/0001-rls-session-context.md), [ADR-0005](../adr/0005-unowned-rfc-3-items.md)): строка на HTTP-запрос (не на SQL) в той же транзакции; не записалось — запрос падает. Таблица `platform_access_log` без тенантной RLS: вставка — роли приложения, чтение — только через API Platform admin, изменения и удаления — нет (кроме очистки по сроку). Поля: время, пользователь, клиент, проект, метод, шаблон маршрута, статус, `request_id` | 7.3 |
 | <a id="g4"></a>Г4 | **Детальные строки в компиляторе** (ADR-0063, ADR-0065: в v1 таблица всегда сгруппирована) | совместимое расширение `ReportDefinition` (вид `table` с `detail: true`, без метрик) и значения `val_text`; постраничная выдача ключом `(visit_date, visit_id, question_key, product_id)` по 500 строк; лимит 93 дня — в схеме и компиляторе; цель RFC-5 «30 дней с фильтром по сети ≤ 5 с». Шаблон `answers` — восьмой в `contracts/report-templates/`, в старых проектах появляется механизмом [ADR-0066](../adr/0066-standard-reports-and-question-binding.md). Решено в [ADR-0087](../adr/0087-answers-report.md): отдельный вид `answers` вместо `table` с `detail: true` | 7.13 |
@@ -162,24 +163,24 @@
 
 ## Задачи
 
-| # | Задача | Зависит от | Чувствительная | Решение | Волна | Issue |
-| --- | --- | --- | --- | --- | --- | --- |
-| 7.1 | Алерты, метрики работы и runbooks (staging) | — | да | Г1 | 2 | [#273](https://github.com/champion-automatica/octosfa/issues/273) |
-| 7.2 | Фильтр Sentry: пробелы [#38](https://github.com/champion-automatica/octosfa/issues/38) | — | да | В6 | 1 | [#274](https://github.com/champion-automatica/octosfa/issues/274) |
-| 7.3 | Журнал доступа Platform admin: запись, API, страница «Access log» | — | да | В5, Г3 | 1 | [#275](https://github.com/champion-automatica/octosfa/issues/275) |
-| 7.4 | Сроки хранения: удаление фото, напоминания и продление, сроки служебных данных | — | да | В3, Г2 | 1 | [#276](https://github.com/champion-automatica/octosfa/issues/276) |
-| 7.5 | GDPR: `delete-project-data`, `anonymize-user`, реестр обработки и субобработчиков, runbooks | 7.4 | да | В4 | 2 | [#277](https://github.com/champion-automatica/octosfa/issues/277) |
-| 7.6 | Релизы: таблица `app_release`, admin API, минимум из БД, `X-Latest-App-Version` | — | да | [ADR-0069](../adr/0069-mobile-versioning-and-releases.md) п. 4, 6, 7 | 1 | [#278](https://github.com/champion-automatica/octosfa/issues/278) |
-| 7.7 | Админка: раздел «App versions» | 7.6 | нет | ADR-0069 п. 12–15 | 1 | [#279](https://github.com/champion-automatica/octosfa/issues/279) |
-| 7.8 | Мобилка: полоса «Update available» | 7.6 | нет | ADR-0069 п. 6, В11 | 1 | [#280](https://github.com/champion-automatica/octosfa/issues/280) |
-| 7.9 | Релизный процесс мобилки без сторов: `CHANGELOG.md`, теги, GitHub Release, App Distribution | 7.8 | да | В9, В11, Г8 | 2 | [#282](https://github.com/champion-automatica/octosfa/issues/282) |
-| 7.10 | Админка: палитра из иконки и тёмная тема | — | нет | В7, Г7 | 1 | [#283](https://github.com/champion-automatica/octosfa/issues/283) |
-| 7.11 | Админка: справка и FAQ — каркас, поиск, «?», правило для агентов | — | нет | Г6, [ADR-0084](../adr/0084-admin-help.md) | 1 | [#284](https://github.com/champion-automatica/octosfa/issues/284) |
-| 7.12 | Справка: статьи по срезам 0–5 и 7 для всех ролей, FAQ | 7.3, 7.4, 7.7, 7.10, 7.11, 7.13 | нет | — | 2 | [#285](https://github.com/champion-automatica/octosfa/issues/285) |
-| 7.13 | Отчёт «Ответы»: детальные строки в компиляторе, шаблон, экран, Excel | — | да | В8, Г4 | 1 | [#286](https://github.com/champion-automatica/octosfa/issues/286) |
-| 7.14 | Нагрузочный тест на объёмах RFC-0 | 7.13 | нет | Г5 | 2 | [#287](https://github.com/champion-automatica/octosfa/issues/287) |
-| 7.15 | Предагрегаты — **только если 7.14 не уложился в цели** | 7.14 | да | ADR-0078 п. 3 | 2 | заводится по итогам 7.14 |
-| 7.16 | Сквозные тесты, демо-набор и инструкция staging среза 7 | 7.3, 7.4, 7.7, 7.8, 7.10, 7.11, 7.13 | нет | — | 2 | [#288](https://github.com/champion-automatica/octosfa/issues/288) |
+| # | Задача | Зависит от | Чувствительная | Решение | Волна | Issue | PR | ADR |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 7.1 | Алерты, метрики работы и runbooks (staging) | — | да | Г1 | 2 | [#273](https://github.com/champion-automatica/octosfa/issues/273) | [#304](https://github.com/champion-automatica/octosfa/pull/304) | [0092](../adr/0092-alerts-in-sentry.md) |
+| 7.2 | Фильтр Sentry: пробелы [#38](https://github.com/champion-automatica/octosfa/issues/38) | — | да | В6 | 1 | [#274](https://github.com/champion-automatica/octosfa/issues/274) | [#289](https://github.com/champion-automatica/octosfa/pull/289) | — |
+| 7.3 | Журнал доступа Platform admin: запись, API, страница «Access log» | — | да | В5, Г3 | 1 | [#275](https://github.com/champion-automatica/octosfa/issues/275) | [#294](https://github.com/champion-automatica/octosfa/pull/294) | [0085](../adr/0085-platform-access-log.md) |
+| 7.4 | Сроки хранения: удаление фото, напоминания и продление, сроки служебных данных | — | да | В3, Г2 | 1 | [#276](https://github.com/champion-automatica/octosfa/issues/276) | [#295](https://github.com/champion-automatica/octosfa/pull/295) | [0086](../adr/0086-photo-retention.md) |
+| 7.5 | GDPR: `delete-project-data`, `anonymize-user`, реестр обработки и субобработчиков, runbooks | 7.4 | да | В4 | 2 | [#277](https://github.com/champion-automatica/octosfa/issues/277) | [#303](https://github.com/champion-automatica/octosfa/pull/303) | [0091](../adr/0091-gdpr-erasure-commands.md) |
+| 7.6 | Релизы: таблица `app_release`, admin API, минимум из БД, `X-Latest-App-Version` | — | да | [ADR-0069](../adr/0069-mobile-versioning-and-releases.md) п. 4, 6, 7 | 1 | [#278](https://github.com/champion-automatica/octosfa/issues/278) | [#292](https://github.com/champion-automatica/octosfa/pull/292) | [0081](../adr/0081-app-release-table-and-versions-api.md) |
+| 7.7 | Админка: раздел «App versions» | 7.6 | нет | ADR-0069 п. 12–15 | 1 | [#279](https://github.com/champion-automatica/octosfa/issues/279) | [#299](https://github.com/champion-automatica/octosfa/pull/299) | [0089](../adr/0089-app-versions-screen.md) |
+| 7.8 | Мобилка: полоса «Update available» | 7.6 | нет | ADR-0069 п. 6, В11 | 1 | [#280](https://github.com/champion-automatica/octosfa/issues/280) | [#300](https://github.com/champion-automatica/octosfa/pull/300) | — |
+| 7.9 | Релизный процесс мобилки без сторов: `CHANGELOG.md`, теги, GitHub Release, App Distribution | 7.8 | да | В9, В11, Г8 | 2 | [#282](https://github.com/champion-automatica/octosfa/issues/282) | [#302](https://github.com/champion-automatica/octosfa/pull/302) | [0090](../adr/0090-mobile-release-without-stores.md) |
+| 7.10 | Админка: палитра из иконки и тёмная тема | — | нет | В7, Г7 | 1 | [#283](https://github.com/champion-automatica/octosfa/issues/283) | [#290](https://github.com/champion-automatica/octosfa/pull/290) | [0080](../adr/0080-admin-theme-tokens.md) |
+| 7.11 | Админка: справка и FAQ — каркас, поиск, «?», правило для агентов | — | нет | Г6, [ADR-0084](../adr/0084-admin-help.md) | 1 | [#284](https://github.com/champion-automatica/octosfa/issues/284) | [#293](https://github.com/champion-automatica/octosfa/pull/293) | [0084](../adr/0084-admin-help.md) |
+| 7.12 | Справка: статьи по срезам 0–5 и 7 для всех ролей, FAQ | 7.3, 7.4, 7.7, 7.10, 7.11, 7.13 | нет | — | 2 | [#285](https://github.com/champion-automatica/octosfa/issues/285) | [#301](https://github.com/champion-automatica/octosfa/pull/301) | — |
+| 7.13 | Отчёт «Ответы»: детальные строки в компиляторе, шаблон, экран, Excel | — | да | В8, Г4 | 1 | [#286](https://github.com/champion-automatica/octosfa/issues/286) | [#296](https://github.com/champion-automatica/octosfa/pull/296) | [0087](../adr/0087-answers-report.md) |
+| 7.14 | Нагрузочный тест на объёмах RFC-0 | 7.13 | нет | Г5 | 2 | [#287](https://github.com/champion-automatica/octosfa/issues/287) | [#306](https://github.com/champion-automatica/octosfa/pull/306) (инструменты; прогон на Vultr не делался, issue открыт) | [0093](../adr/0093-load-test-stand.md) |
+| 7.15 | Предагрегаты — **только если 7.14 не уложился в цели** | 7.14 | да | ADR-0078 п. 3 | 2 | заводится по итогам 7.14 | — | — |
+| 7.16 | Сквозные тесты, демо-набор и инструкция staging среза 7 | 7.3, 7.4, 7.7, 7.8, 7.10, 7.11, 7.13 | нет | — | 2 | [#288](https://github.com/champion-automatica/octosfa/issues/288) | [#305](https://github.com/champion-automatica/octosfa/pull/305) | — |
 
 Параллельно: в волне 1 всё, кроме 7.7 и 7.8 (после 7.6). Волна 2: 7.1, 7.5 (после 7.4), 7.9 (после 7.8), 7.14 (после 7.13); 7.12 и 7.16 — когда готовы экраны волны 1. Критический путь — 7.13 → 7.14 → (7.15) и 7.6 → 7.8 → 7.9.
 
@@ -444,3 +445,35 @@
 - **Релизы Android:** ключ подписи на Manjaro и его копия вне машины, группа тестеров в Firebase App Distribution ([Г8](#g8)).
 - **Ручные проверки:** [#191](https://github.com/champion-automatica/octosfa/issues/191) (срез 3), [#96](https://github.com/champion-automatica/octosfa/issues/96), [#83](https://github.com/champion-automatica/octosfa/issues/83) ([S7-12](#s7-devices)); приёмки срезов 3, 4, 5 по порядку.
 - Сливать чувствительные PR: 7.1–7.6, 7.9, 7.13, 7.15.
+
+---
+
+## Приёмка и хвосты
+
+Состояние на 2026-10-23 (аудит среза 7). Шаги staging — [demo/README.md §«Срез 7»](../../demo/README.md#срез-7-срок-хранения-журнал-доступа-версии-тема-справка-ответы).
+
+| Сценарий | Шаг staging | Автотесты (помечены id сценария) |
+| --- | --- | --- |
+| [S7-1](#s7-ready) | все шаги ниже и день полевого сотрудника | — |
+| [S7-2](#s7-alerts) алерты | после одноразовой настройки Sentry по [runbook](../runbooks/sentry-alerts.md): остановить воркер, затем API на staging | пороги и check-in — `apps/worker/src/alerts/` |
+| [S7-3](#s7-retention) срок хранения | шаг 6 | e2e `retention`, API `retention.test.ts`, воркер `retention.test.ts` |
+| [S7-4](#s7-gdpr) GDPR | по [runbook](../runbooks/gdpr-requests.md) на тестовом проекте staging | `apps/api/src/gdpr/commands.test.ts`, `packages/db` `erasure.test.ts` |
+| [S7-5](#s7-access) журнал доступа | шаг 4 | e2e `access-log`, API `access-log.test.ts` |
+| [S7-6](#s7-release) релиз и полоса | шаг 5 и первый релиз `mobile/v1.0.0` | API `releases.test.ts`, `mobile-it` `update_test.dart`, Maestro `06_update_available` |
+| [S7-7](#s7-versions) «App versions» | шаг 5 | e2e `app-versions`, `app-versions-page.test.tsx` |
+| [S7-8](#s7-theme) тема | шаг 1 | e2e `visits-theme`, тесты контраста токенов |
+| [S7-9](#s7-help) справка | шаг 2 | e2e `help`, `help.test.ts`, `help-coverage.test.ts` |
+| [S7-10](#s7-answers) «Ответы» | шаг 3 | e2e `reports-fresh`, `visits-reports`, API `answers.test.ts` |
+| [S7-11](#s7-load) цели скорости | прогон workflow «Load test» на Vultr ([ADR-0093](../adr/0093-load-test-stand.md)) | генератор на малом объёме в CI |
+| [S7-12](#s7-devices) телефоны и Sentry | [#96](https://github.com/champion-automatica/octosfa/issues/96), [#83](https://github.com/champion-automatica/octosfa/issues/83) | — |
+
+**Не сделано и почему:**
+
+- **S7-11 и 7.15.** Инструменты нагрузочного теста слиты (PR #306), прогон на временном сервере Vultr (~2 $) владелец отложил 2026-10-23. [#287](https://github.com/champion-automatica/octosfa/issues/287) открыт до прогона. Прикидка на песочнице (100 сотрудников, Postgres на 2 общих ядрах) — «Ответы» p95 6,4 с при цели 5 с, стандартный отчёт 3,4 с при цели 2 с: на настоящем железе может уложиться, но 7.15 вероятна. Без прогона S7-1 закрывается без рекомендации по размеру production — она нужна только [#271](https://github.com/champion-automatica/octosfa/issues/271).
+- **Логи без персональных данных.** [#291](https://github.com/champion-automatica/octosfa/issues/291): текст ошибки Drizzle с параметрами запроса (email, ФИО) попадает в логи pino API и воркера; в Sentry уже вырезается (7.2). Небольшая правка, нужна до первых настоящих данных.
+
+**Одноразовые шаги владельца:**
+
+- Sentry: правила писем и проверка доступности API — [runbooks/sentry-alerts.md](../runbooks/sentry-alerts.md) (S7-2). Регион организации Sentry — записать в [docs/gdpr/subprocessors.md](../gdpr/subprocessors.md) (нужен ЕС до первых данных клиента).
+- Релиз Android: ключ подписи, Ruby, App Distribution, Environment `mobile-release` — [infra/CLAUDE.md §«Релиз мобилки»](../../infra/CLAUDE.md#релиз-мобилки); затем PR «Release 1.0.0» с номером сборки больше последнего в TestFlight и тег `mobile/v1.0.0` (S7-6).
+- Ручные проверки: [#96](https://github.com/champion-automatica/octosfa/issues/96), [#83](https://github.com/champion-automatica/octosfa/issues/83) (S7-12), [#191](https://github.com/champion-automatica/octosfa/issues/191) (срез 3); приёмки срезов 3, 4, 5 по порядку.

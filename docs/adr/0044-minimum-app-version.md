@@ -2,7 +2,7 @@
 
 Статус: утверждён (архитектор) · 2026-10-20 · затрагивает RFC-1 §«Аутентификация и безопасность офлайн» («Минимальная версия приложения»); RFC-2 §«Правила публикации», §«Совместимость приложения»; RFC-4 §«Чего нет»; [ADR-0021](0021-mobile-sync-client.md) п. 9; задача 3.8 ([slice-3.md](../scenarios/slice-3.md#38-минимальная-версия-приложения)), пробел [Г6](../scenarios/slice-3.md#g6), сценарий [S3-8](../scenarios/slice-3.md#s3-min-version)
 
-> Изменено [ADR-0069](0069-mobile-versioning-and-releases.md): источник минимума — строка `app_release` с флагом `min_supported`, переменная `MIN_APP_VERSION` остаётся аварийным верхним пределом (п. 1); экран «Update the app» и полоса «Update available» получают ссылку в магазин (п. 7).
+> Изменено [ADR-0069](0069-mobile-versioning-and-releases.md): источник минимума — строка `app_release` с флагом `min_supported`, переменная `MIN_APP_VERSION` остаётся аварийным верхним пределом (п. 1); экран «Update the app» и полоса «Update available» получают ссылку в магазин (п. 7). Сделано [ADR-0081](0081-app-release-table-and-versions-api.md) (задача 7.6); ссылка в магазин — после публикации в сторах ([ADR-0079](0079-slice-7-scope.md), [#272](https://github.com/champion-automatica/octosfa/issues/272)).
 
 ## Контекст
 

@@ -52,7 +52,7 @@ RFC-4 (UX конструктора и мобильного визита) и RFC-
 | 4 | все 13 задач слиты 2026-10-21 (последняя — PR #225), ждёт приёмки на staging | [slice-4.md](scenarios/slice-4.md), [ADR-0049](adr/0049-slice-4-scope.md) | приёмка волн 1 и 2 по [demo/README.md](../demo/README.md#срез-4-команда-задачи-и-супервайзер); [#226](https://github.com/champion-automatica/octosfa/issues/226) — без правки сейчас |
 | 5 | все 16 задач слиты 2026-10-22 (последняя — PR #264), ждёт приёмки на staging | [slice-5.md](scenarios/slice-5.md), [ADR-0061](adr/0061-slice-5-scope.md) | приёмка по [demo/README.md](../demo/README.md#срез-5-отчёты-наблюдатели-и-визиты-за-2-недели) после среза 4; правило B2 на `exports/` и превью старых фото на staging — [slice-5.md §«Приёмка и хвосты»](scenarios/slice-5.md#приёмка-и-хвосты) |
 | 6 | вынесен из MVP 2026-10-22 | [ADR-0078](adr/0078-report-builder-out-of-mvp.md) | конструктор — [#267](https://github.com/champion-automatica/octosfa/issues/267) с меткой «после MVP» |
-| 7 | план утверждён 2026-10-22, задачи 7.1–7.16 заведены | [slice-7.md](scenarios/slice-7.md), [ADR-0079](adr/0079-slice-7-scope.md) | production и сторы вынесены после MVP ([#271](https://github.com/champion-automatica/octosfa/issues/271), [#272](https://github.com/champion-automatica/octosfa/issues/272)) |
+| 7 | задачи 7.1–7.14 и 7.16 слиты 2026-10-23, ждёт приёмки; прогон нагрузочного теста на Vultr отложен владельцем, 7.15 не заведена | [slice-7.md](scenarios/slice-7.md), [ADR-0079](adr/0079-slice-7-scope.md) | production и сторы вынесены после MVP ([#271](https://github.com/champion-automatica/octosfa/issues/271), [#272](https://github.com/champion-automatica/octosfa/issues/272)) |
 
 ## После MVP
 
