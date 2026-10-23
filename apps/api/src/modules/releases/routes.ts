@@ -3,34 +3,23 @@
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import type { ReleaseFields, ReleaseRow } from "./platform/store.ts";
 import type { ReleaseList, ReleaseRefusal, ReleasesService, ReleaseView } from "./service.ts";
 
-const FAILURE: Record<ReleaseRefusal, readonly [number, string, string]> = {
-  not_found: [404, "Not Found", "Not found"],
-  version_taken: [409, "Conflict", "body/version A release with this version already exists"],
-  build_taken: [409, "Conflict", "body/build A release with this build already exists"],
-  released_at_required: [400, "Bad Request", "body/released_at Required for a released version"],
-  minimum_not_released: [
-    400,
-    "Bad Request",
-    "body/min_supported Only a released version can be the minimum supported one",
-  ],
-  minimum_conflict: [
-    409,
-    "Conflict",
-    "body/min_supported Another version was marked the minimum at the same time: reload and retry",
-  ],
-  minimum_stays_released: [
-    400,
-    "Bad Request",
-    "body/status The minimum supported version stays released: mark another version as the minimum first",
-  ],
-};
+const FAILURE = (m: Messages): Record<ReleaseRefusal, readonly [number, string, string]> => ({
+  not_found: [404, "Not Found", m.common.notFound],
+  version_taken: [409, "Conflict", `body/version ${m.releases.versionTaken}`],
+  build_taken: [409, "Conflict", `body/build ${m.releases.buildTaken}`],
+  released_at_required: [400, "Bad Request", `body/released_at ${m.releases.releasedAtRequired}`],
+  minimum_not_released: [400, "Bad Request", `body/min_supported ${m.releases.minimumNotReleased}`],
+  minimum_conflict: [409, "Conflict", `body/min_supported ${m.releases.minimumConflict}`],
+  minimum_stays_released: [400, "Bad Request", `body/status ${m.releases.minimumStaysReleased}`],
+});
 
 function sendFailure(reply: FastifyReply, reason: ReleaseRefusal) {
-  const [status, error, message] = FAILURE[reason];
+  const [status, error, message] = FAILURE(messages())[reason];
   return reply.code(status).send({ statusCode: status, error, message });
 }
 
@@ -105,13 +94,15 @@ const AppReleaseList = z
 const VERSION = /^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$/;
 
 const fields = {
-  version: z.string().regex(VERSION, { error: "Not a version MAJOR.MINOR.PATCH" }),
+  version: z.string().regex(VERSION, { error: () => messages().releases.notVersion }),
   build: z.number().int().min(1).max(2_147_483_647),
   platforms: z
     .array(Platform)
     .min(1)
     .max(2)
-    .refine((p) => new Set(p).size === p.length, { error: "Platforms repeat" }),
+    .refine((p) => new Set(p).size === p.length, {
+      error: () => messages().releases.platformsRepeat,
+    }),
   status: Status,
   released_at: z.iso.date().nullable(),
   notes: z.string().max(20_000),
@@ -222,7 +213,7 @@ export function adminRoutes(service: ReleasesService, auth: Auth): FastifyPlugin
           return reply.code(403).send({
             statusCode: 403,
             error: "Forbidden",
-            message: "Platform admin, Project admin or observer only",
+            message: messages().releases.forbidden,
           });
         }
         return listBody(list);

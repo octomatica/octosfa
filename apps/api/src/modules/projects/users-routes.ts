@@ -3,6 +3,7 @@
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { type Messages, messages } from "../../i18n/index.ts";
 import {
   type Auth,
   currentUser,
@@ -14,43 +15,29 @@ import { USER_COLUMNS, USER_ROW_ERROR_CODES } from "./user-rows.ts";
 import type { MemberRow, UserRefusal, UsersService } from "./users.ts";
 import type { ImportFiles, UsersImport } from "./users-import.ts";
 
-const REFUSALS: Record<UserRefusal, readonly [400 | 403 | 404 | 409, string, string]> = {
-  not_found: [404, "Not Found", "Not found"],
-  device_not_found: [404, "Not Found", "Not found"],
-  forbidden: [403, "Forbidden", "Only Platform admin and the Project admin manage project users"],
-  already_member: [409, "Conflict", "This user is already a member of the project"],
-  other_client: [
-    409,
-    "Conflict",
-    "This email belongs to a user of another client: only Platform admin adds them",
-  ],
-  other_project: [
-    409,
-    "Conflict",
-    "This user cannot get this role here: a field worker or supervisor is a member of exactly one project",
-  ],
-  supervisor_unknown: [400, "Bad Request", "body/supervisor_id Not a supervisor of this project"],
+const REFUSALS = (
+  m: Messages,
+): Record<UserRefusal, readonly [400 | 403 | 404 | 409, string, string]> => ({
+  not_found: [404, "Not Found", m.common.notFound],
+  device_not_found: [404, "Not Found", m.common.notFound],
+  forbidden: [403, "Forbidden", m.users.forbidden],
+  already_member: [409, "Conflict", m.users.alreadyMember],
+  other_client: [409, "Conflict", m.users.otherClient],
+  other_project: [409, "Conflict", m.users.otherProject],
+  supervisor_unknown: [400, "Bad Request", `body/supervisor_id ${m.users.supervisorUnknown}`],
   supervisor_not_allowed: [
     400,
     "Bad Request",
-    "body/supervisor_id Only a field worker or supervisor reports to a supervisor",
+    `body/supervisor_id ${m.users.supervisorNotAllowed}`,
   ],
-  cycle: [
-    409,
-    "Conflict",
-    "body/supervisor_id Cycle in the org structure: this supervisor reports to the user",
-  ],
-  shared_account: [
-    409,
-    "Conflict",
-    "The account is also a member of other projects: only Platform admin changes it",
-  ],
-  self: [409, "Conflict", "You cannot change your own role, deactivate or remove yourself"],
-  mobile_member: [409, "Conflict", "A field worker or supervisor is deactivated, not removed"],
-};
+  cycle: [409, "Conflict", `body/supervisor_id ${m.users.cycle}`],
+  shared_account: [409, "Conflict", m.users.sharedAccount],
+  self: [409, "Conflict", m.users.self],
+  mobile_member: [409, "Conflict", m.users.mobileMember],
+});
 
 function sendRefusal(reply: FastifyReply, reason: UserRefusal) {
-  const [status, error, message] = REFUSALS[reason];
+  const [status, error, message] = REFUSALS(messages())[reason];
   return reply.code(status).send({ statusCode: status, error, message });
 }
 

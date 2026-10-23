@@ -3,6 +3,7 @@
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import type { AdminFailure } from "./admin.ts";
 import {
@@ -13,17 +14,20 @@ import {
   SHORTEN_DELAY_DAYS,
 } from "./retention.ts";
 
-const FAILURES: Partial<Record<AdminFailure, [status: number, error: string, message: string]>> = {
-  not_found: [404, "Not Found", "Not found"],
-  forbidden: [
-    403,
-    "Forbidden",
-    "Only Platform admin and the Project admin manage the photo retention",
-  ],
-};
+const FAILURES = (
+  m: Messages,
+): Partial<Record<AdminFailure, [status: number, error: string, message: string]>> => ({
+  not_found: [404, "Not Found", m.common.notFound],
+  forbidden: [403, "Forbidden", m.visits.retentionForbidden],
+});
 
 function sendFailure(reply: FastifyReply, reason: AdminFailure) {
-  const [status, error, message] = FAILURES[reason] ?? [500, "Internal Server Error", "Failed"];
+  const m = messages();
+  const [status, error, message] = FAILURES(m)[reason] ?? [
+    500,
+    "Internal Server Error",
+    m.common.internal,
+  ];
   return reply.code(status).send({ statusCode: status, error, message });
 }
 

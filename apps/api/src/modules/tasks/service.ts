@@ -5,6 +5,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { type AppDatabase, lockChangeSeq, type Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
+import { messages } from "../../i18n/index.ts";
 import { type CurrentUser, mobileContext } from "../auth/index.ts";
 import type { OutletSummary, TaskOutlet, TaskOutlets, VisitOutlets } from "../catalog/index.ts";
 import type {
@@ -583,11 +584,7 @@ export class TasksService {
         change.dueDate !== undefined &&
         change.dueDate < localDate(timezone, this.deps.now())
       ) {
-        return fail(
-          "invalid",
-          "body/due_date",
-          "body/due_date must not be before today in the project's time zone",
-        );
+        return fail("invalid", "body/due_date", `body/due_date ${messages().tasks.dueBeforeToday}`);
       }
       await updateTask(tx, id, {
         description: change.description,
@@ -643,8 +640,8 @@ export class TasksService {
       if (pairs.has(pair)) {
         return fail(
           "invalid",
-          `body/items/${n}/outlet_id`,
-          `body/items/${n}/outlet_id repeats an outlet and assignee of the request`,
+          `body/items/${n}`,
+          `body/items/${n} ${messages().tasks.itemRepeats}`,
         );
       }
       pairs.add(pair);
@@ -654,14 +651,14 @@ export class TasksService {
         return fail(
           "invalid",
           `body/items/${n}/assignee_id`,
-          `body/items/${n}/assignee_id must be an active field worker or supervisor of the project`,
+          `body/items/${n}/assignee_id ${messages().tasks.itemAssignee}`,
         );
       }
       if (refused) {
         return fail(
           "invalid",
           `body/items/${n}/outlet_id`,
-          `body/items/${n}/outlet_id must be an active outlet of the project`,
+          `body/items/${n}/outlet_id ${messages().tasks.itemOutlet}`,
         );
       }
     }
@@ -689,21 +686,21 @@ export class TasksService {
         return fail(
           "invalid",
           "body/example_photo",
-          `body/example_photo must be at most ${PHOTO_MAX_BYTES / (1024 * 1024)} MB`,
+          `body/example_photo ${messages().tasks.photoAtMost(PHOTO_MAX_BYTES / (1024 * 1024))}`,
         );
       }
       if (!isJpeg(photo)) {
-        return fail("invalid", "body/example_photo", "body/example_photo must be a JPEG file");
+        return fail(
+          "invalid",
+          "body/example_photo",
+          `body/example_photo ${messages().tasks.photoJpeg}`,
+        );
       }
     }
     const checked = await this.deps.appDb.withContext(actor, async (tx) => {
       const timezone = await this.timezone(tx, projectId);
       if (input.dueDate < localDate(timezone, this.deps.now())) {
-        return fail(
-          "invalid",
-          "body/due_date",
-          "body/due_date must not be before today in the project's time zone",
-        );
+        return fail("invalid", "body/due_date", `body/due_date ${messages().tasks.dueBeforeToday}`);
       }
       return (
         (await this.checkItems(tx, actor, input.items)) ?? ({ ok: true, value: undefined } as const)

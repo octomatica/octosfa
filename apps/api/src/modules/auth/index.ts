@@ -3,6 +3,7 @@
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import { messages } from "../../i18n/index.ts";
 import type { ProjectDirectory } from "../projects/index.ts";
 import { AccountAccess, UPLOAD_WINDOW_SECONDS } from "./accounts.ts";
 import { DbKeys, KeyCipher } from "./db-keys.ts";
@@ -155,13 +156,13 @@ export function createAuth(options: AuthOptions): Auth {
       const user = token ? await tokens.verify(token, app) : undefined;
       if (!user) {
         reply.header("www-authenticate", "Bearer");
-        return sendError(reply, 401, "Missing, invalid or expired access token");
+        return sendError(reply, 401, messages().auth.invalidAccessToken);
       }
       if (platformAdmin && !user.isPlatformAdmin) {
-        return sendError(reply, 403, "Platform admin only");
+        return sendError(reply, 403, messages().auth.platformAdminOnly);
       }
       if (user.uploadUntil && !outbox) {
-        return sendError(reply, 403, "Account deactivated: only the outbox upload is accepted");
+        return sendError(reply, 403, messages().auth.uploadOnly);
       }
       setCurrentUser(request, user);
     };

@@ -1,6 +1,8 @@
 // Meaning of the columns of a SKU file (task 2.5, RFC-0 «Справочники проекта», ADR-0030 п. 1): the
 // same rules as the outlet file. Known columns are fields of the SKU; any other column is an extra
 // attribute (`product_attribute`) named by its header. Pure: no database.
+
+import { messages } from "../../i18n/index.ts";
 import {
   MAX_TEXT,
   normaliseHeader,
@@ -53,15 +55,15 @@ function mapColumns(header: string[]): ColumnMap {
     if (name === "") return;
     const column = KNOWN.get(normaliseHeader(name));
     const id = column ?? name;
-    if (seen.has(id)) throw new FileError(`Column «${name}» appears twice in the first row`);
+    if (seen.has(id)) throw new FileError(messages().file.columnTwice(name));
     seen.add(id);
     if (column) known.set(column, index);
-    else if (name.length > MAX_TEXT) throw new FileError("A column name is too long");
+    else if (name.length > MAX_TEXT) throw new FileError(messages().file.columnNameTooLong);
     else extra.push({ index, key: name });
   });
   const missing = REQUIRED.filter((c) => !known.has(c));
   if (missing.length > 0) {
-    throw new FileError(`Required columns are missing: ${missing.join(", ")}`);
+    throw new FileError(messages().file.missingColumns(missing));
   }
   return { known, extra };
 }
@@ -77,6 +79,7 @@ export function productRows(table: Table): ProductRows {
   const codes = new Map<string, number>();
   const headerOf = (c: ProductColumn) => table.header[columns.known.get(c) ?? -1]?.trim() ?? c;
 
+  const m = messages();
   for (const { row, cells } of table.rows) {
     const rowErrors: RowError[] = [];
     const fail = (column: string, code: RowErrorCode, message: string) =>
@@ -85,23 +88,18 @@ export function productRows(table: Table): ProductRows {
       const index = columns.known.get(c);
       if (index === undefined) return undefined;
       const value = (cells[index] ?? "").trim();
-      if (value.length > MAX_TEXT) fail(headerOf(c), "too_long", `At most ${MAX_TEXT} characters`);
+      if (value.length > MAX_TEXT) fail(headerOf(c), "too_long", m.file.tooLong(MAX_TEXT));
       return value;
     };
 
     const externalCode = text("external_code") ?? "";
     const name = text("name") ?? "";
-    if (externalCode === "")
-      fail(headerOf("external_code"), "required", "The SKU code is required");
-    if (name === "") fail(headerOf("name"), "required", "The SKU name is required");
+    if (externalCode === "") fail(headerOf("external_code"), "required", m.catalog.skuCodeRequired);
+    if (name === "") fail(headerOf("name"), "required", m.catalog.skuNameRequired);
     if (externalCode !== "") {
       const first = codes.get(externalCode);
       if (first !== undefined) {
-        fail(
-          headerOf("external_code"),
-          "duplicate_code",
-          `The same code is already in row ${first}`,
-        );
+        fail(headerOf("external_code"), "duplicate_code", m.file.sameCodeInRow(first));
       } else codes.set(externalCode, row);
     }
 
@@ -114,13 +112,13 @@ export function productRows(table: Table): ProductRows {
     const active = text("active");
     if (active) {
       const value = parseBoolean(active);
-      if (value === undefined) fail(headerOf("active"), "invalid_active", "Use true or false");
+      if (value === undefined) fail(headerOf("active"), "invalid_active", m.file.trueOrFalse);
       else product.active = value;
     }
 
     for (const { index, key } of columns.extra) {
       const value = (cells[index] ?? "").trim();
-      if (value.length > MAX_TEXT) fail(key, "too_long", `At most ${MAX_TEXT} characters`);
+      if (value.length > MAX_TEXT) fail(key, "too_long", m.file.tooLong(MAX_TEXT));
       product.attributes[key] = value === "" ? null : value;
     }
 

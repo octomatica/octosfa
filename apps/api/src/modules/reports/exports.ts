@@ -17,6 +17,7 @@ import {
   sql,
 } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
+import { messages } from "../../i18n/index.ts";
 import type { CurrentUser } from "../auth/index.ts";
 import type { PhotoStorage } from "../visits/index.ts";
 import { localDate } from "./dates.ts";
@@ -383,13 +384,13 @@ export class ReportExports {
     projectId: string,
     filter: PhotoFilter,
   ): Promise<ExportResult<Prepared>> {
-    if (filter.from > filter.to) return fail("invalid", "body/to: before from");
+    if (filter.from > filter.to) return fail("invalid", `body/to: ${messages().common.beforeFrom}`);
     const allowed = await this.deps.service.photoScope(user, projectId);
     if (!allowed.ok) return allowed;
     const { scope, team, hideNames } = allowed.value;
     if (hideNames && filter.userId !== undefined) {
       // As the photo feed: names are hidden from the observer, no filter by a person either.
-      return fail("invalid", "body/user_id: Staff names are hidden from the client");
+      return fail("invalid", `body/user_id: ${messages().common.namesHidden}`);
     }
     // The observer's ZIP has the photos of their feed: without photos of tasks (ADR-0074 п. 1).
     const observer = scope.role === "observer";
@@ -406,12 +407,9 @@ export class ReportExports {
       { accessMode: "read only" },
     );
     const total = counted?.n ?? 0;
-    if (total === 0) return fail("no_photos", "No photos match the filters");
+    if (total === 0) return fail("no_photos", messages().reports.noPhotos);
     if (total > ZIP_MAX_PHOTOS) {
-      return fail(
-        "too_many_photos",
-        `More than ${ZIP_MAX_PHOTOS} photos match the filters: narrow the period or the filters`,
-      );
+      return fail("too_many_photos", messages().reports.morePhotosThan(ZIP_MAX_PHOTOS));
     }
     // Names `date_outlet_question_N.jpg` (RFC-5): the worker numbers photos of the same date, outlet
     // and question in this order.

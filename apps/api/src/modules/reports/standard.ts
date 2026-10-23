@@ -10,6 +10,7 @@ import {
   STANDARD_PRODUCT_ATTRIBUTES,
   type TemplateParam,
 } from "@sfa/config";
+import { messages } from "../../i18n/index.ts";
 import type { ProjectCatalog } from "./catalog.ts";
 
 /** Parameter → chosen key; `null` — cleared by the Project admin; absent — never chosen. */
@@ -50,12 +51,6 @@ export function candidates(catalog: ProjectCatalog, param: TemplateParam): Param
   return out;
 }
 
-const TYPE_NAMES: Record<string, string> = {
-  boolean: "a yes/no question",
-  money: "a money question",
-  daterange: "a date range question",
-};
-
 /** Why `key` cannot be bound to `param`; `undefined` — it can. */
 export function bindingProblem(
   catalog: ProjectCatalog,
@@ -64,13 +59,12 @@ export function bindingProblem(
 ): string | undefined {
   if (candidates(catalog, param).some((c) => c.key === key)) return undefined;
   const spec = REPORT_PARAMS[param];
-  if (spec.kind === "product_attribute") {
-    return `${key} is not an active SKU attribute of the project (brand and category do not count)`;
-  }
-  const need = `${TYPE_NAMES[spec.type]} ${spec.per_product ? "of a per-SKU block" : "outside per-SKU blocks"} of the current config version`;
+  const m = messages().reports;
+  if (spec.kind === "product_attribute") return m.notSkuAttribute(key);
+  const need = m.questionNeeded(spec.type, spec.per_product);
   const field = catalog.fields.get(`${QUESTION}${key}`);
-  if (field === undefined) return `There is no question ${key}; ${need} is needed`;
-  return `${key} does not fit: ${need} is needed`;
+  if (field === undefined) return m.noQuestion(key, need);
+  return m.questionDoesNotFit(key, need);
 }
 
 /**

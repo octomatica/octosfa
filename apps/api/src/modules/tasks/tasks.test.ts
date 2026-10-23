@@ -514,7 +514,7 @@ describe("admin API", () => {
       ],
     });
     expect(twice.statusCode).toBe(400);
-    expect(twice.json().message).toMatch(/^body\/items\/1\/outlet_id/);
+    expect(twice.json().message).toMatch(/^body\/items\/1 repeats/);
     expect(
       (await admin(tokens.adminObserver, "POST", `/projects/${P}/tasks`, body)).statusCode,
     ).toBe(403);

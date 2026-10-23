@@ -310,6 +310,16 @@ describe("SKU lists", () => {
       kind: "matrix",
     });
     expect(again.statusCode).toBe(409);
+    expect(again.json().message).toBe("body/key The project already has a list with this key");
+    // ADR-0094 п. 6, R-3: the same refusal for an admin in Russian.
+    const russian = await h.app.inject({
+      method: "POST",
+      url: `${API}/projects/${P}/product-lists`,
+      headers: { authorization: `Bearer ${tokens.projectAdmin}`, "accept-language": "ru" },
+      payload: { key: "core", name: "Other", kind: "matrix" },
+    });
+    expect(russian.statusCode).toBe(409);
+    expect(russian.json().message).toBe("body/key В проекте уже есть список с этим ключом");
     const bad = await call(tokens.projectAdmin, "POST", `/projects/${P}/product-lists`, {
       key: "Core List",
       name: "x",

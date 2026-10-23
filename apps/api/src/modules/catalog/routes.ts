@@ -3,6 +3,7 @@
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import { MAX_TEXT, OUTLET_COLUMNS } from "./outlet-rows.ts";
 import type { CatalogService, OutletPage, Result } from "./service.ts";
@@ -14,27 +15,24 @@ export const MAX_BASE64 = Math.ceil(MAX_FILE_BYTES / 3) * 4;
 /** Outlets one assignment request may touch: a page of the list, with room to spare. */
 const MAX_OUTLETS_PER_REQUEST = 1000;
 
-const STATUS = {
-  not_found: [404, "Not Found", "Not found"],
-  forbidden: [403, "Forbidden", "Only Platform admin and the Project admin manage outlets"],
-  not_field_worker: [400, "Bad Request", "body/user_id Not a field worker of this project"],
-  unknown_outlet: [400, "Bad Request", "body/outlet_ids Not outlets of this project"],
-  inactive_outlet: [400, "Bad Request", "body/outlet_ids Inactive outlets cannot be assigned"],
-  outlet_not_found: [404, "Not Found", "Not found"],
-  list_not_found: [404, "Not Found", "Not found"],
-  list_key_taken: [409, "Conflict", "body/key The project already has a list with this key"],
-  outlet_code_taken: [
-    409,
-    "Conflict",
-    "body/external_code The project already has an outlet with this code",
-  ],
-} as const;
+const STATUS = (m: Messages) =>
+  ({
+    not_found: [404, "Not Found", m.common.notFound],
+    forbidden: [403, "Forbidden", m.catalog.forbidden],
+    not_field_worker: [400, "Bad Request", `body/user_id ${m.common.notFieldWorker}`],
+    unknown_outlet: [400, "Bad Request", `body/outlet_ids ${m.catalog.unknownOutlets}`],
+    inactive_outlet: [400, "Bad Request", `body/outlet_ids ${m.catalog.inactiveOutlets}`],
+    outlet_not_found: [404, "Not Found", m.common.notFound],
+    list_not_found: [404, "Not Found", m.common.notFound],
+    list_key_taken: [409, "Conflict", `body/key ${m.catalog.listKeyTaken}`],
+    outlet_code_taken: [409, "Conflict", `body/external_code ${m.catalog.outletCodeTaken}`],
+  }) as const;
 
 export function sendFailure(reply: FastifyReply, result: Exclude<Result<unknown>, { ok: true }>) {
   if (result.reason === "invalid_file" || result.reason === "invalid_outlet") {
     return reply.code(400).send({ statusCode: 400, error: "Bad Request", message: result.message });
   }
-  const [status, error, message] = STATUS[result.reason];
+  const [status, error, message] = STATUS(messages())[result.reason];
   return reply.code(status).send({ statusCode: status, error, message });
 }
 
@@ -203,11 +201,15 @@ const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/;
 /** The file of an import request, or why it cannot be read. */
 export function decodeFile(content_base64: string): Result<Buffer> {
   if (!BASE64.test(content_base64)) {
-    return { ok: false, reason: "invalid_file", message: "body/content_base64 Not base64" };
+    return {
+      ok: false,
+      reason: "invalid_file",
+      message: `body/content_base64 ${messages().file.notBase64}`,
+    };
   }
   const content = Buffer.from(content_base64, "base64");
   if (content.length > MAX_FILE_BYTES) {
-    return { ok: false, reason: "invalid_file", message: "The file is larger than 10 MB" };
+    return { ok: false, reason: "invalid_file", message: messages().file.tooLarge(10) };
   }
   return { ok: true, value: content };
 }

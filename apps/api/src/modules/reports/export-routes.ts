@@ -5,6 +5,7 @@ import type { ReportFilter, ReportRange } from "@sfa/config";
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import {
   EXPORT_MAX_ACTIVE,
@@ -98,34 +99,29 @@ export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginA
     })
     .meta({ id: "ExportRefusal" });
 
-  const MESSAGES: Record<ExportFailure, [number, string, string, string?]> = {
-    not_found: [404, "Not Found", "Not found"],
-    forbidden: [403, "Forbidden", "Reports are not available to this role"],
-    not_configured: [
-      409,
-      "Conflict",
-      "Choose the question of the report in the project settings",
-      "report_not_configured",
-    ],
-    invalid: [400, "Bad Request", "Invalid export"],
-    too_heavy: [422, "Unprocessable Entity", "The report is too heavy"],
-    busy: [429, "Too Many Requests", "Too many heavy reports at once"],
+  const MESSAGES = (m: Messages): Record<ExportFailure, [number, string, string, string?]> => ({
+    not_found: [404, "Not Found", m.common.notFound],
+    forbidden: [403, "Forbidden", m.reports.forbidden],
+    not_configured: [409, "Conflict", m.reports.notConfigured, "report_not_configured"],
+    invalid: [400, "Bad Request", m.reports.invalidExport],
+    too_heavy: [422, "Unprocessable Entity", m.reports.exportTooHeavy],
+    busy: [429, "Too Many Requests", m.reports.exportBusy],
     too_many_photos: [
       422,
       "Unprocessable Entity",
-      "Too many photos: narrow the filters",
+      m.reports.tooManyPhotos,
       "export_too_many_photos",
     ],
-    no_photos: [422, "Unprocessable Entity", "No photos match the filters", "export_no_photos"],
-    not_ready: [409, "Conflict", "The file is not ready", "export_not_ready"],
-    no_storage: [503, "Service Unavailable", "Photo storage is not configured"],
+    no_photos: [422, "Unprocessable Entity", m.reports.noPhotos, "export_no_photos"],
+    not_ready: [409, "Conflict", m.reports.notReady, "export_not_ready"],
+    no_storage: [503, "Service Unavailable", m.photos.storageUnavailable],
     too_many_active: [
       429,
       "Too Many Requests",
-      `${EXPORT_MAX_ACTIVE} of your exports are still being prepared: wait for one of them`,
+      m.reports.tooManyActive(EXPORT_MAX_ACTIVE),
       "export_too_many_active",
     ],
-  };
+  });
 
   const send = (
     reply: FastifyReply,
@@ -135,7 +131,7 @@ export function exportRoutes(exports: ReportExports, auth: Auth): FastifyPluginA
       missing?: string[] | undefined;
     },
   ) => {
-    const [status, error, standard, code] = MESSAGES[failure.reason];
+    const [status, error, standard, code] = MESSAGES(messages())[failure.reason];
     return reply.code(status).send({
       statusCode: status,
       error,

@@ -14,12 +14,12 @@ import {
   jsonSchemaTransform,
   jsonSchemaTransformObject,
   serializerCompiler,
-  validatorCompiler,
   type ZodTypeProvider,
 } from "fastify-type-provider-zod";
 import { z } from "zod";
 import type { ErrorReporter } from "./errors.ts";
 import { healthRoutes } from "./health.ts";
+import { bindLocale, messages, validatorCompiler } from "./i18n/index.ts";
 import type { AccessLog } from "./modules/access-log/index.ts";
 import type { Auth } from "./modules/auth/index.ts";
 import type { Catalog } from "./modules/catalog/index.ts";
@@ -121,6 +121,33 @@ export function pruneUnusedSchemas(doc: OpenApiDoc): OpenApiDoc {
   return { ...doc, components: { ...components, schemas: kept } } as OpenApiDoc;
 }
 
+/**
+ * ADR-0094 п. 6: every admin operation takes `Accept-Language` (`ru` or `en`); `message` of a
+ * refusal is in that language. A shared parameter, not a schema of each route: Fastify reads the
+ * header as it is, nothing to validate.
+ */
+export function acceptLanguage(doc: OpenApiDoc): OpenApiDoc {
+  // A new object each time: a shared one would become a YAML anchor.
+  const ref = () => ({ $ref: "#/components/parameters/AcceptLanguage" });
+  type Operation = { parameters?: unknown[] };
+  const paths = (doc.paths ?? {}) as Record<string, Record<string, Operation>>;
+  for (const item of Object.values(paths)) {
+    for (const op of Object.values(item)) op.parameters = [...(op.parameters ?? []), ref()];
+  }
+  const { components = {} } = doc as { components?: Record<string, unknown> };
+  const parameters = {
+    AcceptLanguage: {
+      name: "Accept-Language",
+      in: "header",
+      required: false,
+      description:
+        "Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094)",
+      schema: { type: "string", example: "ru" },
+    },
+  };
+  return { ...doc, components: { ...components, parameters } } as OpenApiDoc;
+}
+
 /** Marks an operation whose body schema is optional; dropped by `optionalBodies`. */
 const OPTIONAL_BODY = "x-optional-body";
 
@@ -189,7 +216,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
     return reply.code(500).send({
       statusCode: 500,
       error: "Internal Server Error",
-      message: "Internal server error",
+      message: messages().common.internal,
       request_id: request.id,
     });
   });
@@ -213,7 +240,10 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       },
       // Schemas with an id (`.meta({ id })`) become components/schemas, referenced by `$ref`. The
       // registry is global: keep only the components this surface references.
-      transformObject: (doc) => pruneUnusedSchemas(optionalBodies(jsonSchemaTransformObject(doc))),
+      transformObject: (doc) => {
+        const document = pruneUnusedSchemas(optionalBodies(jsonSchemaTransformObject(doc)));
+        return options.openapi === "admin" ? acceptLanguage(document) : document;
+      },
     });
   }
 
@@ -240,6 +270,8 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
   // Admin routes of the modules. CORS only for the admin origin, with credentials (refresh cookie).
   await app.register(
     async (admin) => {
+      // ADR-0094 п. 6: the texts of admin responses in the language of `Accept-Language`.
+      admin.addHook("preValidation", bindLocale);
       if (options.adminOrigin) {
         // A list, not a string: other origins get no CORS headers at all. PUT — the draft of the
         // visit config (ADR-0028), PATCH — project settings (ADR-0031 п. 8); @fastify/cors allows

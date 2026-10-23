@@ -3,6 +3,7 @@
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import { SyncTask, syncTaskRecord } from "../sync/index.ts";
 import {
@@ -27,7 +28,7 @@ export const CalendarDate = z.iso.date();
 export const TaskDescription = z
   .string()
   .max(2000)
-  .refine((s) => s.trim().length > 0, { message: "must not be blank" });
+  .refine((s) => s.trim().length > 0, { error: () => messages().tasks.notBlank });
 
 const TaskParams = z.object({ projectId: z.uuid(), taskId: z.uuid() });
 
@@ -59,9 +60,7 @@ const TaskEdit = z
   })
   .refine(
     (b) => b.description !== undefined || b.due_date !== undefined || b.status !== undefined,
-    {
-      message: "at least one of description, due_date, status",
-    },
+    { error: () => messages().tasks.editNeedsField },
   )
   .meta({ id: "TaskEdit" });
 
@@ -88,34 +87,24 @@ const ExamplePhotoLink = z
   })
   .meta({ id: "TaskExamplePhotoLink" });
 
-const MESSAGES: Record<Failure, [status: number, error: string, message: string]> = {
-  forbidden: [403, "Forbidden", "No access to this project or task"],
-  not_found: [404, "Not Found", "No such task"],
-  conflict: [409, "Conflict", "The task id is taken by another task"],
-  task_closed: [409, "Conflict", "The task is done or cancelled"],
-  invalid_assignee: [
-    422,
-    "Unprocessable Entity",
-    "The assignee is not an active field worker or supervisor of the project",
-  ],
-  invalid_outlet: [
-    422,
-    "Unprocessable Entity",
-    "The outlet is not an active outlet of the project",
-  ],
-  invalid: [400, "Bad Request", "Invalid request"],
-  invalid_cursor: [400, "Bad Request", "querystring/cursor is not a cursor of this list"],
-  photo_not_found: [404, "Not Found", "No such example photo of your task"],
-  not_uploaded: [409, "Conflict", "The file is not in storage: upload it again"],
-  size_mismatch: [409, "Conflict", "The stored file has another size: upload it again"],
-  photo_conflict: [409, "Conflict", "The photo is already uploaded with another size or SHA-256"],
-  too_large: [
-    422,
-    "Unprocessable Entity",
-    `The photo file is larger than ${PHOTO_MAX_BYTES / (1024 * 1024)} MB`,
-  ],
-  storage_unavailable: [503, "Service Unavailable", "Photo storage is not configured"],
-};
+const MESSAGES = (
+  m: Messages,
+): Record<Failure, [status: number, error: string, message: string]> => ({
+  forbidden: [403, "Forbidden", m.tasks.forbidden],
+  not_found: [404, "Not Found", m.tasks.notFound],
+  conflict: [409, "Conflict", m.tasks.idTaken],
+  task_closed: [409, "Conflict", m.tasks.closed],
+  invalid_assignee: [422, "Unprocessable Entity", m.tasks.invalidAssignee],
+  invalid_outlet: [422, "Unprocessable Entity", m.tasks.invalidOutlet],
+  invalid: [400, "Bad Request", m.common.invalidRequest],
+  invalid_cursor: [400, "Bad Request", `querystring/cursor ${m.common.notCursor}`],
+  photo_not_found: [404, "Not Found", m.tasks.photoNotFound],
+  not_uploaded: [409, "Conflict", m.photos.notUploaded],
+  size_mismatch: [409, "Conflict", m.photos.sizeMismatch],
+  photo_conflict: [409, "Conflict", m.photos.conflict],
+  too_large: [422, "Unprocessable Entity", m.photos.tooLarge(PHOTO_MAX_BYTES / (1024 * 1024))],
+  storage_unavailable: [503, "Service Unavailable", m.photos.storageUnavailable],
+});
 
 const TASK_CODES: readonly string[] = TASK_REJECTION_CODES;
 
@@ -131,7 +120,7 @@ function codeOf(reason: Failure): string | undefined {
 
 /** Sends a failure; `message` (admin field refusals) replaces the standard text. */
 export function sendFailure(reply: FastifyReply, reason: Failure, message?: string) {
-  const [status, error, standard] = MESSAGES[reason];
+  const [status, error, standard] = MESSAGES(messages())[reason];
   const code = codeOf(reason);
   return reply.code(status).send({
     statusCode: status,

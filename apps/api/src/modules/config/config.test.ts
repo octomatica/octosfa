@@ -193,6 +193,25 @@ describe("S1-2: a template is published by uploading JSON", () => {
         message: expect.any(String),
       },
     ]);
+    // ADR-0094 п. 6–7, R-3: the same refusal for an admin in Russian.
+    const russian = await h.app.inject({
+      method: "POST",
+      url: `${draftUrl(IDS.project)}/publish`,
+      headers: { authorization: `Bearer ${tokens.projectAdmin}`, "accept-language": "ru" },
+      payload: { revision: await revisionOf(h, tokens.projectAdmin, IDS.project) },
+    });
+    expect(russian.statusCode).toBe(422);
+    expect(russian.json()).toMatchObject({
+      message: "Документ нельзя опубликовать",
+      issues: [
+        {
+          path: "templates.0.blocks.1.questions.0.visible_if.q",
+          code: "forward_reference",
+          message:
+            '"price_tags_ok" не выше этого условия: условие читает только предыдущие вопросы',
+        },
+      ],
+    });
     delete repeated.templates[0].blocks[1].questions[0].visible_if;
     repeated.templates[0].blocks[1].questions[1].key = "display_ok";
     const dup = await publish(h, tokens.projectAdmin, repeated);

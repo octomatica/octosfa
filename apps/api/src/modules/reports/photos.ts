@@ -3,8 +3,9 @@
 // presigned links to the thumbnail (or the original when there is none) and the original.
 import { type AppDatabase, type SQL, sql } from "@sfa/db";
 import { z } from "zod";
+import { messages } from "../../i18n/index.ts";
 import type { CurrentUser } from "../auth/index.ts";
-import { HIDDEN_STAFF_NAME } from "../projects/index.ts";
+import { hiddenStaffName } from "../projects/index.ts";
 import type { PhotoStorage } from "../visits/index.ts";
 import type { ReportsResult, ReportsService } from "./service.ts";
 
@@ -183,14 +184,18 @@ export class PhotoReport {
     query: PhotoReportQuery,
   ): Promise<ReportsResult<PhotoReportPage>> {
     if (query.from > query.to) {
-      return { ok: false, reason: "invalid", message: "querystring/to: before from" };
+      return {
+        ok: false,
+        reason: "invalid",
+        message: `querystring/to: ${messages().common.beforeFrom}`,
+      };
     }
     const after = query.cursor === undefined ? undefined : decodePhotoCursor(query.cursor);
     if (query.cursor !== undefined && after === undefined) {
       return {
         ok: false,
         reason: "invalid",
-        message: "querystring/cursor: not a cursor of this list",
+        message: `querystring/cursor: ${messages().common.notCursor}`,
       };
     }
     const allowed = await this.deps.service.photoScope(user, projectId);
@@ -201,7 +206,7 @@ export class PhotoReport {
       return {
         ok: false,
         reason: "invalid",
-        message: "querystring/user_id: Staff names are hidden from the client",
+        message: `querystring/user_id: ${messages().common.namesHidden}`,
       };
     }
     if (team !== undefined && team.length === 0)
@@ -259,7 +264,7 @@ export class PhotoReport {
             chain: r.outlet_chain,
             timezone: r.outlet_timezone,
           },
-          user: { id: r.user_id, name: hideNames ? HIDDEN_STAFF_NAME : r.user_name },
+          user: { id: r.user_id, name: hideNames ? hiddenStaffName() : r.user_name },
           photos: [],
         };
         visits.push(visit);

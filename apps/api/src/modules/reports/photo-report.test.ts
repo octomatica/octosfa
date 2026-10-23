@@ -317,7 +317,7 @@ describe("the feed", () => {
     expect((await feed({}, tokens.admin, IDS.otherProject)).statusCode).toBe(404);
     const bad = await feed({ cursor: "not-a-cursor" });
     expect(bad.statusCode).toBe(400);
-    expect(bad.json().message).toBe("querystring/cursor: not a cursor of this list");
+    expect(bad.json().message).toBe("querystring/cursor: Not a cursor of this list");
     const notOurs = encodePhotoCursor([
       "2026-10-14",
       "x",

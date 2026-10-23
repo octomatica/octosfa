@@ -1,5 +1,11 @@
 import type { VisitConfig } from "./generated/visit-config.ts";
 import { type Catalog, conditionIssues } from "./publish-conditions.ts";
+import {
+  type KeyScope,
+  type PublishLocale,
+  type PublishTexts,
+  publishTexts,
+} from "./publish-texts.ts";
 import { MAX_SCHEMA_VERSION, parseVisitConfig } from "./visit-config.ts";
 
 // Checks of a visit config before publication (RFC-2 «Валидация», при публикации): the schema,
@@ -88,38 +94,38 @@ function historyKinds(previous: readonly { version: number; config: VisitConfig 
   return kinds;
 }
 
-function duplicates(config: VisitConfig): PublishIssue[] {
+function duplicates(config: VisitConfig, t: PublishTexts): PublishIssue[] {
   const issues: PublishIssue[] = [];
   const scope = () => {
     const seen = new Map<string, string>();
-    return (key: string, path: string, what: string) => {
+    return (key: string, path: string, what: KeyScope) => {
       const first = seen.get(key);
       if (first === undefined) seen.set(key, path);
       else {
         issues.push({
           path,
           code: "duplicate_key",
-          message: `Key "${key}" is already used by ${what} at ${first}`,
+          message: t.duplicateKey(key, what, first),
         });
       }
     };
   };
   const templates = scope();
-  config.templates.forEach((t, ti) => {
+  config.templates.forEach((template, ti) => {
     const tp = `templates.${ti}`;
-    templates(t.key, `${tp}.key`, "another template");
+    templates(template.key, `${tp}.key`, "template");
     // Blocks and questions of a template share one namespace (RFC-2 «Правила ключей»).
     const inTemplate = scope();
-    t.blocks.forEach((b, bi) => {
+    template.blocks.forEach((b, bi) => {
       const bp = `${tp}.blocks.${bi}`;
-      inTemplate(b.key, `${bp}.key`, "a block or question of this template");
+      inTemplate(b.key, `${bp}.key`, "template_member");
       b.questions.forEach((q, qi) => {
         const qp = `${bp}.questions.${qi}`;
-        inTemplate(q.key, `${qp}.key`, "a block or question of this template");
+        inTemplate(q.key, `${qp}.key`, "template_member");
         if (q.type === "select" || q.type === "multiselect") {
           const options = scope();
           q.options.forEach((o, oi) => {
-            options(o.key, `${qp}.options.${oi}.key`, "another option of this question");
+            options(o.key, `${qp}.options.${oi}.key`, "option");
           });
         }
       });
@@ -128,11 +134,10 @@ function duplicates(config: VisitConfig): PublishIssue[] {
   return issues;
 }
 
-const kindName = (kind: KeyKind) => (kind === "block" ? "a block" : `a ${kind} question`);
-
 function typeIssues(
   config: VisitConfig,
   previous: readonly { version: number; config: VisitConfig }[],
+  t: PublishTexts,
 ): PublishIssue[] {
   const issues: PublishIssue[] = [];
   const history = historyKinds(previous);
@@ -143,7 +148,7 @@ function typeIssues(
       issues.push({
         path: first.path,
         code: "key_type_changed",
-        message: `Key "${key}" was ${kindName(before.kind)} in version ${before.version}; a key never changes its type, use a new key`,
+        message: t.keyTypeChanged(key, before.kind, before.version),
       });
     }
     // Same template duplicates are reported by `duplicates`; here — the same key in other templates.
@@ -153,7 +158,7 @@ function typeIssues(
         issues.push({
           path: use.path,
           code: "key_type_mismatch",
-          message: `Key "${key}" is ${kindName(first.kind)} at ${first.path}; the same key in another template must be the same type`,
+          message: t.keyTypeMismatch(key, first.kind, first.path),
         });
       }
     }
@@ -167,6 +172,8 @@ export type PublishOptions = {
    * checked; the API always passes it (task 2.8).
    */
   catalog?: Catalog | undefined;
+  /** Language of the texts of the issues (ADR-0094 п. 7); English by default. */
+  locale?: PublishLocale | undefined;
 };
 
 /**
@@ -178,7 +185,8 @@ export function checkPublication(
   previous: readonly { version: number; config: VisitConfig }[],
   options: PublishOptions = {},
 ): PublishCheck {
-  const parsed = parseVisitConfig(document);
+  const t = publishTexts(options.locale);
+  const parsed = parseVisitConfig(document, options.locale);
   if (!parsed.ok) {
     return {
       ok: false,
@@ -191,13 +199,13 @@ export function checkPublication(
     issues.push({
       path: "schema_version",
       code: "schema_version",
-      message: `schema_version ${config.schema_version} is not supported: the highest is ${MAX_SCHEMA_VERSION}`,
+      message: t.schemaVersion(config.schema_version, MAX_SCHEMA_VERSION),
     });
   }
   issues.push(
-    ...duplicates(config),
-    ...typeIssues(config, previous),
-    ...conditionIssues(config, options.catalog),
+    ...duplicates(config, t),
+    ...typeIssues(config, previous, t),
+    ...conditionIssues(config, options.catalog, options.locale),
   );
   return issues.length === 0 ? { ok: true, config } : { ok: false, issues };
 }

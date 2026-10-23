@@ -2,6 +2,7 @@
 // on several outlets, change and cancellation (task 4.6, В2, В3, ADR-0054).
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import { PHOTO_MAX_BYTES, TaskResultPhoto, taskPhotoBody } from "../visits/index.ts";
 import { CalendarDate, sendFailure, TaskDescription } from "./routes.ts";
@@ -35,7 +36,7 @@ const TaskListQuery = z
   })
   .refine((q) => q.due_from === undefined || q.due_to === undefined || q.due_from <= q.due_to, {
     path: ["due_to"],
-    message: "Must not be before due_from",
+    error: () => messages().tasks.dueToBeforeFrom,
   });
 
 const TaskPerson = z
@@ -171,9 +172,7 @@ const AdminTaskEdit = z
   })
   .refine(
     (b) => b.description !== undefined || b.due_date !== undefined || b.status !== undefined,
-    {
-      message: "at least one of description, due_date, status",
-    },
+    { error: () => messages().tasks.editNeedsField },
   )
   .meta({ id: "AdminTaskEdit" });
 

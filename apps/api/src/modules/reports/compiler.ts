@@ -30,6 +30,7 @@ import {
   type SQL,
   sql,
 } from "@sfa/db";
+import { messages } from "../../i18n/index.ts";
 import type { CatalogField, FieldType, ProjectCatalog } from "./catalog.ts";
 import { isCalendarDate, type Period, type Relative, relativePeriod } from "./dates.ts";
 
@@ -1354,9 +1355,6 @@ function compilePhotos(def: ReportDefinition, ctx: CompileContext): CompiledRepo
 // ---------------------------------------------------------------------------------------------
 // «Answers» (ADR-0087): a row per answer, fixed columns, newest first, pages of 500.
 
-/** The name shown instead of a person's when names are hidden from the observer (ADR-0074 п. 4). */
-export const STAFF_MEMBER = "Staff member";
-
 /**
  * Columns of «Answers» (ADR-0087 п. 4). Without `sys.user` in the catalog (names hidden from the
  * observer) the staff column is text «Staff member», without the id.
@@ -1499,7 +1497,7 @@ function compileAnswers(def: AnswersReport, ctx: CompileContext): CompiledReport
     sql`${lo.region} AS ${ident("c3")}`,
     ...(staff
       ? [sql`${s("uid")}::text AS ${ident("c4")}`, sql`${lu.name} AS ${ident("l4")}`]
-      : [sql`${STAFF_MEMBER}::text AS ${ident("c4")}`]),
+      : [sql`${messages().reports.staffMember}::text AS ${ident("c4")}`]),
     sql`${s("qk")} AS ${ident("c5")}`,
     sql`${s("pid")}::text AS ${ident("c6")}`,
     sql`${lp.name} AS ${ident("l6")}`,
