@@ -1,5 +1,6 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { type FormEvent, useRef, useState } from "react";
+import { BuilderIcon, DownloadIcon, ImportIcon, PublishIcon, RevertIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -129,10 +130,12 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
               <div className="flex flex-wrap gap-2">
                 <Button asChild variant="outline">
                   <Link to="/projects/$projectId/builder" params={{ projectId }}>
+                    <BuilderIcon className="size-4" />
                     {m.openBuilder}
                   </Link>
                 </Button>
                 <Button type="submit" variant="outline" disabled={busy}>
+                  <ImportIcon className="size-4" />
                   {m.upload}
                 </Button>
                 <Button
@@ -140,6 +143,7 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
                   disabled={busy || current.document === null}
                   onClick={() => void onPublish()}
                 >
+                  <PublishIcon className="size-4" />
                   {m.publish}
                 </Button>
                 {hasCurrent && (
@@ -149,6 +153,7 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
                     disabled={busy}
                     onClick={() => void onRevert()}
                   >
+                    <RevertIcon className="size-4" />
                     {m.revert}
                   </Button>
                 )}
@@ -160,6 +165,7 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
                       current.document && download("visit-template-draft.json", current.document)
                     }
                   >
+                    <DownloadIcon className="size-4" />
                     {m.downloadDraft}
                   </Button>
                 )}
@@ -229,6 +235,7 @@ export function VisitTemplatePage() {
                   <TableCell>{formatTime(v.published_at)}</TableCell>
                   <TableCell className="text-right">
                     <Button variant="outline" size="sm" onClick={() => void onDownload(v.version)}>
+                      <DownloadIcon className="size-4" />
                       {m.downloadJson}
                     </Button>
                   </TableCell>

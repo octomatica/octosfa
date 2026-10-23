@@ -20,6 +20,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { ReactNode } from "react";
+import { AddIcon, DragIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { t, useT } from "@/i18n";
 import {
@@ -65,10 +66,11 @@ function Handle({ name, sortable }: { name: string; sortable: ReturnType<typeof 
       type="button"
       className="cursor-grab touch-none px-1 text-muted-foreground"
       aria-label={t().builder.drag(name)}
+      title={t().builder.drag(name)}
       {...sortable.attributes}
       {...sortable.listeners}
     >
-      ⠿
+      <DragIcon className="size-4" />
     </button>
   );
 }
@@ -139,6 +141,7 @@ function BlockItem({ block }: { block: BlockNode }) {
             aria-label={b.addQuestionTo(name)}
             onClick={() => add((d) => addQuestion(d, block.id, published))}
           >
+            <AddIcon className="size-4" />
             {b.addQuestion}
           </Button>
         </li>
@@ -174,6 +177,7 @@ function TemplateItem({ template }: { template: TemplateNode }) {
           aria-label={b.addBlockTo(name)}
           onClick={() => add((d) => addBlock(d, template.id, published))}
         >
+          <AddIcon className="size-4" />
           {b.addBlock}
         </Button>
       </div>
@@ -221,6 +225,7 @@ export function Structure() {
           size="sm"
           onClick={() => add((d) => addTemplate(d, published))}
         >
+          <AddIcon className="size-4" />
           {b.addTemplate}
         </Button>
       </div>

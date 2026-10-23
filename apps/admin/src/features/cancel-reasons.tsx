@@ -2,6 +2,7 @@
 // and return. Keys never change and reasons are never deleted: visits refer to them by key.
 import type { components } from "@sfa/api-client";
 import { type FormEvent, useState } from "react";
+import { AddIcon, EditIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -122,6 +123,7 @@ function ReasonRow({ projectId, reason }: { projectId: string; reason: CancelRea
                 setEditing(true);
               }}
             >
+              <EditIcon className="size-4" />
               {c.rename}
             </Button>
             <Button
@@ -215,6 +217,7 @@ function NewReason({ projectId, taken }: { projectId: string; taken: ReadonlySet
         )}
       </div>
       <Button type="submit" className="mt-6" disabled={create.isPending}>
+        <AddIcon className="size-4" />
         {c.addReason}
       </Button>
       {refused?.field === "form" && (

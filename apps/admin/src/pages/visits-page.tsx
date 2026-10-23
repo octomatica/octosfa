@@ -8,6 +8,8 @@ import {
 } from "ag-grid-community";
 import { AgGridReact } from "ag-grid-react";
 import { useMemo, useState } from "react";
+import { EmptyState } from "@/components/empty-state";
+import { ClearFiltersIcon, NoMatchIcon, VisitsIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -219,6 +221,7 @@ export function VisitsPage() {
         </div>
         {filtered && (
           <Button variant="outline" size="sm" onClick={() => setFilter(EMPTY)}>
+            <ClearFiltersIcon className="size-4" />
             {v.clearFilters}
           </Button>
         )}
@@ -227,7 +230,9 @@ export function VisitsPage() {
 
       <LoadState isPending={visits.isPending} error={visits.error} />
       {visits.data && rows.length === 0 && (
-        <p className="text-sm text-muted-foreground">{filtered ? v.noMatch : v.none}</p>
+        <EmptyState icon={filtered ? NoMatchIcon : VisitsIcon}>
+          {filtered ? v.noMatch : v.none}
+        </EmptyState>
       )}
       {rows.length > 0 && (
         <section aria-label={v.table} className="grid gap-3">

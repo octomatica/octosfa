@@ -80,6 +80,14 @@ describe("the project menu", () => {
       "page",
     );
     expect(menu.getByRole("link", { name: "Visits" }).getAttribute("aria-current")).toBeNull();
+    // Every section has its icon; the open one takes the accent (ADR-0099).
+    for (const link of menu.getAllByRole("link")) expect(link.querySelector("svg")).not.toBeNull();
+    expect(
+      menu
+        .getByRole("link", { name: "Rejected uploads" })
+        .querySelector("svg")
+        ?.getAttribute("class"),
+    ).toContain("text-link");
     // One project: its name, no switch.
     expect(await menu.findByText("Demo Merch")).toBeTruthy();
     expect(menu.queryByRole("combobox", { name: "Project" })).toBeNull();

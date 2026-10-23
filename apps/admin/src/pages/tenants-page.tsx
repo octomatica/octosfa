@@ -1,4 +1,6 @@
 import { Link } from "@tanstack/react-router";
+import { EmptyState } from "@/components/empty-state";
+import { ClientsIcon } from "@/components/icons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -43,7 +45,7 @@ export function TenantsPage() {
       <LoadState isPending={tenants.isPending} error={tenants.error} />
       {tenants.data &&
         (tenants.data.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t.tenants.none}</p>
+          <EmptyState icon={ClientsIcon}>{t.tenants.none}</EmptyState>
         ) : (
           <Table aria-label={t.tenants.title}>
             <TableHeader>

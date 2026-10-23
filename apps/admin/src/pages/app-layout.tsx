@@ -1,6 +1,13 @@
 import { Link, Outlet, useMatches, useParams } from "@tanstack/react-router";
 import { useSyncExternalStore } from "react";
 import { Brand } from "@/components/brand";
+import {
+  AccessLogIcon,
+  AppVersionsIcon,
+  ClientsIcon,
+  HelpIcon,
+  ProjectsIcon,
+} from "@/components/icons";
 import { ExportsMenu } from "@/features/exports";
 import { ScreenHelp } from "@/features/help-panel";
 import { MenuToggle, ProjectNav, useMenuHidden } from "@/features/project-nav";
@@ -32,24 +39,28 @@ export function AppLayout() {
           <span className="font-semibold">
             <Brand />
           </span>
-          <nav className="flex gap-4 text-sm">
+          <nav className="flex gap-4 text-sm [&_a]:flex [&_a]:items-center [&_a]:gap-1.5">
             {user?.is_platform_admin && (
               <Link to="/tenants" className="[&.active]:font-semibold [&.active]:text-link">
+                <ClientsIcon className="size-4" />
                 {t.nav.clients}
               </Link>
             )}
             {user?.is_platform_admin && (
               <Link to="/access-log" className="[&.active]:font-semibold">
+                <AccessLogIcon className="size-4" />
                 {t.nav.accessLog}
               </Link>
             )}
             {!user?.is_platform_admin && (
               <Link to="/projects" className="[&.active]:font-semibold [&.active]:text-link">
+                <ProjectsIcon className="size-4" />
                 {t.nav.projects}
               </Link>
             )}
             {user && canViewAppVersions(user) && (
               <Link to="/app-versions" className="[&.active]:font-semibold [&.active]:text-link">
+                <AppVersionsIcon className="size-4" />
                 {t.nav.appVersions}
               </Link>
             )}
@@ -59,7 +70,8 @@ export function AppLayout() {
               <ExportsMenu projectId={projectId} />
             )}
             <ScreenHelp user={user} />
-            <Link to="/help" className="[&.active]:font-semibold">
+            <Link to="/help" className="flex items-center gap-1.5 [&.active]:font-semibold">
+              <HelpIcon className="size-4" />
               {t.nav.help}
             </Link>
             {user && <UserMenu email={user.email} onSignOut={() => void api.signOut()} />}

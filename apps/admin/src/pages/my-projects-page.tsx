@@ -1,3 +1,5 @@
+import { EmptyState } from "@/components/empty-state";
+import { ProjectsIcon } from "@/components/icons";
 import { useProjects } from "@/features/queries";
 import { useT } from "@/i18n";
 import { ownProjects } from "@/lib/access";
@@ -25,7 +27,7 @@ export function MyProjectsPage() {
     <>
       <PageTitle>{t.title}</PageTitle>
       <LoadState isPending={pending} error={error} />
-      {!pending && own.length === 0 && <p className="text-sm text-muted-foreground">{t.none}</p>}
+      {!pending && own.length === 0 && <EmptyState icon={ProjectsIcon}>{t.none}</EmptyState>}
       {rows.length > 0 && <ProjectsTable rows={rows} />}
     </>
   );

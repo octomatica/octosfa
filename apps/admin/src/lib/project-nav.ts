@@ -1,6 +1,21 @@
 // The side menu of a project (issue 322, RFC-4 «Навигация админки»): its sections in groups, each
 // shown to the roles that open it. The API still checks every call; the menu only hides what it
 // refuses.
+import type { ComponentType } from "react";
+import {
+  HomeIcon,
+  OutletsIcon,
+  PlanIcon,
+  ProductListsIcon,
+  ProductsIcon,
+  RejectedIcon,
+  ReportsIcon,
+  SettingsIcon,
+  TasksIcon,
+  TemplateIcon,
+  UsersIcon,
+  VisitsIcon,
+} from "@/components/icons";
 import { t } from "@/i18n";
 import {
   canManagePlan,
@@ -28,6 +43,7 @@ export type ProjectSectionPath =
 export interface ProjectSection {
   to: ProjectSectionPath;
   label: string;
+  icon: ComponentType<{ className?: string }>;
   /** Other screens of the section that are not under its path (the builder under the template). */
   also?: readonly string[];
 }
@@ -49,8 +65,12 @@ export function projectSections(user: SessionUser, projectId: string): ProjectSe
     {
       label: m.groups.overview,
       sections: [
-        ...when(reports, { to: "/projects/$projectId", label: m.home }),
-        ...when(reports, { to: "/projects/$projectId/reports", label: m.reports }),
+        ...when(reports, { to: "/projects/$projectId", label: m.home, icon: HomeIcon }),
+        ...when(reports, {
+          to: "/projects/$projectId/reports",
+          label: m.reports,
+          icon: ReportsIcon,
+        }),
       ],
     },
     {
@@ -59,28 +79,51 @@ export function projectSections(user: SessionUser, projectId: string): ProjectSe
         ...when(canViewVisits(user, projectId), {
           to: "/projects/$projectId/visits",
           label: m.visits,
+          icon: VisitsIcon,
         }),
-        ...when(team, { to: "/projects/$projectId/tasks", label: m.tasks }),
-        ...when(team, { to: "/projects/$projectId/rejections", label: m.rejected }),
+        ...when(team, { to: "/projects/$projectId/tasks", label: m.tasks, icon: TasksIcon }),
+        ...when(team, {
+          to: "/projects/$projectId/rejections",
+          label: m.rejected,
+          icon: RejectedIcon,
+        }),
       ],
     },
     {
       label: m.groups.setup,
       sections: [
-        ...when(manage, { to: "/projects/$projectId/plan", label: m.visitPlan }),
-        ...when(manage, { to: "/projects/$projectId/outlets", label: m.outlets }),
-        ...when(manage, { to: "/projects/$projectId/products", label: m.products }),
-        ...when(manage, { to: "/projects/$projectId/product-lists", label: m.productLists }),
+        ...when(manage, { to: "/projects/$projectId/plan", label: m.visitPlan, icon: PlanIcon }),
+        ...when(manage, {
+          to: "/projects/$projectId/outlets",
+          label: m.outlets,
+          icon: OutletsIcon,
+        }),
+        ...when(manage, {
+          to: "/projects/$projectId/products",
+          label: m.products,
+          icon: ProductsIcon,
+        }),
+        ...when(manage, {
+          to: "/projects/$projectId/product-lists",
+          label: m.productLists,
+          icon: ProductListsIcon,
+        }),
         ...when(team, {
           to: "/projects/$projectId/template",
           label: m.visitTemplate,
+          icon: TemplateIcon,
           also: ["/projects/$projectId/builder"],
         }),
         ...when(canManageUsers(user, projectId), {
           to: "/projects/$projectId/users",
           label: m.users,
+          icon: UsersIcon,
         }),
-        ...when(manage, { to: "/projects/$projectId/settings", label: m.settings }),
+        ...when(manage, {
+          to: "/projects/$projectId/settings",
+          label: m.settings,
+          icon: SettingsIcon,
+        }),
       ],
     },
   ];

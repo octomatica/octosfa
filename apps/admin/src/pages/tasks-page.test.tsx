@@ -138,6 +138,9 @@ describe("tasks page", () => {
     expect(second?.textContent).toContain("Bob Field");
     expect(second?.textContent).toContain("Done");
     expect(second?.textContent).toContain("Not a project member");
+    // The status has its icon (ADR-0099): overdue — the alert, done — the check.
+    expect(first?.querySelector("svg.lucide-circle-alert")).not.toBeNull();
+    expect(second?.querySelector("svg.lucide-circle-check")).not.toBeNull();
     expect(within(table).getByRole("link", { name: "Task 1" }).getAttribute("href")).toBe(
       `/projects/${IDS.project}/tasks/${task(1).id}`,
     );

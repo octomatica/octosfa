@@ -4,6 +4,8 @@
 
 import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { EmptyState } from "@/components/empty-state";
+import { NextIcon, PhotosIcon, PreviousIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { usePhotoReport } from "@/features/queries";
 import { DeletedPhoto } from "@/features/retention";
@@ -88,7 +90,7 @@ export function PhotoFeed({
         {p.couldNotLoad(feed.error.message)}
       </p>
     );
-  if (visits.length === 0) return <p className="text-sm text-muted-foreground">{p.none}</p>;
+  if (visits.length === 0) return <EmptyState icon={PhotosIcon}>{p.none}</EmptyState>;
   return (
     <>
       <div className="grid gap-6">
@@ -318,10 +320,12 @@ function PhotoViewer({
           </h2>
           <div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={!onPrevious} onClick={onPrevious}>
+              <PreviousIcon className="size-4" />
               {p.previous}
             </Button>
             <Button variant="outline" size="sm" disabled={!onNext} onClick={onNext}>
               {p.next}
+              <NextIcon className="size-4" />
             </Button>
             <Button ref={close} size="sm" onClick={onClose}>
               {texts.common.close}

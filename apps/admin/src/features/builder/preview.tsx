@@ -5,6 +5,7 @@
 import type { Answer, Question, Template } from "@sfa/config";
 import { visibilityKey } from "@sfa/config";
 import { useCallback, useId, useMemo, useState } from "react";
+import { AddIcon, ClearIcon, RemoveIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -141,6 +142,7 @@ function PhotoInput({ value, onChange }: { value: unknown; onChange: Change }) {
         size="sm"
         onClick={() => onChange([...Array(photos + 1).keys()].map((i) => `preview-photo-${i + 1}`))}
       >
+        <AddIcon className="size-4" />
         {b.addPhoto}
       </Button>
       <span className="text-muted-foreground">
@@ -148,6 +150,7 @@ function PhotoInput({ value, onChange }: { value: unknown; onChange: Change }) {
       </span>
       {photos > 0 && (
         <Button type="button" variant="ghost" size="sm" onClick={() => onChange(undefined)}>
+          <RemoveIcon className="size-4" />
           {b.remove}
         </Button>
       )}
@@ -453,6 +456,7 @@ export function Preview() {
           disabled={answers.length === 0}
           onClick={() => setAnswers(() => [])}
         >
+          <ClearIcon className="size-4" />
           {b.clearAnswers}
         </Button>
       </div>

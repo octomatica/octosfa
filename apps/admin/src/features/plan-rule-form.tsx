@@ -2,9 +2,9 @@
 // rule filter: a server search of the outlets with a pause, the chosen outlet stays in the list.
 import type { components } from "@sfa/api-client";
 import { type FormEvent, useId, useState } from "react";
+import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
 import {
@@ -68,8 +68,7 @@ export function OutletPicker({
   const t = useT().plan;
   return (
     <div className="grid gap-1.5">
-      <Input
-        type="search"
+      <SearchInput
         aria-label={t.searchOf(label)}
         placeholder={t.findOutlet}
         value={find}

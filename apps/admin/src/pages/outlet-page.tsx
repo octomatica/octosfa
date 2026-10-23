@@ -1,6 +1,7 @@
 import type { components } from "@sfa/api-client";
 import { Link, useParams } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
+import { AddIcon, EditIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -124,6 +125,7 @@ function OutletDetails({ projectId, outlet }: { projectId: string; outlet: Outle
             setEditing(true);
           }}
         >
+          <EditIcon className="size-4" />
           {t.edit}
         </Button>
         <Button
@@ -142,6 +144,7 @@ function OutletDetails({ projectId, outlet }: { projectId: string; outlet: Outle
               params={{ projectId }}
               search={{ outlet: outlet.id }}
             >
+              <AddIcon className="size-4" />
               {t.newTask}
             </Link>
           </Button>

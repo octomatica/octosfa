@@ -1,6 +1,8 @@
 import type { components } from "@sfa/api-client";
 import { useParams } from "@tanstack/react-router";
 import { useId, useMemo, useState } from "react";
+import { EmptyState } from "@/components/empty-state";
+import { AddIcon, EditIcon, NoMatchIcon, PlanIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -108,6 +110,7 @@ export function VisitPlanPage() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <PageTitle>{t.title(project?.name)}</PageTitle>
         <Button size="sm" onClick={() => edit("new")} disabled={editing === "new"}>
+          <AddIcon className="size-4" />
           {t.newRule}
         </Button>
       </div>
@@ -370,7 +373,9 @@ function RulesSection({
 
       <LoadState isPending={rules.isPending} error={rules.error} />
       {rules.data && total === 0 && (
-        <p className="text-sm text-muted-foreground">{filtered ? t.noMatch : t.none}</p>
+        <EmptyState icon={filtered ? NoMatchIcon : PlanIcon}>
+          {filtered ? t.noMatch : t.none}
+        </EmptyState>
       )}
       {page.length > 0 && (
         <Table aria-label={t.rules}>
@@ -413,6 +418,7 @@ function RulesSection({
                     aria-label={t.editOf(r.outlet.external_code)}
                     onClick={() => onEdit(r)}
                   >
+                    <EditIcon className="size-4" />
                     {t.edit}
                   </Button>
                   <Button

@@ -1,6 +1,8 @@
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
-import { Input } from "@/components/ui/input";
+import { EmptyState } from "@/components/empty-state";
+import { NoMatchIcon, ProductsIcon } from "@/components/icons";
+import { SearchInput } from "@/components/search-input";
 import {
   Table,
   TableBody,
@@ -79,8 +81,7 @@ function ProductList({ projectId }: { projectId: string }) {
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap items-center gap-4">
-        <Input
-          type="search"
+        <SearchInput
           aria-label={t.search}
           placeholder={t.searchPlaceholder}
           className="max-w-sm"
@@ -105,9 +106,9 @@ function ProductList({ projectId }: { projectId: string }) {
 
       <LoadState isPending={products.isPending} error={products.error} />
       {products.data && total === 0 && (
-        <p className="text-sm text-muted-foreground">
+        <EmptyState icon={search || brand || category ? NoMatchIcon : ProductsIcon}>
           {search || brand || category ? t.noMatch : t.none}
-        </p>
+        </EmptyState>
       )}
       {page.length > 0 && (
         <Table aria-label={t.table}>

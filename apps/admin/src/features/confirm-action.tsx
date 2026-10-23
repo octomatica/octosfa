@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ComponentType, type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 
@@ -9,6 +9,7 @@ import { useT } from "@/i18n";
  */
 export function ConfirmAction({
   label,
+  icon: Icon,
   confirmLabel,
   children,
   disabled,
@@ -16,6 +17,8 @@ export function ConfirmAction({
   onConfirm,
 }: {
   label: string;
+  /** Shown before the label of the first button. */
+  icon?: ComponentType<{ className?: string }>;
   confirmLabel?: string;
   /** What happens: shown before the action runs. */
   children: ReactNode;
@@ -29,6 +32,7 @@ export function ConfirmAction({
   if (!asking) {
     return (
       <Button size="sm" variant={variant} disabled={disabled} onClick={() => setAsking(true)}>
+        {Icon && <Icon className="size-4" />}
         {label}
       </Button>
     );

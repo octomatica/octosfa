@@ -17,6 +17,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { EmptyState } from "@/components/empty-state";
+import {
+  ClearFiltersIcon,
+  ExcelIcon,
+  PhotosDownloadIcon,
+  RefreshIcon,
+  ReportsIcon,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -230,12 +238,14 @@ function ReportScreen({
             <ExportButton
               projectId={projectId}
               label={t().reports.downloadPhotos}
+              icon={PhotosDownloadIcon}
               request={() => ({ kind: "zip", ...feed })}
             />
           ) : (
             <ExportButton
               projectId={projectId}
               label={t().reports.excel}
+              icon={ExcelIcon}
               // Every view, a sheet each (ADR-0076 п. 3), with the filters on the screen.
               request={() => ({ kind: "excel", report_id: report.id, ...filters })}
             />
@@ -435,6 +445,7 @@ function ReportFilters({
       {extra?.(set)}
       {Object.keys(search).length > 0 && (
         <Button variant="outline" size="sm" onClick={() => onChange({})}>
+          <ClearFiltersIcon className="size-4" />
           {t().reports.resetFilters}
         </Button>
       )}
@@ -715,6 +726,7 @@ function RunState({
       <span>{message}</span>
       {refusal.kind === "busy" && (
         <Button size="sm" variant="outline" onClick={onRetry}>
+          <RefreshIcon className="size-4" />
           {t().reports.tryAgain}
         </Button>
       )}
@@ -850,7 +862,7 @@ function ChartView({
 }) {
   const data = useMemo(() => chartData(result), [result]);
   if (data.categories.length === 0)
-    return <p className="text-sm text-muted-foreground">{t().reports.noData}</p>;
+    return <EmptyState icon={ReportsIcon}>{t().reports.noData}</EmptyState>;
   return <ReportChart data={data} kind={kind} timeZone={timeZone} label={title} />;
 }
 
@@ -1106,8 +1118,7 @@ function ResultGrid({
       : layout.metrics.map((m, n) => metric(m, n, null));
     return [...dims, ...metrics];
   }, [layout, timeZone, header, onToggle, photos]);
-  if (lines.length === 0)
-    return <p className="text-sm text-muted-foreground">{t().reports.noData}</p>;
+  if (lines.length === 0) return <EmptyState icon={ReportsIcon}>{t().reports.noData}</EmptyState>;
   return (
     <section aria-label={t().reports.rowsOf(title)}>
       <AgGridReact<GridLine>

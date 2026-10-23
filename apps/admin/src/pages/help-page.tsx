@@ -1,6 +1,6 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useState, useSyncExternalStore } from "react";
-import { Input } from "@/components/ui/input";
+import { SearchInput } from "@/components/search-input";
 import { HelpArticleView } from "@/features/help-article";
 import { t } from "@/i18n";
 import { useLanguage } from "@/i18n/locale";
@@ -46,8 +46,7 @@ export function HelpPage() {
     <>
       <div className="flex flex-wrap items-center justify-between gap-4">
         <PageTitle>{t().help.title}</PageTitle>
-        <Input
-          type="search"
+        <SearchInput
           aria-label={t().help.search}
           placeholder={t().help.search}
           className="max-w-sm"

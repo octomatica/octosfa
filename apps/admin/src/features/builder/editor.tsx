@@ -17,6 +17,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { Template } from "@sfa/config";
+import { AddIcon, DeleteIcon, DragIcon, RemoveIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import {
@@ -109,6 +110,7 @@ function DeleteButton({
           select(parent);
         }}
       >
+        <DeleteIcon className="size-4" />
         {b.delete[what]}
       </Button>
     </div>
@@ -340,10 +342,11 @@ function SortableOption({ option, question }: { option: OptionNode; question: Qu
         type="button"
         className="mt-7 cursor-grab px-1 text-muted-foreground"
         aria-label={b.dragOption(name)}
+        title={b.dragOption(name)}
         {...attributes}
         {...listeners}
       >
-        ⠿
+        <DragIcon className="size-4" />
       </button>
       <TextField
         label={b.optionText}
@@ -364,10 +367,11 @@ function SortableOption({ option, question }: { option: OptionNode; question: Qu
         size="sm"
         className="mt-6"
         aria-label={b.deleteOption(name)}
+        title={b.deleteOption(name)}
         disabled={(question.options?.length ?? 0) <= 1}
         onClick={() => edit((d) => removeNode(d, option.id))}
       >
-        ✕
+        <RemoveIcon className="size-4" />
       </Button>
     </li>
   );
@@ -403,6 +407,7 @@ function OptionsEditor({ question }: { question: QuestionNode }) {
           size="sm"
           onClick={() => edit((d) => addOption(d, question.id, published).doc)}
         >
+          <AddIcon className="size-4" />
           {b.addOption}
         </Button>
       </div>

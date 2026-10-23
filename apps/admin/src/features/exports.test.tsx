@@ -6,6 +6,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { describe, expect, test, vi } from "vitest";
+import { ExcelIcon, PhotosDownloadIcon } from "@/components/icons";
 import type { Api } from "@/lib/api";
 import { ApiContext } from "@/lib/api-context";
 import {
@@ -76,6 +77,7 @@ describe("the window of an export", () => {
       <ExportButton
         projectId={IDS.project}
         label="Excel"
+        icon={ExcelIcon}
         request={() => ({ kind: "excel", report_id: E2 })}
         download={download}
       />,
@@ -133,6 +135,7 @@ describe("the window of an export", () => {
       <ExportButton
         projectId={IDS.project}
         label="Download photos"
+        icon={PhotosDownloadIcon}
         request={() => ({ kind: "zip", from: "2026-10-01", to: "2026-10-07" })}
       />,
     );

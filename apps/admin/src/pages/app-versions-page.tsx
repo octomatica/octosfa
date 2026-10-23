@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { AddIcon, EditIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import {
   Table,
@@ -137,6 +138,7 @@ export function AppVersionsPage() {
               setEditing(undefined);
             }}
           >
+            <AddIcon className="size-4" />
             {t().appVersions.add}
           </Button>
         )}
@@ -212,6 +214,7 @@ export function AppVersionsPage() {
                             setAdding(false);
                           }}
                         >
+                          <EditIcon className="size-4" />
                           {t().appVersions.edit}
                         </Button>
                       </TableCell>
