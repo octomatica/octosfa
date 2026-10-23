@@ -1,4 +1,6 @@
 // Cancellation reasons of a project (task 3.6, ADR-0043): checks of a new reason before it is sent.
+
+import { t } from "@/i18n";
 import { keyError } from "@/lib/builder/keys";
 
 /** Limits of `CreateCancelReasonRequestInput` in admin.yaml (the test compares them). */
@@ -12,10 +14,10 @@ export function reasonErrors(
   taken: ReadonlySet<string>,
 ): { name?: string; key?: string } {
   const errors: { name?: string; key?: string } = {};
-  if (name.trim() === "") errors.name = "Enter a name";
-  else if (name.trim().length > REASON_NAME_MAX)
-    errors.name = `At most ${REASON_NAME_MAX} characters`;
-  const bad = key.length > REASON_KEY_MAX ? `At most ${REASON_KEY_MAX} characters` : undefined;
+  const k = t().keys;
+  if (name.trim() === "") errors.name = k.enterName;
+  else if (name.trim().length > REASON_NAME_MAX) errors.name = k.tooLong(REASON_NAME_MAX);
+  const bad = key.length > REASON_KEY_MAX ? k.tooLong(REASON_KEY_MAX) : undefined;
   const keyProblem = bad ?? keyError(key, taken);
   if (keyProblem) errors.key = keyProblem;
   return errors;

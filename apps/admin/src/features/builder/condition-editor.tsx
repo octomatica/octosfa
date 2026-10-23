@@ -6,6 +6,7 @@ import type { Condition, Literal, Op, Template } from "@sfa/config";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { t, useT } from "@/i18n";
 import {
   addItem,
   availableSources,
@@ -21,7 +22,6 @@ import {
   newRow,
   operatorsFor,
   type ReadOnlyItem,
-  type RowIssue,
   removeItem,
   replaceItem,
   rowIssue,
@@ -45,26 +45,6 @@ import { useBuilder } from "./context";
 import { Section } from "./fields";
 
 const sourceId = (s: { kind: string; key: string }) => `${s.kind}:${s.key}`;
-
-const GROUP_NAMES: Record<SourceOption["source"]["kind"], string> = {
-  q: "Earlier questions",
-  attr: "Outlet attributes",
-  product_attr: "SKU attributes",
-};
-
-const ISSUE_TEXT: Record<RowIssue, string> = {
-  source_unavailable:
-    "Not available here: a condition reads only questions above it and the attributes of its place.",
-  operator_not_allowed: "This operator does not apply to this source.",
-  value_missing: "Enter a value.",
-  value_invalid: "Not a value of this source.",
-};
-
-const READONLY_TEXT: Record<ReadOnlyItem["reason"], string> = {
-  not: "A negation (not) is not edited here.",
-  too_deep: "Nested deeper than three levels.",
-  unknown: "Not a form the editor knows.",
-};
 
 /** What the editor of one condition works with. */
 interface Scope {
@@ -90,14 +70,15 @@ function ListInput({
 }) {
   const shown = isListValue(value) ? value.map(String).join(", ") : "";
   const [text, setText] = useState(shown);
+  const b = useT().builder;
   useEffect(() => {
     setText((current) => (split(current).join(", ") === shown ? current : shown));
   }, [shown]);
   return (
     <Input
-      aria-label="Values"
+      aria-label={b.values}
       value={text}
-      placeholder={type === "date" ? "2026-10-01, 2026-10-15" : "One, another"}
+      placeholder={type === "date" ? "2026-10-01, 2026-10-15" : b.valuesPlaceholder}
       onChange={(e) => {
         setText(e.target.value);
         const items = split(e.target.value);
@@ -123,8 +104,9 @@ function Choices({
   onChange: (value: Literal | undefined) => void;
 }) {
   const chosen = isListValue(value) ? value : [];
+  const b = useT().builder;
   return (
-    <fieldset className="flex flex-wrap gap-x-3 gap-y-1" aria-label="Values">
+    <fieldset className="flex flex-wrap gap-x-3 gap-y-1" aria-label={b.values}>
       {options.map((o) => (
         <label key={o.key} className="flex items-center gap-1 text-sm">
           <input
@@ -144,9 +126,9 @@ function Choices({
   );
 }
 
-const BOOLEAN_OPTIONS = [
-  { key: "true", label: "Yes", value: true },
-  { key: "false", label: "No", value: false },
+const booleanOptions = () => [
+  { key: "true", label: t().builder.yes, value: true },
+  { key: "false", label: t().builder.no, value: false },
 ];
 
 /** The value field of a row by the type of its source and its operator. */
@@ -162,21 +144,22 @@ function ValueInput({
   suggestions: readonly string[];
 }) {
   const listId = useId();
+  const b = useT().builder;
   if (field.kind === "boolean" || field.kind === "option") {
     const options =
       field.kind === "boolean"
-        ? BOOLEAN_OPTIONS
+        ? booleanOptions()
         : field.options.map((o) => ({ key: o.key, label: o.label, value: o.key }));
     if (field.list) return <Choices options={options} value={value} onChange={onChange} />;
     const current = options.find((o) => o.value === value)?.key ?? "";
     return (
       <select
-        aria-label="Value"
+        aria-label={b.value}
         className="h-9 rounded-md border bg-transparent px-2 text-sm"
         value={current}
         onChange={(e) => onChange(options.find((o) => o.key === e.target.value)?.value)}
       >
-        <option value="">Choose…</option>
+        <option value="">{b.choose}</option>
         {options.map((o) => (
           <option key={o.key} value={o.key}>
             {o.label}
@@ -191,7 +174,7 @@ function ValueInput({
   return (
     <>
       <Input
-        aria-label="Value"
+        aria-label={b.value}
         type={type === "date" ? "date" : "text"}
         inputMode={type === "number" ? "decimal" : undefined}
         list={suggestions.length > 0 ? listId : undefined}
@@ -222,11 +205,12 @@ function RowView({ row, path, scope }: { row: ConditionRow; path: number[]; scop
   const ops: Op[] = source ? operatorsFor(source.type) : [row.op];
   const field = source ? valueField(source, row.op) : undefined;
   const replace = (next: ConditionRow) => change(replaceItem(root, path, next));
+  const b = useT().builder;
   return (
-    <li className="grid gap-1" aria-label="Condition">
+    <li className="grid gap-1" aria-label={b.condition}>
       <div className="flex flex-wrap items-center gap-2">
         <select
-          aria-label="Source"
+          aria-label={b.source}
           className="h-9 max-w-56 rounded-md border bg-transparent px-2 text-sm"
           value={sourceId(row.source)}
           onChange={(e) => {
@@ -235,12 +219,12 @@ function RowView({ row, path, scope }: { row: ConditionRow; path: number[]; scop
           }}
         >
           {!source && (
-            <option value={sourceId(row.source)}>{row.source.key} (not available here)</option>
+            <option value={sourceId(row.source)}>{b.notAvailable(row.source.key)}</option>
           )}
           {kinds.map((kind) => {
             const of = sources.filter((s) => s.source.kind === kind);
             return of.length === 0 ? null : (
-              <optgroup key={kind} label={GROUP_NAMES[kind]}>
+              <optgroup key={kind} label={b.groups[kind]}>
                 {of.map((s) => (
                   <option key={sourceId(s.source)} value={sourceId(s.source)}>
                     {s.label}
@@ -251,7 +235,7 @@ function RowView({ row, path, scope }: { row: ConditionRow; path: number[]; scop
           })}
         </select>
         <select
-          aria-label="Operator"
+          aria-label={b.operator}
           className="h-9 rounded-md border bg-transparent px-2 text-sm"
           value={row.op}
           onChange={(e) => {
@@ -278,13 +262,13 @@ function RowView({ row, path, scope }: { row: ConditionRow; path: number[]; scop
           type="button"
           variant="ghost"
           size="sm"
-          aria-label="Remove condition"
+          aria-label={b.removeCondition}
           onClick={() => change(removeItem(root, path))}
         >
           ✕
         </Button>
       </div>
-      {issue && <p className="text-xs text-destructive">{ISSUE_TEXT[issue]}</p>}
+      {issue && <p className="text-xs text-destructive">{b.issues[issue]}</p>}
     </li>
   );
 }
@@ -292,11 +276,12 @@ function RowView({ row, path, scope }: { row: ConditionRow; path: number[]; scop
 function ReadOnlyView({ item, path, scope }: { item: ReadOnlyItem; path: number[]; scope: Scope }) {
   const { root, change, sources, names } = scope;
   const [first] = sources;
+  const b = useT().builder;
   return (
-    <li className="grid gap-1 rounded-md border border-dashed p-2" aria-label="Read-only condition">
+    <li className="grid gap-1 rounded-md border border-dashed p-2" aria-label={b.readOnlyCondition}>
       <p className="text-sm">{conditionText(item.condition, names)}</p>
       <p className="text-xs text-muted-foreground">
-        {READONLY_TEXT[item.reason]} It is kept as it is; edit it in the JSON file or replace it.
+        {b.readOnly[item.reason]} {b.keptAsIs}
       </p>
       <div className="flex gap-2">
         {first && (
@@ -306,7 +291,7 @@ function ReadOnlyView({ item, path, scope }: { item: ReadOnlyItem; path: number[
             size="sm"
             onClick={() => change(replaceItem(root, path, newRow(first)))}
           >
-            Replace
+            {b.replace}
           </Button>
         )}
         <Button
@@ -315,7 +300,7 @@ function ReadOnlyView({ item, path, scope }: { item: ReadOnlyItem; path: number[
           size="sm"
           onClick={() => change(removeItem(root, path))}
         >
-          Remove
+          {b.remove}
         </Button>
       </div>
     </li>
@@ -335,21 +320,22 @@ function GroupView({
   const [first] = sources;
   const nested = path.length > 0;
   const showMode = nested || group.items.length > 1 || !root.bare;
+  const b = useT().builder;
   return (
     <fieldset
-      aria-label={nested ? "Group" : "Conditions"}
+      aria-label={nested ? b.group : b.conditions}
       className={nested ? "grid gap-2 rounded-md border-l-2 border-primary/40 pl-3" : "grid gap-2"}
     >
       {showMode && (
         <div className="flex items-center gap-2">
           <select
-            aria-label="Match"
+            aria-label={b.match}
             className="h-8 rounded-md border bg-transparent px-2 text-sm"
             value={group.mode}
             onChange={(e) => change(setMode(root, path, e.target.value as GroupMode))}
           >
-            <option value="all">All of</option>
-            <option value="any">Any of</option>
+            <option value="all">{b.allOf}</option>
+            <option value="any">{b.anyOf}</option>
           </select>
           {nested && (
             <Button
@@ -358,7 +344,7 @@ function GroupView({
               size="sm"
               onClick={() => change(removeItem(root, path))}
             >
-              Remove group
+              {b.removeGroup}
             </Button>
           )}
         </div>
@@ -378,19 +364,19 @@ function GroupView({
             size="sm"
             onClick={() => change(addItem(root, path, newRow(first)))}
           >
-            + condition
+            {b.addCondition}
           </Button>
           <Button
             type="button"
             variant="outline"
             size="sm"
             disabled={!canAddGroup(path)}
-            title={canAddGroup(path) ? undefined : "Groups nest at most three levels"}
+            title={canAddGroup(path) ? undefined : b.groupDepth}
             onClick={() =>
               change(addItem(root, path, { kind: "group", mode: "any", items: [newRow(first)] }))
             }
           >
-            + group
+            {b.addGroup}
           </Button>
         </div>
       )}
@@ -411,7 +397,7 @@ function Item({ item, path, scope }: { item: EditorItem; path: number[]; scope: 
 /** The condition in words, sources and values emphasized. */
 export function InWords({ parts }: { parts: readonly TextPart[] }) {
   return (
-    <output className="block text-sm text-muted-foreground" aria-label="In words">
+    <output className="block text-sm text-muted-foreground" aria-label={t().builder.inWords}>
       {parts.map((p, i) =>
         p.kind === "plain" ? (
           p.text
@@ -482,6 +468,7 @@ export function ConditionEditor({
   };
   const [first] = sources;
   const saved = toCondition(root);
+  const b = useT().builder;
   return (
     <Section title={title}>
       {root.items.length === 0 ? (
@@ -493,7 +480,7 @@ export function ConditionEditor({
               size="sm"
               onClick={() => scope.change(addItem(root, [], newRow(first)))}
             >
-              + condition
+              {b.addCondition}
             </Button>
           </div>
         )

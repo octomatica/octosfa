@@ -1,5 +1,6 @@
 // Keys of the visit builder (task 2.9, RFC-2 «Правила ключей»): generated from the text, unique in
 // their scope, read-only once a published version has them.
+import { t } from "@/i18n";
 
 /** The `Key` of the visit-config schema: snake_case, starts with a letter, up to 64 characters. */
 export const KEY_PATTERN = /^[a-z][a-z0-9_]*$/;
@@ -32,12 +33,11 @@ export function uniqueKey(base: string, taken: ReadonlySet<string>): string {
 
 /** What is wrong with a key typed by the admin; `undefined` — nothing. */
 export function keyError(key: string, taken: ReadonlySet<string>): string | undefined {
-  if (key === "") return "Enter a key";
-  if (key.length > KEY_MAX_LENGTH) return `At most ${KEY_MAX_LENGTH} characters`;
-  if (!KEY_PATTERN.test(key)) {
-    return "Lowercase letters, digits and _, starting with a letter";
-  }
-  if (taken.has(key)) return "This key is already used here";
+  const k = t().keys;
+  if (key === "") return k.enterKey;
+  if (key.length > KEY_MAX_LENGTH) return k.tooLong(KEY_MAX_LENGTH);
+  if (!KEY_PATTERN.test(key)) return k.pattern;
+  if (taken.has(key)) return k.taken;
   return undefined;
 }
 

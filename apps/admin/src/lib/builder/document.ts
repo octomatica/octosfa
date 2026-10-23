@@ -2,6 +2,8 @@
 // «template → blocks → questions → options» whose nodes have ids that survive moves and key edits.
 // Pure functions: every operation returns a new tree. Fields the builder does not edit — conditions
 // (`applies_to`, `visible_if`, `product_filter`), unknown fields — are kept as they were.
+
+import { t } from "@/i18n";
 import { type PublishedKeys, slugKey, uniqueKey } from "./keys";
 import { hasOptions, QUESTION_PARAMS, type QuestionType } from "./question-types";
 
@@ -178,7 +180,7 @@ export function nodeAtPath(doc: BuilderDoc, path: string): string | undefined {
 export function nodeName(n: NodeBase): string {
   const text = n.data.title ?? n.data.label;
   if (typeof text === "string" && text.trim() !== "") return text;
-  return typeof n.data.key === "string" && n.data.key !== "" ? n.data.key : "Untitled";
+  return typeof n.data.key === "string" && n.data.key !== "" ? n.data.key : t().builder.untitled;
 }
 
 const keyOf = (n: NodeBase) => (typeof n.data.key === "string" ? n.data.key : undefined);
@@ -352,16 +354,14 @@ export interface Added {
   id: string;
 }
 
-const NEW_QUESTION_TEXT = "New question";
-
 function newOption(taken: Iterable<string>, n: number, published: Iterable<string>): OptionNode {
-  const label = `Option ${n}`;
+  const label = t().builder.option(n);
   return node({ key: freshKey("option", label, taken, published), label }, true);
 }
 
 /** A new template with one empty single block, after the others. */
 export function addTemplate(doc: BuilderDoc, published: PublishedKeys): Added {
-  const title = "New template";
+  const title = t().builder.newTemplate;
   const template: TemplateNode = {
     ...node(
       { key: freshKey("template", title, keysOf(doc.templates), published.keys), title },
@@ -376,7 +376,7 @@ export function addTemplate(doc: BuilderDoc, published: PublishedKeys): Added {
 export function addBlock(doc: BuilderDoc, templateId: string, published: PublishedKeys): Added {
   const template = doc.templates.find((t) => t.id === templateId);
   if (!template) return { doc, id: "" };
-  const title = "New block";
+  const title = t().builder.newBlock;
   const key = freshKey("block", title, keysOf(templateMembers(template)), published.keys);
   const block: BlockNode = {
     ...node({ key, title, required: false, repeat: { mode: "single" } }, true),
@@ -399,12 +399,12 @@ export function addQuestion(doc: BuilderDoc, blockId: string, published: Publish
   if (at?.kind !== "block") return { doc, id: "" };
   const key = freshKey(
     "question",
-    NEW_QUESTION_TEXT,
+    t().builder.newQuestion,
     keysOf(templateMembers(at.template)),
     published.keys,
   );
   const question: QuestionNode = node(
-    { key, type: "boolean", label: NEW_QUESTION_TEXT, required: false },
+    { key, type: "boolean", label: t().builder.newQuestion, required: false },
     true,
   );
   return {

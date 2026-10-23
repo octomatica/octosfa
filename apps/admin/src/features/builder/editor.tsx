@@ -18,6 +18,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import type { Template } from "@sfa/config";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n";
 import {
   addOption,
   applyDrop,
@@ -62,17 +63,18 @@ function useLooseTemplate(template: TemplateNode) {
 }
 
 /** Title (or label) and key of any node; the key follows the text of a new node. */
-function Naming({ id, data, textLabel }: { id: string; data: Json; textLabel: string }) {
+function Naming({ id, data, field }: { id: string; data: Json; field: "title" | "label" }) {
   const { doc, edit, published } = useBuilder();
-  const text = textLabel === "Text" ? data.label : data.title;
+  const b = useT().builder;
+  const text = field === "label" ? data.label : data.title;
   return (
     <>
       <TextField
-        label={textLabel}
+        label={field === "label" ? b.textField : b.titleField}
         value={text}
         keepEmpty
         onChange={(v) => edit((d) => setText(d, id, v ?? "", published))}
-        {...(typeof text === "string" && text.trim() !== "" ? {} : { error: "Enter a text" })}
+        {...(typeof text === "string" && text.trim() !== "" ? {} : { error: b.enterText })}
       />
       <KeyField
         value={data.key}
@@ -90,10 +92,11 @@ function DeleteButton({
   parent,
 }: {
   id: string;
-  what: string;
+  what: "template" | "block" | "question";
   parent?: string | undefined;
 }) {
   const { restructure, select } = useBuilder();
+  const b = useT().builder;
   return (
     <div>
       <Button
@@ -106,7 +109,7 @@ function DeleteButton({
           select(parent);
         }}
       >
-        Delete {what}
+        {b.delete[what]}
       </Button>
     </div>
   );
@@ -130,71 +133,70 @@ function TemplateEditor({ template, root }: { template: TemplateNode; root: Json
     for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
     update({ duration: Object.keys(next).length === 0 ? undefined : next });
   };
+  const b = useT().builder;
   return (
     <>
-      <Section title="Template">
-        <Naming id={id} data={data} textLabel="Title" />
+      <Section title={b.template}>
+        <Naming id={id} data={data} field="title" />
         <CheckField
-          label="Allow unplanned visits"
+          label={b.allowUnplanned}
           checked={data.allow_unplanned === true}
           onChange={(v) => update({ allow_unplanned: v })}
-          hint="A field worker may start this visit at an outlet outside the plan."
+          hint={b.allowUnplannedHint}
         />
       </Section>
-      <Section title="GPS">
+      <Section title={b.gps}>
         <CheckField
-          label="Require GPS at the outlet"
+          label={b.requireGps}
           checked={gps?.required === true}
           onChange={(required) => setGps({ required })}
         />
         <NumberField
-          label="Geofence radius, m"
+          label={b.radius}
           value={gps?.radius_m}
           integer
           min={1}
-          hint="For outlets without their own radius; empty — 150 m."
+          hint={b.radiusHint}
           onChange={(radius_m) => setGps({ radius_m })}
         />
       </Section>
-      <Section title="Duration">
+      <Section title={b.duration}>
         <div className="grid grid-cols-2 gap-3">
           <NumberField
-            label="At least, minutes"
+            label={b.minMinutes}
             value={duration?.min_minutes}
             integer
             min={0}
             onChange={(min_minutes) => setDuration({ min_minutes })}
           />
           <NumberField
-            label="At most, minutes"
+            label={b.maxMinutes}
             value={duration?.max_minutes}
             integer
             min={1}
             onChange={(max_minutes) => setDuration({ max_minutes })}
           />
         </div>
-        <p className="text-xs text-muted-foreground">
-          A visit outside these limits is flagged, not blocked.
-        </p>
+        <p className="text-xs text-muted-foreground">{b.durationHint}</p>
       </Section>
       <ConditionEditor
-        title="Applies to"
+        title={b.appliesTo}
         kind="applies_to"
         place={{ kind: "applies_to" }}
         template={loose}
         condition={data.applies_to}
         onChange={(applies_to) => update({ applies_to })}
       />
-      <Section title="Visit config: all templates">
+      <Section title={b.allTemplates}>
         <TextField
-          label="Currency"
+          label={b.currency}
           value={root.currency}
           keepEmpty
-          hint="Shared by all templates of the visit config: ISO 4217 code of money questions, one per project (e.g. EUR)."
+          hint={b.currencyHint}
           error={
             typeof root.currency === "string" && /^[A-Z]{3}$/.test(root.currency)
               ? undefined
-              : "Three capital letters, e.g. EUR"
+              : b.currencyError
           }
           onChange={(v) => edit((d) => ({ ...d, root: { ...d.root, currency: v ?? "" } }))}
         />
@@ -211,31 +213,32 @@ function BlockEditor({ block, at }: { block: BlockNode; at: Located }) {
   const repeat = isObject(data.repeat) ? data.repeat : {};
   const perProduct = repeat.mode === "per_product";
   const list = typeof repeat.product_list === "string" ? repeat.product_list : "";
+  const b = useT().builder;
   const listOptions = [
-    { value: "", label: "Choose a list" },
+    { value: "", label: b.chooseList },
     ...lists
       .filter((l) => l.active || l.key === list)
-      .map((l) => ({ value: l.key, label: `${l.name} (${l.kind}, ${l.size} SKU)` })),
+      .map((l) => ({ value: l.key, label: b.listOption(l.name, l.kind, l.size) })),
     ...(list && !lists.some((l) => l.key === list)
-      ? [{ value: list, label: `${list} (not in the project)` }]
+      ? [{ value: list, label: b.notInProject(list) }]
       : []),
   ];
   return (
     <>
-      <Section title="Block">
-        <Naming id={id} data={data} textLabel="Title" />
+      <Section title={b.block}>
+        <Naming id={id} data={data} field="title" />
         <CheckField
-          label="Required"
+          label={b.required}
           checked={data.required === true}
           onChange={(required) => edit((d) => updateNode(d, id, { required }))}
-          hint="The visit cannot be finished without this block."
+          hint={b.blockRequiredHint}
         />
         <SelectField
-          label="Questions are asked"
+          label={b.askedHow}
           value={perProduct ? "per_product" : "single"}
           options={[
-            { value: "single", label: "Once per visit" },
-            { value: "per_product", label: "For each SKU of a list" },
+            { value: "single", label: b.once },
+            { value: "per_product", label: b.perProduct },
           ]}
           onChange={(mode) =>
             edit((d) => setRepeat(d, id, mode === "per_product" ? "per_product" : "single", list))
@@ -243,18 +246,18 @@ function BlockEditor({ block, at }: { block: BlockNode; at: Located }) {
         />
         {perProduct && (
           <SelectField
-            label="SKU list"
+            label={b.skuList}
             value={list}
             options={listOptions}
             onChange={(key) => edit((d) => setRepeat(d, id, "per_product", key))}
-            hint="A static list, or a matrix that gives each outlet its own SKU."
-            {...(list ? {} : { error: "Choose a list" })}
+            hint={b.skuListHint}
+            {...(list ? {} : { error: b.chooseList })}
           />
         )}
       </Section>
       {perProduct && (
         <ConditionEditor
-          title="Product filter"
+          title={b.productFilter}
           kind="product_filter"
           place={{ kind: "product_filter" }}
           template={loose}
@@ -267,7 +270,7 @@ function BlockEditor({ block, at }: { block: BlockNode; at: Located }) {
         />
       )}
       <ConditionEditor
-        title="Show if…"
+        title={b.showIf}
         kind="visible_if"
         place={{ kind: "block", block: at.index }}
         template={loose}
@@ -325,30 +328,31 @@ function SortableOption({ option, question }: { option: OptionNode; question: Qu
     id: option.id,
   });
   const name = nodeName(option);
+  const b = useT().builder;
   return (
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className="grid grid-cols-[auto_1fr_1fr_auto] items-start gap-2 rounded-md border bg-background p-2"
-      aria-label={`Option ${name}`}
+      aria-label={b.optionOf(name)}
     >
       <button
         type="button"
         className="mt-7 cursor-grab px-1 text-muted-foreground"
-        aria-label={`Drag option ${name}`}
+        aria-label={b.dragOption(name)}
         {...attributes}
         {...listeners}
       >
         ⠿
       </button>
       <TextField
-        label="Option text"
+        label={b.optionText}
         value={option.data.label}
         keepEmpty
         onChange={(v) => edit((d) => setText(d, option.id, v ?? "", published))}
       />
       <KeyField
-        label="Option key"
+        label={b.optionKey}
         value={option.data.key}
         editable={isKeyEditable(doc, option.id, published)}
         taken={takenKeys(doc, option.id)}
@@ -359,7 +363,7 @@ function SortableOption({ option, question }: { option: OptionNode; question: Qu
         variant="ghost"
         size="sm"
         className="mt-6"
-        aria-label={`Delete option ${name}`}
+        aria-label={b.deleteOption(name)}
         disabled={(question.options?.length ?? 0) <= 1}
         onClick={() => edit((d) => removeNode(d, option.id))}
       >
@@ -380,11 +384,12 @@ function OptionsEditor({ question }: { question: QuestionNode }) {
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (over) edit((d) => applyDrop(d, String(active.id), String(over.id)));
   };
+  const b = useT().builder;
   return (
-    <Section title="Options">
+    <Section title={b.options}>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={options.map((o) => o.id)} strategy={verticalListSortingStrategy}>
-          <ul className="grid gap-2" aria-label="Options">
+          <ul className="grid gap-2" aria-label={b.options}>
             {options.map((o) => (
               <SortableOption key={o.id} option={o} question={question} />
             ))}
@@ -398,7 +403,7 @@ function OptionsEditor({ question }: { question: QuestionNode }) {
           size="sm"
           onClick={() => edit((d) => addOption(d, question.id, published).doc)}
         >
-          + option
+          {b.addOption}
         </Button>
       </div>
     </Section>
@@ -412,41 +417,40 @@ function QuestionEditor({ question, at }: { question: QuestionNode; at: Located 
   const type = data.type;
   const known = isQuestionType(type);
   const typeEditable = isTypeEditable(doc, id, published);
+  const b = useT().builder;
   const typeOptions = [
-    ...QUESTION_TYPES.map((t) => ({ value: t.type, label: t.label })),
-    ...(known ? [] : [{ value: String(type ?? ""), label: `${String(type ?? "")} (unknown)` }]),
+    ...QUESTION_TYPES.map((q) => ({ value: q.type, label: q.label })),
+    ...(known ? [] : [{ value: String(type ?? ""), label: b.unknownType(String(type ?? "")) }]),
   ];
   return (
     <>
-      <Section title="Question">
-        <Naming id={id} data={data} textLabel="Text" />
+      <Section title={b.question}>
+        <Naming id={id} data={data} field="label" />
         <SelectField
-          label="Type"
+          label={b.type}
           value={String(type ?? "")}
           options={typeOptions}
           disabled={!typeEditable}
-          onChange={(t) => {
-            if (isQuestionType(t)) edit((d) => setQuestionType(d, id, t, published));
+          onChange={(next) => {
+            if (isQuestionType(next)) edit((d) => setQuestionType(d, id, next, published));
           }}
-          {...(known ? {} : { error: "Choose a type" })}
-          {...(typeEditable
-            ? {}
-            : { hint: "Published: the type cannot change. A new meaning needs a new question." })}
+          {...(known ? {} : { error: b.chooseType })}
+          {...(typeEditable ? {} : { hint: b.typePublished })}
         />
         <CheckField
-          label="Required"
+          label={b.required}
           checked={data.required === true}
           onChange={(required) => edit((d) => updateNode(d, id, { required }))}
         />
         <TextField
-          label="Hint"
+          label={b.hint}
           value={data.hint}
           onChange={(hint) => edit((d) => updateNode(d, id, { hint }))}
-          hint="Shown under the question."
+          hint={b.hintHint}
         />
       </Section>
       {known && QUESTION_PARAMS[type].length > 0 && (
-        <Section title="Parameters">
+        <Section title={b.parameters}>
           {QUESTION_PARAMS[type].map((spec) => (
             <ParamField key={spec.name} spec={spec} data={data} id={id} />
           ))}
@@ -454,7 +458,7 @@ function QuestionEditor({ question, at }: { question: QuestionNode; at: Located 
       )}
       {hasOptions(type) && <OptionsEditor question={question} />}
       <ConditionEditor
-        title="Show if…"
+        title={b.showIf}
         kind="visible_if"
         place={{
           kind: "question",
@@ -474,13 +478,8 @@ function QuestionEditor({ question, at }: { question: QuestionNode; at: Located 
 export function NodeEditor() {
   const { doc, selected } = useBuilder();
   const at = selected ? locate(doc, selected) : undefined;
-  if (!at) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Select a template, block or question in the structure.
-      </p>
-    );
-  }
+  const b = useT().builder;
+  if (!at) return <p className="text-sm text-muted-foreground">{b.selectNode}</p>;
   // A new node gets fresh inputs: half-typed numbers do not carry over to it.
   return (
     <div key={selected} className="grid content-start gap-6">

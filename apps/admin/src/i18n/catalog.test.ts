@@ -26,3 +26,39 @@ test("the same keys, no empty text, functions of the same arity", () => {
       expect((other as (...a: unknown[]) => unknown).length, key).toBe(value.length);
   }
 });
+
+/** Values a text function is tried with: plural forms, a name, no value. */
+const SAMPLES: unknown[] = [1, 2, 5, "Anna", undefined];
+/** Texts whose values are words of a closed list. */
+const SPECIAL: Record<string, unknown[][]> = {
+  "configChanges.count": [
+    [1, "question", "added"],
+    [2, "block", "removed"],
+    [5, "template", "changed"],
+  ],
+  "configChanges.head": [["question", "Price", "changed"]],
+};
+
+test.each([
+  ["en", en],
+  ["ru", ru],
+] as const)("every text function of %s gives a text", (_, catalog) => {
+  for (const [key, value] of leaves(catalog)) {
+    if (typeof value !== "function") continue;
+    const fn = value as (...a: unknown[]) => unknown;
+    const calls = SPECIAL[key] ?? SAMPLES.map((v) => Array(fn.length).fill(v));
+    const texts = calls.flatMap((args) => {
+      try {
+        return [fn(...args)];
+      } catch {
+        // A value of another kind than the text takes («Anna» for a count).
+        return [];
+      }
+    });
+    expect(texts.length, key).toBeGreaterThan(0);
+    for (const text of texts) {
+      expect(typeof text, key).toBe("string");
+      expect((text as string).trim(), key).not.toBe("");
+    }
+  }
+});

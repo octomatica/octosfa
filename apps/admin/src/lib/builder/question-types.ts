@@ -1,20 +1,32 @@
 // Question types of the visit builder and the parameters each one has (RFC-2 «Вопросы»). The lists
 // follow `contracts/visit-config.schema.json`: a test compares them with the schema of @sfa/config.
 import type { Question } from "@sfa/config";
+import { t } from "@/i18n";
+import type { Messages } from "@/i18n/en";
 
 export type QuestionType = Question["type"];
 
-export const QUESTION_TYPES: readonly { type: QuestionType; label: string }[] = [
-  { type: "boolean", label: "Yes / No" },
-  { type: "number", label: "Number" },
-  { type: "money", label: "Money" },
-  { type: "text", label: "Text" },
-  { type: "select", label: "Single choice" },
-  { type: "multiselect", label: "Multiple choice" },
-  { type: "photo", label: "Photo" },
-  { type: "date", label: "Date" },
-  { type: "daterange", label: "Date range" },
+const TYPES: readonly QuestionType[] = [
+  "boolean",
+  "number",
+  "money",
+  "text",
+  "select",
+  "multiselect",
+  "photo",
+  "date",
+  "daterange",
 ];
+
+/** The types with their names in the current language. */
+export const QUESTION_TYPES: readonly { type: QuestionType; label: string }[] = TYPES.map(
+  (type) => ({
+    type,
+    get label() {
+      return t().builder.types[type];
+    },
+  }),
+);
 
 /** Fields every question has; the rest depends on the type. */
 export const COMMON_QUESTION_FIELDS = [
@@ -48,43 +60,65 @@ export interface ParamSpec {
   hint?: string;
 }
 
-const DATE_HINT = "YYYY-MM-DD, or days from the visit day: -30d, +7d";
+type ParamText = keyof Messages["builder"]["params"];
+
+/** A parameter whose label (and hint) follow the current language. */
+function param(name: string, label: ParamText, kind: ParamKind, min?: number): ParamSpec {
+  return {
+    name,
+    kind,
+    ...(min === undefined ? {} : { min }),
+    get label() {
+      return t().builder.params[label];
+    },
+  };
+}
+
+function hinted(name: string, label: ParamText, kind: ParamKind, hint: ParamText): ParamSpec {
+  return {
+    name,
+    kind,
+    get label() {
+      return t().builder.params[label];
+    },
+    get hint() {
+      return t().builder.params[hint];
+    },
+  };
+}
 
 /** Parameters by type; `options` of select and multiselect have their own editor. */
 export const QUESTION_PARAMS: Record<QuestionType, readonly ParamSpec[]> = {
   boolean: [],
   number: [
-    { name: "min", label: "Minimum", kind: "number" },
-    { name: "max", label: "Maximum", kind: "number" },
-    { name: "integer", label: "Whole numbers only", kind: "boolean" },
-    { name: "unit", label: "Unit", kind: "string", hint: "Shown next to the field, e.g. pcs" },
+    param("min", "min", "number"),
+    param("max", "max", "number"),
+    param("integer", "integer", "boolean"),
+    hinted("unit", "unit", "string", "unitHint"),
   ],
-  money: [
-    { name: "min", label: "Minimum", kind: "decimal" },
-    { name: "max", label: "Maximum", kind: "decimal" },
-  ],
+  money: [param("min", "min", "decimal"), param("max", "max", "decimal")],
   text: [
-    { name: "max_length", label: "Maximum length", kind: "integer", min: 1 },
-    { name: "multiline", label: "Several lines", kind: "boolean" },
+    param("max_length", "maxLength", "integer", 1),
+    param("multiline", "multiline", "boolean"),
   ],
   select: [],
   multiselect: [
-    { name: "min_selected", label: "Select at least", kind: "integer", min: 0 },
-    { name: "max_selected", label: "Select at most", kind: "integer", min: 1 },
+    param("min_selected", "minSelected", "integer", 0),
+    param("max_selected", "maxSelected", "integer", 1),
   ],
   photo: [
-    { name: "min_count", label: "Photos at least", kind: "integer", min: 0 },
-    { name: "max_count", label: "Photos at most", kind: "integer", min: 1 },
-    { name: "allow_gallery", label: "Allow gallery", kind: "boolean" },
+    param("min_count", "minCount", "integer", 0),
+    param("max_count", "maxCount", "integer", 1),
+    param("allow_gallery", "allowGallery", "boolean"),
   ],
   date: [
-    { name: "min", label: "Earliest date", kind: "date_bound", hint: DATE_HINT },
-    { name: "max", label: "Latest date", kind: "date_bound", hint: DATE_HINT },
+    hinted("min", "earliest", "date_bound", "dateHint"),
+    hinted("max", "latest", "date_bound", "dateHint"),
   ],
   daterange: [
-    { name: "min", label: "Earliest date", kind: "date_bound", hint: DATE_HINT },
-    { name: "max", label: "Latest date", kind: "date_bound", hint: DATE_HINT },
-    { name: "max_days", label: "Longest range, days", kind: "integer", min: 1 },
+    hinted("min", "earliest", "date_bound", "dateHint"),
+    hinted("max", "latest", "date_bound", "dateHint"),
+    param("max_days", "maxDays", "integer", 1),
   ],
 };
 
@@ -104,5 +138,6 @@ const PATTERNS: Partial<Record<ParamKind, RegExp>> = {
 export function paramError(kind: ParamKind, value: string): string | undefined {
   const pattern = PATTERNS[kind];
   if (!pattern || value === "" || pattern.test(value)) return undefined;
-  return kind === "decimal" ? "A decimal number, e.g. 12.50" : "A date YYYY-MM-DD or -30d";
+  const p = t().builder.params;
+  return kind === "decimal" ? p.decimalError : p.dateError;
 }

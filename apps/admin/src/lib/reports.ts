@@ -9,6 +9,7 @@ import type {
   ReportFilter,
   ReportFilterCompare,
 } from "@sfa/config";
+import { t } from "@/i18n";
 import { intlLocale } from "@/i18n/format";
 import { ApiError } from "./errors";
 import { dateText, durationText, NO_ANSWER } from "./visit-format";
@@ -28,10 +29,18 @@ export const reportViews = (report: ReportListEntry) =>
 
 /** Choices of the parameters in the settings «Reports» (ADR-0066 п. 2), in the order of the form. */
 export const REPORT_PARAM_LABELS: Record<ReportParam, string> = {
-  availability: "Availability question",
-  price: "Shelf price question",
-  rrp: "Recommended price (SKU attribute)",
-  promo: "Promo period question",
+  get availability() {
+    return t().reportSettings.params.availability;
+  },
+  get price() {
+    return t().reportSettings.params.price;
+  },
+  get rrp() {
+    return t().reportSettings.params.rrp;
+  },
+  get promo() {
+    return t().reportSettings.params.promo;
+  },
 };
 
 export const REPORT_PARAMS = Object.keys(REPORT_PARAM_LABELS) as ReportParam[];
