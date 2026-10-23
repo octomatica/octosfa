@@ -4,12 +4,12 @@
 # TLS and the domains are the server's nginx (nginx/octosfa-staging.conf): only 127.0.0.1 ports here.
 #
 # Each service gets only the variables it needs: the superuser password reaches postgres and
-# db-owner, the schema owner's only migrate (ADR-0007), the first admin's only platform-admin.
+# db-owner, the schema owner's only migrate (ADR-0007) and gdpr (ADR-0091), the first admin's only platform-admin.
 # `${VAR:?…}` makes compose refuse to start anything when a variable is missing; the message names
 # the variable, never a value.
 
 # Photo storage (task 1.13): Backblaze B2, a key limited to the photo bucket (ADR-0006). Only the
-# api, worker (thumbnails, ADR-0067 п. 6) and storage-check services get it.
+# api, worker (thumbnails, ADR-0067 п. 6), storage-check and gdpr (ADR-0091) services get it.
 x-photo-storage: &photo-storage
   S3_ENDPOINT: ${S3_ENDPOINT:?is not set}
   S3_REGION: ${S3_REGION:?is not set}
@@ -114,6 +114,26 @@ services:
       PLATFORM_ADMIN_EMAIL: ${PLATFORM_ADMIN_EMAIL:?is not set}
       PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:?is not set}
     command: ["node", "apps/api/scripts/create-platform-admin.ts"]
+
+  # GDPR requests (task 7.5, ADR-0091): `delete-project-data` and `anonymize-user`, run by hand
+  # (docs/runbooks/gdpr-requests.md), never by deploy.sh. The only service besides migrate with the
+  # schema owner: the application roles cannot delete visits, photos or config versions. Interactive:
+  # `--execute` asks to type the project name or the email.
+  gdpr:
+    profiles: [ops]
+    image: ${API_IMAGE:?is not set}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      <<: *photo-storage
+      DATABASE_URL_OWNER: ${DATABASE_URL_OWNER:?is not set}
+    command: ["node", "apps/api/scripts/delete-project-data.ts"]
+    stdin_open: true
+    tty: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
 
   api:
     image: ${API_IMAGE:?is not set}

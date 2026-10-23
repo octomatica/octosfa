@@ -1,0 +1,256 @@
+// GDPR erasure (task 7.5, ADR-0091) against gate/seed.sql: project A has a row in every table of
+// project data; project A2 (same client) and B (other client) must stay as they were.
+import { beforeEach, describe, expect, test } from "vitest";
+import { A, A2, ADMIN_USER, B, migratedDatabase, ownerQuery, SUPERVISOR_A } from "../test/db.ts";
+import {
+  ANONYMIZED_DOMAIN,
+  anonymizeAccount,
+  archiveProject,
+  BATCHED_TABLES,
+  createOwnerPool,
+  eraseProject,
+  FINAL_ONLY_TABLES,
+  findAccount,
+  findProjects,
+  KEPT_TABLES,
+  projectInventory,
+} from "./erasure.ts";
+
+let ownerUrl: string;
+beforeEach(async () => {
+  ({ ownerUrl } = await migratedDatabase());
+});
+
+const quote = (t: string) =>
+  t
+    .split(".")
+    .map((p) => `"${p}"`)
+    .join(".");
+
+/** Tables of `public` and `rpt` with a `project_id` column; partitions left out. */
+async function projectTables(): Promise<string[]> {
+  const rows = await ownerQuery<{ t: string }>(
+    ownerUrl,
+    `SELECT CASE WHEN n.nspname = 'public' THEN c.relname ELSE n.nspname || '.' || c.relname END AS t
+       FROM pg_attribute a
+       JOIN pg_class c ON c.oid = a.attrelid
+       JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE a.attname = 'project_id' AND NOT a.attisdropped
+        AND n.nspname IN ('public', 'rpt') AND c.relkind IN ('r', 'p') AND NOT c.relispartition
+      ORDER BY 1`,
+  );
+  return rows.map((r) => r.t);
+}
+
+/** Rows per table of a project, every project table. */
+async function rowsOf(project: string): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  for (const t of await projectTables()) {
+    const [r] = await ownerQuery<{ n: number }>(
+      ownerUrl,
+      `SELECT count(*)::int AS n FROM ${quote(t)} WHERE project_id = $1`,
+      [project],
+    );
+    out[t] = r?.n ?? 0;
+  }
+  const [p] = await ownerQuery<{ n: number }>(
+    ownerUrl,
+    "SELECT count(*)::int AS n FROM project WHERE id = $1",
+    [project],
+  );
+  out.project = p?.n ?? 0;
+  return out;
+}
+
+const user = async (id: string) =>
+  (
+    await ownerQuery<{ name: string; email: string; password_hash: string | null; d: boolean }>(
+      ownerUrl,
+      `SELECT name, email, password_hash, deactivated_at IS NOT NULL AS d FROM "user" WHERE id = $1`,
+      [id],
+    )
+  )[0];
+
+test("every table with project rows is deleted or kept on purpose", async () => {
+  const listed = [...BATCHED_TABLES, ...FINAL_ONLY_TABLES, ...KEPT_TABLES].sort();
+  expect(listed).toEqual(await projectTables());
+});
+
+describe("eraseProject", () => {
+  test("finds the project by names ignoring case or by id", async () => {
+    const pool = createOwnerPool(ownerUrl);
+    try {
+      const [byId] = await findProjects(pool, { project: A.project });
+      expect(byId).toMatchObject({ id: A.project, tenantId: A.tenant });
+      const byName = await findProjects(pool, {
+        tenant: byId?.tenantName.toUpperCase() ?? "",
+        project: byId?.name.toUpperCase() ?? "",
+      });
+      expect(byName.map((p) => p.id)).toEqual([A.project]);
+      expect(await findProjects(pool, { tenant: "nobody", project: byId?.name ?? "" })).toEqual([]);
+    } finally {
+      await pool.end();
+    }
+  });
+
+  test("the inventory counts and changes nothing", async () => {
+    const before = await rowsOf(A.project);
+    const pool = createOwnerPool(ownerUrl);
+    try {
+      const inventory = await projectInventory(pool, A.project);
+      for (const { table, rows } of inventory.tables) expect(rows).toBe(before[table]);
+      // Member A and Supervisor A are members of project A only.
+      expect(inventory.accountsToAnonymize).toBe(2);
+    } finally {
+      await pool.end();
+    }
+    expect(await rowsOf(A.project)).toEqual(before);
+  });
+
+  test("deletes every row of the project, other projects and clients untouched", async () => {
+    const a2 = await rowsOf(A2.project);
+    const b = await rowsOf(B.project);
+    const kept = await ownerQuery(ownerUrl, "SELECT * FROM platform_access_log ORDER BY id");
+
+    const pool = createOwnerPool(ownerUrl);
+    try {
+      expect(await archiveProject(pool, A.project)).toBe(true);
+      // Batches of 1: every table goes through more than one round.
+      const result = await eraseProject(pool, A.project, { batchSize: 1 });
+      expect(result.deleted.project).toBe(1);
+      expect(result.deleted.visit).toBeGreaterThan(0);
+      expect(result.anonymized).toBe(2);
+      expect(await archiveProject(pool, A.project)).toBe(false);
+      // Again: nothing to do.
+      expect(await eraseProject(pool, A.project)).toEqual({ deleted: {}, anonymized: 0 });
+    } finally {
+      await pool.end();
+    }
+
+    const left = await rowsOf(A.project);
+    expect(Object.entries(left).filter(([t, n]) => n > 0 && t !== "platform_access_log")).toEqual(
+      [],
+    );
+    expect(await rowsOf(A2.project)).toEqual(a2);
+    expect(await rowsOf(B.project)).toEqual(b);
+    expect(await ownerQuery(ownerUrl, "SELECT * FROM platform_access_log ORDER BY id")).toEqual(
+      kept,
+    );
+    // Members of project A only are anonymized; the Platform admin and members elsewhere are not.
+    expect(await user(A.user)).toMatchObject({ name: "Former employee 1", d: true });
+    expect(await user(SUPERVISOR_A)).toMatchObject({ name: "Former employee 2" });
+    expect(await user(A2.user)).toMatchObject({ name: "Member A2" });
+    expect(await user(ADMIN_USER)).toMatchObject({ name: "Platform admin" });
+    // config_version is immutable again.
+    const [v] = await ownerQuery<{ id: string }>(ownerUrl, "SELECT id FROM config_version LIMIT 1");
+    await expect(
+      ownerQuery(ownerUrl, "DELETE FROM config_version WHERE id = $1", [v?.id]),
+    ).rejects.toThrow();
+  });
+
+  test("a re-run after a crash finishes the deletion", async () => {
+    const pool = createOwnerPool(ownerUrl);
+    try {
+      let batches = 0;
+      await expect(
+        eraseProject(pool, A.project, {
+          batchSize: 1,
+          onBatch: () => {
+            batches += 1;
+            if (batches === 5) throw new Error("crash");
+          },
+        }),
+      ).rejects.toThrow("crash");
+      // The committed batches stay deleted, the project is still there.
+      expect((await rowsOf(A.project)).project).toBe(1);
+      const result = await eraseProject(pool, A.project);
+      expect(result.deleted.project).toBe(1);
+    } finally {
+      await pool.end();
+    }
+    const left = await rowsOf(A.project);
+    expect(Object.entries(left).filter(([t, n]) => n > 0 && t !== "platform_access_log")).toEqual(
+      [],
+    );
+  });
+
+  test("a row written after the batches is deleted by the final transaction", async () => {
+    const pool = createOwnerPool(ownerUrl);
+    try {
+      await eraseProject(pool, A.project, {
+        onBatch: async (table) => {
+          // A mart event arriving after its table was emptied.
+          if (table !== "outlet") return;
+          await ownerQuery(
+            ownerUrl,
+            `INSERT INTO rpt_outbox (tenant_id, project_id, kind, payload)
+             VALUES ($1, $2, 'outlet_changed', '{}')`,
+            [A.tenant, A.project],
+          );
+        },
+      });
+    } finally {
+      await pool.end();
+    }
+    expect((await rowsOf(A.project)).rpt_outbox).toBe(0);
+  });
+});
+
+describe("anonymizeAccount", () => {
+  test("renames, frees the email, revokes access and keeps the visits", async () => {
+    const pool = createOwnerPool(ownerUrl);
+    try {
+      const before = await findAccount(pool, "MEMBER.A@example.test");
+      expect(before).toMatchObject({
+        id: A.user,
+        isPlatformAdmin: false,
+        activeDevices: 1,
+        activeSessions: 1,
+      });
+      expect(before?.visits).toBeGreaterThan(0);
+      expect(before?.memberships).toHaveLength(1);
+      const outbox = await ownerQuery<{ n: number }>(
+        ownerUrl,
+        "SELECT count(*)::int AS n FROM rpt_outbox WHERE kind = 'member_changed'",
+      );
+
+      expect(await anonymizeAccount(pool, A.user)).toEqual({
+        outcome: "anonymized",
+        number: 1,
+        name: "Former employee 1",
+      });
+      expect(await user(A.user)).toEqual({
+        name: "Former employee 1",
+        email: `former-employee-1@${ANONYMIZED_DOMAIN}`,
+        password_hash: null,
+        d: true,
+      });
+      expect(await findAccount(pool, "member.a@example.test")).toBeUndefined();
+      const after = await findAccount(pool, `former-employee-1@${ANONYMIZED_DOMAIN}`);
+      expect(after).toMatchObject({ activeDevices: 0, activeSessions: 0, visits: before?.visits });
+      const copies = await ownerQuery(ownerUrl, "SELECT 1 FROM db_key_copy WHERE user_id = $1", [
+        A.user,
+      ]);
+      expect(copies).toEqual([]);
+      const [events] = await ownerQuery<{ n: number }>(
+        ownerUrl,
+        "SELECT count(*)::int AS n FROM rpt_outbox WHERE kind = 'member_changed'",
+      );
+      expect(events?.n).toBe((outbox[0]?.n ?? 0) + 1);
+      // The address is free: a new account can take it.
+      await ownerQuery(
+        ownerUrl,
+        `INSERT INTO "user" (email, name) VALUES ('member.a@example.test', 'New')`,
+      );
+
+      expect(await anonymizeAccount(pool, A.user)).toEqual({ outcome: "already" });
+      expect(await anonymizeAccount(pool, B.user)).toMatchObject({ number: 2 });
+      expect(await anonymizeAccount(pool, ADMIN_USER)).toEqual({ outcome: "platform_admin" });
+      expect(await anonymizeAccount(pool, "00000000-0000-4000-8000-000000000000")).toEqual({
+        outcome: "not_found",
+      });
+    } finally {
+      await pool.end();
+    }
+  });
+});
