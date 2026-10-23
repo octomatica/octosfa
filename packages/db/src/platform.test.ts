@@ -70,6 +70,12 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     // Task 5.9 (ADR-0076): exports are created and never deleted; their state is column grants.
     // Task 7.4 (ADR-0086): the worker deletes rows 30 days after the file expired.
     report_export: ["SELECT", "INSERT", "DELETE"],
+    // Task M.2 (ADR-0101): nothing of the messenger is deleted by the application; changes are
+    // column grants.
+    chat: ["SELECT", "INSERT"],
+    chat_member: ["SELECT", "INSERT"],
+    chat_message: ["SELECT", "INSERT"],
+    chat_attachment: ["SELECT", "INSERT"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
   // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.
@@ -187,6 +193,14 @@ const EXPECTED_COLUMNS: Record<
         "total_count",
         "updated_at",
       ],
+    },
+    // ADR-0101: a chat is renamed, archived and numbers its messages; a member reads and leaves; a
+    // message and an attachment lose their content (author, retention); never kind, people, authors.
+    chat: { UPDATE: ["archived_at", "last_message_at", "last_seq", "title", "updated_at"] },
+    chat_member: { UPDATE: ["joined_at", "left_at", "read_seq", "updated_at"] },
+    chat_message: { UPDATE: ["deleted_at", "entity_id", "entity_kind", "expires_at", "text"] },
+    chat_attachment: {
+      UPDATE: ["deleted_at", "expires_at", "message_id", "position", "uploaded_at"],
     },
   },
   sfa_platform: {

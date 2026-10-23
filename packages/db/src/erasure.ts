@@ -28,6 +28,11 @@ export const BATCHED_TABLES = [
   "rpt_outbox",
   "report_export",
   "report",
+  // Messenger (ADR-0100 п. 10): attachments, then messages (replies are set null), members, chats.
+  "chat_attachment",
+  "chat_message",
+  "chat_member",
+  "chat",
   "user_sync_state",
   "visit_rejection",
   "config_draft",

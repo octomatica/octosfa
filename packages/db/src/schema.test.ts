@@ -9,6 +9,10 @@ import {
   assignment,
   authSession,
   cancelReason,
+  chat,
+  chatAttachment,
+  chatMember,
+  chatMessage,
   configDraft,
   configVersion,
   dbKeyCopy,
@@ -146,4 +150,29 @@ test("an export belongs to its project, its author and its report (ADR-0076)", (
 
 test("an access log row names its Platform admin, not the client's rows it describes (ADR-0085)", () => {
   expect(references(platformAccessLog)).toEqual(["user_id -> user.id"]);
+});
+
+// Messenger (ADR-0101 п. 2, 5, 6): people are accounts; members, messages and attachments refer to a
+// chat of their own project, an attachment to a message of its own chat. The reply key is in the
+// hand-written migration (ON DELETE SET NULL of one column).
+test("messenger tables reference accounts and a chat of their own project", () => {
+  expect(references(chat)).toEqual([
+    "created_by -> user.id",
+    "direct_user_a -> user.id",
+    "direct_user_b -> user.id",
+    "team_supervisor_id -> user.id",
+    "tenant_id,project_id -> project.tenant_id,id",
+  ]);
+  expect(references(chatMember)).toEqual([
+    "tenant_id,project_id,chat_id -> chat.tenant_id,project_id,id",
+    "user_id -> user.id",
+  ]);
+  expect(references(chatMessage)).toEqual([
+    "author_id -> user.id",
+    "tenant_id,project_id,chat_id -> chat.tenant_id,project_id,id",
+  ]);
+  expect(references(chatAttachment)).toEqual([
+    "tenant_id,project_id,chat_id -> chat.tenant_id,project_id,id",
+    "tenant_id,project_id,chat_id,message_id -> chat_message.tenant_id,project_id,chat_id,id",
+  ]);
 });
