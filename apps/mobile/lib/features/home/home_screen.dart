@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/field_work.dart';
 import '../../auth/session.dart';
+import '../../l10n/language.dart';
 import '../../sync/sync_status.dart';
 import '../../ui/widgets/sync_badge.dart';
 import '../../ui/widgets/test_id.dart';
@@ -136,6 +137,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final tab = !supervisor && _tab == 2 ? 0 : _tab;
     final available = status?.availableAppVersion;
     final dismiss = sync?.dismissAppUpdate;
+    final l10n = context.l10n;
     return Scaffold(
       appBar: AppBar(
         title: TestId(
@@ -193,30 +195,30 @@ class _HomeScreenState extends State<HomeScreen> {
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: [
-          const TestId(
+          TestId(
             'tab.day',
             child: NavigationDestination(
-              key: Key('tab.day'),
-              icon: Icon(Icons.today_outlined),
-              selectedIcon: Icon(Icons.today),
-              label: 'My day',
+              key: const Key('tab.day'),
+              icon: const Icon(Icons.today_outlined),
+              selectedIcon: const Icon(Icons.today),
+              label: l10n.tabDay,
             ),
           ),
-          const TestId(
+          TestId(
             'tab.outlets',
             child: NavigationDestination(
-              key: Key('tab.outlets'),
-              icon: Icon(Icons.store_outlined),
-              selectedIcon: Icon(Icons.store),
-              label: 'Outlets',
+              key: const Key('tab.outlets'),
+              icon: const Icon(Icons.store_outlined),
+              selectedIcon: const Icon(Icons.store),
+              label: l10n.tabOutlets,
             ),
           ),
           if (supervisor)
-            const NavigationDestination(
-              key: Key('tab.team'),
-              icon: Icon(Icons.groups_outlined),
-              selectedIcon: Icon(Icons.groups),
-              label: 'Team',
+            NavigationDestination(
+              key: const Key('tab.team'),
+              icon: const Icon(Icons.groups_outlined),
+              selectedIcon: const Icon(Icons.groups),
+              label: l10n.tabTeam,
             ),
         ],
       ),
@@ -262,25 +264,21 @@ Future<bool> showReminderExplanation(BuildContext context) async =>
       context: context,
       builder: (context) => AlertDialog.adaptive(
         key: const Key('reminder.explain'),
-        title: const Text('Reminder about unsent visits'),
-        content: const Text(
-          'If visits are still on the phone in the evening, the app reminds '
-          'you to connect to the network. It needs permission to show '
-          'notifications.',
-        ),
+        title: Text(context.l10n.reminderTitle),
+        content: Text(context.l10n.reminderBody),
         actions: [
           TestId(
             'reminder.later',
             child: TextButton(
               key: const Key('reminder.later'),
               onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('No, thanks'),
+              child: Text(context.l10n.reminderLater),
             ),
           ),
           TextButton(
             key: const Key('reminder.allow'),
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Continue'),
+            child: Text(context.l10n.reminderContinue),
           ),
         ],
       ),

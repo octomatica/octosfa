@@ -15,6 +15,7 @@ import 'package:sfa/features/visit/product_block_screen.dart';
 import 'package:sfa/features/visit/start_visit.dart';
 import 'package:sfa/features/visit/visit_bloc.dart';
 import 'package:sfa/ui/tokens/tokens.dart';
+import 'package:sfa/l10n/language.dart';
 
 import '../test/helpers/field_harness.dart';
 import 'sync_stack.dart';
@@ -73,6 +74,7 @@ void main() {
     addTearDown(bloc.close);
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         theme: SfaTheme.light(),
         home: BlocProvider.value(
           value: bloc,

@@ -13,6 +13,7 @@ import 'package:sfa/features/visit/product_block_screen.dart';
 import 'package:sfa/features/visit/start_visit.dart';
 import 'package:sfa/features/visit/visit_bloc.dart';
 import 'package:sfa/ui/tokens/tokens.dart';
+import 'package:sfa/l10n/language.dart';
 
 import '../helpers/fake_api.dart' show projectId, userId;
 import '../helpers/field_harness.dart';
@@ -83,6 +84,7 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         theme: SfaTheme.light(),
         home: HomeScreen(session: session, work: work),
       ),
@@ -183,6 +185,7 @@ void main() {
     addTearDown(bloc.close);
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         theme: SfaTheme.light(),
         home: BlocProvider.value(
           value: bloc,

@@ -10,6 +10,7 @@ import '../reminders/end_of_day_reminder.dart';
 import '../features/login/login_bloc.dart';
 import '../features/login/login_screen.dart';
 import '../features/home/home_screen.dart';
+import '../l10n/language.dart';
 import '../session/session_bloc.dart';
 import '../sync/sync_scheduler.dart';
 import '../sync/sync_service.dart';
@@ -25,6 +26,7 @@ class SfaApp extends StatefulWidget {
     this.sync,
     this.background,
     this.reminder,
+    this.language,
   });
 
   final AuthRepository auth;
@@ -41,11 +43,17 @@ class SfaApp extends StatefulWidget {
   /// The reminder at the end of the day: follows the outbox while a user is signed in (ADR-0046).
   final EndOfDayReminder? reminder;
 
+  /// The language of the interface (ADR-0094); null — the phone's, not kept (widget tests).
+  final LanguageController? language;
+
   @override
   State<SfaApp> createState() => _SfaAppState();
 }
 
 class _SfaAppState extends State<SfaApp> {
+  late final LanguageController _language =
+      widget.language ?? LanguageController();
+
   late final SyncScheduler? _scheduler = widget.sync == null
       ? null
       : SyncScheduler(
@@ -79,6 +87,7 @@ class _SfaAppState extends State<SfaApp> {
 
   @override
   void dispose() {
+    if (widget.language == null) _language.dispose();
     unawaited(_pending?.cancel());
     _scheduler?.stop();
     super.dispose();
@@ -126,13 +135,23 @@ class _SfaAppState extends State<SfaApp> {
         create: (_) => SessionBloc(auth)..add(const SessionStarted()),
         child: BlocListener<SessionBloc, SessionState>(
           listener: (_, state) => _onSession(state),
-          child: MaterialApp(
-            navigatorKey: _navigator,
-            title: 'OctoSFA',
-            debugShowCheckedModeBanner: false,
-            theme: SfaTheme.light(),
-            darkTheme: SfaTheme.dark(),
-            home: _SessionGate(work: widget.work, sync: _controls),
+          child: ListenableBuilder(
+            listenable: _language,
+            builder: (context, _) => MaterialApp(
+              navigatorKey: _navigator,
+              title: 'OctoSFA',
+              debugShowCheckedModeBanner: false,
+              theme: SfaTheme.light(),
+              darkTheme: SfaTheme.dark(),
+              locale: _language.value.locale,
+              localizationsDelegates: AppLocalization.delegates,
+              supportedLocales: AppLocalization.locales,
+              localeListResolutionCallback: resolveLanguage,
+              // Above the navigator: every screen and dialog reaches the choice.
+              builder: (context, child) =>
+                  LanguageScope(controller: _language, child: child!),
+              home: _SessionGate(work: widget.work, sync: _controls),
+            ),
           ),
         ),
       ),

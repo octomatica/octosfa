@@ -1,0 +1,11 @@
+# Strings of the interface (ADR-0094 p. 9): app_en.arb is the source, app_ru.arb the translation.
+# The generated code is committed and checked by scripts/ci/mobile-codegen-check.sh; its header
+# leaves it out of the coverage gate, as *.g.dart.
+arb-dir: lib/l10n
+template-arb-file: app_en.arb
+output-dir: lib/l10n/generated
+output-localization-file: app_localizations.dart
+output-class: AppLocalizations
+nullable-getter: false
+format: true
+header: "// GENERATED CODE - DO NOT MODIFY BY HAND\n// coverage:ignore-file"

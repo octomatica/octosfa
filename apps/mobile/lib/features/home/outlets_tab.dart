@@ -5,6 +5,7 @@ import '../../app/field_work.dart';
 import '../../auth/session.dart';
 import '../../data/db/database.dart';
 import '../../data/field_data.dart';
+import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/task_badge.dart';
 import '../../ui/widgets/test_id.dart';
@@ -91,9 +92,9 @@ class _OutletsTabState extends State<OutletsTab> {
         children: [
           TextField(
             key: const Key('outlets.search'),
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.search),
-              hintText: 'Name, code or address',
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: context.l10n.outletsSearch,
             ),
             textInputAction: TextInputAction.search,
             onChanged: (v) => setState(() => _query = v),
@@ -102,9 +103,15 @@ class _OutletsTabState extends State<OutletsTab> {
           if (widget.supervisor) ...[
             SegmentedButton<bool>(
               key: const Key('outlets.scope'),
-              segments: const [
-                ButtonSegment(value: false, label: Text('My outlets')),
-                ButtonSegment(value: true, label: Text('Team')),
+              segments: [
+                ButtonSegment(
+                  value: false,
+                  label: Text(context.l10n.outletsMine),
+                ),
+                ButtonSegment(
+                  value: true,
+                  label: Text(context.l10n.outletsTeam),
+                ),
               ],
               selected: {_team},
               onSelectionChanged: (s) => setState(() => _team = s.first),
@@ -112,12 +119,9 @@ class _OutletsTabState extends State<OutletsTab> {
             const SizedBox(height: SfaSpacing.m),
           ],
           if (all != null && all.isEmpty)
-            const Text(
-              'No outlets yet. They arrive with the next sync: pull down '
-              'to sync now.',
-            )
+            Text(context.l10n.outletsEmpty)
           else if (shown != null && shown.isEmpty)
-            const Text('No outlet matches the search.'),
+            Text(context.l10n.outletsNoMatch),
           for (final o in shown ?? const <OutletRow>[])
             Padding(
               padding: const EdgeInsets.only(bottom: SfaSpacing.s),
@@ -320,9 +324,9 @@ class _OutletSheetState extends State<OutletSheet> {
     );
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          key: Key('outlet.navigate_failed'),
-          content: Text('No maps app on the phone could open the way.'),
+        SnackBar(
+          key: const Key('outlet.navigate_failed'),
+          content: Text(context.l10n.outletNavigateFailed),
         ),
       );
     }
@@ -359,6 +363,7 @@ class _OutletSheetState extends State<OutletSheet> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final l10n = context.l10n;
     final outlet = widget.outlet;
     final draft = widget.draft;
     final config = widget.config;
@@ -366,43 +371,30 @@ class _OutletSheetState extends State<OutletSheet> {
     final List<Widget> actions;
     if (!outlet.own) {
       // A team outlet: the supervisor sets tasks here, visits are the team's (ADR-0056 p. 3).
-      actions = const [
-        Text(
-          'An outlet of your team: visits here are done by your team.',
-          key: Key('outlet.team'),
-        ),
-      ];
+      actions = [Text(l10n.outletTeam, key: const Key('outlet.team'))];
     } else if (draft != null) {
       final here = draft.outletId == outlet.id;
       actions = [
-        if (!here)
-          const Text('Finish the visit in progress before starting another.'),
+        if (!here) Text(l10n.outletFinishFirst),
         const SizedBox(height: SfaSpacing.m),
         FilledButton(
           key: const Key('outlet.continue'),
           onPressed: () => Navigator.of(context).pop(draft.id),
-          child: Text(here ? 'Continue visit' : 'Open the visit in progress'),
+          child: Text(here ? l10n.continueVisit : l10n.outletOpenInProgress),
         ),
       ];
     } else if (widget.updateRequired) {
-      actions = const [
+      actions = [
         Text(
-          'Update the app to start new visits. This version is no longer '
-          'supported.',
-          key: Key('outlet.update_required'),
+          l10n.outletUpdateRequired,
+          key: const Key('outlet.update_required'),
         ),
       ];
     } else if (config == null) {
-      actions = const [
-        Text(
-          'The visit form has not reached the phone yet. Connect to the '
-          'network and pull down to sync.',
-          key: Key('outlet.no_config'),
-        ),
-      ];
+      actions = [Text(l10n.outletNoConfig, key: const Key('outlet.no_config'))];
     } else if (templates.isEmpty) {
-      actions = const [
-        Text('No visit form for this outlet.', key: Key('outlet.no_template')),
+      actions = [
+        Text(l10n.outletNoTemplate, key: const Key('outlet.no_template')),
       ];
     } else if (_outside case (final template, final start)?) {
       final zone = start.geofence!;
@@ -417,14 +409,12 @@ class _OutletSheetState extends State<OutletSheet> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'You are ${formatDistance(zone.distanceM)} from the outlet',
+                    l10n.outletOutside(formatDistance(zone.distanceM, l10n)),
                     key: const Key('outlet.outside'),
                     style: text.titleMedium,
                   ),
                   Text(
-                    'The visit form expects you within '
-                    '${formatDistance(zone.radiusM)}. Check that this is the '
-                    'right outlet.',
+                    l10n.outletOutsideHint(formatDistance(zone.radiusM, l10n)),
                   ),
                 ],
               ),
@@ -435,21 +425,21 @@ class _OutletSheetState extends State<OutletSheet> {
         FilledButton(
           key: const Key('outlet.start_anyway'),
           onPressed: () => _create(template, start),
-          child: const Text('Start anyway'),
+          child: Text(l10n.outletStartAnyway),
         ),
         const SizedBox(height: SfaSpacing.s),
         OutlinedButton(
           key: const Key('outlet.outside_cancel'),
           onPressed: () => setState(() => _outside = null),
-          child: const Text('Not now'),
+          child: Text(l10n.outletNotNow),
         ),
       ];
     } else if (_starting) {
-      actions = const [
+      actions = [
         FilledButton(
-          key: Key('outlet.starting'),
+          key: const Key('outlet.starting'),
           onPressed: null,
-          child: Text('Getting location…'),
+          child: Text(l10n.outletLocating),
         ),
       ];
     } else {
@@ -460,7 +450,7 @@ class _OutletSheetState extends State<OutletSheet> {
         if (!single)
           Padding(
             padding: const EdgeInsets.only(bottom: SfaSpacing.s),
-            child: Text('Choose the visit form', style: text.titleMedium),
+            child: Text(l10n.outletChooseForm, style: text.titleMedium),
           ),
         for (final t in templates)
           // A single form that cannot start shows only the text below, not a button.
@@ -472,16 +462,12 @@ class _OutletSheetState extends State<OutletSheet> {
                 child: FilledButton(
                   key: Key('outlet.start.${t.key}'),
                   onPressed: _notReady.contains(t.key) ? null : () => _start(t),
-                  child: Text(single ? 'Start visit' : t.title),
+                  child: Text(single ? l10n.outletStartVisit : t.title),
                 ),
               ),
             ),
         if (_notReady.isNotEmpty)
-          const Text(
-            'The product list has not fully reached the phone yet. '
-            'Connect to the network and sync.',
-            key: Key('outlet.sku_not_ready'),
-          ),
+          Text(l10n.outletSkuNotReady, key: const Key('outlet.sku_not_ready')),
       ];
     }
     return SafeArea(
@@ -498,14 +484,14 @@ class _OutletSheetState extends State<OutletSheet> {
           children: [
             if (widget.planned)
               Text(
-                'In today\'s plan',
+                l10n.outletPlanned,
                 key: const Key('outlet.planned'),
                 style: text.bodyMedium,
               ),
             Text(outlet.name, style: text.titleLarge),
             if (outlet.address != null) Text(outlet.address!),
             if (outlet.city != null) Text(outlet.city!, style: text.bodyMedium),
-            Text('Code ${outlet.externalCode}', style: text.bodyMedium),
+            Text(l10n.outletCode(outlet.externalCode), style: text.bodyMedium),
             const SizedBox(height: SfaSpacing.l),
             ...actions,
             if (widget.newTask case final newTask?) ...[
@@ -514,7 +500,7 @@ class _OutletSheetState extends State<OutletSheet> {
                 key: const Key('outlet.new_task'),
                 onPressed: newTask,
                 icon: const Icon(Icons.add_task),
-                label: const Text('New task'),
+                label: Text(l10n.outletNewTask),
               ),
             ],
             if (widget.navigate &&
@@ -525,7 +511,7 @@ class _OutletSheetState extends State<OutletSheet> {
                 key: const Key('outlet.navigate'),
                 onPressed: _navigate,
                 icon: const Icon(Icons.directions_outlined),
-                label: const Text('Navigate'),
+                label: Text(l10n.outletNavigate),
               ),
             ],
           ],
@@ -537,31 +523,31 @@ class _OutletSheetState extends State<OutletSheet> {
 
 /// The phone is almost full (RFC-4 «Нехватка места»): how many photos are not sent and what helps.
 /// The visit starts after it whatever the answer.
-Future<void> showLowStorageWarning(
-  BuildContext context,
-  int unsentPhotos,
-) => showAdaptiveDialog<void>(
-  context: context,
-  builder: (context) => AlertDialog.adaptive(
-    key: const Key('visit.low_storage'),
-    title: const Text('The phone is almost full'),
-    content: Text(
-      'Less than 500 MB is free. '
-      '${unsentPhotos == 0 ? 'Free some space on the phone.' : '$unsentPhotos photo${unsentPhotos == 1 ? ' is' : 's are'} not uploaded yet: connect to the network to send them and free the space.'}',
-    ),
-    actions: [
-      TestId(
-        'visit.low_storage.ok',
-        child: TextButton(
-          key: const Key('visit.low_storage.ok'),
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Start visit'),
+Future<void> showLowStorageWarning(BuildContext context, int unsentPhotos) =>
+    showAdaptiveDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog.adaptive(
+        key: const Key('visit.low_storage'),
+        title: Text(context.l10n.lowStorageTitle),
+        content: Text(
+          unsentPhotos == 0
+              ? context.l10n.lowStorageFree
+              : context.l10n.lowStoragePhotos(unsentPhotos),
         ),
+        actions: [
+          TestId(
+            'visit.low_storage.ok',
+            child: TextButton(
+              key: const Key('visit.low_storage.ok'),
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text(context.l10n.outletStartVisit),
+            ),
+          ),
+        ],
       ),
-    ],
-  ),
-);
+    );
 
 /// A distance for people: metres up to a kilometre, then kilometres with one decimal.
-String formatDistance(int metres) =>
-    metres < 1000 ? '$metres m' : '${(metres / 1000).toStringAsFixed(1)} km';
+String formatDistance(int metres, AppLocalizations l10n) => metres < 1000
+    ? l10n.distanceMetres(metres)
+    : l10n.distanceKilometres(metres / 1000);

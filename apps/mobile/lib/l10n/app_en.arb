@@ -1,0 +1,255 @@
+{
+  "@@locale": "en",
+  "startupError": "The phone could not unlock the app data. Your visits are safe. Try again; if it keeps failing, restart the phone.",
+  "tryAgain": "Try again",
+  "cancel": "Cancel",
+  "loginSubtitle": "Sign in to start your day",
+  "loginSubtitleUnlock": "Sign in to unlock the visits saved on this phone",
+  "loginEmail": "Email",
+  "loginPassword": "Password",
+  "loginRevoked": "Access from this phone has ended, and its data was deleted. Contact your supervisor.",
+  "loginExpired": "Your session has ended. Sign in again.",
+  "loginSubmitting": "Signing in…",
+  "loginSubmit": "Sign in",
+  "loginErrorEmptyFields": "Enter your email and password.",
+  "loginErrorInvalidCredentials": "Wrong email or password.",
+  "loginErrorNotAllowed": "This app is for field staff and supervisors. Your account works in the web admin.",
+  "loginErrorTooManyAttempts": "Too many sign-in attempts. Try again in a few minutes.",
+  "loginErrorOffline": "No connection. Signing in needs the internet once, then the app works offline.",
+  "loginErrorOtherUserData": "This phone has visits of another person that are not sent yet. They need to sign in here first. If they cannot, ask your supervisor.",
+  "loginErrorUnexpected": "Could not sign in right now. Try again later.",
+  "tabDay": "My day",
+  "tabOutlets": "Outlets",
+  "tabTeam": "Team",
+  "reminderTitle": "Reminder about unsent visits",
+  "reminderBody": "If visits are still on the phone in the evening, the app reminds you to connect to the network. It needs permission to show notifications.",
+  "reminderLater": "No, thanks",
+  "reminderContinue": "Continue",
+  "accountMenu": "Account",
+  "accountLanguage": "Language",
+  "languageSystem": "System",
+  "@languageSystem": {
+    "description": "The app follows the language of the phone (ADR-0094)."
+  },
+  "languageEnglish": "English",
+  "@languageEnglish": {
+    "description": "Always the name of the language in itself."
+  },
+  "languageRussian": "Русский",
+  "@languageRussian": {
+    "description": "Always the name of the language in itself."
+  },
+  "signOut": "Sign out",
+  "signOutTitle": "Sign out?",
+  "signOutUnsentTitle": "Not everything is sent",
+  "signOutNeedsInternet": "You will need the internet to sign in again.",
+  "signOutUnsent": "{count, plural, =1{{items} is not sent yet.} other{{items} are not sent yet.}} They stay on this phone and will be sent after you sign in again with this account.",
+  "@signOutUnsent": {
+    "description": "[items] lists visits and photos, [count] is their total.",
+    "placeholders": {
+      "items": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "signOutUnfinished": "You have an unfinished visit. If another person signs in on this phone, it will be deleted.",
+  "signOutAnyway": "Sign out anyway",
+  "syncNow": "Sync now",
+  "countVisits": "{count, plural, =1{1 visit} other{{count} visits}}",
+  "@countVisits": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "countPhotos": "{count, plural, =1{1 photo} other{{count} photos}}",
+  "@countPhotos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "countTasks": "{count, plural, =1{1 task} other{{count} tasks}}",
+  "@countTasks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "listAnd": "{first} and {second}",
+  "@listAnd": {
+    "placeholders": {
+      "first": {
+        "type": "String"
+      },
+      "second": {
+        "type": "String"
+      }
+    }
+  },
+  "syncUploading": "Uploading…",
+  "syncUploadOver": "Upload time is over",
+  "syncUploadUntil": "Upload possible until {date} {time}",
+  "@syncUploadUntil": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "syncNotAccepted": "{items} not accepted",
+  "@syncNotAccepted": {
+    "placeholders": {
+      "items": {
+        "type": "String"
+      }
+    }
+  },
+  "syncNoAccess": "No access to the project",
+  "syncUpdateApp": "Update the app",
+  "syncWaiting": "{items} waiting for network",
+  "@syncWaiting": {
+    "placeholders": {
+      "items": {
+        "type": "String"
+      }
+    }
+  },
+  "syncNever": "Not synced yet",
+  "syncedAt": "Synced {time}",
+  "@syncedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "dayList": "List",
+  "dayMap": "Map",
+  "dayEmpty": "No visits today yet.",
+  "dayEmptyHint": "Pick an outlet to start a visit.",
+  "dayFindOutlet": "Find an outlet",
+  "dayCorrectable": "Can still be corrected",
+  "dayPlan": "Plan for today · {closed} of {total} done",
+  "@dayPlan": {
+    "placeholders": {
+      "closed": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "dayOther": "Outside the plan",
+  "dayNoForm": "No visit form for this outlet",
+  "planNotStarted": "Not started",
+  "planInProgress": "In progress",
+  "planDone": "Done",
+  "planCancelled": "Cancelled",
+  "visitSent": "Sent",
+  "visitNotAccepted": "Not accepted",
+  "visitWaiting": "Waiting for upload",
+  "visitInProgress": "In progress",
+  "outletFallback": "Outlet",
+  "@outletFallback": {
+    "description": "Instead of an outlet name the phone does not know."
+  },
+  "visitStarted": "Started {time}",
+  "@visitStarted": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "continueVisit": "Continue visit",
+  "outletsSearch": "Name, code or address",
+  "outletsMine": "My outlets",
+  "outletsTeam": "Team",
+  "outletsEmpty": "No outlets yet. They arrive with the next sync: pull down to sync now.",
+  "outletsNoMatch": "No outlet matches the search.",
+  "outletNavigateFailed": "No maps app on the phone could open the way.",
+  "outletTeam": "An outlet of your team: visits here are done by your team.",
+  "outletFinishFirst": "Finish the visit in progress before starting another.",
+  "outletOpenInProgress": "Open the visit in progress",
+  "outletUpdateRequired": "Update the app to start new visits. This version is no longer supported.",
+  "outletNoConfig": "The visit form has not reached the phone yet. Connect to the network and pull down to sync.",
+  "outletNoTemplate": "No visit form for this outlet.",
+  "outletOutside": "You are {distance} from the outlet",
+  "@outletOutside": {
+    "placeholders": {
+      "distance": {
+        "type": "String"
+      }
+    }
+  },
+  "outletOutsideHint": "The visit form expects you within {radius}. Check that this is the right outlet.",
+  "@outletOutsideHint": {
+    "placeholders": {
+      "radius": {
+        "type": "String"
+      }
+    }
+  },
+  "outletStartAnyway": "Start anyway",
+  "outletNotNow": "Not now",
+  "outletLocating": "Getting location…",
+  "outletChooseForm": "Choose the visit form",
+  "outletStartVisit": "Start visit",
+  "outletSkuNotReady": "The product list has not fully reached the phone yet. Connect to the network and sync.",
+  "outletPlanned": "In today's plan",
+  "outletCode": "Code {code}",
+  "@outletCode": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "outletNewTask": "New task",
+  "outletNavigate": "Navigate",
+  "lowStorageTitle": "The phone is almost full",
+  "lowStorageFree": "Less than 500 MB is free. Free some space on the phone.",
+  "lowStoragePhotos": "Less than 500 MB is free. {count, plural, =1{1 photo is} other{{count} photos are}} not uploaded yet: connect to the network to send them and free the space.",
+  "@lowStoragePhotos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "distanceMetres": "{metres} m",
+  "@distanceMetres": {
+    "placeholders": {
+      "metres": {
+        "type": "int"
+      }
+    }
+  },
+  "distanceKilometres": "{kilometres} km",
+  "@distanceKilometres": {
+    "placeholders": {
+      "kilometres": {
+        "type": "double",
+        "format": "decimalPatternDigits",
+        "optionalParameters": {
+          "decimalDigits": 1
+        }
+      }
+    }
+  },
+  "mapNoPlan": "No planned visits today.",
+  "mapNoCoordinates": "The outlets of today's plan have no coordinates.",
+  "mapMyLocation": "My location",
+  "mapYouAreHere": "You are here"
+}

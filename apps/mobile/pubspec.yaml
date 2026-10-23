@@ -30,6 +30,8 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
 
   bloc: ^9.2.1
   crypto: ^3.0.7
@@ -70,6 +72,7 @@ dev_dependencies:
   integration_test:
     sdk: flutter
 
+  analyzer: ^13.3.0
   bloc_test: ^10.0.0
   build_runner: ^2.16.1
   drift_dev: ^2.35.1
@@ -106,6 +109,9 @@ flutter:
   # A build without `--flavor` is the normal app `io.octomatica.sfa`; `--flavor staging` is the test
   # build `io.octomatica.sfa.staging` (android/app/build.gradle.kts, Xcode scheme `staging`).
   default-flavor: production
+
+  # Strings of the interface from lib/l10n/*.arb (`flutter gen-l10n`, l10n.yaml, ADR-0094 p. 9).
+  generate: true
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

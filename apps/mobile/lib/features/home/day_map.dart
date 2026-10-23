@@ -5,6 +5,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../app/field_work.dart';
+import '../../l10n/language.dart';
 import '../../location/geolocation.dart';
 import '../../map/map_tiles.dart';
 import '../../ui/tokens/tokens.dart';
@@ -113,8 +114,8 @@ class _DayMapState extends State<DayMap> {
             padding: const EdgeInsets.all(SfaSpacing.xl),
             child: Text(
               widget.plan.isEmpty
-                  ? 'No planned visits today.'
-                  : 'The outlets of today\'s plan have no coordinates.',
+                  ? context.l10n.mapNoPlan
+                  : context.l10n.mapNoCoordinates,
               key: const Key('day.map.empty'),
               textAlign: TextAlign.center,
               style: text.bodyLarge?.copyWith(color: SfaMapColors.text),
@@ -200,7 +201,7 @@ class _DayMapState extends State<DayMap> {
             padding: const EdgeInsets.all(SfaSpacing.s),
             child: IconButton.filledTonal(
               key: const Key('day.map.locate'),
-              tooltip: 'My location',
+              tooltip: context.l10n.mapMyLocation,
               onPressed: _locating ? null : () => _locate(center: true),
               icon: const Icon(Icons.my_location),
             ),
@@ -216,27 +217,14 @@ class _DayMapState extends State<DayMap> {
 const _singleZoom = 16.0;
 
 /// Colour and icon of a planned visit's status on the map (RFC-4 principle 5).
-(Color, IconData, String) planStatusLook(PlanStatus status) => switch (status) {
+(Color, IconData) planStatusLook(PlanStatus status) => switch (status) {
   PlanStatus.notStarted => (
     SfaMapColors.notStarted,
     Icons.radio_button_unchecked,
-    'Not started',
   ),
-  PlanStatus.inProgress => (
-    SfaMapColors.inProgress,
-    Icons.timelapse,
-    'In progress',
-  ),
-  PlanStatus.completed => (
-    SfaMapColors.completed,
-    SfaStatus.success.icon,
-    'Done',
-  ),
-  PlanStatus.cancelled => (
-    SfaMapColors.cancelled,
-    Icons.cancel_outlined,
-    'Cancelled',
-  ),
+  PlanStatus.inProgress => (SfaMapColors.inProgress, Icons.timelapse),
+  PlanStatus.completed => (SfaMapColors.completed, SfaStatus.success.icon),
+  PlanStatus.cancelled => (SfaMapColors.cancelled, Icons.cancel_outlined),
 };
 
 /// A planned outlet on the map: its number in the day's order in a circle of its status colour,
@@ -255,7 +243,8 @@ class PlanMarker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (color, icon, label) = planStatusLook(planned.status);
+    final (color, icon) = planStatusLook(planned.status);
+    final label = planStatusText(planned.status, context.l10n);
     final text = Theme.of(context).textTheme;
     return Semantics(
       button: true,
@@ -312,7 +301,7 @@ class _OwnPosition extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: 'You are here',
+    label: context.l10n.mapYouAreHere,
     child: Container(
       key: const Key('day.map.me'),
       decoration: BoxDecoration(

@@ -10,9 +10,11 @@ import 'package:sfa/features/home/home_screen.dart';
 import 'package:sfa/features/home/sign_out.dart';
 import 'package:sfa/sync/sync_status.dart';
 import 'package:sfa/ui/tokens/tokens.dart';
+import 'package:sfa/l10n/language.dart';
 
 import '../helpers/fake_api.dart' show projectId, userId;
 import '../helpers/field_harness.dart';
+import '../helpers/l10n.dart';
 
 /// ADR-0060: «Sign out» in the menu of the main screen; a warning when something is unsent.
 void main() {
@@ -45,6 +47,7 @@ void main() {
   Future<void> show(WidgetTester tester, SyncStatus s) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         theme: SfaTheme.light(),
         home: HomeScreen(
           session: session,
@@ -136,6 +139,7 @@ void main() {
   testScreens('no menu without a sign-out callback', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
+        localizationsDelegates: AppLocalization.delegates,
         theme: SfaTheme.light(),
         home: HomeScreen(session: session, work: work),
       ),
@@ -147,12 +151,12 @@ void main() {
 
   group('signOutWarning', () {
     test('nothing unsent -> no warning', () {
-      expect(signOutWarning(const SyncStatus()), isNull);
+      expect(signOutWarning(const SyncStatus(), en), isNull);
     });
 
     test('one visit', () {
       expect(
-        signOutWarning(const SyncStatus(pendingVisits: 1)),
+        signOutWarning(const SyncStatus(pendingVisits: 1), en),
         '1 visit is not sent yet. They stay on this phone and will be sent '
         'after you sign in again with this account.',
       );
@@ -160,14 +164,14 @@ void main() {
 
     test('photos only', () {
       expect(
-        signOutWarning(const SyncStatus(pendingPhotos: 2)),
+        signOutWarning(const SyncStatus(pendingPhotos: 2), en),
         startsWith('2 photos are not sent yet.'),
       );
     });
 
     test('an unfinished visit is deleted if another person signs in', () {
       expect(
-        signOutWarning(const SyncStatus(visitInProgress: true)),
+        signOutWarning(const SyncStatus(visitInProgress: true), en),
         'You have an unfinished visit. If another person signs in on this '
         'phone, it will be deleted.',
       );

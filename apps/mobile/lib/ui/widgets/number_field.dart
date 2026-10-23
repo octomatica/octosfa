@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../../l10n/language.dart';
 import '../tokens/tokens.dart';
 
-/// The decimal separator of the phone's region (`,` in Poland, `.` in the UK). The fields accept
-/// both: some keyboards offer only one.
+/// The decimal separator of the language chosen in the app, or with «System» of the phone's region
+/// (`,` in Poland, `.` in the UK; ADR-0094 p. 9). The fields accept both: some keyboards offer only
+/// one.
 String decimalSeparator(BuildContext context) {
-  final locale = View.of(context).platformDispatcher.locale.toLanguageTag();
+  final chosen = LanguageScope.maybeOf(context)?.value.locale;
+  final locale = (chosen ?? View.of(context).platformDispatcher.locale)
+      .toLanguageTag();
   final name = Intl.verifiedLocale(
     locale.replaceAll('-', '_'),
     NumberFormat.localeExists,

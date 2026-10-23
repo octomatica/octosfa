@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../auth/session.dart';
+import '../../l10n/language.dart';
 import '../../session/session_bloc.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/status_message.dart';
@@ -56,6 +57,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final l10n = context.l10n;
     return BlocConsumer<LoginBloc, LoginState>(
       listenWhen: (previous, current) => current.status == LoginStatus.success,
       listener: (context, state) {
@@ -87,9 +89,8 @@ class _LoginScreenState extends State<LoginScreen> {
                           const SizedBox(height: SfaSpacing.s),
                           Text(
                             widget.unlock
-                                ? 'Sign in to unlock the visits saved on '
-                                      'this phone'
-                                : 'Sign in to start your day',
+                                ? l10n.loginSubtitleUnlock
+                                : l10n.loginSubtitle,
                             key: const Key('login.subtitle'),
                             style: text.bodyMedium,
                           ),
@@ -105,8 +106,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               textInputAction: TextInputAction.next,
                               autofillHints: const [AutofillHints.email],
                               style: text.bodyLarge,
-                              decoration: const InputDecoration(
-                                labelText: 'Email',
+                              decoration: InputDecoration(
+                                labelText: l10n.loginEmail,
                               ),
                             ),
                           ),
@@ -122,8 +123,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               autofillHints: const [AutofillHints.password],
                               onSubmitted: (_) => _submit(),
                               style: text.bodyLarge,
-                              decoration: const InputDecoration(
-                                labelText: 'Password',
+                              decoration: InputDecoration(
+                                labelText: l10n.loginPassword,
                               ),
                             ),
                           ),
@@ -132,23 +133,21 @@ class _LoginScreenState extends State<LoginScreen> {
                             StatusMessage(
                               key: const Key('login.error'),
                               status: loginErrorStatus(error),
-                              text: loginErrorText(error),
+                              text: loginErrorText(error, l10n),
                             ),
                           ] else if (widget.accessRevoked) ...[
                             const SizedBox(height: SfaSpacing.l),
-                            const StatusMessage(
-                              key: Key('login.revoked'),
+                            StatusMessage(
+                              key: const Key('login.revoked'),
                               status: SfaStatus.warning,
-                              text:
-                                  'Access from this phone has ended, and its '
-                                  'data was deleted. Contact your supervisor.',
+                              text: l10n.loginRevoked,
                             ),
                           ] else if (widget.sessionExpired) ...[
                             const SizedBox(height: SfaSpacing.l),
-                            const StatusMessage(
-                              key: Key('login.expired'),
+                            StatusMessage(
+                              key: const Key('login.expired'),
                               status: SfaStatus.warning,
-                              text: 'Your session has ended. Sign in again.',
+                              text: l10n.loginExpired,
                             ),
                           ],
                         ],
@@ -163,7 +162,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     child: FilledButton(
                       key: const Key('login.submit'),
                       onPressed: submitting ? null : _submit,
-                      child: Text(submitting ? 'Signing in…' : 'Sign in'),
+                      child: Text(
+                        submitting ? l10n.loginSubmitting : l10n.loginSubmit,
+                      ),
                     ),
                   ),
                 ),
@@ -180,14 +181,14 @@ class _LoginScreenState extends State<LoginScreen> {
 SfaStatus loginErrorStatus(LoginError error) =>
     error == LoginError.offline ? SfaStatus.warning : SfaStatus.error;
 
-/// The message for each sign-in error (S0-M1, S0-M4). The interface is in English (task 0.8).
-String loginErrorText(LoginError error) => switch (error) {
-  LoginError.emptyFields => 'Enter your email and password.',
-  LoginError.invalidCredentials => 'Wrong email or password.',
-  LoginError.notAllowed => 'This app is for field staff and supervisors. Your account works in the web admin.',
-  LoginError.tooManyAttempts =>
-    'Too many sign-in attempts. Try again in a few minutes.',
-  LoginError.offline => 'No connection. Signing in needs the internet once, then the app works offline.',
-  LoginError.otherUserData => 'This phone has visits of another person that are not sent yet. They need to sign in here first. If they cannot, ask your supervisor.',
-  LoginError.unexpected => 'Could not sign in right now. Try again later.',
-};
+/// The message for each sign-in error (S0-M1, S0-M4).
+String loginErrorText(LoginError error, AppLocalizations l10n) =>
+    switch (error) {
+      LoginError.emptyFields => l10n.loginErrorEmptyFields,
+      LoginError.invalidCredentials => l10n.loginErrorInvalidCredentials,
+      LoginError.notAllowed => l10n.loginErrorNotAllowed,
+      LoginError.tooManyAttempts => l10n.loginErrorTooManyAttempts,
+      LoginError.offline => l10n.loginErrorOffline,
+      LoginError.otherUserData => l10n.loginErrorOtherUserData,
+      LoginError.unexpected => l10n.loginErrorUnexpected,
+    };

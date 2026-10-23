@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Generated Dart code of apps/mobile matches its sources (RFC-3 gate 2): the API client and models
-# from contracts/openapi/mobile.yaml and the build_runner outputs (drift, json, retrofit).
-# Run from the repository root after `pub get`. DART selects the SDK (CI: plain `dart`).
+# from contracts/openapi/mobile.yaml, the build_runner outputs (drift, json, retrofit) and the
+# strings of the interface (gen-l10n). Run from the repository root after `pub get`. DART and
+# FLUTTER select the SDK (CI: plain `dart` and `flutter`).
 # Locally: stage your regenerated files first, the check compares with the index.
 set -euo pipefail
 
-DART="${DART:-fvm dart}" apps/mobile/tool/generate.sh
+DART="${DART:-fvm dart}" FLUTTER="${FLUTTER:-fvm flutter}" apps/mobile/tool/generate.sh
 
 paths=(apps/mobile/lib)
 untracked="$(git ls-files --others --exclude-standard -- "${paths[@]}")"

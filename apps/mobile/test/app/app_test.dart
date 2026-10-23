@@ -8,6 +8,7 @@ import 'package:sfa/features/login/login_bloc.dart';
 import 'package:sfa/features/login/login_screen.dart';
 
 import '../helpers/fake_api.dart';
+import '../helpers/l10n.dart';
 import '../helpers/field_harness.dart';
 
 /// Widget tests of the login and project screens through the whole app (task 0.8 «e2e»): real
@@ -115,7 +116,10 @@ void main() {
 
       await signIn(tester);
 
-      expect(find.text(loginErrorText(LoginError.notAllowed)), findsOneWidget);
+      expect(
+        find.text(loginErrorText(LoginError.notAllowed, en)),
+        findsOneWidget,
+      );
       expect(find.byKey(const Key('login.submit')), findsOneWidget);
     },
   );
@@ -128,7 +132,10 @@ void main() {
       await tester.tap(find.byKey(const Key('login.submit')));
       await tester.pumpAndSettle();
 
-      expect(find.text(loginErrorText(LoginError.emptyFields)), findsOneWidget);
+      expect(
+        find.text(loginErrorText(LoginError.emptyFields, en)),
+        findsOneWidget,
+      );
       expect(h.api.requests, isEmpty);
     },
   );
@@ -242,14 +249,14 @@ void main() {
 
       await signIn(tester);
 
-      expect(find.text(loginErrorText(LoginError.offline)), findsOneWidget);
+      expect(find.text(loginErrorText(LoginError.offline, en)), findsOneWidget);
       expect(find.byIcon(Icons.warning_amber_outlined), findsOneWidget);
       expect(find.byIcon(Icons.error_outline), findsNothing);
     },
   );
 
   test('every error has its own message', () {
-    final texts = LoginError.values.map(loginErrorText).toSet();
+    final texts = LoginError.values.map((e) => loginErrorText(e, en)).toSet();
     expect(texts, hasLength(LoginError.values.length));
   });
 }

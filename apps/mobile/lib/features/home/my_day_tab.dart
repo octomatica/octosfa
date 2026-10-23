@@ -6,6 +6,7 @@ import '../../app/field_work.dart';
 import '../../auth/session.dart';
 import '../../data/db/database.dart';
 import '../../data/field_data.dart';
+import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/task_badge.dart';
 import '../../ui/widgets/date_fields.dart' show isoDay;
@@ -149,16 +150,22 @@ class _MyDayTabState extends State<MyDayTab> {
             child: SegmentedButton<DayView>(
               key: const Key('day.view'),
               showSelectedIcon: false,
-              segments: const [
+              segments: [
                 ButtonSegment(
                   value: DayView.list,
-                  icon: Icon(Icons.list),
-                  label: Text('List', key: Key('day.view.list')),
+                  icon: const Icon(Icons.list),
+                  label: Text(
+                    context.l10n.dayList,
+                    key: const Key('day.view.list'),
+                  ),
                 ),
                 ButtonSegment(
                   value: DayView.map,
-                  icon: Icon(Icons.map_outlined),
-                  label: Text('Map', key: Key('day.view.map')),
+                  icon: const Icon(Icons.map_outlined),
+                  label: Text(
+                    context.l10n.dayMap,
+                    key: const Key('day.view.map'),
+                  ),
                 ),
               ],
               selected: {_view},
@@ -207,6 +214,7 @@ class _MyDayTabState extends State<MyDayTab> {
     Map<String, List<DateTime>> tasks,
   ) {
     final text = Theme.of(context).textTheme;
+    final l10n = context.l10n;
     final now = widget.work.clock();
     return RefreshIndicator.adaptive(
       onRefresh: widget.onRefresh,
@@ -216,14 +224,14 @@ class _MyDayTabState extends State<MyDayTab> {
         padding: const EdgeInsets.all(SfaSpacing.l),
         children: [
           if (day != null && day.isEmpty) ...[
-            Text('No visits today yet.', style: text.titleMedium),
+            Text(l10n.dayEmpty, style: text.titleMedium),
             const SizedBox(height: SfaSpacing.s),
-            const Text('Pick an outlet to start a visit.'),
+            Text(l10n.dayEmptyHint),
             const SizedBox(height: SfaSpacing.l),
             OutlinedButton(
               key: const Key('day.find_outlet'),
               onPressed: widget.onFindOutlet,
-              child: const Text('Find an outlet'),
+              child: Text(l10n.dayFindOutlet),
             ),
           ],
           for (final v in day?.inProgress ?? const <VisitSummary>[])
@@ -238,7 +246,7 @@ class _MyDayTabState extends State<MyDayTab> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: SfaSpacing.s),
               child: Text(
-                'Can still be corrected',
+                l10n.dayCorrectable,
                 key: const Key('day.correctable'),
                 style: text.titleMedium,
               ),
@@ -258,7 +266,7 @@ class _MyDayTabState extends State<MyDayTab> {
             Padding(
               padding: const EdgeInsets.symmetric(vertical: SfaSpacing.s),
               child: Text(
-                'Plan for today · ${day.closed} of ${day.plan.length} done',
+                l10n.dayPlan(day.closed, day.plan.length),
                 key: const Key('day.plan'),
                 style: text.titleMedium,
               ),
@@ -284,7 +292,7 @@ class _MyDayTabState extends State<MyDayTab> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: SfaSpacing.s),
                 child: Text(
-                  'Outside the plan',
+                  l10n.dayOther,
                   key: const Key('day.other'),
                   style: text.titleMedium,
                 ),
@@ -332,20 +340,14 @@ class _Planned extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = SfaColors.of(context);
     final text = Theme.of(context).textTheme;
+    final l10n = context.l10n;
     final outlet = planned.outlet;
-    final (icon, label, color) = switch (planned.status) {
-      PlanStatus.notStarted => (
-        Icons.radio_button_unchecked,
-        'Not started',
-        c.textSecondary,
-      ),
-      PlanStatus.inProgress => (Icons.timelapse, 'In progress', c.accent),
-      PlanStatus.completed => (SfaStatus.success.icon, 'Done', c.success),
-      PlanStatus.cancelled => (
-        Icons.cancel_outlined,
-        'Cancelled',
-        c.textSecondary,
-      ),
+    final label = planStatusText(planned.status, l10n);
+    final (icon, color) = switch (planned.status) {
+      PlanStatus.notStarted => (Icons.radio_button_unchecked, c.textSecondary),
+      PlanStatus.inProgress => (Icons.timelapse, c.accent),
+      PlanStatus.completed => (SfaStatus.success.icon, c.success),
+      PlanStatus.cancelled => (Icons.cancel_outlined, c.textSecondary),
     };
     final visit = planned.visit;
     final finished = visit?.finishedAt;
@@ -353,9 +355,9 @@ class _Planned extends StatelessWidget {
       [outlet.address, outlet.city].whereType<String>().join(', '),
       if (visit != null && finished != null)
         '${_time(context, visit.startedAt)}–${_time(context, finished)}'
-            ' · ${visit.cancelledAt == null ? _upload(visit.status) : _reason(reasons, visit)}',
+            ' · ${visit.cancelledAt == null ? _upload(visit.status, l10n) : _reason(reasons, visit)}',
       if (planned.noForm && planned.status == PlanStatus.notStarted)
-        'No visit form for this outlet',
+        l10n.dayNoForm,
     ].where((l) => l.isNotEmpty);
     return Card(
       key: Key('day.plan.${planned.plan.id}'),
@@ -404,10 +406,10 @@ class _Planned extends StatelessWidget {
 String _reason(Map<String, String> reasons, VisitRow visit) =>
     reasons[visit.cancelReason] ?? visit.cancelReason ?? '';
 
-String _upload(VisitStatus status) => switch (status) {
-  VisitStatus.accepted => 'Sent',
-  VisitStatus.rejected => 'Not accepted',
-  _ => 'Waiting for upload',
+String _upload(VisitStatus status, AppLocalizations l10n) => switch (status) {
+  VisitStatus.accepted => l10n.visitSent,
+  VisitStatus.rejected => l10n.visitNotAccepted,
+  _ => l10n.visitWaiting,
 };
 
 class _InProgress extends StatelessWidget {
@@ -419,6 +421,7 @@ class _InProgress extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SfaColors.of(context);
+    final l10n = context.l10n;
     return Card(
       key: Key('day.draft.${visit.visit.id}'),
       shape: RoundedRectangleBorder(
@@ -430,19 +433,22 @@ class _InProgress extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('In progress', style: Theme.of(context).textTheme.bodyMedium),
             Text(
-              visit.outlet?.name ?? 'Outlet',
+              l10n.visitInProgress,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            Text(
+              visit.outlet?.name ?? l10n.outletFallback,
               style: Theme.of(context).textTheme.titleLarge,
             ),
-            Text('Started ${_time(context, visit.visit.startedAt)}'),
+            Text(l10n.visitStarted(_time(context, visit.visit.startedAt))),
             const SizedBox(height: SfaSpacing.m),
             TestId(
               'day.continue',
               child: FilledButton(
                 key: const Key('day.continue'),
                 onPressed: onOpen,
-                child: const Text('Continue visit'),
+                child: Text(l10n.continueVisit),
               ),
             ),
           ],
@@ -472,16 +478,25 @@ class _Finished extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SfaColors.of(context);
+    final l10n = context.l10n;
     final cancelled = visit.visit.cancelledAt != null;
     final (icon, label, color) = switch (visit.visit.status) {
-      _ when cancelled => (Icons.cancel_outlined, 'Cancelled', c.textSecondary),
-      VisitStatus.accepted => (SfaStatus.success.icon, 'Sent', c.success),
+      _ when cancelled => (
+        Icons.cancel_outlined,
+        l10n.planCancelled,
+        c.textSecondary,
+      ),
+      VisitStatus.accepted => (
+        SfaStatus.success.icon,
+        l10n.visitSent,
+        c.success,
+      ),
       VisitStatus.rejected => (
         SfaStatus.warning.icon,
-        'Not accepted',
+        l10n.visitNotAccepted,
         c.warning,
       ),
-      _ => (Icons.schedule, 'Waiting for upload', c.pending),
+      _ => (Icons.schedule, l10n.visitWaiting, c.pending),
     };
     final finished = visit.visit.finishedAt;
     return Card(
@@ -489,7 +504,7 @@ class _Finished extends StatelessWidget {
       child: ListTile(
         minTileHeight: SfaSize.listRow,
         onTap: onOpen,
-        title: Text(visit.outlet?.name ?? 'Outlet'),
+        title: Text(visit.outlet?.name ?? l10n.outletFallback),
         subtitle: Text(
           [
             if (withDate)

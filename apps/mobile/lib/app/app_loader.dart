@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../features/login/login_bloc.dart';
 import '../features/login/login_screen.dart';
+import '../l10n/language.dart';
 import '../security/secure_store.dart';
 import '../ui/tokens/tokens.dart';
 import '../ui/widgets/status_message.dart';
@@ -14,9 +15,12 @@ import 'dependencies.dart';
 /// (ADR-0012 p. 1, S1-M3). If the data is there but its key is not, it asks to sign in and brings
 /// the key back from the server (ADR-0042 p. 8, S3-9), then opens the app signed in.
 class AppLoader extends StatefulWidget {
-  const AppLoader({super.key, required this.create});
+  const AppLoader({super.key, required this.create, this.language});
 
   final Future<AppDependencies> Function() create;
+
+  /// The language of the interface (ADR-0094); null — the phone's.
+  final LanguageController? language;
 
   @override
   State<AppLoader> createState() => _AppLoaderState();
@@ -34,6 +38,21 @@ class _AppLoaderState extends State<AppLoader> {
     });
   }
 
+  /// The screens before the app opens follow the chosen language too.
+  Widget _app(Widget home) {
+    final language = widget.language;
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: SfaTheme.light(),
+      darkTheme: SfaTheme.dark(),
+      locale: language?.value.locale,
+      localizationsDelegates: AppLocalization.delegates,
+      supportedLocales: AppLocalization.locales,
+      localeListResolutionCallback: resolveLanguage,
+      home: home,
+    );
+  }
+
   @override
   Widget build(BuildContext context) => FutureBuilder<AppDependencies>(
     future: _dependencies,
@@ -46,17 +65,15 @@ class _AppLoaderState extends State<AppLoader> {
           sync: deps.sync,
           background: deps.background,
           reminder: deps.reminder,
+          language: widget.language,
         );
       }
       final error = snapshot.error;
       if (error == null) return const SizedBox.shrink();
       final recovery = error is DatabaseLockedException ? error.recovery : null;
       if (recovery != null) {
-        return MaterialApp(
-          debugShowCheckedModeBanner: false,
-          theme: SfaTheme.light(),
-          darkTheme: SfaTheme.dark(),
-          home: BlocProvider(
+        return _app(
+          BlocProvider(
             create: (_) => LoginBloc.using(recovery.signIn),
             child: LoginScreen(unlock: true, onSignedIn: (_) => _retry()),
           ),
@@ -67,12 +84,7 @@ class _AppLoaderState extends State<AppLoader> {
           FlutterErrorDetails(exception: error, stack: snapshot.stackTrace),
         );
       }
-      return MaterialApp(
-        debugShowCheckedModeBanner: false,
-        theme: SfaTheme.light(),
-        darkTheme: SfaTheme.dark(),
-        home: StartupErrorScreen(onRetry: _retry),
-      );
+      return _app(StartupErrorScreen(onRetry: _retry));
     },
   );
 }
@@ -92,17 +104,15 @@ class StartupErrorScreen extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const StatusMessage(
+            StatusMessage(
               status: SfaStatus.error,
-              text:
-                  'The phone could not unlock the app data. Your visits are '
-                  'safe. Try again; if it keeps failing, restart the phone.',
+              text: context.l10n.startupError,
             ),
             const SizedBox(height: SfaSpacing.xl),
             FilledButton(
               key: const Key('startup.retry'),
               onPressed: onRetry,
-              child: const Text('Try again'),
+              child: Text(context.l10n.tryAgain),
             ),
           ],
         ),
