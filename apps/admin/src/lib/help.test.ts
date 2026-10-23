@@ -11,8 +11,8 @@ import {
   searchArticles,
   visibleArticles,
 } from "./help";
-import { HELP_INDEX } from "./help-content";
-import { HELP_ARTICLES } from "./help-texts";
+import { englishFiles, HELP_INDEX } from "./help-content";
+import { HELP_ARTICLES, HELP_ARTICLES_RU } from "./help-texts";
 
 const front = (lines: string, body = "Text.") => `---\n${lines}\n---\n\n${body}\n`;
 
@@ -27,6 +27,24 @@ function article(overrides: Partial<HelpArticle> & Pick<HelpArticle, "id">): Hel
     ...overrides,
   };
 }
+
+describe("the articles of docs/help", () => {
+  test("englishFiles drops the Russian pairs", () => {
+    expect(
+      englishFiles({ "a/x.md": 1, "a/x.ru.md": 2, "faq.md": 3, "faq.ru.md": 4 }).map(([p]) => p),
+    ).toEqual(["a/x.md", "faq.md"]);
+  });
+
+  test.each([
+    ["index", HELP_INDEX],
+    ["English texts", HELP_ARTICLES],
+    ["Russian texts", HELP_ARTICLES_RU],
+  ])("%s: every article once (the tree showed each twice)", (_, articles) => {
+    const ids = articles.map((a) => a.id);
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+});
 
 describe("parseArticle", () => {
   test("reads the frontmatter and the body", () => {
