@@ -9,7 +9,7 @@ export const brand = {
   accent: "#484BF2",
   /** The accent lightened for text and links on the dark background. */
   accentOnDark: "#8B8EF7",
-  /** The darkest blue of the icon: text of the light theme, background of the dark one. */
+  /** The darkest blue of the icon: text of the light theme. */
   ink: "#09103E",
 } as const;
 
@@ -28,6 +28,21 @@ export const neutral = {
   850: "#1A2256",
   900: "#0F1746",
   950: brand.ink,
+} as const;
+
+/**
+ * Surfaces of the dark theme: the icon's ink taken almost to black, with a trace of its blue. The ink
+ * itself as the background read as too blue (Aleh, 2026-10-23).
+ */
+export const darkSurface = {
+  background: "#0B0D17",
+  card: "#121522",
+  muted: "#1A1E2E",
+  raised: "#262B40",
+  /** Field borders. */
+  input: "#666C88",
+  /** Secondary text. */
+  text: "#A4A8BC",
 } as const;
 
 /** Semantic colors of one theme; each is a CSS variable of the same name in kebab case. */
@@ -92,26 +107,26 @@ export const themes: Record<"light" | "dark", ThemeTokens> = {
     overlay: "#09103E99",
   },
   dark: {
-    background: brand.ink,
+    background: darkSurface.background,
     foreground: "#F3F4FA",
-    card: neutral[900],
+    card: darkSurface.card,
     cardForeground: "#F3F4FA",
     primary: brand.accent,
     primaryForeground: neutral[0],
-    secondary: neutral[850],
+    secondary: darkSurface.muted,
     secondaryForeground: "#F3F4FA",
-    muted: neutral[850],
-    mutedForeground: "#A3A8C7",
-    accent: neutral[800],
+    muted: darkSurface.muted,
+    mutedForeground: darkSurface.text,
+    accent: darkSurface.raised,
     accentForeground: "#F3F4FA",
     link: brand.accentOnDark,
     destructive: "#F87171",
-    border: neutral[800],
-    input: neutral[500],
+    border: darkSurface.raised,
+    input: darkSurface.input,
     ring: brand.accentOnDark,
     success: "#4ADE80",
     warning: "#FBBF24",
-    warningSurface: "#2A2441",
+    warningSurface: "#2A2416",
     info: brand.accentOnDark,
     overlay: "#000000B3",
   },

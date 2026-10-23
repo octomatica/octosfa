@@ -36,26 +36,26 @@
 
 :root.dark {
   color-scheme: dark;
-  --background: #09103e;
+  --background: #0b0d17;
   --foreground: #f3f4fa;
-  --card: #0f1746;
+  --card: #121522;
   --card-foreground: #f3f4fa;
   --primary: #484bf2;
   --primary-foreground: #ffffff;
-  --secondary: #1a2256;
+  --secondary: #1a1e2e;
   --secondary-foreground: #f3f4fa;
-  --muted: #1a2256;
-  --muted-foreground: #a3a8c7;
-  --accent: #232c63;
+  --muted: #1a1e2e;
+  --muted-foreground: #a4a8bc;
+  --accent: #262b40;
   --accent-foreground: #f3f4fa;
   --link: #8b8ef7;
   --destructive: #f87171;
-  --border: #232c63;
-  --input: #5f6699;
+  --border: #262b40;
+  --input: #666c88;
   --ring: #8b8ef7;
   --success: #4ade80;
   --warning: #fbbf24;
-  --warning-surface: #2a2441;
+  --warning-surface: #2a2416;
   --info: #8b8ef7;
   --overlay: #000000b3;
   --chart-1: #8b8ef7;
