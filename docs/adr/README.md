@@ -107,3 +107,4 @@
 | [ADR-0087](0087-answers-report.md) | Отчёт «Ответы» — вид `answers`, строка на ответ, страницы по 500 с курсором, период до 93 дней | утверждён |
 | [ADR-0088](0088-pr-branch-not-required-up-to-date.md) | PR сливается без подтягивания `main` — в branch protection нет «up to date», сочетание PR проверяет CI на push в `main` | утверждён |
 | [ADR-0085](0085-platform-access-log.md) | Журнал доступа Platform admin — обёртка `withContext`, строка на запрос, клиент и проект в той же транзакции, чтение и очистка через `sfa_platform`, 24 месяца | утверждён (кто видит, выписка и срок — владельцем) |
+| [ADR-0090](0090-mobile-release-without-stores.md) | Релиз мобилки без сторов — тег `mobile/v*`, ключ подписи на раннере и пароли в Environment `mobile-release`, fastlane и Firebase App Distribution, GitHub Release с APK, проверка пути релиза в CI | утверждён |

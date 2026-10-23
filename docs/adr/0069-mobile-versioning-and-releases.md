@@ -2,6 +2,8 @@
 
 Статус: утверждён · 2026-10-22 (PR #250; объём п. 10–11, интерфейс п. 12–15 и язык заметок — владельцем 2026-10-22: «Все подтверждаю. Язык пока что английский») · затрагивает RFC-3 §«Окружения и доставка» (строка о мобилке, «вручную по тегу релиза»); RFC-1 §«Минимальная версия приложения»; RFC-4 §«Чего нет»; [ADR-0013](0013-manual-test-builds.md) п. 5; [ADR-0029](0029-testflight-from-owner-mac.md) п. 5; [ADR-0044](0044-minimum-app-version.md) п. 1, 7; план MVP §«Срез 7»
 
+> Подробности выкатки Android тестерам без сторов (тег, подпись, App Distribution, GitHub Release) — [ADR-0090](0090-mobile-release-without-stores.md) · 2026-10-23.
+>
 > Изменён [ADR-0079](0079-slice-7-scope.md) · 2026-10-22: публикация в сторах (п. 8 — Play Internal, `fastlane ios production`; кнопка магазина п. 6) — после MVP, [#272](https://github.com/champion-automatica/octosfa/issues/272); до неё Android-сборки тестерам — Firebase App Distribution по тегу `mobile/v*`, iOS — TestFlight с Mac владельца, полоса «Update available» без кнопки магазина.
 
 ## Контекст

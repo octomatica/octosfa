@@ -1,0 +1,18 @@
+# Changelog
+
+What field staff, supervisors and project admins notice in the OctoSFA mobile app, newest first.
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: `X.Y.Z` of `pubspec.yaml`
+([ADR-0069](../../docs/adr/0069-mobile-versioning-and-releases.md)). A PR that changes what people see
+or do in the app adds a line under `Unreleased`; the release PR moves those lines under its version.
+The section of a version is the release note testers get with the build.
+
+## [Unreleased]
+
+### Added
+
+- Sign in with a work account; the app keeps working all day without a connection and sends visits, answers and photos in the background when the network is back.
+- My day: the visit plan for today, outlets with distance and a day map with the route.
+- Visits: check-in near the outlet, all question types of the project's visit, SKU blocks with the last price as a hint, photos from the camera or the gallery, cancellation with a reason and corrections within the edit window.
+- Supervisor tasks: field staff see the tasks of the outlet in the visit; supervisors set, change and cancel tasks for their team offline.
+- Upload screen with what is waiting to be sent, a reminder at the end of the day and a warning when the phone is low on storage.
+- "Update available" strip on My day when a newer version is out, and the "Update the app" screen when this version is no longer supported.

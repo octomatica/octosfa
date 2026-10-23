@@ -51,11 +51,25 @@ android {
         }
     }
 
+    // The release key of the tester builds (ADR-0090): a keystore on the owner's release runner, its
+    // path in SFA_UPLOAD_KEYSTORE, passwords and alias from the workflow's Environment secrets; never in
+    // the repository. Without it a release build is signed with this machine's debug key (local
+    // builds, the CI check), and fastlane refuses to send such a build to testers.
+    val uploadKeystore = System.getenv("SFA_UPLOAD_KEYSTORE").orEmpty()
+    signingConfigs {
+        if (uploadKeystore.isNotEmpty()) {
+            create("upload") {
+                storeFile = file(uploadKeystore)
+                storePassword = System.getenv("SFA_UPLOAD_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("SFA_UPLOAD_KEY_ALIAS")
+                keyPassword = System.getenv("SFA_UPLOAD_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (uploadKeystore.isNotEmpty()) "upload" else "debug")
         }
     }
 }
