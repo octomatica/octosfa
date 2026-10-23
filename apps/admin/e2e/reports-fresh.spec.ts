@@ -5,16 +5,25 @@
 // send their visits through the mobile API as the app does; within a minute the reports show them
 // (S5-2). The observer sees its own project and not the project of client «Acme», and the other way
 // round (S5-1); the supervisor sees only the team (S5-8). «Excel» of «Team activity» gives a workbook
-// with the same visits (S5-6), prepared by the worker. Touches no project of «Acme».
+// with the same visits (S5-6), prepared by the worker. Task 7.16 (S7-10) reads «Answers» of the same
+// visits as the client with names hidden and as the supervisor (second test). Touches no project of
+// «Acme».
 // Fixed emails: like the other specs, it expects a fresh stack (global-setup.ts, `retries: 0`).
 import { createHash, randomUUID } from "node:crypto";
-import { request as httpRequest } from "node:http";
 import { createRequire } from "node:module";
 import { expect, type Page, test } from "@playwright/test";
-import { API_URL, MINIO_HOST, MINIO_PORT, PASSWORD, USERS } from "./env";
-
-const ADMIN_API = `${API_URL}/api/admin/v1`;
-const MOBILE_API = `${API_URL}/api/mobile/v1`;
+import {
+  ADMIN_API,
+  adminLogin,
+  call,
+  jpegOf,
+  MOBILE_API,
+  putPhoto,
+  signIn,
+  signOut,
+  status,
+} from "./api";
+import { PASSWORD, USERS } from "./env";
 
 /** RFC-5 «Обновление витрин»: a visit is in the reports within a minute of its arrival. */
 const FRESHNESS_MS = 60_000;
@@ -50,68 +59,6 @@ const DOCUMENT = {
     },
   ],
 };
-
-async function call<T>(url: string, init: RequestInit & { token?: string } = {}): Promise<T> {
-  const headers = new Headers(init.headers);
-  if (init.token) headers.set("authorization", `Bearer ${init.token}`);
-  if (init.body) headers.set("content-type", "application/json");
-  const res = await fetch(url, { ...init, headers });
-  const text = await res.text();
-  if (!res.ok) throw new Error(`${init.method ?? "GET"} ${url}: ${res.status} ${text}`);
-  return text ? JSON.parse(text) : (undefined as T);
-}
-
-/** Status of an admin API `GET` with the token. */
-async function status(path: string, token: string): Promise<number> {
-  const res = await fetch(`${ADMIN_API}${path}`, { headers: { authorization: `Bearer ${token}` } });
-  await res.body?.cancel();
-  return res.status;
-}
-
-const adminLogin = (email: string, password: string) =>
-  call<{ access_token: string; user: { memberships: { project_id: string }[] } }>(
-    `${ADMIN_API}/auth/login`,
-    { method: "POST", body: JSON.stringify({ email, password }) },
-  );
-
-/** PUT of a file by a presigned link, to MinIO on the host port with the signed Host header. */
-function putPhoto(link: { url: string; headers: Record<string, string> }, body: Buffer) {
-  const url = new URL(link.url);
-  expect(url.host).toBe(MINIO_HOST);
-  return new Promise<number>((resolve, reject) => {
-    const req = httpRequest(
-      {
-        host: "127.0.0.1",
-        port: MINIO_PORT,
-        method: "PUT",
-        path: `${url.pathname}${url.search}`,
-        headers: { ...link.headers, host: url.host, "content-length": body.length },
-      },
-      (res) => {
-        res.resume();
-        res.on("end", () => resolve(res.statusCode ?? 0));
-      },
-    );
-    req.on("error", reject);
-    req.end(body);
-  });
-}
-
-/** A real JPEG, drawn by the browser. */
-async function jpegOf(page: Page): Promise<Buffer> {
-  const dataUrl = await page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = 32;
-    canvas.height = 24;
-    const ctx = canvas.getContext("2d");
-    if (ctx) {
-      ctx.fillStyle = "#27a";
-      ctx.fillRect(0, 0, 32, 24);
-    }
-    return canvas.toDataURL("image/jpeg", 0.9);
-  });
-  return Buffer.from(dataUrl.split(",")[1] ?? "", "base64");
-}
 
 interface Zeta {
   project: string;
@@ -269,13 +216,6 @@ function awayFromMidnight(): number {
   return 0;
 }
 
-async function signIn(page: Page, email: string, password = PASSWORD) {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
-
 /** Opens a report of the project from its list of reports. */
 async function openReport(page: Page, project: string, title: string) {
   await page.goto(`/projects/${project}/reports`);
@@ -292,6 +232,9 @@ async function homeTiles(project: string, token: string): Promise<Record<string,
   return Object.fromEntries(home.tiles.map((t) => [t.key, t.value]));
 }
 
+/** Set by the first test, read by the second one (the tests of a file run in order, one worker). */
+let zeta: Zeta;
+
 test("S5-2, S5-6, S5-1, S5-8: visits sent through the API reach the reports, the Excel file, the client and the team", async ({
   page,
 }) => {
@@ -299,7 +242,7 @@ test("S5-2, S5-6, S5-1, S5-8: visits sent through the API reach the reports, the
   test.setTimeout(180_000 + wait);
   await page.waitForTimeout(wait);
   await page.goto("/login");
-  const zeta = await seed(await jpegOf(page));
+  zeta = await seed(await jpegOf(page));
 
   // S5-2: within a minute of their arrival the visits are counted in «Team activity» of today
   // (its rows are the staff, so a row alone proves nothing) and the photos on the home page.
@@ -349,8 +292,7 @@ test("S5-2, S5-6, S5-1, S5-8: visits sent through the API reach the reports, the
   expect(visitsOf(TEAM)).toBe(1);
   expect(visitsOf(OTHER)).toBe(1);
   await dialog.getByRole("button", { name: "Close" }).click();
-  await page.getByRole("button", { name: /^User menu/ }).click();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
 
   // S5-1: the client observer lands on its project; the numbers are those of the worker.
   const clientEmail = "zeta-client@e2e.test";
@@ -388,8 +330,7 @@ test("S5-2, S5-6, S5-1, S5-8: visits sent through the API reach the reports, the
     expect(await status(`/projects/${zeta.project}${path}`, acme.access_token)).toBe(404);
   }
   await page.goto(`/projects/${zeta.project}`);
-  await page.getByRole("button", { name: /^User menu/ }).click();
-  await page.getByRole("button", { name: "Sign out" }).click();
+  await signOut(page);
 
   // S5-8: the supervisor sees the visit and the photo of the team and not the other ones.
   const supEmail = "zeta-sup@e2e.test";
@@ -401,4 +342,58 @@ test("S5-2, S5-6, S5-1, S5-8: visits sent through the API reach the reports, the
   await expect(visits(TEAM)).toHaveText("1");
   await expect(activity.getByText(OTHER)).toHaveCount(0);
   await expect(page.getByLabel("Employee").locator("option", { hasText: OTHER })).toHaveCount(0);
+});
+
+// S7-10 (task 7.13, В8) on the visits of the test above: a row per answer with the label of the
+// question, «Staff member» for the client observer with names hidden, the team only for the
+// supervisor, and no custom period over 93 days.
+test("S7-10: «Answers» of the client with names hidden and of the supervisor", async ({ page }) => {
+  const answers = page.getByRole("region", { name: "Answers: table" });
+  const shelf = answers.getByRole("row").filter({ hasText: "Shelf in order?" });
+  const { access_token: admin } = await adminLogin(USERS.platformAdmin, PASSWORD);
+  const hideNames = (hide: boolean) =>
+    call(`${ADMIN_API}/projects/${zeta.project}/report-settings`, {
+      method: "PATCH",
+      token: admin,
+      body: JSON.stringify({ hide_staff_names: hide }),
+    });
+
+  await hideNames(true);
+  try {
+    const clientEmail = "zeta-client@e2e.test";
+    await signIn(page, clientEmail, zeta.passwords[clientEmail]);
+    await expect(page.getByRole("heading", { name: "Zeta Fresh" })).toBeVisible();
+    await openReport(page, zeta.project, "Answers");
+    await expect(shelf).toHaveCount(2);
+    for (const row of await shelf.all()) {
+      await expect(row).toContainText("Staff member");
+      await expect(row).toContainText("Yes");
+    }
+    await expect(answers.getByText(TEAM)).toHaveCount(0);
+    await expect(answers.getByText(OTHER)).toHaveCount(0);
+    await expect(page.getByLabel("Employee")).toHaveCount(0);
+
+    // Custom dates: «To» goes at most 92 days past «From»; a longer period is not applied.
+    await page.getByLabel("Period").selectOption({ label: "Custom dates" });
+    await expect(page.getByText("Up to 93 days")).toBeVisible();
+    const to = await page.getByLabel("To", { exact: true }).inputValue();
+    const day = (iso: string, days: number) =>
+      new Date(Date.parse(`${iso}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+    const from = day(to, -120);
+    await page.getByLabel("From", { exact: true }).fill(from);
+    await expect(page.getByLabel("To", { exact: true })).toHaveAttribute("max", day(from, 92));
+    await expect(page).not.toHaveURL(new RegExp(`from=${from}`));
+    await signOut(page);
+  } finally {
+    await hideNames(false);
+  }
+
+  // The supervisor: the answers of the team only, with the name.
+  const supEmail = "zeta-sup@e2e.test";
+  await signIn(page, supEmail, zeta.passwords[supEmail]);
+  await expect(page.getByRole("link", { name: "Reports of Zeta Fresh" })).toBeVisible();
+  await openReport(page, zeta.project, "Answers");
+  await expect(shelf).toHaveCount(1);
+  await expect(shelf).toContainText(TEAM);
+  await expect(answers.getByText(OTHER)).toHaveCount(0);
 });
