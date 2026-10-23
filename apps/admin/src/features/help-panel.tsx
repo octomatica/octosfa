@@ -2,12 +2,12 @@ import { Link, useLocation, useMatches, useParams } from "@tanstack/react-router
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { articleForRoute, helpRoles, visibleArticles } from "@/lib/help";
-import { HELP_ARTICLES } from "@/lib/help-content";
+import { HELP_INDEX } from "@/lib/help-content";
 import type { SessionUser } from "@/lib/session";
 
-// react-markdown loads with the first open article, not with every screen.
-const HelpArticleView = lazy(() =>
-  import("./help-article").then((m) => ({ default: m.HelpArticleView })),
+// react-markdown and the texts load with the first open article, not with every screen.
+const HelpArticleById = lazy(() =>
+  import("./help-article").then((m) => ({ default: m.HelpArticleById })),
 );
 
 /**
@@ -23,10 +23,7 @@ export function ScreenHelp({ user }: { user: SessionUser | undefined }) {
   useEffect(() => {
     if (pathname) setOpen(false);
   }, [pathname]);
-  const article = articleForRoute(
-    visibleArticles(HELP_ARTICLES, helpRoles(user, projectId)),
-    route,
-  );
+  const article = articleForRoute(visibleArticles(HELP_INDEX, helpRoles(user, projectId)), route);
 
   useEffect(() => {
     if (!open) return;
@@ -69,7 +66,7 @@ export function ScreenHelp({ user }: { user: SessionUser | undefined }) {
           </div>
           <div className="overflow-y-auto p-4">
             <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
-              <HelpArticleView article={article} />
+              <HelpArticleById id={article.id} />
             </Suspense>
           </div>
         </aside>

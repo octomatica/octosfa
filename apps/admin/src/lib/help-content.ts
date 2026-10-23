@@ -1,15 +1,17 @@
-// The articles of `docs/help/` (ADR-0084): Vite puts their texts into the bundle at build time,
-// so the help works without the API. `README.md` there describes the format and is not an article.
+// The index of the help (ADR-0084 п. 4): titles, roles and routes of the articles of `docs/help/`
+// in the common chunk, for «?» on every screen; the texts are in `help-texts.ts`, which loads with
+// the help page and the panel. `README.md` there describes the format and is not an article.
 import { type HelpArticle, parseArticle } from "./help";
 
-const FILES = import.meta.glob<string>(
+const HEADS = import.meta.glob<string>(
   ["../../../../docs/help/*/*.md", "../../../../docs/help/faq.md"],
-  { query: "?raw", import: "default", eager: true },
+  { query: "?frontmatter", import: "default", eager: true },
 );
 
 /** `../../../../docs/help/project-admin/outlets.md` → `project-admin/outlets`. */
-const idOf = (path: string) => path.replace(/^.*\/docs\/help\//, "").replace(/\.md$/, "");
+export const idOf = (path: string) => path.replace(/^.*\/docs\/help\//, "").replace(/\.md$/, "");
 
-export const HELP_ARTICLES: readonly HelpArticle[] = Object.entries(FILES).map(([path, raw]) =>
-  parseArticle(idOf(path), raw),
+/** The articles without their texts (`body` is empty). */
+export const HELP_INDEX: readonly HelpArticle[] = Object.entries(HEADS).map(([path, head]) =>
+  parseArticle(idOf(path), head),
 );

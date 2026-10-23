@@ -43,5 +43,6 @@ The field worker's phone gets the change with its next sync.
 ## The outlet card
 
 Select an outlet code to open its card: the outlet's details, its **Assortment** (the SKU of each
-list for this outlet), **Edit**, **Deactivate** or **Activate**. A deactivated outlet leaves field
+list for this outlet), **Edit**, **Deactivate** or **Activate**, and **New task**, which sets a
+[task](tasks.md) at this outlet. A deactivated outlet leaves field
 workers' phones with their next sync; its visits stay in the reports.
