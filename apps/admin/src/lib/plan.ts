@@ -3,7 +3,7 @@
 // contracts/openapi/admin.yaml (plan.test.ts compares them with the file); the API stays the
 // authority.
 import type { components } from "@sfa/api-client";
-import { ApiError, CANNOT_REACH } from "./errors";
+import { ApiError, cannotReach } from "./errors";
 import { dateText } from "./visit-format";
 
 type PlanRule = components["schemas"]["PlanRule"];
@@ -206,7 +206,7 @@ const API_FIELDS = new Set<string>([
  * one-off visit is its date field.
  */
 export function ruleFormErrors(err: unknown, kind: RuleKind): PlanRuleFormErrors {
-  if (!(err instanceof ApiError)) return { form: CANNOT_REACH };
+  if (!(err instanceof ApiError)) return { form: cannotReach() };
   const match = FIELD_OF_PATH.exec(err.message);
   const field = match?.[1];
   if (err.status === 400 && match && field && API_FIELDS.has(field)) {

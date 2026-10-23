@@ -8,6 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useT } from "@/i18n";
 import { ROLE_LABELS, type Role } from "@/lib/access";
 
 export type Project = components["schemas"]["Project"];
@@ -36,16 +37,18 @@ export function ProjectsTable({
     reports?: boolean;
   }[];
 }) {
+  const t = useT();
+  const p = t.projects;
   const withRoles = rows.some((r) => r.roles);
   return (
-    <Table aria-label="Projects">
+    <Table aria-label={p.title}>
       <TableHeader>
         <TableRow>
-          <TableHead>Name</TableHead>
-          {withRoles && <TableHead>Your role</TableHead>}
-          <TableHead>Status</TableHead>
-          <TableHead>Time zone</TableHead>
-          <TableHead>Sections</TableHead>
+          <TableHead>{p.name}</TableHead>
+          {withRoles && <TableHead>{p.yourRole}</TableHead>}
+          <TableHead>{p.status}</TableHead>
+          <TableHead>{p.timeZone}</TableHead>
+          <TableHead>{p.sections}</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -56,7 +59,7 @@ export function ProjectsTable({
                 <Link
                   to="/projects/$projectId"
                   params={{ projectId: project.id }}
-                  aria-label={`Home of ${project.name}`}
+                  aria-label={p.homeOf(project.name)}
                   className="underline"
                 >
                   {project.name}
@@ -66,17 +69,17 @@ export function ProjectsTable({
               )}
             </TableCell>
             {withRoles && <TableCell>{roles?.map((r) => ROLE_LABELS[r]).join(", ")}</TableCell>}
-            <TableCell>{project.status}</TableCell>
+            <TableCell>{t.projectStatus[project.status]}</TableCell>
             <TableCell>{project.timezone}</TableCell>
             <TableCell className="space-x-3">
               {reports && (
                 <Link
                   to="/projects/$projectId/reports"
                   params={{ projectId: project.id }}
-                  aria-label={`Reports of ${project.name}`}
+                  aria-label={p.reportsOf(project.name)}
                   className="underline"
                 >
-                  Reports
+                  {p.reports}
                 </Link>
               )}
               {(team ?? true) && (
@@ -84,99 +87,99 @@ export function ProjectsTable({
                   to="/projects/$projectId/template"
                   params={{ projectId: project.id }}
                   className="underline"
-                  aria-label={`Visit template of ${project.name}`}
+                  aria-label={p.visitTemplateOf(project.name)}
                 >
-                  Visit template
+                  {p.visitTemplate}
                 </Link>
               )}
               {manage && (
                 <Link
                   to="/projects/$projectId/outlets"
                   params={{ projectId: project.id }}
-                  aria-label={`Outlets of ${project.name}`}
+                  aria-label={p.outletsOf(project.name)}
                   className="underline"
                 >
-                  Outlets
+                  {p.outlets}
                 </Link>
               )}
               {manage && (
                 <Link
                   to="/projects/$projectId/products"
                   params={{ projectId: project.id }}
-                  aria-label={`Products of ${project.name}`}
+                  aria-label={p.productsOf(project.name)}
                   className="underline"
                 >
-                  Products
+                  {p.products}
                 </Link>
               )}
               {manage && (
                 <Link
                   to="/projects/$projectId/product-lists"
                   params={{ projectId: project.id }}
-                  aria-label={`Product lists of ${project.name}`}
+                  aria-label={p.productListsOf(project.name)}
                   className="underline"
                 >
-                  Product lists
+                  {p.productLists}
                 </Link>
               )}
               {manage && (
                 <Link
                   to="/projects/$projectId/settings"
                   params={{ projectId: project.id }}
-                  aria-label={`Settings of ${project.name}`}
+                  aria-label={p.settingsOf(project.name)}
                   className="underline"
                 >
-                  Settings
+                  {p.settings}
                 </Link>
               )}
               {plan && (
                 <Link
                   to="/projects/$projectId/plan"
                   params={{ projectId: project.id }}
-                  aria-label={`Visit plan of ${project.name}`}
+                  aria-label={p.visitPlanOf(project.name)}
                   className="underline"
                 >
-                  Visit plan
+                  {p.visitPlan}
                 </Link>
               )}
               {users && (
                 <Link
                   to="/projects/$projectId/users"
                   params={{ projectId: project.id }}
-                  aria-label={`Users of ${project.name}`}
+                  aria-label={p.usersOf(project.name)}
                   className="underline"
                 >
-                  Users
+                  {p.users}
                 </Link>
               )}
               {visits && (
                 <Link
                   to="/projects/$projectId/visits"
                   params={{ projectId: project.id }}
-                  aria-label={`Visits of ${project.name}`}
+                  aria-label={p.visitsOf(project.name)}
                   className="underline"
                 >
-                  Visits
+                  {p.visits}
                 </Link>
               )}
               {team && (
                 <Link
                   to="/projects/$projectId/tasks"
                   params={{ projectId: project.id }}
-                  aria-label={`Tasks of ${project.name}`}
+                  aria-label={p.tasksOf(project.name)}
                   className="underline"
                 >
-                  Tasks
+                  {p.tasks}
                 </Link>
               )}
               {team && (
                 <Link
                   to="/projects/$projectId/rejections"
                   params={{ projectId: project.id }}
-                  aria-label={`Rejected uploads of ${project.name}`}
+                  aria-label={p.rejectedOf(project.name)}
                   className="underline"
                 >
-                  Rejected uploads
+                  {p.rejected}
                 </Link>
               )}
             </TableCell>

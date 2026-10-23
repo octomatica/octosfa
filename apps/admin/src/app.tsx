@@ -1,6 +1,7 @@
 import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type RouterHistory, RouterProvider } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { useLanguage } from "./i18n/locale";
 import type { Api } from "./lib/api";
 import { ApiContext } from "./lib/api-context";
 import { setReportingContext } from "./lib/error-reporting";
@@ -16,6 +17,8 @@ export function App({
   queryClient: QueryClient;
   history?: RouterHistory;
 }) {
+  // Another language re-mounts the screens: texts and formats outside components are read again.
+  const { locale } = useLanguage();
   const [router] = useState(() => createAppRouter({ api, queryClient }, history));
   // Sign-in, sign-out or a refused refresh: re-run the guards; signed out — forget cached data.
   useEffect(
@@ -41,7 +44,7 @@ export function App({
   return (
     <QueryClientProvider client={queryClient}>
       <ApiContext.Provider value={api}>
-        <RouterProvider router={router} />
+        <RouterProvider key={locale} router={router} />
       </ApiContext.Provider>
     </QueryClientProvider>
   );

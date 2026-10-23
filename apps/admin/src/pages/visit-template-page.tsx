@@ -32,7 +32,7 @@ import {
 } from "@/features/queries";
 import { canPublishConfig } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
-import { ApiError, CANNOT_REACH } from "@/lib/errors";
+import { ApiError, cannotReach } from "@/lib/errors";
 import { LoadState, PageTitle } from "./app-layout";
 
 function draftStatus(draft: ConfigDraft, hasCurrent: boolean): string {
@@ -186,7 +186,7 @@ export function VisitTemplatePage() {
         setDownloadError(undefined);
         download(`visit-template-v${v.version}.json`, v.document);
       },
-      (err: unknown) => setDownloadError(err instanceof ApiError ? err.message : CANNOT_REACH),
+      (err: unknown) => setDownloadError(err instanceof ApiError ? err.message : cannotReach()),
     );
 
   return (

@@ -4,12 +4,14 @@ import { Brand } from "@/components/brand";
 import { ExportsMenu } from "@/features/exports";
 import { ScreenHelp } from "@/features/help-panel";
 import { UserMenu } from "@/features/user-menu";
+import { useT } from "@/i18n";
 import { canViewAppVersions, canViewReports } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 
 /** Frame of the signed-in screens: navigation, help (task 7.11), the user, sign-out. */
 export function AppLayout() {
   const api = useApi();
+  const t = useT();
   const user = useSyncExternalStore(
     (listener) => api.session.subscribe(listener),
     () => api.session.get()?.user,
@@ -28,22 +30,22 @@ export function AppLayout() {
           <nav className="flex gap-4 text-sm">
             {user?.is_platform_admin && (
               <Link to="/tenants" className="[&.active]:font-semibold [&.active]:text-link">
-                Clients
+                {t.nav.clients}
               </Link>
             )}
             {user?.is_platform_admin && (
               <Link to="/access-log" className="[&.active]:font-semibold">
-                Access log
+                {t.nav.accessLog}
               </Link>
             )}
             {!user?.is_platform_admin && (
               <Link to="/projects" className="[&.active]:font-semibold [&.active]:text-link">
-                Projects
+                {t.nav.projects}
               </Link>
             )}
             {user && canViewAppVersions(user) && (
               <Link to="/app-versions" className="[&.active]:font-semibold [&.active]:text-link">
-                App versions
+                {t.nav.appVersions}
               </Link>
             )}
           </nav>
@@ -53,7 +55,7 @@ export function AppLayout() {
             )}
             <ScreenHelp user={user} />
             <Link to="/help" className="[&.active]:font-semibold">
-              Help
+              {t.nav.help}
             </Link>
             {user && <UserMenu email={user.email} onSignOut={() => void api.signOut()} />}
           </div>
@@ -74,11 +76,12 @@ export function PageTitle({ children }: { children: React.ReactNode }) {
 
 /** Loading and error states of a list. */
 export function LoadState({ isPending, error }: { isPending: boolean; error: Error | null }) {
-  if (isPending) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  const t = useT();
+  if (isPending) return <p className="text-sm text-muted-foreground">{t.common.loading}</p>;
   if (error)
     return (
       <p role="alert" className="text-sm text-destructive">
-        Could not load: {error.message}
+        {t.common.couldNotLoad(error.message)}
       </p>
     );
   return null;

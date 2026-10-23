@@ -1,5 +1,6 @@
 // Who sees what in the admin (RFC-0 «Роли MVP», ADR-0002). The API decides access; these rules
 // only pick screens and buttons, so a user never lands on a page the API will refuse.
+import { t } from "@/i18n";
 import type { SessionUser } from "./session";
 
 export type Role = SessionUser["memberships"][number]["role"];
@@ -72,11 +73,20 @@ export function ownProjects(user: SessionUser): OwnProject[] {
   return [...byProject.values()];
 }
 
+// Getters: the label is read in the current language each time (ADR-0094).
 export const ROLE_LABELS: Record<Role, string> = {
-  project_admin: "Project admin",
-  observer: "Observer",
-  supervisor: "Supervisor",
-  field_worker: "Field worker",
+  get project_admin() {
+    return t().roles.project_admin;
+  },
+  get observer() {
+    return t().roles.observer;
+  },
+  get supervisor() {
+    return t().roles.supervisor;
+  },
+  get field_worker() {
+    return t().roles.field_worker;
+  },
 };
 
 /** Who publishes a visit template (task 1.4): Platform admin and Project admin of the project. */

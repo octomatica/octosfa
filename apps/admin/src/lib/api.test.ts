@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { setLanguagePreference } from "@/i18n/locale";
 import { FakeServer, fakeApi, json, platformAdmin, refused, sessionBody } from "@/testing/fake-api";
 import { createApi } from "./api";
 
@@ -35,6 +36,23 @@ describe("sign-in", () => {
       message: "Invalid email or password",
     });
     expect(api.session.get()).toBeUndefined();
+  });
+});
+
+describe("language", () => {
+  test("every request names the language of the interface (ADR-0094 п. 6)", async () => {
+    const server = new FakeServer()
+      .on(LOGIN, () => json(200, sessionBody(platformAdmin())))
+      .on(`GET ${TENANTS}`, () => json(200, []));
+    const api = fakeApi(server);
+    await api.signIn("a@example.test", "pw");
+    setLanguagePreference("ru");
+    try {
+      await api.client.GET(TENANTS);
+    } finally {
+      setLanguagePreference("system");
+    }
+    expect(server.requests.map((r) => r.headers.get("accept-language"))).toEqual(["en", "ru"]);
   });
 });
 

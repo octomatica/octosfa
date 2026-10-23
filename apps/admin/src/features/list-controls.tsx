@@ -1,6 +1,7 @@
 // Controls of the server-paged lists (outlets, SKU, list entries): debounced search and paging.
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n";
 
 export const PAGE_SIZE = 50;
 
@@ -26,6 +27,7 @@ export function Pager({
   total: number;
   onChange: (offset: number) => void;
 }) {
+  const t = useT();
   if (total <= PAGE_SIZE) return null;
   return (
     <div className="flex items-center gap-3 text-sm">
@@ -35,18 +37,16 @@ export function Pager({
         disabled={offset === 0}
         onClick={() => onChange(Math.max(0, offset - PAGE_SIZE))}
       >
-        Previous
+        {t.common.previous}
       </Button>
-      <span>
-        {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}
-      </span>
+      <span>{t.common.range(offset + 1, Math.min(offset + PAGE_SIZE, total), total)}</span>
       <Button
         size="sm"
         variant="outline"
         disabled={offset + PAGE_SIZE >= total}
         onClick={() => onChange(offset + PAGE_SIZE)}
       >
-        Next
+        {t.common.next}
       </Button>
     </div>
   );

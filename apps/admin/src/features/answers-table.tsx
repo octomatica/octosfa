@@ -19,6 +19,7 @@ import {
   type ReportResult,
   type ReportValue,
 } from "@/lib/reports";
+import { gridLocaleText } from "@/theme/ag-grid";
 
 ModuleRegistry.registerModules([ClientSideRowModelModule]);
 
@@ -134,6 +135,7 @@ export function AnswersTable({
       <section className="h-[600px] w-full" aria-label={`${title}: table`}>
         <AgGridReact<Line>
           theme={themeQuartz}
+          localeText={gridLocaleText()}
           rowData={lines}
           columnDefs={columns}
           defaultColDef={DEFAULT_COL_DEF}

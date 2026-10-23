@@ -26,7 +26,7 @@ test("S0-1, S0-W1: Platform admin creates client «Demo» and project «Demo Mer
   await page.getByLabel("Time zone").fill("Europe/Warsaw");
   await page.getByRole("button", { name: "Create project" }).click();
   const row = page.getByRole("row", { name: /Demo Merch/ });
-  await expect(row).toContainText("draft");
+  await expect(row).toContainText("Draft");
   await expect(row).toContainText("Europe/Warsaw");
 
   await page.reload();

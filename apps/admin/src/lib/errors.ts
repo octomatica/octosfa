@@ -1,10 +1,12 @@
+import { t } from "@/i18n";
+
 /** A refused API request: status, the `message` of ErrorResponse and the whole error body. */
 export class ApiError extends Error {
   readonly status: number;
   readonly body: unknown;
 
   constructor(status: number, message: string, body?: unknown) {
-    super(message || `Request failed (${status})`);
+    super(message || t().errors.requestFailed(status));
     this.name = "ApiError";
     this.status = status;
     this.body = body;
@@ -30,19 +32,18 @@ export interface FormErrors {
   form?: string;
 }
 
-const CANNOT_REACH = "Cannot reach the server. Check your connection and try again.";
+/** The server is out of reach (no network, CORS, DNS). */
+export const cannotReach = () => t().errors.cannotReach;
 
 /** Shows a refused create request next to the field it is about. */
 export function formErrors(err: unknown): FormErrors {
-  if (!(err instanceof ApiError)) return { form: CANNOT_REACH };
+  if (!(err instanceof ApiError)) return { form: cannotReach() };
   if (err.status === 409) return { name: err.message };
   if (err.status === 400 && /timezone/i.test(err.message))
-    return { timezone: "Not an IANA time zone, e.g. Europe/Warsaw" };
-  if (err.status === 400 && /name/i.test(err.message)) return { name: "Invalid name" };
+    return { timezone: t().errors.badTimezone };
+  if (err.status === 400 && /name/i.test(err.message)) return { name: t().errors.badName };
   return { form: err.message };
 }
 
 /** Text of a refused request: the API's message, or that the server is out of reach. */
-export const errorText = (err: unknown) => (err instanceof ApiError ? err.message : CANNOT_REACH);
-
-export { CANNOT_REACH };
+export const errorText = (err: unknown) => (err instanceof ApiError ? err.message : cannotReach());

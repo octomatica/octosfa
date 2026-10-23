@@ -10,10 +10,11 @@ import {
 } from "@/components/ui/table";
 import { CreateTenantForm } from "@/features/create-tenant-form";
 import { useCreateTenant, useTenants } from "@/features/queries";
+import { intlLocale } from "@/i18n/format";
 import { formErrors } from "@/lib/errors";
 import { LoadState, PageTitle } from "./app-layout";
 
-export const formatDate = (iso: string) => new Date(iso).toLocaleDateString("en-GB");
+export const formatDate = (iso: string) => new Date(iso).toLocaleDateString(intlLocale());
 
 /** Platform admin: all clients and a new client. */
 export function TenantsPage() {

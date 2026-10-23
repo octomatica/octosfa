@@ -4,24 +4,27 @@ import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FormError } from "@/features/field";
+import { t as texts, useT } from "@/i18n";
 import { homePath } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
-import { CANNOT_REACH } from "@/lib/errors";
+import { cannotReach } from "@/lib/errors";
 
 /** Text for a refused sign-in. 403: a role that may not use the admin app (ADR-0002). */
 export function signInError(status: number, message: string): string {
+  const t = texts().login;
   switch (status) {
     case 400:
-      return "Enter your email and password";
+      return t.enterBoth;
     case 403:
-      return "This account cannot sign in to the admin app. Field staff use the OctoSFA mobile app.";
+      return t.wrongApp;
     default:
-      return message || "Sign-in failed, try again";
+      return message || t.failed;
   }
 }
 
 export function LoginPage() {
   const api = useApi();
+  const t = useT().login;
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -38,7 +41,7 @@ export function LoginPage() {
       if (result.ok) return navigate({ to: homePath(result.session.user) as "/" });
       setError(signInError(result.status, result.message));
     } catch {
-      setError(CANNOT_REACH);
+      setError(cannotReach());
     } finally {
       setPending(false);
     }
@@ -51,13 +54,13 @@ export function LoginPage() {
           <CardTitle>
             <Brand />
           </CardTitle>
-          <CardDescription>Sign in with your email and password</CardDescription>
+          <CardDescription>{t.title}</CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={submit} noValidate className="grid gap-4">
             <Field
               id="email"
-              label="Email"
+              label={t.email}
               type="email"
               autoComplete="username"
               value={email}
@@ -65,7 +68,7 @@ export function LoginPage() {
             />
             <Field
               id="password"
-              label="Password"
+              label={t.password}
               type="password"
               autoComplete="current-password"
               value={password}
@@ -73,7 +76,7 @@ export function LoginPage() {
             />
             <FormError message={error} />
             <Button type="submit" disabled={pending}>
-              Sign in
+              {t.submit}
             </Button>
           </form>
         </CardContent>

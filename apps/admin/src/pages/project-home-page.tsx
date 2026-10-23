@@ -5,6 +5,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { useProjectHome, useProjects } from "@/features/queries";
 import { ReportChart } from "@/features/report-chart";
 import { RetentionReminder } from "@/features/retention";
+import { useT } from "@/i18n";
 import { canManagePhotoRetention, canManageReportSettings } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import {
@@ -18,8 +19,8 @@ import {
   type ProjectHome,
   periodText,
   sectionTiles,
-  TILE_LABELS,
   tileChange,
+  tileLabel,
   tileValue,
 } from "@/lib/home";
 import { LoadState, PageTitle } from "./app-layout";
@@ -37,12 +38,13 @@ export function ProjectHomePage() {
   const home = useProjectHome(projectId);
   const user = useApi().session.get()?.user;
   const timeZone = project?.timezone ?? "UTC";
+  const t = useT().home;
   return (
     <>
       <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        ← Projects
+        {t.backToProjects}
       </Link>
-      <PageTitle>{project?.name ?? "Project"}</PageTitle>
+      <PageTitle>{project?.name ?? t.project}</PageTitle>
       {project && (
         <RetentionReminder
           projectId={projectId}
@@ -54,9 +56,9 @@ export function ProjectHomePage() {
       {home.data && (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <div className="grid min-w-0 gap-6">
-            <section aria-label="This month" className="grid gap-2">
+            <section aria-label={t.thisMonth} className="grid gap-2">
               <p className="text-sm text-muted-foreground">
-                {periodText(home.data.period)} against {periodText(home.data.previous_period)}
+                {t.against(periodText(home.data.period), periodText(home.data.previous_period))}
               </p>
               <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
                 {home.data.tiles.map((t) => (
@@ -71,20 +73,20 @@ export function ProjectHomePage() {
             </section>
             <div className="grid gap-4 xl:grid-cols-2">
               <ChartCard
-                title="Visits by day"
+                title={t.visitsByDay}
                 chart={home.data.visits_by_day}
                 projectId={projectId}
                 grain="day"
-                metric={{ type: "integer", label: "Visits" }}
+                metric={{ type: "integer", label: t.visitsMetric }}
                 kind="bar"
                 timeZone={timeZone}
               />
               <ChartCard
-                title="OOS by week"
+                title={t.oosByWeek}
                 chart={home.data.oos_by_week}
                 projectId={projectId}
                 grain="week"
-                metric={{ type: "percent", label: "OOS" }}
+                metric={{ type: "percent", label: t.oosMetric }}
                 kind="line"
                 timeZone={timeZone}
               />
@@ -93,7 +95,7 @@ export function ProjectHomePage() {
           <Attention home={home.data} projectId={projectId} />
           {user && (
             <nav
-              aria-label="Sections"
+              aria-label={t.sections}
               className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5 lg:col-span-2"
             >
               {sectionTiles(user, projectId).map((s) => (
@@ -124,7 +126,8 @@ function Tile({
   projectId: string;
   canSetUp: boolean;
 }) {
-  const label = TILE_LABELS[tile.key];
+  const t = useT();
+  const label = tileLabel(tile.key);
   const change = tileChange(tile);
   const body = (
     <Card className="h-full gap-2 py-4">
@@ -135,18 +138,18 @@ function Tile({
       <CardContent className="px-4 text-sm text-muted-foreground">
         {tile.state === "not_configured" ? (
           canSetUp ? (
-            "Choose the question in the settings"
+            t.home.chooseQuestion
           ) : (
-            "Not set up yet"
+            t.home.notSetUp
           )
         ) : tile.state === "unavailable" ? (
-          "Not available now, try again later"
+          t.common.tryAgainLater
         ) : change ? (
           <span>
             <span aria-hidden="true">{ARROWS[change.direction]}</span> {change.text}
           </span>
         ) : (
-          "No comparison"
+          t.home.noComparison
         )}
       </CardContent>
     </Card>
@@ -156,7 +159,7 @@ function Tile({
       <Link
         to="/projects/$projectId/settings"
         params={{ projectId }}
-        aria-label={`${label}: set up`}
+        aria-label={t.home.setUp(label)}
       >
         {body}
       </Link>
@@ -191,6 +194,7 @@ function ChartCard({
   kind: "bar" | "line";
   timeZone: string;
 }) {
+  const t = useT();
   return (
     <Card className="min-w-0 gap-2 py-4">
       <CardHeader className="px-4">
@@ -212,11 +216,11 @@ function ChartCard({
       </CardHeader>
       <CardContent className="px-4">
         {chart.state === "not_configured" ? (
-          <p className="text-sm text-muted-foreground">The availability question is not chosen.</p>
+          <p className="text-sm text-muted-foreground">{t.home.availabilityNotChosen}</p>
         ) : chart.state === "unavailable" ? (
-          <p className="text-sm text-muted-foreground">Not available now, try again later.</p>
+          <p className="text-sm text-muted-foreground">{t.common.tryAgainLater}.</p>
         ) : chart.points.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No data for the period.</p>
+          <p className="text-sm text-muted-foreground">{t.home.noData}</p>
         ) : (
           <ReportChart
             data={homeChartData(chart, grain, metric)}
@@ -231,6 +235,7 @@ function ChartCard({
 }
 
 function Attention({ home, projectId }: { home: ProjectHome; projectId: string }) {
+  const t = useT().home;
   const [all, setAll] = useState(false);
   const items = home.attention.items;
   const shown = all ? items : items.slice(0, ATTENTION_ROWS);
@@ -238,11 +243,11 @@ function Attention({ home, projectId }: { home: ProjectHome; projectId: string }
   return (
     <section aria-labelledby="attention" className="grid content-start gap-2">
       <h2 id="attention" className="font-semibold">
-        Needs attention
+        {t.attention}
       </h2>
-      {items.length === 0 && <p className="text-sm text-muted-foreground">Nothing for now.</p>}
+      {items.length === 0 && <p className="text-sm text-muted-foreground">{t.nothing}</p>}
       {home.attention.oos_state === "unavailable" && (
-        <p className="text-sm text-muted-foreground">OOS changes are not available now.</p>
+        <p className="text-sm text-muted-foreground">{t.oosUnavailable}</p>
       )}
       <ul className="grid gap-2">
         {shown.map((item) => (
@@ -253,7 +258,7 @@ function Attention({ home, projectId }: { home: ProjectHome; projectId: string }
       </ul>
       {items.length > ATTENTION_ROWS && (
         <Button variant="outline" size="sm" onClick={() => setAll(!all)}>
-          {all ? "Show less" : `Show all (${items.length})`}
+          {all ? t.showLess : t.showAll(items.length)}
         </Button>
       )}
     </section>

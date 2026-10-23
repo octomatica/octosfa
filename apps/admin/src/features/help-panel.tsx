@@ -1,6 +1,7 @@
 import { Link, useLocation, useMatches, useParams } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n";
 import { articleForRoute, helpRoles, visibleArticles } from "@/lib/help";
 import { HELP_INDEX } from "@/lib/help-content";
 import type { SessionUser } from "@/lib/session";
@@ -17,6 +18,7 @@ const HelpArticleById = lazy(() =>
 export function ScreenHelp({ user }: { user: SessionUser | undefined }) {
   const route = useMatches({ select: (matches) => matches.at(-1)?.fullPath ?? "" });
   const projectId = useParams({ strict: false, select: (p) => p.projectId });
+  const t = useT();
   const [open, setOpen] = useState(false);
   // Another screen closes the panel: its article is not the one the user asked for.
   const pathname = useLocation({ select: (l) => l.pathname });
@@ -40,7 +42,7 @@ export function ScreenHelp({ user }: { user: SessionUser | undefined }) {
       <Button
         variant="outline"
         size="sm"
-        aria-label="Help for this screen"
+        aria-label={t.help.screenHelp}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
@@ -48,7 +50,7 @@ export function ScreenHelp({ user }: { user: SessionUser | undefined }) {
       </Button>
       {open && (
         <aside
-          aria-label="Help for this screen"
+          aria-label={t.help.screenHelp}
           className="fixed inset-y-0 right-0 z-50 grid w-full max-w-md grid-rows-[auto_1fr] border-l bg-background shadow-lg"
         >
           <div className="flex items-center justify-between gap-3 border-b px-4 py-3 text-sm">
@@ -58,14 +60,16 @@ export function ScreenHelp({ user }: { user: SessionUser | undefined }) {
               className="underline"
               onClick={() => setOpen(false)}
             >
-              Open in Help
+              {t.help.openInHelp}
             </Link>
             <Button variant="ghost" size="sm" onClick={() => setOpen(false)}>
-              Close
+              {t.common.close}
             </Button>
           </div>
           <div className="overflow-y-auto p-4">
-            <Suspense fallback={<p className="text-sm text-muted-foreground">Loading…</p>}>
+            <Suspense
+              fallback={<p className="text-sm text-muted-foreground">{t.common.loading}</p>}
+            >
               <HelpArticleById id={article.id} />
             </Suspense>
           </div>

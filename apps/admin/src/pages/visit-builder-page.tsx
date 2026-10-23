@@ -52,7 +52,7 @@ import {
   withUsed,
 } from "@/lib/builder/preview";
 import { type BrokenReference, newBrokenReferences } from "@/lib/condition-editor";
-import { ApiError, CANNOT_REACH } from "@/lib/errors";
+import { ApiError, cannotReach } from "@/lib/errors";
 import { LoadState, PageTitle } from "./app-layout";
 
 export { autosave };
@@ -66,7 +66,7 @@ function statusText(status: SaveStatus, draft: ConfigDraft): string {
     case "saving":
       return "Saving…";
     case "error":
-      return `Could not save: ${status.error instanceof ApiError ? status.error.message : CANNOT_REACH}`;
+      return `Could not save: ${status.error instanceof ApiError ? status.error.message : cannotReach()}`;
     case "conflict":
       return "Not saved.";
   }

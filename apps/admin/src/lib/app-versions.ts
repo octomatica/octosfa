@@ -3,7 +3,8 @@
 // `CreateAppReleaseRequestInput` in admin.yaml (app-versions.test.ts compares them); the API stays
 // the authority.
 import type { components } from "@sfa/api-client";
-import { ApiError, CANNOT_REACH } from "./errors";
+import { intlLocale } from "@/i18n/format";
+import { ApiError, cannotReach } from "./errors";
 
 export type AppReleaseList = components["schemas"]["AppReleaseList"];
 export type AppRelease = components["schemas"]["AppReleaseListItem"];
@@ -38,7 +39,7 @@ export const platformsText = (platforms: readonly ReleasePlatform[]) =>
 export function releaseDateText(date: string | null): string {
   if (!date) return "—";
   const [y, m, d] = date.split("-").map(Number);
-  return new Intl.DateTimeFormat("en-GB", {
+  return new Intl.DateTimeFormat(intlLocale(), {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -200,7 +201,7 @@ const FIELD_OF: Record<string, keyof ReleaseFormErrors> = {
  * with this version already exists`, ADR-0081 п. 2); anything else — above the button.
  */
 export function releaseFormErrors(err: unknown): ReleaseFormErrors {
-  if (!(err instanceof ApiError)) return { form: CANNOT_REACH };
+  if (!(err instanceof ApiError)) return { form: cannotReach() };
   const match = /^body\/(\w+)\s+(.*)$/s.exec(err.message);
   const field = match?.[1] ? FIELD_OF[match[1]] : undefined;
   if (field && match?.[2]) return { [field]: match[2] };

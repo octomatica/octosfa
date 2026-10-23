@@ -2,7 +2,7 @@
 // checks of the task form, its request bodies, a refused request next to its field. Limits mirror
 // `TaskCreateInput` in admin.yaml (tasks.test.ts compares them); the API stays the authority.
 import type { components } from "@sfa/api-client";
-import { ApiError, CANNOT_REACH } from "./errors";
+import { ApiError, cannotReach } from "./errors";
 
 type Schemas = components["schemas"];
 export type AdminTask = Schemas["AdminTask"];
@@ -151,7 +151,7 @@ export function editRequest(
  * the user neither set nor is a supervisor of its assignee for (ADR-0054 п. 1).
  */
 export function taskFormErrors(err: unknown, action: "set" | "change" = "set"): TaskFormErrors {
-  if (!(err instanceof ApiError)) return { form: CANNOT_REACH };
+  if (!(err instanceof ApiError)) return { form: cannotReach() };
   if (err.status === 403)
     return {
       form:

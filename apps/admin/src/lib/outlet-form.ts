@@ -2,7 +2,7 @@
 // form sends. The checks mirror CreateOutletRequest of contracts/openapi/admin.yaml
 // (outlet-form.test.ts compares the limits with the file); the API stays the authority.
 import type { components } from "@sfa/api-client";
-import { ApiError, CANNOT_REACH } from "./errors";
+import { ApiError, cannotReach } from "./errors";
 
 type Outlet = components["schemas"]["Outlet"];
 type CreateOutletRequest = components["schemas"]["CreateOutletRequestInput"];
@@ -209,7 +209,7 @@ const FIELD_OF_PATH = /^body\/([a-z_]+)\b\s*(.*)$/;
 
 /** A refused save, next to the field it is about (`body/<field> …` of the API). */
 export function outletFormErrors(err: unknown): OutletFormErrors {
-  if (!(err instanceof ApiError)) return { form: CANNOT_REACH };
+  if (!(err instanceof ApiError)) return { form: cannotReach() };
   const match = FIELD_OF_PATH.exec(err.message);
   const field = match?.[1] as OutletFormField | undefined;
   if (err.status === 409) return { external_code: "Another outlet of the project has this code" };

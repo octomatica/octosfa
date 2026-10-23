@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { parse } from "yaml";
-import { ApiError, CANNOT_REACH } from "./errors";
+import { ApiError, cannotReach } from "./errors";
 import {
   createRequest,
   EMAIL_MAX_LENGTH,
@@ -110,7 +110,7 @@ describe("requests", () => {
   });
 
   test("a refusal goes next to its field", () => {
-    expect(userFormErrors(new Error("offline"))).toEqual({ form: CANNOT_REACH });
+    expect(userFormErrors(new Error("offline"))).toEqual({ form: cannotReach() });
     expect(
       userFormErrors(
         new ApiError(409, "body/supervisor_id Cycle in the org structure: this supervisor reports"),

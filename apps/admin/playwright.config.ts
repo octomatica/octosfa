@@ -19,6 +19,8 @@ export default defineConfig({
     baseURL: ADMIN_URL,
     trace: "retain-on-failure",
     ...devices["Desktop Chrome"],
+    // Specs read English texts: the interface follows the browser's language (ADR-0094).
+    locale: "en-US",
     launchOptions: {
       // Photo links are signed for MinIO as the API sees it (`minio:9000`): the browser reaches it
       // on the host port of the run.

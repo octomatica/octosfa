@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { ApiError, CANNOT_REACH, formErrors, unwrap } from "./errors";
+import { ApiError, cannotReach, formErrors, unwrap } from "./errors";
 
 describe("unwrap", () => {
   test("returns the body of a success, throws ApiError with the API message otherwise", () => {
@@ -26,7 +26,7 @@ describe("formErrors", () => {
     ],
     [new ApiError(400, "body/name Too big"), { name: "Invalid name" }],
     [new ApiError(403, "Platform admin only"), { form: "Platform admin only" }],
-    [new TypeError("Failed to fetch"), { form: CANNOT_REACH }],
+    [new TypeError("Failed to fetch"), { form: cannotReach() }],
   ])("%s", (err, expected) => {
     expect(formErrors(err)).toEqual(expected);
   });

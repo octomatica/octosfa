@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { setLanguagePreference } from "@/i18n/locale";
 import { projectAdmin, user } from "@/testing/fake-api";
 import {
   type AttentionItem,
@@ -147,6 +148,26 @@ describe("needs attention", () => {
       title: "OOS up: Cola",
       detail: "0% → 60% in the last 7 days",
     });
+  });
+
+  test("texts in Russian", () => {
+    setLanguagePreference("ru");
+    try {
+      const now = new Date("2026-10-15T10:00:00Z").getTime();
+      expect(attentionText(noSync, now).detail).toBe("Нет синхронизации 2 дня");
+      expect(attentionText({ ...noSync, last_sync_at: "2026-10-10T04:00:00Z" }, now).detail).toBe(
+        "Нет синхронизации 5 дней",
+      );
+      expect(attentionText(task, now).title).toBe("Задача просрочена с 10 окт. 2026 г.");
+      expect(tileChange(tile({ key: "oos", value: 35.5, previous: 25 }))?.text).toBe("+10,5 п. п.");
+      expect(tileValue(tile({ value: 1234 }))).toBe("1\u00a0234");
+      expect(sectionTiles(projectAdmin(), PROJECT)[0]).toMatchObject({
+        label: "Точки",
+        description: "Импорт, правка, назначение сотрудников",
+      });
+    } finally {
+      setLanguagePreference("system");
+    }
   });
 });
 

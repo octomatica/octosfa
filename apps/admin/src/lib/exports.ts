@@ -1,6 +1,7 @@
 // Exports of reports to Excel and of photos to ZIP (task 5.9, ADR-0076, В3): texts of an export's
 // state, its size, the number of the header badge, and starting the download of a file.
 import type { components } from "@sfa/api-client";
+import { intlLocale } from "@/i18n/format";
 
 export type ReportExport = components["schemas"]["ReportExport"];
 
@@ -37,7 +38,7 @@ export function stateText(e: ReportExport): string {
       return "Waiting to start…";
     case "running":
       if (e.kind === "zip" && e.total !== null) return `${e.done} of ${e.total} photos`;
-      return `${e.done.toLocaleString("en")} rows`;
+      return `${e.done.toLocaleString(intlLocale())} rows`;
     case "done":
       return `Ready · ${sizeText(e.size_bytes)}`;
     case "failed":

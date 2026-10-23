@@ -12,8 +12,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { intlLocale } from "@/i18n/format";
 import { describeChange, summarizeChanges } from "@/lib/config-changes";
-import { ApiError, CANNOT_REACH } from "@/lib/errors";
+import { ApiError, cannotReach } from "@/lib/errors";
 import { withoutTemplateText } from "@/lib/plan";
 
 export type PublishIssue = components["schemas"]["PublishIssue"];
@@ -42,7 +43,7 @@ export type Outcome =
   | { kind: "error"; message: string };
 
 export const formatTime = (iso: string) =>
-  new Date(iso).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" });
+  new Date(iso).toLocaleString(intlLocale(), { dateStyle: "medium", timeStyle: "short" });
 
 /**
  * Where `path` (`templates.0.blocks.1.questions.0.type`) points in `document`, by the keys of the
@@ -132,7 +133,7 @@ export function failure(err: unknown, mine?: Record<string, unknown>, document?:
     const { issues } = err.body as components["schemas"]["PublishRejected"];
     return { kind: "issues", issues, document };
   }
-  return { kind: "error", message: err instanceof ApiError ? err.message : CANNOT_REACH };
+  return { kind: "error", message: err instanceof ApiError ? err.message : cannotReach() };
 }
 
 export function OutcomeView({

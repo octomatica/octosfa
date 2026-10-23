@@ -1,4 +1,5 @@
 import { useProjects } from "@/features/queries";
+import { useT } from "@/i18n";
 import {
   canManagePlan,
   canManageUsers,
@@ -18,6 +19,7 @@ import { ProjectsTable } from "./projects-table";
  * task 5.11).
  */
 export function MyProjectsPage() {
+  const t = useT().projects;
   const user = useApi().session.get()?.user;
   const own = user ? ownProjects(user) : [];
   const results = useProjects(own.map((p) => p.projectId));
@@ -42,11 +44,9 @@ export function MyProjectsPage() {
   const error = results.find((r) => r.error)?.error ?? null;
   return (
     <>
-      <PageTitle>Projects</PageTitle>
+      <PageTitle>{t.title}</PageTitle>
       <LoadState isPending={pending} error={error} />
-      {!pending && own.length === 0 && (
-        <p className="text-sm text-muted-foreground">You are not a member of any project yet.</p>
-      )}
+      {!pending && own.length === 0 && <p className="text-sm text-muted-foreground">{t.none}</p>}
       {rows.length > 0 && <ProjectsTable rows={rows} />}
     </>
   );

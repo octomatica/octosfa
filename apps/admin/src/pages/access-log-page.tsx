@@ -11,6 +11,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useAccessLog, useAccessLogAdmins, useAccessLogCsv, useTenants } from "@/features/queries";
+import { intlLocale } from "@/i18n/format";
 import {
   accessLogQuery,
   csvFileName,
@@ -25,7 +26,7 @@ import { LoadState, PageTitle } from "./app-layout";
 const SELECT = "h-9 rounded-md border bg-transparent px-2 text-sm";
 
 const timeText = (iso: string) =>
-  new Intl.DateTimeFormat("en-GB", {
+  new Intl.DateTimeFormat(intlLocale(), {
     day: "numeric",
     month: "short",
     year: "numeric",

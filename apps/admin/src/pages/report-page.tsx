@@ -81,7 +81,7 @@ import {
   screenOrder,
   TOO_HEAVY,
 } from "@/lib/reports";
-import { gridTheme } from "@/theme/ag-grid";
+import { gridLocaleText, gridTheme } from "@/theme/ag-grid";
 import { LoadState, PageTitle } from "./app-layout";
 
 // Rows held in the browser: the server groups and sorts them (RFC-5, AG Grid Community); metric
@@ -1103,6 +1103,7 @@ function ResultGrid({
     <section aria-label={`${title}: rows`}>
       <AgGridReact<GridLine>
         theme={gridTheme}
+        localeText={gridLocaleText()}
         rowData={lines}
         columnDefs={columns}
         defaultColDef={DEFAULT_COL_DEF}

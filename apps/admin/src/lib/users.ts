@@ -2,7 +2,7 @@
 // list, a refused request next to its field. Limits mirror `CreateUserRequestInput` in admin.yaml
 // (users.test.ts compares them); the API stays the authority.
 import type { components } from "@sfa/api-client";
-import { ApiError, CANNOT_REACH } from "./errors";
+import { ApiError, cannotReach } from "./errors";
 
 export type ProjectUser = components["schemas"]["ProjectUser"];
 export type UserRole = ProjectUser["role"];
@@ -81,7 +81,7 @@ export function updateRequest(user: ProjectUser, values: UserFormValues) {
  * a refusal about the account (e.g. a new role for a member of another project) goes to the form.
  */
 export function userFormErrors(err: unknown, creating = true): UserFormErrors {
-  if (!(err instanceof ApiError)) return { form: CANNOT_REACH };
+  if (!(err instanceof ApiError)) return { form: cannotReach() };
   const field = /^body\/(email|name|supervisor_id)\s+(.*)$/s.exec(err.message);
   if (field) {
     const key = field[1] === "supervisor_id" ? "supervisorId" : (field[1] as "email" | "name");
