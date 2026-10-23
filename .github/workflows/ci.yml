@@ -569,6 +569,17 @@ jobs:
         env:
           FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
         run: scripts/ci/firebase-config.sh android
+      # The project asks Gradle for an 8 GB heap; on GitHub's 2-core runner (8 GB) the release build
+      # (R8, the Kotlin daemon next to it) then exhausts memory and the runner shuts down mid-build.
+      # User-level properties override the project's, here only.
+      - name: Gradle memory for GitHub's runner
+        run: |
+          mkdir -p ~/.gradle
+          {
+            echo "org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError"
+            echo "kotlin.daemon.jvmargs=-Xmx1g"
+            echo "org.gradle.caching=true"
+          } >> ~/.gradle/gradle.properties
       - name: Release APK of the staging app, without the release key
         working-directory: apps/mobile
         env:
