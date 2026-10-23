@@ -133,7 +133,7 @@
 
 ### <a id="s7-release"></a>S7-6 (доп.). Релиз мобилки и напоминание обновиться
 
-Основание: [ADR-0069](../adr/0069-mobile-versioning-and-releases.md), [В11](#q11), [Г8](#g8). **Когда** слит PR «Release 1.0.0» и владелец запустил `tool/release.sh` ([ADR-0095](../adr/0095-local-mobile-release.md)). **Тогда** тестеры Android получают письмо App Distribution, в GitHub Release — заметки и APK. **Когда** Platform admin добавил релиз 1.1.0 со статусом `released`. **Тогда** телефон с 1.0.0 показывает закрываемую полосу «Update available · 1.1.0». **Когда** 1.1.0 отмечен «Minimum supported». **Тогда** 1.0.0 сначала отправляет outbox, затем показывает «Update the app».
+Основание: [ADR-0069](../adr/0069-mobile-versioning-and-releases.md), [В11](#q11), [Г8](#g8). **Когда** слит PR «Release 1.0.0» и владелец запустил `tool/release.sh` ([ADR-0095](../adr/0095-local-mobile-release.md)). **Тогда** тестеры Android получают письмо App Distribution, в GitHub Release — заметки и APK, в «App versions» — строка 1.0.0 `released` с теми же заметками. **Когда** вышел релиз 1.1.0 (скриптом или Platform admin в «App versions») со статусом `released`. **Тогда** телефон с 1.0.0 показывает закрываемую полосу «Update available · 1.1.0». **Когда** 1.1.0 отмечен «Minimum supported». **Тогда** 1.0.0 сначала отправляет outbox, затем показывает «Update the app».
 
 ### <a id="s7-versions"></a>S7-7 (доп.). Раздел «App versions»
 

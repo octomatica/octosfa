@@ -40,7 +40,7 @@
 | `tool/generate.sh` | Перегенерация клиента API, `*.g.dart` и `lib/l10n/generated/` |
 | `tool/staging.sh` | Команда Flutter для сборки staging: `--flavor staging`, `config/staging.json`, `SENTRY_DSN` и `STADIA_MAPS_API_KEY` из окружения |
 | `tool/testflight.sh` | Выгрузка staging в TestFlight одной командой: проверяет ключ App Store Connect, спрашивает `SENTRY_DSN` и `STADIA_MAPS_API_KEY` без эха, если их нет, `bundle install` при необходимости, затем `bundle exec fastlane ios staging` |
-| `tool/release.sh` | Релиз тестерам с машины владельца ([ADR-0095](../../docs/adr/0095-local-mobile-release.md)): проверка версии, App Distribution, TestFlight (на Mac), тег и GitHub Release — раздел «Релиз» |
+| `tool/release.sh` | Релиз тестерам с машины владельца ([ADR-0095](../../docs/adr/0095-local-mobile-release.md)): проверка версии, App Distribution, TestFlight (на Mac), тег и GitHub Release, строка в «App versions» — раздел «Релиз» |
 | `Gemfile`, `fastlane/` | fastlane: сценарий `ios staging` — сборка staging через `tool/staging.sh` и загрузка в TestFlight с Mac владельца ([ADR-0029](../../docs/adr/0029-testflight-from-owner-mac.md)); `android staging` — APK staging, подписанный ключом релизов, в Firebase App Distribution ([ADR-0090](../../docs/adr/0090-mobile-release-without-stores.md)); оба для релиза запускает `tool/release.sh` ([ADR-0095](../../docs/adr/0095-local-mobile-release.md)); плагин App Distribution — в `fastlane/Pluginfile`; `test/config/fastlane_test.dart` сверяет сценарии с проектами Xcode и Gradle |
 | `CHANGELOG.md` | Что заметят пользователи в каждой версии, по-английски (Keep a Changelog); секция версии — заметки для тестеров и GitHub Release. Формат и совпадение с `pubspec.yaml` проверяет `scripts/release/mobile-release.mjs` (раздел «Релиз») |
 
@@ -108,12 +108,12 @@ integration_test/stack.sh down
 Тестеры получают сборку staging `io.octomatica.sfa.staging`: Android — из Firebase App Distribution, iPhone — из TestFlight. **Все сборки запускает владелец со своей машины** одной командой, GitHub ничего не собирает ([ADR-0095](../../docs/adr/0095-local-mobile-release.md), [ADR-0090](../../docs/adr/0090-mobile-release-without-stores.md); сторы — после MVP, [#272](https://github.com/champion-automatica/octosfa/issues/272)).
 
 1. **PR «Release X.Y.Z»** (агент; заголовок `[7.9] Мобилка: релиз X.Y.Z` или `[Fix] Мобилка: релиз X.Y.Z`): в `pubspec.yaml` — `version: X.Y.Z+N`, где `N` больше любого номера, уже выложенного в TestFlight или App Distribution (спроси владельца, если не знаешь); в `CHANGELOG.md` строки `## [Unreleased]` переносятся под `## [X.Y.Z] - YYYY-MM-DD`, `Unreleased` остаётся пустым. Какую часть поднимать — ADR-0069 п. 2. Проверка: `node scripts/release/mobile-release.mjs lint` (из корня).
-2. **Релиз** (владелец, после слияния): `git checkout main && git pull`, затем из `apps/mobile` — `tool/release.sh`. Скрипт проверяет, что рабочая копия чистая и коммит есть в `main`, сверяет версию с `CHANGELOG.md`, спрашивает без эха пароль ключа, `SENTRY_DSN` и `STADIA_MAPS_API_KEY` (если их нет в окружении), затем:
+2. **Релиз** (владелец, после слияния): `git checkout main && git pull`, затем из `apps/mobile` — `tool/release.sh`. Скрипт проверяет, что рабочая копия чистая и коммит есть в `main`, сверяет версию с `CHANGELOG.md`, спрашивает без эха пароль ключа, `SENTRY_DSN`, `STADIA_MAPS_API_KEY`, email и пароль Platform admin (если их нет в окружении), затем:
    - `android` — APK, подписанный ключом релизов, в App Distribution, заметки — секция CHANGELOG;
    - `ios` — только на Mac: TestFlight (`fastlane ios staging`);
-   - `github` — тег `mobile/vX.Y.Z`, `git push` тега и GitHub Release «Mobile X.Y.Z (N)» с APK и автозаметками из заголовков PR (`gh`).
-   На Mac по умолчанию все три шага, на Linux — `android` и `github`; iOS тогда отдельно с Mac: `tool/release.sh ios`. Упавший шаг повторяется отдельно: `tool/release.sh github`.
-3. **Строка в «App versions»** админки (Platform admin): версия, сборка, платформы, `released`, заметки из `CHANGELOG.md` — тогда у старых версий появится полоса «Update available».
+   - `github` — тег `mobile/vX.Y.Z`, `git push` тега и GitHub Release «Mobile X.Y.Z (N)» с APK и автозаметками из заголовков PR (`gh`);
+   - `admin` — строка в «App versions» админки через `POST /api/admin/v1/app-releases` (вход Platform admin, выход в конце): версия, сборка, обе платформы, `released`, заметки из `CHANGELOG.md`; после неё у старых версий появляется полоса «Update available». Версия уже есть — строка не меняется.
+   На Mac по умолчанию все четыре шага, на Linux — `android`, `github` и `admin`; iOS тогда отдельно с Mac: `tool/release.sh ios`. Упавший шаг повторяется отдельно: `tool/release.sh github`.
 
 Переменные окружения (файлы — вне репозитория; пароли и ключи скрипт спросит сам):
 
@@ -126,6 +126,8 @@ integration_test/stack.sh down
 | `FIREBASE_TESTER_GROUPS` | группы тестеров через запятую, по умолчанию `testers` |
 | `SENTRY_DSN`, `STADIA_MAPS_API_KEY` | как для любой сборки staging; спрашиваются |
 | `APP_STORE_CONNECT_API_KEY_ID`, `…_ISSUER_ID`, `…_KEY_PATH` | для `ios`, как у `tool/testflight.sh` |
+| `SFA_ADMIN_EMAIL`, `SFA_ADMIN_PASSWORD` | для `admin`: учётная запись Platform admin; спрашиваются |
+| `SFA_ADMIN_API_URL` | для `admin`, по умолчанию `https://api.staging.sfa.octomatica.io` |
 
 **Настройка (один раз, владелец):**
 
@@ -137,7 +139,7 @@ integration_test/stack.sh down
 
 **Первая сборка с ключом релизов** не ставится поверх staging-APK, собранного раньше отладочным ключом («App not installed»): отправить всё из «Upload», удалить старое приложение, поставить из App Distribution. Дальше обновления ставятся поверх.
 
-**Если упало:** проверка версии — поправить PR-ом и запустить снова; подпись — неверный пароль или путь; App Distribution 403 — роль сервисного аккаунта или приложение не подключено (шаги 2–3). Откат: удалить тег (`git push origin :refs/tags/mobile/vX.Y.Z`) и GitHub Release, релиз — в Firebase Console → App Distribution → Releases.
+**Если упало:** проверка версии — поправить PR-ом и запустить снова; подпись — неверный пароль или путь; App Distribution 403 — роль сервисного аккаунта или приложение не подключено (шаги 2–3); `admin` — неверный пароль или учётная запись не Platform admin, строку можно завести и руками в «App versions». Откат: удалить тег (`git push origin :refs/tags/mobile/vX.Y.Z`) и GitHub Release, релиз — в Firebase Console → App Distribution → Releases.
 
 ## Тестовая сборка staging
 

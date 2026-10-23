@@ -12,6 +12,7 @@ import {
   lint,
   parseChangelog,
   previousTag,
+  publishRelease,
   pubspecVersion,
   releaseNotes,
   tagVersion,
@@ -163,4 +164,91 @@ test("the CHANGELOG of the app passes its own lint", () => {
     readFileSync(join(repo, "apps/mobile/CHANGELOG.md"), "utf8"),
     readFileSync(join(repo, "apps/mobile/pubspec.yaml"), "utf8"),
   );
+});
+
+/** A fake admin API: records the calls, answers login, app-releases and logout. */
+function fakeApi({ login = 200, admin = true, create = 201 } = {}) {
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, ...init, body: init.body ? JSON.parse(init.body) : undefined });
+    const reply = (status, body = {}, headers = {}) => ({
+      ok: status < 300,
+      status,
+      json: async () => body,
+      text: async () => JSON.stringify(body),
+      headers: new Headers(headers),
+    });
+    if (url.endsWith("/auth/login")) {
+      return reply(
+        login,
+        { access_token: "access-1", user: { is_platform_admin: admin } },
+        { "set-cookie": "sfa_admin_refresh=r-1; Path=/; HttpOnly" },
+      );
+    }
+    if (url.endsWith("/app-releases")) return reply(create, { error: "x" });
+    return reply(204);
+  };
+  return { calls, fetchImpl };
+}
+const release = {
+  apiUrl: "https://api.example/",
+  email: "admin@example.com",
+  password: "secret",
+  version: "1.1.0",
+  build: 12,
+  notes: "- Update available strip.",
+  today: "2026-10-23",
+};
+
+test("publish adds the release as a Platform admin and signs out", async () => {
+  const api = fakeApi();
+  assert.equal(await publishRelease(release, api.fetchImpl), "created");
+  assert.deepEqual(
+    api.calls.map((c) => c.url),
+    [
+      "https://api.example/api/admin/v1/auth/login",
+      "https://api.example/api/admin/v1/app-releases",
+      "https://api.example/api/admin/v1/auth/logout",
+    ],
+  );
+  assert.deepEqual(api.calls[0].body, { email: "admin@example.com", password: "secret" });
+  assert.equal(api.calls[1].headers.authorization, "Bearer access-1");
+  assert.deepEqual(api.calls[1].body, {
+    version: "1.1.0",
+    build: 12,
+    platforms: ["android", "ios"],
+    status: "released",
+    released_at: "2026-10-23",
+    notes: "- Update available strip.",
+  });
+  assert.equal(api.calls[2].headers.cookie, "sfa_admin_refresh=r-1");
+});
+
+test("publish leaves a version already in App versions as it is", async () => {
+  const api = fakeApi({ create: 409 });
+  assert.equal(await publishRelease(release, api.fetchImpl), "exists");
+  assert.equal(api.calls.at(-1).url.endsWith("/auth/logout"), true);
+});
+
+test("publish fails on a wrong sign-in, a non-Platform admin or an API error", async () => {
+  await assert.rejects(publishRelease(release, fakeApi({ login: 401 }).fetchImpl), /HTTP 401/);
+  const notAdmin = fakeApi({ admin: false });
+  await assert.rejects(publishRelease(release, notAdmin.fetchImpl), /not a Platform admin/);
+  assert.equal(
+    notAdmin.calls.some((c) => c.url.endsWith("/app-releases")),
+    false,
+  );
+  assert.equal(notAdmin.calls.at(-1).url.endsWith("/auth/logout"), true);
+  await assert.rejects(publishRelease(release, fakeApi({ create: 400 }).fetchImpl), /HTTP 400/);
+});
+
+test("publish on the command line needs the admin's email and password", () => {
+  const repo = fileURLToPath(new URL("../..", import.meta.url));
+  const r = spawnSync(process.execPath, [script, "publish"], {
+    cwd: repo,
+    encoding: "utf8",
+    env: { PATH: process.env.PATH },
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /SFA_ADMIN_EMAIL is not set/);
 });

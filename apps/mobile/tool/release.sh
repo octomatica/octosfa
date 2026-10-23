@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Release X.Y.Z of the staging app io.octomatica.sfa.staging to testers, started by the owner on his
-# own machine (ADR-0095): Android to Firebase App Distribution, iOS to TestFlight (on a Mac), then the
-# tag mobile/vX.Y.Z and the GitHub Release with the APK. Run from anywhere, on main after the PR
-# "Release X.Y.Z" is merged and pulled.
+# own machine (ADR-0095): Android to Firebase App Distribution, iOS to TestFlight (on a Mac), the tag
+# mobile/vX.Y.Z and the GitHub Release with the APK, then the version in App versions of the admin.
+# Run from anywhere, on main after the PR "Release X.Y.Z" is merged and pulled.
 #
-#   tool/release.sh                  # android, ios (on a Mac only) and github
+#   tool/release.sh                  # android, ios (on a Mac only), github and admin
 #   tool/release.sh android github   # only the named steps, e.g. to repeat one that failed
 #
 # Version, build number and notes come from pubspec.yaml and CHANGELOG.md, checked by
@@ -19,17 +19,17 @@ fail() {
   echo "error: $*" >&2
   exit 1
 }
-usage='usage: tool/release.sh [android] [ios] [github]'
+usage='usage: tool/release.sh [android] [ios] [github] [admin]'
 
 steps=("$@")
 if [ ${#steps[@]} -eq 0 ]; then
   steps=(android)
   [ "$(uname -s)" = Darwin ] && steps+=(ios)
-  steps+=(github)
+  steps+=(github admin)
 fi
 for step in "${steps[@]}"; do
   case "$step" in
-    android | github) ;;
+    android | github | admin) ;;
     ios) [ "$(uname -s)" = Darwin ] || fail "the ios step needs a Mac (Xcode)" ;;
     *) echo "$usage" >&2 && exit 2 ;;
   esac
@@ -82,6 +82,11 @@ if has ios; then
     need "$name"
   done
 fi
+if has admin; then
+  # A Platform admin of the admin app (staging unless SFA_ADMIN_API_URL says otherwise).
+  ask SFA_ADMIN_EMAIL
+  ask SFA_ADMIN_PASSWORD
+fi
 if has github; then
   command -v gh >/dev/null || fail "the github step needs the GitHub CLI (gh auth login)"
 fi
@@ -109,4 +114,8 @@ if has github; then
   [ -n "$previous_tag" ] && args+=(--notes-start-tag "$previous_tag")
   gh release create "$tag" "$asset" "${args[@]}"
 fi
-echo "Done: $version+$build. Add it under App versions in the admin (status released)."
+if has admin; then
+  # Status released, both platforms, notes from CHANGELOG.md; a version already there is left as it is.
+  (cd "$root" && node scripts/release/mobile-release.mjs publish)
+fi
+echo "Done: $version+$build"

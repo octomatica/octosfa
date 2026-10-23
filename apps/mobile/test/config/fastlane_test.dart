@@ -60,11 +60,16 @@ void main() {
     final ios = script.indexOf('bundle exec fastlane ios staging');
     final tag = script.indexOf('git push origin "\$tag"');
     final release = script.indexOf('gh release create "\$tag"');
-    for (final step in [check, android, ios, tag, release]) {
+    final admin = script.indexOf('mobile-release.mjs publish');
+    for (final step in [check, android, ios, tag, release, admin]) {
       expect(step, greaterThan(0));
     }
     expect(
-      check < android && android < ios && ios < tag && tag < release,
+      check < android &&
+          android < ios &&
+          ios < tag &&
+          tag < release &&
+          release < admin,
       isTrue,
     );
     // Only from main, and secrets asked for without echo.
