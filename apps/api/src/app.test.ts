@@ -136,6 +136,26 @@ describe("errors", () => {
     expect(JSON.stringify(logged)).toContain("secret_table");
   });
 
+  test("a failed query is logged without the values of the row (#291)", async () => {
+    const sink = new LogSink();
+    const app = await appWithFailures(sink);
+    app.get(`${SURFACES.admin.prefix}/failed-query`, async () => {
+      const params = ["anna@example.test", "Anna Field"];
+      throw Object.assign(
+        new Error(`Failed query: update "users" set "email" = $1, "name" = $2\nparams: ${params}`),
+        { params },
+      );
+    });
+    const res = await app.inject({ url: `${SURFACES.admin.prefix}/failed-query` });
+    await app.close();
+
+    expect(res.statusCode).toBe(500);
+    const logged = sink.lines.find((l) => l.msg === "request failed");
+    expect(JSON.stringify(logged)).toContain('update \\"users\\" set');
+    expect(sink.text).not.toContain("anna@example.test");
+    expect(sink.text).not.toContain("Anna Field");
+  });
+
   test("a client error keeps its status and message", async () => {
     const sink = new LogSink();
     const app = await appWithFailures(sink);
