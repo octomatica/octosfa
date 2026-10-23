@@ -17,3 +17,7 @@ The section of a version is the release note testers get with the build.
 - Upload screen with what is waiting to be sent, a reminder at the end of the day and a warning when the phone is low on storage.
 - "Update available" strip on My day when a newer version is out, and the "Update the app" screen when this version is no longer supported.
 - Russian interface: the app follows the phone's language, or the one chosen under "Language" in the account menu. Every screen is translated: sign-in, My day, the visit, the team, uploads, updates and the reminder.
+
+### Changed
+
+- The app needs Android 10 or newer; it no longer installs on Android 7, 8 and 9.
