@@ -3,6 +3,7 @@ import { sentryVitePlugin } from "@sentry/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
+import { helpFrontmatter } from "./help-frontmatter.ts";
 
 // Source maps of the production build go to Sentry, so stack traces of admin errors are readable
 // (task 0.11). Only with SENTRY_AUTH_TOKEN (a secret of the image build, never in the bundle);
@@ -28,6 +29,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    helpFrontmatter(),
     sentryVitePlugin({
       disable: !sentryAuthToken,
       telemetry: false,

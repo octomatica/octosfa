@@ -96,8 +96,9 @@ describe("«?» of the header", () => {
   });
 
   test("a screen without an article for the user: no «?»", async () => {
-    await open("/projects", projectAdmin());
-    expect(await screen.findByText("Demo Merch")).toBeTruthy();
+    // Every screen has articles (help-coverage.test.ts); the help page itself has none.
+    await open("/help", projectAdmin());
+    expect(await screen.findByRole("navigation", { name: "Help sections" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Help" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Help for this screen" })).toBeNull();
   });
@@ -130,7 +131,7 @@ describe("help page", () => {
 
   test("an article of another role by its link: the first article the user may read", async () => {
     await open("/help?article=project-admin%2Foutlets", observer());
-    expect(await screen.findByRole("article", { name: "App versions" })).toBeTruthy();
+    expect(await screen.findByRole("article", { name: "Your project at a glance" })).toBeTruthy();
     expect(screen.queryByRole("article", { name: "Outlets" })).toBeNull();
   });
 

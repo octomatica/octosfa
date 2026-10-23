@@ -14,6 +14,7 @@ class SyncStatus extends Equatable {
     this.uploadUntil,
     this.requiredAppVersion,
     this.installedAppVersion,
+    this.availableAppVersion,
     this.visitInProgress = false,
     this.pendingTasks = 0,
     this.running = false,
@@ -45,6 +46,10 @@ class SyncStatus extends Equatable {
 
   /// Version of this app, set with [requiredAppVersion].
   final String? installedAppVersion;
+
+  /// A released version newer than this app (ADR-0069 p. 6), set only while the update is not
+  /// required and the worker has not closed «Update available» for this version.
+  final String? availableAppVersion;
 
   /// A visit of the signed-in user is started and not finished.
   final bool visitInProgress;
@@ -78,6 +83,7 @@ class SyncStatus extends Equatable {
     uploadUntil: uploadUntil,
     requiredAppVersion: requiredAppVersion,
     installedAppVersion: installedAppVersion,
+    availableAppVersion: availableAppVersion,
     visitInProgress: visitInProgress,
     pendingTasks: pendingTasks,
     running: running ?? this.running,
@@ -95,6 +101,7 @@ class SyncStatus extends Equatable {
     uploadUntil,
     requiredAppVersion,
     installedAppVersion,
+    availableAppVersion,
     visitInProgress,
     pendingTasks,
     running,

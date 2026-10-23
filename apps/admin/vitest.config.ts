@@ -1,9 +1,10 @@
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vitest/config";
+import { helpFrontmatter } from "./help-frontmatter.ts";
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), helpFrontmatter()],
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
   test: {
     environment: "jsdom",

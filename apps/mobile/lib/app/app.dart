@@ -65,6 +65,7 @@ class _SfaAppState extends State<SfaApp> {
           watchStatus: widget.sync!.watchStatus,
           syncNow: _scheduler!.manual,
           visitCompleted: _scheduler.visitCompleted,
+          dismissAppUpdate: widget.sync!.dismissAppUpdate,
           reminderPermission: widget.reminder == null
               ? null
               : ReminderPermission(

@@ -1,6 +1,6 @@
 // Help and FAQ of the admin (task 7.11, ADR-0084): Markdown articles from `docs/help/`, built into
 // the bundle. Here — the format of an article, who sees it, the article of a screen and the search;
-// the texts themselves come from `help-content.ts`.
+// the index comes from `help-content.ts`, the texts from `help-texts.ts`.
 import { ADMIN_ROLES } from "./access";
 import type { SessionUser } from "./session";
 
