@@ -97,10 +97,105 @@ class AppLocalizationsRu extends AppLocalizations {
   String get reminderContinue => 'Продолжить';
 
   @override
-  String get accountMenu => 'Аккаунт';
+  String get accountLanguage => 'Язык';
 
   @override
-  String get accountLanguage => 'Язык';
+  String get settingsTitle => 'Настройки';
+
+  @override
+  String get settingsVersion => 'Версия';
+
+  @override
+  String settingsVersionValue(String version, String build) {
+    return '$version, сборка $build';
+  }
+
+  @override
+  String get settingsTechInfo => 'Техническая информация';
+
+  @override
+  String get settingsTechInfoHint => 'Для техподдержки';
+
+  @override
+  String get techInfoHint =>
+      'Если что-то не работает, отправьте это в техподдержку. Паролей здесь нет.';
+
+  @override
+  String get techInfoShare => 'Поделиться';
+
+  @override
+  String get techInfoCopy => 'Скопировать';
+
+  @override
+  String get techInfoCopied => 'Скопировано';
+
+  @override
+  String get techInfoSubject => 'OctoSFA: техническая информация';
+
+  @override
+  String get techApp => 'Приложение';
+
+  @override
+  String get techEnvironment => 'Окружение';
+
+  @override
+  String get techServer => 'Сервер';
+
+  @override
+  String get techDeviceId => 'ID устройства';
+
+  @override
+  String get techDevice => 'Устройство';
+
+  @override
+  String get techOs => 'ОС';
+
+  @override
+  String get techLanguage => 'Язык приложения';
+
+  @override
+  String get techPhoneLocale => 'Язык телефона';
+
+  @override
+  String get techTimeZone => 'Часовой пояс';
+
+  @override
+  String get techPhoneTime => 'Время на телефоне';
+
+  @override
+  String get techFreeSpace => 'Свободно';
+
+  @override
+  String techFreeSpaceValue(String size) {
+    return '$size ГБ';
+  }
+
+  @override
+  String get techUnknown => 'неизвестно';
+
+  @override
+  String get techUser => 'Пользователь';
+
+  @override
+  String get techUserId => 'ID пользователя';
+
+  @override
+  String get techProject => 'Проект';
+
+  @override
+  String get techProjectId => 'ID проекта';
+
+  @override
+  String get techLastSync => 'Последняя синхронизация';
+
+  @override
+  String get techWaiting => 'Ждёт отправки';
+
+  @override
+  String get techRejected => 'Отклонено';
+
+  @override
+  String get techNothing => 'ничего';
 
   @override
   String get languageSystem => 'Как в телефоне';

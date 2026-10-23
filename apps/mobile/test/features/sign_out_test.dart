@@ -74,7 +74,7 @@ void main() {
   Future<void> openSignOut(WidgetTester tester) async {
     await tapKey(tester, 'account.menu');
     expect(find.text('Field Worker'), findsOneWidget);
-    expect(find.text('f@example.test'), findsOneWidget);
+    expect(find.textContaining('f@example.test'), findsOneWidget);
     await tapKey(tester, 'account.signOut');
   }
 

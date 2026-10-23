@@ -11,7 +11,7 @@ import '../helpers/fake_api.dart';
 import '../helpers/field_harness.dart';
 import '../helpers/still_octopus.dart';
 
-/// ADR-0094: the phone's language by default, «Language» in the account menu, kept on the phone.
+/// ADR-0094: the phone's language by default, «Language» in the settings, kept on the phone.
 void main() {
   group('resolveLanguage', () {
     const supported = AppLocalization.locales;
@@ -149,6 +149,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(Key('language.${language.name}')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
     }
 
     LanguageController load() => LanguageController.load(LanguageStore(dir));
@@ -173,7 +175,7 @@ void main() {
     });
 
     testScreens(
-      'R-6: «Русский» in the account menu switches at once and stays after a restart',
+      'R-6: «Русский» in the settings switches at once and stays after a restart',
       (tester) async {
         tester.platformDispatcher.localesTestValue = const [Locale('en', 'GB')];
         addTearDown(tester.platformDispatcher.clearLocalesTestValue);
@@ -186,7 +188,7 @@ void main() {
         expect(find.text('Мой день'), findsOneWidget);
         expect(find.text('Точки'), findsOneWidget);
 
-        // The menu shows the choice, the languages always in themselves.
+        // The settings show the choice, the languages always in themselves.
         await tester.tap(find.byKey(const Key('account.menu')));
         await tester.pumpAndSettle();
         expect(find.text('Язык'), findsOneWidget);

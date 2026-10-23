@@ -4,6 +4,8 @@ import 'package:uuid/uuid.dart';
 
 import '../data/field_data.dart';
 import '../data/team.dart';
+import '../device/about_app.dart';
+import '../device/share.dart';
 import '../device/storage.dart';
 import '../data/visits.dart';
 import '../location/geolocation.dart';
@@ -38,6 +40,8 @@ class FieldWork {
     this.onError,
     this.deleteDatabaseKey,
     this.team,
+    this.about,
+    this.share = const PluginTextShare(),
     DateTime Function()? clock,
     String Function()? newId,
   }) : clock = clock ?? DateTime.now,
@@ -74,6 +78,13 @@ class FieldWork {
 
   /// The supervisor's mode (RFC-4); null — the screens never show it (widget tests of others).
   final TeamData? team;
+
+  /// The build and the device for «Technical information» in the settings; null — the settings
+  /// show neither the version nor that screen (widget tests of others).
+  final AboutApp? about;
+
+  /// «Share» of «Technical information».
+  final TextShare share;
 
   final DateTime Function() clock;
   final String Function() newId;

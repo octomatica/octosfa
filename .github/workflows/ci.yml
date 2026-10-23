@@ -394,9 +394,12 @@ jobs:
   # mobile-it; on the owner's machine the two run one after the other (one runner, one emulator port).
   # On a PR only when the app or its flows change: a PR changing just the API would hold the one
   # emulator twice as long (ADR-0075). A push to main runs them whenever mobile-it runs.
+  # After mobile-it of the same run, and only when it passed: the required job takes the emulator
+  # first, and this one queues behind mobile-it of PRs that started earlier (ADR-0071 p. 6). The
+  # filters of mobile-it cover these, so mobile-it is never skipped when this job should run.
   mobile-flows:
     name: Mobile flows (Maestro, pilot)
-    needs: changes
+    needs: [changes, mobile-it]
     if: >-
       needs.changes.outputs.mobile_flows == 'true' ||
       (github.event_name == 'push' && needs.changes.outputs.mobile_it == 'true')

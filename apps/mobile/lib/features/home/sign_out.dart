@@ -2,71 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../../data/db/database.dart';
 import '../../l10n/language.dart';
 import '../../sync/sync_status.dart';
 
-/// The account menu of the main screen (ADR-0060): who is signed in, «Language» (ADR-0094 p. 2) and
-/// «Sign out».
-class AccountMenu extends StatelessWidget {
-  const AccountMenu({super.key, required this.user, required this.onSignOut});
-
-  final UserRow user;
-  final VoidCallback onSignOut;
-
-  static const _signOut = 'sign-out';
-  static const _language = 'language';
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final language = LanguageScope.maybeOf(context);
-    return PopupMenuButton<String>(
-      key: const Key('account.menu'),
-      tooltip: l10n.accountMenu,
-      onSelected: (value) {
-        if (value == _signOut) onSignOut();
-        if (value == _language && language != null) {
-          unawaited(chooseLanguage(context, language));
-        }
-      },
-      itemBuilder: (context) => [
-        PopupMenuItem<String>(
-          enabled: false,
-          child: ListTile(
-            key: const Key('account.user'),
-            contentPadding: EdgeInsets.zero,
-            title: Text(user.name),
-            subtitle: Text(user.email),
-          ),
-        ),
-        const PopupMenuDivider(),
-        if (language != null)
-          PopupMenuItem<String>(
-            key: const Key('account.language'),
-            value: _language,
-            child: ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.language),
-              title: Text(l10n.accountLanguage),
-              subtitle: Text(languageName(language.value, l10n)),
-            ),
-          ),
-        PopupMenuItem<String>(
-          key: const Key('account.signOut'),
-          value: _signOut,
-          child: ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.logout),
-            title: Text(l10n.signOut),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// How the menu names each choice: «System» in the current language, the languages in themselves.
+/// How «Language» names each choice: «System» in the current language, the languages in themselves.
 String languageName(AppLanguage language, AppLocalizations l10n) =>
     switch (language) {
       AppLanguage.system => l10n.languageSystem,

@@ -1,7 +1,7 @@
-// GDPR operator commands (task 7.5, ADR-0091, В4 of slice 7): `delete-project-data` and
-// `anonymize-user`, run by us on a request of the client (the controller, RFC-0) by
-// docs/runbooks/gdpr-requests.md. Both print a report and change nothing by default; `--execute`
-// asks to type the project name (or the email) before anything irreversible.
+// GDPR operator commands (task 7.5, ADR-0091, В4 of slice 7): `delete-project-data`,
+// `delete-client-data` (ADR-0096) and `anonymize-user`, run by us on a request of the client (the controller, RFC-0) by
+// docs/runbooks/gdpr-requests.md. All print a report and change nothing by default; `--execute`
+// asks to type the project or client name (or the email) before anything irreversible.
 // They connect as the schema owner (DATABASE_URL_OWNER): the application roles cannot delete
 // visits, photos or config versions, nor change an email (ADR-0091 п. 1).
 import { parseArgs } from "node:util";
@@ -9,13 +9,18 @@ import {
   ANONYMIZED_DOMAIN,
   anonymizeAccount,
   archiveProject,
+  archiveTenant,
   createOwnerPool,
   eraseProject,
+  eraseTenant,
   findAccount,
   findProjects,
+  findTenant,
   type ProjectRow,
   projectInventory,
+  tenantAccountsToAnonymize,
 } from "@sfa/db/erasure";
+import type pg from "pg";
 import type { PhotoStorageConfig } from "../config.ts";
 import { createProjectFiles, type PrefixUsage, type ProjectFiles } from "./storage.ts";
 
@@ -150,17 +155,11 @@ export async function runDeleteProjectData(argv: string[], io: GdprIO): Promise<
 
     const started = (io.now ?? (() => new Date()))();
     if (project) await archiveProject(pool, project.id);
-    // Files first: if the database part fails, a re-run by name still finds the project.
-    let removed = await files.remove(projectId);
-    const result = await eraseProject(pool, projectId);
-    // Again: a thumbnail or an export written while the rows were going.
-    removed += await files.remove(projectId);
-
+    const done = await eraseWithFiles(pool, files, projectId);
     const leftFiles = total(await files.usage(projectId));
     const leftProject = (await findProjects(pool, { project: projectId })).length;
-    const rows = Object.values(result.deleted).reduce((n, v) => n + v, 0);
     io.print(
-      `deleted: ${rows} row(s), ${removed} object(s); anonymized ${result.anonymized} account(s)`,
+      `deleted: ${done.rows} row(s), ${done.removed} object(s); anonymized ${done.anonymized} account(s)`,
     );
     if (leftFiles > 0 || leftProject > 0) {
       io.print(`error: not finished (${leftFiles} object(s) left); run the command again`);
@@ -168,6 +167,131 @@ export async function runDeleteProjectData(argv: string[], io: GdprIO): Promise<
     }
     io.print(
       `receipt: project ${projectId}${project ? ` "${project.name}" of client "${project.tenantName}"` : ""} deleted at ${started.toISOString()}`,
+    );
+    return 0;
+  } finally {
+    await pool.end();
+    files.close();
+  }
+}
+
+/**
+ * Files, rows, files again (ADR-0091 п. 4): files first, so that if the database part fails a
+ * re-run by name still finds the project; again for a thumbnail or an export written meanwhile.
+ */
+async function eraseWithFiles(pool: pg.Pool, files: ProjectFiles, projectId: string) {
+  let removed = await files.remove(projectId);
+  const result = await eraseProject(pool, projectId);
+  removed += await files.remove(projectId);
+  const rows = Object.values(result.deleted).reduce((n, v) => n + v, 0);
+  return { rows, removed, anonymized: result.anonymized };
+}
+
+/**
+ * `delete-client-data --tenant <client> [--execute]`, or `--tenant <id>` (ADR-0096): every project
+ * of the client as `delete-project-data` does it, one after another, then the client row. Members
+ * of this client only are anonymized. A re-run after a crash continues while the client row is
+ * there; it goes last, after the check. Exit code: 0 — report printed or everything deleted; 1 —
+ * nothing (more) done.
+ */
+export async function runDeleteClientData(argv: string[], io: GdprIO): Promise<number> {
+  let values: { tenant?: string | undefined; execute?: boolean };
+  try {
+    ({ values } = parseArgs({
+      args: argv,
+      options: { tenant: { type: "string" }, execute: { type: "boolean", default: false } },
+    }));
+  } catch (err) {
+    io.print(`error: ${(err as Error).message}`);
+    return 1;
+  }
+  const ref = values.tenant?.trim();
+  if (!ref) {
+    io.print("usage: delete-client-data --tenant <client name or id> [--execute]");
+    return 1;
+  }
+  const url = ownerUrl(io);
+  if (!url) return 1;
+  const storage = io.files ? undefined : storageFromEnv(io.env);
+  if (!io.files && !storage) {
+    io.print("error: not set: S3_BUCKET_PHOTOS, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY");
+    return 1;
+  }
+  const files = io.files ?? createProjectFiles(storage as PhotoStorageConfig);
+  const pool = createOwnerPool(url);
+  try {
+    const tenant = await findTenant(pool, ref);
+    if (!tenant) {
+      io.print("error: no such client, nothing changed");
+      return 1;
+    }
+
+    // Report: rows and objects per project, accounts of this client only.
+    io.print(
+      `client ${tenant.name} (${tenant.id}), status ${tenant.status}, ${tenant.projects.length} project(s)`,
+    );
+    for (const p of tenant.projects) {
+      const inventory = await projectInventory(pool, p.id);
+      const rows = inventory.tables.reduce((n, t) => n + t.rows, 0);
+      const usage = await files.usage(p.id);
+      const bytes = usage.reduce((n, u) => n + u.bytes, 0);
+      io.print(
+        `  project ${p.name} (${p.id}), status ${p.status}: ${rows} row(s), ${total(usage)} object(s), ${bytes} bytes`,
+      );
+    }
+    io.print(
+      `  accounts to anonymize (members of this client only): ${await tenantAccountsToAnonymize(pool, tenant.id)}`,
+    );
+    if (!values.execute) {
+      io.print("report only, nothing changed; to delete irreversibly run again with --execute");
+      return 0;
+    }
+
+    const typed = await io.ask(
+      "This deletes all data of the client irreversibly. Type the client name to confirm: ",
+    );
+    if (typed.trim() !== tenant.name) {
+      io.print("error: the confirmation does not match, nothing changed");
+      return 1;
+    }
+
+    const started = (io.now ?? (() => new Date()))();
+    await archiveTenant(pool, tenant.id);
+    let rows = 0;
+    let removed = 0;
+    let anonymized = 0;
+    for (const p of tenant.projects) {
+      // The id first: if the run breaks after the rows of this project, its leftover files are
+      // found by `delete-project-data --project <id>`.
+      io.print(`deleting project ${p.name} (${p.id})`);
+      removed += await files.remove(p.id);
+      // The rows stay while files are left: the project, and with it its prefixes, can be found by
+      // the client on a re-run. Once the client row is gone, nothing points to them.
+      const left = total(await files.usage(p.id));
+      if (left > 0) {
+        io.print(`error: not finished (${left} object(s) left); run the command again`);
+        return 1;
+      }
+      const result = await eraseProject(pool, p.id);
+      // Again: a thumbnail or an export written while the rows were going.
+      removed += await files.remove(p.id);
+      rows += Object.values(result.deleted).reduce((n, v) => n + v, 0);
+      anonymized += result.anonymized;
+    }
+    // A project created after the report (the client was active until the archive above).
+    const late = (await findTenant(pool, tenant.id))?.projects ?? [];
+    let leftFiles = 0;
+    for (const p of tenant.projects) leftFiles += total(await files.usage(p.id));
+    const outcome = late.length === 0 && leftFiles === 0 ? await eraseTenant(pool, tenant.id) : "";
+    io.print(`deleted: ${rows} row(s), ${removed} object(s); anonymized ${anonymized} account(s)`);
+    if (outcome !== "deleted") {
+      io.print(
+        `error: not finished (${late.length} project(s), ${leftFiles} object(s) left); run the command again`,
+      );
+      return 1;
+    }
+    io.print(
+      `receipt: client ${tenant.id} "${tenant.name}" with ${tenant.projects.length} project(s) deleted at ${started.toISOString()}`,
     );
     return 0;
   } finally {

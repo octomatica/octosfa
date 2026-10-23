@@ -6,14 +6,18 @@ import {
   ANONYMIZED_DOMAIN,
   anonymizeAccount,
   archiveProject,
+  archiveTenant,
   BATCHED_TABLES,
   createOwnerPool,
   eraseProject,
+  eraseTenant,
   FINAL_ONLY_TABLES,
   findAccount,
   findProjects,
+  findTenant,
   KEPT_TABLES,
   projectInventory,
+  tenantAccountsToAnonymize,
 } from "./erasure.ts";
 
 let ownerUrl: string;
@@ -193,6 +197,38 @@ describe("eraseProject", () => {
       await pool.end();
     }
     expect((await rowsOf(A.project)).rpt_outbox).toBe(0);
+  });
+});
+
+describe("eraseTenant", () => {
+  test("finds the client with its projects, deletes it once the projects are gone", async () => {
+    const pool = createOwnerPool(ownerUrl);
+    try {
+      const byName = await findTenant(pool, "GATE TENANT A");
+      expect(byName?.id).toBe(A.tenant);
+      expect(byName?.projects.map((p) => p.id).sort()).toEqual([A.project, A2.project].sort());
+      expect(byName?.projects[0]?.tenantName).toBe("Gate tenant A");
+      expect((await findTenant(pool, A.tenant))?.name).toBe("Gate tenant A");
+      expect(await findTenant(pool, "Nobody")).toBeUndefined();
+      expect(await tenantAccountsToAnonymize(pool, A.tenant)).toBe(3);
+
+      expect(await eraseTenant(pool, A.tenant)).toBe("projects_left");
+      expect(await archiveTenant(pool, A.tenant)).toBe(true);
+      const archived = await findTenant(pool, A.tenant);
+      expect(archived?.status).toBe("archived");
+      expect(archived?.projects.every((p) => p.status === "archived")).toBe(true);
+      expect((await findTenant(pool, B.tenant))?.status).toBe("active");
+
+      await eraseProject(pool, A.project);
+      await eraseProject(pool, A2.project);
+      expect(await tenantAccountsToAnonymize(pool, A.tenant)).toBe(0);
+      expect(await eraseTenant(pool, A.tenant)).toBe("deleted");
+      expect(await eraseTenant(pool, A.tenant)).toBe("not_found");
+      expect(await archiveTenant(pool, A.tenant)).toBe(false);
+      expect(await findTenant(pool, B.tenant)).toBeDefined();
+    } finally {
+      await pool.end();
+    }
   });
 });
 
