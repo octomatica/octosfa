@@ -182,7 +182,8 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       request.log.info({ err }, "request rejected");
       return reply.code(status).send(err);
     }
-    // Server errors may carry SQL, table names or data: logged in full, never sent to the client.
+    // Server errors may carry SQL and table names: logged (row values scrubbed by the `err`
+    // serializer of logger.ts), never sent to the client.
     request.log.error({ err }, "request failed");
     deps.errors?.captureRequestError(err, request);
     return reply.code(500).send({

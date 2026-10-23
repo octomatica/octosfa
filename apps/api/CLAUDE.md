@@ -9,7 +9,7 @@ Fastify-API, модульный монолит ([RFC-3](../../docs/rfc/0003-arch
 | Путь | Что |
 |---|---|
 | `src/config.ts` | Переменные окружения → `AppConfig` (Zod). Ошибка называет переменные, но не печатает значения |
-| `src/logger.ts` | pino, JSON; `REDACT_PATHS` — пароли, токены, `Authorization`, cookie до 3 уровней вложенности |
+| `src/logger.ts` | pino, JSON; `REDACT_PATHS` — пароли, токены, `Authorization`, cookie до 3 уровней вложенности; сериализатор `err` чистит сообщения и стек ошибки и её причин тем же `scrubText` (`params: …` Drizzle, email, токены) и убирает поля `params`/`detail` (#291) |
 | `src/app.ts` | `buildApp` — Fastify + Zod type provider, `request_id`, обработчик ошибок, поверхности `SURFACES` (`/api/mobile/v1`, `/api/admin/v1`) |
 | `src/errors.ts` | Sentry (0.11): `createErrorReporter` — 5xx из обработчика ошибок с тегами `tenant`/`project` (параметры маршрута или членство пользователя), `user.id`, `request_id`, шаблон маршрута; без заголовков и тел. `scrubEvent` вычищает пароли, токены (и refresh-токен в тексте), `Authorization`, cookie, email и ФИО из любого события, включая `extra`, `contexts` и `tags`; `name` вычищается везде, кроме `os`/`browser`/`runtime`/`gpu`; параметры упавшего запроса Drizzle (`params: …`) отрезаются (#38). Интеграция Fastify самого Sentry выключена (дублировала бы события без тегов) |
 | `src/health.ts` | `GET /health`: 200 если Postgres отвечает (`AppDatabase.ping`, ≤ 2 с), иначе 503. Не входит в OpenAPI |
