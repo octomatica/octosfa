@@ -2,6 +2,8 @@
 // п. 5): the request turned into the same `OutletInput` an import row gives, so `mergeOutlet` applies
 // the same rules (time zone of ADR-0003, attributes, activity). Pure: the code being taken and the
 // time zone being in tzdata are checked in the transaction (service.ts).
+
+import { messages } from "../../i18n/index.ts";
 import { hasIanaShape } from "../projects/index.ts";
 import { OUTLET_COLUMNS, type OutletInput, TEXT_FIELDS } from "./outlet-rows.ts";
 import type { StoredOutlet } from "./repository.ts";
@@ -41,9 +43,9 @@ const refuse = (field: string, text: string) =>
 /** What the request changes in `stored` (a new outlet if undefined), or why it cannot. */
 export function outletEdit(stored: StoredOutlet | undefined, fields: OutletFields): OutletEdit {
   const externalCode = (fields.external_code ?? stored?.externalCode ?? "").trim();
-  if (externalCode === "") return refuse("external_code", "The outlet code is required");
+  if (externalCode === "") return refuse("external_code", messages().catalog.outletCodeRequired);
   const name = (fields.name ?? stored?.name ?? "").trim();
-  if (name === "") return refuse("name", "The outlet name is required");
+  if (name === "") return refuse("name", messages().catalog.outletNameRequired);
 
   const input: OutletInput = { row: 0, externalCode, name, text: {}, attributes: {} };
   for (const field of TEXT_FIELDS) {
@@ -57,7 +59,7 @@ export function outletEdit(stored: StoredOutlet | undefined, fields: OutletField
     else if (latitude == null || longitude == null) {
       return refuse(
         latitude == null ? "latitude" : "longitude",
-        "Latitude and longitude go together: fill both or neither",
+        messages().catalog.coordinatesTogether,
       );
     } else input.coordinates = { latitude, longitude };
   }
@@ -67,7 +69,7 @@ export function outletEdit(stored: StoredOutlet | undefined, fields: OutletField
   if (fields.timezone !== undefined) {
     const zone = fields.timezone?.trim() || null;
     if (zone !== null && !hasIanaShape(zone)) {
-      return refuse("timezone", "Not an IANA time zone, e.g. Europe/Warsaw");
+      return refuse("timezone", messages().common.notIanaZone);
     }
     input.timezone = zone;
   }
@@ -79,11 +81,11 @@ export function outletEdit(stored: StoredOutlet | undefined, fields: OutletField
     const seen = new Set<string>();
     for (const [raw, value] of Object.entries(fields.attributes)) {
       const key = raw.trim();
-      if (key === "") return refuse("attributes", "An attribute needs a name");
-      if (seen.has(key)) return refuse("attributes", `Attribute «${key}» appears twice`);
+      if (key === "") return refuse("attributes", messages().catalog.attributeNeedsName);
+      if (seen.has(key)) return refuse("attributes", messages().catalog.attributeTwice(key));
       // As in a file: a known column is a field of the outlet, never an attribute.
       if (STANDARD.has(normaliseHeader(key))) {
-        return refuse("attributes", `«${key}» is a field of the outlet, not an attribute`);
+        return refuse("attributes", messages().catalog.fieldNotAttribute(key));
       }
       seen.add(key);
       input.attributes[key] = value.trim() || null;

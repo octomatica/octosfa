@@ -10,6 +10,7 @@ import {
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import type { ProjectCatalog } from "./catalog.ts";
 import { type AttentionItem, HOME_TILES, type HomeChart, type ProjectHome } from "./home.ts";
@@ -373,18 +374,14 @@ const ReportRefusal = z
   })
   .meta({ id: "ReportRefusal" });
 
-const MESSAGES: Record<ReportFailure, [number, string, string]> = {
-  not_found: [404, "Not Found", "Not found"],
-  forbidden: [403, "Forbidden", "Reports are not available to this role"],
-  not_configured: [409, "Conflict", "Choose the question of the report in the project settings"],
-  invalid: [400, "Bad Request", "Invalid report"],
-  too_heavy: [
-    422,
-    "Unprocessable Entity",
-    "The report is too heavy: narrow the period or remove a dimension",
-  ],
-  busy: [429, "Too Many Requests", "Too many heavy reports of the project at once: try again"],
-};
+const MESSAGES = (m: Messages): Record<ReportFailure, [number, string, string]> => ({
+  not_found: [404, "Not Found", m.common.notFound],
+  forbidden: [403, "Forbidden", m.reports.forbidden],
+  not_configured: [409, "Conflict", m.reports.notConfigured],
+  invalid: [400, "Bad Request", m.reports.invalidReport],
+  too_heavy: [422, "Unprocessable Entity", m.reports.tooHeavy],
+  busy: [429, "Too Many Requests", m.reports.busy],
+});
 
 const CODES: Partial<Record<ReportFailure, string>> = {
   too_heavy: "report_too_heavy",
@@ -396,7 +393,7 @@ function sendFailure(
   reply: FastifyReply,
   failure: { reason: ReportFailure; message?: string | undefined; missing?: string[] | undefined },
 ) {
-  const [status, error, standard] = MESSAGES[failure.reason];
+  const [status, error, standard] = MESSAGES(messages())[failure.reason];
   const code = CODES[failure.reason];
   return reply.code(status).send({
     statusCode: status,

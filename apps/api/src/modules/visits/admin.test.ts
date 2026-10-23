@@ -25,10 +25,9 @@ import {
   decodeCursor,
   encodeCursor,
   storedContext,
-  UNKNOWN_PRODUCT,
   visitTemplate,
 } from "./admin.ts";
-import { createS3PhotoStorage, DOWNLOAD_URL_TTL_SECONDS, FORMER_MEMBER } from "./index.ts";
+import { createS3PhotoStorage, DOWNLOAD_URL_TTL_SECONDS } from "./index.ts";
 
 const API = SURFACES.admin.prefix;
 const fixtures = resolve(import.meta.dirname, "../../../../../contracts/fixtures");
@@ -242,7 +241,7 @@ describe("S1-A1: list", () => {
 
   test("an author who is no longer a mobile member is shown as a former member", async () => {
     const body = (await get(h, tokens.pa, visitsOf(IDS.project, "?to=2026-10-14"))).json();
-    expect(body.visits[0].author).toEqual({ id: USERS.observer.id, name: FORMER_MEMBER });
+    expect(body.visits[0].author).toEqual({ id: USERS.observer.id, name: "Former member" });
   });
 
   test("filters by local date range and author, together", async () => {
@@ -587,7 +586,7 @@ describe("cursor and template (pure)", () => {
     ).blocks.find((b) => b.key === "avail");
     expect(avail?.products).toEqual([
       { id: sku(1), externalCode: "C-1", name: "Cola", attrs: { brand: "X" } },
-      { id: sku(3), externalCode: "", name: UNKNOWN_PRODUCT, attrs: undefined },
+      { id: sku(3), externalCode: "", name: "Unknown SKU", attrs: undefined },
     ]);
     expect(storedContext(null)).toBeUndefined();
     expect(storedContext({ snapshots: "broken" })).toBeUndefined();

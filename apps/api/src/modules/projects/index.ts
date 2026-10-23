@@ -55,7 +55,7 @@ export type { ProjectName, ProjectRef, ProjectSummary } from "./platform/store.t
 export type { ProjectAccount, ProjectMember, ProjectRow } from "./repository.ts";
 export type { AdminProjectScope, AdminRole } from "./service.ts";
 export type { CancelReasonEntry, DeviceSettings, MobileSettings } from "./settings.ts";
-export { HIDDEN_STAFF_NAME } from "./settings.ts";
+export { hiddenStaffName } from "./settings.ts";
 export { hasIanaShape } from "./timezone.ts";
 
 /**

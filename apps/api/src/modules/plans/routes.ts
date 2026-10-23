@@ -3,22 +3,24 @@
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import { decodeFile, importFile, MAX_BASE64 } from "../catalog/index.ts";
 import { PLAN_ROW_ERROR_CODES, PLAN_RULE_COLUMNS } from "./rule-rows.ts";
 import type { PlanItem, PlanService, Result, RuleView } from "./service.ts";
 
-const STATUS = {
-  not_found: [404, "Not Found", "Not found"],
-  rule_not_found: [404, "Not Found", "Not found"],
-  forbidden: [403, "Forbidden", "Only Platform admin and the Project admin manage the visit plan"],
-} as const;
+const STATUS = (m: Messages) =>
+  ({
+    not_found: [404, "Not Found", m.common.notFound],
+    rule_not_found: [404, "Not Found", m.common.notFound],
+    forbidden: [403, "Forbidden", m.plans.forbidden],
+  }) as const;
 
 function sendFailure(reply: FastifyReply, result: Exclude<Result<unknown>, { ok: true }>) {
   if (result.reason === "invalid_rule" || result.reason === "invalid_file") {
     return reply.code(400).send({ statusCode: 400, error: "Bad Request", message: result.message });
   }
-  const [status, error, message] = STATUS[result.reason];
+  const [status, error, message] = STATUS(messages())[result.reason];
   return reply.code(status).send({ statusCode: status, error, message });
 }
 
@@ -286,7 +288,7 @@ export function adminRoutes(service: PlanService, auth: Auth): FastifyPluginAsyn
           return sendFailure(reply, {
             ok: false,
             reason: "invalid_file",
-            message: content.reason === "invalid_file" ? content.message : "Not a file",
+            message: content.reason === "invalid_file" ? content.message : messages().file.notAFile,
           });
         }
         const result = await service.importRules(currentUser(request), request.params.projectId, {

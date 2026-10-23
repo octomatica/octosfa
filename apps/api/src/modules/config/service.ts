@@ -10,6 +10,7 @@ import {
   type VisitConfig,
 } from "@sfa/config";
 import type { AppDatabase, Transaction } from "@sfa/db";
+import { currentLocale } from "../../i18n/index.ts";
 import type { CurrentUser, OutdatedDevice } from "../auth/index.ts";
 import { type AdminProjectScope, type AdminRole, currentConfigVersion } from "../projects/index.ts";
 import {
@@ -278,6 +279,7 @@ export class ConfigService {
       };
       const check = checkPublication(stamped, previous, {
         catalog: await this.deps.catalog(tx, projectId),
+        locale: currentLocale(),
       });
       if (!check.ok) return { ok: false, reason: "rejected", issues: check.issues };
       const row = await insertVersion(tx, {

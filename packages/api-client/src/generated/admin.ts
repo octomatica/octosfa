@@ -17,7 +17,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -93,7 +96,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -138,7 +144,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -172,7 +181,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -212,7 +224,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -286,7 +301,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     tenantId: string;
                 };
@@ -328,7 +346,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     tenantId: string;
                 };
@@ -413,7 +434,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -469,7 +493,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -524,7 +551,10 @@ export interface paths {
         patch: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -599,7 +629,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -653,7 +686,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -747,7 +783,10 @@ export interface paths {
         patch: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     reasonId: string;
@@ -837,7 +876,10 @@ export interface paths {
                     supervisor_id?: string | "none";
                     status?: "active" | "deactivated";
                 };
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -900,7 +942,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -990,7 +1035,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -1072,7 +1120,10 @@ export interface paths {
         delete: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     userId: string;
@@ -1146,7 +1197,10 @@ export interface paths {
         patch: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     userId: string;
@@ -1233,7 +1287,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     userId: string;
@@ -1320,7 +1377,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     userId: string;
@@ -1407,7 +1467,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     userId: string;
@@ -1492,7 +1555,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     userId: string;
@@ -1563,7 +1629,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     userId: string;
@@ -1651,7 +1720,10 @@ export interface paths {
                     offset?: number;
                     limit?: number;
                 };
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -1702,7 +1774,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -1789,7 +1864,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -1865,7 +1943,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     outletId: string;
@@ -1921,7 +2002,10 @@ export interface paths {
         patch: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     outletId: string;
@@ -2003,7 +2087,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -2070,7 +2157,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -2148,7 +2238,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -2230,7 +2323,10 @@ export interface paths {
                     offset?: number;
                     limit?: number;
                 };
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -2297,7 +2393,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -2373,7 +2472,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -2424,7 +2526,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -2503,7 +2608,10 @@ export interface paths {
                     offset?: number;
                     limit?: number;
                 };
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     listId: string;
@@ -2571,7 +2679,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     listId: string;
@@ -2648,7 +2759,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     outletId: string;
@@ -2717,7 +2831,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -2785,7 +2902,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     version: number;
@@ -2854,7 +2974,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -2907,7 +3030,10 @@ export interface paths {
         put: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -2998,7 +3124,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -3088,7 +3217,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -3195,7 +3327,10 @@ export interface paths {
                     cursor?: string;
                     limit?: number;
                 };
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -3272,7 +3407,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     visitId: string;
@@ -3350,7 +3488,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -3431,7 +3572,10 @@ export interface paths {
                     cursor?: string;
                     limit?: number;
                 };
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -3508,7 +3652,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -3561,7 +3708,10 @@ export interface paths {
         put: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -3643,7 +3793,10 @@ export interface paths {
                 query: {
                     months: number;
                 };
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -3723,7 +3876,10 @@ export interface paths {
                     offset?: number;
                     limit?: number;
                 };
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -3774,7 +3930,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -3856,7 +4015,10 @@ export interface paths {
         patch: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     ruleId: string;
@@ -3931,7 +4093,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -4010,7 +4175,10 @@ export interface paths {
                     date: string;
                     user_id?: string;
                 };
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -4096,7 +4264,10 @@ export interface paths {
                     cursor?: string;
                     limit?: number;
                 };
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -4159,7 +4330,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -4247,7 +4421,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     taskId: string;
@@ -4315,7 +4492,10 @@ export interface paths {
         patch: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     taskId: string;
@@ -4400,7 +4580,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -4481,7 +4664,10 @@ export interface paths {
                     outlet_id?: string;
                     limit?: number;
                 };
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -4558,7 +4744,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -4626,7 +4815,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -4694,7 +4886,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -4752,7 +4947,10 @@ export interface paths {
         patch: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -4827,7 +5025,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -4897,7 +5098,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     reportId: string;
@@ -5006,7 +5210,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -5113,7 +5320,10 @@ export interface paths {
                     cursor?: string;
                     limit?: number;
                 };
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -5190,7 +5400,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -5244,7 +5457,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                 };
@@ -5359,7 +5575,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     exportId: string;
@@ -5430,7 +5649,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     projectId: string;
                     exportId: string;
@@ -5523,7 +5745,10 @@ export interface paths {
                     /** @description `next_cursor` of the previous page */
                     after?: string;
                 };
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -5595,7 +5820,10 @@ export interface paths {
                     /** @description Exclusive */
                     to?: string;
                 };
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -5667,7 +5895,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -5721,7 +5952,10 @@ export interface paths {
         get: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -5761,7 +5995,10 @@ export interface paths {
         post: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path?: never;
                 cookie?: never;
             };
@@ -5841,7 +6078,10 @@ export interface paths {
         patch: {
             parameters: {
                 query?: never;
-                header?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
                 path: {
                     releaseId: string;
                 };
@@ -7344,7 +7584,10 @@ export interface components {
         };
     };
     responses: never;
-    parameters: never;
+    parameters: {
+        /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+        AcceptLanguage: string;
+    };
     requestBodies: never;
     headers: never;
     pathItems: never;

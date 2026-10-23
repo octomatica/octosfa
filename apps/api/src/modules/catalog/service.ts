@@ -1,5 +1,7 @@
 // Outlets and assignments of a project (task 1.5, RFC-0 «Справочники проекта», ADR-0003,
 // ADR-0015 В2). Results are plain values; routes.ts turns them into HTTP responses.
+
+import { messages } from "../../i18n/index.ts";
 import type { CurrentUser } from "../auth/index.ts";
 import { hasIanaShape, type ProjectLookup, type ProjectMember } from "../projects/index.ts";
 import type { CatalogAccess } from "./access.ts";
@@ -63,7 +65,7 @@ const notFound = { ok: false, reason: "not_found" } as const;
 const forbidden = { ok: false, reason: "forbidden" } as const;
 
 /** Name shown for an assignee who is no longer a field worker of the project. */
-export const FORMER_MEMBER = "Former field worker";
+const formerMember = () => messages().catalog.formerFieldWorker;
 
 /**
  * The project context to configure the project in, with the project's time zone: Platform admin
@@ -125,7 +127,7 @@ export class CatalogService {
         total: page.total,
         outlets: page.rows.map(({ assigneeIds, ...row }) => ({
           ...row,
-          assignees: assigneeIds.map((id) => ({ id, name: names.get(id) ?? FORMER_MEMBER })),
+          assignees: assigneeIds.map((id) => ({ id, name: names.get(id) ?? formerMember() })),
         })),
       },
     };
@@ -155,7 +157,7 @@ export class CatalogService {
       ok: true,
       value: {
         ...rest,
-        assignees: assigneeIds.map((id) => ({ id, name: names.get(id) ?? FORMER_MEMBER })),
+        assignees: assigneeIds.map((id) => ({ id, name: names.get(id) ?? formerMember() })),
       },
     };
   }
@@ -217,7 +219,7 @@ export class CatalogService {
           return {
             ok: false,
             reason: "invalid_outlet",
-            message: "body/timezone Not an IANA time zone, e.g. Europe/Warsaw",
+            message: `body/timezone ${messages().common.notIanaZone}`,
           };
         }
         const values = mergeOutlet(stored, input, (chosen) => {
@@ -301,7 +303,7 @@ export class CatalogService {
             row: input.row,
             column: "timezone",
             code: "invalid_timezone",
-            message: "Not an IANA time zone, e.g. Europe/Warsaw",
+            message: messages().common.notIanaZone,
           });
           continue;
         }

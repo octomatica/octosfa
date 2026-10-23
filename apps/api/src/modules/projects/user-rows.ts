@@ -2,6 +2,7 @@
 // supervisors and cycles are checked later (users-import.ts). The file is read by the catalog
 // reader (CSV or XLSX), the same as outlets and plan rules.
 import { z } from "zod";
+import { messages } from "../../i18n/index.ts";
 import type { MembershipRole } from "../auth/index.ts";
 
 /** Known columns in the order of the file template. Headers match ignoring case and spaces. */
@@ -99,13 +100,13 @@ function mapColumns(header: string[]): Map<Column, number> {
     const column = KNOWN.get(normaliseHeader(raw));
     if (!column) return; // unknown columns (notes, phones) are allowed and ignored
     if (known.has(column)) {
-      throw new UsersFileError(`Column «${raw.trim()}» appears twice in the first row`);
+      throw new UsersFileError(messages().file.columnTwice(raw.trim()));
     }
     known.set(column, index);
   });
   const missing = REQUIRED.filter((c) => !known.has(c));
   if (missing.length > 0) {
-    throw new UsersFileError(`Required columns are missing: ${missing.join(", ")}`);
+    throw new UsersFileError(messages().file.missingColumns(missing));
   }
   return known;
 }
@@ -122,7 +123,7 @@ export function userRows(table: Table): {
   headers: Record<Column, string>;
 } {
   if (table.rows.length > MAX_USER_ROWS) {
-    throw new UsersFileError(`Too many rows: at most ${MAX_USER_ROWS} users per file`);
+    throw new UsersFileError(messages().users.tooManyRows(MAX_USER_ROWS));
   }
   const columns = mapColumns(table.header);
   const headerOf = (c: Column) => table.header[columns.get(c) ?? -1]?.trim() ?? c;
@@ -130,6 +131,7 @@ export function userRows(table: Table): {
   const errors: UserRowError[] = [];
   const rowsByEmail = new Map<string, number[]>();
 
+  const m = messages();
   for (const { row, cells } of table.rows) {
     const rowErrors: UserRowError[] = [];
     const fail = (column: Column, code: UserRowErrorCode, message: string) =>
@@ -139,7 +141,7 @@ export function userRows(table: Table): {
       const index = columns.get(c);
       const value = index === undefined ? "" : (cells[index] ?? "").trim();
       if (value.length > max) {
-        fail(c, "too_long", `At most ${max} characters`);
+        fail(c, "too_long", m.file.tooLong(max));
         return "";
       }
       return value;
@@ -147,26 +149,22 @@ export function userRows(table: Table): {
 
     const email = cell("email", MAX_EMAIL);
     if (email === "") {
-      if (!failed("email")) fail("email", "required", "The email is required");
-    } else if (!isEmail(email)) fail("email", "invalid_email", "Not an email");
+      if (!failed("email")) fail("email", "required", m.users.emailRequired);
+    } else if (!isEmail(email)) fail("email", "invalid_email", m.users.notEmail);
     else
       rowsByEmail.set(email.toLowerCase(), [...(rowsByEmail.get(email.toLowerCase()) ?? []), row]);
 
     const name = cell("name", MAX_NAME);
     if (name === "" && !failed("name")) {
-      fail("name", "required", "The name is required");
+      fail("name", "required", m.users.nameRequired);
     }
 
     const roleText = cell("role", MAX_NAME);
     const role = ROLES.get(normaliseHeader(roleText));
     if (roleText === "") {
-      if (!failed("role")) fail("role", "required", "The role is required");
+      if (!failed("role")) fail("role", "required", m.users.roleRequired);
     } else if (!role) {
-      fail(
-        "role",
-        "invalid_role",
-        "One of project_admin, observer, supervisor, field_worker; Platform admin is not given by a file",
-      );
+      fail("role", "invalid_role", m.users.invalidRole);
     }
 
     let supervisorEmail: string | null | undefined;
@@ -174,15 +172,11 @@ export function userRows(table: Table): {
       const value = cell("supervisor_email", MAX_EMAIL);
       supervisorEmail = value === "" ? null : value.toLowerCase();
       if (supervisorEmail !== null && !isEmail(value)) {
-        fail("supervisor_email", "invalid_email", "Not an email");
+        fail("supervisor_email", "invalid_email", m.users.notEmail);
       } else if (supervisorEmail !== null && role && !MOBILE.includes(role)) {
-        fail(
-          "supervisor_email",
-          "supervisor_not_allowed",
-          "Only a field worker or supervisor reports to a supervisor",
-        );
+        fail("supervisor_email", "supervisor_not_allowed", m.users.supervisorNotAllowed);
       } else if (supervisorEmail !== null && supervisorEmail === email.toLowerCase()) {
-        fail("supervisor_email", "cycle", "A user does not report to themselves");
+        fail("supervisor_email", "cycle", m.users.selfSupervisor);
       }
     }
 
@@ -201,7 +195,7 @@ export function userRows(table: Table): {
         row,
         column: headerOf("email"),
         code: "duplicate_email",
-        message: `The email is in rows ${rows.join(", ")}: keep one row`,
+        message: m.users.duplicateEmail(rows),
       });
     }
   }

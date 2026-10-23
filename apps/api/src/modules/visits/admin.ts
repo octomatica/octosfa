@@ -4,6 +4,7 @@
 import { type AnswerError, answerErrorSchema, parseVisitConfig, type Template } from "@sfa/config";
 import type { AppDatabase } from "@sfa/db";
 import { z } from "zod";
+import { messages } from "../../i18n/index.ts";
 import type { CurrentUser } from "../auth/index.ts";
 import type {
   OutletSummary,
@@ -20,7 +21,7 @@ import type {
   ProjectMember,
   ProjectSettings,
 } from "../projects/index.ts";
-import { HIDDEN_STAFF_NAME } from "../projects/index.ts";
+import { hiddenStaffName } from "../projects/index.ts";
 import type { TaskSummary, VisitTasks } from "../tasks/index.ts";
 import { clockSkewFlagged, durationFlag } from "./accept.ts";
 import type {
@@ -58,7 +59,7 @@ export const REJECTION_VIEWER_ROLES: readonly AdminRole[] = [
 ];
 
 /** Name shown for an author who is no longer a mobile member of the project. */
-export const FORMER_MEMBER = "Former member";
+const formerMember = () => messages().visits.formerMember;
 
 export type AdminFailure =
   /** The project is not visible to the user, or it has no such visit: one answer for both. */
@@ -386,7 +387,7 @@ const cardQuestion = (q: Template["blocks"][number]["questions"][number]): CardQ
 });
 
 /** Name shown for a SKU the card cannot read (not expected: answers name SKU by id, a foreign key). */
-export const UNKNOWN_PRODUCT = "Unknown SKU";
+const unknownProduct = () => messages().visits.unknownProduct;
 
 export const cardTemplate = (
   t: Template,
@@ -403,7 +404,7 @@ export const cardTemplate = (
       title: b.title,
       repeat: b.repeat.mode,
       products: (rows.get(b.key) ?? []).map((id) => ({
-        ...(products.get(id) ?? { id, externalCode: "", name: UNKNOWN_PRODUCT }),
+        ...(products.get(id) ?? { id, externalCode: "", name: unknownProduct() }),
         attrs: snapshots.get(b.key)?.find((p) => p.id === id)?.attrs,
       })),
       questions: b.questions.map(cardQuestion),
@@ -448,7 +449,7 @@ export class VisitsAdmin {
   private async authors(ctx: AdminContext): Promise<Map<string, ProjectMember>> {
     const members = await this.deps.people.mobileMembers(ctx, ctx.projectId);
     return new Map(
-      members.map((m) => [m.id, ctx.hideNames ? { id: m.id, name: HIDDEN_STAFF_NAME } : m]),
+      members.map((m) => [m.id, ctx.hideNames ? { id: m.id, name: hiddenStaffName() } : m]),
     );
   }
 
@@ -688,7 +689,7 @@ export class VisitsAdmin {
 }
 
 const authorOf = (authors: Map<string, ProjectMember>, id: string): ProjectMember =>
-  authors.get(id) ?? { id, name: FORMER_MEMBER };
+  authors.get(id) ?? { id, name: formerMember() };
 
 function outletOf(outlets: Map<string, OutletSummary>, v: VisitRow): OutletSummary {
   const outlet = outlets.get(v.outletId);

@@ -1,5 +1,7 @@
 // Meaning of the columns of a plan rule file (task 3.2, ADR-0039 п. 1). Pure: people, outlets and
 // templates are checked against the project later (service.ts).
+
+import { messages } from "../../i18n/index.ts";
 import {
   FileError,
   MAX_TEXT,
@@ -113,16 +115,15 @@ function mapColumns(header: string[]): Map<Column, number> {
   header.forEach((raw, index) => {
     const column = KNOWN.get(normaliseHeader(raw));
     if (!column) return; // unknown columns (notes, names) are allowed and ignored
-    if (known.has(column))
-      throw new FileError(`Column «${raw.trim()}» appears twice in the first row`);
+    if (known.has(column)) throw new FileError(messages().file.columnTwice(raw.trim()));
     known.set(column, index);
   });
   const missing = REQUIRED.filter((c) => !known.has(c));
   if (missing.length > 0) {
-    throw new FileError(`Required columns are missing: ${missing.join(", ")}`);
+    throw new FileError(messages().file.missingColumns(missing));
   }
   if (!known.has("weekdays") && !known.has("date")) {
-    throw new FileError("Required columns are missing: weekdays or date");
+    throw new FileError(messages().plans.weekdaysOrDateColumn);
   }
   return known;
 }
@@ -144,6 +145,7 @@ export function ruleRows(table: Table): {
   const errors: PlanRowError[] = [];
   const failed: { email: string; outletCode: string }[] = [];
 
+  const m = messages();
   for (const { row, cells } of table.rows) {
     const rowErrors: PlanRowError[] = [];
     const fail = (column: Column, code: PlanRowErrorCode, message: string) =>
@@ -152,7 +154,7 @@ export function ruleRows(table: Table): {
       const index = columns.get(c);
       const value = index === undefined ? "" : (cells[index] ?? "").trim();
       if (value.length > MAX_TEXT) {
-        fail(c, "too_long", `At most ${MAX_TEXT} characters`);
+        fail(c, "too_long", m.file.tooLong(MAX_TEXT));
         return "";
       }
       return value;
@@ -161,7 +163,7 @@ export function ruleRows(table: Table): {
       const value = cell(c);
       if (value === "") return null;
       const parsed = parseDate(value);
-      if (parsed === undefined) fail(c, "invalid_date", "A date as YYYY-MM-DD or DD.MM.YYYY");
+      if (parsed === undefined) fail(c, "invalid_date", m.plans.dateFormat);
       return parsed ?? null;
     };
     const whole = (c: Column, min: number, max: number): number | null => {
@@ -169,7 +171,7 @@ export function ruleRows(table: Table): {
       if (value === "") return null;
       const n = /^\d+$/.test(value) ? Number(value) : Number.NaN;
       if (!(n >= min && n <= max)) {
-        fail(c, "invalid_number", `A whole number from ${min} to ${max}`);
+        fail(c, "invalid_number", m.plans.wholeNumber(min, max));
         return null;
       }
       return n;
@@ -177,8 +179,8 @@ export function ruleRows(table: Table): {
 
     const email = cell("user_email");
     const outletCode = cell("outlet_code");
-    if (email === "") fail("user_email", "required", "The email of the field worker is required");
-    if (outletCode === "") fail("outlet_code", "required", "The outlet code is required");
+    if (email === "") fail("user_email", "required", m.plans.emailRequired);
+    if (outletCode === "") fail("outlet_code", "required", m.catalog.outletCodeRequired);
 
     const weekdaysText = cell("weekdays");
     const oneOff = date("date");
@@ -186,33 +188,29 @@ export function ruleRows(table: Table): {
     if (weekdaysText !== "") {
       const parsed = parseWeekdays(weekdaysText);
       if (!parsed) {
-        fail("weekdays", "invalid_weekdays", "Days as 1-7 or Mon-Sun, separated by commas");
+        fail("weekdays", "invalid_weekdays", m.plans.weekdaysFormat);
       } else weekdays = parsed;
     }
     const cycleWeeks = whole("cycle_weeks", 1, 52) ?? 1;
     let validFrom = date("valid_from");
     let validTo = date("valid_to");
     if (weekdaysText !== "" && oneOff !== null) {
-      fail(
-        "date",
-        "weekdays_and_date",
-        "Fill weekdays for a repeating visit or date for one visit, not both",
-      );
+      fail("date", "weekdays_and_date", m.plans.weekdaysAndDate);
     } else if (
       weekdaysText === "" &&
       oneOff === null &&
       !rowErrors.some((e) => e.code === "invalid_date")
     ) {
-      fail(columns.has("weekdays") ? "weekdays" : "date", "required", "Fill weekdays or date");
+      fail(columns.has("weekdays") ? "weekdays" : "date", "required", m.plans.weekdaysOrDate);
     } else if (oneOff !== null) {
       if (validFrom !== null || validTo !== null) {
-        fail("date", "weekdays_and_date", "A one-off visit has a date, not valid_from or valid_to");
+        fail("date", "weekdays_and_date", m.plans.oneOffNoRange);
       }
       validFrom = oneOff;
       validTo = oneOff;
     }
     if (validFrom !== null && validTo !== null && validTo < validFrom) {
-      fail("valid_to", "invalid_date", "valid_to is before valid_from");
+      fail("valid_to", "invalid_date", m.plans.validToBeforeFrom);
     }
     const templateKey = cell("template_key");
     const position = whole("position", 0, 1_000_000);
@@ -220,7 +218,7 @@ export function ruleRows(table: Table): {
     let active = true;
     if (activeText !== "") {
       const value = parseBoolean(activeText);
-      if (value === undefined) fail("active", "invalid_active", "Use true or false");
+      if (value === undefined) fail("active", "invalid_active", m.file.trueOrFalse);
       else active = value;
     }
 

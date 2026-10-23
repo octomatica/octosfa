@@ -2,6 +2,8 @@
 // users service of 4.2, so the rules of ADR-0051 (existing email, one project, cycle, shared
 // account) are the same as on the screen. A row with an error is skipped; the others are imported.
 // Generated passwords are in the answer only, once.
+
+import { type Messages, messages } from "../../i18n/index.ts";
 import type { CurrentUser, SecurityLog } from "../auth/index.ts";
 import type { importFiles } from "../catalog/index.ts";
 import {
@@ -44,41 +46,22 @@ export type ImportRefusal =
   | { ok: false; reason: "invalid_file"; message: string };
 
 /** How a refusal of the users service reads in a row of the file. */
-const ROW_REFUSALS: Partial<Record<UserRefusal, readonly [UserRowErrorCode, UserColumn, string]>> =
-  {
-    already_member: ["already_member", "email", "Already a member of the project"],
-    other_client: [
-      "other_client",
-      "email",
-      "This email belongs to a user of another client: only Platform admin adds them",
-    ],
-    other_project: [
-      "other_project",
-      "email",
-      "A field worker or supervisor is a member of exactly one project",
-    ],
-    supervisor_unknown: [
-      "unknown_supervisor",
-      "supervisor_email",
-      "Not a supervisor of this project",
-    ],
-    supervisor_not_allowed: [
-      "supervisor_not_allowed",
-      "supervisor_email",
-      "Only a field worker or supervisor reports to a supervisor",
-    ],
-    cycle: [
-      "cycle",
-      "supervisor_email",
-      "Cycle in the org structure: this supervisor reports to the user",
-    ],
-    shared_account: [
-      "shared_account",
-      "name",
-      "The account is also a member of other projects: only Platform admin renames it",
-    ],
-    self: ["self", "role", "You cannot change your own role"],
-  };
+const ROW_REFUSALS = (
+  m: Messages,
+): Partial<Record<UserRefusal, readonly [UserRowErrorCode, UserColumn, string]>> => ({
+  already_member: ["already_member", "email", m.users.rowAlreadyMember],
+  other_client: ["other_client", "email", m.users.otherClient],
+  other_project: ["other_project", "email", m.users.rowOtherProject],
+  supervisor_unknown: ["unknown_supervisor", "supervisor_email", m.users.supervisorUnknown],
+  supervisor_not_allowed: [
+    "supervisor_not_allowed",
+    "supervisor_email",
+    m.users.supervisorNotAllowed,
+  ],
+  cycle: ["cycle", "supervisor_email", m.users.cycle],
+  shared_account: ["shared_account", "name", m.users.rowSharedAccount],
+  self: ["self", "role", m.users.rowSelf],
+});
 
 const MOBILE = new Set(["supervisor", "field_worker"]);
 
@@ -182,17 +165,9 @@ class ImportRun {
       const sup = row.supervisorEmail;
       if (!sup) continue;
       if (this.finalRole(sup) !== "supervisor") {
-        refusals.push([
-          row,
-          "unknown_supervisor",
-          "Not a supervisor of this project or of this file",
-        ]);
+        refusals.push([row, "unknown_supervisor", messages().users.supervisorUnknownInFile]);
       } else if (this.chainReaches(sup, key(row.email))) {
-        refusals.push([
-          row,
-          "cycle",
-          "Cycle in the org structure: this supervisor reports to the user",
-        ]);
+        refusals.push([row, "cycle", messages().users.cycle]);
       }
     }
     for (const [row, code, message] of refusals)
@@ -217,8 +192,8 @@ class ImportRun {
           "unknown_supervisor",
           "supervisor_email",
           this.done.get(sup) === false
-            ? "The row of this supervisor has an error"
-            : "Not a supervisor of this project",
+            ? messages().users.supervisorRowFailed
+            : messages().users.supervisorUnknown,
         );
         return;
       }
@@ -324,15 +299,10 @@ class ImportRun {
   }
 
   private refused(row: UserRow, reason: UserRefusal): void {
-    const known = ROW_REFUSALS[reason];
+    const known = ROW_REFUSALS(messages())[reason];
     if (known) this.refuse(row, known[0], known[1], known[2]);
     else {
-      this.refuse(
-        row,
-        "conflict",
-        undefined,
-        "The user changed during the import: import the file again",
-      );
+      this.refuse(row, "conflict", undefined, messages().users.changedDuringImport);
     }
   }
 

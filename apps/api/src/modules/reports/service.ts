@@ -12,6 +12,7 @@ import {
 } from "@sfa/config";
 import { type AppDatabase, and, eq, isNotNull, report, sql, type Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
+import { messages } from "../../i18n/index.ts";
 import type { CurrentUser } from "../auth/index.ts";
 import type { ReportAttributes } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
@@ -342,7 +343,7 @@ export class ReportsService {
         throw err;
       }
     }
-    if (views.length === 0) return fail("invalid", "The report has no view to export to Excel");
+    if (views.length === 0) return fail("invalid", messages().reports.noExcelView);
     return {
       ok: true,
       value: {
@@ -415,14 +416,14 @@ export class ReportsService {
     if (loaded === undefined) return fail("not_found");
     const template = TEMPLATES().get(loaded.row.templateKey ?? "");
     if (loaded.ctx.hidden !== undefined && template?.visible_to_client !== true) {
-      return fail("forbidden", "The report is not available to the client");
+      return fail("forbidden", messages().reports.notForClient);
     }
     const missing = template === undefined ? [] : missingParams(template, loaded.row.views);
     if (missing.length > 0) {
       return {
         ok: false,
         reason: "not_configured",
-        message: `Choose the question of the report in the project settings: ${missing.join(", ")}`,
+        message: messages().reports.chooseQuestion(missing),
         missing,
       };
     }

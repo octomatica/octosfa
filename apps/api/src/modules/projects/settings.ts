@@ -1,6 +1,7 @@
 // Project settings other modules need inside their own transaction (sfa_app with the project
 // context): they never read the `project` table themselves.
 import { and, asc, cancelReason, eq, project, sql, type Transaction } from "@sfa/db";
+import { messages } from "../../i18n/index.ts";
 
 /**
  * Photo retention of the project in months (RFC-0 «Масштаб»); `undefined` — no such project.
@@ -196,7 +197,7 @@ export async function setReportParams(
 }
 
 /** Shown to the observer instead of a staff member's name when names are hidden (ADR-0074 п. 4). */
-export const HIDDEN_STAFF_NAME = "Staff member";
+export const hiddenStaffName = () => messages().reports.staffMember;
 
 /**
  * «Hide staff names from the client» (ADR-0074 п. 5): the observer sees no staff fields in reports

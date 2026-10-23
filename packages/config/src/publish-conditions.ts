@@ -9,6 +9,12 @@ import type {
   VisitConfig,
 } from "./generated/visit-config.ts";
 import type { PublishIssue } from "./publish.ts";
+import {
+  type LiteralNeed,
+  type PublishLocale,
+  type PublishTexts,
+  publishTexts,
+} from "./publish-texts.ts";
 
 // Publication checks of conditions and references (RFC-2 «Валидация», при публикации; ADR-0024,
 // ADR-0026): where each source may stand, `q` only backwards and never into another per_product
@@ -77,31 +83,29 @@ const isAbove = (ref: Ref, place: Place): boolean => {
   return false;
 };
 
-const show = (value: unknown) => JSON.stringify(value);
-
 /** What the literal of a value of this type must be; `undefined` when `literal` fits. */
 function scalarProblem(
   type: QuestionType | "attribute",
   q: Question | undefined,
   literal: unknown,
-) {
+): LiteralNeed | undefined {
   switch (type) {
     case "boolean":
-      return typeof literal === "boolean" ? undefined : "true or false";
+      return typeof literal === "boolean" ? undefined : { kind: "boolean" };
     case "number":
     case "money":
-      return decimal(literal) !== undefined ? undefined : "a number or a decimal string";
+      return decimal(literal) !== undefined ? undefined : { kind: "decimal" };
     case "date":
-      return isExistingDate(literal) ? undefined : "an existing date YYYY-MM-DD";
+      return isExistingDate(literal) ? undefined : { kind: "date" };
     case "select":
     case "multiselect": {
       const options = q !== undefined && "options" in q ? q.options.map((o) => o.key) : [];
       return typeof literal === "string" && options.includes(literal)
         ? undefined
-        : `an option key of the question (${options.join(", ")})`;
+        : { kind: "option", options };
     }
     default:
-      return typeof literal === "string" ? undefined : "a string";
+      return typeof literal === "string" ? undefined : { kind: "string" };
   }
 }
 
@@ -112,19 +116,19 @@ function compareIssue(
   value: Literal | undefined,
   type: QuestionType | "attribute",
   q: Question | undefined,
+  t: PublishTexts,
 ): PublishIssue | undefined {
-  const what = type === "attribute" ? "an attribute (a string)" : `a ${type} question`;
   if (op === "answered" || op === "not_answered") {
     return value === undefined
       ? undefined
-      : { path: `${path}.value`, code: "invalid_literal", message: `${op} takes no value` };
+      : { path: `${path}.value`, code: "invalid_literal", message: t.takesNoValue(op) };
   }
   if (!OPERATORS[type].includes(op)) {
-    const allowed = [...OPERATORS[type], "answered", "not_answered"].join(", ");
+    const allowed = [...OPERATORS[type], "answered", "not_answered"];
     return {
       path: `${path}.op`,
       code: "operator_not_allowed",
-      message: `${op} does not apply to ${what}: use ${allowed}`,
+      message: t.operatorNotAllowed(op, type, allowed),
     };
   }
   const literal = (message: string): PublishIssue => ({
@@ -134,38 +138,27 @@ function compareIssue(
   });
   if (op === "in" || op === "nin") {
     if (!Array.isArray(value) || value.length === 0) {
-      return literal(`${op} takes a non-empty list of values`);
+      return literal(t.needsList(op));
     }
     for (const [i, item] of value.entries()) {
       const problem = scalarProblem(type, q, item);
       if (problem !== undefined) {
-        return literal(`Value ${show(item)} at ${i} does not fit ${what}: expected ${problem}`);
+        return literal(t.itemDoesNotFit(item, i, type, problem));
       }
     }
     return undefined;
   }
-  if (value === undefined) return literal(`${op} needs a value`);
-  if (Array.isArray(value)) {
-    const hint = OPERATORS[type].includes("in") ? ": use in or nin" : "";
-    return literal(`${op} takes one value, not a list${hint}`);
-  }
+  if (value === undefined) return literal(t.needsValue(op));
+  if (Array.isArray(value)) return literal(t.oneValue(op, OPERATORS[type].includes("in")));
   const problem = scalarProblem(type, q, value);
-  return problem === undefined
-    ? undefined
-    : literal(`Value ${show(value)} does not fit ${what}: expected ${problem}`);
+  return problem === undefined ? undefined : literal(t.valueDoesNotFit(value, type, problem));
 }
-
-const PLACE_NAME: Record<Place["kind"], string> = {
-  applies_to: "applies_to",
-  product_filter: "product_filter",
-  block: "a block condition",
-  question: "a question condition",
-};
 
 function templateIssues(
   template: Template,
   tp: string,
   catalog: Catalog | undefined,
+  t: PublishTexts,
 ): PublishIssue[] {
   const issues: PublishIssue[] = [];
   const questions = new Map<string, Ref>();
@@ -215,7 +208,7 @@ function templateIssues(
         add({
           path: at,
           code: "source_not_allowed",
-          message: `${PLACE_NAME[place.kind]} cannot read answers: use attr`,
+          message: t.readsNoAnswers(place.kind),
         });
         return;
       }
@@ -224,9 +217,7 @@ function templateIssues(
         add({
           path: at,
           code: "unknown_question",
-          message: blocks.has(condition.q)
-            ? `"${condition.q}" is a block, a condition reads only questions`
-            : `No question "${condition.q}" in this template`,
+          message: blocks.has(condition.q) ? t.isBlock(condition.q) : t.noQuestion(condition.q),
         });
         return;
       }
@@ -235,7 +226,7 @@ function templateIssues(
         add({
           path: at,
           code: "per_product_reference",
-          message: `"${condition.q}" is in a block per product: only questions of that block can read it`,
+          message: t.perProduct(condition.q),
         });
         return;
       }
@@ -243,11 +234,11 @@ function templateIssues(
         add({
           path: at,
           code: "forward_reference",
-          message: `"${condition.q}" is not above this condition: a condition reads only earlier questions`,
+          message: t.notAbove(condition.q),
         });
         return;
       }
-      add(compareIssue(path, condition.op, condition.value, ref.question.type, ref.question));
+      add(compareIssue(path, condition.op, condition.value, ref.question.type, ref.question, t));
       return;
     }
     if ("attr" in condition) {
@@ -255,11 +246,11 @@ function templateIssues(
         add({
           path: `${path}.attr`,
           code: "unknown_attribute",
-          message: `No outlet attribute "${condition.attr}" in the project`,
+          message: t.noOutletAttribute(condition.attr),
         });
         return;
       }
-      add(compareIssue(path, condition.op, condition.value, "attribute", undefined));
+      add(compareIssue(path, condition.op, condition.value, "attribute", undefined, t));
       return;
     }
     const inProductScope =
@@ -268,7 +259,7 @@ function templateIssues(
       add({
         path: `${path}.product_attr`,
         code: "source_not_allowed",
-        message: `${PLACE_NAME[place.kind]} cannot read SKU attributes: only product_filter and questions of a block per product can`,
+        message: t.readsNoSkuAttributes(place.kind),
       });
       return;
     }
@@ -276,11 +267,11 @@ function templateIssues(
       add({
         path: `${path}.product_attr`,
         code: "unknown_product_attribute",
-        message: `No SKU attribute "${condition.product_attr}" in the project`,
+        message: t.noSkuAttribute(condition.product_attr),
       });
       return;
     }
-    add(compareIssue(path, condition.op, condition.value, "attribute", undefined));
+    add(compareIssue(path, condition.op, condition.value, "attribute", undefined, t));
   };
 
   if (template.applies_to !== undefined) {
@@ -296,7 +287,7 @@ function templateIssues(
         issues.push({
           path: `${bp}.repeat.product_list`,
           code: "unknown_product_list",
-          message: `No product list "${list}" in the project`,
+          message: t.noProductList(list),
         });
       }
       if (b.repeat.product_filter !== undefined) {
@@ -321,7 +312,7 @@ function templateIssues(
             issues.push({
               path: `${qp}.${side}`,
               code: "invalid_date",
-              message: `${bound} is not an existing date`,
+              message: t.notExistingDate(bound),
             });
           }
         }
@@ -335,6 +326,13 @@ function templateIssues(
  * Issues of conditions and references of every template, in document order. Without `catalog`
  * names of attributes and product lists are not checked.
  */
-export function conditionIssues(config: VisitConfig, catalog: Catalog | undefined): PublishIssue[] {
-  return config.templates.flatMap((t, ti) => templateIssues(t, `templates.${ti}`, catalog));
+export function conditionIssues(
+  config: VisitConfig,
+  catalog: Catalog | undefined,
+  locale?: PublishLocale,
+): PublishIssue[] {
+  const t = publishTexts(locale);
+  return config.templates.flatMap((template, ti) =>
+    templateIssues(template, `templates.${ti}`, catalog, t),
+  );
 }

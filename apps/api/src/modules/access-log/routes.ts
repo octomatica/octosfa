@@ -2,6 +2,7 @@
 // admin and its CSV statement for a client (task 7.3, slice 7 В5). Platform admin only.
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { messages } from "../../i18n/index.ts";
 import { type Auth, ErrorResponse } from "../auth/index.ts";
 import { entriesCsv } from "./csv.ts";
 import type { Entry, EntryFilter } from "./repository.ts";
@@ -134,7 +135,7 @@ export function adminRoutes(reader: AccessLogReader, auth: Auth): FastifyPluginA
           return reply.code(422).send({
             statusCode: 422,
             error: "Unprocessable Entity",
-            message: `More than ${CSV_MAX_ROWS} rows: narrow the period or choose a client`,
+            message: messages().accessLog.tooManyRows(CSV_MAX_ROWS),
           });
         }
         return reply

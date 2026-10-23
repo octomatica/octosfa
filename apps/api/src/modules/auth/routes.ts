@@ -4,6 +4,7 @@
 import type { FastifyReply, preHandlerAsyncHookHandler } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { messages } from "../../i18n/index.ts";
 import type { DbKeys } from "./db-keys.ts";
 import { currentUserOf } from "./request-user.ts";
 import type { AuthService, LoginResult, SignedIn } from "./service.ts";
@@ -42,19 +43,7 @@ export function sendError(reply: FastifyReply, status: keyof typeof STATUS_TEXT,
   return reply.code(status).send({ statusCode: status, error: STATUS_TEXT[status], message });
 }
 
-const MESSAGES = {
-  invalidCredentials: "Invalid email or password",
-  rateLimited: "Too many sign-in attempts, try again later",
-  invalidToken: "Invalid or expired refresh token",
-  mobileNotAllowed: "This account cannot sign in to the mobile app",
-  deactivated: "This account is deactivated",
-  wipe: "Access revoked: delete local data and sign in again",
-  adminNotAllowed: "This account cannot sign in to the admin app",
-  keysUnavailable: "Database key copies are not available, try again later",
-  keyNotFound: "No database key copy for this database",
-  keyOfOtherUser: "This database holds data of another user: they must sign in on this phone",
-  keyDeviceRevoked: "This device is revoked",
-};
+const MESSAGES = () => messages().auth;
 
 const email = z.string().trim().min(1).max(320);
 const password = z.string().min(1).max(1024);
@@ -139,17 +128,17 @@ function loginFailure(
   switch (result.reason) {
     case "rate_limited":
       reply.header("retry-after", String(result.retryAfter));
-      return sendError(reply, 429, MESSAGES.rateLimited);
+      return sendError(reply, 429, MESSAGES().rateLimited);
     case "deactivated":
-      return sendError(reply, 403, MESSAGES.deactivated);
+      return sendError(reply, 403, MESSAGES().deactivated);
     case "app_not_allowed":
       return sendError(
         reply,
         403,
-        app === "mobile" ? MESSAGES.mobileNotAllowed : MESSAGES.adminNotAllowed,
+        app === "mobile" ? MESSAGES().mobileNotAllowed : MESSAGES().adminNotAllowed,
       );
     default:
-      return sendError(reply, 401, MESSAGES.invalidCredentials);
+      return sendError(reply, 401, MESSAGES().invalidCredentials);
   }
 }
 
@@ -194,7 +183,7 @@ function sendKeyRefused(reply: FastifyReply, code: "db_key_not_found" | "other_u
   return reply.code(status).send({
     statusCode: status,
     error: STATUS_TEXT[status],
-    message: code === "other_user" ? MESSAGES.keyOfOtherUser : MESSAGES.keyNotFound,
+    message: code === "other_user" ? MESSAGES().keyOfOtherUser : MESSAGES().keyNotFound,
     code,
   });
 }
@@ -233,9 +222,9 @@ export function mobileRoutes(
         );
         if (result.ok) return reply.code(204).send(null);
         if (result.reason === "device_revoked") {
-          return sendError(reply, 403, MESSAGES.keyDeviceRevoked);
+          return sendError(reply, 403, MESSAGES().keyDeviceRevoked);
         }
-        return sendError(reply, 503, MESSAGES.keysUnavailable);
+        return sendError(reply, 503, MESSAGES().keysUnavailable);
       },
     );
 
@@ -264,7 +253,7 @@ export function mobileRoutes(
         const result = await keys.issue(currentUserOf(request), request.params.db_id, request.log);
         if (result.ok) return { key: result.key };
         if (result.reason === "unavailable") {
-          return sendError(reply, 503, MESSAGES.keysUnavailable);
+          return sendError(reply, 503, MESSAGES().keysUnavailable);
         }
         return sendKeyRefused(
           reply,
@@ -330,11 +319,11 @@ export function mobileRoutes(
           return reply.code(403).send({
             statusCode: 403,
             error: "Forbidden",
-            message: MESSAGES.wipe,
+            message: MESSAGES().wipe,
             code: result.wipe,
           });
         }
-        if (!result.ok) return sendError(reply, 401, MESSAGES.invalidToken);
+        if (!result.ok) return sendError(reply, 401, MESSAGES().invalidToken);
         const until = result.value.user.uploadUntil;
         return { ...tokens(result.value), ...(until ? { upload_until: until.toISOString() } : {}) };
       },
@@ -442,7 +431,7 @@ export function adminRoutes(service: AuthService): FastifyPluginAsyncZod {
         const result = token ? await service.refresh("admin", token, request.log) : undefined;
         if (!result?.ok) {
           reply.header("set-cookie", refreshCookie("", 0));
-          return sendError(reply, 401, MESSAGES.invalidToken);
+          return sendError(reply, 401, MESSAGES().invalidToken);
         }
         reply.header(
           "set-cookie",

@@ -62,6 +62,7 @@ export {
   STANDARD_OUTLET_ATTRIBUTES,
   STANDARD_PRODUCT_ATTRIBUTES,
 } from "./publish-conditions.ts";
+export { type PublishLocale, publishTexts } from "./publish-texts.ts";
 export {
   ANSWERS_MAX_DAYS,
   ANSWERS_PAGE_SIZE,

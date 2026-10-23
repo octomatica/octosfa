@@ -4479,6 +4479,16 @@ components:
         - message
         - code
       additionalProperties: false
+  parameters:
+    AcceptLanguage:
+      name: Accept-Language
+      in: header
+      required: false
+      description: "Language of `message` in refusals and of the texts of import and
+        publication errors: `ru…` — Russian, anything else — English (ADR-0094)"
+      schema:
+        type: string
+        example: ru
 paths:
   /api/admin/v1/auth/login:
     post:
@@ -4520,6 +4530,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
   /api/admin/v1/auth/refresh:
     post:
       summary: New access token from the refresh cookie; the cookie is rotated
@@ -4536,6 +4548,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
   /api/admin/v1/auth/logout:
     post:
       summary: "Sign out: revokes the session of the refresh cookie and clears it"
@@ -4549,6 +4563,8 @@ paths:
                 nullable: true
                 enum:
                   - null
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
   /api/admin/v1/tenants:
     get:
       summary: All clients (Platform admin)
@@ -4573,6 +4589,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
     post:
       summary: Create a client in status `active` (Platform admin)
       requestBody:
@@ -4612,6 +4630,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
   /api/admin/v1/tenants/{tenantId}/projects:
     get:
       summary: "Projects of a client the user may see: all for Platform admin, else
@@ -4624,6 +4644,7 @@ paths:
           in: path
           name: tenantId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -4661,6 +4682,7 @@ paths:
           in: path
           name: tenantId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "201":
           description: Default Response
@@ -4709,6 +4731,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -4739,6 +4762,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -4781,6 +4805,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -4826,6 +4851,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -4871,6 +4897,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "201":
           description: Default Response
@@ -4935,6 +4962,7 @@ paths:
           in: path
           name: reasonId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5015,6 +5043,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5069,6 +5098,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "201":
           description: Default Response
@@ -5131,6 +5161,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5193,6 +5224,7 @@ paths:
           in: path
           name: userId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5250,6 +5282,7 @@ paths:
           in: path
           name: userId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "204":
           description: Default Response
@@ -5313,6 +5346,7 @@ paths:
           in: path
           name: userId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5372,6 +5406,7 @@ paths:
           in: path
           name: userId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5431,6 +5466,7 @@ paths:
           in: path
           name: userId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5488,6 +5524,7 @@ paths:
           in: path
           name: userId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5546,6 +5583,7 @@ paths:
           in: path
           name: deviceId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5624,6 +5662,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5665,6 +5704,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "201":
           description: Default Response
@@ -5720,6 +5760,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5769,6 +5810,7 @@ paths:
           in: path
           name: outletId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5818,6 +5860,7 @@ paths:
           in: path
           name: outletId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5866,6 +5909,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5910,6 +5954,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -5958,6 +6003,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6034,6 +6080,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6077,6 +6124,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6119,6 +6167,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6162,6 +6211,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "201":
           description: Default Response
@@ -6227,6 +6277,7 @@ paths:
           in: path
           name: listId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6277,6 +6328,7 @@ paths:
           in: path
           name: listId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6327,6 +6379,7 @@ paths:
           in: path
           name: outletId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6366,6 +6419,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6411,6 +6465,7 @@ paths:
           in: path
           name: version
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6449,6 +6504,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6494,6 +6550,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6550,6 +6607,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6609,6 +6667,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "201":
           description: Default Response
@@ -6724,6 +6783,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6776,6 +6836,7 @@ paths:
           in: path
           name: visitId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6821,6 +6882,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6890,6 +6952,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6935,6 +6998,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -6980,6 +7044,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7029,6 +7094,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7110,6 +7176,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7152,6 +7219,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "201":
           description: Default Response
@@ -7208,6 +7276,7 @@ paths:
           in: path
           name: ruleId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7256,6 +7325,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7313,6 +7383,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7410,6 +7481,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7463,6 +7535,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "201":
           description: Default Response
@@ -7521,6 +7594,7 @@ paths:
           in: path
           name: taskId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7579,6 +7653,7 @@ paths:
           in: path
           name: taskId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7631,6 +7706,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7699,6 +7775,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7749,6 +7826,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7792,6 +7870,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7834,6 +7913,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7878,6 +7958,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7928,6 +8009,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -7987,6 +8069,7 @@ paths:
           in: path
           name: reportId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -8059,6 +8142,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -8182,6 +8266,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -8244,6 +8329,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "202":
           description: Default Response
@@ -8315,6 +8401,7 @@ paths:
           in: path
           name: projectId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -8366,6 +8453,7 @@ paths:
           in: path
           name: exportId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -8416,6 +8504,7 @@ paths:
           in: path
           name: exportId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -8497,6 +8586,7 @@ paths:
           name: after
           required: false
           description: "`next_cursor` of the previous page"
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response
@@ -8558,6 +8648,7 @@ paths:
           name: to
           required: false
           description: Exclusive
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: CSV file
@@ -8613,6 +8704,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
   /api/admin/v1/app-releases:
     get:
       summary: Releases of the mobile app, newest first, with devices in use by
@@ -8636,6 +8729,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
     post:
       summary: Add a release (Platform admin); `min_supported` takes the flag off the
         previous minimum
@@ -8676,6 +8771,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
   /api/admin/v1/app-releases/{releaseId}:
     patch:
       summary: "Edit a release (Platform admin): a field not sent does not change;
@@ -8694,6 +8791,7 @@ paths:
           in: path
           name: releaseId
           required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
       responses:
         "200":
           description: Default Response

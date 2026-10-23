@@ -2,6 +2,8 @@
 // Known columns are fields of the outlet; any other column is an extra attribute
 // (`outlet_attribute`) named by its header. Pure: no database, the time zone of the coordinates and
 // the check against tzdata come later (service.ts).
+
+import { messages } from "../../i18n/index.ts";
 import {
   MAX_TEXT,
   normaliseHeader,
@@ -87,15 +89,15 @@ function mapColumns(header: string[]): ColumnMap {
     if (name === "") return; // a column without a header carries nothing we could name
     const column = KNOWN.get(normaliseHeader(name));
     const id = column ?? name;
-    if (seen.has(id)) throw new FileError(`Column «${name}» appears twice in the first row`);
+    if (seen.has(id)) throw new FileError(messages().file.columnTwice(name));
     seen.add(id);
     if (column) known.set(column, index);
-    else if (name.length > MAX_TEXT) throw new FileError("A column name is too long");
+    else if (name.length > MAX_TEXT) throw new FileError(messages().file.columnNameTooLong);
     else extra.push({ index, key: name, name });
   });
   const missing = REQUIRED.filter((c) => !known.has(c));
   if (missing.length > 0) {
-    throw new FileError(`Required columns are missing: ${missing.join(", ")}`);
+    throw new FileError(messages().file.missingColumns(missing));
   }
   return { known, extra };
 }
@@ -111,6 +113,7 @@ export function outletRows(table: Table): OutletRows {
   const codes = new Map<string, number>();
   const headerOf = (c: OutletColumn) => table.header[columns.known.get(c) ?? -1]?.trim() ?? c;
 
+  const m = messages();
   for (const { row, cells } of table.rows) {
     const rowErrors: RowError[] = [];
     const fail = (column: OutletColumn | string, code: RowErrorCode, message: string) => {
@@ -126,19 +129,19 @@ export function outletRows(table: Table): OutletRows {
     const text = (c: OutletColumn): string | undefined => {
       const value = cell(c);
       if (value !== undefined && value.length > MAX_TEXT) {
-        fail(c, "too_long", `At most ${MAX_TEXT} characters`);
+        fail(c, "too_long", m.file.tooLong(MAX_TEXT));
       }
       return value;
     };
 
     const externalCode = text("external_code") ?? "";
     const name = text("name") ?? "";
-    if (externalCode === "") fail("external_code", "required", "The outlet code is required");
-    if (name === "") fail("name", "required", "The outlet name is required");
+    if (externalCode === "") fail("external_code", "required", m.catalog.outletCodeRequired);
+    if (name === "") fail("name", "required", m.catalog.outletNameRequired);
     if (externalCode !== "") {
       const first = codes.get(externalCode);
       if (first !== undefined) {
-        fail("external_code", "duplicate_code", `The same code is already in row ${first}`);
+        fail("external_code", "duplicate_code", m.file.sameCodeInRow(first));
       } else codes.set(externalCode, row);
     }
 
@@ -154,19 +157,16 @@ export function outletRows(table: Table): OutletRows {
       const latitude = lat ? parseNumber(lat) : undefined;
       const longitude = lon ? parseNumber(lon) : undefined;
       if (!lat && !lon) outlet.coordinates = null;
-      else if (lat && latitude === undefined) fail("latitude", "invalid_number", "Not a number");
-      else if (lon && longitude === undefined) fail("longitude", "invalid_number", "Not a number");
+      else if (lat && latitude === undefined) fail("latitude", "invalid_number", m.file.notANumber);
+      else if (lon && longitude === undefined)
+        fail("longitude", "invalid_number", m.file.notANumber);
       else if (latitude === undefined || longitude === undefined) {
-        fail(
-          lat ? "longitude" : "latitude",
-          "invalid_coordinates",
-          "Latitude and longitude go together: fill both or neither",
-        );
+        fail(lat ? "longitude" : "latitude", "invalid_coordinates", m.catalog.coordinatesTogether);
       } else if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) {
         fail(
           Math.abs(latitude) > 90 ? "latitude" : "longitude",
           "invalid_coordinates",
-          "Latitude is from -90 to 90, longitude from -180 to 180",
+          m.catalog.coordinatesRange,
         );
       } else outlet.coordinates = { latitude, longitude };
     }
@@ -176,7 +176,7 @@ export function outletRows(table: Table): OutletRows {
       const value = radius === "" ? null : parseNumber(radius);
       if (value === null) outlet.geofenceRadiusM = null;
       else if (value === undefined || !Number.isInteger(value) || value <= 0 || value > 100_000) {
-        fail("geofence_radius_m", "invalid_radius", "A whole number of metres, from 1 to 100000");
+        fail("geofence_radius_m", "invalid_radius", m.catalog.radius);
       } else outlet.geofenceRadiusM = value;
     }
 
@@ -186,13 +186,13 @@ export function outletRows(table: Table): OutletRows {
     const active = cell("active");
     if (active) {
       const value = parseBoolean(active);
-      if (value === undefined) fail("active", "invalid_active", "Use true or false");
+      if (value === undefined) fail("active", "invalid_active", m.file.trueOrFalse);
       else outlet.active = value;
     }
 
     for (const { index, key } of columns.extra) {
       const value = (cells[index] ?? "").trim();
-      if (value.length > MAX_TEXT) fail(key, "too_long", `At most ${MAX_TEXT} characters`);
+      if (value.length > MAX_TEXT) fail(key, "too_long", m.file.tooLong(MAX_TEXT));
       outlet.attributes[key] = value === "" ? null : value;
     }
 

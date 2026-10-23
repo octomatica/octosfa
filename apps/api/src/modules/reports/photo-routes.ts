@@ -1,6 +1,7 @@
 // HTTP of the photo report under the admin prefix (`/api/admin/v1`, task 5.6, ADR-0067 п. 5).
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import { PHOTO_PAGE_SIZE, type PhotoReport, type PhotoReportPhoto } from "./photos.ts";
 
@@ -78,11 +79,12 @@ const PhotoReportPage = z
   })
   .meta({ id: "PhotoReportPage" });
 
-const FAILURES = {
-  not_found: [404, "Not Found", "Not found"],
-  forbidden: [403, "Forbidden", "Reports are not available to this role"],
-  invalid: [400, "Bad Request", "Invalid query"],
-} as const;
+const FAILURES = (m: Messages) =>
+  ({
+    not_found: [404, "Not Found", m.common.notFound],
+    forbidden: [403, "Forbidden", m.reports.forbidden],
+    invalid: [400, "Bad Request", m.common.invalidQuery],
+  }) as const;
 
 const photoBody = (p: PhotoReportPhoto) => ({
   id: p.id,
@@ -134,8 +136,9 @@ export function photoRoutes(report: PhotoReport, auth: Auth): FastifyPluginAsync
           limit: q.limit,
         });
         if (!result.ok) {
-          const reason = result.reason in FAILURES ? result.reason : "invalid";
-          const [status, error, standard] = FAILURES[reason as keyof typeof FAILURES];
+          const failures = FAILURES(messages());
+          const reason = result.reason in failures ? result.reason : "invalid";
+          const [status, error, standard] = failures[reason as keyof typeof failures];
           return reply
             .code(status)
             .send({ statusCode: status, error, message: result.message ?? standard });

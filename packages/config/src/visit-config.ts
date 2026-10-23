@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { type VisitConfig, visitConfigJsonSchema } from "./generated/visit-config.ts";
+import { type PublishLocale, publishTexts, zodErrors } from "./publish-texts.ts";
 
 /**
  * Highest `schema_version` this package understands (RFC-2 «Эволюция схемы»). Raised together with
@@ -36,7 +37,7 @@ const pathOf = (prefix: string, path: readonly PropertyKey[]): string =>
  * branch has its literal, the literal is reported with all allowed values ("expected one of").
  * Also used for report definitions (`reports.ts`), whose views are a union by `view`.
  */
-export function readable(issue: ZodIssue, prefix: string): Issue[] {
+export function readable(issue: ZodIssue, prefix: string, locale: PublishLocale = "en"): Issue[] {
   if (issue.code !== "invalid_union" || issue.errors.length === 0) {
     return [{ path: pathOf(prefix, issue.path), message: issue.message }];
   }
@@ -52,19 +53,26 @@ export function readable(issue: ZodIssue, prefix: string): Issue[] {
       return [
         {
           path: pathOf(at, first.path),
-          message: `Invalid option: expected one of ${values.map((v) => JSON.stringify(v)).join("|")}`,
+          message: publishTexts(locale).oneOf(values),
         },
       ];
     }
   }
   const candidates = matching.length > 0 ? matching : branches;
   const closest = candidates.reduce((a, b) => (b.length < a.length ? b : a));
-  return closest.flatMap((i) => readable(i, at));
+  return closest.flatMap((i) => readable(i, at, locale));
 }
 
-/** Checks a document against the schema; issue paths look like `templates.0.blocks.1.key`. */
-export function parseVisitConfig(document: unknown): ParseResult {
-  const result = visitConfigSchema.safeParse(document);
+/**
+ * Checks a document against the schema; issue paths look like `templates.0.blocks.1.key`, texts are
+ * in `locale` (ADR-0094 п. 7).
+ */
+export function parseVisitConfig(document: unknown, locale: PublishLocale = "en"): ParseResult {
+  const error = zodErrors(locale);
+  const result = visitConfigSchema.safeParse(document, error === undefined ? undefined : { error });
   if (result.success) return { ok: true, config: result.data };
-  return { ok: false, issues: result.error.issues.flatMap((issue) => readable(issue, "")) };
+  return {
+    ok: false,
+    issues: result.error.issues.flatMap((issue) => readable(issue, "", locale)),
+  };
 }

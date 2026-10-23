@@ -4,6 +4,7 @@
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import type {
   AdminFailure,
@@ -17,19 +18,17 @@ import type { TaskPhoto } from "./repository.ts";
 import { AnswerError } from "./routes.ts";
 import type { DownloadUrl } from "./storage.ts";
 
-const FAILURES: Record<AdminFailure, [status: number, error: string, message: string]> = {
-  not_found: [404, "Not Found", "Not found"],
-  forbidden: [403, "Forbidden", "Not available to this role"],
-  invalid_cursor: [400, "Bad Request", "querystring/cursor Not a cursor of this list"],
-  hidden_filter: [
-    400,
-    "Bad Request",
-    "querystring/user_id: Staff names are hidden from the client",
-  ],
-};
+const FAILURES = (
+  m: Messages,
+): Record<AdminFailure, [status: number, error: string, message: string]> => ({
+  not_found: [404, "Not Found", m.common.notFound],
+  forbidden: [403, "Forbidden", m.common.notForRole],
+  invalid_cursor: [400, "Bad Request", `querystring/cursor ${m.common.notCursor}`],
+  hidden_filter: [400, "Bad Request", `querystring/user_id: ${m.common.namesHidden}`],
+});
 
 function sendFailure(reply: FastifyReply, reason: AdminFailure) {
-  const [status, error, message] = FAILURES[reason];
+  const [status, error, message] = FAILURES(messages())[reason];
   return reply.code(status).send({ statusCode: status, error, message });
 }
 
@@ -57,7 +56,7 @@ const VisitListQuery = z
   // ISO dates compare as strings.
   .refine((q) => q.from === undefined || q.to === undefined || q.from <= q.to, {
     path: ["to"],
-    message: "Must not be before from",
+    error: () => messages().common.toBeforeFrom,
   });
 
 const RejectionListQuery = z.object({

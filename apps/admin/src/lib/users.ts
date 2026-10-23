@@ -77,7 +77,7 @@ export function updateRequest(user: ProjectUser, values: UserFormValues) {
 
 /**
  * A refused create or change next to its field: the API names the supervisor field in its message
- * (`body/supervisor_id …`), a taken email is a 409 about the email. Editing has no email field:
+ * (`body/supervisor_id …`), any other 409 of a create is about the email. Editing has no email field:
  * a refusal about the account (e.g. a new role for a member of another project) goes to the form.
  */
 export function userFormErrors(err: unknown, creating = true): UserFormErrors {
@@ -88,8 +88,9 @@ export function userFormErrors(err: unknown, creating = true): UserFormErrors {
     if (key !== "email" || creating) return { [key]: field[2] };
   }
   if (!creating) return { form: err.message.replace(/^body\/email\s+/, "") };
-  if (err.status === 409 && /email|already a member|exactly one project/i.test(err.message))
-    return { email: err.message };
+  // Creating refuses with 409 only about the email (a member already, another client, another
+  // project): by status, the text is in the user's language (ADR-0094 п. 6).
+  if (err.status === 409) return { email: err.message };
   return { form: err.message };
 }
 

@@ -2,6 +2,7 @@
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import type {
   CancelReason,
@@ -14,37 +15,37 @@ import type {
 } from "./service.ts";
 import { hasIanaShape } from "./timezone.ts";
 
-const TIMEZONE_HINT = "an IANA time zone, e.g. Europe/Warsaw";
+const STATUS = (m: Messages) =>
+  ({
+    forbidden: [403, "Forbidden", m.auth.platformAdminOnly],
+    not_found: [404, "Not Found", m.common.notFound],
+    invalid_timezone: [400, "Bad Request", `body/timezone ${m.common.notIanaZone}`],
+  }) as const;
 
-const STATUS = {
-  forbidden: [403, "Forbidden", "Platform admin only"],
-  not_found: [404, "Not Found", "Not found"],
-  invalid_timezone: [400, "Bad Request", `body/timezone Not ${TIMEZONE_HINT}`],
-} as const;
-
-const NAME_TAKEN = {
-  tenant: "A client with this name already exists",
-  project: "This client already has a project with this name",
-};
+const NAME_TAKEN = (m: Messages) => ({
+  tenant: m.projects.tenantNameTaken,
+  project: m.projects.projectNameTaken,
+});
 
 /** Sends the failure of a service result; the message never carries data of the request. */
 function sendFailure(
   reply: FastifyReply,
   result: Exclude<Result<unknown>, { ok: true }>,
-  entity: keyof typeof NAME_TAKEN,
+  entity: "tenant" | "project",
 ) {
+  const m = messages();
   const [status, error, message] =
     result.reason === "name_taken"
-      ? ([409, "Conflict", NAME_TAKEN[entity]] as const)
-      : STATUS[result.reason];
+      ? ([409, "Conflict", NAME_TAKEN(m)[entity]] as const)
+      : STATUS(m)[result.reason];
   return reply.code(status).send({ statusCode: status, error, message });
 }
 
 const name = z.string().trim().min(1).max(200);
 
 const timezone = z
-  .string({ error: `Required: ${TIMEZONE_HINT}` })
-  .refine(hasIanaShape, { error: `Not ${TIMEZONE_HINT}` })
+  .string({ error: () => messages().projects.timezoneRequired })
+  .refine(hasIanaShape, { error: () => messages().common.notIanaZone })
   .meta({ description: "IANA time zone of the project, e.g. Europe/Warsaw (ADR-0003)" });
 
 const Tenant = z
@@ -109,7 +110,7 @@ const UpdateProjectSettingsRequest = z
     edit_window_hours: z.number().int().min(0).max(23).optional(),
     sync_reminder_time: z
       .string()
-      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: "Not a time HH:MM" })
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { error: () => messages().projects.notTime })
       .optional(),
     price_hint: z.boolean().optional(),
   })
@@ -134,7 +135,7 @@ const CreateCancelReasonRequest = z
       .string()
       .max(50)
       .regex(/^[a-z][a-z0-9_]*$/, {
-        error: "Lowercase Latin letters, digits and _, starting with a letter",
+        error: () => messages().projects.reasonKey,
       }),
     name: reasonName,
   })
@@ -144,22 +145,13 @@ const UpdateCancelReasonRequest = z
   .strictObject({ name: reasonName.optional(), active: z.boolean().optional() })
   .meta({ id: "UpdateCancelReasonRequest" });
 
-const CANCEL_REASON_REFUSALS = {
-  not_found: [404, "Not Found", "Not found"],
-  forbidden: [
-    403,
-    "Forbidden",
-    "Only Platform admin and the Project admin manage project settings",
-  ],
-  key_taken: [409, "Conflict", "body/key This key is already used in the project"],
-  last_active: [
-    409,
-    "Conflict",
-    "body/active At least one reason must stay active, otherwise phones cannot cancel a visit",
-  ],
-} as const;
-
-const SETTINGS_FORBIDDEN = "Only Platform admin and the Project admin manage project settings";
+const CANCEL_REASON_REFUSALS = (m: Messages) =>
+  ({
+    not_found: [404, "Not Found", m.common.notFound],
+    forbidden: [403, "Forbidden", m.projects.settingsForbidden],
+    key_taken: [409, "Conflict", `body/key ${m.projects.reasonKeyTaken}`],
+    last_active: [409, "Conflict", `body/active ${m.projects.lastActiveReason}`],
+  }) as const;
 
 const TenantParams = z.object({ tenantId: z.uuid() });
 const ProjectParams = z.object({ projectId: z.uuid() });
@@ -302,9 +294,11 @@ export function adminRoutes(service: ProjectsService, auth: Auth): FastifyPlugin
     const sendSettings = (reply: FastifyReply, result: Result<DeviceSettings>) => {
       if (result.ok) return reply.send(settingsBody(result.value));
       if (result.reason === "forbidden") {
-        return reply
-          .code(403)
-          .send({ statusCode: 403, error: "Forbidden", message: SETTINGS_FORBIDDEN });
+        return reply.code(403).send({
+          statusCode: 403,
+          error: "Forbidden",
+          message: messages().projects.settingsForbidden,
+        });
       }
       return sendFailure(reply, result, "project");
     };
@@ -354,7 +348,7 @@ export function adminRoutes(service: ProjectsService, auth: Auth): FastifyPlugin
 
     const sendReason = (reply: FastifyReply, result: CancelReasonResult, created = false) => {
       if (result.ok) return reply.code(created ? 201 : 200).send(reasonBody(result.value));
-      const [status, error, message] = CANCEL_REASON_REFUSALS[result.reason];
+      const [status, error, message] = CANCEL_REASON_REFUSALS(messages())[result.reason];
       return reply.code(status).send({ statusCode: status, error, message });
     };
     const reasonRefusals = {

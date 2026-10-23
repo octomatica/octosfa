@@ -2,6 +2,7 @@
 // day. Results are plain values; routes.ts turns them into HTTP responses.
 import type { AppDatabase, Transaction } from "@sfa/db";
 import { lockChangeSeq } from "@sfa/db";
+import { messages } from "../../i18n/index.ts";
 import type { CurrentUser } from "../auth/index.ts";
 import {
   FileError,
@@ -33,7 +34,7 @@ import { type PlanRowError, type RuleFields, type RuleRow, ruleRows } from "./ru
 export const PLAN_EDITOR_ROLES: readonly AdminRole[] = ["platform_admin", "project_admin"];
 
 /** Name shown for a person who is no longer a field worker of the project. */
-export const FORMER_FIELD_WORKER = "Former field worker";
+const formerFieldWorker = () => messages().catalog.formerFieldWorker;
 
 export type Result<T> =
   | { ok: true; value: T }
@@ -209,7 +210,7 @@ export class PlanService {
       const outlet = outlets.get(outletId);
       return {
         ...rule,
-        user: { id: userId, name: names.get(userId) ?? FORMER_FIELD_WORKER },
+        user: { id: userId, name: names.get(userId) ?? formerFieldWorker() },
         outlet: {
           id: outletId,
           externalCode: outlet?.externalCode ?? "",
@@ -274,39 +275,39 @@ export class PlanService {
         position: input.position !== undefined ? input.position : (stored?.position ?? null),
       };
       if (weekdays !== null && weekdays.length === 0) {
-        return invalid("body/weekdays Choose at least one day, or none for a one-off visit");
+        return invalid(`body/weekdays ${messages().plans.chooseDay}`);
       }
       for (const field of ["validFrom", "validTo"] as const) {
         const value = fields[field];
         if (value !== null && !isCalendarDate(value)) {
           return invalid(
-            `body/${field === "validFrom" ? "valid_from" : "valid_to"} Not a date, YYYY-MM-DD`,
+            `body/${field === "validFrom" ? "valid_from" : "valid_to"} ${messages().plans.notIsoDate}`,
           );
         }
       }
       if (weekdays === null) {
         if (fields.validFrom === null)
-          return invalid("body/valid_from A one-off visit needs its date");
+          return invalid(`body/valid_from ${messages().plans.oneOffNeedsDate}`);
         fields.validTo = fields.validFrom;
       }
       const validFrom = fields.validFrom ?? localDate(ctx.timezone, this.deps.now());
       if (fields.validTo !== null && fields.validTo < validFrom) {
-        return invalid("body/valid_to Before valid_from");
+        return invalid(`body/valid_to ${messages().plans.beforeValidFrom}`);
       }
 
       // A deactivation needs no checks: the people and outlets of an old rule may be gone.
       if (active) {
         if (!workers.some((w) => w.id === userId)) {
-          return invalid("body/user_id Not a field worker of this project");
+          return invalid(`body/user_id ${messages().common.notFieldWorker}`);
         }
         const outlet = (await this.deps.outlets.byId(tx, [outletId])).get(outletId);
-        if (!outlet) return invalid("body/outlet_id Not an outlet of this project");
-        if (!outlet.active) return invalid("body/outlet_id The outlet is deactivated");
+        if (!outlet) return invalid(`body/outlet_id ${messages().plans.notProjectOutlet}`);
+        if (!outlet.active) return invalid(`body/outlet_id ${messages().plans.outletDeactivated}`);
         const templateChanged = !stored?.active || fields.templateKey !== stored.templateKey;
         if (fields.templateKey !== null && templateChanged) {
           const keys = await this.deps.configs.currentTemplateKeys(tx, projectId);
           if (!keys?.includes(fields.templateKey)) {
-            return invalid("body/template_key No such template in the current visit config");
+            return invalid(`body/template_key ${messages().plans.noTemplate}`);
           }
         }
       }
@@ -381,27 +382,23 @@ export class PlanService {
         const userId = byEmail.get(row.email.toLowerCase());
         const outlet = outlets.get(row.outletCode);
         if (!userId) {
-          rowError("user_email", "not_field_worker", "Not a field worker of this project");
+          rowError("user_email", "not_field_worker", messages().common.notFieldWorker);
           continue;
         }
         if (!outlet) {
-          rowError("outlet_code", "unknown_outlet", "No outlet with this code in the project");
+          rowError("outlet_code", "unknown_outlet", messages().plans.noOutletWithCode);
           continue;
         }
         if (row.active && !outlet.active) {
-          rowError("outlet_code", "inactive_outlet", "The outlet is deactivated");
+          rowError("outlet_code", "inactive_outlet", messages().plans.outletDeactivated);
           continue;
         }
         if (row.active && row.templateKey !== null && !templates.has(row.templateKey)) {
-          rowError(
-            "template_key",
-            "unknown_template",
-            "No such template in the current visit config",
-          );
+          rowError("template_key", "unknown_template", messages().plans.noTemplate);
           continue;
         }
         if (row.validTo !== null && row.validFrom === null && row.validTo < today) {
-          rowError("valid_to", "invalid_date", "valid_to is before today, the start of the rule");
+          rowError("valid_to", "invalid_date", messages().plans.validToBeforeToday);
           continue;
         }
         const pair = { userId, outletId: outlet.id };
@@ -501,7 +498,7 @@ export class PlanService {
         return {
           id: r.id === "" ? null : r.id,
           ruleId: r.ruleId,
-          user: { id: r.userId, name: names.get(r.userId) ?? FORMER_FIELD_WORKER },
+          user: { id: r.userId, name: names.get(r.userId) ?? formerFieldWorker() },
           outlet: {
             id: r.outletId,
             externalCode: o?.externalCode ?? "",

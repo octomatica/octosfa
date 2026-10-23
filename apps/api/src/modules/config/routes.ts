@@ -4,6 +4,7 @@ import { PUBLISH_ISSUE_CODES } from "@sfa/config";
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import type { ConfigService, DraftView, Result, VersionRow } from "./service.ts";
 
@@ -130,22 +131,19 @@ const VersionParams = ProjectParams.extend({
   version: z.coerce.number().int().positive().max(2_147_483_647),
 });
 
-const STATUS = {
-  not_found: [404, "Not Found", "Not found"],
-  forbidden: [403, "Forbidden", "Only Platform admin and Project admin edit and publish"],
-} as const;
-
-const CONFLICT_MESSAGE = {
-  draft_conflict: "The draft was saved by someone else: load the current draft",
-  nothing_published: "Nothing is published yet: there is no version to revert to",
-} as const;
+const STATUS = (m: Messages) =>
+  ({
+    not_found: [404, "Not Found", m.common.notFound],
+    forbidden: [403, "Forbidden", m.config.forbidden],
+  }) as const;
 
 function sendFailure(reply: FastifyReply, result: Exclude<Result<unknown>, { ok: true }>) {
+  const m = messages();
   if (result.reason === "rejected") {
     return reply.code(422).send({
       statusCode: 422,
       error: "Unprocessable Entity",
-      message: "The document cannot be published",
+      message: m.config.cannotPublish,
       issues: result.issues,
     });
   }
@@ -153,12 +151,12 @@ function sendFailure(reply: FastifyReply, result: Exclude<Result<unknown>, { ok:
     return reply.code(409).send({
       statusCode: 409,
       error: "Conflict",
-      message: CONFLICT_MESSAGE[result.code],
+      message: m.config[result.code],
       code: result.code,
       draft: draftBody(result.draft),
     });
   }
-  const [status, error, message] = STATUS[result.reason];
+  const [status, error, message] = STATUS(m)[result.reason];
   return reply.code(status).send({ statusCode: status, error, message });
 }
 

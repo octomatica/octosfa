@@ -124,9 +124,8 @@ describe("requests", () => {
     expect(userFormErrors(new ApiError(409, taken))).toEqual({ email: taken });
     const other = "This email belongs to a user of another client: only Platform admin adds them";
     expect(userFormErrors(new ApiError(409, other))).toEqual({ email: other });
-    expect(userFormErrors(new ApiError(409, "The account is also a member"))).toEqual({
-      form: "The account is also a member",
-    });
+    const russian = "Этот пользователь уже участник проекта";
+    expect(userFormErrors(new ApiError(409, russian))).toEqual({ email: russian });
   });
 });
 

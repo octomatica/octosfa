@@ -176,9 +176,7 @@ describe("taskFormErrors", () => {
       taskFormErrors(new ApiError(400, "body/items/0/outlet_id must be an active outlet")),
     ).toEqual({ items: { 0: "Not an active outlet of the project" } });
     expect(
-      taskFormErrors(
-        new ApiError(400, "body/items/2/outlet_id repeats an outlet and assignee of the request"),
-      ),
+      taskFormErrors(new ApiError(400, "body/items/2 повторяет точку и исполнителя этого запроса")),
     ).toEqual({ items: { 2: "This outlet and assignee are already in the list" } });
   });
 

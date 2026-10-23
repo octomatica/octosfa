@@ -160,7 +160,7 @@ export function taskFormErrors(err: unknown, action: "set" | "change" = "set"): 
           : "You may change only the tasks you set and those of your team.",
     };
   if (err.status === 400) {
-    const item = /body\/items\/(\d+)\//.exec(err.message);
+    const item = /body\/items\/(\d+)[/ ]/.exec(err.message);
     if (item) return { items: { [Number(item[1])]: itemMessage(err.message) } };
     if (err.message.includes("body/due_date"))
       return { dueDate: "The due date must not be before today" };
@@ -171,8 +171,9 @@ export function taskFormErrors(err: unknown, action: "set" | "change" = "set"): 
   return { form: err.message };
 }
 
+/** By the path: `body/items/N` — the item repeats another, `…/assignee_id`, `…/outlet_id`. */
 function itemMessage(message: string): string {
-  if (message.includes("repeats")) return "This outlet and assignee are already in the list";
+  if (/body\/items\/\d+ /.test(message)) return "This outlet and assignee are already in the list";
   if (message.includes("assignee_id")) return "Not an active field worker or supervisor";
   return "Not an active outlet of the project";
 }

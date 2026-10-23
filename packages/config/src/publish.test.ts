@@ -4,8 +4,11 @@ import { describe, expect, test } from "vitest";
 import {
   type Catalog,
   checkPublication,
+  conditionIssues,
   PUBLISH_ISSUE_CODES,
+  type PublishLocale,
   parseVisitConfig,
+  publishTexts,
   type VisitConfig,
 } from "./index.ts";
 
@@ -233,6 +236,26 @@ describe("publication fixtures", () => {
     expect(file.startsWith("valid-")).toBe(fixture.expect.issues.length === 0);
     for (const issue of issues) expect(issue.message).not.toBe("");
   });
+
+  // ADR-0094 п. 7: the same codes and paths in Russian, every text translated.
+  test.each(publishFixtures)("$file in Russian", ({ fixture }) => {
+    const check = (locale: PublishLocale) => {
+      const result = checkPublication(documentOf(fixture), [], {
+        catalog: catalogOf(fixture.catalog),
+        locale,
+      });
+      return result.ok ? [] : result.issues;
+    };
+    const english = check("en");
+    const russian = check("ru");
+    expect(russian.map(({ path, code }) => ({ path, code }))).toEqual(
+      english.map(({ path, code }) => ({ path, code })),
+    );
+    russian.forEach((issue, i) => {
+      expect(issue.message).toMatch(/[а-яё]/i);
+      expect(issue.message).not.toBe(english[i]?.message);
+    });
+  });
 });
 
 describe("checkPublication: conditions", () => {
@@ -362,6 +385,81 @@ describe("parseVisitConfig: readable union issues", () => {
     const result = parseVisitConfig(doc);
     expect(result.ok ? [] : result.issues.map((i) => i.path)).toEqual([
       "templates.0.blocks.2.visible_if.op",
+    ]);
+  });
+});
+
+// ADR-0094 п. 7: the text of every issue in both languages; the checks pass only the values.
+describe("publishTexts", () => {
+  const all = (locale: PublishLocale) => {
+    const t = publishTexts(locale);
+    return [
+      t.duplicateKey("a", "template", "templates.0.key"),
+      t.duplicateKey("a", "template_member", "templates.0.blocks.0.key"),
+      t.duplicateKey("a", "option", "templates.0.blocks.0.questions.0.options.0.key"),
+      t.keyTypeChanged("a", "block", 1),
+      t.keyTypeChanged("a", "number", 2),
+      t.keyTypeMismatch("a", "block", "templates.0.blocks.0.key"),
+      t.keyTypeMismatch("a", "select", "templates.0.blocks.0.questions.0.key"),
+      t.schemaVersion(2, 1),
+      t.takesNoValue("answered"),
+      t.operatorNotAllowed("gt", "text", ["eq", "neq"]),
+      t.operatorNotAllowed("gt", "attribute", ["eq"]),
+      t.needsList("in"),
+      t.itemDoesNotFit("x", 0, "number", { kind: "decimal" }),
+      t.needsValue("eq"),
+      t.oneValue("eq", true),
+      t.oneValue("contains", false),
+      t.valueDoesNotFit(1, "boolean", { kind: "boolean" }),
+      t.valueDoesNotFit(1, "date", { kind: "date" }),
+      t.valueDoesNotFit(1, "attribute", { kind: "string" }),
+      t.valueDoesNotFit("c", "select", { kind: "option", options: ["a", "b"] }),
+      t.valueDoesNotFit("c", "future_type", { kind: "string" }),
+      t.readsNoAnswers("applies_to"),
+      t.readsNoAnswers("product_filter"),
+      t.isBlock("b"),
+      t.noQuestion("q"),
+      t.perProduct("q"),
+      t.notAbove("q"),
+      t.noOutletAttribute("format"),
+      t.readsNoSkuAttributes("block"),
+      t.readsNoSkuAttributes("question"),
+      t.noSkuAttribute("segment"),
+      t.noProductList("core"),
+      t.notExistingDate("2026-02-31"),
+      t.oneOf(["a", "b"]),
+    ];
+  };
+
+  test("English by default", () => {
+    expect(publishTexts()).toBe(publishTexts("en"));
+    expect(all("en")).toContain('Key "a" is already used by another template at templates.0.key');
+  });
+
+  test("every text has a Russian version", () => {
+    const english = all("en");
+    all("ru").forEach((text, i) => {
+      expect(text).toMatch(/[а-яё]/i);
+      expect(text).not.toBe(english[i]);
+    });
+    expect(all("ru")).toContain(
+      "Значение 1 не подходит к вопросу типа «да/нет»: ожидается true или false",
+    );
+  });
+
+  test("conditionIssues and parseVisitConfig take the language", () => {
+    const config = parsed(slice1());
+    const block = config.templates[0]?.blocks[0];
+    if (block === undefined) throw new Error("must have a block");
+    block.visible_if = { q: "missing", op: "answered" };
+    expect(conditionIssues(config, undefined, "ru")[0]?.message).toBe(
+      'В этом шаблоне нет вопроса "missing"',
+    );
+    const doc = slice1();
+    doc.templates[0].key = "Bad Key";
+    const result = parseVisitConfig(doc, "ru");
+    expect(result.ok ? [] : result.issues.map((i) => i.message)).toEqual([
+      "Неверная строка: должна соответствовать шаблону /^[a-z][a-z0-9_]*$/",
     ]);
   });
 });

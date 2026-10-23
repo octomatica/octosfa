@@ -2,6 +2,7 @@
 // list, or the rules of a `matrix` list. Pure: the codes of the project and the outlet attributes
 // are passed in by service.ts.
 import { STANDARD_OUTLET_ATTRIBUTES } from "@sfa/config";
+import { messages } from "../../i18n/index.ts";
 import { MAX_TEXT, normaliseHeader, type RowError } from "./rows.ts";
 import { FileError, type Table } from "./table.ts";
 
@@ -41,12 +42,12 @@ export interface MatrixRows {
 function columnIndex(header: string[], column: string, required: boolean): number | undefined {
   const index = header.findIndex((h) => normaliseHeader(h) === column);
   if (index === -1) {
-    if (required) throw new FileError(`Required columns are missing: ${column}`);
+    if (required) throw new FileError(messages().file.missingColumns([column]));
     return undefined;
   }
   const again = header.findIndex((h, i) => i > index && normaliseHeader(h) === column);
   if (again !== -1) {
-    throw new FileError(`Column «${header[again]?.trim()}» appears twice in the first row`);
+    throw new FileError(messages().file.columnTwice(header[again]?.trim() ?? ""));
   }
   return index;
 }
@@ -61,7 +62,7 @@ export function staticListRows(table: Table, codes: Pick<Codes, "products">): St
   for (const { row, cells } of table.rows) {
     const code = (cells[index] ?? "").trim();
     if (code === "") {
-      errors.push({ row, column, code: "required", message: "The SKU code is required" });
+      errors.push({ row, column, code: "required", message: messages().catalog.skuCodeRequired });
       continue;
     }
     const first = seen.get(code);
@@ -70,14 +71,19 @@ export function staticListRows(table: Table, codes: Pick<Codes, "products">): St
         row,
         column,
         code: "duplicate_code",
-        message: `The same code is already in row ${first}`,
+        message: messages().file.sameCodeInRow(first),
       });
       continue;
     }
     seen.set(code, row);
     const id = codes.products.get(code);
     if (id === undefined) {
-      errors.push({ row, column, code: "unknown_product", message: "No SKU with this code" });
+      errors.push({
+        row,
+        column,
+        code: "unknown_product",
+        message: messages().catalog.noSkuWithCode,
+      });
       continue;
     }
     productIds.push(id);
@@ -107,7 +113,7 @@ export function matrixRows(
     const header = raw.trim();
     if (header === "" || index === productIndex || index === outletIndex) return;
     const key = standard.get(normaliseHeader(header)) ?? header;
-    if (seen.has(key)) throw new FileError(`Column «${header}» appears twice in the first row`);
+    if (seen.has(key)) throw new FileError(messages().file.columnTwice(header));
     seen.add(key);
     attributeColumns.push({
       index,
@@ -129,7 +135,7 @@ export function matrixRows(
         row,
         column: headerAt(productIndex),
         code: "required",
-        message: "The SKU code is required",
+        message: messages().catalog.skuCodeRequired,
       });
     } else {
       productId = codes.products.get(productCode);
@@ -138,7 +144,7 @@ export function matrixRows(
           row,
           column: headerAt(productIndex),
           code: "unknown_product",
-          message: "No SKU with this code",
+          message: messages().catalog.noSkuWithCode,
         });
       }
     }
@@ -152,7 +158,7 @@ export function matrixRows(
           row,
           column: headerAt(outletIndex),
           code: "unknown_outlet",
-          message: "No outlet with this code",
+          message: messages().catalog.noOutletWithCode,
         });
       }
     }
@@ -166,14 +172,14 @@ export function matrixRows(
           row,
           column: header,
           code: "unknown_attribute",
-          message: "Not an outlet attribute of this project",
+          message: messages().catalog.notOutletAttribute,
         });
       } else if (value.length > MAX_TEXT) {
         rowErrors.push({
           row,
           column: header,
           code: "too_long",
-          message: `At most ${MAX_TEXT} characters`,
+          message: messages().file.tooLong(MAX_TEXT),
         });
       } else outletMatch[key] = value;
     }
@@ -182,7 +188,7 @@ export function matrixRows(
         row,
         column: headerAt(outletIndex),
         code: "outlet_with_attributes",
-        message: "Fill either the outlet code or outlet attributes, not both",
+        message: messages().catalog.outletOrAttributes,
       });
     }
 

@@ -2,6 +2,7 @@
 // проекта», RFC-3: ExcelJS). Every value stays a string here: an outlet code `00123` must not turn
 // into the number 123. Meaning of the columns is decided by outlet-rows.ts.
 import ExcelJS from "exceljs";
+import { messages } from "../../i18n/index.ts";
 
 export type FileFormat = "csv" | "xlsx";
 
@@ -32,9 +33,9 @@ export async function readTable(format: FileFormat, content: Buffer): Promise<Ta
 function toTable(lines: { row: number; cells: string[] }[]): Table {
   const filled = lines.filter((l) => l.cells.some((c) => c.trim() !== ""));
   const [first, ...rest] = filled;
-  if (!first) throw new FileError("The file is empty: the first row must name the columns");
+  if (!first) throw new FileError(messages().file.empty);
   if (rest.length > MAX_ROWS) {
-    throw new FileError(`Too many rows: at most ${MAX_ROWS} rows per file`);
+    throw new FileError(messages().file.tooManyRows(MAX_ROWS));
   }
   return { header: first.cells.map((c) => c.trim()), rows: rest };
 }
@@ -51,7 +52,7 @@ function decodeUtf8(content: Buffer): string {
     const text = new TextDecoder("utf-8", { fatal: true }).decode(content);
     return text.startsWith("﻿") ? text.slice(1) : text;
   } catch {
-    throw new FileError("The CSV file is not in UTF-8: save it as «CSV UTF-8»");
+    throw new FileError(messages().file.notUtf8);
   }
 }
 
@@ -107,7 +108,7 @@ export function readCsv(content: Buffer): { row: number; cells: string[] }[] {
       lineStart = line;
     } else cell += ch;
   }
-  if (quoted) throw new FileError(`Row ${lineStart}: a quote is opened and never closed`);
+  if (quoted) throw new FileError(messages().file.openQuote(lineStart));
   if (cell !== "" || cells.length > 0) endLine();
   return lines;
 }
@@ -138,10 +139,10 @@ async function readXlsx(content: Buffer): Promise<{ row: number; cells: string[]
     // ExcelJS types the argument as its own Buffer interface; a Node Buffer is what it reads.
     await workbook.xlsx.load(content as unknown as ExcelJS.Buffer);
   } catch {
-    throw new FileError("The file is not a valid XLSX workbook");
+    throw new FileError(messages().file.notXlsx);
   }
   const sheet = workbook.worksheets[0];
-  if (!sheet) throw new FileError("The workbook has no worksheets");
+  if (!sheet) throw new FileError(messages().file.noWorksheets);
   const lines: { row: number; cells: string[] }[] = [];
   sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
     const cells: string[] = [];

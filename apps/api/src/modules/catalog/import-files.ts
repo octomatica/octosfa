@@ -1,6 +1,8 @@
 // The import file of the catalog (CSV or XLSX, base64 in JSON) for the imports of other modules that
 // must not load `catalog` themselves: users of a project (task 4.3, ADR-0052) get it from the app
 // wiring, because `catalog` already depends on `projects`.
+
+import { messages } from "../../i18n/index.ts";
 import { decodeFile, importFile, MAX_BASE64 } from "./routes.ts";
 import { FileError, type FileFormat, readTable, type Table } from "./table.ts";
 
@@ -14,7 +16,7 @@ export const importFiles = {
     if (content.ok) return content;
     return {
       ok: false,
-      message: content.reason === "invalid_file" ? content.message : "Not a file",
+      message: content.reason === "invalid_file" ? content.message : messages().file.notAFile,
     };
   },
   /** The table of the file, or why it cannot be read; the message is safe to show. */
