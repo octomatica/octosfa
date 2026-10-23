@@ -53,6 +53,7 @@ export const en = {
     wrongApp:
       "This account cannot sign in to the admin app. Field staff use the OctoSFA mobile app.",
     failed: "Sign-in failed, try again",
+    octopusHint: "Move the cursor near the octopus · click to send a swarm of digits",
   },
   notFound: { title: "Page not found", home: "Go to the start page" },
   roles: {

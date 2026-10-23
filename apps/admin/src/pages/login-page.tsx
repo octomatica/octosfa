@@ -4,6 +4,7 @@ import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Field, FormError } from "@/features/field";
+import { OctopusBackdrop } from "@/features/octopus/octopus-backdrop";
 import { t as texts, useT } from "@/i18n";
 import { homePath } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
@@ -48,8 +49,10 @@ export function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-svh items-center justify-center bg-muted p-6">
-      <Card className="w-full max-w-sm">
+    <main className="relative flex min-h-svh items-end justify-center overflow-hidden bg-background p-6 md:items-center lg:justify-end lg:pr-[10vw]">
+      <OctopusBackdrop hint={t.octopusHint} />
+      {/* The octopus swims behind the form: it stays in front and takes no part in his reactions. */}
+      <Card className="relative z-10 w-full max-w-sm shadow-lg">
         <CardHeader>
           <CardTitle>
             <Brand />
