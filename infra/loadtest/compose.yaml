@@ -145,6 +145,8 @@ services:
   k6:
     profiles: [ops]
     image: grafana/k6:1.0.0
+    # The user of the API image that wrote data/: credentials.csv is readable by it only.
+    user: "1000"
     cpuset: ${K6_CPUSET:-7}
     volumes:
       - ./k6:/scripts:ro

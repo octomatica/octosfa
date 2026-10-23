@@ -16,6 +16,10 @@ chmod 777 data results
 
 export API_IMAGE=${API_IMAGE:-octosfa-api:loadtest}
 compose() { docker compose -p octosfa-loadtest --env-file .env -f compose.yaml "$@"; }
+# k6 exits with 99 when thresholds fail: that is a result to report, not an error of the run.
+k6_status() {
+  [ "$1" = 0 ] || [ "$1" = 99 ] || { echo "k6 failed with $1" >&2; exit 1; }
+}
 log() { echo "[$(date -u +%H:%M:%S)] $*" | tee -a results/timings.txt; }
 sql() { compose exec -T postgres psql -U postgres -d sfa -v ON_ERROR_STOP=1 -At "$@"; }
 
@@ -131,9 +135,10 @@ case "${1:-}" in
     log "reports $label: warm-up"
     run_k6 -e DURATION=1m -e ADMINS="$admins" >/dev/null 2>&1 || true
     log "reports $label: $duration, $admins admins"
-    # Thresholds that fail are a result, not an error of the run.
+    status=0
     run_k6 -e DURATION="$duration" -e ADMINS="$admins" \
-      --summary-export "/results/reports-$label.json" 2>&1 | tee "results/reports-$label.txt" || true
+      --summary-export "/results/reports-$label.json" 2>&1 | tee "results/reports-$label.txt" || status=$?
+    k6_status "$status"
     log "reports $label: done"
     ;;
   peak)
@@ -148,9 +153,12 @@ case "${1:-}" in
       done
     ) &
     sampler=$!
+    status=0
     compose run --rm k6 run --quiet -e API=http://api:3000 -e PROJECT="$(project project_id)" \
       -e DATA=/data -e WARMUP_MIN="$warmup" -e PEAK_MIN="$peak" \
-      --summary-export /results/peak.json /scripts/peak.js 2>&1 | tee results/peak.txt || true
+      --summary-export /results/peak.json /scripts/peak.js 2>&1 | tee results/peak.txt || status=$?
+    [ "$status" = 0 ] || [ "$status" = 99 ] || kill "$sampler" || true
+    k6_status "$status"
     # Let the worker finish what is queued, then measure.
     for _ in $(seq 1 40); do
       [ "$(sql -c "SELECT count(*) FROM rpt_outbox")" = 0 ] && break
