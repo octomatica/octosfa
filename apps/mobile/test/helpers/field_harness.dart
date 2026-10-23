@@ -11,6 +11,8 @@ import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/field_data.dart';
 import 'package:sfa/data/team.dart';
 import 'package:sfa/data/visits.dart';
+import 'package:sfa/device/about_app.dart';
+import 'package:sfa/device/share.dart';
 import 'package:sfa/device/storage.dart';
 import 'package:sfa/location/geolocation.dart';
 import 'package:sfa/map/map_tiles.dart';
@@ -20,6 +22,15 @@ import 'package:sfa/photos/gallery.dart';
 import 'package:sfa/photos/photo_processing.dart';
 
 import 'fake_api.dart' show projectId, userId;
+
+/// The share sheet in tests: keeps what was shared.
+class FakeShare implements TextShare {
+  final shared = <({String text, String? subject})>[];
+
+  @override
+  Future<void> share(String text, {String? subject, Rect? origin}) async =>
+      shared.add((text: text, subject: subject));
+}
 
 /// Location of the phone in tests: [fix] answers at once, null never answers (GPS silent).
 class FakeLocation implements LocationPlatform {
@@ -202,6 +213,8 @@ FieldWork fieldWork(
   MapsLauncher? maps,
   MapTiles? tiles,
   bool team = false,
+  AboutApp? about,
+  TextShare? share,
 }) {
   var n = 0;
   return FieldWork(
@@ -222,6 +235,8 @@ FieldWork fieldWork(
     maps: maps ?? FakeMaps(),
     tiles: tiles,
     team: team ? TeamData(db, clock: clock) : null,
+    about: about,
+    share: share ?? FakeShare(),
     newId: () => '00000000-0000-4000-8000-${(++n).toString().padLeft(12, '0')}',
   );
 }

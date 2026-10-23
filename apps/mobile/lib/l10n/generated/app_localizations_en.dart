@@ -97,10 +97,105 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reminderContinue => 'Continue';
 
   @override
-  String get accountMenu => 'Account';
+  String get accountLanguage => 'Language';
 
   @override
-  String get accountLanguage => 'Language';
+  String get settingsTitle => 'Settings';
+
+  @override
+  String get settingsVersion => 'Version';
+
+  @override
+  String settingsVersionValue(String version, String build) {
+    return '$version, build $build';
+  }
+
+  @override
+  String get settingsTechInfo => 'Technical information';
+
+  @override
+  String get settingsTechInfoHint => 'For support';
+
+  @override
+  String get techInfoHint =>
+      'If something does not work, send this to support. There are no passwords here.';
+
+  @override
+  String get techInfoShare => 'Share';
+
+  @override
+  String get techInfoCopy => 'Copy';
+
+  @override
+  String get techInfoCopied => 'Copied';
+
+  @override
+  String get techInfoSubject => 'OctoSFA: technical information';
+
+  @override
+  String get techApp => 'App';
+
+  @override
+  String get techEnvironment => 'Environment';
+
+  @override
+  String get techServer => 'Server';
+
+  @override
+  String get techDeviceId => 'Device ID';
+
+  @override
+  String get techDevice => 'Device';
+
+  @override
+  String get techOs => 'OS';
+
+  @override
+  String get techLanguage => 'App language';
+
+  @override
+  String get techPhoneLocale => 'Phone language';
+
+  @override
+  String get techTimeZone => 'Time zone';
+
+  @override
+  String get techPhoneTime => 'Phone time';
+
+  @override
+  String get techFreeSpace => 'Free space';
+
+  @override
+  String techFreeSpaceValue(String size) {
+    return '$size GB';
+  }
+
+  @override
+  String get techUnknown => 'unknown';
+
+  @override
+  String get techUser => 'User';
+
+  @override
+  String get techUserId => 'User ID';
+
+  @override
+  String get techProject => 'Project';
+
+  @override
+  String get techProjectId => 'Project ID';
+
+  @override
+  String get techLastSync => 'Last sync';
+
+  @override
+  String get techWaiting => 'Waiting to be sent';
+
+  @override
+  String get techRejected => 'Rejected';
+
+  @override
+  String get techNothing => 'nothing';
 
   @override
   String get languageSystem => 'System';
