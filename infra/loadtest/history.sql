@@ -34,6 +34,12 @@ CREATE FUNCTION pg_temp.rnd(key text) RETURNS double precision
   LANGUAGE sql IMMUTABLE
   AS $$ SELECT (hashtextextended(key, 7) & 281474976710655)::double precision / 281474976710656 $$;
 
+-- Id derived from a key: md5 with the version (4) and variant bits of RFC 9562, as the API's
+-- schemas check them in responses.
+CREATE FUNCTION pg_temp.uid(key text) RETURNS uuid
+  LANGUAGE sql IMMUTABLE
+  AS $$ SELECT (substr(h, 1, 12) || '4' || substr(h, 14, 3) || '8' || substr(h, 18))::uuid FROM md5(key) h $$;
+
 -- Month partitions of the past days first: rows of a month without one would land in `*_default`,
 -- and `sfa_create_month_partitions` never makes that month afterwards. Existing ones are skipped.
 DO $$
@@ -99,7 +105,7 @@ BEGIN
     -- Planned visits: every active weekly rule on its weekdays (weeks counted from valid_from).
     INSERT INTO visit_plan (id, tenant_id, project_id, user_id, outlet_id, plan_date, rule_id,
                             template_key, position)
-    SELECT md5('lt-plan|' || r.id || '|' || d::date)::uuid, t, p, r.user_id, r.outlet_id, d::date,
+    SELECT pg_temp.uid('lt-plan|' || r.id || '|' || d::date), t, p, r.user_id, r.outlet_id, d::date,
            r.id, r.template_key, r.position
       FROM visit_plan_rule r
      CROSS JOIN generate_series(m_from, m_to, interval '1 day') d
@@ -130,7 +136,7 @@ BEGIN
            CASE WHEN s.has_point THEN s.distance END,
            CASE WHEN s.has_point THEN s.distance > 100 END
       FROM (
-        SELECT md5('lt-visit|' || vp.id)::uuid AS id, vp.id AS plan_id, vp.user_id, vp.outlet_id,
+        SELECT pg_temp.uid('lt-visit|' || vp.id) AS id, vp.id AS plan_id, vp.user_id, vp.outlet_id,
                vp.plan_date, pg_temp.rnd('fate|' || vp.id) AS fate,
                CASE WHEN pg_temp.rnd('fate|' || vp.id) < 0.11 THEN 'cancelled'::visit_status
                     ELSE 'completed'::visit_status END AS status,
@@ -170,7 +176,7 @@ BEGIN
            -- Past the twelve months of the history: retention leaves the test's photos alone.
            f.received_at + interval '13 months'
       FROM (
-        SELECT md5('lt-photo|' || v.id || '|' || q.key || '|' || q.n)::uuid AS id, v.id AS visit_id,
+        SELECT pg_temp.uid('lt-photo|' || v.id || '|' || q.key || '|' || q.n) AS id, v.id AS visit_id,
                v.local_date, q.key AS question_key, v.received_at,
                CASE WHEN q.key = 'shelf_photo_after' THEN v.finished_at - interval '2 minutes'
                     ELSE v.started_at + interval '2 minutes' END AS taken_at

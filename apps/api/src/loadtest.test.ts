@@ -290,4 +290,14 @@ describe("the peak and the history", () => {
     }
     expect(failures.slice(0, 5)).toEqual([]);
   });
+
+  test("the photo report of k6 opens on the history: its ids pass the response schema", async () => {
+    const res = await h.app.inject({
+      method: "GET",
+      url: `${SURFACES.admin.prefix}/projects/${project.projectId}/photo-report?from=${addDays(day, -14)}&to=${addDays(day, -1)}&limit=60`,
+      headers: { authorization: `Bearer ${await token(project.projectAdmin, "admin")}` },
+    });
+    expect(res.statusCode, res.body).toBe(200);
+    expect(res.json<{ visits: unknown[] }>().visits.length).toBeGreaterThan(0);
+  });
 });
