@@ -2,10 +2,11 @@
 // help page with its tree, search and FAQ, on a fake API and the articles of docs/help.
 import { QueryClient } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { App } from "@/app";
+import { setLanguagePreference } from "@/i18n/locale";
 import type { SessionUser } from "@/lib/session";
 import {
   FakeServer,
@@ -152,6 +153,43 @@ describe("help page", () => {
     await open("/help?article=platform-admin%2Fclients-and-projects", platformAdmin());
     const article = await screen.findByRole("article", { name: "Clients and projects" });
     await userEvent.click(within(article).getByRole("link", { name: "Outlets" }));
+    expect(await screen.findByRole("article", { name: "Outlets" })).toBeTruthy();
+  });
+});
+
+describe("R-7: help in Russian", () => {
+  afterEach(() => setLanguagePreference("system"));
+
+  test("«?» opens the Russian article of the screen", async () => {
+    setLanguagePreference("ru");
+    await open(`/projects/${IDS.project}/outlets`, projectAdmin());
+    await userEvent.click(await screen.findByRole("button", { name: "Справка по этому экрану" }));
+    const panel = screen.getByRole("complementary", { name: "Справка по этому экрану" });
+    expect(await within(panel).findByRole("heading", { name: "Точки" })).toBeTruthy();
+    expect(within(panel).getByText(/Назначить сотрудника/)).toBeTruthy();
+  });
+
+  test("the tree, the article and the search are Russian", async () => {
+    setLanguagePreference("ru");
+    await open("/help?article=project-admin%2Foutlets", projectAdmin());
+    expect(await screen.findByRole("article", { name: "Точки" })).toBeTruthy();
+    expect(
+      screen.getByRole("link", { name: "Списки товаров и матрица ассортимента" }),
+    ).toBeTruthy();
+
+    // A Russian word finds the Russian article; the English one is not searched.
+    await userEvent.type(screen.getByRole("searchbox"), "снять");
+    expect(screen.getByRole("button", { name: "Точки" })).toBeTruthy();
+    await userEvent.clear(screen.getByRole("searchbox"));
+    await userEvent.type(screen.getByRole("searchbox"), "unassign");
+    expect(screen.queryByRole("button", { name: "Точки" })).toBeNull();
+  });
+
+  test("switching back to English shows the English article", async () => {
+    setLanguagePreference("ru");
+    await open("/help?article=project-admin%2Foutlets", projectAdmin());
+    expect(await screen.findByRole("article", { name: "Точки" })).toBeTruthy();
+    act(() => setLanguagePreference("en"));
     expect(await screen.findByRole("article", { name: "Outlets" })).toBeTruthy();
   });
 });

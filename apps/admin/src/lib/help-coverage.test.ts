@@ -5,7 +5,7 @@ import { describe, expect, test } from "vitest";
 import { createAppRouter } from "../router";
 import { FakeServer, fakeApi } from "../testing/fake-api";
 import { articleForRoute, type HelpRole, linkedArticle, visibleArticles } from "./help";
-import { HELP_ARTICLES } from "./help-texts";
+import { HELP_ARTICLES, HELP_ARTICLES_RU } from "./help-texts";
 
 const ALL: HelpRole[] = ["platform_admin", "project_admin", "supervisor", "observer"];
 const PROJECT_TEAM: HelpRole[] = ["platform_admin", "project_admin", "supervisor"];
@@ -98,5 +98,32 @@ describe("help coverage", () => {
   test("the FAQ is there for every role", () => {
     for (const role of ALL)
       expect(visibleArticles(HELP_ARTICLES, new Set([role])).map((a) => a.id)).toContain("faq");
+  });
+
+  // ADR-0094 п. 10: «an article together with the feature» means both languages.
+  test("every article has its Russian pair with the same roles, routes and order", () => {
+    const ru = new Map(HELP_ARTICLES_RU.map((a) => [a.id, a]));
+    for (const article of HELP_ARTICLES) {
+      const pair = ru.get(article.id);
+      expect(pair, `docs/help/${article.id}.ru.md`).toBeDefined();
+      expect(
+        { roles: pair?.roles, routes: pair?.routes, order: pair?.order },
+        `docs/help/${article.id}.ru.md`,
+      ).toEqual({ roles: article.roles, routes: article.routes, order: article.order });
+    }
+    expect(HELP_ARTICLES_RU.map((a) => a.id).sort()).toEqual(HELP_ARTICLES.map((a) => a.id).sort());
+  });
+
+  test("a Russian article links to the same articles as its English one", () => {
+    const linked = (article: { id: string; body: string }) =>
+      [...article.body.matchAll(/\]\(([^)\s]+)\)/g)]
+        .map(([, href = ""]) => linkedArticle(article.id, href))
+        .filter((id) => id !== undefined)
+        .sort();
+    const en = new Map(HELP_ARTICLES.map((a) => [a.id, a]));
+    for (const article of HELP_ARTICLES_RU) {
+      const source = en.get(article.id);
+      if (source) expect(linked(article), article.id).toEqual(linked(source));
+    }
   });
 });
