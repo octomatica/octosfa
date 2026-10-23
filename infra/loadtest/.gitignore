@@ -1,0 +1,5 @@
+# The stand writes these (run.sh): passwords of a throwaway database, the results of a run.
+.env
+.env.next
+data/
+results/

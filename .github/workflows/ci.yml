@@ -38,6 +38,7 @@ jobs:
       mobile_release: ${{ steps.paths.outputs.mobile_release }}
       staging: ${{ steps.paths.outputs.staging }}
       help: ${{ steps.paths.outputs.help }}
+      loadtest: ${{ steps.paths.outputs.loadtest }}
       base: ${{ steps.base.outputs.base }}
       ts_runner: ${{ steps.runner.outputs.ts }}
       dart_runner: ${{ steps.runner.outputs.dart }}
@@ -109,6 +110,11 @@ jobs:
       - name: Admin help articles (format, coverage of the routes)
         if: needs.changes.outputs.help == 'true'
         run: pnpm turbo run test --filter=@sfa/admin --log-order=stream
+      # The history generator of the load test (infra/loadtest/history.sql, ADR-0093) is run by the
+      # tests of the API and the worker; turbo finds no package in infra/.
+      - name: Load-test history generator
+        if: needs.changes.outputs.loadtest == 'true'
+        run: pnpm turbo run test --filter=@sfa/api --filter=@sfa/worker --log-order=stream
       - name: Generated contracts match the code (gate 2)
         run: scripts/ci/contracts-check.sh
       - name: OpenAPI compatibility with the base commit (gate 2, mobile API blocks)

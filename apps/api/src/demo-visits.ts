@@ -58,6 +58,13 @@ export interface DemoVisitDeps {
     | ((url: string, headers: Record<string, string>, body: Buffer) => Promise<void>)
     | undefined;
   photos: DemoPhotos;
+  /**
+   * Set — visits are built and checked but not sent: each goes here instead of `PUT /visits`, as
+   * accepted (the load test sends them later, ADR-0093).
+   */
+  capture?:
+    | ((email: string, visitId: string, body: Record<string, unknown>) => Promise<void>)
+    | undefined;
   /** One line of progress for the operator. */
   log(line: string): void;
 }
@@ -70,6 +77,8 @@ export interface DemoVisitOptions {
   workers?: readonly string[] | undefined;
   /** How many past days, ending yesterday of the project. */
   days: number;
+  /** Last of the days; default — yesterday of the project. */
+  lastDay?: string | undefined;
   seed: string;
 }
 
@@ -538,6 +547,10 @@ class Run {
       this.summary.repeated++;
       return true;
     }
+    if (this.deps.capture) {
+      await this.deps.capture(worker, visitId, body);
+      return true;
+    }
     const res = await this.call(
       { email: worker, app: "mobile" },
       "PUT",
@@ -858,7 +871,7 @@ export async function seedDemoVisits(
   const run = new Run(deps, options);
   const { timezone } = await run.project();
   const today = localDate(realNow, timezone);
-  const first = addDays(today, -options.days);
+  const first = addDays(options.lastDay ?? addDays(today, -1), 1 - options.days);
   const days = Array.from({ length: options.days }, (_, i) => addDays(first, i));
   run.summary.days = days;
 

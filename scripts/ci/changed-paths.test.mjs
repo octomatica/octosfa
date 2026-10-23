@@ -52,6 +52,7 @@ const none = {
   mobile_release: "false",
   staging: "false",
   help: "false",
+  loadtest: "false",
 };
 
 test("markdown only (CLAUDE.md of a package, docs) triggers no job", () => {
@@ -59,6 +60,14 @@ test("markdown only (CLAUDE.md of a package, docs) triggers no job", () => {
     filters(["apps/api/CLAUDE.md", "docs/rfc/0001-offline-sync.md", "README.md"]),
     none,
   );
+});
+
+test("the load-test stand triggers ts: the API and worker tests run its history.sql", () => {
+  assert.deepEqual(filters(["infra/loadtest/history.sql"]), {
+    ...none,
+    ts: "true",
+    loadtest: "true",
+  });
 });
 
 test("an article of the admin help triggers ts and staging: it is built into the admin", () => {

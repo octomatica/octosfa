@@ -148,6 +148,10 @@ infra/staging/b2-lifecycle.sh octosfa-staging-photos --apply   # шаг 3: ст�
 
 Локально `minio-init` ставит аналог на MinIO (`mc ilm rule import`: `Expiration.Days = 7` на `exports/`).
 
+## Нагрузочный тест
+
+Задача 7.14, [ADR-0093](../docs/adr/0093-load-test-stand.md), подробности и запуск — [loadtest/README.md](loadtest/README.md). Временный сервер Vultr на один прогон: workflow `loadtest.yml` (только вручную, Environment `loadtest` с подтверждением владельца, секрет `VULTR_API_KEY`) создаёт его, гоняет `loadtest/run.sh` и удаляет в шаге `if: always()`. Стенд `loadtest/compose.yaml` — свой, не staging: одноразовые пароли в `.env` стенда, порты наружу не публикуются. `loadtest/history.sql` пишет и рабочие таблицы, и витрины — он обязан давать те же строки, что `rebuild-reports` (тест `apps/worker/src/marts/loadtest-history.test.ts`); меняешь `refresh.ts` воркера — правь и его. Изменения `infra/loadtest/` запускают в CI тесты API и воркера (`loadtest` в `scripts/ci/changed-paths.sh`).
+
 ## Раннер mobile-it
 
 CI-джоб `mobile-it` (эмулятор Android) может идти на машине владельца — Mac (M1) или Manjaro Linux — вместо раннера GitHub: там уже стоят Flutter, Java, SDK, AVD и прогретый Gradle, поэтому шагов установки нет. Куда идёт джоб, решает переменная репозитория `MOBILE_IT_RUNNER`:
