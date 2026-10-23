@@ -109,7 +109,7 @@ void main() {
     expect(find.text('0 из 1 обязательных'), findsWidgets);
 
     await tapKey(tester, 'block.before');
-    expect(find.text('Назад к визиту'), findsOneWidget);
+    expect(find.text('Следующий блок'), findsOneWidget);
     await tapKey(tester, 'photo.add.shelf_photo_before');
     await tapKey(tester, 'camera.shutter');
     await tapKey(tester, 'camera.done');
