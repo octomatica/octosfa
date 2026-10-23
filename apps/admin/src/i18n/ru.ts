@@ -71,6 +71,8 @@ export const ru: Messages = {
   projectNav: {
     label: "Проект",
     switcher: "Проект",
+    hide: "Скрыть меню",
+    show: "Показать меню",
     groups: { overview: "Обзор", field: "Работа в поле", setup: "Настройка" },
     home: "Главная",
     reports: "Отчёты",

@@ -21,7 +21,8 @@ Every screen of a project has its menu on the left:
 - **Setup** — **Visit plan**, **Outlets**, **Products**, **Product lists**, **Visit template**,
   **Users** and **Settings**.
 
-The open screen is highlighted. With several projects, the list at the top of the menu switches to
+The open screen is highlighted. The button next to the project name hides the menu, and the button
+in its place shows it again; the browser remembers your choice. With several projects, the list at the top of the menu switches to
 another project and opens its home page. The visit builder takes the whole window, so it has no
 menu: **← Visit template** leads back.
 

@@ -1,4 +1,6 @@
 import { Link, useMatches, useNavigate } from "@tanstack/react-router";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { useProjects, useTenantProjects } from "@/features/queries";
 import { useT } from "@/i18n";
 import { ownProjects } from "@/lib/access";
@@ -9,12 +11,26 @@ import type { SessionUser } from "@/lib/session";
  * The side menu of every screen of a project (issue 322, RFC-4 «Навигация админки»): the project
  * with a switch to the user's other projects, then the sections of their role in groups.
  */
-export function ProjectNav({ user, projectId }: { user: SessionUser; projectId: string }) {
+export function ProjectNav({
+  user,
+  projectId,
+  onHide,
+}: {
+  user: SessionUser;
+  projectId: string;
+  /** «Hide menu» (issue 322): the screen takes the whole width until «Show menu». */
+  onHide: () => void;
+}) {
   const t = useT().projectNav;
   const route = useMatches({ select: (matches) => matches.at(-1)?.fullPath ?? "" });
   return (
-    <nav aria-label={t.label} className="grid content-start gap-5 text-sm">
-      <ProjectSwitch user={user} projectId={projectId} />
+    <nav id={MENU_ID} aria-label={t.label} className="grid content-start gap-5 text-sm">
+      <div className="flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <ProjectSwitch user={user} projectId={projectId} />
+        </div>
+        <MenuToggle hidden={false} onToggle={onHide} />
+      </div>
       {projectSections(user, projectId).map((group) => (
         <div key={group.label} className="grid gap-1">
           <p className="px-2 text-xs font-medium text-muted-foreground uppercase">{group.label}</p>
@@ -76,5 +92,62 @@ function ProjectSwitch({ user, projectId }: { user: SessionUser; projectId: stri
         </option>
       ))}
     </select>
+  );
+}
+
+const MENU_ID = "project-menu";
+/** Key in localStorage: the menu is hidden in this browser (a convenience of one viewer). */
+export const MENU_HIDDEN_KEY = "sfa.projectMenuHidden";
+
+/** Whether the project menu is hidden, remembered in the browser; storage may be unavailable. */
+export function useMenuHidden(): [boolean, (hidden: boolean) => void] {
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem(MENU_HIDDEN_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  const set = (value: boolean) => {
+    try {
+      if (value) localStorage.setItem(MENU_HIDDEN_KEY, "1");
+      else localStorage.removeItem(MENU_HIDDEN_KEY);
+    } catch {
+      // Without storage the choice lasts until the page is reloaded.
+    }
+    setHidden(value);
+  };
+  return [hidden, set];
+}
+
+/** «Hide menu» in the menu, «Show menu» above the screen while it is hidden. */
+export function MenuToggle({ hidden, onToggle }: { hidden: boolean; onToggle: () => void }) {
+  const t = useT().projectNav;
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      className="px-2"
+      aria-label={hidden ? t.show : t.hide}
+      title={hidden ? t.show : t.hide}
+      aria-expanded={!hidden}
+      aria-controls={hidden ? undefined : MENU_ID}
+      onClick={onToggle}
+    >
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 24 24"
+        className="size-4"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <path d="M9 3v18" />
+        <path d={hidden ? "m14 9 3 3-3 3" : "m16 15-3-3 3-3"} />
+      </svg>
+    </Button>
   );
 }
