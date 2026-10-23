@@ -120,6 +120,11 @@ describe("report_export_pending", () => {
   test("queued and stalled running exports of every project, ids only, without a context", async () => {
     // From gate/seed.sql: the queued ZIP of project A2.
     const seeded = "0a000000-0000-4000-8000-000000000131";
+    // The seed is dated: keep its export in its 7 days whatever the day of the run.
+    await q(
+      `UPDATE report_export SET created_at = now(), expires_at = now() + interval '7 days' WHERE id = $1`,
+      [seeded],
+    );
     const { rows } = await insertA("kind", sql`'zip'`);
     const queued = rows[0]?.id as string;
     const running = (await insertA("kind, status", sql`'zip', 'running'`)).rows[0]?.id as string;
