@@ -1,5 +1,6 @@
 import { type FormEvent, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useT } from "@/i18n";
 import type { FormErrors } from "@/lib/errors";
 import {
   browserTimeZone,
@@ -24,6 +25,7 @@ export function CreateProjectForm({
 }: {
   onCreate: (project: NewProject) => Promise<FormErrors | undefined>;
 }) {
+  const t = useT().tenants;
   const zones = useMemo(knownTimeZones, []);
   const [name, setName] = useState("");
   const [timezone, setTimezone] = useState(browserTimeZone);
@@ -49,7 +51,7 @@ export function CreateProjectForm({
     <form onSubmit={submit} noValidate className="grid gap-4 sm:max-w-md">
       <Field
         id="project-name"
-        label="Project name"
+        label={t.projectName}
         value={name}
         maxLength={NAME_MAX_LENGTH}
         onChange={(e) => setName(e.target.value)}
@@ -57,7 +59,7 @@ export function CreateProjectForm({
       />
       <Field
         id="project-timezone"
-        label="Time zone"
+        label={t.timeZone}
         list="time-zones"
         autoComplete="off"
         value={timezone}
@@ -71,7 +73,7 @@ export function CreateProjectForm({
       </datalist>
       <FormError message={errors.form} />
       <Button type="submit" disabled={pending} className="justify-self-start">
-        Create project
+        {t.createProject}
       </Button>
     </form>
   );

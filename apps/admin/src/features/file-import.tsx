@@ -14,6 +14,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { useT } from "@/i18n";
 import { errorText } from "@/lib/errors";
 import {
   downloadCsv,
@@ -59,6 +60,7 @@ export function FileImport<R extends { errors: ImportRowError[] }>({
   /** Called with each result, e.g. to save the passwords of a user import. */
   onResult?: (result: R) => void;
 }) {
+  const t = useT().fileImport;
   const [file, setFile] = useState<File | undefined>();
   const [error, setError] = useState<string | undefined>();
   const [result, setResult] = useState<R | undefined>();
@@ -66,8 +68,8 @@ export function FileImport<R extends { errors: ImportRowError[] }>({
   async function send() {
     if (!file) return;
     const format = fileFormat(file.name);
-    if (!format) return setError("Choose a .csv or .xlsx file");
-    if (file.size > MAX_FILE_BYTES) return setError("The file is larger than 10 MB");
+    if (!format) return setError(t.chooseFile);
+    if (file.size > MAX_FILE_BYTES) return setError(t.tooLarge);
     setError(undefined);
     setResult(undefined);
     try {
@@ -99,10 +101,10 @@ export function FileImport<R extends { errors: ImportRowError[] }>({
             }}
           />
           <Button onClick={() => void send()} disabled={!file || pending}>
-            {pending ? "Importing…" : "Import"}
+            {pending ? t.importing : t.import}
           </Button>
           <Button variant="link" onClick={() => downloadCsv(template.fileName, template.csv())}>
-            Download template
+            {t.downloadTemplate}
           </Button>
         </div>
         {error && (
@@ -117,19 +119,20 @@ export function FileImport<R extends { errors: ImportRowError[] }>({
 }
 
 function ImportSummary({ counts, errors }: { counts: string; errors: ImportRowError[] }) {
+  const t = useT().fileImport;
   return (
     <div className="grid gap-2">
       <p role="status" className="text-sm">
         {counts}
-        {errors.length > 0 && `, rows with errors: ${new Set(errors.map((e) => e.row)).size}`}
+        {errors.length > 0 && t.rowsWithErrors(new Set(errors.map((e) => e.row)).size)}
       </p>
       {errors.length > 0 && (
-        <Table aria-label="Rows with errors">
+        <Table aria-label={t.errorsTable}>
           <TableHeader>
             <TableRow>
-              <TableHead>Row</TableHead>
-              <TableHead>Column</TableHead>
-              <TableHead>Problem</TableHead>
+              <TableHead>{t.row}</TableHead>
+              <TableHead>{t.column}</TableHead>
+              <TableHead>{t.problem}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>

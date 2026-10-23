@@ -22,6 +22,7 @@ import {
   useUserDevices,
 } from "@/features/queries";
 import { UserForm } from "@/features/user-form";
+import { useT } from "@/i18n";
 import { ROLE_LABELS } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 import { errorText } from "@/lib/errors";
@@ -49,6 +50,7 @@ export function UserPage() {
   const users = useProjectUsers(projectId);
   const project = useProjects([projectId])[0]?.data;
   const user = users.data?.find((u) => u.id === userId);
+  const t = useT().users;
   return (
     <>
       <Link
@@ -56,12 +58,12 @@ export function UserPage() {
         params={{ projectId }}
         className="text-sm text-muted-foreground hover:underline"
       >
-        ← Users
+        {t.backToUsers}
       </Link>
       <LoadState isPending={users.isPending} error={users.error} />
       {users.data && !user && (
         <p role="alert" className="text-sm text-destructive">
-          No such user in this project.
+          {t.notFound}
         </p>
       )}
       {users.data && user && (
@@ -100,6 +102,7 @@ function UserDetails({
   const [formKey, setFormKey] = useState(0);
   const deactivated = user.deactivated_at !== null;
   const supervisorName = (id: string | null) => users.find((u) => u.id === id)?.name;
+  const t = useT().users;
 
   const run = async (action: () => Promise<string | undefined>) => {
     setNotice(undefined);
@@ -115,30 +118,30 @@ function UserDetails({
     <>
       <PageTitle>{user.name}</PageTitle>
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1 text-sm">
-        <dt className="text-muted-foreground">Email</dt>
+        <dt className="text-muted-foreground">{t.email}</dt>
         <dd>{user.email}</dd>
-        <dt className="text-muted-foreground">Role</dt>
+        <dt className="text-muted-foreground">{t.role}</dt>
         <dd>{ROLE_LABELS[user.role]}</dd>
         {hasSupervisor(user.role) && (
           <>
-            <dt className="text-muted-foreground">Supervisor</dt>
+            <dt className="text-muted-foreground">{t.supervisor}</dt>
             <dd>{supervisorName(user.supervisor_id) ?? "—"}</dd>
           </>
         )}
-        <dt className="text-muted-foreground">Status</dt>
+        <dt className="text-muted-foreground">{t.status}</dt>
         <dd>
           {statusText(user)}
           {user.deactivated_at &&
-            ` since ${localDateTime(user.deactivated_at, timeZone)}` +
+            t.since(localDateTime(user.deactivated_at, timeZone)) +
               (user.upload_until && Date.parse(user.upload_until) > Date.now()
-                ? `; the phone uploads unsent visits until ${localDateTime(user.upload_until, timeZone)}`
+                ? t.uploadsUntil(localDateTime(user.upload_until, timeZone))
                 : "")}
         </dd>
       </dl>
 
       <div className="flex flex-wrap items-start gap-2">
         <ConfirmAction
-          label="Reset password"
+          label={t.resetPassword}
           onConfirm={() =>
             run(async () => {
               setPassword((await reset.mutateAsync()).password);
@@ -146,40 +149,37 @@ function UserDetails({
             })
           }
         >
-          A new password replaces the old one, and {user.name} is signed out on every phone and in
-          the admin. Visits not sent yet stay on the phone and go after signing in with the new
-          password.
+          {t.resetHelp(user.name)}
         </ConfirmAction>
         {deactivated ? (
           <ConfirmAction
-            label="Reactivate"
+            label={t.reactivate}
             onConfirm={() =>
               run(async () => {
                 await activity.mutateAsync(false);
-                return `${user.name} can sign in again.`;
+                return t.canSignIn(user.name);
               })
             }
           >
-            {user.name} can sign in again with the same password.
+            {t.reactivateHelp(user.name)}
           </ConfirmAction>
         ) : (
           <ConfirmAction
-            label="Deactivate"
+            label={t.deactivate}
             disabled={self}
             onConfirm={() =>
               run(async () => {
                 await activity.mutateAsync(true);
-                return `${user.name} is deactivated.`;
+                return t.isDeactivated(user.name);
               })
             }
           >
-            {user.name} can no longer sign in. A phone keeps uploading unsent visits for 7 days; the
-            visits, tasks and plan of the user stay.
+            {t.deactivateHelp(user.name)}
           </ConfirmAction>
         )}
         {(user.role === "project_admin" || user.role === "observer") && (
           <ConfirmAction
-            label="Remove from project"
+            label={t.remove}
             disabled={self}
             onConfirm={() =>
               run(async () => {
@@ -189,7 +189,7 @@ function UserDetails({
               })
             }
           >
-            {user.name} loses access to this project and is signed out.
+            {t.removeHelp(user.name)}
           </ConfirmAction>
         )}
       </div>
@@ -203,30 +203,30 @@ function UserDetails({
       )}
       {password && (
         <PasswordDialog
-          title={`New password of ${user.name}`}
+          title={t.newPasswordOf(user.name)}
           password={password}
           onDone={() => setPassword(undefined)}
         >
-          Give this password to {user.name}: the old one no longer works.
+          {t.giveNewPassword(user.name)}
         </PasswordDialog>
       )}
 
       <Card>
         <CardHeader>
-          <CardTitle>Edit</CardTitle>
+          <CardTitle>{t.edit}</CardTitle>
         </CardHeader>
         <CardContent>
           <UserForm
             key={formKey}
             user={user}
             supervisors={supervisorOptions(users, user.id, user.supervisor_id)}
-            submitLabel="Save"
+            submitLabel={t.save}
             lockRole={self}
             onSubmit={async (values) => {
               setNotice(undefined);
               const body = updateRequest(user, values);
               if (!body) {
-                setNotice({ error: false, text: "Nothing to save: no field changed." });
+                setNotice({ error: false, text: t.nothingToSave });
                 return undefined;
               }
               try {
@@ -237,11 +237,7 @@ function UserDetails({
                 );
                 setNotice({
                   error: false,
-                  text: [
-                    "Saved.",
-                    body.role ? `${user.name} signs in again with the new role.` : "",
-                    moved ?? "",
-                  ]
+                  text: [t.saved, body.role ? t.newRole(user.name) : "", moved ?? ""]
                     .filter(Boolean)
                     .join(" "),
                 });
@@ -272,27 +268,26 @@ function Devices({
   const devices = useUserDevices(projectId, userId);
   const revoke = useRevokeDevice(projectId, userId);
   const [error, setError] = useState<string | undefined>();
+  const t = useT().users;
   return (
     <section className="grid gap-3">
-      <h2 className="text-xl font-semibold">Devices</h2>
+      <h2 className="text-xl font-semibold">{t.devices}</h2>
       <LoadState isPending={devices.isPending} error={devices.error} />
-      {devices.data?.length === 0 && (
-        <p className="text-sm text-muted-foreground">No phone has signed in yet.</p>
-      )}
+      {devices.data?.length === 0 && <p className="text-sm text-muted-foreground">{t.noDevices}</p>}
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}
       {devices.data && devices.data.length > 0 && (
-        <Table aria-label="Devices">
+        <Table aria-label={t.devices}>
           <TableHeader>
             <TableRow>
-              <TableHead>Model</TableHead>
-              <TableHead>OS</TableHead>
-              <TableHead>App</TableHead>
-              <TableHead>Last sign-in</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead>{t.model}</TableHead>
+              <TableHead>{t.os}</TableHead>
+              <TableHead>{t.app}</TableHead>
+              <TableHead>{t.lastSignIn}</TableHead>
+              <TableHead>{t.status}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -304,11 +299,11 @@ function Devices({
                 <TableCell>{localDateTime(d.last_sign_in_at, timeZone)}</TableCell>
                 <TableCell>
                   {d.revoked_at ? (
-                    `Revoked ${localDateTime(d.revoked_at, timeZone)}`
+                    t.revokedAt(localDateTime(d.revoked_at, timeZone))
                   ) : (
                     <ConfirmAction
-                      label="Revoke"
-                      confirmLabel={`Revoke ${d.model}`}
+                      label={t.revoke}
+                      confirmLabel={t.revokeOf(d.model)}
                       onConfirm={async () => {
                         setError(undefined);
                         try {
@@ -318,8 +313,7 @@ function Devices({
                         }
                       }}
                     >
-                      The phone wipes its data at its next connection. Visits not sent from it are
-                      lost; other phones are not touched.
+                      {t.revokeHelp}
                     </ConfirmAction>
                   )}
                 </TableCell>

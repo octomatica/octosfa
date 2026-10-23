@@ -1,13 +1,14 @@
 // Field rules of the create forms. They mirror the request schemas of contracts/openapi/admin.yaml
 // (validation.test.ts checks the limits against the file); the API stays the authority.
+import { t } from "@/i18n";
 
 /** `maxLength` of client and project names in admin.yaml. */
 export const NAME_MAX_LENGTH = 200;
 
 export function validateName(value: string): string | undefined {
   const name = value.trim();
-  if (name.length === 0) return "Name is required";
-  if (name.length > NAME_MAX_LENGTH) return `Name must be at most ${NAME_MAX_LENGTH} characters`;
+  if (name.length === 0) return t().validation.nameRequired;
+  if (name.length > NAME_MAX_LENGTH) return t().validation.nameTooLong(NAME_MAX_LENGTH);
   return undefined;
 }
 
@@ -40,8 +41,8 @@ const IANA_SHAPE = /^[A-Z][A-Za-z0-9_+-]*(?:\/[A-Z][A-Za-z0-9_+-]*)*$/;
  */
 export function validateTimeZone(value: string): string | undefined {
   const zone = value.trim();
-  if (zone.length === 0) return "Time zone is required";
-  if (!IANA_SHAPE.test(zone)) return "Not an IANA time zone, e.g. Europe/Warsaw";
+  if (zone.length === 0) return t().validation.timezoneRequired;
+  if (!IANA_SHAPE.test(zone)) return t().errors.badTimezone;
   return undefined;
 }
 
@@ -52,10 +53,8 @@ export const LIST_KEY_PATTERN = /^[a-z][a-z0-9_]*$/;
 /** The key a visit template refers to (`repeat.product_list`): required, a config key. */
 export function validateListKey(value: string): string | undefined {
   const key = value.trim();
-  if (key.length === 0) return "Key is required";
-  if (key.length > LIST_KEY_MAX_LENGTH)
-    return `Key must be at most ${LIST_KEY_MAX_LENGTH} characters`;
-  if (!LIST_KEY_PATTERN.test(key))
-    return "Lower-case latin letters, digits and _, starting with a letter";
+  if (key.length === 0) return t().validation.keyRequired;
+  if (key.length > LIST_KEY_MAX_LENGTH) return t().validation.keyTooLong(LIST_KEY_MAX_LENGTH);
+  if (!LIST_KEY_PATTERN.test(key)) return t().validation.keyPattern;
   return undefined;
 }

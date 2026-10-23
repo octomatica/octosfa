@@ -81,7 +81,7 @@ test("S1-I2: assign a field worker of the project to selected outlets and remove
   await page.getByLabel("Select SHOP-002").check();
   await page.getByLabel("Field worker", { exact: true }).selectOption({ label: USERS.fieldWorker });
   await page.getByRole("button", { name: "Assign field worker" }).click();
-  await expect(page.getByText("Assigned to 2 outlet(s)")).toBeVisible();
+  await expect(page.getByText("Assigned to 2 outlets")).toBeVisible();
   await expect(shop1).toContainText(USERS.fieldWorker);
 
   await page.getByLabel("Without field worker").check();
@@ -91,7 +91,7 @@ test("S1-I2: assign a field worker of the project to selected outlets and remove
 
   await page.getByLabel("Select SHOP-001").check();
   await page.getByRole("button", { name: "Unassign" }).click();
-  await expect(page.getByText("Unassigned 1 outlet(s)")).toBeVisible();
+  await expect(page.getByText("Unassigned 1 outlet")).toBeVisible();
   await expect(shop1).toContainText("—");
   await expect(table.getByRole("row", { name: /SHOP-002/ })).toContainText(USERS.fieldWorker);
 

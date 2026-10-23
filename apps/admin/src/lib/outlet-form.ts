@@ -2,6 +2,7 @@
 // form sends. The checks mirror CreateOutletRequest of contracts/openapi/admin.yaml
 // (outlet-form.test.ts compares the limits with the file); the API stays the authority.
 import type { components } from "@sfa/api-client";
+import { t } from "@/i18n";
 import { ApiError, cannotReach } from "./errors";
 
 type Outlet = components["schemas"]["Outlet"];
@@ -108,10 +109,11 @@ const IANA_SHAPE = /^[A-Z][A-Za-z0-9_+-]*(?:\/[A-Z][A-Za-z0-9_+-]*)*$/;
 /** The checks of the form; empty — the request may go. */
 export function validateOutletForm(v: OutletFormValues): OutletFormErrors {
   const errors: OutletFormErrors = {};
-  const tooLong = `At most ${OUTLET_TEXT_MAX_LENGTH} characters`;
-  if (!v.external_code.trim()) errors.external_code = "Code is required";
+  const e = t().outlets.errors;
+  const tooLong = e.tooLong(OUTLET_TEXT_MAX_LENGTH);
+  if (!v.external_code.trim()) errors.external_code = e.codeRequired;
   else if (v.external_code.trim().length > OUTLET_TEXT_MAX_LENGTH) errors.external_code = tooLong;
-  if (!v.name.trim()) errors.name = "Name is required";
+  if (!v.name.trim()) errors.name = e.nameRequired;
   else if (v.name.trim().length > OUTLET_TEXT_MAX_LENGTH) errors.name = tooLong;
   for (const field of TEXT_FIELDS) {
     if (v[field].trim().length > OUTLET_TEXT_MAX_LENGTH) errors[field] = tooLong;
@@ -121,38 +123,38 @@ export function validateOutletForm(v: OutletFormValues): OutletFormErrors {
   const lon = v.longitude.trim();
   const latitude = parseDecimal(lat);
   const longitude = parseDecimal(lon);
-  if (lat && latitude === undefined) errors.latitude = "Not a number";
+  if (lat && latitude === undefined) errors.latitude = e.notNumber;
   else if (latitude !== undefined && Math.abs(latitude) > 90) {
-    errors.latitude = "From -90 to 90";
+    errors.latitude = e.latitude;
   }
-  if (lon && longitude === undefined) errors.longitude = "Not a number";
+  if (lon && longitude === undefined) errors.longitude = e.notNumber;
   else if (longitude !== undefined && Math.abs(longitude) > 180) {
-    errors.longitude = "From -180 to 180";
+    errors.longitude = e.longitude;
   }
-  if (lat && !lon && !errors.latitude) errors.longitude = "Fill both coordinates or neither";
-  if (lon && !lat && !errors.longitude) errors.latitude = "Fill both coordinates or neither";
+  if (lat && !lon && !errors.latitude) errors.longitude = e.bothCoordinates;
+  if (lon && !lat && !errors.longitude) errors.latitude = e.bothCoordinates;
 
   const radius = v.geofence_radius_m.trim();
   if (radius) {
     const value = parseDecimal(radius);
     if (value === undefined || !Number.isInteger(value) || value < 1 || value > RADIUS_MAX_M) {
-      errors.geofence_radius_m = `A whole number of metres, from 1 to ${RADIUS_MAX_M}`;
+      errors.geofence_radius_m = e.radius(RADIUS_MAX_M);
     }
   }
 
   const zone = v.timezone.trim();
   if (zone && !IANA_SHAPE.test(zone)) {
-    errors.timezone = "Not an IANA time zone, e.g. Europe/Warsaw";
+    errors.timezone = t().errors.badTimezone;
   }
 
   const keys = new Set<string>();
   for (const row of v.attributes) {
     const key = row.key.trim();
     if (!key && !row.value.trim()) continue;
-    if (!key) errors.attributes = "Every attribute needs a name";
-    else if (keys.has(key)) errors.attributes = `Attribute «${key}» appears twice`;
+    if (!key) errors.attributes = e.attributeName;
+    else if (keys.has(key)) errors.attributes = e.attributeTwice(key);
     else if (STANDARD.has(asColumn(key))) {
-      errors.attributes = `«${key}» is a field of the outlet, not an attribute`;
+      errors.attributes = e.attributeIsField(key);
     } else if (
       key.length > OUTLET_TEXT_MAX_LENGTH ||
       row.value.trim().length > OUTLET_TEXT_MAX_LENGTH
@@ -212,7 +214,7 @@ export function outletFormErrors(err: unknown): OutletFormErrors {
   if (!(err instanceof ApiError)) return { form: cannotReach() };
   const match = FIELD_OF_PATH.exec(err.message);
   const field = match?.[1] as OutletFormField | undefined;
-  if (err.status === 409) return { external_code: "Another outlet of the project has this code" };
+  if (err.status === 409) return { external_code: t().outlets.errors.codeTaken };
   if (match && field && field in formValues()) return { [field]: match[2] || err.message };
   return { form: err.message };
 }

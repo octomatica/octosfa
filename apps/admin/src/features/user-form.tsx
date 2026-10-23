@@ -1,6 +1,7 @@
 import { type FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { useT } from "@/i18n";
 import { ROLE_LABELS } from "@/lib/access";
 import {
   EMAIL_MAX_LENGTH,
@@ -47,6 +48,7 @@ export function UserForm({
   const [errors, setErrors] = useState<UserFormErrors>({});
   const [pending, setPending] = useState(false);
   const prefix = user ? `user-${user.id}` : "new-user";
+  const t = useT().users;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -63,13 +65,13 @@ export function UserForm({
     <form
       onSubmit={submit}
       noValidate
-      aria-label={creating ? "New user" : "User"}
+      aria-label={creating ? t.newUser : t.form}
       className="grid gap-4 sm:grid-cols-2"
     >
       {creating && (
         <Field
           id={`${prefix}-email`}
-          label="Email"
+          label={t.email}
           type="email"
           autoComplete="off"
           maxLength={EMAIL_MAX_LENGTH}
@@ -80,7 +82,7 @@ export function UserForm({
       )}
       <Field
         id={`${prefix}-name`}
-        label="Name"
+        label={t.name}
         autoComplete="off"
         maxLength={USER_NAME_MAX_LENGTH}
         value={values.name}
@@ -88,7 +90,7 @@ export function UserForm({
         error={errors.name}
       />
       <div className="grid gap-2">
-        <Label htmlFor={`${prefix}-role`}>Role</Label>
+        <Label htmlFor={`${prefix}-role`}>{t.role}</Label>
         <select
           id={`${prefix}-role`}
           className={SELECT}
@@ -102,13 +104,11 @@ export function UserForm({
             </option>
           ))}
         </select>
-        {lockRole && (
-          <p className="text-sm text-muted-foreground">You cannot change your own role.</p>
-        )}
+        {lockRole && <p className="text-sm text-muted-foreground">{t.ownRole}</p>}
       </div>
       {hasSupervisor(values.role) && (
         <div className="grid gap-2">
-          <Label htmlFor={`${prefix}-supervisor`}>Supervisor</Label>
+          <Label htmlFor={`${prefix}-supervisor`}>{t.supervisor}</Label>
           <select
             id={`${prefix}-supervisor`}
             className={SELECT}
@@ -117,7 +117,7 @@ export function UserForm({
             aria-describedby={errors.supervisorId ? `${prefix}-supervisor-error` : undefined}
             onChange={(e) => setValues((v) => ({ ...v, supervisorId: e.target.value }))}
           >
-            <option value="">No supervisor</option>
+            <option value="">{t.noSupervisor}</option>
             {supervisors.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name} ({s.email})
@@ -135,7 +135,7 @@ export function UserForm({
         <FormError message={errors.form} />
         <div>
           <Button type="submit" disabled={pending}>
-            {pending ? "Saving…" : submitLabel}
+            {pending ? t.saving : submitLabel}
           </Button>
         </div>
       </div>

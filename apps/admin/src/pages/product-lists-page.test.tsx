@@ -100,7 +100,7 @@ describe("lists", () => {
     const table = await screen.findByRole("table", { name: "Product lists" });
     const rows = within(table).getAllByRole("row");
     expect(rows[1]?.textContent).toBe("mslMust stockStatic list2 SKU");
-    expect(rows[2]?.textContent).toBe("main_matrixMain matrixAssortment matrix3 rule(s)");
+    expect(rows[2]?.textContent).toBe("main_matrixMain matrixAssortment matrix3 rules");
   });
 
   test("no lists yet: asked to create one", async () => {

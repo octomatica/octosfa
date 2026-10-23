@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/table";
 import { CreateTenantForm } from "@/features/create-tenant-form";
 import { useCreateTenant, useTenants } from "@/features/queries";
+import { useT } from "@/i18n";
 import { intlLocale } from "@/i18n/format";
 import { formErrors } from "@/lib/errors";
 import { LoadState, PageTitle } from "./app-layout";
@@ -18,14 +19,15 @@ export const formatDate = (iso: string) => new Date(iso).toLocaleDateString(intl
 
 /** Platform admin: all clients and a new client. */
 export function TenantsPage() {
+  const t = useT();
   const tenants = useTenants();
   const create = useCreateTenant();
   return (
     <>
-      <PageTitle>Clients</PageTitle>
+      <PageTitle>{t.tenants.title}</PageTitle>
       <Card>
         <CardHeader>
-          <CardTitle>New client</CardTitle>
+          <CardTitle>{t.tenants.newClient}</CardTitle>
         </CardHeader>
         <CardContent>
           <CreateTenantForm
@@ -41,30 +43,30 @@ export function TenantsPage() {
       <LoadState isPending={tenants.isPending} error={tenants.error} />
       {tenants.data &&
         (tenants.data.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No clients yet.</p>
+          <p className="text-sm text-muted-foreground">{t.tenants.none}</p>
         ) : (
-          <Table aria-label="Clients">
+          <Table aria-label={t.tenants.title}>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Created</TableHead>
+                <TableHead>{t.tenants.name}</TableHead>
+                <TableHead>{t.tenants.status}</TableHead>
+                <TableHead>{t.tenants.created}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {tenants.data.map((t) => (
-                <TableRow key={t.id}>
+              {tenants.data.map((tenant) => (
+                <TableRow key={tenant.id}>
                   <TableCell>
                     <Link
                       to="/tenants/$tenantId"
-                      params={{ tenantId: t.id }}
+                      params={{ tenantId: tenant.id }}
                       className="font-medium underline-offset-4 hover:underline"
                     >
-                      {t.name}
+                      {tenant.name}
                     </Link>
                   </TableCell>
-                  <TableCell>{t.status}</TableCell>
-                  <TableCell>{formatDate(t.created_at)}</TableCell>
+                  <TableCell>{t.tenantStatus[tenant.status]}</TableCell>
+                  <TableCell>{formatDate(tenant.created_at)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

@@ -84,7 +84,7 @@ test("S2-2, S2-I1, S2-3: SKU by template, a matrix by file with bad rows, the as
     "SKU-001",
   );
   await expect(rules.getByRole("row", { name: /SHOP-002/ })).toContainText("SKU-002");
-  await expect(page.getByRole("row", { name: /main_matrix/ })).toContainText("2 rule(s)");
+  await expect(page.getByRole("row", { name: /main_matrix/ })).toContainText("2 rules");
 
   await page.getByRole("link", { name: "← Projects" }).click();
   await page.getByRole("link", { name: "Outlets of Acme Retail" }).click();

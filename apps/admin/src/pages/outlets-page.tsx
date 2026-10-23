@@ -19,6 +19,8 @@ import {
   useOutlets,
   useProjects,
 } from "@/features/queries";
+import { useT } from "@/i18n";
+import { Rich } from "@/i18n/rich";
 import { errorText } from "@/lib/errors";
 import { OUTLET_TEMPLATE } from "@/lib/outlet-file";
 import { LoadState, PageTitle } from "./app-layout";
@@ -31,16 +33,17 @@ import { LoadState, PageTitle } from "./app-layout";
 export function OutletsPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId/outlets" });
   const project = useProjects([projectId])[0]?.data;
+  const t = useT();
   return (
     <>
       <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        ← Projects
+        {t.home.backToProjects}
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <PageTitle>Outlets{project ? `: ${project.name}` : ""}</PageTitle>
+        <PageTitle>{t.outlets.title(project?.name)}</PageTitle>
         <Button asChild size="sm">
           <Link to="/projects/$projectId/outlets/new" params={{ projectId }}>
-            New outlet
+            {t.outlets.newOutlet}
           </Link>
         </Button>
       </div>
@@ -52,24 +55,30 @@ export function OutletsPage() {
 
 function ImportCard({ projectId }: { projectId: string }) {
   const importOutlets = useImportOutlets(projectId);
+  const t = useT().outlets;
   return (
     <FileImport
-      title="Import outlets"
-      label="Outlet file"
+      title={t.importTitle}
+      label={t.fileLabel}
       upload={(file) => importOutlets.mutateAsync(file)}
       pending={importOutlets.isPending}
-      counts={(r) => `Created: ${r.created}, updated: ${r.updated}, unchanged: ${r.unchanged}`}
+      counts={(r) => t.importCounts(r.created, r.updated, r.unchanged)}
       template={OUTLET_TEMPLATE}
     >
-      CSV (UTF-8) or XLSX, first row — column names. Outlets are matched by{" "}
-      <code>external_code</code>: a known code is updated, a new one is added. Columns not in the
-      template become outlet attributes. Set <code>active</code> to <code>false</code> to deactivate
-      an outlet.
+      <Rich
+        text={t.importHelp}
+        values={{
+          code: <code>external_code</code>,
+          active: <code>active</code>,
+          false: <code>false</code>,
+        }}
+      />
     </FileImport>
   );
 }
 
 function OutletList({ projectId }: { projectId: string }) {
+  const t = useT().outlets;
   const [search, setSearch] = useState("");
   const [unassigned, setUnassigned] = useState(false);
   const [offset, setOffset] = useState(0);
@@ -103,7 +112,7 @@ function OutletList({ projectId }: { projectId: string }) {
       setSelected(new Set());
       setNotice({
         error: false,
-        text: userId ? `Assigned to ${changed} outlet(s)` : `Unassigned ${changed} outlet(s)`,
+        text: userId ? t.assigned(changed) : t.unassigned(changed),
       });
     } catch (err) {
       setNotice({ error: true, text: errorText(err) });
@@ -115,8 +124,8 @@ function OutletList({ projectId }: { projectId: string }) {
       <div className="flex flex-wrap items-center gap-4">
         <Input
           type="search"
-          aria-label="Search outlets"
-          placeholder="Search by code, name, address or city"
+          aria-label={t.search}
+          placeholder={t.searchPlaceholder}
           className="max-w-sm"
           value={search}
           onChange={(e) => {
@@ -133,19 +142,19 @@ function OutletList({ projectId }: { projectId: string }) {
               filterChanged();
             }}
           />
-          Without field worker
+          {t.withoutWorker}
         </label>
       </div>
 
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <span>{selected.size} selected</span>
+        <span>{t.selected(selected.size)}</span>
         <select
-          aria-label="Field worker"
+          aria-label={t.fieldWorker}
           className="h-9 rounded-md border bg-transparent px-2"
           value={worker}
           onChange={(e) => setWorker(e.target.value)}
         >
-          <option value="">Choose a field worker…</option>
+          <option value="">{t.chooseWorker}</option>
           {workers.data?.map((w) => (
             <option key={w.id} value={w.id}>
               {w.name}
@@ -157,7 +166,7 @@ function OutletList({ projectId }: { projectId: string }) {
           disabled={selected.size === 0 || !worker || assignment.isPending}
           onClick={() => void apply(worker)}
         >
-          Assign field worker
+          {t.assign}
         </Button>
         <Button
           size="sm"
@@ -165,11 +174,9 @@ function OutletList({ projectId }: { projectId: string }) {
           disabled={selected.size === 0 || assignment.isPending}
           onClick={() => void apply(null)}
         >
-          Unassign
+          {t.unassign}
         </Button>
-        {workers.data?.length === 0 && (
-          <span className="text-muted-foreground">The project has no field workers yet.</span>
-        )}
+        {workers.data?.length === 0 && <span className="text-muted-foreground">{t.noWorkers}</span>}
       </div>
       {notice && (
         <p
@@ -182,20 +189,16 @@ function OutletList({ projectId }: { projectId: string }) {
 
       <LoadState isPending={outlets.isPending} error={outlets.error} />
       {outlets.data && total === 0 && (
-        <p className="text-sm text-muted-foreground">
-          {search || unassigned
-            ? "No outlets match."
-            : "No outlets yet: import a file or add an outlet."}
-        </p>
+        <p className="text-sm text-muted-foreground">{search || unassigned ? t.noMatch : t.none}</p>
       )}
       {page.length > 0 && (
-        <Table aria-label="Outlets">
+        <Table aria-label={t.table}>
           <TableHeader>
             <TableRow>
               <TableHead>
                 <input
                   type="checkbox"
-                  aria-label="Select all on this page"
+                  aria-label={t.selectAll}
                   checked={allSelected}
                   onChange={() =>
                     setSelected((s) => {
@@ -209,13 +212,13 @@ function OutletList({ projectId }: { projectId: string }) {
                   }
                 />
               </TableHead>
-              <TableHead>Code</TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead>Address</TableHead>
-              <TableHead>City</TableHead>
-              <TableHead>Time zone</TableHead>
-              <TableHead>Field worker</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead>{t.code}</TableHead>
+              <TableHead>{t.name}</TableHead>
+              <TableHead>{t.address}</TableHead>
+              <TableHead>{t.city}</TableHead>
+              <TableHead>{t.timeZone}</TableHead>
+              <TableHead>{t.fieldWorker}</TableHead>
+              <TableHead>{t.status}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -224,7 +227,7 @@ function OutletList({ projectId }: { projectId: string }) {
                 <TableCell>
                   <input
                     type="checkbox"
-                    aria-label={`Select ${o.external_code}`}
+                    aria-label={t.select(o.external_code)}
                     checked={selected.has(o.id)}
                     onChange={() => toggle(o.id)}
                   />
@@ -245,7 +248,7 @@ function OutletList({ projectId }: { projectId: string }) {
                 <TableCell>
                   {o.assignees.length > 0 ? o.assignees.map((a) => a.name).join(", ") : "—"}
                 </TableCell>
-                <TableCell>{o.active ? "Active" : "Inactive"}</TableCell>
+                <TableCell>{o.active ? t.active : t.inactive}</TableCell>
               </TableRow>
             ))}
           </TableBody>

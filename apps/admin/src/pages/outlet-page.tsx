@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/table";
 import { OutletForm } from "@/features/outlet-form";
 import { useOutlet, useOutletAssortment, useUpdateOutlet } from "@/features/queries";
+import { useT } from "@/i18n";
 import { ApiError, errorText } from "@/lib/errors";
 import { osmUrl, outletFormErrors, updateRequest } from "@/lib/outlet-form";
 import { LIST_KIND_LABELS } from "@/lib/product-file";
@@ -33,6 +34,7 @@ export function OutletPage() {
   });
   const outlet = useOutlet(projectId, outletId);
   const assortment = useOutletAssortment(projectId, outletId);
+  const t = useT().outlets;
   const notFound = outlet.error instanceof ApiError && outlet.error.status === 404;
   return (
     <>
@@ -41,11 +43,11 @@ export function OutletPage() {
         params={{ projectId }}
         className="text-sm text-muted-foreground hover:underline"
       >
-        ← Outlets
+        {t.back}
       </Link>
       {notFound ? (
         <p role="alert" className="text-sm text-destructive">
-          No such outlet in this project.
+          {t.notFound}
         </p>
       ) : (
         <LoadState isPending={outlet.isPending} error={outlet.error} />
@@ -53,10 +55,10 @@ export function OutletPage() {
       {outlet.data && <OutletDetails projectId={projectId} outlet={outlet.data} />}
       {outlet.data && (
         <>
-          <h2 className="text-xl font-semibold">Assortment</h2>
+          <h2 className="text-xl font-semibold">{t.assortment}</h2>
           <LoadState isPending={assortment.isPending} error={assortment.error} />
           {assortment.data?.length === 0 && (
-            <p className="text-sm text-muted-foreground">The project has no active lists.</p>
+            <p className="text-sm text-muted-foreground">{t.noLists}</p>
           )}
           {assortment.data?.map((a) => (
             <ListAssortment key={a.list.id} assortment={a} />
@@ -70,6 +72,7 @@ export function OutletPage() {
 const orDash = (value: string | number | null) => (value === null ? "—" : String(value));
 
 function OutletDetails({ projectId, outlet }: { projectId: string; outlet: Outlet }) {
+  const t = useT().outlets;
   const update = useUpdateOutlet(projectId, outlet.id);
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<{ error: boolean; text: string } | undefined>();
@@ -80,33 +83,27 @@ function OutletDetails({ projectId, outlet }: { projectId: string; outlet: Outle
       const saved = await update.mutateAsync({ active: !outlet.active });
       setNotice({
         error: false,
-        text: saved.active
-          ? "Activated: field workers get the outlet back with their next sync."
-          : "Deactivated: the outlet leaves field workers' phones with their next sync; its visits stay.",
+        text: saved.active ? t.activated : t.deactivated,
       });
     } catch (err) {
       setNotice({ error: true, text: errorText(err) });
     }
   }
 
-  const title = (
-    <PageTitle>
-      Outlet: {outlet.external_code} · {outlet.name}
-    </PageTitle>
-  );
+  const title = <PageTitle>{t.outletTitle(outlet.external_code, outlet.name)}</PageTitle>;
   if (editing) {
     return (
       <>
         {title}
         <OutletForm
           outlet={outlet}
-          submitLabel="Save"
+          submitLabel={t.save}
           onCancel={() => setEditing(false)}
           onSubmit={async (values) => {
             try {
               await update.mutateAsync(updateRequest(outlet, values));
               setEditing(false);
-              setNotice({ error: false, text: "Saved." });
+              setNotice({ error: false, text: t.saved });
               return undefined;
             } catch (err) {
               return outletFormErrors(err);
@@ -127,7 +124,7 @@ function OutletDetails({ projectId, outlet }: { projectId: string; outlet: Outle
             setEditing(true);
           }}
         >
-          Edit
+          {t.edit}
         </Button>
         <Button
           size="sm"
@@ -135,7 +132,7 @@ function OutletDetails({ projectId, outlet }: { projectId: string; outlet: Outle
           disabled={update.isPending}
           onClick={() => void switchActive()}
         >
-          {outlet.active ? "Deactivate" : "Activate"}
+          {outlet.active ? t.deactivate : t.activate}
         </Button>
         {/* Task 4.9: a task at this outlet; a deactivated outlet gets none (ADR-0054 п. 1). */}
         {outlet.active && (
@@ -145,7 +142,7 @@ function OutletDetails({ projectId, outlet }: { projectId: string; outlet: Outle
               params={{ projectId }}
               search={{ outlet: outlet.id }}
             >
-              New task
+              {t.newTask}
             </Link>
           </Button>
         )}
@@ -167,17 +164,18 @@ function OutletDetails({ projectId, outlet }: { projectId: string; outlet: Outle
 const ATTRIBUTE = "attribute:";
 
 function OutletCard({ outlet }: { outlet: Outlet }) {
+  const t = useT().outlets;
   const facts: [string, ReactNode][] = [
-    ["Code", outlet.external_code],
-    ["Address", orDash(outlet.address)],
-    ["City", orDash(outlet.city)],
-    ["Region", orDash(outlet.region)],
-    ["Chain", orDash(outlet.chain)],
-    ["Channel", orDash(outlet.channel)],
+    [t.code, outlet.external_code],
+    [t.address, orDash(outlet.address)],
+    [t.city, orDash(outlet.city)],
+    [t.region, orDash(outlet.region)],
+    [t.chain, orDash(outlet.chain)],
+    [t.channel, orDash(outlet.channel)],
     [
-      "Coordinates",
+      t.coordinates,
       outlet.latitude === null || outlet.longitude === null ? (
-        "No coordinates"
+        t.noCoordinates
       ) : (
         <>
           {outlet.latitude}, {outlet.longitude} ·{" "}
@@ -187,15 +185,15 @@ function OutletCard({ outlet }: { outlet: Outlet }) {
             rel="noreferrer"
             className="underline"
           >
-            Open on OpenStreetMap
+            {t.openMap}
           </a>
         </>
       ),
     ],
-    ["Geofence radius, m", orDash(outlet.geofence_radius_m)],
-    ["Time zone", outlet.timezone],
-    ["Field worker", outlet.assignees.map((a) => a.name).join(", ") || "—"],
-    ["Status", outlet.active ? "Active" : "Inactive"],
+    [t.radius, orDash(outlet.geofence_radius_m)],
+    [t.timeZone, outlet.timezone],
+    [t.fieldWorker, outlet.assignees.map((a) => a.name).join(", ") || "—"],
+    [t.status, outlet.active ? t.active : t.inactive],
     // An extra attribute may be named like a standard field («Status»): its key is marked.
     ...Object.entries(outlet.attributes).map(([key, value]): [string, ReactNode] => [
       `${ATTRIBUTE}${key}`,
@@ -206,7 +204,7 @@ function OutletCard({ outlet }: { outlet: Outlet }) {
     <Card>
       <CardContent>
         <dl
-          aria-label="Outlet details"
+          aria-label={t.details}
           className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-2 text-sm"
         >
           {facts.map(([id, value]) => (
@@ -224,6 +222,7 @@ function OutletCard({ outlet }: { outlet: Outlet }) {
 }
 
 function ListAssortment({ assortment: { list, products } }: { assortment: OutletAssortment }) {
+  const t = useT().outlets;
   return (
     <Card>
       <CardHeader>
@@ -234,15 +233,15 @@ function ListAssortment({ assortment: { list, products } }: { assortment: Outlet
       </CardHeader>
       <CardContent>
         {products.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No SKU for this outlet.</p>
+          <p className="text-sm text-muted-foreground">{t.noSku}</p>
         ) : (
-          <Table aria-label={`Assortment ${list.key}`}>
+          <Table aria-label={t.assortmentOf(list.key)}>
             <TableHeader>
               <TableRow>
-                <TableHead>Code</TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Brand</TableHead>
-                <TableHead>Category</TableHead>
+                <TableHead>{t.code}</TableHead>
+                <TableHead>{t.name}</TableHead>
+                <TableHead>{t.brand}</TableHead>
+                <TableHead>{t.category}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

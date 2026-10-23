@@ -12,6 +12,8 @@ import {
 import { FileImport } from "@/features/file-import";
 import { PAGE_SIZE, Pager, SEARCH_DELAY_MS, useDebounced } from "@/features/list-controls";
 import { useImportProducts, useProducts, useProjects } from "@/features/queries";
+import { useT } from "@/i18n";
+import { Rich } from "@/i18n/rich";
 import { PRODUCT_TEMPLATE } from "@/lib/product-file";
 import { LoadState, PageTitle } from "./app-layout";
 
@@ -23,25 +25,31 @@ export function ProductsPage() {
   const { projectId } = useParams({ from: "/app/projects/$projectId/products" });
   const project = useProjects([projectId])[0]?.data;
   const importProducts = useImportProducts(projectId);
+  const texts = useT();
+  const t = texts.products;
   return (
     <>
       <Link to="/" className="text-sm text-muted-foreground hover:underline">
-        ← Projects
+        {texts.home.backToProjects}
       </Link>
-      <PageTitle>Products{project ? `: ${project.name}` : ""}</PageTitle>
+      <PageTitle>{t.title(project?.name)}</PageTitle>
       <FileImport
-        title="Import products"
-        label="Product file"
+        title={t.importTitle}
+        label={t.fileLabel}
         upload={(file) => importProducts.mutateAsync(file)}
         pending={importProducts.isPending}
-        counts={(r) => `Created: ${r.created}, updated: ${r.updated}, unchanged: ${r.unchanged}`}
+        counts={(r) => texts.outlets.importCounts(r.created, r.updated, r.unchanged)}
         template={PRODUCT_TEMPLATE}
       >
-        CSV (UTF-8) or XLSX, first row — column names. SKU are matched by <code>external_code</code>
-        : a known code is updated, a new one is added. Columns not in the template become SKU
-        attributes; an empty cell clears the value. The app shows the volume of a SKU from the
-        column <code>volume</code>, in lowercase. Set <code>active</code> to <code>false</code> to
-        deactivate a SKU.
+        <Rich
+          text={t.importHelp}
+          values={{
+            code: <code>external_code</code>,
+            volume: <code>volume</code>,
+            active: <code>active</code>,
+            false: <code>false</code>,
+          }}
+        />
       </FileImport>
       <ProductList projectId={projectId} />
     </>
@@ -49,6 +57,8 @@ export function ProductsPage() {
 }
 
 function ProductList({ projectId }: { projectId: string }) {
+  const texts = useT();
+  const t = texts.products;
   const [search, setSearch] = useState("");
   const [brand, setBrand] = useState("");
   const [category, setCategory] = useState("");
@@ -74,22 +84,22 @@ function ProductList({ projectId }: { projectId: string }) {
       <div className="flex flex-wrap items-center gap-4">
         <Input
           type="search"
-          aria-label="Search products"
-          placeholder="Search by code or name"
+          aria-label={t.search}
+          placeholder={t.searchPlaceholder}
           className="max-w-sm"
           value={search}
           onChange={(e) => filter(setSearch)(e.target.value)}
         />
         <Choice
-          label="Brand"
-          all="All brands"
+          label={t.brand}
+          all={t.allBrands}
           value={brand}
           options={products.data?.brands ?? []}
           onChange={filter(setBrand)}
         />
         <Choice
-          label="Category"
-          all="All categories"
+          label={t.category}
+          all={t.allCategories}
           value={category}
           options={products.data?.categories ?? []}
           onChange={filter(setCategory)}
@@ -99,19 +109,19 @@ function ProductList({ projectId }: { projectId: string }) {
       <LoadState isPending={products.isPending} error={products.error} />
       {products.data && total === 0 && (
         <p className="text-sm text-muted-foreground">
-          {search || brand || category ? "No products match." : "No products yet: import a file."}
+          {search || brand || category ? t.noMatch : t.none}
         </p>
       )}
       {page.length > 0 && (
-        <Table aria-label="Products">
+        <Table aria-label={t.table}>
           <TableHeader>
             <TableRow>
-              <TableHead>Code</TableHead>
-              <TableHead>Name</TableHead>
-              <TableHead>Brand</TableHead>
-              <TableHead>Category</TableHead>
-              <TableHead>Attributes</TableHead>
-              <TableHead>Status</TableHead>
+              <TableHead>{texts.outlets.code}</TableHead>
+              <TableHead>{texts.outlets.name}</TableHead>
+              <TableHead>{t.brand}</TableHead>
+              <TableHead>{t.category}</TableHead>
+              <TableHead>{t.attributes}</TableHead>
+              <TableHead>{texts.outlets.status}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -122,7 +132,7 @@ function ProductList({ projectId }: { projectId: string }) {
                 <TableCell>{p.brand ?? "—"}</TableCell>
                 <TableCell>{p.category ?? "—"}</TableCell>
                 <TableCell>{attributesText(p.attributes)}</TableCell>
-                <TableCell>{p.active ? "Active" : "Inactive"}</TableCell>
+                <TableCell>{p.active ? texts.outlets.active : texts.outlets.inactive}</TableCell>
               </TableRow>
             ))}
           </TableBody>

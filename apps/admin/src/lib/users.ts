@@ -2,6 +2,7 @@
 // list, a refused request next to its field. Limits mirror `CreateUserRequestInput` in admin.yaml
 // (users.test.ts compares them); the API stays the authority.
 import type { components } from "@sfa/api-client";
+import { t } from "@/i18n";
 import { ApiError, cannotReach } from "./errors";
 
 export type ProjectUser = components["schemas"]["ProjectUser"];
@@ -38,17 +39,18 @@ const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /** What is wrong with the form; empty — nothing. `email` is checked only when creating. */
 export function validateUserForm(values: UserFormValues, creating: boolean): UserFormErrors {
   const errors: UserFormErrors = {};
+  const texts = t();
+  const e = texts.users.errors;
   const email = values.email.trim();
   if (creating) {
-    if (email === "") errors.email = "Email is required";
-    else if (email.length > EMAIL_MAX_LENGTH)
-      errors.email = `Email must be at most ${EMAIL_MAX_LENGTH} characters`;
-    else if (!EMAIL_SHAPE.test(email)) errors.email = "Not an email address";
+    if (email === "") errors.email = e.emailRequired;
+    else if (email.length > EMAIL_MAX_LENGTH) errors.email = e.emailTooLong(EMAIL_MAX_LENGTH);
+    else if (!EMAIL_SHAPE.test(email)) errors.email = e.notEmail;
   }
   const name = values.name.trim();
-  if (name === "") errors.name = "Name is required";
+  if (name === "") errors.name = texts.validation.nameRequired;
   else if (name.length > USER_NAME_MAX_LENGTH)
-    errors.name = `Name must be at most ${USER_NAME_MAX_LENGTH} characters`;
+    errors.name = texts.validation.nameTooLong(USER_NAME_MAX_LENGTH);
   return errors;
 }
 
@@ -137,9 +139,10 @@ export function supervisorOptions(
 
 /** «Active», or «Deactivated» with how long the phone still uploads (ADR-0038). */
 export function statusText(user: ProjectUser, now = Date.now()): string {
-  if (user.deactivated_at === null) return "Active";
-  if (user.upload_until && Date.parse(user.upload_until) > now) return "Deactivated (uploads)";
-  return "Deactivated";
+  const u = t().users;
+  if (user.deactivated_at === null) return u.active;
+  if (user.upload_until && Date.parse(user.upload_until) > now) return u.deactivatedUploads;
+  return u.deactivated;
 }
 
 /** «Moved 2 direct reports to Anna» after a supervisor stopped being one (ADR-0051 п. 6). */
@@ -148,9 +151,6 @@ export function movedReportsText(
   supervisorName: string | undefined,
 ): string | undefined {
   if (moved.length === 0) return undefined;
-  const one = moved.length === 1;
-  const whom = one ? "1 direct report" : `${moved.length} direct reports`;
-  return supervisorName
-    ? `${whom} moved to ${supervisorName}.`
-    : `${whom} now ${one ? "has" : "have"} no supervisor.`;
+  const u = t().users;
+  return supervisorName ? u.movedTo(moved.length, supervisorName) : u.noSupervisorNow(moved.length);
 }
