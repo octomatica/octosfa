@@ -105,6 +105,8 @@ integration_test/stack.sh down
 
 ## Релиз
 
+Строки `CHANGELOG.md` пишет каждый PR, меняющий то, что заметят люди в приложении: под `## [Unreleased]`, по-английски. Если PR меняет `lib/` (без сгенерированного кода), а `CHANGELOG.md` не трогает, CI (джоб `changes`) ставит на PR предупреждение — не ошибку: рефакторинг строки не требует.
+
 Тестеры получают сборку staging `io.octomatica.sfa.staging`: Android — из Firebase App Distribution, iPhone — из TestFlight. **Все сборки запускает владелец со своей машины** одной командой, GitHub ничего не собирает ([ADR-0095](../../docs/adr/0095-local-mobile-release.md), [ADR-0090](../../docs/adr/0090-mobile-release-without-stores.md); сторы — после MVP, [#272](https://github.com/champion-automatica/octosfa/issues/272)).
 
 1. **PR «Release X.Y.Z»** (агент; заголовок `[7.9] Мобилка: релиз X.Y.Z` или `[Fix] Мобилка: релиз X.Y.Z`): в `pubspec.yaml` — `version: X.Y.Z+N`, где `N` больше любого номера, уже выложенного в TestFlight или App Distribution (спроси владельца, если не знаешь); в `CHANGELOG.md` строки `## [Unreleased]` переносятся под `## [X.Y.Z] - YYYY-MM-DD`, `Unreleased` остаётся пустым. Какую часть поднимать — ADR-0069 п. 2. Проверка: `node scripts/release/mobile-release.mjs lint` (из корня).

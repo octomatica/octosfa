@@ -4,7 +4,8 @@ What field staff, supervisors and project admins notice in the OctoSFA mobile ap
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions: `X.Y.Z` of `pubspec.yaml`
 ([ADR-0069](../../docs/adr/0069-mobile-versioning-and-releases.md)). A PR that changes what people see
 or do in the app adds a line under `Unreleased`; the release PR moves those lines under its version.
-The section of a version is the release note testers get with the build.
+The section of a version is the release note testers get with the build. CI warns on a PR that changes
+`lib/` without touching this file.
 
 ## [Unreleased]
 

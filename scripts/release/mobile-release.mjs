@@ -11,6 +11,8 @@
 //   node scripts/release/mobile-release.mjs publish       the release in App versions of the admin (ADR-0095):
 //                                                         SFA_ADMIN_EMAIL, SFA_ADMIN_PASSWORD of a Platform admin,
 //                                                         SFA_ADMIN_API_URL (default: staging)
+//   node scripts/release/mobile-release.mjs reminder <base> warns (never fails) when the app's code changed since
+//                                                         <base> but CHANGELOG.md did not (CI job `changes`)
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
@@ -181,7 +183,42 @@ export async function publishRelease(
   }
 }
 
+const CHANGELOG = "apps/mobile/CHANGELOG.md";
+
+/**
+ * A reminder to add a CHANGELOG line, or null: the PR changes the app's code (apps/mobile/lib/,
+ * without generated files) and leaves CHANGELOG.md alone. A refactoring nobody notices needs no line,
+ * so CI only warns.
+ */
+export function changelogReminder(files) {
+  if (files.includes(CHANGELOG)) return null;
+  const code = files.filter(
+    (f) =>
+      f.startsWith("apps/mobile/lib/") &&
+      !f.startsWith("apps/mobile/lib/api/generated/") &&
+      !f.endsWith(".g.dart"),
+  );
+  if (code.length === 0) return null;
+  return `${code.length} file(s) of apps/mobile/lib/ changed, ${CHANGELOG} did not: if people will notice the change in the app, add a line under ## [Unreleased]`;
+}
+
 async function main([command, arg]) {
+  if (command === "reminder") {
+    const files = execFileSync("git", ["diff", "--no-renames", "--name-only", `${arg}...HEAD`], {
+      encoding: "utf8",
+    })
+      .split("\n")
+      .filter(Boolean);
+    const message = changelogReminder(files);
+    if (message)
+      console.log(
+        process.env.GITHUB_ACTIONS
+          ? `::warning file=${CHANGELOG},title=CHANGELOG::${message}`
+          : `warning: ${message}`,
+      );
+    return;
+  }
+
   const changelog = readFileSync("apps/mobile/CHANGELOG.md", "utf8");
   const pubspec = readFileSync("apps/mobile/pubspec.yaml", "utf8");
   switch (command) {
@@ -225,7 +262,9 @@ async function main([command, arg]) {
       return;
     }
     default:
-      throw new Error("usage: mobile-release.mjs check <tag> | notes <X.Y.Z> | lint | publish");
+      throw new Error(
+        "usage: mobile-release.mjs check <tag> | notes <X.Y.Z> | lint | publish | reminder <base>",
+      );
   }
 }
 

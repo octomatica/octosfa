@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  changelogReminder,
   check,
   compareVersions,
   lint,
@@ -251,4 +252,53 @@ test("publish on the command line needs the admin's email and password", () => {
   });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /SFA_ADMIN_EMAIL is not set/);
+});
+
+test("reminder: app code changed without a CHANGELOG line", () => {
+  const message = changelogReminder([
+    "apps/mobile/lib/features/visit/visit_page.dart",
+    "apps/api/src/x.ts",
+  ]);
+  assert.match(message, /1 file\(s\) of apps\/mobile\/lib\/ changed/);
+  assert.match(message, /## \[Unreleased\]/);
+});
+
+test("reminder: none with a CHANGELOG line, outside lib/ or for generated code", () => {
+  assert.equal(changelogReminder(["apps/mobile/lib/main.dart", "apps/mobile/CHANGELOG.md"]), null);
+  assert.equal(changelogReminder(["apps/mobile/test/a_test.dart", "apps/admin/src/a.tsx"]), null);
+  assert.equal(
+    changelogReminder([
+      "apps/mobile/lib/api/generated/models/sync_outlet.dart",
+      "apps/mobile/lib/data/db.g.dart",
+    ]),
+    null,
+  );
+});
+
+test("reminder CLI warns as a GitHub annotation and never fails", () => {
+  const root = mkdtempSync(join(tmpdir(), "mobile-reminder-"));
+  try {
+    const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
+    git("init", "-q");
+    git("config", "user.email", "ci@example.com");
+    git("config", "user.name", "CI");
+    mkdirSync(join(root, "apps/mobile/lib"), { recursive: true });
+    writeFileSync(join(root, "apps/mobile/CHANGELOG.md"), changelog);
+    writeFileSync(join(root, "apps/mobile/pubspec.yaml"), "version: 1.1.0+5\n");
+    git("add", "-A");
+    git("commit", "-qm", "base");
+    const base = git("rev-parse", "HEAD").trim();
+    writeFileSync(join(root, "apps/mobile/lib/main.dart"), "void main() {}\n");
+    git("add", "-A");
+    git("commit", "-qm", "code");
+    const r = spawnSync(process.execPath, [script, "reminder", base], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, GITHUB_ACTIONS: "true" },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /^::warning file=apps\/mobile\/CHANGELOG\.md,title=CHANGELOG::1 file/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
