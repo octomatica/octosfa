@@ -9,6 +9,12 @@ The section of a version is the release note testers get with the build. CI warn
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-10-23
+
+### Added
+
+- The sign-in screen has a living digital octopus: it follows your finger, reaches for it with a tentacle and sends out a swarm of digits when you tap. It stops when the app is in the background and stays still when the phone's "reduce motion" setting is on.
+
 ## [1.0.0] - 2026-10-23
 
 ### Added

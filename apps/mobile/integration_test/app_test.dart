@@ -14,6 +14,8 @@ import 'package:sfa/app/app.dart';
 import 'package:sfa/app/dependencies.dart';
 import 'package:sfa/config/app_config.dart';
 
+import '../test/helpers/still_octopus.dart';
+
 const fieldWorker = String.fromEnvironment('E2E_FIELD_EMAIL');
 const observer = String.fromEnvironment('E2E_OBSERVER_EMAIL');
 const password = String.fromEnvironment('E2E_PASSWORD');
@@ -24,6 +26,7 @@ const offlineConfig = AppConfig(apiBaseUrl: 'http://127.0.0.1:9');
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUp(stillOctopus); // the sign-in octopus never lets pumpAndSettle settle
 
   AppDependencies? running;
 

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../auth/session.dart';
 import '../../l10n/language.dart';
 import '../../session/session_bloc.dart';
+import '../../ui/octopus/octopus_view.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/status_message.dart';
 import '../../ui/widgets/test_id.dart';
@@ -73,98 +75,129 @@ class _LoginScreenState extends State<LoginScreen> {
             state.status == LoginStatus.submitting ||
             state.status == LoginStatus.success;
         final error = state.error;
+        final media = MediaQuery.of(context);
+        // The octopus gives way to the keyboard: the form and the button stay in sight.
+        final octopusHeight = media.viewInsets.bottom > 0
+            ? 0.0
+            : media.size.height * 0.4;
         return Scaffold(
-          body: SafeArea(
+          body: AnnotatedRegion<SystemUiOverlayStyle>(
+            value: Theme.of(context).brightness == Brightness.dark
+                ? SystemUiOverlayStyle.light
+                : SystemUiOverlayStyle.dark,
             child: Column(
               children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(SfaSpacing.l),
-                    child: AutofillGroup(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          const SizedBox(height: SfaSpacing.xxl),
-                          Text('OctoSFA', style: text.headlineSmall),
-                          const SizedBox(height: SfaSpacing.s),
-                          Text(
-                            widget.unlock
-                                ? l10n.loginSubtitleUnlock
-                                : l10n.loginSubtitle,
-                            key: const Key('login.subtitle'),
-                            style: text.bodyMedium,
-                          ),
-                          const SizedBox(height: SfaSpacing.xl),
-                          TestId(
-                            'login.email',
-                            child: TextField(
-                              key: const Key('login.email'),
-                              controller: _email,
-                              enabled: !submitting,
-                              keyboardType: TextInputType.emailAddress,
-                              autocorrect: false,
-                              textInputAction: TextInputAction.next,
-                              autofillHints: const [AutofillHints.email],
-                              style: text.bodyLarge,
-                              decoration: InputDecoration(
-                                labelText: l10n.loginEmail,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(height: SfaSpacing.l),
-                          TestId(
-                            'login.password',
-                            child: TextField(
-                              key: const Key('login.password'),
-                              controller: _password,
-                              enabled: !submitting,
-                              obscureText: true,
-                              textInputAction: TextInputAction.done,
-                              autofillHints: const [AutofillHints.password],
-                              onSubmitted: (_) => _submit(),
-                              style: text.bodyLarge,
-                              decoration: InputDecoration(
-                                labelText: l10n.loginPassword,
-                              ),
-                            ),
-                          ),
-                          if (error != null) ...[
-                            const SizedBox(height: SfaSpacing.l),
-                            StatusMessage(
-                              key: const Key('login.error'),
-                              status: loginErrorStatus(error),
-                              text: loginErrorText(error, l10n),
-                            ),
-                          ] else if (widget.accessRevoked) ...[
-                            const SizedBox(height: SfaSpacing.l),
-                            StatusMessage(
-                              key: const Key('login.revoked'),
-                              status: SfaStatus.warning,
-                              text: l10n.loginRevoked,
-                            ),
-                          ] else if (widget.sessionExpired) ...[
-                            const SizedBox(height: SfaSpacing.l),
-                            StatusMessage(
-                              key: const Key('login.expired'),
-                              status: SfaStatus.warning,
-                              text: l10n.loginExpired,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 200),
+                  child: SizedBox(
+                    height: octopusHeight,
+                    width: double.infinity,
+                    child: octopusHeight == 0 ? null : const OctopusView(),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.all(SfaSpacing.l),
-                  child: TestId(
-                    'login.submit',
-                    child: FilledButton(
-                      key: const Key('login.submit'),
-                      onPressed: submitting ? null : _submit,
-                      child: Text(
-                        submitting ? l10n.loginSubmitting : l10n.loginSubmit,
-                      ),
+                Expanded(
+                  child: SafeArea(
+                    top: octopusHeight == 0,
+                    child: Column(
+                      children: [
+                        Expanded(
+                          child: SingleChildScrollView(
+                            padding: const EdgeInsets.all(SfaSpacing.l),
+                            child: AutofillGroup(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  const SizedBox(height: SfaSpacing.xxl),
+                                  Text('OctoSFA', style: text.headlineSmall),
+                                  const SizedBox(height: SfaSpacing.s),
+                                  Text(
+                                    widget.unlock
+                                        ? l10n.loginSubtitleUnlock
+                                        : l10n.loginSubtitle,
+                                    key: const Key('login.subtitle'),
+                                    style: text.bodyMedium,
+                                  ),
+                                  const SizedBox(height: SfaSpacing.xl),
+                                  TestId(
+                                    'login.email',
+                                    child: TextField(
+                                      key: const Key('login.email'),
+                                      controller: _email,
+                                      enabled: !submitting,
+                                      keyboardType: TextInputType.emailAddress,
+                                      autocorrect: false,
+                                      textInputAction: TextInputAction.next,
+                                      autofillHints: const [
+                                        AutofillHints.email,
+                                      ],
+                                      style: text.bodyLarge,
+                                      decoration: InputDecoration(
+                                        labelText: l10n.loginEmail,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: SfaSpacing.l),
+                                  TestId(
+                                    'login.password',
+                                    child: TextField(
+                                      key: const Key('login.password'),
+                                      controller: _password,
+                                      enabled: !submitting,
+                                      obscureText: true,
+                                      textInputAction: TextInputAction.done,
+                                      autofillHints: const [
+                                        AutofillHints.password,
+                                      ],
+                                      onSubmitted: (_) => _submit(),
+                                      style: text.bodyLarge,
+                                      decoration: InputDecoration(
+                                        labelText: l10n.loginPassword,
+                                      ),
+                                    ),
+                                  ),
+                                  if (error != null) ...[
+                                    const SizedBox(height: SfaSpacing.l),
+                                    StatusMessage(
+                                      key: const Key('login.error'),
+                                      status: loginErrorStatus(error),
+                                      text: loginErrorText(error, l10n),
+                                    ),
+                                  ] else if (widget.accessRevoked) ...[
+                                    const SizedBox(height: SfaSpacing.l),
+                                    StatusMessage(
+                                      key: const Key('login.revoked'),
+                                      status: SfaStatus.warning,
+                                      text: l10n.loginRevoked,
+                                    ),
+                                  ] else if (widget.sessionExpired) ...[
+                                    const SizedBox(height: SfaSpacing.l),
+                                    StatusMessage(
+                                      key: const Key('login.expired'),
+                                      status: SfaStatus.warning,
+                                      text: l10n.loginExpired,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        Padding(
+                          padding: const EdgeInsets.all(SfaSpacing.l),
+                          child: TestId(
+                            'login.submit',
+                            child: FilledButton(
+                              key: const Key('login.submit'),
+                              onPressed: submitting ? null : _submit,
+                              child: Text(
+                                submitting
+                                    ? l10n.loginSubmitting
+                                    : l10n.loginSubmit,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),

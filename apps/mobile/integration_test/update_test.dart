@@ -16,6 +16,7 @@ import 'package:sfa/app/dependencies.dart';
 import 'package:sfa/config/app_config.dart';
 
 import '../test/helpers/field_harness.dart';
+import '../test/helpers/still_octopus.dart';
 
 const fieldWorker = String.fromEnvironment('E2E_FIELD_EMAIL');
 const password = String.fromEnvironment('E2E_PASSWORD');
@@ -23,6 +24,7 @@ const outletId = String.fromEnvironment('E2E_OUTLET_ID');
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  setUp(stillOctopus); // the sign-in octopus never lets pumpAndSettle settle
 
   AppDependencies? running;
   const banner = Key('update.available');
