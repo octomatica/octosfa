@@ -9,6 +9,8 @@ The section of a version is the release note testers get with the build. CI warn
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-10-23
+
 ### Added
 
 - Sign in with a work account; the app keeps working all day without a connection and sends visits, answers and photos in the background when the network is back.
