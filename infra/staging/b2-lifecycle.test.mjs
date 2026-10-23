@@ -1,15 +1,14 @@
-// Task 5.9 (ADR-0076 п. 9): the lifecycle rule of `exports/` on the B2 bucket — against a fake of the
-// native B2 API: dry run, apply keeping the other rules, nothing to do the second time, errors.
+// Task 5.9 (ADR-0076 п. 9): the lifecycle rule of `exports/` on the B2 bucket — against a fake
+// `b2` CLI on PATH: dry run, apply keeping the other rules, nothing to do the second time, errors.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createServer } from "node:http";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const script = fileURLToPath(new URL("b2-lifecycle.sh", import.meta.url));
-const KEY_ID = "key-id-secret";
-const APP_KEY = "app-key-secret";
-const TOKEN = "token-secret";
 const KEEP_LAST = {
   fileNamePrefix: "",
   daysFromUploadingToHiding: null,
@@ -21,63 +20,69 @@ const EXPORTS = {
   daysFromHidingToDeleting: 1,
 };
 
-/** A fake B2: one bucket with the given rules; records the calls. */
-async function fakeB2(rules, { authStatus = 200 } = {}) {
-  const state = { rules, revision: 5, calls: [] };
-  const server = createServer(async (req, res) => {
-    let body = "";
-    for await (const chunk of req) body += chunk;
-    state.calls.push({
-      url: req.url,
-      auth: req.headers.authorization,
-      body: body && JSON.parse(body),
-    });
-    const send = (status, value) => {
-      res.writeHead(status, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(value));
-    };
-    const base = `http://127.0.0.1:${server.address().port}`;
-    if (req.url === "/b2api/v3/b2_authorize_account") {
-      const expected = `Basic ${Buffer.from(`${KEY_ID}:${APP_KEY}`).toString("base64")}`;
-      if (authStatus !== 200 || req.headers.authorization !== expected)
-        return send(401, { status: 401, code: "bad_auth_token", message: "Invalid key" });
-      return send(200, {
-        accountId: "acc",
-        authorizationToken: TOKEN,
-        apiInfo: { storageApi: { apiUrl: base } },
-      });
-    }
-    if (req.headers.authorization !== TOKEN) return send(401, { code: "unauthorized" });
-    const sent = JSON.parse(body);
-    if (req.url === "/b2api/v3/b2_list_buckets") {
-      const buckets =
-        sent.bucketName === "photos"
-          ? [
-              {
-                bucketId: "b1",
-                bucketName: "photos",
-                lifecycleRules: state.rules,
-                revision: state.revision,
-              },
-            ]
-          : [];
-      return send(200, { buckets });
-    }
-    if (req.url === "/b2api/v3/b2_update_bucket") {
-      if (sent.ifRevisionMatches !== state.revision) return send(409, { code: "conflict" });
-      state.rules = sent.lifecycleRules;
-      state.revision += 1;
-      return send(200, { bucketId: "b1", lifecycleRules: state.rules, revision: state.revision });
-    }
-    return send(404, { code: "not_found" });
-  });
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  return { state, server, url: `http://127.0.0.1:${server.address().port}` };
+// The fake CLI: `b2 bucket get <name>` prints the bucket of state.json, `b2 bucket update
+// --lifecycle-rule … <name>` replaces its rules; every call is logged. With `bumpOnGet` set,
+// each get after the first raises the revision, as a concurrent change would.
+const FAKE = `#!/usr/bin/env node
+const fs = require("node:fs");
+const path = require("node:path");
+const file = path.join(__dirname, "state.json");
+const state = JSON.parse(fs.readFileSync(file, "utf8"));
+const args = process.argv.slice(2);
+state.calls.push(args);
+const save = () => fs.writeFileSync(file, JSON.stringify(state));
+const name = args[args.length - 1];
+if (state.authError) {
+  save();
+  console.error("ERROR: unauthorized");
+  process.exit(1);
+}
+if (name !== "photos") {
+  save();
+  console.error("ERROR: Bucket not found: " + name);
+  process.exit(1);
+}
+const bucket = () => ({ bucketId: "b1", bucketName: "photos", bucketType: "allPrivate", lifecycleRules: state.rules, revision: state.revision });
+if (args[0] === "bucket" && args[1] === "get") {
+  state.gets += 1;
+  if (state.bumpOnGet && state.gets > 1) state.revision += 1;
+  save();
+  console.log(JSON.stringify(bucket(), null, 2));
+} else if (args[0] === "bucket" && args[1] === "update") {
+  const rules = [];
+  for (let i = 2; i < args.length - 1; i += 2) {
+    if (args[i] !== "--lifecycle-rule") process.exit(3);
+    rules.push(JSON.parse(args[i + 1]));
+  }
+  state.rules = rules;
+  state.revision += 1;
+  save();
+  console.log(JSON.stringify(bucket(), null, 2));
+} else {
+  save();
+  process.exit(3);
+}
+`;
+
+async function fakeB2(rules, options = {}) {
+  const dir = await mkdtemp(join(tmpdir(), "fake-b2-"));
+  await writeFile(join(dir, "b2"), FAKE);
+  await chmod(join(dir, "b2"), 0o755);
+  const stateFile = join(dir, "state.json");
+  await writeFile(
+    stateFile,
+    JSON.stringify({ rules, revision: 5, gets: 0, calls: [], ...options }),
+  );
+  return {
+    dir,
+    state: async () => JSON.parse(await readFile(stateFile, "utf8")),
+    close: () => rm(dir, { recursive: true, force: true }),
+  };
 }
 
-function run(args, env) {
+function run(args, path) {
   return new Promise((resolve) => {
-    const child = spawn(script, args, { env: { PATH: process.env.PATH, ...env } });
+    const child = spawn(script, args, { env: { PATH: path } });
     let out = "";
     child.stdout.on("data", (d) => {
       out += d;
@@ -89,86 +94,100 @@ function run(args, env) {
   });
 }
 
-const keys = (url) => ({
-  B2_API_URL: url,
-  B2_ADMIN_KEY_ID: KEY_ID,
-  B2_ADMIN_APPLICATION_KEY: APP_KEY,
-});
+const withFake = (b2) => `${b2.dir}:${process.env.PATH}`;
+const updates = (state) => state.calls.filter((c) => c[1] === "update");
 
 test("a dry run changes nothing; --apply adds the rule and keeps the others; again — nothing", async () => {
   const b2 = await fakeB2([KEEP_LAST]);
   try {
-    const dry = await run(["photos"], keys(b2.url));
+    const dry = await run(["photos"], withFake(b2));
     assert.equal(dry.status, 0, dry.out);
     assert.match(dry.out, /dry run/);
-    assert.ok(!b2.state.calls.some((c) => c.url.endsWith("b2_update_bucket")));
+    assert.equal(updates(await b2.state()).length, 0);
 
-    const applied = await run(["photos", "--apply"], keys(b2.url));
+    const applied = await run(["photos", "--apply"], withFake(b2));
     assert.equal(applied.status, 0, applied.out);
-    assert.deepEqual(b2.state.rules, [
-      { fileNamePrefix: "", daysFromHidingToDeleting: 1 },
-      EXPORTS,
+    const state = await b2.state();
+    assert.deepEqual(state.rules, [{ fileNamePrefix: "", daysFromHidingToDeleting: 1 }, EXPORTS]);
+    // Only the rules: the bucket type and other settings are left to the CLI's defaults (unchanged).
+    assert.deepEqual(updates(state), [
+      [
+        "bucket",
+        "update",
+        "--lifecycle-rule",
+        JSON.stringify({ fileNamePrefix: "", daysFromHidingToDeleting: 1 }),
+        "--lifecycle-rule",
+        JSON.stringify(EXPORTS),
+        "photos",
+      ],
     ]);
-    const update = b2.state.calls.find((c) => c.url.endsWith("b2_update_bucket"));
-    assert.deepEqual(update.body, {
-      accountId: "acc",
-      bucketId: "b1",
-      lifecycleRules: b2.state.rules,
-      ifRevisionMatches: 5,
-    });
+    assert.match(applied.out, /updated, rules now: .*exports\//);
 
-    const again = await run(["photos", "--apply"], keys(b2.url));
+    const again = await run(["photos", "--apply"], withFake(b2));
     assert.equal(again.status, 0, again.out);
     assert.match(again.out, /already set/);
-    assert.equal(b2.state.calls.filter((c) => c.url.endsWith("b2_update_bucket")).length, 1);
-    for (const r of [dry, applied, again]) assert.doesNotMatch(r.out, /secret/);
+    assert.equal(updates(await b2.state()).length, 1);
   } finally {
-    b2.server.close();
+    await b2.close();
   }
 });
 
 test("an older exports/ rule is replaced", async () => {
   const b2 = await fakeB2([{ fileNamePrefix: "exports/", daysFromUploadingToHiding: 30 }]);
   try {
-    const r = await run(["photos", "--apply"], keys(b2.url));
+    const r = await run(["photos", "--apply"], withFake(b2));
     assert.equal(r.status, 0, r.out);
-    assert.deepEqual(b2.state.rules, [EXPORTS]);
+    assert.deepEqual((await b2.state()).rules, [EXPORTS]);
   } finally {
-    b2.server.close();
+    await b2.close();
   }
 });
 
-test("a wrong key and an unknown bucket fail without printing secrets", async () => {
-  const b2 = await fakeB2([], { authStatus: 401 });
+test("a bucket changed between the reads is not overwritten", async () => {
+  const b2 = await fakeB2([KEEP_LAST], { bumpOnGet: true });
   try {
-    const bad = await run(["photos"], keys(b2.url));
-    assert.equal(bad.status, 1);
-    assert.match(bad.out, /b2_authorize_account: HTTP 401 bad_auth_token: Invalid key/);
-    assert.doesNotMatch(bad.out, /secret/);
+    const r = await run(["photos", "--apply"], withFake(b2));
+    assert.equal(r.status, 1);
+    assert.match(r.out, /changed while the script ran/);
+    assert.equal(updates(await b2.state()).length, 0);
   } finally {
-    b2.server.close();
+    await b2.close();
+  }
+});
+
+test("a key the CLI refuses and an unknown bucket fail with the CLI's error", async () => {
+  const bad = await fakeB2([], { authError: true });
+  try {
+    const r = await run(["photos"], withFake(bad));
+    assert.equal(r.status, 1);
+    assert.match(r.out, /ERROR: unauthorized/);
+    assert.match(r.out, /b2 bucket get photos failed: check the key/);
+  } finally {
+    await bad.close();
   }
   const ok = await fakeB2([]);
   try {
-    const missing = await run(["nope", "--apply"], keys(ok.url));
+    const missing = await run(["nope", "--apply"], withFake(ok));
     assert.equal(missing.status, 1);
-    assert.match(missing.out, /no such bucket: nope/);
+    assert.match(missing.out, /Bucket not found: nope/);
+    assert.equal(updates(await ok.state()).length, 0);
   } finally {
-    ok.server.close();
+    await ok.close();
   }
 });
 
-test("usage and missing keys", async () => {
-  assert.equal((await run([], {})).status, 2);
-  assert.equal((await run(["a", "b"], {})).status, 2);
-  assert.equal((await run(["a", "--force"], {})).status, 2);
-  const r = await run(["photos"], { B2_ADMIN_KEY_ID: "x" });
-  assert.equal(r.status, 1);
-  assert.match(r.out, /B2_ADMIN_APPLICATION_KEY is not set/);
-  const net = await run(["photos"], {
-    ...keys("http://127.0.0.1:9"),
-    B2_API_URL: "http://127.0.0.1:9",
-  });
-  assert.equal(net.status, 1);
-  assert.match(net.out, /b2_authorize_account: no network/);
+test("usage and a missing CLI", async () => {
+  const path = process.env.PATH;
+  assert.equal((await run([], path)).status, 2);
+  assert.equal((await run(["a", "b"], path)).status, 2);
+  assert.equal((await run(["a", "--force"], path)).status, 2);
+  const dir = await mkdtemp(join(tmpdir(), "no-b2-"));
+  try {
+    // Only bash and jq on PATH, no b2.
+    const r = await run(["photos"], `${dir}:/usr/bin:/bin`);
+    assert.equal(r.status, 1);
+    assert.match(r.out, /b2 is required/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

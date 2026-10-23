@@ -128,7 +128,7 @@ DSN мобилки в Environment `staging` не нужен: владелец п
 
 Update Bucket. Правила с пересекающимися путями B2 допускает: для `exports/` действует наименьший срок.
 
-**Вариант 2 — скрипт** `infra/staging/b2-lifecycle.sh` (bash, curl, jq; нативный API B2). Нужен ключ с правом менять бакеты: Application Keys → Add a New Application Key, доступ «All», тип «Read and Write»; после запуска ключ удалить.
+**Вариант 2 — скрипт** `infra/staging/b2-lifecycle.sh` (bash, jq и официальный [`b2` CLI](https://www.backblaze.com/docs/cloud-storage-command-line-interface) версии 4+: `pip install b2` или `brew install b2-tools`). Нужен ключ с правом менять бакеты: Application Keys → Add a New Application Key, доступ «All», тип «Read and Write»; после запуска ключ удалить. Ключ получает сам CLI (`b2 account authorize` или переменные `B2_APPLICATION_KEY_ID` / `B2_APPLICATION_KEY`), скрипт его не видит.
 
 Порядок — всегда в три шага:
 
@@ -137,12 +137,13 @@ Update Bucket. Правила с пересекающимися путями B2 
 3. `--apply`, затем снова открыть Lifecycle Settings в консоли и убедиться, что B2 принял оба правила: строка с пустым путём (Days Till Delete 1) и строка `exports/` (7 / 1). Повторный сухой прогон должен ответить «already set».
 
 ```sh
-export B2_ADMIN_KEY_ID=… B2_ADMIN_APPLICATION_KEY=…   # не в историю: read -rs или менеджер паролей
+b2 account authorize                                            # спросит ключ; или export B2_APPLICATION_KEY_ID=… B2_APPLICATION_KEY=…
 infra/staging/b2-lifecycle.sh octosfa-staging-photos           # шаг 1: текущие и новые правила, ничего не меняет
 infra/staging/b2-lifecycle.sh octosfa-staging-photos --apply   # шаг 3: ставит правило; повторный запуск — «already set»
+b2 account clear                                                # забыть ключ на машине
 ```
 
-Скрипт сохраняет остальные правила бакета, заменяет старое правило `exports/` и не перезапишет параллельную правку (`ifRevisionMatches`). Ключи передаёт curl через stdin и не печатает. Ошибки: `HTTP 401` — неверный ключ; `HTTP 401 unauthorized` / `no such bucket` — ключ не видит бакет или опечатка в имени; `HTTP 409` — бакет изменили во время запуска, запустите ещё раз. Откат: удалить строку `exports/` в Lifecycle Settings (или вернуть пресет «Keep only the last version»).
+Скрипт сохраняет остальные правила бакета (B2 заменяет список правил целиком, поэтому `b2 bucket update` получает их все) и заменяет старое правило `exports/`; тип бакета и прочие настройки не передаёт — они не меняются. У CLI нет `ifRevisionMatches`, поэтому перед изменением скрипт перечитывает ревизию бакета: если бакет успели поменять — `the bucket changed while the script ran`, запустите ещё раз. Остальные ошибки — текст самого CLI (`unauthorized` — неверный ключ, `Bucket not found` — ключ не видит бакет или опечатка в имени). Откат: удалить строку `exports/` в Lifecycle Settings (или вернуть пресет «Keep only the last version»).
 
 **Production** — то же правило на бакете фото production при его создании (тем же скриптом или в консоли), рядом с «Keep only the last version».
 
