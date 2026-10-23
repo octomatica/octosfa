@@ -123,19 +123,32 @@ test("a Maestro flow triggers the flows", () => {
 
 test("the release path triggers its check: workflows, release script, Android build and signing", () => {
   for (const file of [
-    ".github/workflows/mobile-release.yml",
+    ".github/workflows/ci.yml",
     ".github/workflows/deploy-staging.yml",
     ".github/actionlint.yaml",
     "scripts/release/mobile-release.mjs",
-    "apps/mobile/android/app/build.gradle.kts",
-    "apps/mobile/fastlane/Fastfile",
-    "apps/mobile/Gemfile.lock",
     "apps/mobile/tool/staging.sh",
+    "apps/mobile/tool/release.sh",
     "apps/mobile/pubspec.yaml",
+    "apps/mobile/CHANGELOG.md",
   ]) {
     assert.equal(filters([file]).mobile_release, "true", file);
   }
-  assert.deepEqual(filters(["apps/mobile/lib/main.dart"]).mobile_release, "false");
+  // No release APK in CI (ADR-0095): the Android project, fastlane and the app's code do not run it.
+  for (const file of [
+    "apps/mobile/lib/main.dart",
+    "apps/mobile/android/app/build.gradle.kts",
+    "apps/mobile/fastlane/Fastfile",
+    "apps/mobile/pubspec.lock",
+    "apps/mobile/README.md",
+  ]) {
+    assert.equal(filters([file]).mobile_release, "false", file);
+  }
+  // A CHANGELOG line alone runs the CHANGELOG check, not the app's tests.
+  assert.deepEqual(
+    [filters(["apps/mobile/CHANGELOG.md"]).dart, filters(["apps/mobile/CHANGELOG.md"]).mobile_it],
+    ["false", "false"],
+  );
 });
 
 test("the demo set triggers the API tests and the shared fixtures in dart", () => {

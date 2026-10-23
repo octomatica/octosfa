@@ -1,7 +1,7 @@
 # Delivery of the staging test app io.octomatica.sfa.staging to testers, from apps/mobile:
 #   `bundle exec fastlane ios staging` - TestFlight, on the owner's Mac, not in CI (ADR-0013, ADR-0029);
-#   `bundle exec fastlane android staging` - Firebase App Distribution, run by the release workflow
-#   .github/workflows/mobile-release.yml on the tag mobile/vX.Y.Z (ADR-0090).
+#   `bundle exec fastlane android staging` - Firebase App Distribution, on the owner's machine.
+# Both are run by tool/release.sh for a release (ADR-0095); CI runs neither.
 #
 # Environment (secrets never live in the repository, ADR-0006):
 #   SENTRY_DSN - DSN of the mobile Sentry project; a build for testers without it is refused
@@ -10,10 +10,11 @@
 #   APP_STORE_CONNECT_API_KEY_ID, APP_STORE_CONNECT_API_ISSUER_ID - App Store Connect API key
 #   APP_STORE_CONNECT_API_KEY_PATH - path to its AuthKey_<id>.p8, outside the repository
 # Android:
-#   SFA_UPLOAD_KEYSTORE - path to the release keystore on the release runner, outside the repository
+#   SFA_UPLOAD_KEYSTORE - path to the release keystore, outside the repository
 #   SFA_UPLOAD_KEYSTORE_PASSWORD, SFA_UPLOAD_KEY_ALIAS, SFA_UPLOAD_KEY_PASSWORD - its passwords and alias
-#   FIREBASE_APP_DISTRIBUTION_CREDENTIALS - JSON key of the service account allowed to distribute
-#   FIREBASE_TESTER_GROUPS - aliases of the App Distribution tester groups, comma-separated
+#   FIREBASE_APP_DISTRIBUTION_CREDENTIALS_PATH - JSON key of the service account allowed to distribute,
+#     outside the repository
+#   FIREBASE_TESTER_GROUPS - optional aliases of the App Distribution tester groups (default `testers`)
 #   RELEASE_NOTES_FILE - the CHANGELOG.md section of the version (scripts/release/mobile-release.mjs)
 
 default_platform(:ios)
@@ -135,8 +136,9 @@ platform :android do
     keystore = required_env("SFA_UPLOAD_KEYSTORE")
     UI.user_error!("SFA_UPLOAD_KEYSTORE: no file #{keystore}") unless File.file?(keystore)
     %w[SFA_UPLOAD_KEYSTORE_PASSWORD SFA_UPLOAD_KEY_ALIAS SFA_UPLOAD_KEY_PASSWORD].each { |name| required_env(name) }
-    credentials = required_env("FIREBASE_APP_DISTRIBUTION_CREDENTIALS")
-    groups = required_env("FIREBASE_TESTER_GROUPS")
+    credentials = required_env("FIREBASE_APP_DISTRIBUTION_CREDENTIALS_PATH")
+    UI.user_error!("FIREBASE_APP_DISTRIBUTION_CREDENTIALS_PATH: no file #{credentials}") unless File.file?(credentials)
+    groups = ENV["FIREBASE_TESTER_GROUPS"].to_s.empty? ? "testers" : ENV["FIREBASE_TESTER_GROUPS"]
     notes = required_env("RELEASE_NOTES_FILE")
     app_id = firebase_android_app_id(STAGING_APP)
     version, build_number = pubspec_version
@@ -152,7 +154,7 @@ platform :android do
       android_artifact_path: apk,
       groups: groups,
       release_notes_file: notes,
-      service_credentials_json_data: credentials,
+      service_credentials_file: credentials,
     )
     UI.success("Build #{version}+#{build_number} sent to App Distribution groups #{groups}")
   end

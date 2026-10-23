@@ -51,10 +51,10 @@ android {
         }
     }
 
-    // The release key of the tester builds (ADR-0090): a keystore on the owner's release runner, its
-    // path in SFA_UPLOAD_KEYSTORE, passwords and alias from the workflow's Environment secrets; never in
-    // the repository. Without it a release build is signed with this machine's debug key (local
-    // builds, the CI check), and fastlane refuses to send such a build to testers.
+    // The release key of the tester builds (ADR-0090, ADR-0095): a keystore on the owner's machine,
+    // its path in SFA_UPLOAD_KEYSTORE, passwords and alias from the environment (tool/release.sh asks);
+    // never in the repository. Without it a release build is signed with this machine's debug key
+    // (local builds, the CI check), and fastlane refuses to send such a build to testers.
     val uploadKeystore = System.getenv("SFA_UPLOAD_KEYSTORE").orEmpty()
     signingConfigs {
         if (uploadKeystore.isNotEmpty()) {

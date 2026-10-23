@@ -8,9 +8,8 @@
 # `mobile_flows` gates the Maestro flows of a PR (pilot, ADR-0071): the app and its flows only. They share
 # the one emulator with mobile-it, and a PR changing just the API would hold that queue twice as long
 # (ADR-0075); a push to main runs them by `mobile_it`.
-# `mobile_release` gates the check of the release path (task 7.9): actionlint over every workflow and
-# the release APK of the staging app, as mobile-release.yml builds it on a tag, without the release key.
-# The workflows, the release script and what decides how the APK is built and signed.
+# `mobile_release` gates the quick checks of the release path (task 7.9, ADR-0095): actionlint over every
+# workflow, shellcheck of apps/mobile/tool/, the app's CHANGELOG.md against its pubspec.yaml.
 # `help` — the admin help articles (docs/help/, ADR-0084) changed: the `ts` job tests the admin even
 # if turbo finds no package changed (it sees none in docs/).
 # `loadtest` — the load-test stand (infra/loadtest/, ADR-0093): its history.sql is run by the tests of
@@ -29,8 +28,13 @@ base="${1:?base ref required}"
 # --no-renames lists the old path too, so code renamed to .md still triggers its jobs.
 all="$(git diff --no-renames --name-only "$base"...HEAD)"
 files="$(printf '%s\n' "$all" | awk '!/\.md$/ || /^docs\/help\//')"
+# The app's CHANGELOG.md counts for `mobile_release` only: a CHANGELOG line must not run dart or mobile-it.
+release_files="$(printf '%s\n' "$all" | awk '!/\.md$/ || /^apps\/mobile\/CHANGELOG\.md$/')"
 
-match() { [ -n "$files" ] && printf '%s\n' "$files" | grep -Eq "$1" && echo true || echo false; }
+match() {
+  local list="${2:-$files}"
+  [ -n "$list" ] && printf '%s\n' "$list" | grep -Eq "$1" && echo true || echo false
+}
 
 common='^(\.github/workflows/ci\.yml|scripts/ci/|scripts/coverage-changed-lines|contracts/|\.nvmrc$)'
 ts_re="$common|^(demo/|docs/help/|infra/loadtest/|apps/(admin|api|worker)/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|turbo\.json$|tsconfig\.base\.json$|biome\.json$|\.claude/)"
@@ -38,7 +42,7 @@ dart_re="$common|^(demo/|apps/mobile/)"
 e2e_re="$common|^(apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_it_re="$common|^(apps/(mobile|api)/|packages/(db|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_flows_re="$common|^apps/mobile/"
-mobile_release_re='^(\.github/(workflows/|actionlint\.yaml$)|scripts/release/|scripts/ci/install-actionlint\.sh$|apps/mobile/(android/|fastlane/|Gemfile|tool/staging\.sh$|pubspec\.(yaml|lock)$|\.fvmrc$))'
+mobile_release_re='^(\.github/(workflows/|actionlint\.yaml$)|scripts/release/|scripts/ci/install-actionlint\.sh$|apps/mobile/(tool/|pubspec\.yaml$|CHANGELOG\.md$))'
 staging_re="$common|^(infra/staging/|docs/help/|infra/postgres/|\.github/workflows/deploy-staging\.yml$|apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
 db_re='^(\.github/workflows/ci\.yml|\.nvmrc$|pnpm-lock\.yaml$|packages/db/|infra/postgres/)'
 
@@ -48,7 +52,7 @@ echo "db=$(match "$db_re")"
 echo "e2e=$(match "$e2e_re")"
 echo "mobile_it=$(match "$mobile_it_re")"
 echo "mobile_flows=$(match "$mobile_flows_re")"
-echo "mobile_release=$(match "$mobile_release_re")"
+echo "mobile_release=$(match "$mobile_release_re" "$release_files")"
 echo "staging=$(match "$staging_re")"
 echo "help=$(match '^docs/help/')"
 echo "loadtest=$(match '^infra/loadtest/')"
