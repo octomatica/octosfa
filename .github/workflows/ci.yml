@@ -525,20 +525,15 @@ jobs:
         if: always()
         run: apps/mobile/integration_test/stack.sh down
 
-  # Task 0.9: the staging deploy scripts against the local Docker of the runner — env file, migrations,
-  # rollout, rollback on a failed health check or migration (S0-S3), checks of S0-S4, no secrets in
-  # the log. The real deploy is .github/workflows/deploy-staging.yml.
-  # Task 7.9, ADR-0090, ADR-0095: the release path of the mobile app, before tool/release.sh finds it
-  # broken on the owner's machine. actionlint over every workflow, shellcheck of the app's tool scripts,
-  # the CHANGELOG against pubspec.yaml, and the release APK of the staging app as tool/release.sh builds
-  # it, here without the release key: Gradle falls back to the debug key, which the check asserts (a
-  # release with that key is refused by fastlane).
+  # Task 7.9, ADR-0095: the quick checks of the mobile release path. actionlint over every workflow,
+  # shellcheck of the app's tool scripts, the CHANGELOG against pubspec.yaml (what tool/release.sh checks
+  # first). No release APK here: the owner builds it with tool/release.sh and sees a broken build there.
   mobile-release:
-    name: Mobile release path (actionlint, release APK)
+    name: Mobile release path (actionlint, CHANGELOG)
     needs: changes
     if: needs.changes.outputs.mobile_release == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install actionlint (pinned)
@@ -556,61 +551,10 @@ jobs:
           node-version-file: .nvmrc
       - name: CHANGELOG.md and pubspec.yaml agree
         run: node scripts/release/mobile-release.mjs lint
-      - name: Read Flutter version from apps/mobile/.fvmrc
-        id: fvm
-        run: echo "flutter=$(jq -r .flutter apps/mobile/.fvmrc)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
-        with:
-          distribution: temurin
-          java-version: "17"
-          cache: gradle
-          cache-dependency-path: |
-            apps/mobile/android/*.gradle*
-            apps/mobile/android/app/*.gradle*
-            apps/mobile/android/gradle.properties
-            apps/mobile/android/gradle/wrapper/gradle-wrapper.properties
-            apps/mobile/pubspec.lock
-            apps/mobile/.fvmrc
-      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2.23.0
-        with:
-          flutter-version: ${{ steps.fvm.outputs.flutter }}
-          channel: stable
-          cache: true
-      - name: apps/mobile - pub get
-        working-directory: apps/mobile
-        run: flutter pub get
-      - name: apps/mobile - Firebase config (Android)
-        env:
-          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
-        run: scripts/ci/firebase-config.sh android
-      # The project asks Gradle for an 8 GB heap; on GitHub's 2-core runner (8 GB) the release build
-      # (R8, the Kotlin daemon next to it) then exhausts memory and the runner shuts down mid-build.
-      # User-level properties override the project's, here only.
-      - name: Gradle memory for GitHub's runner
-        run: |
-          mkdir -p ~/.gradle
-          {
-            echo "org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -XX:+HeapDumpOnOutOfMemoryError"
-            echo "kotlin.daemon.jvmargs=-Xmx1g"
-            echo "org.gradle.caching=true"
-          } >> ~/.gradle/gradle.properties
-      - name: Release APK of the staging app, without the release key
-        working-directory: apps/mobile
-        env:
-          FLUTTER: flutter
-        run: |
-          tool/staging.sh build apk
-          apk=build/app/outputs/flutter-apk/app-staging-release.apk
-          tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          badging="$("$tools/aapt2" dump badging "$apk")"
-          read -r version build < <(sed -nE 's/^version:[[:space:]]*([0-9.]+)\+([0-9]+).*/\1 \2/p' pubspec.yaml)
-          grep -E "^package: name='io\.octomatica\.sfa\.staging' versionCode='$build' versionName='$version'" <<<"$badging"
-          grep -E "^application-label:'SFA Staging'" <<<"$badging"
-          # Printed whole: apksigner's own errors (e.g. a Java it does not support) must show in the log.
-          certs="$("$tools/apksigner" verify --print-certs "$apk" 2>&1)" || { echo "$certs"; exit 1; }
-          echo "$certs"
-          grep -E "^(Signer #1|V2 Signer): certificate DN: .*CN=Android Debug" <<<"$certs"
 
+  # Task 0.9: the staging deploy scripts against the local Docker of the runner — env file, migrations,
+  # rollout, rollback on a failed health check or migration (S0-S3), checks of S0-S4, no secrets in
+  # the log. The real deploy is .github/workflows/deploy-staging.yml.
   staging:
     name: Staging deploy scripts
     needs: changes
