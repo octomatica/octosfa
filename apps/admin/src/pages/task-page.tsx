@@ -1,5 +1,6 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
+import { EditIcon, RevokeIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -174,9 +175,10 @@ function TaskCard({
           {isChangeable(task) && task.can_change && !editing && (
             <div className="flex flex-wrap items-start gap-2">
               <Button size="sm" variant="outline" onClick={() => setEditing(true)}>
+                <EditIcon className="size-4" />
                 {m.edit}
               </Button>
-              <ConfirmAction label={m.cancelTask} onConfirm={cancel}>
+              <ConfirmAction label={m.cancelTask} icon={RevokeIcon} onConfirm={cancel}>
                 {m.cancelHelp}
               </ConfirmAction>
             </div>

@@ -1,5 +1,6 @@
 import { Link, useMatches, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { HideMenuIcon, ShowMenuIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useProjects, useTenantProjects } from "@/features/queries";
 import { useT } from "@/i18n";
@@ -46,10 +47,17 @@ export function ProjectNav({
                     aria-current={active ? "page" : undefined}
                     className={
                       active
-                        ? "block rounded-md bg-accent px-2 py-1.5 font-medium text-accent-foreground"
-                        : "block rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground"
+                        ? "flex items-center gap-2.5 rounded-md bg-accent px-2 py-1.5 font-medium text-accent-foreground"
+                        : "group flex items-center gap-2.5 rounded-md px-2 py-1.5 hover:bg-accent hover:text-accent-foreground"
                     }
                   >
+                    <s.icon
+                      className={
+                        active
+                          ? "size-4 shrink-0 text-link"
+                          : "size-4 shrink-0 text-muted-foreground group-hover:text-accent-foreground"
+                      }
+                    />
                     {s.label}
                   </Link>
                 </li>
@@ -134,20 +142,7 @@ export function MenuToggle({ hidden, onToggle }: { hidden: boolean; onToggle: ()
       aria-controls={hidden ? undefined : MENU_ID}
       onClick={onToggle}
     >
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        className="size-4"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <rect x="3" y="3" width="18" height="18" rx="2" />
-        <path d="M9 3v18" />
-        <path d={hidden ? "m14 9 3 3-3 3" : "m16 15-3-3 3-3"} />
-      </svg>
+      {hidden ? <ShowMenuIcon className="size-4" /> : <HideMenuIcon className="size-4" />}
     </Button>
   );
 }

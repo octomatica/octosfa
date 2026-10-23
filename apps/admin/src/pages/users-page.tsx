@@ -1,8 +1,10 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { useState } from "react";
+import { EmptyState } from "@/components/empty-state";
+import { DownloadIcon, NoMatchIcon, UsersIcon } from "@/components/icons";
+import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -180,6 +182,7 @@ function PasswordsFile({
       <p>{t.onlyCopy}</p>
       <div className="flex gap-2">
         <Button size="sm" onClick={() => downloadCsv(fileName, credentialsCsv(credentials))}>
+          <DownloadIcon className="size-4" />
           {t.downloadAgain}
         </Button>
         <Button size="sm" variant="outline" onClick={onClose}>
@@ -200,8 +203,7 @@ function UserList({ projectId, users }: { projectId: string; users: readonly Pro
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap items-center gap-3">
-        <Input
-          type="search"
+        <SearchInput
           aria-label={t.search}
           placeholder={t.searchPlaceholder}
           className="max-w-xs"
@@ -247,7 +249,9 @@ function UserList({ projectId, users }: { projectId: string; users: readonly Pro
         </select>
       </div>
       {shown.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{users.length === 0 ? t.none : t.noMatch}</p>
+        <EmptyState icon={users.length === 0 ? UsersIcon : NoMatchIcon}>
+          {users.length === 0 ? t.none : t.noMatch}
+        </EmptyState>
       ) : (
         <Table aria-label={t.table}>
           <TableHeader>

@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { AddIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import type { FormErrors } from "@/lib/errors";
@@ -39,6 +40,7 @@ export function CreateTenantForm({
       />
       <FormError message={errors.form} />
       <Button type="submit" disabled={pending} className="justify-self-start">
+        <AddIcon className="size-4" />
         {t.create}
       </Button>
     </form>

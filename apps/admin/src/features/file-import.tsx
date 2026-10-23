@@ -3,6 +3,7 @@
 // imports (only their codes differ).
 import type { components } from "@sfa/api-client";
 import { type ChangeEvent, type ReactNode, useState } from "react";
+import { ImportIcon, TemplateFileIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -101,9 +102,11 @@ export function FileImport<R extends { errors: ImportRowError[] }>({
             }}
           />
           <Button onClick={() => void send()} disabled={!file || pending}>
+            <ImportIcon className="size-4" />
             {pending ? t.importing : t.import}
           </Button>
           <Button variant="link" onClick={() => downloadCsv(template.fileName, template.csv())}>
+            <TemplateFileIcon className="size-4" />
             {t.downloadTemplate}
           </Button>
         </div>

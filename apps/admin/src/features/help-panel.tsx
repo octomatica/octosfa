@@ -1,5 +1,6 @@
 import { Link, useLocation, useMatches, useParams } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
+import { ScreenHelpIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { articleForRoute, helpRoles, visibleArticles } from "@/lib/help";
@@ -42,11 +43,13 @@ export function ScreenHelp({ user }: { user: SessionUser | undefined }) {
       <Button
         variant="outline"
         size="sm"
+        className="px-2"
         aria-label={t.help.screenHelp}
+        title={t.help.screenHelp}
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
       >
-        ?
+        <ScreenHelpIcon className="size-4" />
       </Button>
       {open && (
         <aside

@@ -1,6 +1,7 @@
 // One-time passwords (task 4.4, ADR-0049 В1, ADR-0051 п. 3): the server sends a generated password
 // once and keeps only its hash, so the admin must not lose it by a stray click or a closed tab.
 import { type ReactNode, useEffect, useId, useState } from "react";
+import { CopyIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useT } from "@/i18n";
@@ -73,6 +74,7 @@ export function PasswordDialog({
             className="h-11 flex-1 bg-muted font-mono text-xl tracking-wider"
           />
           <Button variant="outline" onClick={() => void copy()}>
+            <CopyIcon className="size-4" />
             {t.copy}
           </Button>
         </div>

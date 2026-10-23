@@ -1,7 +1,9 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { useState } from "react";
+import { EmptyState } from "@/components/empty-state";
+import { AddIcon, AssignIcon, NoMatchIcon, OutletsIcon, UnassignIcon } from "@/components/icons";
+import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -40,6 +42,7 @@ export function OutletsPage() {
         <PageTitle>{t.outlets.title(project?.name)}</PageTitle>
         <Button asChild size="sm">
           <Link to="/projects/$projectId/outlets/new" params={{ projectId }}>
+            <AddIcon className="size-4" />
             {t.outlets.newOutlet}
           </Link>
         </Button>
@@ -119,8 +122,7 @@ function OutletList({ projectId }: { projectId: string }) {
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap items-center gap-4">
-        <Input
-          type="search"
+        <SearchInput
           aria-label={t.search}
           placeholder={t.searchPlaceholder}
           className="max-w-sm"
@@ -163,6 +165,7 @@ function OutletList({ projectId }: { projectId: string }) {
           disabled={selected.size === 0 || !worker || assignment.isPending}
           onClick={() => void apply(worker)}
         >
+          <AssignIcon className="size-4" />
           {t.assign}
         </Button>
         <Button
@@ -171,6 +174,7 @@ function OutletList({ projectId }: { projectId: string }) {
           disabled={selected.size === 0 || assignment.isPending}
           onClick={() => void apply(null)}
         >
+          <UnassignIcon className="size-4" />
           {t.unassign}
         </Button>
         {workers.data?.length === 0 && <span className="text-muted-foreground">{t.noWorkers}</span>}
@@ -186,7 +190,9 @@ function OutletList({ projectId }: { projectId: string }) {
 
       <LoadState isPending={outlets.isPending} error={outlets.error} />
       {outlets.data && total === 0 && (
-        <p className="text-sm text-muted-foreground">{search || unassigned ? t.noMatch : t.none}</p>
+        <EmptyState icon={search || unassigned ? NoMatchIcon : OutletsIcon}>
+          {search || unassigned ? t.noMatch : t.none}
+        </EmptyState>
       )}
       {page.length > 0 && (
         <Table aria-label={t.table}>

@@ -3,7 +3,8 @@
 // progress and «Download» when it is ready, and can be closed — the file stays in «Exports» of the
 // header for 7 days.
 import type { components } from "@sfa/api-client";
-import { useEffect, useId, useRef, useState } from "react";
+import { type ComponentType, useEffect, useId, useRef, useState } from "react";
+import { DownloadIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useCreateExport, useDownloadExport, useExport, useExports } from "@/features/queries";
 import { t } from "@/i18n";
@@ -25,11 +26,14 @@ export type Downloader = (url: string) => void;
 export function ExportButton({
   projectId,
   label,
+  icon: Icon,
   request,
   download = startDownload,
 }: {
   projectId: string;
   label: string;
+  /** What the file is: Excel or photos. */
+  icon: ComponentType<{ className?: string }>;
   /** What to export, built when the button is pressed (the screen's filters of that moment). */
   request: () => CreateExport;
   download?: Downloader;
@@ -48,6 +52,7 @@ export function ExportButton({
           })
         }
       >
+        <Icon className="size-4" />
         {create.isPending ? t().exports.starting : label}
       </Button>
       {create.error && (
@@ -178,6 +183,7 @@ function DownloadButton({
         disabled={link.isPending}
         onClick={() => link.mutate(exportId, { onSuccess: (l) => download(l.url) })}
       >
+        <DownloadIcon className="size-4" />
         {t().exports.download}
       </Button>
       {link.error && (
@@ -221,7 +227,7 @@ export function ExportsMenu({
         aria-label={ready > 0 ? t().exports.menuReady(ready) : t().exports.menu}
         onClick={() => setOpen((v) => !v)}
       >
-        <DownloadIcon />
+        <DownloadIcon className="size-4" />
         {t().exports.menu}
         {ready > 0 && (
           <span className="ml-1 rounded-full bg-primary px-1.5 text-xs text-primary-foreground">
@@ -273,19 +279,5 @@ export function ExportsMenu({
         </section>
       )}
     </div>
-  );
-}
-
-function DownloadIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 24 24"
-      className="size-4"
-      fill="none"
-      stroke="currentColor"
-    >
-      <path strokeWidth="2" strokeLinecap="round" d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" />
-    </svg>
   );
 }

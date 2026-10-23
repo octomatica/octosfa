@@ -4,6 +4,7 @@
 // model is `lib/condition-editor.ts`; every change goes straight into the draft.
 import type { Condition, Literal, Op, Template } from "@sfa/config";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { AddIcon, RemoveIcon, ReplaceIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { t, useT } from "@/i18n";
@@ -263,9 +264,10 @@ function RowView({ row, path, scope }: { row: ConditionRow; path: number[]; scop
           variant="ghost"
           size="sm"
           aria-label={b.removeCondition}
+          title={b.removeCondition}
           onClick={() => change(removeItem(root, path))}
         >
-          ✕
+          <RemoveIcon className="size-4" />
         </Button>
       </div>
       {issue && <p className="text-xs text-destructive">{b.issues[issue]}</p>}
@@ -291,6 +293,7 @@ function ReadOnlyView({ item, path, scope }: { item: ReadOnlyItem; path: number[
             size="sm"
             onClick={() => change(replaceItem(root, path, newRow(first)))}
           >
+            <ReplaceIcon className="size-4" />
             {b.replace}
           </Button>
         )}
@@ -300,6 +303,7 @@ function ReadOnlyView({ item, path, scope }: { item: ReadOnlyItem; path: number[
           size="sm"
           onClick={() => change(removeItem(root, path))}
         >
+          <RemoveIcon className="size-4" />
           {b.remove}
         </Button>
       </div>
@@ -344,6 +348,7 @@ function GroupView({
               size="sm"
               onClick={() => change(removeItem(root, path))}
             >
+              <RemoveIcon className="size-4" />
               {b.removeGroup}
             </Button>
           )}
@@ -364,6 +369,7 @@ function GroupView({
             size="sm"
             onClick={() => change(addItem(root, path, newRow(first)))}
           >
+            <AddIcon className="size-4" />
             {b.addCondition}
           </Button>
           <Button
@@ -376,6 +382,7 @@ function GroupView({
               change(addItem(root, path, { kind: "group", mode: "any", items: [newRow(first)] }))
             }
           >
+            <AddIcon className="size-4" />
             {b.addGroup}
           </Button>
         </div>
@@ -480,6 +487,7 @@ export function ConditionEditor({
               size="sm"
               onClick={() => scope.change(addItem(root, [], newRow(first)))}
             >
+              <AddIcon className="size-4" />
               {b.addCondition}
             </Button>
           </div>

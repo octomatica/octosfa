@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { EmptyState } from "@/components/empty-state";
+import { AccessLogIcon, DownloadIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -132,6 +134,7 @@ export function AccessLogPage() {
           disabled={!valid || csv.isPending}
           onClick={() => void exportCsv().catch(() => undefined)}
         >
+          <DownloadIcon className="size-4" />
           {csv.isPending ? m.preparing : m.exportCsv}
         </Button>
       </div>
@@ -149,7 +152,7 @@ export function AccessLogPage() {
 
       {valid && <LoadState isPending={log.isPending} error={log.error} />}
       {valid && log.data && rows.length === 0 && (
-        <p className="text-sm text-muted-foreground">{m.none}</p>
+        <EmptyState icon={AccessLogIcon}>{m.none}</EmptyState>
       )}
       {valid && rows.length > 0 && (
         <section aria-label={m.title} className="grid gap-3">

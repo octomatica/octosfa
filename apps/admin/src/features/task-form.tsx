@@ -3,6 +3,8 @@
 // required» and an example photo. One task per outlet; `onSubmit` returns the errors of a refused
 // request.
 import { type FormEvent, useEffect, useId, useMemo, useState } from "react";
+import { AddIcon, RemoveIcon } from "@/components/icons";
+import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -52,8 +54,7 @@ function OutletSearch({
   const m = useT().tasks;
   return (
     <div className="grid gap-2">
-      <Input
-        type="search"
+      <SearchInput
         aria-label={m.searchOutlets}
         placeholder={m.findPlaceholder}
         value={find}
@@ -84,6 +85,7 @@ function OutletSearch({
                 aria-label={m.addOf(outletText(o))}
                 onClick={() => onAdd(o)}
               >
+                <AddIcon className="size-4" />
                 {m.add}
               </Button>
             </li>
@@ -207,6 +209,7 @@ export function TaskForm({
                           aria-label={m.removeOf(outletText(item.outlet))}
                           onClick={() => setItems(values.items.filter((_, j) => j !== i))}
                         >
+                          <RemoveIcon className="size-4" />
                           {m.remove}
                         </Button>
                       </div>
@@ -282,6 +285,7 @@ export function TaskForm({
                     setErrors(({ photo: _, ...rest }) => rest);
                   }}
                 >
+                  <RemoveIcon className="size-4" />
                   {m.removePhoto}
                 </Button>
               </div>

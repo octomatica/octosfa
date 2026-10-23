@@ -2,6 +2,7 @@
 // page and the visit builder (task 2.9): publication errors by place, the change summary, conflicts.
 import type { components } from "@sfa/api-client";
 import { Link } from "@tanstack/react-router";
+import { DownloadIcon, RefreshIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -204,6 +205,7 @@ export function OutcomeView({
           </p>
           <div className="flex gap-2">
             <Button type="button" variant="outline" size="sm" onClick={onReload}>
+              <RefreshIcon className="size-4" />
               {m.loadCurrent}
             </Button>
             {mine && (
@@ -213,6 +215,7 @@ export function OutcomeView({
                 size="sm"
                 onClick={() => download("visit-template-mine.json", mine)}
               >
+                <DownloadIcon className="size-4" />
                 {m.downloadMine}
               </Button>
             )}

@@ -1,5 +1,7 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
+import { EmptyState } from "@/components/empty-state";
+import { RejectedIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -65,7 +67,7 @@ export function RejectionsPage() {
 
       <LoadState isPending={rejections.isPending} error={rejections.error} />
       {rejections.data && rows.length === 0 && (
-        <p className="text-sm text-muted-foreground">{userId ? m.noneOfEmployee : m.none}</p>
+        <EmptyState icon={RejectedIcon}>{userId ? m.noneOfEmployee : m.none}</EmptyState>
       )}
       {rows.length > 0 && (
         <section aria-label={m.table} className="grid gap-3">

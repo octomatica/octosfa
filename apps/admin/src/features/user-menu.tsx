@@ -1,6 +1,7 @@
 // The user menu of the header (task 7.10, RFC-4): who is signed in, the theme System / Light / Dark,
 // the language System / English / Русский (ADR-0094 п. 2), «Sign out».
 import { useEffect, useId, useRef, useState } from "react";
+import { ChevronDownIcon, SignOutIcon, UserIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { LANGUAGE_PREFERENCES, setLanguagePreference, useLanguage } from "@/i18n/locale";
@@ -39,8 +40,9 @@ export function UserMenu({ email, onSignOut }: { email: string; onSignOut: () =>
         aria-label={t.button(email)}
         onClick={() => setOpen((v) => !v)}
       >
+        <UserIcon className="size-4 text-muted-foreground" />
         <span className="text-muted-foreground">{email}</span>
-        <ChevronIcon />
+        <ChevronDownIcon className="size-3 text-muted-foreground" />
       </Button>
       {open && (
         <section
@@ -64,6 +66,7 @@ export function UserMenu({ email, onSignOut }: { email: string; onSignOut: () =>
             onChange={setLanguagePreference}
           />
           <Button variant="outline" size="sm" onClick={onSignOut}>
+            <SignOutIcon className="size-4" />
             {t.signOut}
           </Button>
         </section>
@@ -114,21 +117,5 @@ function Choice<T extends string>({
         ))}
       </div>
     </fieldset>
-  );
-}
-
-function ChevronIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      width="12"
-      height="12"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.5"
-    >
-      <path d="M4 6l4 4 4-4" />
-    </svg>
   );
 }

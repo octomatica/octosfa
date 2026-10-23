@@ -1,5 +1,12 @@
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { useState } from "react";
+import {
+  DeactivateIcon,
+  DeleteIcon,
+  PasswordIcon,
+  ReactivateIcon,
+  RevokeIcon,
+} from "@/components/icons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -142,6 +149,7 @@ function UserDetails({
       <div className="flex flex-wrap items-start gap-2">
         <ConfirmAction
           label={t.resetPassword}
+          icon={PasswordIcon}
           onConfirm={() =>
             run(async () => {
               setPassword((await reset.mutateAsync()).password);
@@ -154,6 +162,7 @@ function UserDetails({
         {deactivated ? (
           <ConfirmAction
             label={t.reactivate}
+            icon={ReactivateIcon}
             onConfirm={() =>
               run(async () => {
                 await activity.mutateAsync(false);
@@ -166,6 +175,7 @@ function UserDetails({
         ) : (
           <ConfirmAction
             label={t.deactivate}
+            icon={DeactivateIcon}
             disabled={self}
             onConfirm={() =>
               run(async () => {
@@ -180,6 +190,7 @@ function UserDetails({
         {(user.role === "project_admin" || user.role === "observer") && (
           <ConfirmAction
             label={t.remove}
+            icon={DeleteIcon}
             disabled={self}
             onConfirm={() =>
               run(async () => {
@@ -303,6 +314,7 @@ function Devices({
                   ) : (
                     <ConfirmAction
                       label={t.revoke}
+                      icon={RevokeIcon}
                       confirmLabel={t.revokeOf(d.model)}
                       onConfirm={async () => {
                         setError(undefined);

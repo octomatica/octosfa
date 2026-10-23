@@ -1,5 +1,17 @@
 import { Link, useParams } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { type ComponentType, useMemo, useState } from "react";
+import { EmptyState } from "@/components/empty-state";
+import {
+  AddIcon,
+  CancelledIcon,
+  ClearFiltersIcon,
+  DoneIcon,
+  NoMatchIcon,
+  OpenIcon,
+  OverdueIcon,
+  TasksIcon,
+} from "@/components/icons";
+import { SearchInput } from "@/components/search-input";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -41,6 +53,13 @@ const STATUS_CLASS: Partial<Record<AdminTask["status"], string>> = {
   cancelled: "text-muted-foreground",
 };
 
+const STATUS_ICON: Record<AdminTask["status"], ComponentType<{ className?: string }>> = {
+  open: OpenIcon,
+  expired: OverdueIcon,
+  done: DoneIcon,
+  cancelled: CancelledIcon,
+};
+
 /**
  * Tasks of a project (task 4.9, В2, В3, S4-6): latest due date first, filters by status (overdue —
  * an open task after its due date), assignee, outlet and due date. Platform admin and the Project
@@ -70,6 +89,7 @@ export function TasksPage() {
         <PageTitle>{m.title(project?.name)}</PageTitle>
         <Button asChild>
           <Link to="/projects/$projectId/tasks/new" params={{ projectId }}>
+            <AddIcon className="size-4" />
             {m.newTask}
           </Link>
         </Button>
@@ -112,11 +132,10 @@ export function TasksPage() {
         <div className="grid gap-1">
           <Label htmlFor="tasks-outlet">{m.outlet}</Label>
           <div className="flex gap-2">
-            <Input
-              type="search"
+            <SearchInput
               aria-label={m.searchOutlets}
               placeholder={m.findOutlet}
-              className="h-9 w-40"
+              className="w-40"
               value={findOutlet}
               onChange={(e) => setFindOutlet(e.target.value)}
             />
@@ -171,6 +190,7 @@ export function TasksPage() {
               setFindOutlet("");
             }}
           >
+            <ClearFiltersIcon className="size-4" />
             {m.clearFilters}
           </Button>
         )}
@@ -183,7 +203,9 @@ export function TasksPage() {
 
       {!badRange && <LoadState isPending={tasks.isPending} error={tasks.error} />}
       {tasks.data && rows.length === 0 && (
-        <p className="text-sm text-muted-foreground">{filtered ? m.noMatch : m.none}</p>
+        <EmptyState icon={filtered ? NoMatchIcon : TasksIcon}>
+          {filtered ? m.noMatch : m.none}
+        </EmptyState>
       )}
       {rows.length > 0 && (
         <section aria-label={m.table} className="grid gap-3">
@@ -214,8 +236,11 @@ export function TasksPage() {
                     </Link>
                   </TableCell>
                   <TableCell className={STATUS_CLASS[t.status]}>
-                    {TASK_STATUS_LABELS[t.status]}
-                    {t.photo_required ? m.photoMark : ""}
+                    <span className="inline-flex items-center gap-1.5">
+                      <StatusIcon status={t.status} />
+                      {TASK_STATUS_LABELS[t.status]}
+                      {t.photo_required ? m.photoMark : ""}
+                    </span>
                   </TableCell>
                   <TableCell>{personText(t.author)}</TableCell>
                 </TableRow>
@@ -239,4 +264,9 @@ export function TasksPage() {
       )}
     </>
   );
+}
+
+function StatusIcon({ status }: { status: AdminTask["status"] }) {
+  const Icon = STATUS_ICON[status];
+  return <Icon className="size-4 shrink-0" />;
 }

@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { AddIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useT } from "@/i18n";
@@ -135,6 +136,7 @@ export function UserForm({
         <FormError message={errors.form} />
         <div>
           <Button type="submit" disabled={pending}>
+            {creating && <AddIcon className="size-4" />}
             {pending ? t.saving : submitLabel}
           </Button>
         </div>

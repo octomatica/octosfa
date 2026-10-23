@@ -1,6 +1,8 @@
 import type { components } from "@sfa/api-client";
 import { useParams } from "@tanstack/react-router";
 import { useState } from "react";
+import { EmptyState } from "@/components/empty-state";
+import { ProductListsIcon } from "@/components/icons";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Table,
@@ -65,7 +67,7 @@ export function ProductListsPage() {
       </Card>
 
       <LoadState isPending={lists.isPending} error={lists.error} />
-      {lists.data?.length === 0 && <p className="text-sm text-muted-foreground">{t.none}</p>}
+      {lists.data?.length === 0 && <EmptyState icon={ProductListsIcon}>{t.none}</EmptyState>}
       {lists.data && lists.data.length > 0 && (
         <Table aria-label={t.table}>
           <TableHeader>

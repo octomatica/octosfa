@@ -1,5 +1,6 @@
 // Controls of the server-paged lists (outlets, SKU, list entries): debounced search and paging.
 import { useEffect, useState } from "react";
+import { NextIcon, PreviousIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 
@@ -37,6 +38,7 @@ export function Pager({
         disabled={offset === 0}
         onClick={() => onChange(Math.max(0, offset - PAGE_SIZE))}
       >
+        <PreviousIcon className="size-4" />
         {t.common.previous}
       </Button>
       <span>{t.common.range(offset + 1, Math.min(offset + PAGE_SIZE, total), total)}</span>
@@ -47,6 +49,7 @@ export function Pager({
         onClick={() => onChange(offset + PAGE_SIZE)}
       >
         {t.common.next}
+        <NextIcon className="size-4" />
       </Button>
     </div>
   );

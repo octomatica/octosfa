@@ -5,6 +5,7 @@
 import type { VisitConfig } from "@sfa/config";
 import { Link, useParams } from "@tanstack/react-router";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { DownloadIcon, ImportIcon, PublishIcon, RevertIcon } from "@/components/icons";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { autosave, type SaveStatus, useAutosave } from "@/features/builder/autosave";
@@ -145,6 +146,7 @@ function BrokenWarning({
       <div className="flex gap-2">
         {!broken.stale && (
           <Button type="button" size="sm" variant="outline" onClick={onUndo}>
+            <RevertIcon className="size-4" />
             {b.undo}
           </Button>
         )}
@@ -336,10 +338,12 @@ function Builder(props: BuilderProps) {
           )}
         </p>
         <Button type="button" disabled={busy || !doc} onClick={() => void onPublish()}>
+          <PublishIcon className="size-4" />
           {texts.template.publish}
         </Button>
         {hasCurrent && (
           <Button type="button" variant="outline" disabled={busy} onClick={() => void onRevert()}>
+            <RevertIcon className="size-4" />
             {texts.template.revert}
           </Button>
         )}
@@ -349,6 +353,7 @@ function Builder(props: BuilderProps) {
           disabled={busy}
           onClick={() => fileInput.current?.click()}
         >
+          <ImportIcon className="size-4" />
           {b.importJson}
         </Button>
         <input
@@ -360,6 +365,7 @@ function Builder(props: BuilderProps) {
           onChange={(e) => void onImport(e.target.files?.[0])}
         />
         <Button type="button" variant="outline" onClick={onExport}>
+          <DownloadIcon className="size-4" />
           {b.exportJson}
         </Button>
       </div>
