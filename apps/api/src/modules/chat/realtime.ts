@@ -9,7 +9,7 @@ import type { WebSocket } from "@fastify/websocket";
 import { clientFrameSchema, type ServerFrame } from "@sfa/config";
 import type { AppDatabase, Listener } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
-import type { Auth } from "../auth/index.ts";
+import { APP_ROLES, type Auth, type MembershipRole } from "../auth/index.ts";
 import type { OrgStructure, ProjectSettings } from "../projects/index.ts";
 import { CHAT_CHANNEL, type ChatNotice, readNotice } from "./events.ts";
 import { currentMembers } from "./repository.ts";
@@ -52,6 +52,7 @@ export const MAX_FRAME_BYTES = 16 * 1024;
 
 interface Connection {
   socket: WebSocket;
+  app: App;
   tenantId: string;
   projectId: string;
   userId: string;
@@ -190,6 +191,7 @@ export class RealtimeHub {
       if (socket.readyState !== socket.OPEN) return undefined;
       conn = {
         socket,
+        app,
         tenantId: actor.value.tenantId,
         projectId,
         userId: actor.value.userId,
@@ -207,6 +209,10 @@ export class RealtimeHub {
   }
 
   private attach(conn: Connection): void {
+    if (this.closed) {
+      this.end(conn.socket, "restart");
+      return;
+    }
     this.bySocket.set(conn.socket, conn);
     const set = this.byProject.get(conn.projectId) ?? new Set();
     set.add(conn);
@@ -248,6 +254,8 @@ export class RealtimeHub {
 
   /** `LISTEN` once per instance, from the first connection on. */
   private listen(): Promise<Listener> {
+    // Stopping: no new feed, the pool is about to end.
+    if (this.closed) return Promise.reject(new Error("chat.realtime: closed"));
     this.listener ??= this.root.runInAsyncScope(() =>
       this.deps.appDb
         .listen(CHAT_CHANNEL, {
@@ -298,25 +306,27 @@ export class RealtimeHub {
       { tenantId: notice.tenant, projectId: notice.project },
       async (tx) => {
         const settings = await this.deps.settings.messenger(tx, notice.project);
-        if (!settings?.enabled) return new Set<string>();
+        if (!settings?.enabled) return new Map<string, MembershipRole>();
         const org = new Org(await this.deps.org.members(tx, notice.project));
         const ids = new Set(notice.users);
         if (notice.members) {
           for (const m of await currentMembers(tx, notice.event.chat_id)) ids.add(m.userId);
         }
-        return new Set(
-          [...ids].filter((id) => {
-            const p = org.get(id);
-            return takesPart(p) && !p.deactivated;
-          }),
-        );
+        const roles = new Map<string, MembershipRole>();
+        for (const id of ids) {
+          const p = org.get(id);
+          if (takesPart(p) && !p.deactivated) roles.set(id, p.role);
+        }
+        return roles;
       },
       { accessMode: "read only" },
     );
     if (recipients.size === 0) return;
     const frame = JSON.stringify(notice.event);
     for (const conn of this.byProject.get(notice.project) ?? []) {
-      if (recipients.has(conn.userId)) send(conn.socket, frame);
+      // The role still opens this app: a supervisor made a field worker leaves the admin app.
+      const role = recipients.get(conn.userId);
+      if (role && APP_ROLES[conn.app].includes(role)) send(conn.socket, frame);
     }
   }
 

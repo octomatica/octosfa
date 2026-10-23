@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import type { WebSocket } from "@fastify/websocket";
 import { serverFrameSchema } from "@sfa/config";
 import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
-import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
+import { DEVICE, type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
 import { query, type TestDatabase, withDatabase } from "../../../test/db.ts";
 import { B, mobileToken, seedVisits } from "../../../test/visits-fixture.ts";
 import { type App, SURFACES } from "../../app.ts";
@@ -56,7 +56,17 @@ async function seed(db: TestDatabase) {
 
 const HEARTBEAT_MS = 1_000;
 let h: Harness;
-const t = { w: "", w2: "", w3: "", s: "", workerB: "", pa: "", observer: "", platform: "" };
+const t = {
+  w: "",
+  w2: "",
+  w3: "",
+  s: "",
+  s2: "",
+  workerB: "",
+  pa: "",
+  observer: "",
+  platform: "",
+};
 
 async function adminToken(email: string): Promise<string> {
   const res = await h.app.inject({
@@ -68,7 +78,7 @@ async function adminToken(email: string): Promise<string> {
   return res.json().access_token;
 }
 
-const mobileTokens = () => [t.w, t.w2, t.w3, t.s, t.workerB];
+const mobileTokens = () => [t.w, t.w2, t.w3, t.s, t.s2, t.workerB];
 const surface = (token: string) => (mobileTokens().includes(token) ? MOBILE : ADMIN);
 
 function call(
@@ -206,6 +216,7 @@ beforeAll(async () => {
   t.w2 = await mobileToken(h, PEOPLE.w2.email);
   t.w3 = await mobileToken(h, PEOPLE.w3.email);
   t.s = await mobileToken(h, USERS.supervisor.email);
+  t.s2 = await mobileToken(h, PEOPLE.s2.email);
   t.workerB = await mobileToken(h, B.worker.email);
   t.pa = await adminToken(USERS.projectAdmin.email);
   t.observer = await adminToken(USERS.observer.email);
@@ -379,6 +390,11 @@ describe("delivery", () => {
     await w3.waitFor((f) => f.type === "message.created" && f.chat_id === groupId);
     await settle();
     expect(w.events("message.created")).toEqual([]);
+    // Added back: W learns it.
+    const added = await call(t.s, "POST", `/chats/${groupId}/members`, { user_ids: [W] });
+    expect(added.statusCode).toBe(200);
+    await until(() => (w.events("chat.changed").length === 3 ? true : undefined));
+    expect(w.events("chat.changed")).toHaveLength(3);
     for (const c of [s, w3, w]) c.close();
   });
 
@@ -405,6 +421,71 @@ describe("delivery", () => {
     // Back, for the tests after this one.
     await call(t.pa, "PATCH", `/users/${PEOPLE.w3.id}`, { supervisor_id: S });
     for (const c of [w3, s]) c.close();
+  });
+
+  test("a team chat archived and back: its people learn it", async () => {
+    const w3 = await connect(t.w3);
+    const promote = await call(t.pa, "PATCH", `/users/${PEOPLE.w3.id}`, { role: "supervisor" });
+    expect(promote.statusCode).toBe(200);
+    const own = await chatOf(t.w3, "team", PEOPLE.w3.id);
+    await w3.waitFor((f) => f.type === "chat.changed" && f.chat_id === own.id);
+    const demote = await call(t.pa, "PATCH", `/users/${PEOPLE.w3.id}`, {
+      role: "field_worker",
+      supervisor_id: S,
+    });
+    expect(demote.statusCode).toBe(200);
+    await until(() =>
+      w3.events("chat.changed").filter((f) => f.chat_id === own.id).length === 2 ? true : undefined,
+    );
+    expect(w3.events("chat.changed").filter((f) => f.chat_id === own.id)).toHaveLength(2);
+    w3.close();
+  });
+
+  test("deactivated with the connection open: no more events; the outbox-only token is refused", async () => {
+    const login = await h.app.inject({
+      method: "POST",
+      url: `${MOBILE}/auth/login`,
+      payload: { email: PEOPLE.w2.email, password: PASSWORD, device: DEVICE },
+    });
+    expect(login.statusCode).toBe(200);
+    const w2 = await open(h.app, MOBILE);
+    w2.auth(login.json().access_token);
+    await w2.waitFor((f) => f.type === "ready");
+    const s2 = await connect(t.s2);
+    const team = await chatOf(t.s2, "team", PEOPLE.s2.id);
+    const result = await h.accounts.deactivate(PEOPLE.w2.id);
+    expect(result.found).toBe(true);
+    await send(t.s2, team.id, "after deactivation");
+    await s2.waitFor((f) => f.type === "message.created");
+    await settle();
+    expect(w2.events("message.created")).toEqual([]);
+
+    const refreshed = await h.app.inject({
+      method: "POST",
+      url: `${MOBILE}/auth/refresh`,
+      payload: { refresh_token: login.json().refresh_token },
+    });
+    expect(refreshed.statusCode).toBe(200);
+    expect(refreshed.json().upload_until).toEqual(expect.any(String));
+    const outbox = await open(h.app, MOBILE);
+    outbox.auth(refreshed.json().access_token);
+    expect(await outbox.waitClosed()).toEqual({ code: 4401, reason: "unauthorized" });
+    await h.accounts.reactivate(PEOPLE.w2.id);
+    for (const c of [w2, s2]) c.close();
+  });
+
+  test("a repeated send says nothing again", async () => {
+    const s = await connect(t.s);
+    const team = await chatOf(t.w, "team", S);
+    const id = randomUUID();
+    const first = await call(t.w, "PUT", `/chats/${team.id}/messages/${id}`, { text: "once" });
+    expect(first.statusCode).toBe(201);
+    await s.waitFor((f) => f.type === "message.created" && f.message_id === id);
+    const again = await call(t.w, "PUT", `/chats/${team.id}/messages/${id}`, { text: "once" });
+    expect(again.statusCode).toBe(200);
+    await settle();
+    expect(s.events("message.created").filter((f) => f.message_id === id)).toHaveLength(1);
+    s.close();
   });
 
   test("C-5: a phone offline while three write catches up by `after`, in order, without doubles", async () => {

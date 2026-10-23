@@ -236,7 +236,7 @@ final class ChatChangedEvent extends ServerFrame {
   Map<String, Object?> toJson() => {'type': type, 'chat_id': chatId};
 }
 
-/// Reason of a close frame of the server, by code: 4400 `bad_message` (not a ClientFrame, or not `auth` first); 4401 `unauthorized` (no valid access token of this app) and `token_expired` — refresh the token and connect again; 4403 `not_allowed` and `messenger_disabled` — do not reconnect until the next sync; 4404 `not_found` (no such project for the user); 4408 `auth_timeout`; 1012 `restart` — the server lost its feed of events, connect again. Codes are only ever added.
+/// Reason of a close frame of the server, by code: 4400 `bad_message` (not a ClientFrame, or not `auth` first); 4401 `unauthorized` (no valid access token of this app) and `token_expired` — refresh the token and connect again; 4403 `not_allowed` and `messenger_disabled` — do not reconnect until the next sync; 4404 `not_found` (no such project for the user); 4408 `auth_timeout`; 1012 `restart` — the server lost its feed of events, connect again. A frame over 16 KB is closed by the WebSocket itself with 1009: do not send it again. Codes are only ever added.
 enum CloseReason {
   badMessage('bad_message'),
   unauthorized('unauthorized'),
