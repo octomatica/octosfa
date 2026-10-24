@@ -35,6 +35,7 @@
 | Гриды и графики | AG Grid Community (MIT), ECharts (Apache 2.0) | таблицы, сводные таблицы, графики конструктора отчётов |
 | Конструктор визита | dnd-kit ([ADR-0032](../adr/0032-builder-without-react-hook-form.md)) | перетаскивание блоков и вариантов ответа |
 | Мессенджер | `@fastify/websocket`, `LISTEN/NOTIFY` PostgreSQL между экземплярами API; в мобилке `web_socket_channel` ([ADR-0100](../adr/0100-team-messenger.md)) | события чата в реальном времени без новой инфраструктуры |
+| Push-уведомления | Firebase Cloud Messaging HTTP v1 (Android и iOS через APNs-ключ в Firebase); очередь `push_outbox` в транзакции события, отправка воркером (BullMQ), `google-auth-library`; в мобилке `firebase_messaging` ([ADR-0116](../adr/0116-push-notifications.md)) | push — только сигнал; один протокол и один секрет на обе платформы |
 | Мобилка | Flutter, BLoC, drift + SQLCipher, dio | офлайн-БД с шифрованием, состояние через BLoC |
 | Мобилка: платформа | camera, geolocator, workmanager, flutter\_secure\_storage | фото, GPS, фоновая синхронизация, хранение токенов |
 | Контракты | JSON Schema → Zod (TS) и Dart-модели; OpenAPI → TS- и Dart-клиенты | генерация вместо ручных моделей |
