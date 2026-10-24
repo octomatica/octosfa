@@ -434,9 +434,12 @@ export function useVisitAuthors(projectId: string, enabled = true) {
   });
 }
 
-export function useVisit(projectId: string, visitId: string) {
+/** `card`: behind a chat card (ADR-0108 п. 5) — read only when enabled, no refresh, no repeat. */
+export function useVisit(projectId: string, visitId: string, card?: { enabled: boolean }) {
   const { client } = useApi();
   return useQuery({
+    enabled: card?.enabled ?? true,
+    ...(card ? { retry: false } : {}),
     queryKey: visitKeys.one(projectId, visitId),
     queryFn: async () =>
       unwrap(
@@ -444,7 +447,7 @@ export function useVisit(projectId: string, visitId: string) {
           params: { path: { projectId, visitId } },
         }),
       ),
-    refetchInterval: VISIT_REFRESH_MS,
+    refetchInterval: card ? false : VISIT_REFRESH_MS,
   });
 }
 
@@ -614,9 +617,12 @@ export function useImportProductList(projectId: string, listId: string) {
   });
 }
 
-export function useOutlet(projectId: string, outletId: string) {
+/** `card`: behind a chat card (ADR-0108 п. 5) — read only when enabled, no refresh, no repeat. */
+export function useOutlet(projectId: string, outletId: string, card?: { enabled: boolean }) {
   const { client } = useApi();
   return useQuery({
+    enabled: card?.enabled ?? true,
+    ...(card ? { retry: false } : {}),
     queryKey: productKeys.outlet(projectId, outletId),
     queryFn: async () =>
       unwrap(
@@ -1155,10 +1161,15 @@ export function useTasks(projectId: string, q: TaskQuery) {
   });
 }
 
-/** The card of a task with its results; read again before its photo links expire. */
-export function useTask(projectId: string, taskId: string) {
+/**
+ * The card of a task with its results; read again before its photo links expire. `card`: behind a
+ * chat card (ADR-0108 п. 5) — read only when enabled, no refresh, no repeat.
+ */
+export function useTask(projectId: string, taskId: string, card?: { enabled: boolean }) {
   const { client } = useApi();
   return useQuery({
+    enabled: card?.enabled ?? true,
+    ...(card ? { retry: false } : {}),
     queryKey: taskKeys.one(projectId, taskId),
     queryFn: async () =>
       unwrap(
@@ -1166,7 +1177,7 @@ export function useTask(projectId: string, taskId: string) {
           params: { path: { projectId, taskId } },
         }),
       ),
-    refetchInterval: VISIT_REFRESH_MS,
+    refetchInterval: card ? false : VISIT_REFRESH_MS,
   });
 }
 

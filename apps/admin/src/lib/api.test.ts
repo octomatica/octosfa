@@ -121,6 +121,24 @@ describe("calls with the access token", () => {
   });
 });
 
+describe("access token for the messenger WebSocket", () => {
+  test("the current token; renewed when about to expire or when asked; none signed out", async () => {
+    let now = 0;
+    let n = 0;
+    const server = new FakeServer()
+      .on(LOGIN, () => json(200, sessionBody(platformAdmin(), "old")))
+      .on(REFRESH, () => json(200, sessionBody(platformAdmin(), `new-${++n}`)));
+    const api = fakeApi(server, () => now);
+    expect(await api.accessToken()).toBeUndefined();
+    await api.signIn("a@example.test", "pw");
+    expect(await api.accessToken()).toBe("old");
+    expect(await api.accessToken(true)).toBe("new-1");
+    now = 900_000 - 10_000;
+    expect(await api.accessToken()).toBe("new-2");
+    expect(api.baseUrl).toBe("https://api.example.test");
+  });
+});
+
 describe("refresh", () => {
   test("concurrent callers share one request: a refresh token works only once", async () => {
     let release: () => void = () => {};
