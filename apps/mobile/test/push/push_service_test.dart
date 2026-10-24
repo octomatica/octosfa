@@ -1,7 +1,9 @@
 import 'dart:convert';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sfa/api/generated/export.dart' show FallbackClient;
 import 'package:sfa/auth/session.dart';
 import 'package:sfa/chat/chat_presence.dart';
 import 'package:sfa/data/db/database.dart';
@@ -10,6 +12,7 @@ import 'package:sfa/push/push_data.dart';
 import 'package:sfa/push/push_messaging.dart';
 import 'package:sfa/push/push_service.dart';
 
+import '../helpers/fake_api.dart';
 import '../helpers/push.dart';
 
 /// Push in the app (ADR-0116 p. 9, scenarios P-1, P-2, P-5, P-7 of push.md).
@@ -293,6 +296,26 @@ void main() {
       messaging.tap(taskPush('t1'));
       await settle();
       expect(push.takePending(), isNull);
+    });
+  });
+
+  test('the token over the mobile API: PUT with platform and language, '
+      'DELETE', () async {
+    const path = '/api/mobile/v1/me/push-token';
+    final api = FakeApi()..routes[path] = (_, _) => const FakeReply(204);
+    final dio = Dio(BaseOptions(baseUrl: 'http://api.test'))
+      ..httpClientAdapter = api;
+    final tokens = ApiPushTokens(FallbackClient(dio));
+    await tokens.save('token-1', 'ios', 'ru');
+    await tokens.remove();
+    expect(api.requests.map((r) => '${r.method} ${r.path}'), [
+      'PUT $path',
+      'DELETE $path',
+    ]);
+    expect(api.bodies.first, {
+      'token': 'token-1',
+      'platform': 'ios',
+      'locale': 'ru',
     });
   });
 
