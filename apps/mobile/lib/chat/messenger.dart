@@ -142,12 +142,15 @@ class Messenger {
     DateTime Function()? clock,
     String Function()? newId,
   }) : _storage = storage ?? Dio(),
-       _uploads = uploads ?? Directory('${Directory.systemTemp.path}/chat'),
+       _root = uploads ?? Directory('${Directory.systemTemp.path}/chat'),
        _processPhoto = processPhoto ?? photos.processPhoto,
        _clock = clock ?? DateTime.now,
        _newId = newId ?? const Uuid().v4 {
+    // Each messenger keeps its copies in its own folder: one closing while the next is already
+    // made (the switch off and on again) deletes only its own.
+    _uploads = Directory('${_root.path}/${const Uuid().v4()}');
     // Photos and files of a queue lost with the app before (ADR-0109 p. 4).
-    _cleared = _clearUploads();
+    _cleared = _delete(_root);
     _subscriptions.addAll([
       realtime.events.listen(_event),
       realtime.readies.listen((_) {
@@ -179,8 +182,10 @@ class Messenger {
   /// The storage of photos and files: presigned uploads and downloads, no auth header.
   final Dio _storage;
 
-  /// Where photos and files wait until their message is on the server.
-  final Directory _uploads;
+  /// Where photos and files wait until their message is on the server: a folder of this
+  /// messenger in [_root].
+  final Directory _root;
+  late final Directory _uploads;
   final Future<Object?> Function(String source, String target) _processPhoto;
   late final Future<void> _cleared;
 
@@ -262,12 +267,13 @@ class Messenger {
     await _sent.close();
     // The queue goes with the messenger (ADR-0109 p. 4), and so do its files.
     _queues.clear();
-    await _clearUploads();
+    await _cleared;
+    await _delete(_uploads);
   }
 
-  Future<void> _clearUploads() async {
+  Future<void> _delete(FileSystemEntity entity) async {
     try {
-      if (_uploads.existsSync()) await _uploads.delete(recursive: true);
+      if (entity.existsSync()) await entity.delete(recursive: true);
     } on FileSystemException catch (e, stack) {
       onError?.call(e, stack);
     }
@@ -283,13 +289,21 @@ class Messenger {
     try {
       await _processPhoto(source, target);
     } on Object {
-      throw const ChatUploadException(ChatUploadProblem.unreadable, '');
+      throw const ChatUploadException(
+        ChatUploadProblem.unreadable,
+        ChatAttachmentKind.photo,
+        '',
+      );
     }
     final size = await File(target).length();
     final name = 'photo-$id.jpg';
     if (size > maxChatPhotoBytes) {
       await File(target).delete();
-      throw ChatUploadException(ChatUploadProblem.tooLarge, name);
+      throw ChatUploadException(
+        ChatUploadProblem.tooLarge,
+        ChatAttachmentKind.photo,
+        name,
+      );
     }
     return ChatUpload(
       id: id,
@@ -308,10 +322,7 @@ class Messenger {
   }
 
   /// A photo or a file taken out of the message before it was sent.
-  Future<void> discard(ChatUpload upload) async {
-    final file = File(upload.path);
-    if (file.existsSync()) await file.delete();
-  }
+  Future<void> discard(ChatUpload upload) => _delete(File(upload.path));
 
   /// [attachment] with links valid for a while: as it is, or read again when its links expire
   /// within a minute (ADR-0106 p. 6).
@@ -362,6 +373,22 @@ class Messenger {
         );
       }
     }
+  }
+
+  /// [attachment], a file, downloaded into the messenger's folder under its own name, to open in
+  /// another app of the phone without a copy in Downloads (ADR-0114 p. 3); it goes with the
+  /// folder when the messenger closes or the app starts again.
+  Future<File> download(String chatId, ChatAttachment attachment) async {
+    await _cleared;
+    final dir = Directory('${_uploads.path}/opened/${attachment.id}');
+    final name = attachment.fileName.replaceAll(RegExp(r'[/\\]'), '_');
+    final file = File('${dir.path}/$name');
+    if (file.existsSync() && file.lengthSync() == attachment.sizeBytes) {
+      return file;
+    }
+    final bytes = await imageBytes(chatId, attachment, preview: false);
+    await dir.create(recursive: true);
+    return file.writeAsBytes(bytes, flush: true);
   }
 
   void _setOffline(bool value) {
@@ -672,6 +699,7 @@ class Messenger {
             url,
             data: file.openRead(),
             options: Options(
+              sendTimeout: chatUploadTimeout(upload.sizeBytes),
               headers: {
                 Headers.contentLengthHeader: upload.sizeBytes,
                 ...?link.headers,

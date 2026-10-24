@@ -101,6 +101,15 @@ class FakeChatServer implements HttpClientAdapter {
   /// The storage refuses the next `PUT` (an expired link).
   bool storageFails = false;
 
+  /// The storage answers the next `PUT` but keeps nothing: `complete` answers 409.
+  bool storageLoses = false;
+
+  /// Objects the storage does not give, by key (`p1` — the original, `p1_400` — the preview).
+  final missing = <String>{};
+
+  /// The options of every `PUT` to the storage.
+  final storagePuts = <RequestOptions>[];
+
   /// An attachment of a sent message as the history gives it: [deleted] — after the storage
   /// period, without links.
   Map<String, Object?> attachment(
@@ -484,6 +493,11 @@ class FakeChatServer implements HttpClientAdapter {
     }
     final key = options.uri.pathSegments.last;
     if (options.method == 'PUT') {
+      storagePuts.add(options);
+      if (storageLoses) {
+        storageLoses = false;
+        return ResponseBody.fromString('', 200);
+      }
       if (storageFails) {
         storageFails = false;
         return ResponseBody.fromString('expired', 403);
@@ -492,6 +506,7 @@ class FakeChatServer implements HttpClientAdapter {
       return ResponseBody.fromString('', 200);
     }
     reads[key] = (reads[key] ?? 0) + 1;
+    if (missing.contains(key)) return ResponseBody.fromString('no object', 404);
     final id = key.endsWith('_400') ? key.substring(0, key.length - 4) : key;
     final object = objects[id];
     if (object == null) return ResponseBody.fromString('no object', 404);

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../../api/generated/export.dart';
 import '../../chat/chat_attachments.dart';
@@ -52,10 +53,12 @@ class ChatImageProvider extends ImageProvider<ChatImageProvider> {
   int get hashCode => Object.hash(id, preview);
 }
 
-/// «1.4 MB», «320 KB».
+/// «1.4 MB», «320 KB»; the decimal sign of the language («1,4 МБ»).
 String fileSize(AppLocalizations l10n, int bytes) {
   if (bytes >= 1024 * 1024) {
-    return l10n.chatSizeMb((bytes / (1024 * 1024)).toStringAsFixed(1));
+    return l10n.chatSizeMb(
+      NumberFormat('0.0', l10n.localeName).format(bytes / (1024 * 1024)),
+    );
   }
   return l10n.chatSizeKb((bytes / 1024).ceil().toString());
 }
@@ -138,10 +141,19 @@ class MessageAttachments extends StatelessWidget {
     final l10n = context.l10n;
     final snack = ScaffoldMessenger.of(context);
     try {
-      final fresh = await messenger.fresh(chatId, file);
-      final url = fresh.url;
-      if (url != null && await tools!.links.open(Uri.parse(url))) return;
+      final opener = tools!.opener;
+      if (opener != null) {
+        // Android: from the messenger's folder, not through Downloads (ADR-0114 p. 3).
+        final local = await messenger.download(chatId, file);
+        if (await opener.open(local.path, file.contentType)) return;
+      } else {
+        final fresh = await messenger.fresh(chatId, file);
+        final url = fresh.url;
+        if (url != null && await tools!.links.open(Uri.parse(url))) return;
+      }
     } on ChatException {
+      // Below.
+    } on FileSystemException {
       // Below.
     }
     snack.showSnackBar(SnackBar(content: Text(l10n.chatFileOpenFailed)));
@@ -528,37 +540,88 @@ class _ChatPhotoViewerState extends State<ChatPhotoViewer> {
         controller: _pages,
         itemCount: total,
         onPageChanged: (i) => setState(() => _index = i),
-        itemBuilder: (context, i) {
-          final photo = widget.photos[i];
-          final preview = ChatImageProvider(
-            photo.id,
-            preview: true,
-            load: () => widget.messenger.imageBytes(widget.chatId, photo),
-          );
-          return InteractiveViewer(
-            child: Center(
-              child: Image(
-                key: Key('chat.photo.${photo.id}'),
-                image: ChatImageProvider(
-                  photo.id,
-                  preview: false,
-                  load: () => widget.messenger.imageBytes(
-                    widget.chatId,
-                    photo,
-                    preview: false,
+        itemBuilder: (context, i) => _FullPhoto(
+          messenger: widget.messenger,
+          chatId: widget.chatId,
+          photo: widget.photos[i],
+        ),
+      ),
+    );
+  }
+}
+
+/// One photo of [ChatPhotoViewer]: the preview until the original comes; when the original
+/// fails, the preview with «Tap to try again».
+class _FullPhoto extends StatefulWidget {
+  const _FullPhoto({
+    required this.messenger,
+    required this.chatId,
+    required this.photo,
+  });
+
+  final Messenger messenger;
+  final String chatId;
+  final ChatAttachment photo;
+
+  @override
+  State<_FullPhoto> createState() => _FullPhotoState();
+}
+
+class _FullPhotoState extends State<_FullPhoto> {
+  /// Bumped by a tap on a failed original: a new provider loads it again.
+  int _attempt = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = widget.photo;
+    final preview = ChatImageProvider(
+      photo.id,
+      preview: true,
+      load: () => widget.messenger.imageBytes(widget.chatId, photo),
+    );
+    final original = ChatImageProvider(
+      photo.id,
+      preview: false,
+      load: () =>
+          widget.messenger.imageBytes(widget.chatId, photo, preview: false),
+    );
+    return InteractiveViewer(
+      child: Center(
+        child: Image(
+          key: Key('chat.photo.${photo.id}.$_attempt'),
+          image: original,
+          // The preview, already in the cache, until the original comes.
+          frameBuilder: (context, child, frame, sync) =>
+              frame == null && !sync ? Image(image: preview) : child,
+          errorBuilder: (context, error, stack) => GestureDetector(
+            key: Key('chat.photo.${photo.id}.retry'),
+            onTap: () {
+              unawaited(original.evict());
+              setState(() => _attempt++);
+            },
+            child: Stack(
+              alignment: Alignment.bottomCenter,
+              children: [
+                Image(
+                  image: preview,
+                  errorBuilder: (context, error, stack) =>
+                      const SizedBox.square(dimension: 240),
+                ),
+                Padding(
+                  padding: const EdgeInsets.all(SfaSpacing.m),
+                  child: Text(
+                    context.l10n.chatPhotoFailed,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: SfaCameraColors.foreground,
+                      shadows: [Shadow(blurRadius: 4)],
+                    ),
                   ),
                 ),
-                // The preview, already in the cache, until the original comes.
-                frameBuilder: (context, child, frame, sync) =>
-                    frame == null && !sync ? Image(image: preview) : child,
-                errorBuilder: (context, error, stack) => Text(
-                  context.l10n.chatPhotoFailed,
-                  style: const TextStyle(color: SfaCameraColors.foreground),
-                ),
-              ),
+              ],
             ),
-          );
-        },
+          ),
+        ),
       ),
     );
   }

@@ -171,7 +171,7 @@ void main() {
         ),
       ),
     );
-    expect(uploads.listSync(), isEmpty);
+    expect(uploads.listSync(recursive: true).whereType<File>(), isEmpty);
   });
 
   test('an expired link is read again before the picture', () async {
@@ -207,11 +207,158 @@ void main() {
       uploads.createSync();
       File('${uploads.path}/left.jpg').writeAsBytesSync([1]);
       final again = fakeMessenger(server, FakeSockets(), uploads: uploads);
-      await again.preparePhoto(file('shot.jpg', 2));
+      final photo = await again.preparePhoto(file('shot.jpg', 2));
       expect(File('${uploads.path}/left.jpg').existsSync(), isFalse);
-      expect(uploads.listSync(), hasLength(1));
+      expect(File(photo.path).existsSync(), isTrue);
       await again.dispose();
-      expect(uploads.existsSync(), isFalse);
+      expect(File(photo.path).existsSync(), isFalse);
+      expect(uploads.listSync(recursive: true), isEmpty);
     },
   );
+
+  test('a messenger closing after the next one is made deletes only its own '
+      'copies (the switch off and on again)', () async {
+    final old = await messenger.preparePhoto(file('old.jpg', 2));
+    final next = fakeMessenger(server, FakeSockets(), uploads: uploads);
+    final photo = await next.preparePhoto(file('new.jpg', 2));
+    await messenger.dispose();
+    expect(File(old.path).existsSync(), isFalse);
+    expect(File(photo.path).existsSync(), isTrue);
+    await next.dispose();
+  });
+
+  test('a large file has time to go on a slow network: the limit of the '
+      'upload grows with its size', () async {
+    expect(chatUploadTimeout(0), const Duration(minutes: 1));
+    expect(
+      chatUploadTimeout(maxChatFileBytes),
+      greaterThan(const Duration(minutes: 10)),
+    );
+    final pdf = await messenger.prepareFile(
+      PickedFile(path: file('price.pdf', 9), name: 'price.pdf'),
+    );
+    messenger.send(teamChat, '', attachments: [pdf]);
+    await until(() => messenger.pending(teamChat).isEmpty);
+    expect(server.storagePuts.single.sendTimeout, chatUploadTimeout(9));
+  });
+
+  test(
+    '409 on complete: once more with a new link, then the message goes',
+    () async {
+      final photo = await messenger.preparePhoto(file('shot.jpg', 4));
+      server.storageLoses = true;
+      messenger.send(teamChat, '', attachments: [photo]);
+      await until(() => messenger.pending(teamChat).isEmpty);
+      expect(server.count('POST', '/${photo.id}/upload-url'), 2);
+      expect(server.count('POST', '/${photo.id}/complete'), 2);
+      expect(server.storagePuts, hasLength(2));
+    },
+  );
+
+  test('an attachment the server has already is not uploaded again', () async {
+    final photo = await messenger.preparePhoto(file('shot.jpg', 4));
+    server.objects[photo.id] = [7, 7, 7, 7];
+    server.attachments[photo.id] = {
+      'id': photo.id,
+      'kind': 'photo',
+      'content_type': 'image/jpeg',
+      'size_bytes': 4,
+      'file_name': photo.fileName,
+      'uploaded': true,
+    };
+    messenger.send(teamChat, '', attachments: [photo]);
+    await until(() => messenger.pending(teamChat).isEmpty);
+    expect(server.storagePuts, isEmpty);
+  });
+
+  test('the attachments are on the server and the answer to the message is '
+      'lost: the retry sends only the message', () async {
+    final photo = await messenger.preparePhoto(file('shot.jpg', 4));
+    server.loseNextAnswer = true;
+    final message = messenger.send(teamChat, '', attachments: [photo]);
+    await until(() => messenger.pending(teamChat).isEmpty);
+    expect(server.puts[message.id], 2);
+    expect(server.count('POST', '/${photo.id}/upload-url'), 1);
+    expect(server.count('POST', '/${photo.id}/complete'), 1);
+    expect(server.chats[teamChat]!.messages, hasLength(1));
+  });
+
+  test('a long name is cut to 255 with its extension; the copy of the picker '
+      'is deleted', () async {
+    final long = '${'a' * 300}.pdf';
+    final source = file('picked.pdf', 3);
+    final upload = await messenger.prepareFile(
+      PickedFile(path: source, name: long, temporary: true),
+    );
+    expect(upload.fileName, hasLength(maxChatFileNameLength));
+    expect(upload.fileName, endsWith('a.pdf'));
+    expect(File(source).existsSync(), isFalse);
+    expect(chatFileName('short.csv'), 'short.csv');
+
+    // A refused one too; a file of the person's own is kept.
+    final refused = file('notes.docx', 3);
+    await expectLater(
+      messenger.prepareFile(
+        PickedFile(path: refused, name: 'notes.docx', temporary: true),
+      ),
+      throwsA(isA<ChatUploadException>()),
+    );
+    expect(File(refused).existsSync(), isFalse);
+    final own = file('own.csv', 3);
+    await messenger.prepareFile(PickedFile(path: own, name: 'own.csv'));
+    expect(File(own).existsSync(), isTrue);
+  });
+
+  test('a photo or a file over its limit says which: the name does not '
+      'decide', () async {
+    final big = File('${picked.path}/photo-report.pdf')..createSync();
+    final raf = big.openSync(mode: FileMode.write)
+      ..setPositionSync(maxChatFileBytes)
+      ..writeByteSync(1);
+    raf.closeSync();
+    await expectLater(
+      messenger.prepareFile(
+        PickedFile(path: big.path, name: 'photo-report.pdf'),
+      ),
+      throwsA(
+        isA<ChatUploadException>().having(
+          (e) => e.kind,
+          'kind',
+          ChatAttachmentKind.file,
+        ),
+      ),
+    );
+  });
+
+  test('a file is downloaded once into the folder of the messenger', () async {
+    server.objects['f1'] = [1, 2, 3];
+    server.attachments['f1'] = {
+      'id': 'f1',
+      'kind': 'file',
+      'content_type': 'text/csv',
+      'size_bytes': 3,
+      'file_name': 'a/b.csv',
+      'uploaded': true,
+    };
+    final a = ChatAttachment.fromJson(
+      server.attachment(
+        'f1',
+        kind: 'file',
+        contentType: 'text/csv',
+        fileName: 'a/b.csv',
+      ),
+    );
+    final first = await messenger.download(teamChat, a);
+    expect(first.path, startsWith(uploads.path));
+    expect(first.path, endsWith('/a_b.csv'));
+    expect(first.readAsBytesSync(), [1, 2, 3]);
+    await messenger.download(teamChat, a);
+    expect(server.reads['f1'], 1);
+  });
+
+  test('discarding a copy already gone is quiet', () async {
+    final photo = await messenger.preparePhoto(file('shot.jpg', 2));
+    File(photo.path).deleteSync();
+    await messenger.discard(photo);
+  });
 }

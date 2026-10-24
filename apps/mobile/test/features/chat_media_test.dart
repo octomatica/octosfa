@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/api/generated/export.dart';
 import 'package:sfa/chat/chat_attachments.dart';
 import 'package:sfa/chat/messenger.dart';
+import 'package:sfa/device/file_opener.dart';
 import 'package:sfa/device/links.dart';
 import 'package:sfa/features/chat/chat_cards.dart';
 import 'package:sfa/features/chat/chat_media.dart';
@@ -29,6 +30,7 @@ void main() {
   late _Files files;
   late _Gallery gallery;
   late _Cards cards;
+  FileOpener? opener;
 
   setUp(() {
     // Pictures are cached by attachment id across tests.
@@ -43,6 +45,7 @@ void main() {
       uploads: Directory('${dir.path}/uploads'),
     );
     links = _Links();
+    opener = null;
     files = _Files(dir);
     gallery = _Gallery(dir);
     cards = _Cards();
@@ -53,6 +56,7 @@ void main() {
     gallery: gallery,
     files: files,
     links: links,
+    opener: opener,
     cards: cards,
   );
 
@@ -144,6 +148,51 @@ void main() {
     expect(links.opened.single.path, '/chat/f1');
   });
 
+  chatTest('on Android a file is downloaded into the messenger\'s folder and '
+      'opened from there, not by its link (no copy in Downloads)', (
+    tester,
+  ) async {
+    final local = _Opener();
+    opener = local;
+    server.objects['f1'] = [1, 2, 3, 4];
+    server.attachments['f1'] = {
+      'id': 'f1',
+      'kind': 'file',
+      'content_type': 'application/pdf',
+      'size_bytes': 4,
+      'file_name': 'prices.pdf',
+      'uploaded': true,
+    };
+    server.write(
+      teamChat,
+      supervisorId,
+      '',
+      attachments: [
+        server.attachment(
+          'f1',
+          kind: 'file',
+          contentType: 'application/pdf',
+          fileName: 'prices.pdf',
+          size: 4,
+        ),
+      ],
+    );
+    await openChat(tester, teamChat);
+    await tester.tap(find.text('prices.pdf'));
+    await io(tester);
+    expect(links.opened, isEmpty);
+    final (path, type) = local.opened.single;
+    expect(type, 'application/pdf');
+    expect(path, startsWith('${dir.path}/uploads/'));
+    expect(path, endsWith('/prices.pdf'));
+    expect(File(path).readAsBytesSync(), [1, 2, 3, 4]);
+
+    // Closed with the messenger.
+    await tester.pumpWidget(const SizedBox());
+    await tester.runAsync(messenger.dispose);
+    expect(File(path).existsSync(), isFalse);
+  });
+
   chatTest('C-8 in Russian: «Удалено по сроку хранения»; the text stays', (
     tester,
   ) async {
@@ -199,6 +248,33 @@ void main() {
     await settle(tester);
     expect(find.byType(ChatPhotoViewer), findsOneWidget);
     expect(find.text('2 of 2'), findsOneWidget);
+  });
+
+  chatTest('a photo whose original did not load shows its preview and loads '
+      'again on a tap', (tester) async {
+    server.objects['p1'] = testJpeg();
+    server.write(
+      teamChat,
+      supervisorId,
+      '',
+      attachments: [server.attachment('p1')],
+    );
+    await openChat(tester, teamChat);
+    // The preview is in the cache; the original is not in the storage.
+    server.missing.add('p1');
+    await tester.tap(find.byKey(const Key('attachment.p1')));
+    await io(tester);
+    expect(find.byKey(const Key('chat.photo.p1.retry')), findsOneWidget);
+    expect(
+      find.text('The photo did not load. Tap to try again.'),
+      findsOneWidget,
+    );
+
+    server.missing.clear();
+    await tester.tap(find.byKey(const Key('chat.photo.p1.retry')));
+    await io(tester);
+    expect(find.byKey(const Key('chat.photo.p1.retry')), findsNothing);
+    expect(server.reads['p1'], greaterThanOrEqualTo(1));
   });
 
   chatTest('C-1: a card of a task names it and opens its screen; one the '
@@ -386,8 +462,19 @@ void main() {
     expect(fileSize(l10n, 100), '1 KB');
     expect(fileSize(l10n, 1024 * 1024), '1.0 MB');
     final ru = await AppLocalizations.delegate.load(const Locale('ru'));
-    expect(fileSize(ru, 20 * 1024 * 1024), '20.0 МБ');
+    expect(fileSize(ru, 20 * 1024 * 1024), '20,0 МБ');
+    expect(fileSize(ru, 1468006), '1,4 МБ');
   });
+}
+
+class _Opener implements FileOpener {
+  final opened = <(String, String)>[];
+
+  @override
+  Future<bool> open(String path, String contentType) async {
+    opened.add((path, contentType));
+    return true;
+  }
 }
 
 class _Links implements LinkOpener {

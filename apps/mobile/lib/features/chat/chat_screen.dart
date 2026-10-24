@@ -182,7 +182,7 @@ class _ChatViewState extends State<_ChatView> {
       if (!mounted) return;
       final l10n = context.l10n;
       _tell(switch (e.problem) {
-        ChatUploadProblem.tooLarge when e.fileName.startsWith('photo-') =>
+        ChatUploadProblem.tooLarge when e.kind == ChatAttachmentKind.photo =>
           l10n.chatPhotoTooLarge,
         ChatUploadProblem.tooLarge => l10n.chatFileTooLarge(e.fileName),
         ChatUploadProblem.wrongType => l10n.chatFileWrongType(e.fileName),

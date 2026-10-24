@@ -1,4 +1,5 @@
 import '../../chat/chat_attachments.dart';
+import '../../device/file_opener.dart';
 import '../../device/links.dart';
 import '../../photos/camera.dart';
 import '../../photos/gallery.dart';
@@ -14,6 +15,7 @@ class ChatTools {
     this.gallery = const PluginMultiGallerySource(),
     this.files = const PluginChatFileSource(),
     this.links = const PluginLinkOpener(),
+    this.opener,
     this.cards,
   });
 
@@ -21,5 +23,8 @@ class ChatTools {
   final MultiGallerySource gallery;
   final ChatFileSource files;
   final LinkOpener links;
+
+  /// Opens a downloaded file (Android); null — the file's link goes to the phone (iOS).
+  final FileOpener? opener;
   final ChatCards? cards;
 }

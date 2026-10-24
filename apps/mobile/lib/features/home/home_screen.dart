@@ -332,6 +332,7 @@ class _HomeScreenState extends State<HomeScreen> {
     gallery: widget.work.chatGallery,
     files: widget.work.chatFiles,
     links: widget.work.links,
+    opener: widget.work.fileOpener,
     cards: FieldChatCards(
       session: widget.session,
       work: widget.work,

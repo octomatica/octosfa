@@ -19,6 +19,27 @@ const maxChatFileBytes = 20 * 1024 * 1024;
 
 const chatPhotoType = 'image/jpeg';
 
+/// The longest name of a file the server takes (`FILE_NAME_MAX_LENGTH`).
+const maxChatFileNameLength = 255;
+
+/// How long the upload of [bytes] may take: a minute plus 32 KB/s, a slow 3G uplink — about
+/// 11 minutes for 20 MB. One limit for the whole body (dio's `sendTimeout`) would fail a large
+/// file on a slow network again and again (ADR-0114 p. 2).
+Duration chatUploadTimeout(int bytes) =>
+    Duration(seconds: 60 + bytes ~/ (32 * 1024));
+
+/// [name] cut to [maxChatFileNameLength], keeping its extension.
+String chatFileName(String name) {
+  if (name.length <= maxChatFileNameLength) return name;
+  final dot = name.lastIndexOf('.');
+  final extension = dot < 0 ? '' : name.substring(dot);
+  if (extension.length >= maxChatFileNameLength) {
+    return name.substring(0, maxChatFileNameLength);
+  }
+  return name.substring(0, maxChatFileNameLength - extension.length) +
+      extension;
+}
+
 /// The types of files a message takes, by the extension of the name (ADR-0106 p. 4).
 const chatFileTypes = {
   'pdf': 'application/pdf',
@@ -71,21 +92,31 @@ enum ChatUploadProblem {
 }
 
 class ChatUploadException implements Exception {
-  const ChatUploadException(this.problem, this.fileName);
+  const ChatUploadException(this.problem, this.kind, this.fileName);
 
   final ChatUploadProblem problem;
+
+  /// A photo or a file: the limits and the words differ.
+  final ChatAttachmentKind kind;
   final String fileName;
 
   @override
-  String toString() => 'ChatUploadException($problem, $fileName)';
+  String toString() => 'ChatUploadException($problem, $kind, $fileName)';
 }
 
-/// A file the person picked: where the system put a copy, and its name.
+/// A file the person picked: where the system put it, and its name.
 class PickedFile {
-  const PickedFile({required this.path, required this.name});
+  const PickedFile({
+    required this.path,
+    required this.name,
+    this.temporary = false,
+  });
 
   final String path;
   final String name;
+
+  /// The picker made this copy for the app (Android): deleted once it is copied or refused.
+  final bool temporary;
 }
 
 /// The system picker of documents.
@@ -95,7 +126,8 @@ abstract interface class ChatFileSource {
 }
 
 /// [ChatFileSource] over `file_selector`: the document picker of Android (no storage permission)
-/// and the Files app of iOS, limited to the types a message takes.
+/// and the Files app of iOS, limited to the types a message takes. On Android the plugin copies
+/// each picked file into the cache of the app; the copy is deleted after [copyChatFile].
 class PluginChatFileSource implements ChatFileSource {
   const PluginChatFileSource();
 
@@ -119,37 +151,55 @@ class PluginChatFileSource implements ChatFileSource {
   @override
   Future<List<PickedFile>> pick() async => [
     for (final f in await openFiles(acceptedTypeGroups: const [_group]))
-      PickedFile(path: f.path, name: f.name),
+      PickedFile(path: f.path, name: f.name, temporary: Platform.isAndroid),
   ];
 }
 
 /// Copies [file] into [directory] as [id] with its extension; throws [ChatUploadException] for a
-/// type or a size a message does not take.
+/// type or a size a message does not take. A [PickedFile.temporary] copy is deleted either way.
 Future<ChatUpload> copyChatFile(
   PickedFile file,
   Directory directory,
   String id,
 ) async {
-  final type = chatFileType(file.name);
-  if (type == null) {
-    throw ChatUploadException(ChatUploadProblem.wrongType, file.name);
-  }
   final source = File(file.path);
-  final size = await source.length();
-  if (size > maxChatFileBytes) {
-    throw ChatUploadException(ChatUploadProblem.tooLarge, file.name);
+  try {
+    final type = chatFileType(file.name);
+    if (type == null) {
+      throw ChatUploadException(
+        ChatUploadProblem.wrongType,
+        ChatAttachmentKind.file,
+        file.name,
+      );
+    }
+    final size = await source.length();
+    if (size > maxChatFileBytes) {
+      throw ChatUploadException(
+        ChatUploadProblem.tooLarge,
+        ChatAttachmentKind.file,
+        file.name,
+      );
+    }
+    await directory.create(recursive: true);
+    final extension = file.name.substring(file.name.lastIndexOf('.') + 1);
+    final copy = await source.copy(
+      '${directory.path}/$id.${extension.toLowerCase()}',
+    );
+    return ChatUpload(
+      id: id,
+      kind: ChatAttachmentKind.file,
+      contentType: type,
+      fileName: chatFileName(file.name),
+      path: copy.path,
+      sizeBytes: size,
+    );
+  } finally {
+    if (file.temporary) {
+      try {
+        if (source.existsSync()) await source.delete();
+      } on FileSystemException {
+        // The system cleans its cache too.
+      }
+    }
   }
-  await directory.create(recursive: true);
-  final extension = file.name.substring(file.name.lastIndexOf('.') + 1);
-  final copy = await source.copy(
-    '${directory.path}/$id.${extension.toLowerCase()}',
-  );
-  return ChatUpload(
-    id: id,
-    kind: ChatAttachmentKind.file,
-    contentType: type,
-    fileName: file.name,
-    path: copy.path,
-    sizeBytes: size,
-  );
 }
