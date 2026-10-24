@@ -84,11 +84,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get tabTeam => 'Команда';
 
   @override
-  String get reminderTitle => 'Напоминание о неотправленных визитах';
+  String get reminderTitle => 'Уведомления';
 
   @override
   String get reminderBody =>
-      'Если вечером на телефоне останутся неотправленные визиты, приложение напомнит подключиться к сети. Для этого нужно разрешение на уведомления.';
+      'Приложение сообщит о новых задачах и сообщениях и напомнит вечером, если на телефоне остались неотправленные визиты. Для этого нужно разрешение на уведомления.';
 
   @override
   String get reminderLater => 'Нет, спасибо';
@@ -684,6 +684,25 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get reminderChannelDescription => 'Неотправленные визиты в конце дня';
+
+  @override
+  String get pushChannelTasks => 'Задачи';
+
+  @override
+  String get pushChannelTasksDescription => 'Новые задачи от супервайзера';
+
+  @override
+  String get pushChannelMessages => 'Сообщения';
+
+  @override
+  String get pushChannelMessagesDescription => 'Сообщения в чатах';
+
+  @override
+  String get pushChannelAnnouncements => 'Объявления';
+
+  @override
+  String get pushChannelAnnouncementsDescription =>
+      'Сообщения офиса в «Объявлениях»';
 
   @override
   String get uploadTitle => 'Выгрузка';

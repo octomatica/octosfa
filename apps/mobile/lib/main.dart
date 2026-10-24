@@ -8,6 +8,7 @@ import 'config/app_config.dart';
 import 'device/device_registration.dart';
 import 'errors/error_reporting.dart';
 import 'l10n/language.dart';
+import 'push/firebase_push.dart';
 import 'reminders/local_notifications.dart';
 import 'sync/process_ports.dart';
 
@@ -22,6 +23,8 @@ Future<void> main() async {
       LanguageStore(await getApplicationSupportDirectory()),
       onError: ErrorReporting.report,
     );
+    // Push (ADR-0116): null without the Firebase config of the build, then the app works without.
+    final push = await FirebasePush.start(onError: ErrorReporting.report);
     runApp(
       AppLoader(
         language: language,
@@ -35,6 +38,8 @@ Future<void> main() async {
           notifications: const LocalNotifications(),
           appVersion: await installedAppVersion(),
           language: language,
+          messaging: push,
+          pushNotices: const PushLocalNotifications(),
         ),
       ),
     );

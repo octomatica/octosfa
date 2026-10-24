@@ -9,7 +9,11 @@ import 'package:sfa/chat/messenger.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/features/chat/chat_screen.dart';
 import 'package:sfa/features/chat/chats_tab.dart';
+import 'package:sfa/app/field_work.dart';
 import 'package:sfa/features/home/home_screen.dart';
+import 'package:sfa/features/home/outlets_tab.dart' show OutletSheet;
+import 'package:sfa/push/push_data.dart';
+import 'package:sfa/sync/sync_status.dart';
 import 'package:sfa/l10n/language.dart';
 import 'package:sfa/ui/tokens/tokens.dart';
 
@@ -17,6 +21,8 @@ import '../helpers/chat.dart';
 import '../helpers/fake_api.dart' show projectId, userId;
 import '../helpers/field_harness.dart';
 import '../helpers/l10n.dart';
+import '../helpers/push.dart' show FakeTaps;
+import '../helpers/tasks.dart' show insertTask;
 import '../helpers/team.dart';
 
 /// The «Chats» tab and a chat (RFC-4 «Мессенджер», scenarios C-1, C-4, C-5 of messenger.md).
@@ -471,6 +477,173 @@ void main() {
       expect(labels, ['My day', 'Outlets', 'Team', 'Chats']);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
+    });
+
+    group('push (ADR-0116 p. 9)', () {
+      late FakeTaps taps;
+      late int syncs;
+      late List<bool> asked;
+      late bool shouldAsk;
+
+      setUp(() {
+        taps = FakeTaps();
+        syncs = 0;
+        asked = [];
+        shouldAsk = true;
+      });
+
+      SyncControls controls() => SyncControls(
+        watchStatus: () => Stream.value(const SyncStatus()),
+        syncNow: () async => syncs++,
+        visitCompleted: () async {},
+        reminderPermission: ReminderPermission(
+          shouldAsk: () async => shouldAsk,
+          ask: ({required bool request}) async {
+            shouldAsk = false;
+            asked.add(request);
+          },
+        ),
+      );
+
+      Future<void> home(WidgetTester tester, {bool chats = true}) async {
+        if (chats) await messengerSwitch(true);
+        final work = fieldWork(db, dir, messenger: (_) => messenger);
+        await tester.pumpWidget(
+          app(
+            HomeScreen(
+              session: session,
+              work: work,
+              sync: controls(),
+              push: taps,
+            ),
+          ),
+        );
+        await settle(tester);
+      }
+
+      int selectedTab(WidgetTester tester) => tester
+          .widget<NavigationBar>(find.byType(NavigationBar))
+          .selectedIndex;
+
+      Future<void> close(WidgetTester tester) async {
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump(const Duration(seconds: 1));
+      }
+
+      testScreens('a tapped message opens its chat on «Chats» (P-2)', (
+        tester,
+      ) async {
+        server.write(teamChat, supervisorId, 'Come to the office');
+        await home(tester);
+        taps.tap(const OpenChat(projectId, teamChat));
+        await settle(tester);
+        expect(find.byType(ChatScreen), findsOneWidget);
+        expect(find.text('Come to the office'), findsOneWidget);
+        await tester.pageBack();
+        await settle(tester);
+        expect(selectedTab(tester), 2, reason: '«Chats»');
+        await close(tester);
+      });
+
+      testScreens('the tap that started the app opens when the screen does', (
+        tester,
+      ) async {
+        taps.pending = const OpenChat(projectId, announcementsChat);
+        await home(tester);
+        expect(find.byType(ChatScreen), findsOneWidget);
+        await close(tester);
+      });
+
+      testScreens('a chat of another project or not the user\'s, or with the '
+          'messenger off, opens «My day»', (tester) async {
+        await home(tester);
+        await tester.tap(find.byKey(const Key('tab.outlets')));
+        await settle(tester);
+        taps.tap(
+          const OpenChat('0b000000-0000-4000-8000-000000000009', teamChat),
+        );
+        await settle(tester);
+        expect(find.byType(ChatScreen), findsNothing);
+        expect(selectedTab(tester), 0);
+
+        // Someone else's chat: signed in before on this phone (P-5).
+        await tester.tap(find.byKey(const Key('tab.outlets')));
+        await settle(tester);
+        taps.tap(
+          const OpenChat(projectId, 'aaaaaaaa-0000-4000-8000-00000000ffff'),
+        );
+        await settle(tester);
+        expect(find.byType(ChatScreen), findsNothing);
+        expect(selectedTab(tester), 0);
+        await close(tester);
+      });
+
+      testScreens('without the messenger a chat opens «My day»', (
+        tester,
+      ) async {
+        await home(tester, chats: false);
+        await messengerSwitch(false);
+        await settle(tester);
+        taps.tap(const OpenChat(projectId, teamChat));
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await settle(tester);
+        expect(find.byType(ChatScreen), findsNothing);
+        expect(selectedTab(tester), 0);
+        await close(tester);
+      });
+
+      testScreens('a tapped task opens the card of its outlet (P-1)', (
+        tester,
+      ) async {
+        await tester.runAsync(() async {
+          await seedField(db);
+          await insertTask(db, 't1', outlet: outletB);
+        });
+        await home(tester, chats: false);
+        taps.tap(const OpenTask(projectId, 't1'));
+        await settle(tester);
+        expect(find.byType(OutletSheet), findsOneWidget);
+        expect(syncs, 0);
+        await close(tester);
+      });
+
+      testScreens('a task not on the phone yet: a sync, then «My day»', (
+        tester,
+      ) async {
+        await tester.runAsync(() => seedField(db));
+        await home(tester, chats: false);
+        await tester.tap(find.byKey(const Key('tab.outlets')));
+        await settle(tester);
+        taps.tap(const OpenTask(projectId, 't9'));
+        await settle(tester);
+        expect(syncs, 1);
+        expect(find.byType(OutletSheet), findsNothing);
+        expect(selectedTab(tester), 0);
+        await close(tester);
+      });
+
+      testScreens('the first «Chats» asks for notifications once (В4)', (
+        tester,
+      ) async {
+        await home(tester);
+        await tester.tap(find.byKey(const Key('tab.chats')));
+        await settle(tester);
+        expect(find.byKey(const Key('reminder.explain')), findsOneWidget);
+        expect(find.text(en.reminderTitle), findsOneWidget);
+        await tester.tap(find.byKey(const Key('reminder.allow')));
+        await settle(tester);
+        expect(asked, [true]);
+
+        await tester.tap(find.byKey(const Key('tab.day')));
+        await settle(tester);
+        await tester.tap(find.byKey(const Key('tab.chats')));
+        await settle(tester);
+        expect(find.byKey(const Key('reminder.explain')), findsNothing);
+        expect(asked, [true]);
+        await close(tester);
+      });
     });
   });
 }

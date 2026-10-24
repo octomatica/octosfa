@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 import '../../app/field_work.dart';
 import '../../auth/session.dart';
 import '../../chat/messenger.dart';
+import '../../api/generated/export.dart' show ChatEntity, ChatEntityKind;
 import '../../l10n/language.dart';
+import '../../push/push_data.dart';
 import '../../sync/sync_status.dart';
 import '../../ui/widgets/floating_navigation_bar.dart';
 import '../../ui/widgets/sync_badge.dart';
 import '../../ui/widgets/test_id.dart';
 import '../chat/chat_cards.dart';
+import '../chat/chat_screen.dart';
 import '../chat/chat_tools.dart';
 import '../chat/chats_tab.dart';
 import '../team/team_tab.dart';
@@ -28,18 +31,23 @@ import 'sign_out.dart';
 /// network (S0-6). An app older than the minimum version shows «Update the app» instead, once no
 /// visit is in progress and the outbox is sent (ADR-0044); an app older than the latest released
 /// version only shows «Update available» on «My day» (ADR-0069 p. 6). The gear on top opens
-/// «Settings» with «Sign out» (ADR-0060).
+/// «Settings» with «Sign out» (ADR-0060). A tapped push opens its task or chat here (ADR-0116
+/// p. 9); the first «Chats» asks for notifications, as the first finished visit does (В4).
 class HomeScreen extends StatefulWidget {
   const HomeScreen({
     super.key,
     required this.session,
     required this.work,
     this.sync,
+    this.push,
     this.onSignOut,
   });
 
   final Session session;
   final FieldWork work;
+
+  /// Taps on push notifications; null without push.
+  final PushTaps? push;
 
   /// Null without a sync (widget tests of other screens).
   final SyncControls? sync;
@@ -68,6 +76,10 @@ class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<bool>? _messengerSwitch;
   late final AppLifecycleListener _lifecycle;
 
+  /// The first answer of the messenger switch came: a tapped chat waits for it.
+  final _messengerKnown = Completer<void>();
+  StreamSubscription<PushTarget>? _taps;
+
   @override
   void initState() {
     super.initState();
@@ -79,8 +91,16 @@ class _HomeScreenState extends State<HomeScreen> {
       _messengerSwitch = widget.work.data.watchMessengerEnabled().listen(
         _messengerChanged,
       );
+    } else {
+      _messengerKnown.complete();
     }
-    // No push (ADR-0100 p. 5): connected only in the foreground, the counter read on return.
+    final push = widget.push;
+    if (push != null) {
+      _taps = push.targets.listen((_) => _takeTap());
+      // The tap that started the app came before this screen.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _takeTap());
+    }
+    // Connected only in the foreground, the counter read on return (ADR-0100 p. 5).
     _lifecycle = AppLifecycleListener(
       onResume: () => _messenger?.resume(),
       onPause: () => unawaited(_messenger?.pause()),
@@ -88,6 +108,7 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _messengerChanged(bool enabled) {
+    if (!_messengerKnown.isCompleted) _messengerKnown.complete();
     final make = widget.work.messenger;
     if (enabled && _messenger == null && make != null) {
       final messenger = make(widget.session)..resume();
@@ -108,6 +129,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _lifecycle.dispose();
+    unawaited(_taps?.cancel());
     unawaited(_supervision?.cancel());
     unawaited(_messengerSwitch?.cancel());
     unawaited(_messenger?.dispose());
@@ -160,6 +182,84 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!await permission.shouldAsk() || !mounted) return;
     final allow = await showReminderExplanation(context);
     await permission.ask(request: allow);
+  }
+
+  /// The first «Chats»: explain and ask for notifications, unless asked already (В4, ADR-0116
+  /// p. 9). Those who make visits were asked after the first one.
+  bool _askingOnChats = false;
+
+  Future<void> _chatsOpened() async {
+    final permission = widget.sync?.reminderPermission;
+    if (permission == null || _askingOnChats) return;
+    _askingOnChats = true;
+    try {
+      if (!await permission.shouldAsk() || !mounted) return;
+      final allow = await showReminderExplanation(context);
+      await permission.ask(request: allow);
+    } finally {
+      _askingOnChats = false;
+    }
+  }
+
+  void _takeTap() {
+    final target = widget.push?.takePending();
+    if (target != null && mounted) unawaited(_openTarget(target));
+  }
+
+  /// Opens the task or the chat of a tapped push over this screen. A push of another project or of
+  /// someone else (signed in before on this phone) opens nothing: «My day».
+  Future<void> _openTarget(PushTarget target) async {
+    Navigator.of(context).popUntil((route) => route.isFirst);
+    final opened =
+        target.projectId == widget.session.project.id &&
+        await switch (target) {
+          OpenTask(:final taskId) => _openTask(taskId),
+          OpenChat(:final chatId) => _openChat(chatId),
+        };
+    if (!opened && mounted) setState(() => _tab = HomeTab.day);
+  }
+
+  /// The task's screen, as its card in a chat opens it; not on the phone yet — after a sync (the
+  /// one the push started may still run).
+  Future<bool> _openTask(String taskId) async {
+    final cards = _chatTools(widget.sync).cards;
+    if (cards == null) return false;
+    final task = ChatEntity(kind: ChatEntityKind.task, id: taskId);
+    if (await cards.open(context, task)) return true;
+    await widget.sync?.syncNow();
+    if (!mounted) return false;
+    return cards.open(context, task);
+  }
+
+  /// The chat if it is one of the user's (the last list, read again if it is not there); without
+  /// the list (offline) the «Chats» tab.
+  Future<bool> _openChat(String chatId) async {
+    await _messengerKnown.future.timeout(
+      const Duration(seconds: 5),
+      onTimeout: () {},
+    );
+    final messenger = _messenger;
+    if (messenger == null || !mounted) return false;
+    bool mine() => messenger.chats?.chats.any((c) => c.id == chatId) ?? false;
+    if (!mine()) await messenger.refreshChats();
+    if (!mounted) return false;
+    if (messenger.chats == null) {
+      setState(() => _tab = HomeTab.chats);
+      return true;
+    }
+    if (!mine()) return false;
+    setState(() => _tab = HomeTab.chats);
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ChatScreen(
+          messenger: messenger,
+          chatId: chatId,
+          tools: _chatTools(widget.sync),
+        ),
+      ),
+    );
+    unawaited(messenger.refreshChats());
+    return true;
   }
 
   @override
@@ -264,7 +364,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       bottomNavigationBar: FloatingNavigationBar(
         selectedIndex: tabs.indexOf(tab),
-        onDestinationSelected: (i) => setState(() => _tab = tabs[i]),
+        onDestinationSelected: (i) {
+          setState(() => _tab = tabs[i]);
+          if (tabs[i] == HomeTab.chats) unawaited(_chatsOpened());
+        },
         destinations: [
           for (final t in tabs)
             switch (t) {

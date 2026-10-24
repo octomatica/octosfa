@@ -241,11 +241,15 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<void>? _catchingUp;
   bool _catchUpAgain = false;
 
+  /// The chat is in [Messenger.presence] until the bloc closes.
+  bool _present = false;
+
   /// An event or a new connection came while the chat was loading: read it again after.
   bool _missed = false;
 
   @override
   Future<void> close() async {
+    if (_present) _messenger.presence.closed(chatId);
     for (final s in _subscriptions) {
       await s.cancel();
     }
@@ -265,6 +269,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<void> _onOpened(ChatOpened event, Emitter<ChatState> emit) async {
     // Opened again by «Try again» or a reconnect: the streams are followed already.
     if (_subscriptions.isEmpty) _follow();
+    // On the screen: no push of this chat while it is open (ADR-0116 p. 9).
+    if (!_present) {
+      _present = true;
+      _messenger.presence.opened(chatId);
+    }
     _missed = false;
     emit(
       state.copyWith(
