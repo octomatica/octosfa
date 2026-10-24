@@ -6,7 +6,7 @@ import 'package:http/http.dart';
 import 'package:http/retry.dart';
 
 // Tiles of the day map (RFC-4 «Карта дня», ADR-0048): Stadia Maps raster tiles of the style
-// `alidade_smooth`, cached on disk by flutter_map's built-in cache within Stadia's limit of 100 MB
+// `alidade_smooth` (`alidade_smooth_dark` in the dark theme), cached on disk by flutter_map's built-in cache within Stadia's limit of 100 MB
 // per device. Without a key the map has no tile layer at all: a grey background, no requests.
 
 /// The base map of the day map: where tiles come from and where they are kept.
@@ -23,12 +23,16 @@ class MapTiles {
   /// Muted base map: the status colours of the markers and the route stand out on it (ADR-0048).
   static const style = 'alidade_smooth';
 
-  /// Raster tiles; `{r}` becomes `@2x` on high-density screens.
-  static const urlTemplate =
+  /// The same map in dark colours, for the dark theme of the app.
+  static const darkStyle = 'alidade_smooth_dark';
+
+  /// Raster tiles of [style]; `{r}` becomes `@2x` on high-density screens.
+  static String urlTemplate(String style) =>
       'https://tiles.stadiamaps.com/tiles/$style/{z}/{x}/{y}{r}.png';
 
-  /// The tile URL with the key, for the tile layer.
-  String get url => '$urlTemplate?api_key=$apiKey';
+  /// The tile URL with the key, for the tile layer; [dark] — the dark map.
+  String url({bool dark = false}) =>
+      '${urlTemplate(dark ? darkStyle : style)}?api_key=$apiKey';
 
   /// What Stadia, OpenMapTiles and OpenStreetMap require to be visible on the map, always.
   static const attribution =

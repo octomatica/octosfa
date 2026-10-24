@@ -11,8 +11,14 @@ void main() {
   test('Stadia tiles of alidade_smooth with the key; the attribution', () {
     const tiles = MapTiles(apiKey: 'k-1', cacheDirectory: '/tmp/x');
     expect(
-      tiles.url,
+      tiles.url(),
       'https://tiles.stadiamaps.com/tiles/alidade_smooth/{z}/{x}/{y}{r}.png'
+      '?api_key=k-1',
+    );
+    // The dark theme of the app gets the same map in dark colours.
+    expect(
+      tiles.url(dark: true),
+      'https://tiles.stadiamaps.com/tiles/alidade_smooth_dark/{z}/{x}/{y}{r}.png'
       '?api_key=k-1',
     );
     expect(
