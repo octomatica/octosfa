@@ -1,13 +1,15 @@
 // The worker process: configuration errors, health, the first filling and a NOTIFY-driven round
-// (S5-2: a committed event reaches the marts without waiting for the poll).
+// (S5-2: a committed event reaches the marts without waiting for the poll); push off without a key.
 import { Writable } from "node:stream";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import {
+  addPush,
   addVisit,
   createWorld,
   enqueue,
   mart,
   migratedDatabase,
+  query,
   type TestDatabase,
   type World,
 } from "../test/db.ts";
@@ -116,6 +118,16 @@ describe("start", () => {
         code: "22P02",
         project: w.project,
       });
+    });
+
+    test("without an FCM key push is off: one line at start, events are deleted unsent", async () => {
+      expect(
+        lines.filter((l) => String(l.msg).includes("push notifications are off")),
+      ).toHaveLength(1);
+      await addPush(db.ownerUrl, w, "sync", [w.worker]);
+      await until(
+        async () => (await query(db.ownerUrl, "SELECT id FROM push_outbox")).length === 0,
+      );
     });
   });
 });

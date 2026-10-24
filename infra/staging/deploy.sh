@@ -210,7 +210,7 @@ cmd_up() {
     [ -z "$current" ] || printf '%s\n' "$current" >"$DEPLOY_DIR/previous"
     printf '%s\n' "$release" >"$DEPLOY_DIR/current"
   fi
-  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform and worker as sfa_app (no superuser, no BYPASSRLS), photo key only at API and worker, env file 600"
+  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform and worker as sfa_app (no superuser, no BYPASSRLS), photo key only at API and worker, FCM key only at worker, env file 600"
 
   create_platform_admin "$release"
   log "release $release is running"
@@ -254,7 +254,7 @@ verify_release() {
   # Secrets of other steps do not reach the API container (names only, values are not read).
   env_names="$(dc "$release" exec -T api node -e 'console.log(Object.keys(process.env).join(" "))')"
   for name in POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD DATABASE_URL_OWNER DATABASE_URL \
-    SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD PLATFORM_ADMIN_PASSWORD; do
+    SFA_APP_DB_PASSWORD SFA_PLATFORM_DB_PASSWORD PLATFORM_ADMIN_PASSWORD FCM_SERVICE_ACCOUNT_JSON; do
     [[ " $env_names " != *" $name "* ]] || problems+=("API container has $name")
   done
   # The worker (task 5.2) connects as sfa_app and has no secret but that connection string.
@@ -294,6 +294,12 @@ verify_release() {
       cut -d= -f1 | grep -x DB_KEY_SECRET >/dev/null; then
       problems+=("${service:-$container} container has DB_KEY_SECRET")
     fi
+    # The FCM key (ADR-0117 п. 8): only the worker sends push.
+    if [ "$service" != worker ] &&
+      docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
+      cut -d= -f1 | grep -x FCM_SERVICE_ACCOUNT_JSON >/dev/null; then
+      problems+=("${service:-$container} container has FCM_SERVICE_ACCOUNT_JSON")
+    fi
   done < <(docker ps --filter "label=com.docker.compose.project=$PROJECT" \
     --format '{{.Names}} {{.Label "com.docker.compose.service"}}')
 
@@ -308,7 +314,7 @@ cmd_verify() {
   release="$(cat "$DEPLOY_DIR/current" 2>/dev/null || true)"
   [ -n "$release" ] || die "no release is running"
   verify_release "$release" || exit 1
-  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform and worker as sfa_app (no superuser, no BYPASSRLS), photo key only at API and worker, env file 600"
+  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform and worker as sfa_app (no superuser, no BYPASSRLS), photo key only at API and worker, FCM key only at worker, env file 600"
 }
 
 case "${1-}" in

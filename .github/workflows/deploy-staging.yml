@@ -116,7 +116,10 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
         run: |
+          [ -n "$FCM_SERVICE_ACCOUNT_JSON" ] ||
+            echo "::warning::FCM_SERVICE_ACCOUNT_JSON is not set: push notifications are off"
           missing=()
           for name in SSH_HOST SSH_USER API_LOCAL_PORT ADMIN_LOCAL_PORT SSH_PRIVATE_KEY SSH_KNOWN_HOSTS \
             SENTRY_DSN_API SENTRY_DSN_ADMIN B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION; do
@@ -147,6 +150,8 @@ jobs:
           SENTRY_DSN_API: ${{ secrets.SENTRY_DSN_API }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          # Optional (ADR-0117 п. 8): the FCM key of the worker; empty — push is off.
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
           # Not a secret (ADR-0044): an Environment variable, empty — no minimum.
           MIN_APP_VERSION: ${{ vars.MIN_APP_VERSION }}
         run: |
@@ -257,11 +262,20 @@ jobs:
           SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
         run: |
           [ -f "$LOG" ] || { echo "no deploy log"; exit 0; }
+          # The FCM key spans lines: look for the line of the env file and the first line of the
+          # private key instead (scan-log.sh greps each value as one string).
+          FCM_JSON_LINE="$(jq -c . <<<"${FCM_SERVICE_ACCOUNT_JSON:-null}" 2>/dev/null || true)"
+          FCM_KEY_LINE="$(jq -r '.private_key // empty' <<<"${FCM_SERVICE_ACCOUNT_JSON:-null}" 2>/dev/null |
+            sed -n 2p || true)"
+          [ "$FCM_JSON_LINE" != null ] || FCM_JSON_LINE=""
+          export FCM_JSON_LINE FCM_KEY_LINE
           infra/staging/scan-log.sh "$LOG" POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD \
             SFA_PLATFORM_DB_PASSWORD JWT_SECRET DB_KEY_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD \
-            SENTRY_DSN_API SENTRY_DSN_ADMIN SENTRY_AUTH_TOKEN B2_KEY_ID B2_APPLICATION_KEY
+            SENTRY_DSN_API SENTRY_DSN_ADMIN SENTRY_AUTH_TOKEN B2_KEY_ID B2_APPLICATION_KEY \
+            FCM_JSON_LINE FCM_KEY_LINE
 
       - name: Remove the key and the env file from the runner
         if: always()

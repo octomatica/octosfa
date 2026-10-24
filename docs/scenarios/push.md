@@ -73,7 +73,7 @@ PR [#369](https://github.com/champion-automatica/octosfa/pull/369), слит: AD
 - Тесты: идемпотентность, перенос токена, стирание во всех четырёх случаях, RLS `push_outbox`, совместимость `mobile.yaml`, полнота списка удаления. Сценарии [P-5](#p-signout), [P-6](#p-revoke). Чувствительное изменение: **да** (мобильный контракт, данные устройства).
 
 ### P.3 [#372](https://github.com/champion-automatica/octosfa/issues/372) Воркер: отправка через FCM
-- Слушатель `push_outbox` (`NOTIFY` и проверка раз в 30 с), задания BullMQ `push`, клиент FCM HTTP v1 (`google-auth-library` + `fetch`), повторы, стирание токена по `UNREGISTERED`, выброс строк старше часа, окно 2 минуты для `sync`, метрики, секрет `FCM_SERVICE_ACCOUNT_JSON` (без секрета — отправка выключена), старые токены 60 дней — в `retention`; секрет в шаблоне staging и `staging-secrets.md`.
+- Слушатель `push_outbox` (`NOTIFY` и проверка раз в 30 с), задания BullMQ `push`, клиент FCM HTTP v1 (свой OAuth сервисного аккаунта + `fetch`, [ADR-0117](../adr/0117-push-worker.md)), повторы, стирание токена по `UNREGISTERED`, выброс строк старше часа, окно 2 минуты для `sync`, метрики, секрет `FCM_SERVICE_ACCOUNT_JSON` (без секрета — отправка выключена), старые токены 60 дней — в `retention`; секрет в шаблоне staging и `staging-secrets.md`.
 - Тесты: на подменном FCM — успех, 429/5xx с повтором, `UNREGISTERED`, неверный ключ (алерт), без секрета; на БД — забор строк двумя воркерами без дублей, выброс старых. Сценарий [P-8](#p-isolation). Чувствительное изменение: **да** (секрет, инфраструктура).
 
 ### P.4 [#373](https://github.com/champion-automatica/octosfa/issues/373) API: события → push

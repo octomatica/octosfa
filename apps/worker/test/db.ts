@@ -307,6 +307,49 @@ export async function enqueue(
   );
 }
 
+/**
+ * A phone of a user with a live mobile session and a push token, as the API leaves it after sign-in
+ * and `PUT /me/push-token` (ADR-0116 п. 3); returns the device id.
+ */
+export async function addPushDevice(
+  url: string,
+  user: string,
+  token: string,
+  prefs: Record<string, boolean> = {},
+) {
+  const [device] = await query<{ id: string }>(
+    url,
+    `INSERT INTO device (user_id, client_device_id, model, os_version, app_version, push_token,
+                         push_platform, push_locale, push_token_updated_at, push_prefs)
+     VALUES ($1, $2, 'Pixel', 'Android 15', '1.3.0', $3, 'android', 'ru', now(), $4) RETURNING id`,
+    [user, randomUUID(), token, JSON.stringify(prefs)],
+  );
+  const id = device?.id as string;
+  await query(url, `INSERT INTO auth_session (user_id, app, device_id) VALUES ($1, 'mobile', $2)`, [
+    user,
+    id,
+  ]);
+  return id;
+}
+
+/** A row of push_outbox as a writer of an event leaves it (task P.4); returns its id. */
+export async function addPush(
+  url: string,
+  w: World,
+  kind: string,
+  recipients: string[],
+  /** How long ago it was written. */
+  age = "0 s",
+) {
+  const [row] = await query<{ id: string }>(
+    url,
+    `INSERT INTO push_outbox (tenant_id, project_id, kind, entity_id, recipients, created_at)
+     VALUES ($1, $2, $3, $4, $5, now() - $6::interval) RETURNING id`,
+    [w.tenant, w.project, kind, kind === "sync" ? null : randomUUID(), recipients, age],
+  );
+  return String(row?.id);
+}
+
 /** Rows of a mart of the project (owner, all columns but refreshed_at), in a stable order. */
 export async function mart(url: string, table: string, w: World, orderBy: string) {
   const rows = await query(

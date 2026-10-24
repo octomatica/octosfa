@@ -1,8 +1,9 @@
-// The worker process (RFC-3, ADR-0064, ADR-0067, ADR-0076, ADR-0086, ADR-0092): marts from
-// rpt_outbox, retention (with the photo storage — of files too), alerts and, with Valkey and the
-// photo storage configured, thumbnails of photos and exports to Excel and ZIP. Like the API, `start` loads the
-// configuration, connects as sfa_app and returns `undefined` after a `fatal` line when it cannot
-// start; bin/worker.ts turns that into the exit code.
+// The worker process (RFC-3, ADR-0064, ADR-0067, ADR-0076, ADR-0086, ADR-0092, ADR-0116): marts
+// from rpt_outbox, retention (with the photo storage — of files too), alerts and, with Valkey and
+// the photo storage configured, thumbnails of photos and exports to Excel and ZIP; with Valkey and
+// an FCM key, push notifications. Like the API, `start` loads the configuration, connects as
+// sfa_app and returns `undefined` after a `fatal` line when it cannot start; bin/worker.ts turns
+// that into the exit code.
 import type { Server } from "node:http";
 import { createAppDatabase } from "@sfa/db";
 import type { DestinationStream } from "pino";
@@ -14,6 +15,11 @@ import { startHealthServer } from "./health.ts";
 import { createLogger } from "./logger.ts";
 import { errorCode } from "./marts/outbox.ts";
 import { createMartWorker, type MartWorker } from "./marts/worker.ts";
+import { createFcmClient } from "./push/fcm.ts";
+import { composeP3 } from "./push/message.ts";
+import { startPushDispatcher } from "./push/outbox.ts";
+import { createPushQueue, startPushWorker } from "./push/queue.ts";
+import { createPushStats, startStatsLog } from "./push/stats.ts";
 import { startRetention } from "./retention/retention.ts";
 import { createPhotoFiles } from "./thumbs/files.ts";
 import { createThumbQueue, startThumbWorker } from "./thumbs/queue.ts";
@@ -84,14 +90,43 @@ export async function start(
   const dispatcher = exportQueue
     ? startExportDispatcher({ db, queue: exportQueue, logger })
     : undefined;
+  // Push (ADR-0116 п. 4–5, ADR-0117): the dispatcher always runs — without a sender it deletes the
+  // events unsent, so the queue does not grow while push is off.
+  const pushStats = createPushStats();
+  const push =
+    config.fcm && config.redisUrl ? { fcm: config.fcm, redisUrl: config.redisUrl } : undefined;
+  if (!push)
+    logger.warn("FCM_SERVICE_ACCOUNT_JSON or REDIS_URL is not set: push notifications are off");
+  const pushQueue = push ? createPushQueue(push.redisUrl) : undefined;
+  const pushWorker = push
+    ? startPushWorker({
+        redisUrl: push.redisUrl,
+        db,
+        fcm: createFcmClient(push.fcm),
+        compose: composeP3,
+        logger,
+        errors,
+        stats: pushStats,
+      })
+    : undefined;
+  const pushDispatcher = startPushDispatcher({ db, queue: pushQueue, logger, stats: pushStats });
+  const pushStatsLog = startStatsLog(pushStats, logger);
   if (!files) logger.warn("the photo storage is not set: retention keeps photo files");
   const retentionMs = config.retentionMinutes * 60_000;
   const retention = startRetention({ db, files, logger, errors }, retentionMs);
   const martsStaleMs = Math.max(300_000, config.pollSeconds * 3_000);
   let alerts: AlertsSchedule | undefined;
   const closeThumbs = async () => {
-    await Promise.all([dispatcher?.stop(), retention.stop(), alerts?.stop()]);
     await Promise.all([
+      dispatcher?.stop(),
+      pushDispatcher.stop(),
+      retention.stop(),
+      alerts?.stop(),
+    ]);
+    pushStatsLog.stop();
+    await Promise.all([
+      pushWorker?.close(),
+      pushQueue?.close(),
       thumbWorker?.close(),
       thumbQueue?.close(),
       exportWorker?.close(),
@@ -128,6 +163,8 @@ export async function start(
       { name: "marts", lastBeat: worker.lastBeat, staleAfterMs: martsStaleMs },
       // A run may take long when much is due; twice the interval and half an hour more.
       { name: "retention", lastBeat: retention.lastRun, staleAfterMs: 2 * retentionMs + 1_800_000 },
+      // Rounds every 30 s; ten minutes of silence is a stuck round.
+      { name: "push", lastBeat: pushDispatcher.lastBeat, staleAfterMs: 600_000 },
     ],
   });
   const stop = async () => {

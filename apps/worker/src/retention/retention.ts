@@ -1,8 +1,9 @@
 // Retention (task 7.4, RFC-0 «Масштаб», RFC-5 «Хранение», ADR-0086): photo files past `expires_at`
 // and service rows past their term; messages and files of the messenger past theirs (task M.6,
-// ADR-0100 п. 7, ADR-0104). The rows of photos stay with `deleted_at`, so visits and reports
-// keep their counts. Runs per project as sfa_app with its context, like the marts (ADR-0064), and
-// only from the database: a repeat after a crash finds exactly what is still due.
+// ADR-0100 п. 7, ADR-0104); push tokens no app saved for 60 days (ADR-0116 п. 3). The rows of
+// photos stay with `deleted_at`, so visits and reports keep their counts. Runs per project as
+// sfa_app with its context, like the marts (ADR-0064), and only from the database: a repeat after
+// a crash finds exactly what is still due.
 import { type AppDatabase, lockChangeSeq, sql } from "@sfa/db";
 import type { Logger } from "pino";
 import type { ErrorReporter } from "../errors.ts";
@@ -20,6 +21,8 @@ export const MESSAGE_BATCH = 1000;
 export const EXPORT_ROW_DAYS = 30;
 /** Г2: rejected visit uploads are kept 12 months. */
 export const REJECTION_MONTHS = 12;
+/** Push tokens the app has not saved for this long are cleared (ADR-0116 п. 3). */
+export const PUSH_TOKEN_DAYS = 60;
 
 export interface RetentionDeps {
   db: AppDatabase;
@@ -39,6 +42,8 @@ export interface RetentionResult {
   messages: number;
   /** Photos and files of the messenger whose objects were deleted. */
   chatFiles: number;
+  /** Push tokens of devices that stopped saving them. */
+  pushTokens: number;
   /** Projects where something failed: the next run tries them again. */
   failed: number;
 }
@@ -53,8 +58,17 @@ export async function runRetention(deps: RetentionDeps): Promise<RetentionResult
     rejections: 0,
     messages: 0,
     chatFiles: 0,
+    pushTokens: 0,
     failed: 0,
   };
+  // Tokens live on `device`, outside any project: one call for all (migration 0043).
+  try {
+    total.pushTokens = await expirePushTokens(deps.db);
+  } catch (err) {
+    total.failed += 1;
+    deps.logger.error({ code: errorCode(err) }, "retention: push tokens failed");
+    deps.errors?.captureJobError(err, { job: "retention.push_tokens" });
+  }
   for (const project of await projectContexts(deps.db)) {
     try {
       if (deps.files) {
@@ -228,6 +242,15 @@ async function deleteChatFiles(
     deleted += due.length;
     if (due.length < PHOTO_BATCH) return deleted;
   }
+}
+
+async function expirePushTokens(db: AppDatabase): Promise<number> {
+  return db.withContext({}, async (tx) => {
+    const { rows } = await tx.execute<{ n: number }>(
+      sql`SELECT push_tokens_expire(${PUSH_TOKEN_DAYS}) AS n`,
+    );
+    return rows[0]?.n ?? 0;
+  });
 }
 
 /** Г2: rows of exports 30 days after their file expired, rejected uploads after 12 months. */

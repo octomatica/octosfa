@@ -83,6 +83,21 @@ fi
 if [ -n "${B2_BUCKET_PHOTOS-}" ] && ! [[ "$B2_BUCKET_PHOTOS" =~ ^[a-z0-9][a-z0-9-]{4,61}[a-z0-9]$ ]]; then
   problems+=("B2_BUCKET_PHOTOS must be a bucket name: 6-63 lowercase letters, digits and hyphens")
 fi
+# Optional (ADR-0116, ADR-0117 п. 8): the FCM service account of the worker; empty — push is off.
+# The JSON key spans lines: it is checked and written compact (jq -c), on one line.
+fcm_json=""
+if [ -n "${FCM_SERVICE_ACCOUNT_JSON-}" ]; then
+  if fcm_json="$(jq -ce 'select(type == "object" and (.project_id | type) == "string"
+      and (.client_email | type) == "string" and (.private_key | type) == "string")' \
+      <<<"$FCM_SERVICE_ACCOUNT_JSON" 2>/dev/null)"; then
+    case "$fcm_json" in
+      *"'"*) problems+=("FCM_SERVICE_ACCOUNT_JSON must not contain a single quote") ;;
+    esac
+  else
+    fcm_json=""
+    problems+=("FCM_SERVICE_ACCOUNT_JSON must be the JSON key of a service account (project_id, client_email, private_key)")
+  fi
+fi
 # Optional (ADR-0044): the oldest app version the API serves pull and config to; empty — no minimum.
 if [ -n "${MIN_APP_VERSION-}" ] && ! [[ "$MIN_APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$ ]]; then
   problems+=("MIN_APP_VERSION must be a version like 1.4.0 or 1.4.0+12")
@@ -110,3 +125,4 @@ line S3_FORCE_PATH_STYLE "$force_path_style"
 line S3_ACCESS_KEY_ID "$B2_KEY_ID"
 line S3_SECRET_ACCESS_KEY "$B2_APPLICATION_KEY"
 line MIN_APP_VERSION "${MIN_APP_VERSION-}"
+line FCM_SERVICE_ACCOUNT_JSON "$fcm_json"

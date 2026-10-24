@@ -20,6 +20,7 @@
 | `SSH_PRIVATE_KEY` | новый ключ деплоя | на сервере в `~deploy/.ssh/authorized_keys` добавить новый публичный ключ, обновить секрет, деплой, затем удалить старый ключ из `authorized_keys` |
 | `SSH_KNOWN_HOSTS` | — | только при смене ключа хоста сервера; отпечаток сверить на самом сервере (`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`) |
 | `SENTRY_DSN_API`, `SENTRY_DSN_ADMIN` | события идут по новому ключу | Sentry → Project Settings → Client Keys (DSN) → создать новый, обновить секрет, деплой, старый ключ отключить. DSN админки публичен по своей природе; смена нужна только при спаме событий |
+| `FCM_SERVICE_ACCOUNT_JSON` | push идут с новым ключом; пока секрета нет — push выключены, приложение работает как без них | Google Cloud проекта Firebase → IAM → Service Accounts → аккаунт отправки (роль «Firebase Cloud Messaging API Admin») → Keys → Add key → JSON. Файл целиком — в секрет (переводы строк можно оставить), деплой, затем старый ключ — Delete. Проверка: в логе воркера нет `push: FCM refused the key`, в Sentry нет `job=push.fcm_auth`. При утечке — сначала удалить утёкший ключ в Google Cloud: push встанут до нового деплоя |
 | `SENTRY_AUTH_TOKEN` | source maps админки | Sentry → Settings → Auth Tokens: новый organization token, секрет, старый — Revoke |
 
 ## Ключ B2
