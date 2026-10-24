@@ -9,6 +9,10 @@ The section of a version is the release note testers get with the build. CI warn
 
 ## [Unreleased]
 
+### Changed
+
+- A new look in the colours of the OctoSFA icon: white cards without borders on a light grey background, selected options in a dark pill, a floating bottom menu with labels on every tab and softer rounded corners. The dark theme follows the admin. Text stays at least 7:1 for outdoor work.
+
 ## [1.1.0] - 2026-10-23
 
 ### Added
