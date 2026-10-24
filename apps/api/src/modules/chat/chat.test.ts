@@ -693,3 +693,57 @@ describe("off and on again (C-7)", () => {
     expect(after).toBe(before);
   });
 });
+
+describe("team chats and «Announcements» turned off (ADR-0110)", () => {
+  const flags = (body: object) =>
+    h.app.inject({
+      method: "PUT",
+      url: `${ADMIN}/projects/${P}/messenger-settings`,
+      headers: { authorization: `Bearer ${t.pa}` },
+      payload: body,
+    });
+
+  test("off: gone from every list, its routes 404, the rest works; on: back with its messages", async () => {
+    const team = await chatOf(t.w, "team");
+    const announcements = await chatOf(t.w, "announcements");
+    const id = randomUUID();
+    expect((await send(t.w, team.id, { text: "До выключения" }, id)).statusCode).toBe(201);
+    expect((await send(t.pa, announcements.id, { text: "Всем" })).statusCode).toBe(201);
+    const before = (await call(t.s, "GET", `/chats/${team.id}/messages`)).json().messages.length;
+
+    expect((await flags({ team_chats_enabled: false })).statusCode).toBe(200);
+    for (const token of [t.w, t.s, t.sAdmin]) {
+      expect((await chats(token)).chats.map((c) => c.kind)).not.toContain("team");
+    }
+    expect((await chats(t.w)).chats.map((c) => c.kind)).toContain("announcements");
+    const { unread_total, chats: list } = await chats(t.s);
+    expect(unread_total).toBe(list.reduce((n, c) => n + c.unread_count, 0));
+    for (const [method, path, body] of [
+      ["GET", `/chats/${team.id}`],
+      ["GET", `/chats/${team.id}/messages`],
+      ["POST", `/chats/${team.id}/read`, { seq: 1 }],
+      ["PUT", `/chats/${team.id}/messages/${randomUUID()}`, { text: "x" }],
+      // A repeat of a message sent before answers nothing either.
+      ["PUT", `/chats/${team.id}/messages/${id}`, { text: "До выключения" }],
+      ["DELETE", `/chats/${team.id}/messages/${id}`],
+    ] as const) {
+      expect((await call(t.w, method, path, body)).statusCode, `${method} ${path}`).toBe(404);
+    }
+    const direct = await call(t.w, "POST", "/direct-chats", { user_id: S });
+    expect(direct.statusCode).toBeLessThan(300);
+
+    expect((await flags({ announcements_enabled: false })).statusCode).toBe(200);
+    for (const token of [t.w, t.pa]) {
+      expect((await chats(token)).chats.map((c) => c.kind)).not.toContain("announcements");
+    }
+    expect((await send(t.pa, announcements.id, { text: "Ещё" })).statusCode).toBe(404);
+
+    expect(
+      (await flags({ team_chats_enabled: true, announcements_enabled: true })).statusCode,
+    ).toBe(200);
+    expect((await chatOf(t.w, "team")).id).toBe(team.id);
+    expect((await chatOf(t.pa, "announcements")).id).toBe(announcements.id);
+    const after = (await call(t.s, "GET", `/chats/${team.id}/messages`)).json().messages.length;
+    expect(after).toBe(before);
+  });
+});

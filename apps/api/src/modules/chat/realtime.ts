@@ -12,8 +12,8 @@ import type { FastifyBaseLogger } from "fastify";
 import { APP_ROLES, type Auth, type MembershipRole } from "../auth/index.ts";
 import type { OrgStructure, ProjectSettings } from "../projects/index.ts";
 import { CHAT_CHANNEL, type ChatNotice, readNotice } from "./events.ts";
-import { currentMembers } from "./repository.ts";
-import { Org, takesPart } from "./rules.ts";
+import { currentMembers, findChat } from "./repository.ts";
+import { Org, shown, takesPart } from "./rules.ts";
 import type { App, ChatService, Failure } from "./service.ts";
 
 /** Close codes by reason (`CloseReason` of contracts/chat-realtime.schema.json). */
@@ -309,7 +309,7 @@ export class RealtimeHub {
       });
   }
 
-  /** To the connections of the project whose person takes part in the chat now. */
+  /** To the connections of the project whose person takes part in the chat now, if it is shown. */
   private async deliver(notice: ChatNotice): Promise<void> {
     if (!this.byProject.get(notice.project)?.size) return;
     const recipients = await this.deps.appDb.withContext(
@@ -317,6 +317,11 @@ export class RealtimeHub {
       async (tx) => {
         const settings = await this.deps.settings.messenger(tx, notice.project);
         if (!settings?.enabled) return new Map<string, MembershipRole>();
+        // A team chat or «Announcements» turned off delivers nothing (ADR-0110).
+        if (!settings.teamChats || !settings.announcements) {
+          const chat = await findChat(tx, notice.event.chat_id);
+          if (chat && !shown(settings, chat.kind)) return new Map<string, MembershipRole>();
+        }
         const org = new Org(await this.deps.org.members(tx, notice.project));
         const ids = new Set(notice.users);
         if (notice.members) {

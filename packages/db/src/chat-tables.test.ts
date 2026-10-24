@@ -69,16 +69,19 @@ const attach = (
       'photo', ${key}, 'image/jpeg', ${size}, 'photo.jpg', now() + interval '3 months')`);
 
 describe("project settings (ADR-0100 п. 7, 8)", () => {
-  test("a new project has the messenger off and keeps chats 12 months, media 3", async () => {
+  test("a new project has the messenger off, team chats and «Announcements» on, keeps chats 12 months, media 3", async () => {
     const [p] = await q(
       `INSERT INTO project (tenant_id, name, timezone) VALUES ($1, 'Chats', 'Europe/Warsaw')
-       RETURNING messenger_enabled, chat_retention_months, chat_media_retention_months`,
+       RETURNING messenger_enabled, chat_retention_months, chat_media_retention_months,
+                 chat_team_enabled, chat_announcements_enabled`,
       [A.tenant],
     );
     expect(p).toEqual({
       messenger_enabled: false,
       chat_retention_months: 12,
       chat_media_retention_months: 3,
+      chat_team_enabled: true,
+      chat_announcements_enabled: true,
     });
   });
 

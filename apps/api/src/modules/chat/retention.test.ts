@@ -190,6 +190,8 @@ describe("who sees the settings «Messenger»", () => {
         enabled: true,
         retention_months: 12,
         media_retention_months: 3,
+        team_chats_enabled: true,
+        announcements_enabled: true,
       });
     }
     for (const as of ["observer", "supervisor"]) {
@@ -242,7 +244,13 @@ describe("the terms", () => {
       media_retention_months: 6,
     });
     expect(res.statusCode).toBe(200);
-    expect(res.json()).toEqual({ enabled: true, retention_months: 24, media_retention_months: 6 });
+    expect(res.json()).toEqual({
+      enabled: true,
+      retention_months: 24,
+      media_retention_months: 6,
+      team_chats_enabled: true,
+      announcements_enabled: true,
+    });
     expect(await terms()).toEqual({
       ...INITIAL,
       [MSG.old]: "2028-01-01T10:00:00.000Z",
@@ -338,7 +346,13 @@ describe("the switch (ADR-0100 п. 8)", () => {
     await reset();
     const off = await call("PUT", "/messenger-settings", "platformAdmin", { enabled: false });
     expect(off.statusCode).toBe(200);
-    expect(off.json()).toEqual({ enabled: false, retention_months: 12, media_retention_months: 3 });
+    expect(off.json()).toEqual({
+      enabled: false,
+      retention_months: 12,
+      media_retention_months: 3,
+      team_chats_enabled: true,
+      announcements_enabled: true,
+    });
     expect((await call("GET", "/chats")).statusCode).toBe(403);
 
     const on = await call("PUT", "/messenger-settings", "projectAdmin", { enabled: true });
@@ -351,6 +365,39 @@ describe("the switch (ADR-0100 п. 8)", () => {
     expect(row?.n).toBe(1);
     expect((await call("GET", "/chats")).statusCode).toBe(200);
     expect(await terms()).toEqual(INITIAL);
+  });
+});
+
+describe("the flags of team chats and «Announcements» (ADR-0110)", () => {
+  test("a field left out keeps its value; the flags move no term", async () => {
+    await reset();
+    const off = await call("PUT", "/messenger-settings", "projectAdmin", {
+      announcements_enabled: false,
+    });
+    expect(off.statusCode).toBe(200);
+    expect(off.json()).toMatchObject({ team_chats_enabled: true, announcements_enabled: false });
+    const both = await call("PUT", "/messenger-settings", "platformAdmin", {
+      team_chats_enabled: false,
+    });
+    expect(both.json()).toMatchObject({
+      enabled: true,
+      team_chats_enabled: false,
+      announcements_enabled: false,
+    });
+    expect((await call("GET", "/messenger-settings")).json()).toMatchObject({
+      team_chats_enabled: false,
+      announcements_enabled: false,
+    });
+    expect(await terms()).toEqual(INITIAL);
+    const on = await call("PUT", "/messenger-settings", "projectAdmin", {
+      team_chats_enabled: true,
+      announcements_enabled: true,
+    });
+    expect(on.json()).toMatchObject({ team_chats_enabled: true, announcements_enabled: true });
+    expect(
+      (await call("PUT", "/messenger-settings", "projectAdmin", { team_chats_enabled: "no" }))
+        .statusCode,
+    ).toBe(400);
   });
 });
 

@@ -70,3 +70,24 @@ months; 12 by default. Visits, answers and report figures stay; a deleted photo 
 
 The retention term is usually part of the agreement with the client. Before the first deletion the
 project home shows a reminder: see [Projects and the project home](project-home.md).
+
+## Messenger
+
+Team chats in the mobile app and in the admin app. Messages are delivered only online; visits keep
+working offline. Change the fields and select **Save**: they are saved together.
+
+- **On** — the switch of the messenger. Off by default in a new project. Turned off, chats are hidden
+  from everyone: the **Chats** tab and menu item disappear after the next sync. Messages are kept
+  until their term and come back when the messenger is turned on again.
+- **Keep messages, months** — from 1 to 120, 12 by default. An older message shows as "Message
+  deleted".
+- **Keep chat photos and files, months** — from 1 to 120, 3 by default, not longer than messages. A
+  deleted file shows as a plate "Deleted by retention policy"; the text of its message stays until
+  its own term.
+- **Team chat of every supervisor** and the **"Announcements" channel** — the chats the server keeps
+  by the org structure; both on by default. A chat turned off is hidden from everyone, its messages
+  are kept until their term and come back when it is turned on. Direct chats and groups stay.
+
+A **shorter** term asks to confirm, with the number of messages and files and the day of their
+deletion, as for photos: nothing is deleted earlier than 14 days from now. Select **Shorten
+retention** to confirm. Deleted messages and files cannot be restored.

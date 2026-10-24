@@ -20,6 +20,19 @@ const CHAT_ROLES: readonly MembershipRole[] = ["project_admin", "supervisor", "f
 export const takesPart = (p: Person | undefined): p is Person =>
   p !== undefined && CHAT_ROLES.includes(p.role);
 
+/** Flags of the project for the chats the server keeps (task M.9, ADR-0110). */
+export interface ChatFlags {
+  teamChats: boolean;
+  announcements: boolean;
+}
+
+/**
+ * Whether a chat of this kind is shown: a team chat and «Announcements» turned off by their flag are
+ * hidden from everyone — the list leaves them out, their routes answer 404, no event is delivered.
+ */
+export const shown = (flags: ChatFlags, kind: string): boolean =>
+  kind === "team" ? flags.teamChats : kind === "announcements" ? flags.announcements : true;
+
 /** The members of one project, by id, with their supervisors. */
 export class Org {
   private readonly byId: Map<string, Person>;

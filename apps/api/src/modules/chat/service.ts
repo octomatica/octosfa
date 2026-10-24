@@ -31,12 +31,14 @@ import {
   unreadCount,
 } from "./repository.ts";
 import {
+  type ChatFlags,
   contacts,
   makesGroups,
   mayAddToGroup,
   mayTalk,
   Org,
   type Person,
+  shown,
   takesPart,
 } from "./rules.ts";
 
@@ -67,6 +69,13 @@ export interface Actor {
   tenantId: string;
   projectId: string;
   userId: string;
+}
+
+/** What a request sees: who acts, the members, the flags of the chats the server keeps. */
+interface Session {
+  actor: Actor;
+  org: Org;
+  flags: ChatFlags;
 }
 
 /** A card of a message: what it opens. */
@@ -192,13 +201,13 @@ export class ChatService {
   /**
    * `fn` in one transaction with the project context, after the switch of the project (403
    * `messenger_disabled`, ADR-0100 п. 8) and the actor's current membership: the token may be older
-   * than a change of role.
+   * than a change of role. A team chat or «Announcements» turned off (ADR-0110) is not visible.
    */
   private async session<T>(
     user: CurrentUser,
     projectId: string,
     app: App,
-    fn: (tx: Transaction, s: { actor: Actor; org: Org }) => Promise<Result<T>>,
+    fn: (tx: Transaction, s: Session) => Promise<Result<T>>,
   ): Promise<Result<T>> {
     const actor = await this.actor(user, projectId, app);
     if (!actor.ok) return actor;
@@ -209,7 +218,7 @@ export class ChatService {
       const org = new Org(await this.deps.org.members(tx, projectId));
       const me = org.get(actor.value.userId);
       if (!takesPart(me) || me.deactivated) return fail("not_allowed");
-      return fn(tx, { actor: actor.value, org });
+      return fn(tx, { actor: actor.value, org, flags: settings });
     });
   }
 
@@ -316,14 +325,15 @@ export class ChatService {
     };
   }
 
-  /** The chat while the actor is in it; otherwise `undefined` (404). */
+  /** The chat while the actor is in it and its kind is shown; otherwise `undefined` (404). */
   private static async visibleChat(
     tx: Transaction,
     chatId: string,
-    actor: Actor,
+    { actor, flags }: Session,
   ): Promise<ChatRow | undefined> {
     const chat = await findChat(tx, chatId);
-    if (!chat || !(await membership(tx, chat.id, actor.userId))) return undefined;
+    if (!chat || !shown(flags, chat.kind)) return undefined;
+    if (!(await membership(tx, chat.id, actor.userId))) return undefined;
     return chat;
   }
 
@@ -332,15 +342,17 @@ export class ChatService {
 
   /** `GET /chats`: the user's chats with the unread counters (ADR-0100 п. 5). */
   list(user: CurrentUser, projectId: string, app: App): Promise<Result<ChatListView>> {
-    return this.session(user, projectId, app, async (tx, { actor, org }) => {
+    return this.session(user, projectId, app, async (tx, { actor, org, flags }) => {
       const rows: ChatListRow[] = await listChats(tx, projectId, actor.userId);
-      const chats = rows.map(({ readSeq, unread, last, ...chat }) =>
-        ChatService.chatView(org, chat, actor.userId, {
-          readSeq,
-          unread,
-          last: last && { ...last, reply: null },
-        }),
-      );
+      const chats = rows
+        .filter((r) => shown(flags, r.kind))
+        .map(({ readSeq, unread, last, ...chat }) =>
+          ChatService.chatView(org, chat, actor.userId, {
+            readSeq,
+            unread,
+            last: last && { ...last, reply: null },
+          }),
+        );
       return ok({ chats, unreadTotal: chats.reduce((n, c) => n + c.unread, 0) });
     });
   }
@@ -352,8 +364,9 @@ export class ChatService {
     app: App,
     chatId: string,
   ): Promise<Result<ChatDetailsView>> {
-    return this.session(user, projectId, app, async (tx, { actor, org }) => {
-      const chat = await ChatService.visibleChat(tx, chatId, actor);
+    return this.session(user, projectId, app, async (tx, s) => {
+      const { actor, org } = s;
+      const chat = await ChatService.visibleChat(tx, chatId, s);
       return chat ? ok(await this.details(tx, org, chat, actor)) : fail("not_found");
     });
   }
@@ -366,8 +379,9 @@ export class ChatService {
     chatId: string,
     page: { before?: number | undefined; after?: number | undefined; limit: number },
   ): Promise<Result<HistoryPage>> {
-    return this.session(user, projectId, app, async (tx, { actor, org }) => {
-      const chat = await ChatService.visibleChat(tx, chatId, actor);
+    return this.session(user, projectId, app, async (tx, s) => {
+      const { actor, org } = s;
+      const chat = await ChatService.visibleChat(tx, chatId, s);
       if (!chat) return fail("not_found");
       const members = await currentMembers(tx, chat.id);
       const { rows, more } = await history(tx, chat.id, page);
@@ -427,6 +441,9 @@ export class ChatService {
           // is even after leaving the chat, and the id is random — nobody else's is reachable.
           const existing = await findMessage(tx, id);
           if (existing) {
+            // A chat turned off answers nothing, a repeat too (ADR-0110).
+            const of = await findChat(tx, existing.chatId);
+            if (of && !shown(s.flags, of.kind)) return fail("not_found");
             const same =
               existing.chatId === chatId.toLowerCase() &&
               existing.authorId === s.actor.userId &&
@@ -444,7 +461,7 @@ export class ChatService {
           }
           // A lost id race came back without a visible message: another project holds it.
           if (attempt > 0) return fail("conflict");
-          const chat = await ChatService.visibleChat(tx, chatId, s.actor);
+          const chat = await ChatService.visibleChat(tx, chatId, s);
           if (!chat) return fail("not_found");
           if (!ChatService.canWrite(s.org, chat, s.actor.userId)) return fail("read_only");
           if (replyToId && !(await findReply(tx, chat.id, replyToId))) return fail("invalid_reply");
@@ -506,8 +523,9 @@ export class ChatService {
     chatId: string,
     messageId: string,
   ): Promise<Result<MessageView>> {
-    return this.session(user, projectId, app, async (tx, { actor, org }) => {
-      const chat = await ChatService.visibleChat(tx, chatId, actor);
+    return this.session(user, projectId, app, async (tx, s) => {
+      const { actor, org } = s;
+      const chat = await ChatService.visibleChat(tx, chatId, s);
       const message = chat && (await findMessage(tx, messageId.toLowerCase()));
       if (!chat || !message || message.chatId !== chat.id) return fail("not_found");
       if (message.authorId !== actor.userId) return fail("not_allowed");
@@ -534,8 +552,9 @@ export class ChatService {
     chatId: string,
     seq: number,
   ): Promise<Result<{ readSeq: number; unread: number }>> {
-    return this.session(user, projectId, app, async (tx, { actor, org }) => {
-      const chat = await ChatService.visibleChat(tx, chatId, actor);
+    return this.session(user, projectId, app, async (tx, s) => {
+      const { actor, org } = s;
+      const chat = await ChatService.visibleChat(tx, chatId, s);
       if (!chat) return fail("not_found");
       const before = (await membership(tx, chat.id, actor.userId))?.readSeq ?? 0;
       const readSeq = await markRead(tx, chat.id, actor.userId, seq);
@@ -655,8 +674,9 @@ export class ChatService {
     chatId: string,
     userIds: readonly string[],
   ): Promise<Result<ChatDetailsView>> {
-    return this.session(user, projectId, app, async (tx, { actor, org }) => {
-      const chat = await ChatService.visibleChat(tx, chatId, actor);
+    return this.session(user, projectId, app, async (tx, s) => {
+      const { actor, org } = s;
+      const chat = await ChatService.visibleChat(tx, chatId, s);
       if (!chat) return fail("not_found");
       if (!ChatService.manages(org, chat, actor)) return fail("not_allowed");
       const ids = [...new Set(userIds.map((u) => u.toLowerCase()))];
@@ -679,8 +699,9 @@ export class ChatService {
     userId: string,
   ): Promise<Result<undefined>> {
     const target = userId.toLowerCase();
-    return this.session(user, projectId, app, async (tx, { actor, org }) => {
-      const chat = await ChatService.visibleChat(tx, chatId, actor);
+    return this.session(user, projectId, app, async (tx, s) => {
+      const { actor, org } = s;
+      const chat = await ChatService.visibleChat(tx, chatId, s);
       if (!chat) return fail("not_found");
       if (chat.kind !== "group") return fail("not_allowed");
       if (target !== actor.userId && !ChatService.manages(org, chat, actor)) {

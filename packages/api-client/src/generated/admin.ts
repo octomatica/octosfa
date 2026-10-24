@@ -6611,7 +6611,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The switch and the terms of the messenger (Platform admin, Project admin)
+         * The switch, the terms and the flags of the messenger (Platform admin, Project admin)
          * @description The observer and supervisors get 403; nothing of the chats themselves is shown (ADR-0100 п. 4).
          */
         get: {
@@ -6667,7 +6667,7 @@ export interface paths {
             };
         };
         /**
-         * Change the switch or the terms of the messenger (Platform admin, Project admin)
+         * Change the switch, the terms or the flags of the messenger (Platform admin, Project admin)
          * @description A field left out keeps its value. A new term moves the term of every message (from its sending) or file (from its upload) not deleted yet; a shorter one deletes nothing earlier than 14 days from now, deleted ones do not come back. Files longer than messages — 400. Turned off, the messages stay until their term.
          */
         put: {
@@ -7382,6 +7382,10 @@ export interface components {
             retention_months?: number;
             /** @description Months a photo or file of a message is kept after its upload; not longer than the messages */
             media_retention_months?: number;
+            /** @description The team chat of every supervisor is shown (ADR-0110); off hides it from everyone and closes its routes, the messages stay until their term */
+            team_chats_enabled?: boolean;
+            /** @description «Announcements» is shown, the same way */
+            announcements_enabled?: boolean;
         };
         CreateAppReleaseRequestInput: {
             version: string;
@@ -8051,6 +8055,10 @@ export interface components {
             retention_months: number;
             /** @description Months a photo or file of a message is kept after its upload; not longer than the messages */
             media_retention_months: number;
+            /** @description The team chat of every supervisor is shown (ADR-0110); off hides it from everyone and closes its routes, the messages stay until their term */
+            team_chats_enabled: boolean;
+            /** @description «Announcements» is shown, the same way */
+            announcements_enabled: boolean;
         };
         ChatDeletionDay: {
             /** Format: date */
