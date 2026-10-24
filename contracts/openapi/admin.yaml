@@ -385,6 +385,23 @@ components:
             pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
       required:
         - user_ids
+    UpdateMessengerSettingsRequestInput:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        retention_months:
+          type: integer
+          minimum: 1
+          maximum: 120
+          description: Months a message keeps its text after it was sent
+        media_retention_months:
+          type: integer
+          minimum: 1
+          maximum: 120
+          description: Months a photo or file of a message is kept after its upload; not
+            longer than the messages
+      additionalProperties: false
     CreateAppReleaseRequestInput:
       type: object
       properties:
@@ -2559,6 +2576,70 @@ components:
         - error
         - message
         - code
+      additionalProperties: false
+    MessengerSettings:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+        retention_months:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Months a message keeps its text after it was sent
+        media_retention_months:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+          description: Months a photo or file of a message is kept after its upload; not
+            longer than the messages
+      required:
+        - enabled
+        - retention_months
+        - media_retention_months
+      additionalProperties: false
+    ChatDeletionDay:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$
+        count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - date
+        - count
+      additionalProperties: false
+    MessengerSettingsPreview:
+      type: object
+      properties:
+        retention_months:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        media_retention_months:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        shorter:
+          type: boolean
+        messages:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ChatDeletionDay"
+        files:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ChatDeletionDay"
+      required:
+        - retention_months
+        - media_retention_months
+        - shorter
+        - messages
+        - files
       additionalProperties: false
     AppRelease:
       type: object
@@ -9936,6 +10017,155 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ChatForbidden"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/messenger-settings:
+    get:
+      summary: The switch and the terms of the messenger (Platform admin, Project admin)
+      description: The observer and supervisors get 403; nothing of the chats
+        themselves is shown (ADR-0100 п. 4).
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessengerSettings"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      summary: Change the switch or the terms of the messenger (Platform admin,
+        Project admin)
+      description: A field left out keeps its value. A new term moves the term of
+        every message (from its sending) or file (from its upload) not deleted
+        yet; a shorter one deletes nothing earlier than 14 days from now,
+        deleted ones do not come back. Files longer than messages — 400. Turned
+        off, the messages stay until their term.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMessengerSettingsRequestInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessengerSettings"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/messenger-settings/preview:
+    get:
+      summary: What new terms of the messenger would delete, before they are saved
+      description: "Nothing is changed. A shorter term deletes nothing earlier than 14
+        days from now: `messages` and `files` count what is deleted then. Files
+        longer than messages — 400."
+      parameters:
+        - schema:
+            type: number
+          in: query
+          name: retention_months
+          required: true
+        - schema:
+            type: number
+          in: query
+          name: media_retention_months
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MessengerSettingsPreview"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Default Response
           content:

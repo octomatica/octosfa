@@ -255,10 +255,7 @@ export class ChatService {
     user: CurrentUser,
     projectId: string,
     app: App,
-    fn: (
-      tx: Transaction,
-      s: { actor: Actor; org: Org; retentionMonths: number; mediaRetentionMonths: number },
-    ) => Promise<Result<T>>,
+    fn: (tx: Transaction, s: { actor: Actor; org: Org }) => Promise<Result<T>>,
   ): Promise<Result<T>> {
     const actor = await this.actor(user, projectId, app);
     if (!actor.ok) return actor;
@@ -269,12 +266,7 @@ export class ChatService {
       const org = new Org(await this.deps.org.members(tx, projectId));
       const me = org.get(actor.value.userId);
       if (!takesPart(me) || me.deactivated) return fail("not_allowed");
-      return fn(tx, {
-        actor: actor.value,
-        org,
-        retentionMonths: settings.retentionMonths,
-        mediaRetentionMonths: settings.mediaRetentionMonths,
-      });
+      return fn(tx, { actor: actor.value, org });
     });
   }
 
@@ -577,6 +569,10 @@ export class ChatService {
               return fail("invalid_attachment");
             }
           }
+          // The term under the project row's share lock: a change of the terms (retention.ts)
+          // waits for this send or moves its message after it, never misses it (ADR-0104 п. 3).
+          const terms = await this.deps.settings.messenger(tx, projectId, { share: true });
+          if (!terms) throw new Error(`project ${projectId} not visible in its context`);
           const seq = await nextSeq(tx, chat.id);
           const inserted = await insertMessage(tx, {
             id,
@@ -589,10 +585,10 @@ export class ChatService {
             replyToId,
             entityKind: entity?.kind ?? null,
             entityId: entity?.id ?? null,
-            retentionMonths: s.retentionMonths,
+            retentionMonths: terms.retentionMonths,
           });
           if (!inserted) throw new IdTaken();
-          const attached = await attachToMessage(tx, id, attachmentIds, s.mediaRetentionMonths);
+          const attached = await attachToMessage(tx, id, attachmentIds, terms.mediaRetentionMonths);
           if (attached < attachmentIds.length) throw new AttachmentTaken();
           // One's own message is read.
           await markRead(tx, chat.id, s.actor.userId, seq);

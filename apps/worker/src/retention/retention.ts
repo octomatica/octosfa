@@ -1,5 +1,6 @@
 // Retention (task 7.4, RFC-0 «Масштаб», RFC-5 «Хранение», ADR-0086): photo files past `expires_at`
-// and service rows past their term. The rows of photos stay with `deleted_at`, so visits and reports
+// and service rows past their term; messages and files of the messenger past theirs (task M.6,
+// ADR-0100 п. 7, ADR-0104). The rows of photos stay with `deleted_at`, so visits and reports
 // keep their counts. Runs per project as sfa_app with its context, like the marts (ADR-0064), and
 // only from the database: a repeat after a crash finds exactly what is still due.
 import { type AppDatabase, lockChangeSeq, sql } from "@sfa/db";
@@ -13,6 +14,8 @@ import { thumbKey } from "../thumbs/image.ts";
 
 /** Photos deleted per transaction: files first, then their rows (ADR-0086 п. 3). */
 export const PHOTO_BATCH = 200;
+/** Messages cleared per transaction (ADR-0104 п. 4). */
+export const MESSAGE_BATCH = 1000;
 /** Г2: a row of `report_export` stays 30 days after its file expired. */
 export const EXPORT_ROW_DAYS = 30;
 /** Г2: rejected visit uploads are kept 12 months. */
@@ -32,6 +35,10 @@ export interface RetentionResult {
   examples: number;
   exports: number;
   rejections: number;
+  /** Messages of the messenger whose text was cleared. */
+  messages: number;
+  /** Photos and files of the messenger whose objects were deleted. */
+  chatFiles: number;
   /** Projects where something failed: the next run tries them again. */
   failed: number;
 }
@@ -39,13 +46,24 @@ export interface RetentionResult {
 /** One run over every project. A failure of one project does not stop the others. */
 export async function runRetention(deps: RetentionDeps): Promise<RetentionResult> {
   const now = (deps.now ?? (() => new Date()))();
-  const total: RetentionResult = { photos: 0, examples: 0, exports: 0, rejections: 0, failed: 0 };
+  const total: RetentionResult = {
+    photos: 0,
+    examples: 0,
+    exports: 0,
+    rejections: 0,
+    messages: 0,
+    chatFiles: 0,
+    failed: 0,
+  };
   for (const project of await projectContexts(deps.db)) {
     try {
       if (deps.files) {
         total.photos += await deletePhotos(deps.db, deps.files, project, now);
         total.examples += await deleteExamples(deps.db, deps.files, project, now);
       }
+      // Messages first: an expired message makes its files due, and they go in the same run.
+      total.messages += await clearMessages(deps.db, project, now);
+      if (deps.files) total.chatFiles += await deleteChatFiles(deps.db, deps.files, project, now);
       const rows = await deleteServiceRows(deps.db, project, now);
       total.exports += rows.exports;
       total.rejections += rows.rejections;
@@ -62,7 +80,7 @@ export async function runRetention(deps: RetentionDeps): Promise<RetentionResult
       });
     }
   }
-  if (total.photos + total.examples + total.exports + total.rejections + total.failed > 0) {
+  if (Object.values(total).some((n) => n > 0)) {
     deps.logger.info({ ...total }, "retention: done");
   }
   return total;
@@ -134,6 +152,78 @@ async function deleteExamples(
       await tx.execute(sql`
         UPDATE visit_task SET example_photo_deleted_at = ${now.toISOString()}::timestamptz
          WHERE id = ANY(${uuids(due.map((t) => t.id))}) AND example_photo_deleted_at IS NULL`);
+    });
+    deleted += due.length;
+    if (due.length < PHOTO_BATCH) return deleted;
+  }
+}
+
+/**
+ * Messages of the messenger past `expires_at` (ADR-0100 п. 7): the text and the card go, the row
+ * stays with `deleted_at` — the chat shows «Message deleted» and the numbers of the history do not
+ * move. Their photos and files expire at the same moment, so `deleteChatFiles` takes them next. The
+ * open chats are not told: a client sees it when it reads the history again (ADR-0104 п. 4).
+ */
+async function clearMessages(db: AppDatabase, project: ProjectContext, now: Date): Promise<number> {
+  const at = sql`${now.toISOString()}::timestamptz`;
+  let cleared = 0;
+  for (;;) {
+    const count = await db.withContext(project, async (tx) => {
+      const { rows } = await tx.execute<{ id: string }>(sql`
+        UPDATE chat_message m SET text = '', entity_kind = NULL, entity_id = NULL, deleted_at = ${at}
+          FROM (SELECT id FROM chat_message
+                 WHERE project_id = ${project.projectId} AND expires_at <= ${at}
+                   AND deleted_at IS NULL
+                 ORDER BY expires_at, id
+                 LIMIT ${MESSAGE_BATCH}
+                   FOR UPDATE SKIP LOCKED) due
+         WHERE m.id = due.id
+        RETURNING m.id`);
+      if (rows.length > 0) {
+        await tx.execute(sql`
+          UPDATE chat_attachment SET expires_at = ${at}
+           WHERE message_id = ANY(${uuids(rows.map((r) => r.id))})
+             AND deleted_at IS NULL AND expires_at > ${at}`);
+      }
+      return rows.length;
+    });
+    cleared += count;
+    if (count < MESSAGE_BATCH) return cleared;
+  }
+}
+
+/**
+ * Photos and files of the messenger past `expires_at` (ADR-0100 п. 7), sent or not: the objects go
+ * first — a photo with its thumbnail `_400` — then the rows are marked; the chat shows «Deleted by
+ * retention policy» in their place. A crash in between leaves the rows due, as for photos.
+ */
+async function deleteChatFiles(
+  db: AppDatabase,
+  files: PhotoFiles,
+  project: ProjectContext,
+  now: Date,
+): Promise<number> {
+  let deleted = 0;
+  for (;;) {
+    const due = await db.withContext(project, async (tx) => {
+      const rows = await tx.execute<{ id: string; storage_key: string; kind: string }>(sql`
+        SELECT id, storage_key, kind FROM chat_attachment
+         WHERE project_id = ${project.projectId} AND expires_at <= ${now.toISOString()}::timestamptz
+           AND deleted_at IS NULL
+         ORDER BY expires_at, id
+         LIMIT ${PHOTO_BATCH}`);
+      return rows.rows;
+    });
+    if (due.length === 0) return deleted;
+    await files.remove(
+      due.flatMap((f) =>
+        f.kind === "photo" ? [f.storage_key, thumbKey(f.storage_key)] : [f.storage_key],
+      ),
+    );
+    await db.withContext(project, async (tx) => {
+      await tx.execute(sql`
+        UPDATE chat_attachment SET deleted_at = ${now.toISOString()}::timestamptz
+         WHERE id = ANY(${uuids(due.map((f) => f.id))}) AND deleted_at IS NULL`);
     });
     deleted += due.length;
     if (due.length < PHOTO_BATCH) return deleted;

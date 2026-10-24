@@ -173,6 +173,8 @@ export const en = {
     invalidAttachment: "An attachment is not your uploaded file of this chat, or is already sent",
     attachmentsUnique: "Each attachment only once",
     storageUnavailable: "File storage is not configured",
+    settingsForbidden: "Only Platform admin and the Project admin manage the messenger settings",
+    mediaLonger: "Photos and files cannot be kept longer than messages",
   },
   tasks: {
     forbidden: "No access to this project or task",

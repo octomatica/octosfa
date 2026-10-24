@@ -184,12 +184,7 @@ export async function updateDeviceSettings(
     })
     .where(eq(project.id, projectId))
     .returning(deviceColumns);
-  if (row && messengerEnabled) {
-    // A write of a membership meanwhile would sync against an older list (ADR-0051 п. 5 lock).
-    await lockOrg(tx, projectId);
-    const members = await listMembers(tx, projectId);
-    await chatRoster.sync(tx, projectId, members, { complete: true });
-  }
+  if (row && messengerEnabled) await syncAllChats(tx, projectId);
   return row;
 }
 
@@ -202,19 +197,82 @@ export interface MessengerSettings {
   mediaRetentionMonths: number;
 }
 
+const messengerColumns = {
+  enabled: project.messengerEnabled,
+  retentionMonths: project.chatRetentionMonths,
+  mediaRetentionMonths: project.chatMediaRetentionMonths,
+};
+
+/**
+ * `share` holds the row until commit: a term written from it (a message, an attachment) is not
+ * overtaken by a concurrent change of the terms, which waits (as for photos, ADR-0086 п. 5).
+ */
 export async function messengerSettings(
   tx: Transaction,
   projectId: string,
+  options: { share?: boolean } = {},
 ): Promise<MessengerSettings | undefined> {
-  const [row] = await tx
-    .select({
-      enabled: project.messengerEnabled,
-      retentionMonths: project.chatRetentionMonths,
-      mediaRetentionMonths: project.chatMediaRetentionMonths,
-    })
-    .from(project)
-    .where(eq(project.id, projectId));
+  const query = tx.select(messengerColumns).from(project).where(eq(project.id, projectId));
+  const [row] = options.share ? await query.for("share") : await query;
   return row;
+}
+
+/** A change of the messenger settings: a field left out (or `undefined`) keeps its value. */
+export type MessengerSettingsChange = {
+  [K in keyof MessengerSettings]?: MessengerSettings[K] | undefined;
+};
+
+/**
+ * Changes the messenger settings (task M.6, ADR-0100 п. 7, 8) and returns them before and after,
+ * read under the row lock: two changes at once are applied one after the other. `undefined` — no
+ * such project in the context; `media_longer` — the files would be kept longer than the messages.
+ * `chat` moves the terms of messages and files in the same transaction. Turning the messenger on
+ * syncs the chats the server keeps, as `updateDeviceSettings` does.
+ */
+export async function updateMessengerSettings(
+  tx: Transaction,
+  projectId: string,
+  change: MessengerSettingsChange,
+): Promise<
+  { previous: MessengerSettings; current: MessengerSettings } | "media_longer" | undefined
+> {
+  const [previous] = await tx
+    .select(messengerColumns)
+    .from(project)
+    .where(eq(project.id, projectId))
+    .for("update");
+  if (!previous) return undefined;
+  const current: MessengerSettings = {
+    enabled: change.enabled ?? previous.enabled,
+    retentionMonths: change.retentionMonths ?? previous.retentionMonths,
+    mediaRetentionMonths: change.mediaRetentionMonths ?? previous.mediaRetentionMonths,
+  };
+  if (current.mediaRetentionMonths > current.retentionMonths) return "media_longer";
+  if (
+    current.enabled !== previous.enabled ||
+    current.retentionMonths !== previous.retentionMonths ||
+    current.mediaRetentionMonths !== previous.mediaRetentionMonths
+  ) {
+    await tx
+      .update(project)
+      .set({
+        messengerEnabled: current.enabled,
+        chatRetentionMonths: current.retentionMonths,
+        chatMediaRetentionMonths: current.mediaRetentionMonths,
+        updatedAt: sql`now()`,
+      })
+      .where(eq(project.id, projectId));
+  }
+  if (current.enabled && !previous.enabled) await syncAllChats(tx, projectId);
+  return { previous, current };
+}
+
+/** Brings the team chats and «Announcements» in line with every member (ADR-0102 п. 4). */
+async function syncAllChats(tx: Transaction, projectId: string): Promise<void> {
+  // A write of a membership meanwhile would sync against an older list (ADR-0051 п. 5 lock).
+  await lockOrg(tx, projectId);
+  const members = await listMembers(tx, projectId);
+  await chatRoster.sync(tx, projectId, members, { complete: true });
 }
 
 /**

@@ -10,9 +10,11 @@ import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projec
 import type { VisitTasks } from "../tasks/index.ts";
 import type { ChatVisits, PhotoStorage } from "../visits/index.ts";
 import { RealtimeHub, type RealtimeOptions } from "./realtime.ts";
+import { MessengerSettingsService } from "./retention.ts";
 import { type RosterPerson, syncRoster } from "./roster.ts";
 import { chatRoutes } from "./routes.ts";
 import { ChatService } from "./service.ts";
+import { messengerSettingsRoutes } from "./settings-routes.ts";
 
 export {
   CLOSE_CODES,
@@ -30,8 +32,8 @@ export interface ChatOptions {
   adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
   /** Members of the project with their supervisors (`orgStructure` of `projects`). */
   org: Pick<OrgStructure, "members">;
-  /** The switch and the retention of the messenger (`projectSettings` of `projects`). */
-  settings: Pick<ProjectSettings, "messenger">;
+  /** The switch and the terms of the messenger, the time zone (`projectSettings` of `projects`). */
+  settings: Pick<ProjectSettings, "messenger" | "setMessenger" | "timezone">;
   /** Cards of messages: outlets (`visitOutlets`), tasks (`visitTasks`), visits (`chatVisits`). */
   outlets: Pick<VisitOutlets, "describe">;
   tasks: Pick<VisitTasks, "describe">;
@@ -40,7 +42,7 @@ export interface ChatOptions {
   realtime?: RealtimeOptions | undefined;
   /** Photo storage of `visits` for attachments (ADR-0106); undefined — uploads answer 503. */
   storage: PhotoStorage | undefined;
-  /** Clock of the upload and download links; the real one unless a test moves it. */
+  /** The clock of the links of attachments and of the settings «Messenger»; tests set it. */
   now?: (() => Date) | undefined;
 }
 
@@ -50,6 +52,7 @@ export interface Chat {
    * WebSocket `/realtime`.
    */
   mobileRoutes: FastifyPluginAsyncZod;
+  /** The same and `…/messenger-settings` (task M.6). */
   adminRoutes: FastifyPluginAsyncZod;
   /** WebSocket connections open on this instance. */
   connections(): number;
@@ -91,9 +94,20 @@ export function createChat(options: ChatOptions): Chat {
     },
     options.realtime,
   );
+  const settings = new MessengerSettingsService({
+    appDb: options.appDb,
+    settings: options.settings,
+    adminScope: options.adminScope,
+    now: options.now ?? (() => new Date()),
+  });
+  const adminChats = chatRoutes(service, options.auth, "admin", hub);
+  const settingsRoutes = messengerSettingsRoutes(settings, options.auth);
   return {
     mobileRoutes: chatRoutes(service, options.auth, "mobile", hub),
-    adminRoutes: chatRoutes(service, options.auth, "admin", hub),
+    adminRoutes: async (app, opts) => {
+      await adminChats(app, opts);
+      await settingsRoutes(app, opts);
+    },
     connections: () => hub.size,
   };
 }
