@@ -14,6 +14,7 @@ import {
   lte,
   or,
   type PoolOptions,
+  type PushPrefs,
   projectMembership,
   refreshToken,
   sql,
@@ -628,4 +629,115 @@ export function deviceVersionsOf(
     )
     .where(and(isNull(device.revokedAt), isNull(user.deactivatedAt), sql`EXISTS (${live})`))
     .orderBy(projectMembership.projectId, device.id);
+}
+
+/** A push token as the app saved it (ADR-0116 п. 3). */
+export interface PushTokenValues {
+  token: string;
+  platform: "android" | "ios";
+  locale: "en" | "ru";
+}
+
+/**
+ * The device of a mobile session for a push write: the session is locked `FOR SHARE`, so a sign-out
+ * or revocation (`revokeSessions` locks it `FOR UPDATE`) runs before or after the write, never
+ * between the check and the write. Undefined for an admin session.
+ */
+export async function lockPushDevice(
+  tx: Transaction,
+  sessionId: string,
+): Promise<{ id: string; revokedAt: Date | null; sessionRevokedAt: Date | null } | undefined> {
+  const [session] = await tx
+    .select({ deviceId: authSession.deviceId, revokedAt: authSession.revokedAt })
+    .from(authSession)
+    .where(eq(authSession.id, sessionId))
+    .for("share");
+  if (!session?.deviceId) return undefined;
+  const [row] = await tx
+    .select({ id: device.id, revokedAt: device.revokedAt })
+    .from(device)
+    .where(eq(device.id, session.deviceId));
+  return row && { ...row, sessionRevokedAt: session.revokedAt };
+}
+
+const NO_PUSH_TOKEN = {
+  pushToken: null,
+  pushPlatform: null,
+  pushLocale: null,
+  pushTokenUpdatedAt: null,
+} as const;
+
+/**
+ * Saves the token on `deviceId` (ADR-0116 п. 3): one installation, one owner — the token is cleared
+ * on any other device row first (another user signed in on the same phone). Two saves of one token
+ * wait for each other (advisory lock by the token), so the unique index never fails. Returns how
+ * many other rows lost it. `updated_at` stays the last sign-in.
+ */
+export async function savePushToken(
+  tx: Transaction,
+  deviceId: string,
+  values: PushTokenValues,
+  at: Date,
+): Promise<number> {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`push_token:${values.token}`}, 0))`,
+  );
+  const moved = await tx
+    .update(device)
+    .set(NO_PUSH_TOKEN)
+    .where(and(eq(device.pushToken, values.token), sql`${device.id} <> ${deviceId}`))
+    .returning({ id: device.id });
+  await tx
+    .update(device)
+    .set({
+      pushToken: values.token,
+      pushPlatform: values.platform,
+      pushLocale: values.locale,
+      pushTokenUpdatedAt: at,
+    })
+    .where(eq(device.id, deviceId));
+  return moved.length;
+}
+
+/**
+ * Clears the push tokens of one device or of every device of a user (sign-out, revocation,
+ * deactivation — ADR-0116 п. 3); the settings stay. Returns how many tokens were cleared.
+ */
+export async function clearPushTokens(
+  tx: Transaction,
+  scope: { deviceId: string } | { userId: string },
+): Promise<number> {
+  const rows = await tx
+    .update(device)
+    .set(NO_PUSH_TOKEN)
+    .where(
+      and(
+        "deviceId" in scope ? eq(device.id, scope.deviceId) : eq(device.userId, scope.userId),
+        sql`${device.pushToken} IS NOT NULL`,
+      ),
+    )
+    .returning({ id: device.id });
+  return rows.length;
+}
+
+export async function pushPrefsOf(tx: Transaction, deviceId: string): Promise<PushPrefs> {
+  const [row] = await tx
+    .select({ prefs: device.pushPrefs })
+    .from(device)
+    .where(eq(device.id, deviceId));
+  return row?.prefs ?? {};
+}
+
+/** Merges `changes` into the settings of the device (ADR-0116 п. 8); returns the result. */
+export async function updatePushPrefs(
+  tx: Transaction,
+  deviceId: string,
+  changes: PushPrefs,
+): Promise<PushPrefs> {
+  const [row] = await tx
+    .update(device)
+    .set({ pushPrefs: sql`${device.pushPrefs} || ${JSON.stringify(changes)}::jsonb` })
+    .where(eq(device.id, deviceId))
+    .returning({ prefs: device.pushPrefs });
+  return row?.prefs ?? {};
 }

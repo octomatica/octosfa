@@ -21,7 +21,126 @@ class _FallbackClient implements FallbackClient {
   final ParseErrorLogger? errorLogger;
 
   @override
-  Future<PutApiMobileV1DbKeysDbIdResponseEnum0?> putApiMobileV1DbKeysDbId({
+  Future<PutApiMobileV1MePushTokenResponseEnum0?> putApiMobileV1MePushToken({
+    required PushTokenRequestInput body,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = <String, dynamic>{};
+    _data.addAll(body.toJson());
+    final _options = _setStreamType<PutApiMobileV1MePushTokenResponseEnum0?>(
+      Options(method: 'PUT', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/me/push-token',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<String?>(_options);
+    late PutApiMobileV1MePushTokenResponseEnum0? _value;
+    try {
+      _value = _result.data == null
+          ? null
+          : PutApiMobileV1MePushTokenResponseEnum0.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<DeleteApiMobileV1MePushTokenResponseEnum1?>
+  deleteApiMobileV1MePushToken() async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    const Map<String, dynamic>? _data = null;
+    final _options = _setStreamType<DeleteApiMobileV1MePushTokenResponseEnum1?>(
+      Options(method: 'DELETE', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/me/push-token',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<String?>(_options);
+    late DeleteApiMobileV1MePushTokenResponseEnum1? _value;
+    try {
+      _value = _result.data == null
+          ? null
+          : DeleteApiMobileV1MePushTokenResponseEnum1.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<PushSettings> getApiMobileV1MePushSettings() async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    const Map<String, dynamic>? _data = null;
+    final _options = _setStreamType<PushSettings>(
+      Options(method: 'GET', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/me/push-settings',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late PushSettings _value;
+    try {
+      _value = PushSettings.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<PushSettings> putApiMobileV1MePushSettings({
+    required PushSettingsUpdateInput body,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = <String, dynamic>{};
+    _data.addAll(body.toJson());
+    final _options = _setStreamType<PushSettings>(
+      Options(method: 'PUT', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/me/push-settings',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late PushSettings _value;
+    try {
+      _value = PushSettings.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<PutApiMobileV1DbKeysDbIdResponseEnum2?> putApiMobileV1DbKeysDbId({
     required String dbId,
     required DbKeyInput body,
   }) async {
@@ -30,7 +149,7 @@ class _FallbackClient implements FallbackClient {
     final _headers = <String, dynamic>{};
     final _data = <String, dynamic>{};
     _data.addAll(body.toJson());
-    final _options = _setStreamType<PutApiMobileV1DbKeysDbIdResponseEnum0?>(
+    final _options = _setStreamType<PutApiMobileV1DbKeysDbIdResponseEnum2?>(
       Options(method: 'PUT', headers: _headers, extra: _extra)
           .compose(
             _dio.options,
@@ -41,11 +160,11 @@ class _FallbackClient implements FallbackClient {
           .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
     );
     final _result = await _dio.fetch<String?>(_options);
-    late PutApiMobileV1DbKeysDbIdResponseEnum0? _value;
+    late PutApiMobileV1DbKeysDbIdResponseEnum2? _value;
     try {
       _value = _result.data == null
           ? null
-          : PutApiMobileV1DbKeysDbIdResponseEnum0.fromJson(_result.data!);
+          : PutApiMobileV1DbKeysDbIdResponseEnum2.fromJson(_result.data!);
     } on Object catch (e, s) {
       errorLogger?.logError(e, s, _options, response: _result);
       rethrow;
@@ -141,7 +260,7 @@ class _FallbackClient implements FallbackClient {
   }
 
   @override
-  Future<PostApiMobileV1AuthLogoutResponseEnum1?> postApiMobileV1AuthLogout({
+  Future<PostApiMobileV1AuthLogoutResponseEnum3?> postApiMobileV1AuthLogout({
     required MobileRefreshRequestInput body,
   }) async {
     final _extra = <String, dynamic>{};
@@ -149,7 +268,7 @@ class _FallbackClient implements FallbackClient {
     final _headers = <String, dynamic>{};
     final _data = <String, dynamic>{};
     _data.addAll(body.toJson());
-    final _options = _setStreamType<PostApiMobileV1AuthLogoutResponseEnum1?>(
+    final _options = _setStreamType<PostApiMobileV1AuthLogoutResponseEnum3?>(
       Options(method: 'POST', headers: _headers, extra: _extra)
           .compose(
             _dio.options,
@@ -160,11 +279,11 @@ class _FallbackClient implements FallbackClient {
           .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
     );
     final _result = await _dio.fetch<String?>(_options);
-    late PostApiMobileV1AuthLogoutResponseEnum1? _value;
+    late PostApiMobileV1AuthLogoutResponseEnum3? _value;
     try {
       _value = _result.data == null
           ? null
-          : PostApiMobileV1AuthLogoutResponseEnum1.fromJson(_result.data!);
+          : PostApiMobileV1AuthLogoutResponseEnum3.fromJson(_result.data!);
     } on Object catch (e, s) {
       errorLogger?.logError(e, s, _options, response: _result);
       rethrow;
@@ -960,7 +1079,7 @@ class _FallbackClient implements FallbackClient {
 
   @override
   Future<
-    DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum2?
+    DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum4?
   >
   deleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserId({
     required String projectId,
@@ -973,7 +1092,7 @@ class _FallbackClient implements FallbackClient {
     const Map<String, dynamic>? _data = null;
     final _options =
         _setStreamType<
-          DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum2?
+          DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum4?
         >(
           Options(method: 'DELETE', headers: _headers, extra: _extra)
               .compose(
@@ -987,12 +1106,12 @@ class _FallbackClient implements FallbackClient {
               ),
         );
     final _result = await _dio.fetch<String?>(_options);
-    late DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum2?
+    late DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum4?
     _value;
     try {
       _value = _result.data == null
           ? null
-          : DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum2.fromJson(
+          : DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum4.fromJson(
               _result.data!,
             );
     } on Object catch (e, s) {

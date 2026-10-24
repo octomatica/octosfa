@@ -7,6 +7,7 @@ import { messages } from "../../i18n/index.ts";
 import type { ProjectDirectory } from "../projects/index.ts";
 import { AccountAccess, UPLOAD_WINDOW_SECONDS } from "./accounts.ts";
 import { DbKeys, KeyCipher } from "./db-keys.ts";
+import { PushTokens } from "./push-tokens.ts";
 import { LoginLimiter, type LoginLimits } from "./rate-limit.ts";
 import { currentUserOf, requestUserOf, setCurrentUser } from "./request-user.ts";
 import { type KeyCopyRetentionDeps, startKeyCopyRetention } from "./retention.ts";
@@ -96,7 +97,10 @@ export interface GuardOptions {
 }
 
 export interface Auth {
-  /** `/auth/login`, `/auth/refresh`, `/db-keys/{db_id}` under the mobile prefix. */
+  /**
+   * `/auth/login`, `/auth/refresh`, `/auth/logout`, `/db-keys/{db_id}`, `/me/push-token`,
+   * `/me/push-settings` under the mobile prefix.
+   */
   mobileRoutes: FastifyPluginAsyncZod;
   /** `/auth/login`, `/auth/refresh`, `/auth/logout` under the admin prefix. */
   adminRoutes: FastifyPluginAsyncZod;
@@ -175,7 +179,7 @@ export function createAuth(options: AuthOptions): Auth {
   const dbKeys = new DbKeys(options.db, cipher, UPLOAD_WINDOW_SECONDS, now);
 
   return {
-    mobileRoutes: mobileRoutes(service, dbKeys, guard("mobile")),
+    mobileRoutes: mobileRoutes(service, dbKeys, new PushTokens(options.db, now), guard("mobile")),
     adminRoutes: adminRoutes(service),
     accounts: new AccountAccess(options.db, UPLOAD_WINDOW_SECONDS, now),
     async noteClientVersion(user, version) {

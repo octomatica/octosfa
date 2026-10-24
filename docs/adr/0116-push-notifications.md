@@ -1,6 +1,6 @@
 # ADR-0116: Push-уведомления — FCM для Android и iOS, токен на строке устройства, очередь `push_outbox` в транзакции события, отправка воркером, тихий push как триггер синхронизации
 
-Статус: утверждён в технической части (архитектор) · 2026-10-24; продуктовые вопросы В1–В5 [плана](../scenarios/push.md#вопросы-владельцу) — предложены, ждут владельца · затрагивает RFC-0 §«Решения», RFC-1 §«Ошибки, повторы и триггеры», RFC-3 §«Стек», §«Наблюдаемость и безопасность», RFC-4 §«Мессенджер», новый §«Уведомления»; [ADR-0100](0100-team-messenger.md) п. 5; [ADR-0046](0046-mobile-sync-completion.md) п. 1, 4; [ADR-0038](0038-user-deactivation-and-device-revocation.md); [ADR-0049](0049-slice-4-scope.md) п. 5; задача [#42](https://github.com/champion-automatica/octosfa/issues/42)
+Статус: утверждён · 2026-10-24 (техническая часть — архитектор; вопросы В1–В5 [плана](../scenarios/push.md#вопросы-владельцу) — владелец, варианты по умолчанию, [комментарий в #42](https://github.com/champion-automatica/octosfa/issues/42#issuecomment-6382384380)) · затрагивает RFC-0 §«Решения», RFC-1 §«Ошибки, повторы и триггеры», RFC-3 §«Стек», §«Наблюдаемость и безопасность», RFC-4 §«Мессенджер», новый §«Уведомления»; [ADR-0100](0100-team-messenger.md) п. 5; [ADR-0046](0046-mobile-sync-completion.md) п. 1, 4; [ADR-0038](0038-user-deactivation-and-device-revocation.md); [ADR-0049](0049-slice-4-scope.md) п. 5; задача [#42](https://github.com/champion-automatica/octosfa/issues/42)
 
 ## Контекст
 

@@ -64,6 +64,41 @@ components:
           description: 256-bit key of the local database, 64 lowercase hex characters
       required:
         - key
+    PushTokenRequestInput:
+      type: object
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          pattern: ^[\x21-\x7e]+$
+          description: FCM registration token of the installation
+        platform:
+          type: string
+          enum:
+            - android
+            - ios
+        locale:
+          type: string
+          enum:
+            - en
+            - ru
+          description: "Language of the app's interface: the language of notification texts"
+      required:
+        - token
+        - platform
+        - locale
+    PushSettingsUpdateInput:
+      type: object
+      properties:
+        tasks:
+          type: boolean
+          description: "«Tasks»: a new task"
+        chat_messages:
+          type: boolean
+          description: "«Chat messages»: direct, group and team chats; announcements
+            always come"
+      description: Only the switches to change; the others keep their value
     ChatEntityKindInput:
       type: string
       enum:
@@ -680,6 +715,20 @@ components:
       description: "db_key_not_found (404) — there is no key to give: delete the
         database. other_user (409) — the database holds data of another user
         whose copy is alive: keep it, that user must sign in"
+    PushSettings:
+      type: object
+      properties:
+        tasks:
+          type: boolean
+          description: "«Tasks»: a new task"
+        chat_messages:
+          type: boolean
+          description: "«Chat messages»: direct, group and team chats; announcements
+            always come"
+      required:
+        - tasks
+        - chat_messages
+      additionalProperties: false
     ChatKind:
       type: string
       enum:
@@ -2234,6 +2283,134 @@ components:
         - expires_at
       additionalProperties: false
 paths:
+  /api/mobile/v1/me/push-token:
+    put:
+      summary: Save the push token of this installation (repeatable)
+      description: "ADR-0116 п. 3: the token is bound to the device of the session; a
+        token saved by another user of the same installation moves here. Send
+        after sign-in, when FCM renews the token and when the interface language
+        changes. 403 — the device is revoked or the session signed out, nothing
+        saved."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushTokenRequestInput"
+      responses:
+        "204":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: string
+                nullable: true
+                enum:
+                  - null
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      summary: Delete the push token of this installation (repeatable)
+      description: "ADR-0116 п. 3: send before sign-out; the server also clears the
+        token at sign-out, revocation and deactivation."
+      responses:
+        "204":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                type: string
+                nullable: true
+                enum:
+                  - null
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/mobile/v1/me/push-settings:
+    get:
+      summary: Notification settings of this installation
+      description: "ADR-0116 п. 8: a switched off kind is not sent at all. Every kind
+        is on by default."
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushSettings"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      summary: Change notification settings of this installation
+      description: "ADR-0116 п. 8: changes only the switches in the body and answers
+        the whole settings. 403 — the device is revoked or the session signed
+        out, nothing changed."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PushSettingsUpdateInput"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PushSettings"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/mobile/v1/db-keys/{db_id}:
     put:
       summary: Save the copy of the local database key (repeatable)

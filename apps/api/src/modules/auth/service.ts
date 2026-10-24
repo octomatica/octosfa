@@ -8,6 +8,7 @@ import { type App, type CurrentUser, canSignIn, type Membership, mobileProject }
 import {
   type Account,
   type AuthDatabase,
+  clearPushTokens,
   createSession,
   type DeviceInfo,
   findAccount,
@@ -262,6 +263,8 @@ export class AuthService {
       const row = await lockRefreshToken(tx, refreshTokenHash(token));
       if (!row || row.app !== app) return undefined;
       await revokeSessions(tx, { sessionId: row.sessionId }, now);
+      // ADR-0116 п. 3: a signed-out phone gets no push, even if the app could not delete its token.
+      if (row.deviceId) await clearPushTokens(tx, { deviceId: row.deviceId });
       return row;
     });
     if (revoked) {

@@ -58,6 +58,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     // are derived data the worker rewrites under sfa_app (Г3).
     rpt_outbox: ["SELECT", "INSERT", "DELETE"],
     report: ["SELECT", "INSERT", "UPDATE"],
+    // Task P.2 (ADR-0116 п. 4): writers enqueue push events, the worker reads and deletes them.
+    push_outbox: ["SELECT", "INSERT", "DELETE"],
     "rpt.dim_outlet": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.dim_product": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.dim_user": ["SELECT", "INSERT", "UPDATE", "DELETE"],
@@ -215,6 +217,11 @@ const EXPECTED_COLUMNS: Record<
         "max_schema_version",
         "model",
         "os_version",
+        "push_locale",
+        "push_platform",
+        "push_prefs",
+        "push_token",
+        "push_token_updated_at",
         "revoked_at",
         "updated_at",
       ],
@@ -287,7 +294,7 @@ describe.each(["sfa_app", "sfa_platform"] as const)("%s table privileges", (role
   });
 });
 
-// The identity sequence of rpt_outbox (ADR-0062 п. 7) needs no privilege: an insert takes its values.
+// The identity sequences of rpt_outbox (ADR-0062 п. 7) and push_outbox (ADR-0116) need no privilege: an insert takes its values.
 test("sequence privileges: only sfa_app may take change_seq values", async () => {
   const rows = await ownerQuery<{ name: string; role: string; usage: boolean; update: boolean }>(
     db.ownerUrl,
@@ -302,6 +309,8 @@ test("sequence privileges: only sfa_app may take change_seq values", async () =>
   expect(rows).toEqual([
     { name: "change_seq", role: "sfa_app", usage: true, update: false },
     { name: "change_seq", role: "sfa_platform", usage: false, update: false },
+    { name: "push_outbox_id_seq", role: "sfa_app", usage: false, update: false },
+    { name: "push_outbox_id_seq", role: "sfa_platform", usage: false, update: false },
     { name: "rpt_outbox_id_seq", role: "sfa_app", usage: false, update: false },
     { name: "rpt_outbox_id_seq", role: "sfa_platform", usage: false, update: false },
   ]);

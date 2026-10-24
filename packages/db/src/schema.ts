@@ -226,6 +226,9 @@ export const projectMembership = pgTable(
 /** Application a sign-in session belongs to (ADR-0002). */
 export const authApp = pgEnum("auth_app", ["mobile", "admin"]);
 
+/** Store platforms of a release build (ADR-0069 п. 7) and of a push token (ADR-0116 п. 3). */
+export const appPlatform = pgEnum("app_platform", ["android", "ios"]);
+
 /**
  * Phone of a user, registered at mobile sign-in (RFC-1 «Аутентификация»). Belongs to the global
  * account, not to a client: no `tenant_id`, only the `auth` module reads it (via `sfa_platform`).
@@ -253,10 +256,44 @@ export const device = pgTable(
      * wipe local data. A new sign-in on the device clears it.
      */
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    /**
+     * FCM registration token of the installation (ADR-0116 п. 3), sent by the app after sign-in.
+     * One owner per token: saving it on this row clears it on any other. Cleared on sign-out,
+     * revocation, deactivation, anonymization and by FCM `UNREGISTERED`. Never logged.
+     */
+    pushToken: text("push_token"),
+    pushPlatform: appPlatform("push_platform"),
+    /** Language of the app's interface: the language of the notification text. */
+    pushLocale: text("push_locale").$type<"en" | "ru">(),
+    /** Last save of the token by the app: tokens not saved for 60 days are cleared (retention). */
+    pushTokenUpdatedAt: timestamp("push_token_updated_at", { withTimezone: true }),
+    /**
+     * Notification settings of the device (ADR-0116 п. 8, plan В3): `{ tasks?, chat_messages? }`, booleans;
+     * a missing key is on. Kept when the token is cleared.
+     */
+    pushPrefs: jsonb("push_prefs").$type<PushPrefs>().notNull().default({}),
     ...timestamps,
   },
-  (t) => [unique("device_user_client_device_unique").on(t.userId, t.clientDeviceId)],
+  (t) => [
+    unique("device_user_client_device_unique").on(t.userId, t.clientDeviceId),
+    uniqueIndex("device_push_token_unique").on(t.pushToken).where(sql`${t.pushToken} IS NOT NULL`),
+    check(
+      "device_push_token_fields",
+      sql`(${t.pushToken} IS NULL) = (${t.pushPlatform} IS NULL) AND (${t.pushToken} IS NULL) = (${t.pushLocale} IS NULL) AND (${t.pushToken} IS NULL) = (${t.pushTokenUpdatedAt} IS NULL)`,
+    ),
+    check("device_push_locale", sql`${t.pushLocale} IN ('en', 'ru')`),
+    check("device_push_token_length", sql`length(${t.pushToken}) BETWEEN 1 AND 4096`),
+    check("device_push_prefs_object", sql`jsonb_typeof(${t.pushPrefs}) = 'object'`),
+  ],
 );
+
+/** Switchable kinds of visible notifications of a device (ADR-0116 п. 8, plan В3). */
+export interface PushPrefs {
+  /** «Задачи»: a new task. */
+  tasks?: boolean;
+  /** «Сообщения в чатах»: direct, group and team chats; announcements are not switchable. */
+  chat_messages?: boolean;
+}
 
 /**
  * Sign-in session: a mobile device or an admin browser session (ADR-0002). Revoking it revokes all
@@ -1864,9 +1901,6 @@ export const lastPrice = rpt.table(
 // Slice 7 (task 7.6, ADR-0069 п. 4–7): releases of the mobile app. A platform table shared by every
 // client — no `tenant_id`; only `sfa_platform` reads and writes it (the `releases` module).
 
-/** Store platforms of a release build (ADR-0069 п. 7). */
-export const appPlatform = pgEnum("app_platform", ["android", "ios"]);
-
 /**
  * ADR-0069 п. 7: `testing` — testers only; `released` — out to users, the highest such version is
  * the latest one (`X-Latest-App-Version`); `withdrawn` — pulled back, rows are never deleted.
@@ -2225,6 +2259,51 @@ export const chatAttachment = pgTable(
     check(
       "chat_attachment_thumb",
       sql`${t.thumbAt} IS NULL OR (${t.kind} = 'photo' AND ${t.uploadedAt} IS NOT NULL)`,
+    ),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Push notifications (#42, task P.2, ADR-0116 п. 4): the queue of push events. Project-level like
+// `rpt_outbox`; the device tokens and settings live on `device`.
+
+/** Kinds of push events (ADR-0116 п. 6); the payload of each is `contracts/push.schema.json`. */
+export const pushKind = pgEnum("push_kind", [
+  "task.assigned",
+  "chat.message",
+  "chat.announcement",
+  "sync",
+]);
+
+/**
+ * Queue of push events (ADR-0116 п. 4): the writer of the event adds a row in its transaction, the
+ * worker takes it, queues one job per recipient and deletes it; rows older than an hour are dropped
+ * unsent. Ids only — no text, no names: the worker reads them when it sends. `entity_id` — the task
+ * or the chat message; `sync` has none. The author is not among the recipients.
+ */
+export const pushOutbox = pgTable(
+  "push_outbox",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    kind: pushKind("kind").notNull(),
+    entityId: uuid("entity_id"),
+    recipients: uuid("recipients").array().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "push_outbox_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    index("push_outbox_created_idx").on(t.createdAt, t.id),
+    index("push_outbox_project_idx").on(t.tenantId, t.projectId),
+    check("push_outbox_entity", sql`(${t.kind} = 'sync') = (${t.entityId} IS NULL)`),
+    check(
+      "push_outbox_recipients",
+      sql`cardinality(${t.recipients}) >= 1 AND array_position(${t.recipients}, NULL) IS NULL`,
     ),
   ],
 );

@@ -4,19 +4,19 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-/// Name not received and was auto-generated.
 @JsonEnum()
-enum PutApiMobileV1DbKeysDbIdResponseEnum0 {
-  /// The name has been replaced because it contains a keyword. Original name: `null`.
-  @JsonValue('null')
-  valueNull('null'),
+enum PushTokenRequestInputPlatform {
+  @JsonValue('android')
+  android('android'),
+  @JsonValue('ios')
+  ios('ios'),
 
   /// Default value for all unparsed values, allows backward compatibility when adding new values on the backend.
   $unknown(null);
 
-  const PutApiMobileV1DbKeysDbIdResponseEnum0(this.json);
+  const PushTokenRequestInputPlatform(this.json);
 
-  factory PutApiMobileV1DbKeysDbIdResponseEnum0.fromJson(String json) =>
+  factory PushTokenRequestInputPlatform.fromJson(String json) =>
       values.firstWhere((e) => e.json == json, orElse: () => $unknown);
 
   final String? json;
@@ -25,6 +25,6 @@ enum PutApiMobileV1DbKeysDbIdResponseEnum0 {
   String toString() => json?.toString() ?? super.toString();
 
   /// Returns all defined enum values excluding the $unknown value.
-  static List<PutApiMobileV1DbKeysDbIdResponseEnum0> get $valuesDefined =>
+  static List<PushTokenRequestInputPlatform> get $valuesDefined =>
       values.where((value) => value != $unknown).toList();
 }

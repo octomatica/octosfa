@@ -7,6 +7,7 @@ import { generatePassword, hashPassword } from "./password.ts";
 import { APP_ROLES, type Membership } from "./roles.ts";
 import {
   type AuthDatabase,
+  clearPushTokens,
   createAccount,
   type DeviceVersionRow,
   deleteKeyCopiesOfDevice,
@@ -110,6 +111,8 @@ export class AccountAccess {
         return { changed: false, at: account.deactivatedAt, revoked: [] };
       }
       const revoked = await revokeSessions(tx, { userId, app: "admin" }, now);
+      // ADR-0116 п. 3: no push after deactivation; the upload window needs none.
+      await clearPushTokens(tx, { userId });
       await reportsOutbox.enqueueAccountChanged(tx, userId);
       return { changed: true, at: now, revoked };
     });
@@ -277,6 +280,8 @@ export class AccountAccess {
       const revoked = await revokeSessions(tx, { deviceId }, now);
       // ADR-0038 п. 9, ADR-0042 п. 5: the key copies of a revoked device go with it.
       const keys = await deleteKeyCopiesOfDevice(tx, deviceId);
+      // ADR-0116 п. 3: and so does its push token.
+      await clearPushTokens(tx, { deviceId });
       return { changed: true, at: now, revoked, keys };
     });
     if (!result) return { found: false };
