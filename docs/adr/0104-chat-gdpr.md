@@ -1,6 +1,6 @@
 # ADR-0104: GDPR для чатов — выписка `export-chat-data` в папку (JSON и файлы, только свои сообщения), обезличивание и удаление проекта без новых шагов
 
-Статус: утверждён (архитектор), кроме п. 3 — состав выписки предложен владельцу в PR #354 · 2026-10-24 · затрагивает [ADR-0100](0100-team-messenger.md) п. 10; [ADR-0091](0091-gdpr-erasure-commands.md); задача M.7 ([messenger.md](../scenarios/messenger.md#m7-gdpr-чаты-в-командах-удаления-и-выписка), [#344](https://github.com/champion-automatica/octosfa/issues/344))
+Статус: утверждён (устройство — архитектор; состав выписки, п. 3, — владелец 2026-10-24 в PR #354) · 2026-10-24 · затрагивает [ADR-0100](0100-team-messenger.md) п. 10; [ADR-0091](0091-gdpr-erasure-commands.md); задача M.7 ([messenger.md](../scenarios/messenger.md#m7-gdpr-чаты-в-командах-удаления-и-выписка), [#344](https://github.com/champion-automatica/octosfa/issues/344))
 
 ## Контекст
 
