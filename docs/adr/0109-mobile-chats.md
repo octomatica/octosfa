@@ -1,4 +1,4 @@
-# ADR-0104: Чаты в мобилке — свои виджеты вместо `flutter_chat_ui`, клиент WebSocket на `web_socket_channel`, история только в памяти, очередь неотправленного в памяти процесса
+# ADR-0109: Чаты в мобилке — свои виджеты вместо `flutter_chat_ui`, клиент WebSocket на `web_socket_channel`, история только в памяти, очередь неотправленного в памяти процесса
 
 Статус: утверждён (архитектор) · 2026-10-24 · затрагивает [ADR-0100](0100-team-messenger.md) п. 5, 11; [ADR-0102](0102-chat-api.md); [ADR-0103](0103-chat-realtime.md); RFC-4 §«Мессенджер»; задача M.10 ([messenger.md](../scenarios/messenger.md#m10-мобилка-вкладка-чаты-список-и-чат), [#347](https://github.com/champion-automatica/octosfa/issues/347))
 

@@ -4,7 +4,7 @@ import 'package:sfa/chat/messenger.dart';
 import '../helpers/chat.dart';
 
 /// The messenger of a user: the chat list from REST, events as a reason to read it again, the
-/// queue of unsent messages in memory (ADR-0100 p. 5, ADR-0104 p. 3–5).
+/// queue of unsent messages in memory (ADR-0100 p. 5, ADR-0109 p. 3–5).
 void main() {
   late FakeChatServer server;
   late FakeSockets sockets;

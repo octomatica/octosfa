@@ -6,7 +6,7 @@ import 'package:sfa_config/sfa_config.dart' show MessageCreatedEvent;
 import '../helpers/chat.dart';
 import '../helpers/fake_api.dart' show projectId;
 
-/// The client of the messenger's WebSocket (ADR-0103, ADR-0104 p. 2).
+/// The client of the messenger's WebSocket (ADR-0103, ADR-0109 p. 2).
 void main() {
   late FakeSockets sockets;
   late List<String> tokens;

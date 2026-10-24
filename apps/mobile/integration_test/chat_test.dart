@@ -2,7 +2,7 @@
 // (integration_test/stack.sh): the messenger turned on in the project reaches the phone with the
 // pull, the field worker opens a direct chat with the project admin, a message of the office comes
 // over the WebSocket, and the phone's message gets through a lost answer exactly once and is read
-// (scenarios C-1, C-4, C-5 of docs/scenarios/messenger.md, ADR-0104).
+// (scenarios C-1, C-4, C-5 of docs/scenarios/messenger.md, ADR-0109).
 //
 //   integration_test/stack.sh up
 //   fvm flutter test integration_test/chat_test.dart --dart-define-from-file=integration_test/stack.json
