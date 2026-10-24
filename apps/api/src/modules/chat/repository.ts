@@ -564,7 +564,8 @@ export async function insertAttachment(
   const rows = await tx
     .insert(chatAttachment)
     .values({ ...a, expiresAt: sql`now() + make_interval(days => ${UNSENT_UPLOAD_DAYS})` })
-    .onConflictDoNothing({ target: chatAttachment.id })
+    // Any unique key, not only the id: a repeat at the same time may meet the storage key first.
+    .onConflictDoNothing()
     .returning({ id: chatAttachment.id });
   return rows.length > 0;
 }
