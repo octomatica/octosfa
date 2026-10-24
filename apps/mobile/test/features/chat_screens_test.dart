@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -484,17 +485,22 @@ void main() {
       late int syncs;
       late List<bool> asked;
       late bool shouldAsk;
+      late Future<void> Function() onSync;
 
       setUp(() {
         taps = FakeTaps();
         syncs = 0;
+        onSync = () async {};
         asked = [];
         shouldAsk = true;
       });
 
       SyncControls controls() => SyncControls(
         watchStatus: () => Stream.value(const SyncStatus()),
-        syncNow: () async => syncs++,
+        syncNow: () async {
+          syncs++;
+          await onSync();
+        },
         visitCompleted: () async {},
         reminderPermission: ReminderPermission(
           shouldAsk: () async => shouldAsk,
@@ -505,9 +511,18 @@ void main() {
         ),
       );
 
-      Future<void> home(WidgetTester tester, {bool chats = true}) async {
+      Future<void> home(
+        WidgetTester tester, {
+        bool chats = true,
+        bool team = false,
+      }) async {
         if (chats) await messengerSwitch(true);
-        final work = fieldWork(db, dir, messenger: (_) => messenger);
+        final work = fieldWork(
+          db,
+          dir,
+          team: team,
+          messenger: (_) => messenger,
+        );
         await tester.pumpWidget(
           app(
             HomeScreen(
@@ -539,9 +554,17 @@ void main() {
         await settle(tester);
         expect(find.byType(ChatScreen), findsOneWidget);
         expect(find.text('Come to the office'), findsOneWidget);
+        expect(
+          messenger.presence.isOpen(teamChat),
+          isTrue,
+          reason: 'its pushes are not shown',
+        );
         await tester.pageBack();
         await settle(tester);
         expect(selectedTab(tester), 2, reason: '«Chats»');
+        await tester.pump(const Duration(seconds: 1));
+        expect(find.byType(ChatScreen), findsNothing);
+        expect(messenger.presence.current, isNull);
         await close(tester);
       });
 
@@ -609,6 +632,44 @@ void main() {
         await close(tester);
       });
 
+      testScreens('a task the push outran opens after a sync (P-1)', (
+        tester,
+      ) async {
+        await tester.runAsync(() => seedField(db));
+        onSync = () => insertTask(db, 't2', outlet: outletB);
+        await home(tester, chats: false);
+        taps.tap(const OpenTask(projectId, 't2'));
+        await settle(tester);
+        expect(syncs, 1);
+        expect(find.byType(OutletSheet), findsOneWidget);
+        await close(tester);
+      });
+
+      testScreens('a screen that refuses to close stays; the chat opens over '
+          'it', (tester) async {
+        await home(tester);
+        unawaited(
+          tester
+              .state<NavigatorState>(find.byType(Navigator))
+              .push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const PopScope(
+                    canPop: false,
+                    child: Scaffold(body: Text('task form')),
+                  ),
+                ),
+              ),
+        );
+        await settle(tester);
+        taps.tap(const OpenChat(projectId, teamChat));
+        await settle(tester);
+        expect(find.byType(ChatScreen), findsOneWidget);
+        await tester.pageBack();
+        await settle(tester);
+        expect(find.text('task form'), findsOneWidget);
+        await close(tester);
+      });
+
       testScreens('a task not on the phone yet: a sync, then «My day»', (
         tester,
       ) async {
@@ -624,10 +685,20 @@ void main() {
         await close(tester);
       });
 
-      testScreens('the first «Chats» asks for notifications once (В4)', (
-        tester,
-      ) async {
+      testScreens('a field worker is not asked on «Chats»: after the first '
+          'visit (В4)', (tester) async {
         await home(tester);
+        await tester.tap(find.byKey(const Key('tab.chats')));
+        await settle(tester);
+        expect(find.byKey(const Key('reminder.explain')), findsNothing);
+        expect(asked, isEmpty);
+        await close(tester);
+      });
+
+      testScreens('a supervisor\'s first «Chats» asks for notifications once '
+          '(В4)', (tester) async {
+        await tester.runAsync(() => seedTeam(db));
+        await home(tester, team: true);
         await tester.tap(find.byKey(const Key('tab.chats')));
         await settle(tester);
         expect(find.byKey(const Key('reminder.explain')), findsOneWidget);

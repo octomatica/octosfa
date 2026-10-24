@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -129,6 +130,35 @@ void main() {
       await push.signingOut();
       expect(tokens.removed, 1);
       expect(errors, isEmpty);
+    });
+
+    test('while signing out nothing is sent; a token being sent goes before '
+        'the deletion (P-5)', () async {
+      final gated = _GatedTokens();
+      final leaving = PushService(
+        messaging: messaging,
+        tokens: gated,
+        notices: notices,
+        presence: presence,
+        platform: 'android',
+        locale: () => locale,
+        sync: () async {},
+      );
+      final sending = leaving.signedIn(userA);
+      await settle();
+      final out = leaving.signingOut();
+      await settle();
+      expect(gated.log, ['save'], reason: 'the deletion waits for it');
+      gated.release.complete();
+      await sending;
+      await out;
+      expect(gated.log, ['save', 'remove']);
+
+      // Back in the app or a language change before the sign-out ends.
+      locale = 'ru';
+      await leaving.refresh();
+      expect(gated.log, ['save', 'remove']);
+      await leaving.dispose();
     });
 
     test('a slow sign-out waits at most its timeout', () async {
@@ -336,4 +366,19 @@ class _HangingTokens implements PushTokens {
 
   @override
   Future<void> remove() => Future<void>.delayed(const Duration(days: 1));
+}
+
+/// Holds the token's PUT until [release]; logs the requests in order.
+class _GatedTokens implements PushTokens {
+  final log = <String>[];
+  final release = Completer<void>();
+
+  @override
+  Future<void> save(String token, String platform, String locale) async {
+    log.add('save');
+    await release.future;
+  }
+
+  @override
+  Future<void> remove() async => log.add('remove');
 }

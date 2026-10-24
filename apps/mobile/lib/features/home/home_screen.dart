@@ -184,13 +184,13 @@ class _HomeScreenState extends State<HomeScreen> {
     await permission.ask(request: allow);
   }
 
-  /// The first «Chats»: explain and ask for notifications, unless asked already (В4, ADR-0116
-  /// p. 9). Those who make visits were asked after the first one.
+  /// A supervisor's first «Chats»: explain and ask for notifications, unless asked already (В4,
+  /// ADR-0116 p. 9). A field worker is asked after the first finished visit.
   bool _askingOnChats = false;
 
   Future<void> _chatsOpened() async {
     final permission = widget.sync?.reminderPermission;
-    if (permission == null || _askingOnChats) return;
+    if (permission == null || !_supervisor || _askingOnChats) return;
     _askingOnChats = true;
     try {
       if (!await permission.shouldAsk() || !mounted) return;
@@ -207,9 +207,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   /// Opens the task or the chat of a tapped push over this screen. A push of another project or of
-  /// someone else (signed in before on this phone) opens nothing: «My day».
+  /// someone else (signed in before on this phone) opens nothing: «My day». The screens over this
+  /// one close, but not one that refuses to (a form being filled or saved): the target opens over it.
   Future<void> _openTarget(PushTarget target) async {
-    Navigator.of(context).popUntil((route) => route.isFirst);
+    Navigator.of(context).popUntil(
+      (route) =>
+          route.isFirst || route.popDisposition == RoutePopDisposition.doNotPop,
+    );
     final opened =
         target.projectId == widget.session.project.id &&
         await switch (target) {

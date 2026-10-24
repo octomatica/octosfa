@@ -17,8 +17,8 @@ The section of a version is the release note testers get with the build. CI warn
 
 ### Changed
 
-- The question about notifications explains the reminder, tasks and messages; it also comes the
-  first time «Chats» is opened.
+- The question about notifications explains the reminder, tasks and messages; a supervisor also
+  gets it the first time «Chats» is opened.
 
 ## [1.2.1] - 2026-10-24
 

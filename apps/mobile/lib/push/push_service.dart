@@ -178,9 +178,12 @@ class PushService implements PushTaps {
 
   /// Before sign-out (ADR-0060): the token is deleted on the server, while the session still
   /// works, and at FCM, so this phone gets nothing of this user (P-5). Waits at most
-  /// [signOutTimeout]; the server clears the token at sign-out anyway.
+  /// [signOutTimeout]; the server clears the token at sign-out anyway. From here on nothing is sent
+  /// for the leaving user: a token sent meanwhile would outlive the deleted one.
   Future<void> signingOut() async {
+    _session = null;
     _sent = null;
+    _again = false;
     Future<void> quietly(Future<void> Function() call) async {
       try {
         await call();
@@ -191,11 +194,17 @@ class PushService implements PushTaps {
       }
     }
 
-    try {
+    Future<void> delete() async {
+      // A token being sent goes first, or the deletion would come before it.
+      await _registering;
       await Future.wait([
         quietly(_tokens.remove),
         quietly(_messaging.deleteToken),
-      ]).timeout(signOutTimeout);
+      ]);
+    }
+
+    try {
+      await delete().timeout(signOutTimeout);
     } on TimeoutException {
       // Signed out on the phone all the same.
     }
