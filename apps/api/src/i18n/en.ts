@@ -166,6 +166,8 @@ export const en = {
     invalidMember: "You cannot add this person to a group",
     notBlank: "must not be blank without a card",
     beforeAndAfter: "Use either before or after",
+    settingsForbidden: "Only Platform admin and the Project admin manage the messenger settings",
+    mediaLonger: "Photos and files cannot be kept longer than messages",
   },
   tasks: {
     forbidden: "No access to this project or task",

@@ -198,10 +198,7 @@ export class ChatService {
     user: CurrentUser,
     projectId: string,
     app: App,
-    fn: (
-      tx: Transaction,
-      s: { actor: Actor; org: Org; retentionMonths: number },
-    ) => Promise<Result<T>>,
+    fn: (tx: Transaction, s: { actor: Actor; org: Org }) => Promise<Result<T>>,
   ): Promise<Result<T>> {
     const actor = await this.actor(user, projectId, app);
     if (!actor.ok) return actor;
@@ -212,7 +209,7 @@ export class ChatService {
       const org = new Org(await this.deps.org.members(tx, projectId));
       const me = org.get(actor.value.userId);
       if (!takesPart(me) || me.deactivated) return fail("not_allowed");
-      return fn(tx, { actor: actor.value, org, retentionMonths: settings.retentionMonths });
+      return fn(tx, { actor: actor.value, org });
     });
   }
 
@@ -452,6 +449,10 @@ export class ChatService {
           if (!ChatService.canWrite(s.org, chat, s.actor.userId)) return fail("read_only");
           if (replyToId && !(await findReply(tx, chat.id, replyToId))) return fail("invalid_reply");
           if (entity && !(await this.deps.cards.exists(tx, entity))) return fail("invalid_entity");
+          // The term under the project row's share lock: a change of the terms (retention.ts)
+          // waits for this send or moves its message after it, never misses it (ADR-0104 п. 3).
+          const terms = await this.deps.settings.messenger(tx, projectId, { share: true });
+          if (!terms) throw new Error(`project ${projectId} not visible in its context`);
           const seq = await nextSeq(tx, chat.id);
           const inserted = await insertMessage(tx, {
             id,
@@ -464,7 +465,7 @@ export class ChatService {
             replyToId,
             entityKind: entity?.kind ?? null,
             entityId: entity?.id ?? null,
-            retentionMonths: s.retentionMonths,
+            retentionMonths: terms.retentionMonths,
           });
           if (!inserted) throw new IdTaken();
           // One's own message is read.
