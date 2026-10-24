@@ -9,6 +9,8 @@ The section of a version is the release note testers get with the build. CI warn
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-10-24
+
 ### Added
 
 - Notifications about new tasks, chat messages and «Announcements», also with the app closed;
