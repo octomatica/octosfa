@@ -37,6 +37,8 @@ export interface BatchResult {
   failed: { ids: string[]; kind: string; error: unknown }[];
   /** Photos of the applied `photo_completed` events: they need a thumbnail (ADR-0067 п. 1). */
   photos: string[];
+  /** Attachments of the applied `chat_photo_uploaded` events: thumbnails too (ADR-0104 п. 7). */
+  chatPhotos: string[];
 }
 
 /**
@@ -66,7 +68,9 @@ export async function processBatch(
     const locked = await tx.execute<{ locked: boolean }>(
       sql`SELECT pg_try_advisory_xact_lock(${projectLock(project.projectId)}) AS locked`,
     );
-    if (!locked.rows[0]?.locked) return { busy: true, done: 0, failed: [], photos: [] };
+    if (!locked.rows[0]?.locked) {
+      return { busy: true, done: 0, failed: [], photos: [], chatPhotos: [] };
+    }
     const claimed = await tx.execute<OutboxEvent>(sql`
       SELECT id::text AS id, kind, payload, attempts
         FROM rpt_outbox
@@ -106,10 +110,20 @@ export async function processBatch(
                available_at = now() + make_interval(secs => least(30 * 2 ^ least(attempts, 7), 3600))
          WHERE id = ANY(${`{${f.ids.join(",")}}`}::bigint[])`);
     }
-    const photos = events
-      .filter((e) => e.kind === "photo_completed" && !failedIds.has(e.id))
-      .flatMap((e) => (typeof e.payload.photo_id === "string" ? [e.payload.photo_id] : []));
-    return { busy: false, done: doneIds.length, failed, photos: [...new Set(photos)] };
+    const applied = (kind: string, key: string) => [
+      ...new Set(
+        events
+          .filter((e) => e.kind === kind && !failedIds.has(e.id))
+          .flatMap((e) => (typeof e.payload[key] === "string" ? [e.payload[key]] : [])),
+      ),
+    ];
+    return {
+      busy: false,
+      done: doneIds.length,
+      failed,
+      photos: applied("photo_completed", "photo_id"),
+      chatPhotos: applied("chat_photo_uploaded", "attachment_id"),
+    };
   });
 }
 
@@ -136,6 +150,7 @@ const ORDER = [
   "photo_completed",
   "task_changed",
   "visit_accepted",
+  "chat_photo_uploaded",
 ];
 
 function groupByKind(events: OutboxEvent[]): OutboxEvent[][] {
@@ -187,6 +202,10 @@ async function apply(tx: Transaction, events: OutboxEvent[]): Promise<void> {
       return refreshProducts(tx);
     case "member_changed":
       return refreshUsers(tx, collect(events, "user_ids"));
+    case "chat_photo_uploaded":
+      // No mart: the event only asks for a thumbnail (ADR-0104 п. 7), queued after the commit.
+      collect(events, "attachment_id");
+      return;
     default:
       throw new Error(`unknown event kind ${kind}`);
   }

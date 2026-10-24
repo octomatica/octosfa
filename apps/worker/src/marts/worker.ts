@@ -169,14 +169,19 @@ export function createMartWorker({
         }
         beat();
         progress += result.done + result.failed.reduce((n, f) => n + f.ids.length, 0);
-        if (thumbs && result.photos.length > 0) {
+        if (thumbs && result.photos.length + result.chatPhotos.length > 0) {
           // After the commit: the marts are written whatever happens to Valkey; a photo whose job
-          // is lost shows its original until `rebuild-reports --thumbs` (ADR-0067 п. 1, 4).
+          // is lost shows its original until `rebuild-reports --thumbs` (ADR-0067 п. 1, 4), a photo
+          // of a chat — its original in `preview_url` (ADR-0104 п. 7).
           try {
-            await thumbs.add(project, result.photos);
+            await thumbs.add(project, result.photos, result.chatPhotos);
           } catch (err) {
             logger.error(
-              { project: project.projectId, photos: result.photos.length, code: errorCode(err) },
+              {
+                project: project.projectId,
+                photos: result.photos.length + result.chatPhotos.length,
+                code: errorCode(err),
+              },
               "thumbs: cannot queue thumbnails",
             );
             errors?.captureJobError(err, {

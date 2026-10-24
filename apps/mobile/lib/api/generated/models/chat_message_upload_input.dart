@@ -14,6 +14,7 @@ class ChatMessageUploadInput {
     required this.text,
     this.replyToId,
     this.entity,
+    this.attachmentIds,
   });
 
   factory ChatMessageUploadInput.fromJson(Map<String, Object?> json) =>
@@ -23,6 +24,8 @@ class ChatMessageUploadInput {
   @JsonKey(name: 'reply_to_id')
   final String? replyToId;
   final ChatEntityInput? entity;
+  @JsonKey(name: 'attachment_ids')
+  final List<String>? attachmentIds;
 
   Map<String, Object?> toJson() => _$ChatMessageUploadInputToJson(this);
 }

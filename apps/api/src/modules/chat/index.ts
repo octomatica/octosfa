@@ -8,7 +8,7 @@ import type { Auth, CurrentUser } from "../auth/index.ts";
 import type { VisitOutlets } from "../catalog/index.ts";
 import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
 import type { VisitTasks } from "../tasks/index.ts";
-import type { ChatVisits } from "../visits/index.ts";
+import type { ChatVisits, PhotoStorage } from "../visits/index.ts";
 import { RealtimeHub, type RealtimeOptions } from "./realtime.ts";
 import { type RosterPerson, syncRoster } from "./roster.ts";
 import { chatRoutes } from "./routes.ts";
@@ -38,6 +38,10 @@ export interface ChatOptions {
   visits: ChatVisits;
   /** Heartbeat and timeouts of the WebSocket (ADR-0103); production values unless a test sets them. */
   realtime?: RealtimeOptions | undefined;
+  /** Photo storage of `visits` for attachments (ADR-0104); undefined — uploads answer 503. */
+  storage: PhotoStorage | undefined;
+  /** Clock of the upload and download links; the real one unless a test moves it. */
+  now?: (() => Date) | undefined;
 }
 
 export interface Chat {
@@ -57,6 +61,13 @@ export function createChat(options: ChatOptions): Chat {
     adminScope: options.adminScope,
     org: options.org,
     settings: options.settings,
+    storage: options.storage,
+    // Loaded on use: `projects` loads this module before `reports` and `auth` are ready.
+    photoUploaded: async (tx, attachmentId) => {
+      const { reportsOutbox } = await import("../reports/index.ts");
+      await reportsOutbox.enqueue(tx, { kind: "chat_photo_uploaded", attachmentId });
+    },
+    now: options.now ?? (() => new Date()),
     cards: {
       async exists(tx, entity) {
         switch (entity.kind) {

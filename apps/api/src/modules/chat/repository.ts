@@ -470,3 +470,128 @@ export async function leaveChat(tx: Transaction, chatId: string, userId: string)
     .returning({ id: chatMember.id });
   return rows.length > 0;
 }
+
+// ---------------------------------------------------------------------------------------------
+// Attachments (ADR-0104)
+
+export type AttachmentKind = "photo" | "file";
+
+export interface AttachmentRow {
+  id: string;
+  chatId: string;
+  messageId: string | null;
+  position: number | null;
+  kind: AttachmentKind;
+  storageKey: string;
+  contentType: string;
+  sizeBytes: number;
+  fileName: string;
+  createdBy: string | null;
+  uploadedAt: Date | null;
+  thumbAt: Date | null;
+  expiresAt: Date;
+  deletedAt: Date | null;
+}
+
+const attachmentColumns = {
+  id: chatAttachment.id,
+  chatId: chatAttachment.chatId,
+  messageId: chatAttachment.messageId,
+  position: chatAttachment.position,
+  kind: chatAttachment.kind,
+  storageKey: chatAttachment.storageKey,
+  contentType: chatAttachment.contentType,
+  sizeBytes: chatAttachment.sizeBytes,
+  fileName: chatAttachment.fileName,
+  createdBy: chatAttachment.createdBy,
+  uploadedAt: chatAttachment.uploadedAt,
+  thumbAt: chatAttachment.thumbAt,
+  expiresAt: chatAttachment.expiresAt,
+  deletedAt: chatAttachment.deletedAt,
+};
+
+/** One attachment of the project (RLS hides other projects); `undefined` — none. */
+export async function findAttachment(
+  tx: Transaction,
+  attachmentId: string,
+): Promise<AttachmentRow | undefined> {
+  const [row] = await tx
+    .select(attachmentColumns)
+    .from(chatAttachment)
+    .where(eq(chatAttachment.id, attachmentId));
+  return row;
+}
+
+/** Attachments of the messages by message, in their places. */
+export async function messageAttachments(
+  tx: Transaction,
+  messageIds: readonly string[],
+): Promise<Map<string, AttachmentRow[]>> {
+  const byMessage = new Map<string, AttachmentRow[]>();
+  if (messageIds.length === 0) return byMessage;
+  const rows = await tx
+    .select(attachmentColumns)
+    .from(chatAttachment)
+    .where(sql`${chatAttachment.messageId} = ANY(${uuidArray(messageIds)})`)
+    .orderBy(asc(chatAttachment.messageId), asc(chatAttachment.position));
+  for (const row of rows) {
+    const list = byMessage.get(row.messageId ?? "") ?? [];
+    list.push(row);
+    byMessage.set(row.messageId ?? "", list);
+  }
+  return byMessage;
+}
+
+/** An upload not sent lives this long, then retention deletes it (ADR-0104 п. 8). */
+export const UNSENT_UPLOAD_DAYS = 7;
+
+/** A new upload (ADR-0104 п. 1); `false` — the id is taken (this or another project). */
+export async function insertAttachment(
+  tx: Transaction,
+  a: {
+    id: string;
+    tenantId: string;
+    projectId: string;
+    chatId: string;
+    kind: AttachmentKind;
+    storageKey: string;
+    contentType: string;
+    sizeBytes: number;
+    fileName: string;
+    createdBy: string;
+  },
+): Promise<boolean> {
+  const rows = await tx
+    .insert(chatAttachment)
+    .values({ ...a, expiresAt: sql`now() + make_interval(days => ${UNSENT_UPLOAD_DAYS})` })
+    .onConflictDoNothing({ target: chatAttachment.id })
+    .returning({ id: chatAttachment.id });
+  return rows.length > 0;
+}
+
+/** The object is in the bucket; the first time stays. */
+export async function markUploaded(tx: Transaction, attachmentId: string): Promise<void> {
+  await tx
+    .update(chatAttachment)
+    .set({ uploadedAt: sql`coalesce(${chatAttachment.uploadedAt}, now())` })
+    .where(eq(chatAttachment.id, attachmentId));
+}
+
+/**
+ * Puts the uploads into a sent message in the order given (ADR-0101 п. 6): from now on they live
+ * the media term of the project, never longer than the message (ADR-0104 п. 5).
+ */
+export async function attachToMessage(
+  tx: Transaction,
+  messageId: string,
+  attachmentIds: readonly string[],
+  mediaRetentionMonths: number,
+): Promise<void> {
+  if (attachmentIds.length === 0) return;
+  await tx.execute(sql`
+    UPDATE chat_attachment a
+       SET message_id = ${messageId}, position = u.ord - 1,
+           expires_at = LEAST(now() + make_interval(months => ${mediaRetentionMonths}), m.expires_at)
+      FROM unnest(${uuidArray(attachmentIds)}) WITH ORDINALITY AS u(id, ord), chat_message m
+     WHERE a.id = u.id AND m.id = ${messageId}`);
+}
