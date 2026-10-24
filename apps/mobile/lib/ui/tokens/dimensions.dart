@@ -1,4 +1,4 @@
-/// Spacing, radius and size tokens (RFC-4 «Визуальный стиль мобилки»).
+/// Spacing, radius and size tokens (RFC-4 «Визуальный стиль мобилки», ADR-0112).
 abstract final class SfaSpacing {
   static const double xs = 4;
   static const double s = 8;
@@ -9,14 +9,17 @@ abstract final class SfaSpacing {
 }
 
 abstract final class SfaRadius {
-  /// Fields and buttons.
-  static const double control = 8;
+  /// Fields, buttons and photo slots.
+  static const double control = 12;
 
   /// Cards.
-  static const double card = 12;
+  static const double card = 16;
 
-  /// Bottom sheets.
-  static const double sheet = 16;
+  /// Bottom sheets, dialogs and the bottom action bar.
+  static const double sheet = 24;
+
+  /// Chips, segments, the bottom navigation and round icon buttons: a stadium.
+  static const double pill = 999;
 }
 
 abstract final class SfaSize {
@@ -48,6 +51,9 @@ abstract final class SfaSize {
 
   /// Bottom action bar, without the safe area.
   static const double bottomBar = 72;
+
+  /// The floating bottom navigation pill; it keeps [SfaSpacing.l] to the screen edges.
+  static const double navigationBar = 64;
 
   /// Bottom panel of the iOS date wheel: its toolbar and the wheel.
   static const double pickerPanel = 320;

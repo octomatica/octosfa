@@ -13,17 +13,36 @@ class TaskBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = SfaColors.of(context);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Icon(
-          Icons.assignment_outlined,
-          color: c.accent,
-          size: SfaSize.iconSmall,
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        color: c.accentContainer,
+        shape: const StadiumBorder(),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: SfaSpacing.s,
+          vertical: SfaSpacing.xs,
         ),
-        const SizedBox(width: SfaSpacing.xs),
-        Text(context.l10n.countTasks(count), style: TextStyle(color: c.accent)),
-      ],
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.assignment_outlined,
+              color: c.accent,
+              size: SfaSize.iconSmall,
+            ),
+            const SizedBox(width: SfaSpacing.xs),
+            Text(
+              context.l10n.countTasks(count),
+              style: TextStyle(
+                color: c.accent,
+                fontSize: SfaTypeScale.small,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

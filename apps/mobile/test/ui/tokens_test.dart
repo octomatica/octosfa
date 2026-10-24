@@ -48,8 +48,26 @@ void main() {
           });
         }
       }
-      test('button text on accent', () {
-        expect(contrast(c.onAccent, c.accent), greaterThanOrEqualTo(7));
+      final pairs = {
+        'button text on accent': (c.onAccent, c.accent),
+        'accent on accent container': (c.accent, c.accentContainer),
+        'selected chip text': (c.onInverse, c.inverse),
+        'unselected segment text': (c.textPrimary, c.surfaceMuted),
+        'unselected tab': (c.onNavigation, c.navigation),
+        'selected tab label': (c.navigationIndicator, c.navigation),
+        'selected tab icon': (c.onNavigationIndicator, c.navigationIndicator),
+      };
+      for (final pair in pairs.entries) {
+        test(pair.key, () {
+          expect(
+            contrast(pair.value.$1, pair.value.$2),
+            greaterThanOrEqualTo(7),
+          );
+        });
+      }
+      test('the edge of a field at least 3:1 (WCAG 1.4.11)', () {
+        expect(contrast(c.outline, c.surface), greaterThanOrEqualTo(3));
+        expect(contrast(c.outline, c.background), greaterThanOrEqualTo(3));
       });
     });
   }
@@ -105,7 +123,7 @@ void main() {
       ],
       [4, 8, 12, 16, 24, 32],
     );
-    expect([SfaRadius.control, SfaRadius.card, SfaRadius.sheet], [8, 12, 16]);
+    expect([SfaRadius.control, SfaRadius.card, SfaRadius.sheet], [12, 16, 24]);
     expect(SfaSize.minTouchTarget, greaterThanOrEqualTo(48));
     expect(SfaSize.listRow, greaterThanOrEqualTo(56));
     expect(SfaSize.bottomBar, 72);
@@ -125,6 +143,10 @@ void main() {
       SfaColors.dark.accent,
     );
     expect(SfaColors.light.copyWith(), isA<SfaColors>());
+    expect(
+      SfaColors.light.lerp(SfaColors.dark, 1).navigationIndicator,
+      SfaColors.dark.navigationIndicator,
+    );
   });
 
   test('every button has the corners of RFC-4, none is a stadium', () {
