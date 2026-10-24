@@ -1,0 +1,13 @@
+{
+  "name": "a message in a chat: the chat and the message",
+  "data": {
+    "type": "chat.message",
+    "project_id": "0a000000-0000-4000-8000-000000000001",
+    "chat_id": "1c000000-0000-4000-8000-000000000001",
+    "message_id": "1d000000-0000-4000-8000-000000000001"
+  },
+  "expect": {
+    "valid": true,
+    "device_parses": true
+  }
+}

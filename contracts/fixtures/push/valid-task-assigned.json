@@ -1,0 +1,13 @@
+{
+  "name": "a new task: its id and the sync flag",
+  "data": {
+    "type": "task.assigned",
+    "project_id": "0a000000-0000-4000-8000-000000000001",
+    "task_id": "7a000000-0000-4000-8000-000000000001",
+    "sync": "1"
+  },
+  "expect": {
+    "valid": true,
+    "device_parses": true
+  }
+}

@@ -1,7 +1,8 @@
 // Generates lib/src/generated/*.g.dart from the JSON Schemas in contracts/ (RFC-2, RFC-3 gate 2):
 // visit_config.g.dart from visit-config.schema.json, visit_answers.g.dart from
-// visit-answers.schema.json (ADR-0017) and chat_realtime.g.dart from chat-realtime.schema.json
-// (frames of the messenger WebSocket, ADR-0103). The result is committed; CI regenerates it and fails on
+// visit-answers.schema.json (ADR-0017), chat_realtime.g.dart from chat-realtime.schema.json
+// (frames of the messenger WebSocket, ADR-0103) and push.g.dart from push.schema.json (the data of
+// a push notification, ADR-0118). The result is committed; CI regenerates it and fails on
 // any diff (scripts/ci/sfa-config-codegen-check.sh).
 //
 // Run from the package directory: `fvm dart run tool/generate.dart`.
@@ -27,6 +28,7 @@ const _schemas = {
   'visit-config': 'lib/src/generated/visit_config.g.dart',
   'visit-answers': 'lib/src/generated/visit_answers.g.dart',
   'chat-realtime': 'lib/src/generated/chat_realtime.g.dart',
+  'push': 'lib/src/generated/push.g.dart',
 };
 
 void main() {
@@ -141,7 +143,7 @@ class _Generator {
     for (final e in unions) {
       _registerUnion(e.key, e.value as Map<String, dynamic>);
     }
-    // A root that is only a union of definitions (chat-realtime) has no class of its own.
+    // A root that is only a union of definitions (chat-realtime, push) has no class of its own.
     if (root['properties'] != null) _class(root['title'] as String, root);
     for (final e in defs.entries) {
       final s = e.value as Map<String, dynamic>;

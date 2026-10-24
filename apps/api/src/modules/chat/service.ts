@@ -6,6 +6,7 @@ import type { AppDatabase, Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
 import { type CurrentUser, type MembershipRole, mobileContext } from "../auth/index.ts";
 import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
+import { pushOutbox } from "../push/index.ts";
 import type { PhotoStorage } from "../visits/index.ts";
 import {
   type AttachmentContentType,
@@ -614,6 +615,14 @@ export class ChatService {
             message_id: id,
             seq,
             author_id: s.actor.userId,
+          });
+          // A push to the other members (ADR-0116 п. 6, ADR-0118); the worker checks them again.
+          await pushOutbox.enqueue(tx, {
+            kind: chat.kind === "announcements" ? "chat.announcement" : "chat.message",
+            messageId: id,
+            userIds: (await currentMembers(tx, chat.id))
+              .map((m) => m.userId)
+              .filter((u) => u !== s.actor.userId && ChatService.active(s.org, u)),
           });
           const row = await findMessage(tx, id);
           if (!row) throw new Error(`message ${id} vanished`);

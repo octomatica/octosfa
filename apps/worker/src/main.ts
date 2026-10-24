@@ -15,8 +15,8 @@ import { startHealthServer } from "./health.ts";
 import { createLogger } from "./logger.ts";
 import { errorCode } from "./marts/outbox.ts";
 import { createMartWorker, type MartWorker } from "./marts/worker.ts";
+import { composePush } from "./push/compose.ts";
 import { createFcmClient } from "./push/fcm.ts";
-import { composeP3 } from "./push/message.ts";
 import { startPushDispatcher } from "./push/outbox.ts";
 import { createPushQueue, startPushWorker } from "./push/queue.ts";
 import { createPushStats, startStatsLog } from "./push/stats.ts";
@@ -103,7 +103,7 @@ export async function start(
         redisUrl: push.redisUrl,
         db,
         fcm: createFcmClient(push.fcm),
-        compose: composeP3,
+        compose: composePush,
         logger,
         errors,
         stats: pushStats,

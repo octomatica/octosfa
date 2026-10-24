@@ -4,7 +4,7 @@
 import { createHash } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
-import { query } from "../../../test/db.ts";
+import { pushEvents, query } from "../../../test/db.ts";
 import { type Minio, startMinio } from "../../../test/minio.ts";
 import {
   mobileToken,
@@ -70,6 +70,9 @@ const inject = (token: string, method: "GET" | "POST" | "PUT", url: string, payl
     headers: { authorization: `Bearer ${token}` },
     ...(payload ? { payload } : {}),
   });
+
+const workerSyncs = async () =>
+  (await pushEvents(h.db.ownerUrl, { kind: "sync", recipient: USERS.fieldWorker.id })).length;
 
 const step = (task: string, name: "upload-url" | "complete") =>
   `${MOBILE}/projects/${P}/tasks/${task}/example-photo/${name}`;
@@ -138,6 +141,7 @@ describe("from the phone", () => {
     const before = (
       await query(h.db.ownerUrl, "SELECT change_seq FROM visit_task WHERE id = $1", [TASK])
     )[0];
+    const syncs = await workerSyncs();
     const done = await inject(tokens.supervisor, "POST", step(TASK, "complete"), {
       size_bytes: JPEG.length,
       sha256: SHA.toUpperCase(),
@@ -161,6 +165,8 @@ describe("from the phone", () => {
       stored: true,
     });
     expect(Number(row?.change_seq)).toBeGreaterThan(Number(before?.change_seq));
+    // The assignee's phones sync now (ADR-0118).
+    expect(await workerSyncs()).toBe(syncs + 1);
 
     // The assignee learns «uploaded» from the stream and downloads the file by the link.
     const pull = await inject(tokens.worker, "POST", `${MOBILE}/projects/${P}/sync/pull`, {
@@ -194,11 +200,14 @@ describe("from the phone", () => {
       sha256: SHA,
     });
     expect(again.json()).toEqual({ uploaded: true });
+    const syncs = await workerSyncs();
     const same = await inject(tokens.supervisor, "POST", step(TASK, "complete"), {
       size_bytes: JPEG.length,
       sha256: SHA,
     });
     expect(same.statusCode).toBe(200);
+    // A repeat marks nothing: no push either.
+    expect(await workerSyncs()).toBe(syncs);
     const other = await inject(tokens.supervisor, "POST", step(TASK, "complete"), {
       size_bytes: JPEG.length + 1,
       sha256: SHA,

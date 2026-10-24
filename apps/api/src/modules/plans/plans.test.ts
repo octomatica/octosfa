@@ -4,7 +4,7 @@
 // and RLS under sfa_app.
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
-import { martEvents, query, type TestDatabase } from "../../../test/db.ts";
+import { martEvents, pushEvents, query, type TestDatabase } from "../../../test/db.ts";
 import { SURFACES } from "../../app.ts";
 
 const API = SURFACES.admin.prefix;
@@ -212,6 +212,10 @@ describe("S3-2: a rule from the form", () => {
         payload: { dates: ["2026-10-15", "2026-10-19", "2026-10-22"] },
       },
     ]);
+    // P-7: the plan of today changed — the worker's phones sync (ADR-0118).
+    expect(await pushEvents(h.db.ownerUrl, { kind: "sync" })).toEqual([
+      { kind: "sync", project_id: P, entity_id: null, recipients: [W] },
+    ]);
     const assigned = await query(
       h.db.ownerUrl,
       "SELECT active FROM assignment WHERE user_id = $1 AND outlet_id = $2",
@@ -233,6 +237,7 @@ describe("S3-2: a rule from the form", () => {
   test("a change moves the future plan; past days stay as they were", async () => {
     await advance(24 * 3600); // Friday 16th
     const before = await planOf(W, O.one);
+    const syncs = (await pushEvents(h.db.ownerUrl, { kind: "sync" })).length;
     const res = await call("PATCH", `/projects/${P}/plan-rules/${ruleId}`, { weekdays: [2, 5] });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toMatchObject({ weekdays: [2, 5], valid_from: "2026-10-15", position: 2 });
@@ -249,23 +254,43 @@ describe("S3-2: a rule from the form", () => {
     ]);
     // Removed days are deactivated, not deleted: devices learn it by change_seq.
     expect(after.filter((r) => !r.active).map((r) => r.date)).toEqual(["2026-10-19", "2026-10-22"]);
+    // Today (16th) is new in the plan.
+    expect((await pushEvents(h.db.ownerUrl, { kind: "sync" })).length).toBe(syncs + 1);
   });
 
   test("a change without effect writes nothing", async () => {
     const seq = await maxSeq();
     const events = await martEvents(h.db.ownerUrl, { kind: "plan_changed" });
+    const syncs = await pushEvents(h.db.ownerUrl, { kind: "sync" });
     const res = await call("PATCH", `/projects/${P}/plan-rules/${ruleId}`, { position: 2 });
     expect(res.statusCode).toBe(200);
     expect(await maxSeq()).toBe(seq);
     expect(await martEvents(h.db.ownerUrl, { kind: "plan_changed" })).toEqual(events);
+    expect(await pushEvents(h.db.ownerUrl, { kind: "sync" })).toEqual(syncs);
+  });
+
+  test("a new position of today's visit wakes the worker's phones (ADR-0118)", async () => {
+    const syncs = (await pushEvents(h.db.ownerUrl, { kind: "sync", recipient: W })).length;
+    const res = await call("PATCH", `/projects/${P}/plan-rules/${ruleId}`, { position: 3 });
+    expect(res.statusCode).toBe(200);
+    expect((await pushEvents(h.db.ownerUrl, { kind: "sync", recipient: W })).length).toBe(
+      syncs + 1,
+    );
+    expect(
+      (await call("PATCH", `/projects/${P}/plan-rules/${ruleId}`, { position: 2 })).statusCode,
+    ).toBe(200);
   });
 
   test("deactivation removes the future plan and keeps the assignment", async () => {
+    const syncs = (await pushEvents(h.db.ownerUrl, { kind: "sync", recipient: W })).length;
     const res = await call("PATCH", `/projects/${P}/plan-rules/${ruleId}`, { active: false });
     expect(res.statusCode).toBe(200);
     expect(res.json().active).toBe(false);
     // Friday 16th is today: removed too; Thursday 15th is past.
     expect(await activeDates(W, O.one)).toEqual(["2026-10-15"]);
+    expect((await pushEvents(h.db.ownerUrl, { kind: "sync", recipient: W })).length).toBe(
+      syncs + 1,
+    );
     const assigned = await query(
       h.db.ownerUrl,
       "SELECT active FROM assignment WHERE user_id = $1 AND outlet_id = $2",
@@ -490,7 +515,10 @@ describe("planned visits", () => {
   test("the daily expansion adds the new last day and keeps the rest", async () => {
     await advance(24 * 3600); // Sunday 18th in Warsaw
     const seq = await maxSeq();
+    const syncs = await pushEvents(h.db.ownerUrl, { kind: "sync" });
     expect(await h.plans.expandAll()).toBe(0);
+    // Only a day a week ahead is new: no phone is woken.
+    expect(await pushEvents(h.db.ownerUrl, { kind: "sync" })).toEqual(syncs);
     expect((await activeDates(W, O.newYork)).at(-1)).toBe("2026-10-25");
     expect(await maxSeq()).toBeGreaterThan(seq);
     const again = await maxSeq();

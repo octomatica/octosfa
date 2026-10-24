@@ -4,7 +4,7 @@
 import { createAppDatabase, sql, visitTask } from "@sfa/db";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
-import { martEvents, query, type TestDatabase } from "../../../test/db.ts";
+import { martEvents, pushEvents, query, type TestDatabase } from "../../../test/db.ts";
 import { B, mobileToken, OUTLET, seedVisits } from "../../../test/visits-fixture.ts";
 import { SURFACES } from "../../app.ts";
 import { fingerprint, tasksScope } from "../sync/service.ts";
@@ -223,6 +223,15 @@ describe("S4-T1: PUT /tasks/{uuid} — idempotent, rights", () => {
     expect(await martEvents(h.db.ownerUrl, { mentions: T.a })).toEqual([
       { kind: "task_changed", project_id: IDS.project, payload: { task_ids: [T.a] } },
     ]);
+    // P-1: a push to the assignee, ids only (ADR-0118).
+    expect(await pushEvents(h.db.ownerUrl, { entity: T.a })).toEqual([
+      {
+        kind: "task.assigned",
+        project_id: IDS.project,
+        entity_id: T.a,
+        recipients: [USERS.fieldWorker.id],
+      },
+    ]);
   });
 
   test("the same body again — 200 without a duplicate, ids in any case", async () => {
@@ -235,6 +244,7 @@ describe("S4-T1: PUT /tasks/{uuid} — idempotent, rights", () => {
     expect(res.json().id).toBe(T.a);
     expect(await countTasks(T.a)).toBe(1);
     expect(await martEvents(h.db.ownerUrl, { mentions: T.a })).toHaveLength(1);
+    expect(await pushEvents(h.db.ownerUrl, { entity: T.a })).toHaveLength(1);
   });
 
   test("another body with the same UUID — 409 conflict, nothing changes", async () => {
@@ -265,6 +275,7 @@ describe("S4-T1: PUT /tasks/{uuid} — idempotent, rights", () => {
     const worker = await put(tokens.worker, T.b, task());
     expect(worker.statusCode).toBe(403);
     expect(await countTasks(T.b)).toBe(0);
+    expect(await pushEvents(h.db.ownerUrl, { entity: T.b })).toEqual([]);
   });
 
   test("a deactivated assignee — 422 invalid_assignee; an inactive or foreign outlet — 422 invalid_outlet", async () => {
@@ -286,6 +297,11 @@ describe("S4-T1: PUT /tasks/{uuid} — idempotent, rights", () => {
       task({ assignee_id: USERS.supervisor.id, due_date: "2026-10-14", photo_required: false }),
     );
     expect(res.statusCode).toBe(201);
+    // One's own task: no visible push, the other devices sync.
+    expect(await pushEvents(h.db.ownerUrl, { entity: T.c })).toEqual([]);
+    expect(await pushEvents(h.db.ownerUrl, { kind: "sync" })).toContainEqual(
+      expect.objectContaining({ recipients: [USERS.supervisor.id] }),
+    );
   });
 
   test("an assignee id in upper case is in the subtree: 201", async () => {
@@ -319,6 +335,9 @@ describe("S4-6 on the API: change, cancel, closed tasks", () => {
   });
 
   test("the worker gets the task, then its new due date, then the cancellation", async () => {
+    const syncs = async () =>
+      (await pushEvents(h.db.ownerUrl, { kind: "sync", recipient: USERS.fieldWorker.id })).length;
+    const before = await syncs();
     const first = await pullTasks(tokens.worker);
     const mine = first.records.find((r) => r.id === id);
     expect(mine).toMatchObject({ status: "open", due_date: "2026-10-15" });
@@ -340,6 +359,8 @@ describe("S4-6 on the API: change, cancel, closed tasks", () => {
     expect(h.sink.lines).toContainEqual(
       expect.objectContaining({ msg: "tasks.changed", task_id: id, cancelled: true }),
     );
+    // P-7: each change wakes the worker's phones with a silent sync.
+    expect((await syncs()) - before).toBe(2);
     // The move of the due date and the cancellation.
     expect(
       (await martEvents(h.db.ownerUrl, { mentions: id })).filter((e) => e.kind === "task_changed"),
@@ -478,6 +499,12 @@ describe("admin API", () => {
       has_example_photo: false,
     });
     expect(tasks[1].assignee.id).toBe(PEOPLE.w2.id);
+    // A push per task to its assignee.
+    for (const [i, assignee] of [USERS.fieldWorker.id, PEOPLE.w2.id].entries()) {
+      expect(await pushEvents(h.db.ownerUrl, { entity: tasks[i].id })).toEqual([
+        expect.objectContaining({ kind: "task.assigned", recipients: [assignee] }),
+      ]);
+    }
     // Set in the admin app: no hash, a PUT with its id is 409.
     expect((await put(tokens.supervisor, tasks[0].id, task())).statusCode).toBe(409);
   });

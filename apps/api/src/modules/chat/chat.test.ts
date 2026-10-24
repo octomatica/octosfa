@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
-import { query, type TestDatabase } from "../../../test/db.ts";
+import { pushEvents, query, type TestDatabase } from "../../../test/db.ts";
 import { B, mobileToken, OUTLET, seedVisits, VISIT } from "../../../test/visits-fixture.ts";
 import { SURFACES } from "../../app.ts";
 
@@ -377,9 +377,13 @@ describe("messages", () => {
       read_count: 0,
     });
     const seq = first.json().seq as number;
+    // P-2: a push to the other member, ids only (ADR-0118).
+    const pushed = [{ kind: "chat.message", project_id: P, entity_id: id, recipients: [S] }];
+    expect(await pushEvents(h.db.ownerUrl, { entity: id })).toEqual(pushed);
     const again = await send(t.w, direct, { text: "Привет" }, id.toUpperCase());
     expect(again.statusCode).toBe(200);
     expect(again.json().seq).toBe(seq);
+    expect(await pushEvents(h.db.ownerUrl, { entity: id })).toEqual(pushed);
     expect((await send(t.w, direct, { text: "Другое" }, id)).json().code).toBe("conflict");
     const team = await chatOf(t.w, "team");
     expect((await send(t.w, team.id, { text: "Привет" }, id)).statusCode).toBe(409);
@@ -390,6 +394,7 @@ describe("messages", () => {
     expect(taken.statusCode).toBe(409);
     expect(taken.json().code).toBe("conflict");
     expect((await call(t.w, "GET", `/chats/${direct}`)).json().last_seq).toBe(before);
+    expect(await pushEvents(h.db.ownerUrl, { entity: MESSAGE_B })).toEqual([]);
   });
 
   test("two sends of one id at once: one message, numbers without gaps", async () => {
@@ -529,9 +534,27 @@ describe("«Announcements» (C-3)", () => {
     expect(refused.json().code).toBe("read_only");
     expect((await send(t.sAdmin, forW.id, { text: "Можно?" })).json().code).toBe("read_only");
     expect((await chatOf(t.pa, "announcements")).can_write).toBe(true);
+    expect(await pushEvents(h.db.ownerUrl, { kind: "chat.announcement" })).toEqual([]);
     const sent = await send(t.pa, forW.id, { text: "Собрание в пятницу" });
     expect(sent.statusCode).toBe(201);
+    // P-3: every member of «Announcements» but its author.
+    const [push] = await pushEvents(h.db.ownerUrl, { entity: sent.json().id });
+    expect(push?.kind).toBe("chat.announcement");
+    expect(push?.recipients).toEqual(expect.arrayContaining([W, S]));
+    expect(push?.recipients).not.toContain(USERS.projectAdmin.id);
+    expect(push?.recipients).not.toContain(USERS.observer.id);
     expect((await chatOf(t.w, "announcements")).last_message?.text).toBe("Собрание в пятницу");
+  });
+});
+
+describe("push of a team chat (ADR-0118)", () => {
+  test("every active member but the author: not the deactivated one", async () => {
+    const team = await chatOf(t.s, "team", (c) => c.supervisor?.id === S);
+    const sent = await send(t.s, team.id, { text: "План готов" });
+    expect(sent.statusCode).toBe(201);
+    expect(await pushEvents(h.db.ownerUrl, { entity: sent.json().id })).toEqual([
+      expect.objectContaining({ kind: "chat.message", recipients: [W, PEOPLE.w3.id].sort() }),
+    ]);
   });
 });
 
@@ -559,7 +582,12 @@ describe("groups", () => {
     // A Project admin outside the group does not see it.
     const byAdmin = await call(t.pa, "POST", `/chats/${id}/members`, { user_ids: [PEOPLE.w2.id] });
     expect(byAdmin.statusCode).toBe(404);
-    expect((await send(t.w, id, { text: "В группе" })).statusCode).toBe(201);
+    const inGroup = await send(t.w, id, { text: "В группе" });
+    expect(inGroup.statusCode).toBe(201);
+    // P-2: the other members of the group, not its author.
+    expect(await pushEvents(h.db.ownerUrl, { entity: inGroup.json().id })).toEqual([
+      expect.objectContaining({ kind: "chat.message", recipients: [S, PEOPLE.w3.id].sort() }),
+    ]);
     // W leaves, then the chat is gone for them.
     expect((await call(t.w, "DELETE", `/chats/${id}/members/${W}`)).statusCode).toBe(204);
     expect((await call(t.w, "GET", `/chats/${id}`)).statusCode).toBe(404);

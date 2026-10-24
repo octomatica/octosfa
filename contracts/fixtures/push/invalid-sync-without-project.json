@@ -1,0 +1,10 @@
+{
+  "name": "a sync without the project",
+  "data": {
+    "type": "sync"
+  },
+  "expect": {
+    "valid": false,
+    "device_parses": false
+  }
+}

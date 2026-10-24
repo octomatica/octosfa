@@ -75,3 +75,21 @@ export async function martEvents(
     [filter.kind ?? null, filter.project ?? null, filter.mentions ?? null],
   );
 }
+
+/**
+ * Rows of `push_outbox` (ADR-0116 п. 4, ADR-0118), oldest first; `entity` — the task or message,
+ * `recipient` — one of the recipients.
+ */
+export async function pushEvents(
+  ownerUrl: string,
+  filter: { kind?: string; entity?: string; recipient?: string; project?: string } = {},
+): Promise<{ kind: string; project_id: string; entity_id: string | null; recipients: string[] }[]> {
+  return query(
+    ownerUrl,
+    `SELECT kind::text AS kind, project_id, entity_id, recipients FROM push_outbox
+      WHERE ($1::text IS NULL OR kind::text = $1) AND ($2::uuid IS NULL OR entity_id = $2)
+        AND ($3::uuid IS NULL OR $3 = ANY (recipients)) AND ($4::uuid IS NULL OR project_id = $4)
+      ORDER BY id`,
+    [filter.kind ?? null, filter.entity ?? null, filter.recipient ?? null, filter.project ?? null],
+  );
+}

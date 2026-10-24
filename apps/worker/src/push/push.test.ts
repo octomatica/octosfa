@@ -21,8 +21,9 @@ import {
 import { type FakeFcm, fcmError, startFakeFcm } from "../../test/fcm.ts";
 import { startValkey, type Valkey } from "../../test/storage.ts";
 import type { ErrorReporter } from "../errors.ts";
+import { composePush } from "./compose.ts";
 import { createFcmClient, type FcmClient } from "./fcm.ts";
-import { type Composer, composeP3, type PushJob, syncMessage } from "./message.ts";
+import { type Composer, type PushJob, syncMessage } from "./message.ts";
 import { claimBatch, type PushQueue, startPushDispatcher } from "./outbox.ts";
 import {
   backoffMs,
@@ -83,7 +84,7 @@ const job = (w: World, over: Partial<PushJob> = {}): PushJob => ({
   createdAt: new Date().toISOString(),
   ...over,
 });
-/** Composes every kind as a data message, so visible kinds can be tested before task P.4. */
+/** Composes every kind as a data message: the queue is tested apart from the texts (compose.test.ts). */
 const composeAll: Composer = async (_tx, j) => {
   const message = { ...syncMessage(j), data: { type: j.kind, project_id: j.projectId } };
   return () => message;
@@ -222,13 +223,13 @@ describe("deliver", () => {
     const two = await addPushDevice(db.ownerUrl, a.worker, "token-two");
     await addPushDevice(db.ownerUrl, a.supervisor, "token-other-user");
 
-    const result = await deliver({ db: app, fcm, compose: composeP3 }, job(a));
+    const result = await deliver({ db: app, fcm, compose: composePush }, job(a));
     expect(result).toMatchObject({ expired: false, unregistered: 0, retry: undefined });
     expect(result.sent.sort()).toEqual([one, two].sort());
     expect(fake.requests.map((r) => r.token).sort()).toEqual(["token-one", "token-two"]);
 
     fake.reset();
-    const again = await deliver({ db: app, fcm, compose: composeP3 }, job(a, { done: [one] }));
+    const again = await deliver({ db: app, fcm, compose: composePush }, job(a, { done: [one] }));
     expect(again.sent).toEqual([two]);
     expect(fake.requests.map((r) => r.token)).toEqual(["token-two"]);
   });
@@ -236,7 +237,7 @@ describe("deliver", () => {
   test("not a member of the job's project: nothing is sent (P-8)", async () => {
     await addPushDevice(db.ownerUrl, b.worker, "token-b");
     const result = await deliver(
-      { db: app, fcm, compose: composeP3 },
+      { db: app, fcm, compose: composePush },
       job(a, { userId: b.worker }),
     );
     expect(result).toMatchObject({ sent: [], skipped: 0 });
@@ -253,7 +254,7 @@ describe("deliver", () => {
       fcmError(400, "INVALID_ARGUMENT", "INVALID_ARGUMENT", "message.token"),
     );
     const stats = createPushStats();
-    const result = await deliver({ db: app, fcm, compose: composeP3, stats }, job(a));
+    const result = await deliver({ db: app, fcm, compose: composePush, stats }, job(a));
     expect(result).toMatchObject({ sent: [live], unregistered: 2 });
     expect(await tokenOf(gone)).toBeNull();
     expect(await tokenOf(bad)).toBeNull();
@@ -276,20 +277,20 @@ describe("deliver", () => {
       ...fcmError(503, "UNAVAILABLE", "UNAVAILABLE"),
       headers: { "retry-after": "5" },
     });
-    expect(await deliver({ db: app, fcm, compose: composeP3 }, job(a))).toMatchObject({
+    expect(await deliver({ db: app, fcm, compose: composePush }, job(a))).toMatchObject({
       sent: [expect.any(String)],
       retry: { code: "UNAVAILABLE", retryAfterMs: 5_000 },
     });
     fake.reset();
     fake.answer(first, fcmError(403, "PERMISSION_DENIED"));
-    expect(await deliver({ db: app, fcm, compose: composeP3 }, job(a))).toMatchObject({
+    expect(await deliver({ db: app, fcm, compose: composePush }, job(a))).toMatchObject({
       sent: [],
       auth: "PERMISSION_DENIED",
     });
     expect(fake.requests.map((r) => r.token)).toEqual([first]);
     fake.reset();
     fake.answer(second, fcmError(400, "INVALID_ARGUMENT", "INVALID_ARGUMENT", "message.data"));
-    expect(await deliver({ db: app, fcm, compose: composeP3 }, job(a))).toMatchObject({
+    expect(await deliver({ db: app, fcm, compose: composePush }, job(a))).toMatchObject({
       invalid: ["INVALID_ARGUMENT"],
       unregistered: 0,
     });
@@ -299,11 +300,11 @@ describe("deliver", () => {
     await addPushDevice(db.ownerUrl, a.worker, "token-1");
     const old = new Date(Date.now() - 3_600_001).toISOString();
     expect(
-      await deliver({ db: app, fcm, compose: composeP3 }, job(a, { createdAt: old })),
+      await deliver({ db: app, fcm, compose: composePush }, job(a, { createdAt: old })),
     ).toMatchObject({ expired: true, sent: [] });
     expect(
       await deliver(
-        { db: app, fcm, compose: composeP3 },
+        { db: app, fcm, compose: composePush },
         job(a, { kind: "task.assigned", entityId: randomUUID() }),
       ),
     ).toMatchObject({ sent: [], skipped: 1 });

@@ -1,0 +1,11 @@
+{
+  "name": "a silent sync: the project only",
+  "data": {
+    "type": "sync",
+    "project_id": "0a000000-0000-4000-8000-000000000001"
+  },
+  "expect": {
+    "valid": true,
+    "device_parses": true
+  }
+}
