@@ -2,9 +2,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:url_launcher/url_launcher.dart';
 
-// The only entry to `url_launcher` in the app: «Navigate» on the day map opens the phone's maps app
-// with the way to an outlet (RFC-4 «Карта дня»). An architecture test keeps other files from
-// importing the plugin.
+// One of two entries to `url_launcher` (the other is lib/device/links.dart): «Navigate» on the day
+// map opens the phone's maps app with the way to an outlet (RFC-4 «Карта дня»). An architecture
+// test keeps other files from importing the plugin.
 
 /// Opens the phone's maps app with the way to a place.
 abstract interface class MapsLauncher {

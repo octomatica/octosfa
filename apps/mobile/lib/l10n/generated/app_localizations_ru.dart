@@ -1609,4 +1609,88 @@ class AppLocalizationsRu extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get chatAttach => 'Прикрепить';
+
+  @override
+  String get chatAttachCamera => 'Камера';
+
+  @override
+  String get chatAttachGallery => 'Галерея';
+
+  @override
+  String get chatAttachFile => 'Файл: PDF, Excel, CSV';
+
+  @override
+  String chatAttachLimit(int count) {
+    return 'В одном сообщении — до $count фото и файлов.';
+  }
+
+  @override
+  String get chatRemoveAttachment => 'Убрать';
+
+  @override
+  String get chatPhotoTooLarge => 'Фото больше 2 МБ.';
+
+  @override
+  String chatFileTooLarge(String name) {
+    return '«$name» больше 20 МБ.';
+  }
+
+  @override
+  String chatFileWrongType(String name) {
+    return '«$name»: отправить можно только PDF, Excel и CSV.';
+  }
+
+  @override
+  String get chatPhotoUnreadable => 'Не удалось прочитать изображение.';
+
+  @override
+  String get chatPhoto => 'Фото';
+
+  @override
+  String chatPhotos(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count фото',
+      many: '$count фото',
+      few: '$count фото',
+      one: '$count фото',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatAttachment => 'Вложение';
+
+  @override
+  String get chatExpired => 'Удалено по сроку хранения';
+
+  @override
+  String chatSizeKb(String size) {
+    return '$size КБ';
+  }
+
+  @override
+  String chatSizeMb(String size) {
+    return '$size МБ';
+  }
+
+  @override
+  String get chatFileOpenFailed =>
+      'Не удалось открыть файл. Попробуйте, когда появится связь.';
+
+  @override
+  String get chatPhotoFailed =>
+      'Фото не загрузилось. Нажмите, чтобы повторить.';
+
+  @override
+  String get chatCardUnavailable => 'Этого нет на телефоне.';
+
+  @override
+  String chatPhotoOf(int index, int total) {
+    return '$index из $total';
+  }
 }

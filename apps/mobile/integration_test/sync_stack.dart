@@ -4,6 +4,7 @@
 // killed in the middle of a request and started again over the same files, and a view of what the
 // server stored (admin API under the project admin of the stand).
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -273,6 +274,9 @@ class Stack {
   /// The client of the authorised API, over [api] (the messenger's REST, task M.10).
   Dio get apiDio => _dios[1];
 
+  /// Presigned uploads and downloads of the storage.
+  Dio get storageDio => _dios[2];
+
   /// The OS kills the app: whatever runs stops where it is (a request stopped by
   /// [FlakyNetwork.killing] never continues), the database file and the secrets stay. Then the app
   /// starts again over them, signed in as before, the access token gone with the process.
@@ -539,18 +543,52 @@ class Server {
     );
   }
 
-  /// The project admin writes [text] in chat [chatId] (admin API, ADR-0102 p. 5); returns its id.
+  /// The project admin writes [text] in chat [chatId] (admin API, ADR-0102 p. 5), with a card of
+  /// [entity] and [files] uploaded through the API first (ADR-0106 p. 3); returns its id.
   Future<String> sendMessage(
     String projectId,
     String chatId,
-    String text,
-  ) async {
+    String text, {
+    Map<String, String>? entity,
+    List<({String type, String name, List<int> bytes})> files = const [],
+  }) async {
+    final ids = <String>[];
+    for (final f in files) {
+      final id = const Uuid().v4();
+      await _dio.put<Map<String, dynamic>>(
+        '/api/admin/v1/projects/$projectId/chats/$chatId/attachments/$id',
+        data: {
+          'content_type': f.type,
+          'file_name': f.name,
+          'content_base64': base64Encode(f.bytes),
+        },
+      );
+      ids.add(id);
+    }
     final id = const Uuid().v4();
     await _dio.put<Map<String, dynamic>>(
       '/api/admin/v1/projects/$projectId/chats/$chatId/messages/$id',
-      data: {'text': text},
+      data: {
+        'text': text,
+        'entity': ?entity,
+        if (ids.isNotEmpty) 'attachment_ids': ids,
+      },
     );
     return id;
+  }
+
+  /// Messages of chat [chatId] as the server has them, in order (admin API).
+  Future<List<Map<String, dynamic>>> messages(
+    String projectId,
+    String chatId,
+  ) async {
+    final page = (await _get(
+      '/api/admin/v1/projects/$projectId/chats/$chatId/messages',
+      {'limit': 200},
+    )).data!;
+    return [
+      for (final m in page['messages'] as List) m as Map<String, dynamic>,
+    ];
   }
 
   /// The project admin read chat [chatId] up to [seq].

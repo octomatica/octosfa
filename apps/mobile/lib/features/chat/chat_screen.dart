@@ -1,16 +1,22 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../api/generated/export.dart';
+import '../../chat/chat_attachments.dart';
 import '../../chat/messenger.dart';
 import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/test_id.dart';
 import 'chat_bloc.dart';
+import '../visit/camera_screen.dart';
+import 'chat_cards.dart';
 import 'chat_labels.dart';
+import 'chat_media.dart';
+import 'chat_tools.dart';
 import 'chat_widgets.dart';
 import 'new_chat_screen.dart';
 
@@ -20,30 +26,38 @@ const chatMessageMaxLength = 4000;
 /// One chat (RFC-4 «Мессенджер»): the user's messages on the right in the accent colour, others'
 /// on the left with the author's name; reply by a swipe of a message, «Reply», «Copy» and
 /// «Delete» by a long press; the status of the user's messages; «No connection» under the header.
-/// «Announcements» has no input for a field worker, only «Message the office».
+/// «Announcements» has no input for a field worker, only «Message the office». Photos, files and
+/// cards of outlets, visits and tasks with [tools] (ADR-0114).
 class ChatScreen extends StatelessWidget {
   const ChatScreen({
     super.key,
     required this.messenger,
     required this.chatId,
+    this.tools,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
   final Messenger messenger;
   final String chatId;
+  final ChatTools? tools;
   final DateTime Function() clock;
 
   @override
   Widget build(BuildContext context) => BlocProvider(
     create: (_) => ChatBloc(messenger, chatId)..add(const ChatOpened()),
-    child: _ChatView(messenger: messenger, clock: clock),
+    child: _ChatView(messenger: messenger, tools: tools, clock: clock),
   );
 }
 
 class _ChatView extends StatefulWidget {
-  const _ChatView({required this.messenger, required this.clock});
+  const _ChatView({
+    required this.messenger,
+    required this.tools,
+    required this.clock,
+  });
 
   final Messenger messenger;
+  final ChatTools? tools;
   final DateTime Function() clock;
 
   @override
@@ -55,20 +69,139 @@ class _ChatViewState extends State<_ChatView> {
   final _focus = FocusNode();
   ChatMessage? _replyTo;
 
+  /// Photos and files for the next message.
+  final _attachments = <ChatUpload>[];
+
+  /// Pictures being compressed: «Send» waits for them.
+  int _preparing = 0;
+
   @override
   void dispose() {
     _input.dispose();
     _focus.dispose();
+    for (final u in _attachments) {
+      unawaited(widget.messenger.discard(u));
+    }
     super.dispose();
   }
 
   void _send() {
     final text = _input.text;
-    if (text.trim().isEmpty) return;
-    context.read<ChatBloc>().add(ChatSendRequested(text, replyTo: _replyTo));
+    if (_preparing > 0) return;
+    if (text.trim().isEmpty && _attachments.isEmpty) return;
+    context.read<ChatBloc>().add(
+      ChatSendRequested(
+        text,
+        replyTo: _replyTo,
+        attachments: List.of(_attachments),
+      ),
+    );
     _input.clear();
-    setState(() => _replyTo = null);
+    setState(() {
+      _replyTo = null;
+      _attachments.clear();
+    });
   }
+
+  int get _room => maxChatAttachments - _attachments.length - _preparing;
+
+  /// «Attach»: the camera, the gallery or a file (ADR-0114 p. 1).
+  Future<void> _attach() async {
+    final tools = widget.tools!;
+    final l10n = context.l10n;
+    if (_room <= 0) {
+      _tell(l10n.chatAttachLimit(maxChatAttachments));
+      return;
+    }
+    final source = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (key, icon, label) in [
+              ('camera', Icons.photo_camera_outlined, l10n.chatAttachCamera),
+              ('gallery', Icons.photo_library_outlined, l10n.chatAttachGallery),
+              ('file', Icons.attach_file, l10n.chatAttachFile),
+            ])
+              TestId(
+                'chat.attach.$key',
+                child: ListTile(
+                  key: Key('chat.attach.$key'),
+                  leading: Icon(icon),
+                  title: Text(label),
+                  onTap: () => Navigator.of(context).pop(key),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || source == null) return;
+    switch (source) {
+      case 'camera':
+        await Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            fullscreenDialog: true,
+            builder: (_) => CameraScreen(
+              camera: tools.camera,
+              limit: _room,
+              onDone: (path) => unawaited(_addPhoto(path)),
+            ),
+          ),
+        );
+      case 'gallery':
+        final paths = await tools.gallery.pickMany(_room);
+        for (final path in paths.take(_room)) {
+          unawaited(_addPhoto(path));
+        }
+      case 'file':
+        final files = await tools.files.pick();
+        if (files.length > _room) {
+          _tell(l10n.chatAttachLimit(maxChatAttachments));
+        }
+        for (final file in files.take(_room)) {
+          await _add(() => widget.messenger.prepareFile(file));
+        }
+    }
+  }
+
+  Future<void> _addPhoto(String path) =>
+      _add(() => widget.messenger.preparePhoto(path));
+
+  Future<void> _add(Future<ChatUpload> Function() prepare) async {
+    setState(() => _preparing++);
+    try {
+      final upload = await prepare();
+      if (!mounted) {
+        unawaited(widget.messenger.discard(upload));
+        return;
+      }
+      setState(() => _attachments.add(upload));
+    } on ChatUploadException catch (e) {
+      if (!mounted) return;
+      final l10n = context.l10n;
+      _tell(switch (e.problem) {
+        ChatUploadProblem.tooLarge when e.kind == ChatAttachmentKind.photo =>
+          l10n.chatPhotoTooLarge,
+        ChatUploadProblem.tooLarge => l10n.chatFileTooLarge(e.fileName),
+        ChatUploadProblem.wrongType => l10n.chatFileWrongType(e.fileName),
+        ChatUploadProblem.unreadable => l10n.chatPhotoUnreadable,
+      });
+    } on FileSystemException {
+      if (mounted) _tell(context.l10n.chatPhotoUnreadable);
+    } finally {
+      if (mounted) setState(() => _preparing--);
+    }
+  }
+
+  void _remove(ChatUpload upload) {
+    setState(() => _attachments.remove(upload));
+    unawaited(widget.messenger.discard(upload));
+  }
+
+  void _tell(String text) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
   void _reply(ChatMessage message) {
     setState(() => _replyTo = message);
@@ -170,7 +303,11 @@ class _ChatViewState extends State<_ChatView> {
       final chat = await messenger.openDirect(contact.id);
       await navigator.pushReplacement(
         MaterialPageRoute<void>(
-          builder: (_) => ChatScreen(messenger: messenger, chatId: chat.id),
+          builder: (_) => ChatScreen(
+            messenger: messenger,
+            chatId: chat.id,
+            tools: widget.tools,
+          ),
         ),
       );
     } on ChatException catch (e) {
@@ -225,6 +362,7 @@ class _ChatViewState extends State<_ChatView> {
                   ChatFailure.notFound => l10n.chatNotFound,
                   ChatFailure.disabled => l10n.chatsDisabled,
                   ChatFailure.unavailable ||
+                  ChatFailure.conflict ||
                   ChatFailure.other => l10n.chatLoadError,
                 },
                 key: const Key('chat.failure'),
@@ -249,6 +387,8 @@ class _ChatViewState extends State<_ChatView> {
     }
     return _Timeline(
       state: state,
+      messenger: widget.messenger,
+      tools: widget.tools,
       userId: widget.messenger.userId,
       now: widget.clock(),
       onReply: state.canWrite ? _reply : null,
@@ -329,9 +469,25 @@ class _ChatViewState extends State<_ChatView> {
                 ),
               ],
             ),
+          if (_attachments.isNotEmpty || _preparing > 0)
+            ComposerAttachments(
+              uploads: _attachments,
+              preparing: _preparing,
+              onRemove: _remove,
+            ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              if (widget.tools != null)
+                TestId(
+                  'chat.attach',
+                  child: IconButton(
+                    key: const Key('chat.attach'),
+                    tooltip: l10n.chatAttach,
+                    icon: const Icon(Icons.attach_file),
+                    onPressed: _attach,
+                  ),
+                ),
               Expanded(
                 child: TestId(
                   'chat.input',
@@ -357,7 +513,7 @@ class _ChatViewState extends State<_ChatView> {
                   key: const Key('chat.send'),
                   tooltip: l10n.chatSend,
                   icon: const Icon(Icons.send),
-                  onPressed: _send,
+                  onPressed: _preparing > 0 ? null : _send,
                 ),
               ),
             ],
@@ -368,8 +524,12 @@ class _ChatViewState extends State<_ChatView> {
   }
 }
 
-String _quoted(AppLocalizations l10n, String text, bool deleted) =>
-    deleted || text.isEmpty ? l10n.chatMessageDeleted : text;
+/// The text of a quoted message; one without text had a photo, a file or a card.
+String _quoted(AppLocalizations l10n, String text, bool deleted) => deleted
+    ? l10n.chatMessageDeleted
+    : text.isEmpty
+    ? l10n.chatAttachment
+    : text;
 
 class _Header extends StatelessWidget {
   const _Header({required this.state});
@@ -447,6 +607,8 @@ final class _Waiting extends _Item {
 class _Timeline extends StatelessWidget {
   const _Timeline({
     required this.state,
+    required this.messenger,
+    required this.tools,
     required this.userId,
     required this.now,
     required this.onReply,
@@ -454,6 +616,8 @@ class _Timeline extends StatelessWidget {
   });
 
   final ChatState state;
+  final Messenger messenger;
+  final ChatTools? tools;
   final String userId;
   final DateTime now;
   final void Function(ChatMessage message)? onReply;
@@ -528,6 +692,12 @@ class _Timeline extends StatelessWidget {
               author: null,
               text: message.text,
               replyTo: message.replyTo,
+              media: message.attachments.isEmpty
+                  ? null
+                  : (color) => PendingAttachments(
+                      uploads: message.attachments,
+                      color: color,
+                    ),
               time: clockTime(context, message.createdAt),
               status: message.failed ? OwnStatus.notSent : OwnStatus.sending,
               onRetry: message.failed
@@ -559,6 +729,16 @@ class _Timeline extends StatelessWidget {
       text: deleted ? l10n.chatMessageDeleted : message.text,
       deleted: deleted,
       entity: deleted ? null : message.entity,
+      cards: tools?.cards,
+      media: deleted || message.attachments.isEmpty
+          ? null
+          : (color) => MessageAttachments(
+              messenger: messenger,
+              chatId: message.chatId,
+              attachments: message.attachments,
+              tools: tools,
+              color: color,
+            ),
       replyTo: deleted ? null : message.replyTo,
       time: clockTime(context, message.createdAt),
       status: own?.status,
@@ -665,6 +845,8 @@ class _MessageBubble extends StatelessWidget {
     required this.time,
     this.deleted = false,
     this.entity,
+    this.cards,
+    this.media,
     this.replyTo,
     this.status,
     this.readBy,
@@ -677,6 +859,10 @@ class _MessageBubble extends StatelessWidget {
   final String text;
   final bool deleted;
   final ChatEntity? entity;
+  final ChatCards? cards;
+
+  /// Photos and files, drawn in the bubble's text colour.
+  final Widget Function(Color color)? media;
   final ChatReply? replyTo;
   final String time;
 
@@ -746,26 +932,9 @@ class _MessageBubble extends StatelessWidget {
           if (entity case final e?)
             Padding(
               padding: const EdgeInsets.only(bottom: SfaSpacing.xs),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    switch (e.kind) {
-                      ChatEntityKind.outlet => Icons.store_outlined,
-                      ChatEntityKind.visit => Icons.fact_check_outlined,
-                      _ => Icons.task_alt,
-                    },
-                    size: SfaSize.iconSmall,
-                    color: secondary,
-                  ),
-                  const SizedBox(width: SfaSpacing.xs),
-                  Text(
-                    entityName(l10n, e.kind),
-                    style: theme.bodyMedium?.copyWith(color: secondary),
-                  ),
-                ],
-              ),
+              child: EntityCard(entity: e, cards: cards, color: secondary),
             ),
+          if (media case final m?) m(foreground),
           if (text.isNotEmpty)
             Text(
               text,

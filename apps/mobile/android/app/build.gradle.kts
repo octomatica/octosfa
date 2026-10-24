@@ -87,4 +87,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // FileProvider for files of the messenger (ADR-0114 p. 3); already in the tree via plugins.
+    implementation("androidx.core:core-ktx:1.13.1")
 }

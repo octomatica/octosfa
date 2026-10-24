@@ -38,3 +38,23 @@ class PluginGallerySource implements GallerySource {
     return picked?.path;
   }
 }
+
+/// Pictures from the gallery for a message of the messenger, several at once (ADR-0114).
+abstract interface class MultiGallerySource {
+  /// Paths of copies the app may delete, at most [limit]; none when the person picked none.
+  Future<List<String>> pickMany(int limit);
+}
+
+/// [MultiGallerySource] over the `image_picker` plugin: the system photo picker.
+class PluginMultiGallerySource implements MultiGallerySource {
+  const PluginMultiGallerySource();
+
+  @override
+  Future<List<String>> pickMany(int limit) async {
+    // A message takes one picture at least: the plugin wants a limit of 2 or more for several.
+    final picked = limit < 2
+        ? [?await ImagePicker().pickImage(source: ImageSource.gallery)]
+        : await ImagePicker().pickMultiImage(limit: limit);
+    return [for (final p in picked.take(limit)) p.path];
+  }
+}

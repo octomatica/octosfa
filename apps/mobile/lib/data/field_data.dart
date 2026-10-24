@@ -296,6 +296,17 @@ class FieldData {
     _db.outlets,
   )..where((o) => o.id.equals(id))).getSingleOrNull();
 
+  /// Visit [id] of [userId] on this phone, if any: a card in a chat opens only the user's own
+  /// visits (the app shows no visits of others, RFC-4).
+  Future<VisitRow?> ownVisit(String id, String userId) => (_db.select(
+    _db.visits,
+  )..where((v) => v.id.equals(id) & v.userId.equals(userId))).getSingleOrNull();
+
+  /// Task [id] as the last pull brought it, if the phone has it.
+  Future<TaskRow?> task(String id) => (_db.select(
+    _db.visitTasks,
+  )..where((t) => t.id.equals(id))).getSingleOrNull();
+
   /// The current config of [projectId], if the device has it.
   Future<CurrentConfig?> currentConfig(String projectId) async {
     final row = await (_db.select(

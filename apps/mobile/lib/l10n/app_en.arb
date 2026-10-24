@@ -1058,5 +1058,77 @@
         "type": "int"
       }
     }
+  },
+  "chatAttach": "Attach",
+  "chatAttachCamera": "Camera",
+  "chatAttachGallery": "Gallery",
+  "chatAttachFile": "File: PDF, Excel, CSV",
+  "chatAttachLimit": "Up to {count} photos and files in one message.",
+  "@chatAttachLimit": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatRemoveAttachment": "Remove",
+  "chatPhotoTooLarge": "The photo is larger than 2 MB.",
+  "chatFileTooLarge": "«{name}» is larger than 20 MB.",
+  "@chatFileTooLarge": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatFileWrongType": "«{name}»: only PDF, Excel and CSV files can be sent.",
+  "@chatFileWrongType": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatPhotoUnreadable": "Could not read the picture.",
+  "chatPhoto": "Photo",
+  "chatPhotos": "{count, plural, one{{count} photo} other{{count} photos}}",
+  "@chatPhotos": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "chatAttachment": "Attachment",
+  "chatExpired": "Deleted after the storage period",
+  "chatSizeKb": "{size} KB",
+  "@chatSizeKb": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "chatSizeMb": "{size} MB",
+  "@chatSizeMb": {
+    "placeholders": {
+      "size": {
+        "type": "String"
+      }
+    }
+  },
+  "chatFileOpenFailed": "Could not open the file. Try again when the phone is online.",
+  "chatPhotoFailed": "The photo did not load. Tap to try again.",
+  "chatCardUnavailable": "It is not on this phone.",
+  "chatPhotoOf": "{index} of {total}",
+  "@chatPhotoOf": {
+    "placeholders": {
+      "index": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
   }
 }

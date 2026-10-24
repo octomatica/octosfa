@@ -2655,6 +2655,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{count, plural, one{{count} member} other{{count} members}}'**
   String chatMembers(int count);
+
+  /// No description provided for @chatAttach.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach'**
+  String get chatAttach;
+
+  /// No description provided for @chatAttachCamera.
+  ///
+  /// In en, this message translates to:
+  /// **'Camera'**
+  String get chatAttachCamera;
+
+  /// No description provided for @chatAttachGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Gallery'**
+  String get chatAttachGallery;
+
+  /// No description provided for @chatAttachFile.
+  ///
+  /// In en, this message translates to:
+  /// **'File: PDF, Excel, CSV'**
+  String get chatAttachFile;
+
+  /// No description provided for @chatAttachLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Up to {count} photos and files in one message.'**
+  String chatAttachLimit(int count);
+
+  /// No description provided for @chatRemoveAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove'**
+  String get chatRemoveAttachment;
+
+  /// No description provided for @chatPhotoTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The photo is larger than 2 MB.'**
+  String get chatPhotoTooLarge;
+
+  /// No description provided for @chatFileTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'«{name}» is larger than 20 MB.'**
+  String chatFileTooLarge(String name);
+
+  /// No description provided for @chatFileWrongType.
+  ///
+  /// In en, this message translates to:
+  /// **'«{name}»: only PDF, Excel and CSV files can be sent.'**
+  String chatFileWrongType(String name);
+
+  /// No description provided for @chatPhotoUnreadable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not read the picture.'**
+  String get chatPhotoUnreadable;
+
+  /// No description provided for @chatPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Photo'**
+  String get chatPhoto;
+
+  /// No description provided for @chatPhotos.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} photo} other{{count} photos}}'**
+  String chatPhotos(int count);
+
+  /// No description provided for @chatAttachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachment'**
+  String get chatAttachment;
+
+  /// No description provided for @chatExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted after the storage period'**
+  String get chatExpired;
+
+  /// No description provided for @chatSizeKb.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} KB'**
+  String chatSizeKb(String size);
+
+  /// No description provided for @chatSizeMb.
+  ///
+  /// In en, this message translates to:
+  /// **'{size} MB'**
+  String chatSizeMb(String size);
+
+  /// No description provided for @chatFileOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the file. Try again when the phone is online.'**
+  String get chatFileOpenFailed;
+
+  /// No description provided for @chatPhotoFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The photo did not load. Tap to try again.'**
+  String get chatPhotoFailed;
+
+  /// No description provided for @chatCardUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'It is not on this phone.'**
+  String get chatCardUnavailable;
+
+  /// No description provided for @chatPhotoOf.
+  ///
+  /// In en, this message translates to:
+  /// **'{index} of {total}'**
+  String chatPhotoOf(int index, int total);
 }
 
 class _AppLocalizationsDelegate

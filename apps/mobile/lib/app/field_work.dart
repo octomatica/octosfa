@@ -3,10 +3,13 @@ import 'dart:io';
 import 'package:uuid/uuid.dart';
 
 import '../auth/session.dart';
+import '../chat/chat_attachments.dart';
 import '../chat/messenger.dart';
 import '../data/field_data.dart';
 import '../data/team.dart';
 import '../device/about_app.dart';
+import '../device/file_opener.dart';
+import '../device/links.dart';
 import '../device/share.dart';
 import '../device/storage.dart';
 import '../data/visits.dart';
@@ -45,9 +48,16 @@ class FieldWork {
     this.about,
     this.share = const PluginTextShare(),
     this.messenger,
+    this.chatGallery = const PluginMultiGallerySource(),
+    this.chatFiles = const PluginChatFileSource(),
+    this.links = const PluginLinkOpener(),
+    FileOpener? fileOpener,
     DateTime Function()? clock,
     String Function()? newId,
-  }) : clock = clock ?? DateTime.now,
+  }) : fileOpener =
+           fileOpener ??
+           (Platform.isAndroid ? const PlatformFileOpener() : null),
+       clock = clock ?? DateTime.now,
        newId = newId ?? const Uuid().v4;
 
   final FieldData data;
@@ -92,6 +102,19 @@ class FieldWork {
   /// Makes the messenger of a signed-in user (ADR-0100); the main screen makes one while the
   /// project has it on. Null — no «Chats» tab (widget tests of others).
   final Messenger Function(Session session)? messenger;
+
+  /// Photos of a chat message from the gallery, several at once (ADR-0114).
+  final MultiGallerySource chatGallery;
+
+  /// Files of a chat message: the system picker of documents (ADR-0114).
+  final ChatFileSource chatFiles;
+
+  /// Opens a file of a chat message in the phone's app for it (ADR-0114).
+  final LinkOpener links;
+
+  /// Opens a downloaded file of a chat message on Android, without a copy in Downloads; null on
+  /// iOS, which shows the file by its link (ADR-0114 p. 3).
+  final FileOpener? fileOpener;
 
   final DateTime Function() clock;
   final String Function() newId;
