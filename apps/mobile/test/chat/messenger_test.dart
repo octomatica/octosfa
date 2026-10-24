@@ -98,7 +98,7 @@ void main() {
   );
 
   test(
-    'the queue keeps the order; a refused message waits for «Retry»',
+    'a refused message waits for «Retry»; the rest of the queue goes on',
     () async {
       server.reject = true;
       final first = messenger.send(teamChat, 'one');
@@ -121,6 +121,66 @@ void main() {
       ]);
     },
   );
+
+  test('offline every message of the queue is «Not sent»; all go in order, '
+      'once each', () async {
+    server.offline = true;
+    final sent = [
+      for (final text in ['one', 'two', 'three'])
+        messenger.send(teamChat, text),
+    ];
+    await settle();
+    expect(messenger.pending(teamChat).map((m) => m.failed), [
+      true,
+      true,
+      true,
+    ]);
+
+    server.offline = false;
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    expect(messenger.pending(teamChat), isEmpty);
+    expect(server.chats[teamChat]!.messages.map((m) => m['text']), [
+      'one',
+      'two',
+      'three',
+    ]);
+    for (final m in sent) {
+      expect(server.puts[m.id], 1);
+    }
+  });
+
+  for (final (name, status) in [
+    ('503 during a deploy', 503),
+    ('500', 500),
+    ('429', 429),
+    ('an answer broken off', -1),
+  ]) {
+    test(
+      '$name: the message waits and goes by itself, no «No connection»',
+      () async {
+        server.failing = status;
+        final message = messenger.send(teamChat, 'Later');
+        await settle();
+        final waiting = messenger.pending(teamChat).single;
+        expect(waiting.failed, isTrue);
+        expect(waiting.rejected, isFalse);
+        expect(messenger.offline, isFalse);
+
+        server.failing = null;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        expect(messenger.pending(teamChat), isEmpty);
+        expect(server.chats[teamChat]!.messages.single['id'], message.id);
+      },
+    );
+  }
+
+  test('after dispose a message is not queued', () async {
+    await messenger.dispose();
+    messenger.send(teamChat, 'Too late');
+    messenger.retry(teamChat, 'x');
+    expect(messenger.pending(teamChat), isEmpty);
+    expect(server.puts, isEmpty);
+  });
 
   test('a new connection sends what is waiting', () async {
     messenger.resume();

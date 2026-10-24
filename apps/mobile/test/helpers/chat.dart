@@ -72,6 +72,16 @@ class FakeChatServer implements HttpClientAdapter {
 
   /// The next `PUT` is stored, but its answer is lost on the way back.
   bool loseNextAnswer = false;
+
+  /// Every request is answered with this status (a deploy: 502, 503), or broken off midway
+  /// with `-1`.
+  int? failing;
+
+  /// The first page of a history waits for this after it is read (an answer on the way).
+  Completer<void>? holdHistory;
+
+  /// `after` of every history read since the start.
+  final afters = <int>[];
   List<Map<String, Object?>> contacts = [
     {'id': supervisorId, 'name': names[supervisorId], 'role': 'supervisor'},
     {'id': adminId, 'name': names[adminId], 'role': 'project_admin'},
@@ -243,6 +253,15 @@ class FakeChatServer implements HttpClientAdapter {
         error: const SocketException('offline'),
       );
     }
+    if (failing case final status?) {
+      if (status < 0) {
+        throw DioException(
+          requestOptions: options,
+          error: const HttpException('Connection closed before full header'),
+        );
+      }
+      return _json(status, {'statusCode': status, 'message': 'unavailable'});
+    }
     if (disabled) {
       return _json(403, {
         'statusCode': 403,
@@ -293,6 +312,7 @@ class FakeChatServer implements HttpClientAdapter {
         final after = q['after'] == null ? null : int.parse('${q['after']}');
         var page = chat.messages;
         bool more;
+        if (after != null) afters.add(after);
         if (after != null) {
           page = page.where((m) => (m['seq']! as int) > after).toList();
           more = page.length > limit;
@@ -306,12 +326,14 @@ class FakeChatServer implements HttpClientAdapter {
               .skip(page.length > limit ? page.length - limit : 0)
               .toList();
         }
-        return _json(200, {
+        final answer = {
           'messages': [for (final m in page) _withReads(chat, m)],
           'has_more': more,
           'last_seq': chat.lastSeq,
           'read_seq': chat.members[userId] ?? 0,
-        });
+        };
+        if (after == null && before == null) await holdHistory?.future;
+        return _json(200, answer);
       case ['messages', final id] when method == 'PUT':
         puts[id] = (puts[id] ?? 0) + 1;
         if (reject || !chat.canWrite) {

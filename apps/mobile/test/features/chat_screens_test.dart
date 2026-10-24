@@ -17,6 +17,7 @@ import '../helpers/chat.dart';
 import '../helpers/fake_api.dart' show projectId, userId;
 import '../helpers/field_harness.dart';
 import '../helpers/l10n.dart';
+import '../helpers/team.dart';
 
 /// The «Chats» tab and a chat (RFC-4 «Мессенджер», scenarios C-1, C-4, C-5 of messenger.md).
 void main() {
@@ -451,6 +452,23 @@ void main() {
       await settle(tester);
       expect(find.byKey(const Key('tab.chats')), findsNothing);
       expect(find.byKey(const Key('chats.list')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testScreens('a supervisor has four tabs: «Chats» after «Team»', (
+      tester,
+    ) async {
+      await seedTeam(db);
+      await messengerSwitch(true);
+      final work = fieldWork(db, dir, team: true, messenger: (_) => messenger);
+      await tester.pumpWidget(app(HomeScreen(session: session, work: work)));
+      await settle(tester);
+      final labels = tester
+          .widgetList<NavigationDestination>(find.byType(NavigationDestination))
+          .map((d) => d.label)
+          .toList();
+      expect(labels, ['My day', 'Outlets', 'Team', 'Chats']);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
     });

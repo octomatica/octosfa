@@ -168,6 +168,29 @@ void main() {
     ]);
   });
 
+  test('the phone\'s clock ahead: the cached token is not sent again, a new '
+      'pair is; a renewal\'s ready is not a new connection', () async {
+    final client = realtime();
+    addTearDown(client.dispose);
+    final readies = <void>[];
+    client.readies.listen(readies.add);
+    client.start();
+    await settle();
+    // By the phone's clock the token is about to expire, the cache still holds it.
+    sockets.ready(expiresAt: now.add(const Duration(seconds: 5)));
+    await settle();
+    expect(refreshes, 1);
+    expect(sockets.current.sent.map((f) => f['token']), [
+      'access-1',
+      'access-2',
+    ]);
+
+    sockets.ready(expiresAt: now.add(const Duration(minutes: 15)));
+    await settle();
+    expect(readies, hasLength(1));
+    expect(sockets.opened, hasLength(1));
+  });
+
   test('stop closes without a reconnect; an ended session stops', () async {
     final client = realtime();
     addTearDown(client.dispose);

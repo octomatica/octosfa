@@ -65,6 +65,10 @@ enum ChatFailure {
   /// Not the user's chat (404, 403 `not_allowed`).
   notFound,
 
+  /// The server could not answer for a while (5xx, 408, 429, an answer broken off): a message
+  /// waits and goes again by itself, like without the network, but «No connection» stays off.
+  unavailable,
+
   /// Anything else.
   other,
 }
@@ -90,6 +94,7 @@ ChatFailure chatFailureOf(Object error) {
       DioExceptionType.sendTimeout ||
       DioExceptionType.receiveTimeout => ChatFailure.offline,
       _ when error.error is SocketException => ChatFailure.offline,
+      _ when error.error is IOException => ChatFailure.unavailable,
       _ => ChatFailure.other,
     };
   }
@@ -98,6 +103,8 @@ ChatFailure chatFailureOf(Object error) {
   return switch (response.statusCode) {
     403 when code == 'messenger_disabled' => ChatFailure.disabled,
     403 || 404 => ChatFailure.notFound,
+    408 || 429 => ChatFailure.unavailable,
+    final int status when status >= 500 => ChatFailure.unavailable,
     _ => ChatFailure.other,
   };
 }
@@ -406,6 +413,8 @@ class Messenger {
       createdAt: _clock(),
       replyTo: replyTo,
     );
+    // The messenger was turned off while a chat screen stayed open.
+    if (_disposed) return message;
     (_queues[chatId] ??= []).add(message);
     _pending.add(chatId);
     unawaited(_flush(chatId));
@@ -415,7 +424,7 @@ class Messenger {
   /// «Retry» of a message that was not sent.
   void retry(String chatId, String messageId) {
     final queue = _queues[chatId];
-    if (queue == null) return;
+    if (queue == null || _disposed) return;
     final i = queue.indexWhere((m) => m.id == messageId);
     if (i < 0) return;
     queue[i] = queue[i]._as(failed: false);
@@ -429,8 +438,8 @@ class Messenger {
     }
   }
 
-  /// Sends the queue of [chatId] in order; a failure of the network stops it (the order stays) and
-  /// a timer tries again.
+  /// Sends the queue of [chatId] in order; a failure of the network or of the server for a while
+  /// stops it (the order stays, the whole rest is «Not sent») and a timer tries again.
   Future<void> _flush(String chatId) async {
     if (!_flushing.add(chatId)) return;
     try {
@@ -461,8 +470,11 @@ class Messenger {
           if (_disposed) return;
           final i = queue.indexWhere((m) => m.id == next.id);
           if (i < 0) continue;
-          if (e.failure == ChatFailure.offline) {
-            queue[i] = next._as(failed: true);
+          if (e.failure == ChatFailure.offline ||
+              e.failure == ChatFailure.unavailable) {
+            for (var j = 0; j < queue.length; j++) {
+              if (!queue[j].rejected) queue[j] = queue[j]._as(failed: true);
+            }
             _pending.add(chatId);
             _scheduleRetry();
             break;

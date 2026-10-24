@@ -233,6 +233,9 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<void>? _catchingUp;
   bool _catchUpAgain = false;
 
+  /// An event or a new connection came while the chat was loading: read it again after.
+  bool _missed = false;
+
   @override
   Future<void> close() async {
     for (final s in _subscriptions) {
@@ -254,6 +257,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   Future<void> _onOpened(ChatOpened event, Emitter<ChatState> emit) async {
     // Opened again by «Try again» or a reconnect: the streams are followed already.
     if (_subscriptions.isEmpty) _follow();
+    _missed = false;
     emit(
       state.copyWith(
         loading: true,
@@ -278,6 +282,11 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
         ),
       );
       unawaited(_markRead());
+      if (_missed) {
+        _missed = false;
+        await _reloadDetails(emit);
+        await _catchUp(emit);
+      }
     } on ChatException catch (e) {
       emit(state.copyWith(loading: false, failure: e.failure));
     }
@@ -339,6 +348,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
   }
 
   Future<void> _onFrame(_FrameReceived event, Emitter<ChatState> emit) async {
+    if (state.loading) {
+      _missed = true;
+      return;
+    }
     switch (event.frame) {
       case MessageCreatedEvent(chatId: final id, :final seq) when id == chatId:
         if (seq > state.lastSeq) await _catchUp(emit);
@@ -370,6 +383,10 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
     _Reconnected event,
     Emitter<ChatState> emit,
   ) async {
+    if (state.loading) {
+      _missed = true;
+      return;
+    }
     if (state.details == null) {
       add(const ChatOpened());
       return;

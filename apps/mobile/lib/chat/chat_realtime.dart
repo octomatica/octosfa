@@ -91,6 +91,12 @@ class ChatRealtime {
   /// A 4401 right after a refreshed token: the next one waits as a drop does.
   bool _refreshed = false;
 
+  /// The token of the last `auth` of this connection.
+  String? _sentToken;
+
+  /// The first `ready` of this connection went to [readies].
+  bool _announced = false;
+
   /// Bumped by every [start] and [stop]: a connection of an older generation ends quietly.
   int _generation = 0;
   bool _disposed = false;
@@ -181,6 +187,8 @@ class ChatRealtime {
       onError: (Object _) {},
       onDone: () => unawaited(_closed(channel, generation)),
     );
+    _announced = false;
+    _sentToken = token;
     _send(AuthFrame(token: token, projectId: projectId));
   }
 
@@ -207,7 +215,11 @@ class ChatRealtime {
         _refreshed = false;
         _set(RealtimeState.ready);
         _scheduleRenewal(expiresAt, generation);
-        _readies.add(null);
+        // A `ready` to a renewal is the same connection: nothing was missed.
+        if (!_announced) {
+          _announced = true;
+          _readies.add(null);
+        }
       case PongFrame():
         break;
       default:
@@ -224,8 +236,12 @@ class ChatRealtime {
     if (wait.isNegative) wait = Duration.zero;
     _renew = Timer(wait, () async {
       try {
-        final token = await _token();
+        var token = await _token();
+        // The phone's clock is ahead: the cached token is the one sent, a new pair is needed, or
+        // the server answers the same `expires_at` and the renewal repeats at once.
+        if (token == _sentToken) token = await _refreshToken();
         if (generation == _generation) {
+          _sentToken = token;
           _send(AuthFrame(token: token, projectId: projectId));
         }
       } on Object {

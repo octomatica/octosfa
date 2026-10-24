@@ -224,6 +224,7 @@ class _ChatViewState extends State<_ChatView> {
                   ChatFailure.offline => l10n.chatLoadOffline,
                   ChatFailure.notFound => l10n.chatNotFound,
                   ChatFailure.disabled => l10n.chatsDisabled,
+                  ChatFailure.unavailable ||
                   ChatFailure.other => l10n.chatLoadError,
                 },
                 key: const Key('chat.failure'),
@@ -231,6 +232,7 @@ class _ChatViewState extends State<_ChatView> {
                 style: Theme.of(context).textTheme.bodyLarge,
               ),
               if (failure == ChatFailure.offline ||
+                  failure == ChatFailure.unavailable ||
                   failure == ChatFailure.other)
                 TextButton(
                   onPressed: () =>

@@ -132,7 +132,9 @@ class _ChatsTabState extends State<ChatsTab> {
       }
       return _message(switch (failure) {
         ChatFailure.disabled => l10n.chatsDisabled,
-        ChatFailure.other || ChatFailure.notFound => l10n.chatsError,
+        ChatFailure.other ||
+        ChatFailure.unavailable ||
+        ChatFailure.notFound => l10n.chatsError,
         _ => l10n.chatsOffline,
       });
     }
