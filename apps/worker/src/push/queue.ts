@@ -180,10 +180,16 @@ export async function deliver(deps: DeliverDeps, job: PushJob): Promise<Delivery
         result.sent.push(device.deviceId);
         break;
       case "unregistered":
-        await deps.db.withContext({}, (tx) =>
-          tx.execute(sql`SELECT push_token_unregistered(${device.deviceId}, ${device.token})`),
-        );
-        result.unregistered += 1;
+        try {
+          await deps.db.withContext({}, (tx) =>
+            tx.execute(sql`SELECT push_token_unregistered(${device.deviceId}, ${device.token})`),
+          );
+          result.unregistered += 1;
+        } catch (err) {
+          // Retried with the devices done so far kept; the error of the driver carries the token
+          // among its parameters, so only its code goes on (BullMQ keeps the failure reason).
+          result.retry = { code: `DB_${errorCode(err) ?? "ERROR"}`, ...retryAfterOf(result.retry) };
+        }
         break;
       case "retry":
         result.retry = {
@@ -204,6 +210,9 @@ export async function deliver(deps: DeliverDeps, job: PushJob): Promise<Delivery
   }
   return result;
 }
+
+const retryAfterOf = (retry: Delivery["retry"]) =>
+  retry?.retryAfterMs === undefined ? {} : { retryAfterMs: retry.retryAfterMs };
 
 /** Thrown to have BullMQ retry the job; the backoff reads `retryAfterMs`. */
 export class RetryLater extends Error {

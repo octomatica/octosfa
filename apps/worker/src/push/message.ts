@@ -53,10 +53,13 @@ export const PUSH_TTL_MS = 3_600_000;
  * background push with priority 5, which the system may delay or drop.
  */
 export function syncMessage(job: PushJob): FcmMessage {
-  const expiresAt = Math.floor((Date.parse(job.createdAt) + PUSH_TTL_MS) / 1000);
+  const expiresMs = Date.parse(job.createdAt) + PUSH_TTL_MS;
+  const expiresAt = Math.floor(expiresMs / 1000);
+  // What is left of the hour, at least a second: FCM drops the message after it.
+  const ttl = Math.max(1, Math.floor((expiresMs - Date.now()) / 1000));
   return {
     data: { type: "sync", project_id: job.projectId },
-    android: { priority: "NORMAL", ttl: `${PUSH_TTL_MS / 1000}s` },
+    android: { priority: "NORMAL", ttl: `${ttl}s` },
     apns: {
       headers: {
         "apns-push-type": "background",

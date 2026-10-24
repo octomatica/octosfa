@@ -225,7 +225,8 @@ export function classify(status: number, body: unknown, headers: Headers): SendR
   const details = Array.isArray(error?.details) ? error.details : [];
   const fcmCode = details.find((d) => typeof d.errorCode === "string")?.errorCode;
   const code = fcmCode ?? error?.status ?? `HTTP_${status}`;
-  if (code === "UNREGISTERED" || status === 404) return { outcome: "unregistered", code };
+  // Only FCM's own code clears a token: a bare 404 may come from a proxy or a wrong address.
+  if (code === "UNREGISTERED") return { outcome: "unregistered", code };
   if (status === 400) {
     // INVALID_ARGUMENT names the field: a bad token is the device's, anything else is ours.
     const badToken = details.some((d) =>
@@ -233,8 +234,10 @@ export function classify(status: number, body: unknown, headers: Headers): SendR
     );
     return badToken ? { outcome: "unregistered", code } : { outcome: "invalid", code };
   }
-  // SENDER_ID_MISMATCH is 403 too: a token of another Firebase project — every token is, when the
-  // key belongs to the wrong project, so it is an alert and never clears tokens.
+  // SENDER_ID_MISMATCH: this token belongs to another Firebase project (another build of the app).
+  // Not the key's fault and not a reason to clear the token (with a key of the wrong project every
+  // token would get it): the device is skipped and the error reported, the others are sent.
+  if (code === "SENDER_ID_MISMATCH") return { outcome: "invalid", code };
   if (status === 401 || status === 403) {
     return { outcome: "auth", code: status === 401 ? "UNAUTHENTICATED" : code };
   }

@@ -70,7 +70,7 @@ describe("send", () => {
       message: {
         token: "device-token-1",
         data: { type: "sync", project_id: "p" },
-        android: { priority: "NORMAL", ttl: "3600s" },
+        android: { priority: "NORMAL", ttl: expect.stringMatching(/^\d+s$/) },
         apns: {
           headers: { "apns-push-type": "background", "apns-priority": "5" },
           payload: { aps: { "content-available": 1 } },
@@ -135,7 +135,8 @@ describe("classify", () => {
       outcome: "unregistered",
       code: "UNREGISTERED",
     });
-    expect(classify(404, {}, headers())).toEqual({ outcome: "unregistered", code: "HTTP_404" });
+    // A bare 404 (a proxy, a wrong address) clears nothing.
+    expect(classify(404, {}, headers())).toEqual({ outcome: "invalid", code: "HTTP_404" });
     expect(sort(fcmError(400, "INVALID_ARGUMENT", "INVALID_ARGUMENT", "message.token"))).toEqual({
       outcome: "unregistered",
       code: "INVALID_ARGUMENT",
@@ -149,9 +150,9 @@ describe("classify", () => {
     expect(classify(413, "not json", headers())).toEqual({ outcome: "invalid", code: "HTTP_413" });
   });
 
-  test("a wrong key or project is an alert and never clears tokens", () => {
+  test("a wrong key is an alert; a token of another project is skipped; neither clears tokens", () => {
     expect(sort(fcmError(403, "PERMISSION_DENIED", "SENDER_ID_MISMATCH"))).toEqual({
-      outcome: "auth",
+      outcome: "invalid",
       code: "SENDER_ID_MISMATCH",
     });
     expect(sort(fcmError(403, "PERMISSION_DENIED"))).toEqual({

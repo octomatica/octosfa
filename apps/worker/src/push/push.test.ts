@@ -359,18 +359,20 @@ describe("queue and worker", () => {
     fake.answer("token-gone", fcmError(404, "NOT_FOUND", "UNREGISTERED"));
     const stats = createPushStats();
     const queue = createPushQueue(valkey.url);
+    const lines: string[] = [];
+    const logger = pino({ level: "debug" }, { write: (l: string) => void lines.push(l) });
     const worker = startPushWorker({
       redisUrl: valkey.url,
       db: app,
       fcm,
       compose: composeAll,
-      logger: silent,
+      logger,
       stats,
     });
     const dispatcher = startPushDispatcher({
       db: app,
       queue,
-      logger: silent,
+      logger,
       stats,
       pollMs: 60_000,
     });
@@ -393,6 +395,8 @@ describe("queue and worker", () => {
         retried: 1,
       });
       expect(await rows()).toEqual([]);
+      // P-8: tokens never reach the log.
+      expect(lines.join("")).not.toContain("token-");
     } finally {
       await dispatcher.stop();
       await worker.close();

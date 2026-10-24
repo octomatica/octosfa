@@ -88,7 +88,12 @@ export async function claimBatch(
             kind: row.kind,
             entityId: row.entity_id,
             userId,
-            createdAt: new Date(row.created_at).toISOString(),
+            // A `sync` job stands for its window: it lives from the time it is queued, so a row
+            // held back by a Valkey outage does not make the window's later events expire with it.
+            createdAt: (row.kind === "sync"
+              ? new Date(now)
+              : new Date(row.created_at)
+            ).toISOString(),
           }),
         ),
       );
@@ -139,14 +144,15 @@ export function startPushDispatcher(deps: PushDispatcherDeps): PushDispatcher {
     });
   }
 
-  async function drain() {
+  /** Rounds until nothing is left; false — some project could not be queued. */
+  async function drain(): Promise<boolean> {
     // A project whose batch failed sits out the round: the others must not wait behind it.
     const broken = new Set<string>();
     for (;;) {
       let progress = 0;
       const projects = await pendingPushProjects(deps.db, 20 + broken.size);
       for (const project of projects.filter((p) => !broken.has(p.projectId))) {
-        if (stopped) return;
+        if (stopped) return broken.size === 0;
         try {
           const result = await claimBatch(deps.db, project, deps.queue, now());
           deps.stats.add("queued", result.queued);
@@ -166,7 +172,7 @@ export function startPushDispatcher(deps: PushDispatcherDeps): PushDispatcher {
           failing = true;
         }
       }
-      if (progress === 0) return;
+      if (progress === 0) return broken.size === 0;
     }
   }
 
@@ -183,11 +189,12 @@ export function startPushDispatcher(deps: PushDispatcherDeps): PushDispatcher {
           await listen().catch((err) => {
             deps.logger.warn({ code: errorCode(err) }, "push: cannot LISTEN, polling");
           });
-          await drain();
+          // A round where a project could not be queued is no sign of life: a long Valkey or
+          // Postgres outage shows as `stale: ["push"]` in the alerts.
+          if (await drain()) beatAt = Date.now();
         } catch (err) {
           deps.logger.warn({ code: errorCode(err) }, "push: round failed");
         }
-        beatAt = Date.now();
       } while (again && !stopped);
       running = undefined;
     })();
