@@ -547,6 +547,17 @@ describe("«Announcements» (C-3)", () => {
   });
 });
 
+describe("push of a team chat (ADR-0118)", () => {
+  test("every active member but the author: not the deactivated one", async () => {
+    const team = await chatOf(t.s, "team", (c) => c.supervisor?.id === S);
+    const sent = await send(t.s, team.id, { text: "План готов" });
+    expect(sent.statusCode).toBe(201);
+    expect(await pushEvents(h.db.ownerUrl, { entity: sent.json().id })).toEqual([
+      expect.objectContaining({ kind: "chat.message", recipients: [W, PEOPLE.w3.id].sort() }),
+    ]);
+  });
+});
+
 describe("groups", () => {
   test("a supervisor makes a group of their subtree; a field worker cannot make one", async () => {
     expect(
@@ -571,7 +582,12 @@ describe("groups", () => {
     // A Project admin outside the group does not see it.
     const byAdmin = await call(t.pa, "POST", `/chats/${id}/members`, { user_ids: [PEOPLE.w2.id] });
     expect(byAdmin.statusCode).toBe(404);
-    expect((await send(t.w, id, { text: "В группе" })).statusCode).toBe(201);
+    const inGroup = await send(t.w, id, { text: "В группе" });
+    expect(inGroup.statusCode).toBe(201);
+    // P-2: the other members of the group, not its author.
+    expect(await pushEvents(h.db.ownerUrl, { entity: inGroup.json().id })).toEqual([
+      expect.objectContaining({ kind: "chat.message", recipients: [S, PEOPLE.w3.id].sort() }),
+    ]);
     // W leaves, then the chat is gone for them.
     expect((await call(t.w, "DELETE", `/chats/${id}/members/${W}`)).statusCode).toBe(204);
     expect((await call(t.w, "GET", `/chats/${id}`)).statusCode).toBe(404);

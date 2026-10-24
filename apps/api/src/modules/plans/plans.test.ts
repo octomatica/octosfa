@@ -261,19 +261,36 @@ describe("S3-2: a rule from the form", () => {
   test("a change without effect writes nothing", async () => {
     const seq = await maxSeq();
     const events = await martEvents(h.db.ownerUrl, { kind: "plan_changed" });
+    const syncs = await pushEvents(h.db.ownerUrl, { kind: "sync" });
     const res = await call("PATCH", `/projects/${P}/plan-rules/${ruleId}`, { position: 2 });
     expect(res.statusCode).toBe(200);
     expect(await maxSeq()).toBe(seq);
     expect(await martEvents(h.db.ownerUrl, { kind: "plan_changed" })).toEqual(events);
-    expect(await pushEvents(h.db.ownerUrl, { kind: "sync" })).toHaveLength(2);
+    expect(await pushEvents(h.db.ownerUrl, { kind: "sync" })).toEqual(syncs);
+  });
+
+  test("a new position of today's visit wakes the worker's phones (ADR-0118)", async () => {
+    const syncs = (await pushEvents(h.db.ownerUrl, { kind: "sync", recipient: W })).length;
+    const res = await call("PATCH", `/projects/${P}/plan-rules/${ruleId}`, { position: 3 });
+    expect(res.statusCode).toBe(200);
+    expect((await pushEvents(h.db.ownerUrl, { kind: "sync", recipient: W })).length).toBe(
+      syncs + 1,
+    );
+    expect(
+      (await call("PATCH", `/projects/${P}/plan-rules/${ruleId}`, { position: 2 })).statusCode,
+    ).toBe(200);
   });
 
   test("deactivation removes the future plan and keeps the assignment", async () => {
+    const syncs = (await pushEvents(h.db.ownerUrl, { kind: "sync", recipient: W })).length;
     const res = await call("PATCH", `/projects/${P}/plan-rules/${ruleId}`, { active: false });
     expect(res.statusCode).toBe(200);
     expect(res.json().active).toBe(false);
     // Friday 16th is today: removed too; Thursday 15th is past.
     expect(await activeDates(W, O.one)).toEqual(["2026-10-15"]);
+    expect((await pushEvents(h.db.ownerUrl, { kind: "sync", recipient: W })).length).toBe(
+      syncs + 1,
+    );
     const assigned = await query(
       h.db.ownerUrl,
       "SELECT active FROM assignment WHERE user_id = $1 AND outlet_id = $2",
