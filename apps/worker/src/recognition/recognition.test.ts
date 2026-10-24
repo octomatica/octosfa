@@ -18,7 +18,7 @@ import {
 import { type Minio, startMinio, startValkey, type Valkey } from "../../test/storage.ts";
 import { createPhotoFiles, type PhotoFiles } from "../thumbs/files.ts";
 import { createFakeProvider, FAKE_MIN_BYTES } from "./fake.ts";
-import { failureCode, type RecognitionJob, runRecognition } from "./job.ts";
+import { failureCode, MAX_SEND_ATTEMPTS, type RecognitionJob, runRecognition } from "./job.ts";
 import { planProject, WAIT_FOR_PHOTOS_HOURS } from "./plan.ts";
 import {
   InvalidRecognitionResponse,
@@ -484,6 +484,63 @@ describe("a job", () => {
       "provider_error",
     );
     expect(await row(id)).toMatchObject({ status: "queued", attempts: 1 });
+  });
+});
+
+describe("guards before a paid call", () => {
+  test("recognition switched off after queueing: nothing is sent, the row is over_limit", async () => {
+    const { id } = await queuedQuestion();
+    await setLimit(0);
+    const provider: ShelfRecognitionProvider = {
+      name: "never",
+      recognize: () => Promise.reject(new Error("must not be called")),
+    };
+    expect(await runRecognition({ db: app, files, provider }, jobOf(id))).toEqual({
+      outcome: "finished",
+      status: "over_limit",
+    });
+    expect(await row(id)).toMatchObject({ status: "over_limit", charged_photos: 0 });
+  });
+
+  test("a row out of calls fails without another call", async () => {
+    const { id } = await queuedQuestion();
+    await query(db.ownerUrl, `UPDATE shelf_recognition SET attempts = $2 WHERE id = $1`, [
+      id,
+      MAX_SEND_ATTEMPTS,
+    ]);
+    const provider: ShelfRecognitionProvider = {
+      name: "never",
+      recognize: () => Promise.reject(new Error("must not be called")),
+    };
+    expect(await runRecognition({ db: app, files, provider }, jobOf(id))).toEqual({
+      outcome: "finished",
+      status: "failed",
+    });
+    expect(await row(id)).toMatchObject({ status: "failed", error: "provider_error" });
+  });
+
+  test("an asynchronous answer off the contract fails at once, the ticket is not polled again", async () => {
+    const { id } = await queuedQuestion();
+    let polls = 0;
+    const provider: ShelfRecognitionProvider = {
+      name: "async",
+      recognize: async () => ({ state: "pending", ticket: "t-1", retryAfterSeconds: 1 }),
+      poll: async () => {
+        polls += 1;
+        return { state: "done", response: { status: "ok" } };
+      },
+    };
+    await runRecognition({ db: app, files, provider }, jobOf(id));
+    expect(await runRecognition({ db: app, files, provider }, jobOf(id))).toEqual({
+      outcome: "finished",
+      status: "failed",
+    });
+    expect(polls).toBe(1);
+    expect(await row(id)).toMatchObject({
+      status: "failed",
+      error: "invalid_response",
+      provider_ticket: null,
+    });
   });
 });
 

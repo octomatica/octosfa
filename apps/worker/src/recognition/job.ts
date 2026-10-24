@@ -29,6 +29,11 @@ export type RecognitionFailure = "provider_error" | "invalid_response" | "reject
 
 /** A provider call gives up after this long (the photos of a question go in one call). */
 export const CALL_TIMEOUT_MS = 120_000;
+/**
+ * Calls a row may make in all, whoever runs it: Valkey losing a job, or a crash before the row is
+ * marked, gives the job fresh BullMQ attempts, but never more paid calls than this.
+ */
+export const MAX_SEND_ATTEMPTS = 5;
 /** A pending job of an asynchronous provider is given up this long after the row was queued. */
 export const PENDING_TIMEOUT_MS = 24 * 60 * 60_000;
 
@@ -41,8 +46,11 @@ export interface RecognitionDeps {
 }
 
 export type RecognitionJobResult =
-  /** The row is counted (`ok`, `partial`, `bad_photo`) or `failed` by the pending timeout. */
-  | { outcome: "finished"; status: "ok" | "partial" | "bad_photo" | "failed" }
+  /**
+   * The row is counted (`ok`, `partial`, `bad_photo`), `failed` (pending timeout, out of calls, an
+   * asynchronous answer off the contract) or `over_limit` (recognition switched off meanwhile).
+   */
+  | { outcome: "finished"; status: "ok" | "partial" | "bad_photo" | "failed" | "over_limit" }
   /** The provider took the job: ask again after this many seconds. */
   | { outcome: "pending"; retryAfterSeconds: number }
   /** The row is not queued (done before, or gone): nothing to do. */
@@ -54,6 +62,8 @@ type Row = {
   request: RecognitionRequest;
   skipped_photos: SkippedPhoto[];
   provider_ticket: string | null;
+  attempts: number;
+  photo_limit: number;
   expired: boolean;
 };
 
@@ -68,9 +78,13 @@ export async function runRecognition(
     async (tx) =>
       (
         await tx.execute<Row>(sql`
-          SELECT status, local_date::text AS local_date, request, skipped_photos, provider_ticket,
-                 created_at < now() - make_interval(secs => ${pendingMs / 1000}::float8) AS expired
-            FROM shelf_recognition WHERE id = ${job.recognitionId}`)
+          SELECT s.status, s.local_date::text AS local_date, s.request, s.skipped_photos,
+                 s.provider_ticket, s.attempts,
+                 p.recognition_monthly_photo_limit AS photo_limit,
+                 s.created_at < now() - make_interval(secs => ${pendingMs / 1000}::float8) AS expired
+            FROM shelf_recognition s
+            JOIN project p ON p.id = s.project_id
+           WHERE s.id = ${job.recognitionId}`)
       ).rows,
     { accessMode: "read only" },
   );
@@ -94,9 +108,18 @@ export async function runRecognition(
       ...row.request,
       photos: row.request.photos.filter((p) => !missing.has(p.photo_id)),
     };
-    return settle(deps, job, sent, row.skipped_photos, outcome);
+    return settle(deps, job, sent, row.skipped_photos, outcome, true);
   }
 
+  // Switched off after the row was queued (the client withdrew its consent): nothing is sent.
+  if (row.photo_limit === 0) {
+    await markOverLimit(deps.db, job);
+    return { outcome: "finished", status: "over_limit" };
+  }
+  if (row.attempts >= MAX_SEND_ATTEMPTS) {
+    await markFailed(deps.db, job, "provider_error");
+    return { outcome: "finished", status: "failed" };
+  }
   const { images, skipped } = await readImages(deps, context, row);
   const sent: RecognitionRequest = {
     ...row.request,
@@ -166,6 +189,7 @@ async function settle(
   sent: RecognitionRequest,
   skipped: SkippedPhoto[],
   outcome: RecognitionOutcome,
+  polled = false,
 ): Promise<RecognitionJobResult> {
   const context = { tenantId: job.tenantId, projectId: job.projectId };
   if (outcome.state === "pending") {
@@ -181,7 +205,14 @@ async function settle(
     return { outcome: "pending", retryAfterSeconds: seconds };
   }
   const parsed = parseRecognitionResponse(outcome.response);
-  if (!parsed.ok) throw new InvalidRecognitionResponse(parsed.issues);
+  if (!parsed.ok) {
+    // Polling the same ticket again gives the same answer: the question fails now.
+    if (polled) {
+      await markFailed(deps.db, job, "invalid_response");
+      return { outcome: "finished", status: "failed" };
+    }
+    throw new InvalidRecognitionResponse(parsed.issues);
+  }
   const { status, result } = normalizeRecognition(sent, parsed.response, skipped);
   await finish(deps.db, job, {
     status,
@@ -227,6 +258,16 @@ export async function markFailed(db: AppDatabase, job: RecognitionJob, code: Rec
       UPDATE shelf_recognition
          SET status = 'failed', error = ${code}, provider_ticket = NULL, poll_after = NULL,
              updated_at = now(), finished_at = now()
+       WHERE id = ${job.recognitionId} AND status = 'queued'`);
+  });
+}
+
+/** Recognition was switched off (limit 0) before the photos went: nothing sent, nothing charged. */
+async function markOverLimit(db: AppDatabase, job: RecognitionJob) {
+  await db.withContext({ tenantId: job.tenantId, projectId: job.projectId }, async (tx) => {
+    await tx.execute(sql`
+      UPDATE shelf_recognition
+         SET status = 'over_limit', charged_photos = 0, updated_at = now(), finished_at = now()
        WHERE id = ${job.recognitionId} AND status = 'queued'`);
   });
 }
