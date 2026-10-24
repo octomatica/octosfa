@@ -9,6 +9,7 @@
 //   integration_test/stack.sh up
 //   fvm flutter test integration_test/chat_test.dart --dart-define-from-file=integration_test/stack.json
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -53,14 +54,28 @@ void main() {
     await stack.dispose();
   });
 
-  /// Waits up to [seconds] for [bloc] to reach a state [test] accepts.
+  /// Waits up to [seconds] for [bloc] to reach a state [test] accepts; on timeout, fails with what
+  /// is still pending and the last requests of the storage.
   Future<ChatState> until(
     ChatBloc bloc,
     bool Function(ChatState state) test, {
     int seconds = 20,
-  }) => test(bloc.state)
-      ? Future.value(bloc.state)
-      : bloc.stream.firstWhere(test).timeout(Duration(seconds: seconds));
+  }) async {
+    if (test(bloc.state)) return bloc.state;
+    try {
+      return await bloc.stream
+          .firstWhere(test)
+          .timeout(Duration(seconds: seconds));
+    } on TimeoutException {
+      final s = bloc.state;
+      fail(
+        'no such state in ${seconds}s: messages ${s.messages.map((m) => m.text)}, '
+        'pending ${s.pending.map((p) => '${p.id} failed=${p.failed} rejected=${p.rejected}')}, '
+        'storage ${stack.storage.log.reversed.take(6)}, '
+        'api ${stack.api.log.reversed.take(10)}',
+      );
+    }
+  }
 
   test('a message of the office comes live, the phone\'s goes once through '
       'a lost answer and is read', () async {
@@ -160,6 +175,7 @@ void main() {
         retryEvery: const Duration(seconds: 1),
         storage: stack.storageDio,
         uploads: Directory('${dir.path}/uploads'),
+        onError: (error, stack) => fail('messenger: $error\n$stack'),
         realtime: ChatRealtime(
           uri: realtimeUri(apiBaseUrl),
           projectId: project,
@@ -243,6 +259,8 @@ void main() {
       ).describe(theirs.entity!);
       expect(card?.title, 'Chat card task (integration)');
     },
+    // Compressing the photo and three uploads on the emulator take longer than 30 seconds.
+    timeout: const Timeout(Duration(minutes: 3)),
   );
 }
 
