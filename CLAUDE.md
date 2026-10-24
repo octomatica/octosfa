@@ -34,7 +34,7 @@ packages/config/           @sfa/config: Zod-схемы, вычислитель �
 packages/db/               @sfa/db: Drizzle-схема, миграции, RLS-политики
 packages/api-client/       @sfa/api-client: сгенерированный TS-клиент для админки
 apps/api/                  @sfa/api: Fastify, модульный монолит
-apps/worker/               @sfa/worker: витрины из rpt_outbox, превью фото и выгрузки (BullMQ), сроки хранения, алерты
+apps/worker/               @sfa/worker: витрины из rpt_outbox, превью фото, выгрузки и распознавание полки (BullMQ), сроки хранения, алерты
 apps/admin/                @sfa/admin: React-админка и отчёты
 apps/mobile/               Flutter-приложение (pub, не pnpm)
 apps/mobile/packages/sfa_config/   Dart-аналог @sfa/config

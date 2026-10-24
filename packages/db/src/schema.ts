@@ -1,6 +1,6 @@
-// Tables of slices 0–5 and 7 and of the messenger (ADR-0001, ADR-0003, RFC-0). Roles, grants and
-// RLS policies are not expressed here: they live in hand-written SQL migrations (drizzle/*_rls.sql)
-// so they can be reviewed as SQL.
+// Tables of slices 0–5 and 7, of the messenger and of shelf recognition (ADR-0001, ADR-0003,
+// RFC-0). Roles, grants and RLS policies are not expressed here: they live in hand-written SQL
+// migrations (drizzle/*_rls.sql) so they can be reviewed as SQL.
 // Rule: a new table with client data gets RLS + FORCE and a row in gate/seed.sql in the same PR.
 import { sql } from "drizzle-orm";
 import {
@@ -130,6 +130,11 @@ export const project = pgTable(
      */
     chatTeamEnabled: boolean("chat_team_enabled").notNull().default(true),
     chatAnnouncementsEnabled: boolean("chat_announcements_enabled").notNull().default(true),
+    /**
+     * Shelf recognition (RFC-6, ADR-0113 п. 5): photos a month the worker may send to the provider,
+     * by the UTC month of queueing. 0 — recognition is off and no photo leaves the system.
+     */
+    recognitionMonthlyPhotoLimit: integer("recognition_monthly_photo_limit").notNull().default(0),
     ...timestamps,
   },
   (t) => [
@@ -144,6 +149,10 @@ export const project = pgTable(
     check(
       "project_chat_media_retention_range",
       sql`${t.chatMediaRetentionMonths} BETWEEN 1 AND ${t.chatRetentionMonths}`,
+    ),
+    check(
+      "project_recognition_limit_range",
+      sql`${t.recognitionMonthlyPhotoLimit} BETWEEN 0 AND 10000000`,
     ),
   ],
 );
@@ -1609,6 +1618,139 @@ export const reportExport = pgTable(
     check("report_export_job_object", sql`jsonb_typeof(${t.job}) = 'object'`),
     check("report_export_expires", sql`${t.expiresAt} > ${t.createdAt}`),
     check("report_export_locale", sql`${t.locale} IN ('en', 'ru')`),
+  ],
+);
+
+/**
+ * What to recognize on shelf photos of a project (RFC-6 «Правило распознавания», ADR-0113 п. 4):
+ * photo questions, the category and the competitors to show apart. Not in the visit config, so a
+ * rule needs no new config version or app. Deactivated, never deleted: results point to it.
+ * `version` grows with every change; a result keeps the version it was counted by.
+ */
+export const recognitionRule = pgTable(
+  "recognition_rule",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    /** Keys of photo questions of the visit config; a question in two active rules goes by the older. */
+    questionKeys: text("question_keys").array().notNull(),
+    /** Category of the shelf: hints the provider and picks own brands from the SKU catalogue; empty — any. */
+    category: text("category"),
+    competitorBrands: text("competitor_brands").array().notNull().default(sql`'{}'::text[]`),
+    /** Visits of this local date and later are recognized. */
+    activeFrom: date("active_from").notNull(),
+    active: boolean("active").notNull().default(true),
+    version: integer("version").notNull().default(1),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "recognition_rule_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    unique("recognition_rule_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    check(
+      "recognition_rule_question_keys",
+      sql`cardinality(${t.questionKeys}) BETWEEN 1 AND 20 AND array_position(${t.questionKeys}, NULL) IS NULL`,
+    ),
+    check("recognition_rule_competitors", sql`cardinality(${t.competitorBrands}) <= 50`),
+    check(
+      "recognition_rule_category",
+      sql`${t.category} IS NULL OR length(${t.category}) BETWEEN 1 AND 200`,
+    ),
+    check("recognition_rule_version", sql`${t.version} >= 1`),
+  ],
+);
+
+/**
+ * State of a question in a visit (ADR-0113 п. 6): `queued` — waits for the provider (also an
+ * asynchronous one, with `provider_ticket`); `ok`, `partial`, `bad_photo` — counted (RFC-6
+ * «Метрика»); `failed` — the provider did not answer after every retry; `over_limit` — the month's
+ * limit was used up, nothing was sent.
+ */
+export const shelfRecognitionStatus = pgEnum("shelf_recognition_status", [
+  "queued",
+  "ok",
+  "partial",
+  "bad_photo",
+  "failed",
+  "over_limit",
+]);
+
+/**
+ * Recognition of one photo question in a visit (RFC-6 «Архитектура» п. 3, ADR-0113 п. 6): one row
+ * per visit and question, written by the worker. The row is the source of truth of its job — the
+ * queue in Valkey is rebuilt from it — and the record of what was sent and paid for.
+ */
+export const shelfRecognition = pgTable(
+  "shelf_recognition",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    visitId: uuid("visit_id").notNull(),
+    /** The visit's partition key, for the key to `visit`. */
+    localDate: date("local_date").notNull(),
+    questionKey: text("question_key").notNull(),
+    ruleId: uuid("rule_id").notNull(),
+    ruleVersion: integer("rule_version").notNull(),
+    status: shelfRecognitionStatus("status").notNull(),
+    /** `RecognitionRequest` of the contract as it was (to be) sent; image bytes are in storage. */
+    request: jsonb("request").notNull(),
+    /** Photos of the question that were not sent and why (`not_uploaded`, `file_missing`, `not_sent`). */
+    skippedPhotos: jsonb("skipped_photos").notNull().default([]),
+    /** Photos counted against the month's limit: those sent to the provider. */
+    chargedPhotos: integer("charged_photos").notNull().default(0),
+    /** `ShelfRecognitionResult` of the contract; only with a counted status. */
+    result: jsonb("result"),
+    provider: text("provider"),
+    model: text("model"),
+    promptVersion: text("prompt_version"),
+    /** Job of an asynchronous provider and when to ask it next. */
+    providerTicket: text("provider_ticket"),
+    pollAfter: timestamp("poll_after", { withTimezone: true }),
+    /** Code of the failure: `provider_error`, `invalid_response`, `rejected`, `timeout`. */
+    error: text("error"),
+    attempts: integer("attempts").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    foreignKey({
+      name: "shelf_recognition_visit_fk",
+      columns: [t.tenantId, t.projectId, t.visitId, t.localDate],
+      foreignColumns: [visit.tenantId, visit.projectId, visit.id, visit.localDate],
+    }),
+    foreignKey({
+      name: "shelf_recognition_rule_fk",
+      columns: [t.tenantId, t.projectId, t.ruleId],
+      foreignColumns: [recognitionRule.tenantId, recognitionRule.projectId, recognitionRule.id],
+    }),
+    unique("shelf_recognition_visit_question_unique").on(t.visitId, t.questionKey),
+    // The month's photos of a project (the limit) and the queued rows of the dispatcher.
+    index("shelf_recognition_project_created_idx").on(t.projectId, t.createdAt),
+    index("shelf_recognition_queued_idx")
+      .on(t.projectId, t.updatedAt)
+      .where(sql`${t.status} = 'queued'`),
+    check(
+      "shelf_recognition_result_counted",
+      sql`(${t.result} IS NOT NULL) = (${t.status} IN ('ok', 'partial', 'bad_photo'))`,
+    ),
+    check(
+      "shelf_recognition_failed_error",
+      sql`(${t.status} = 'failed') = (${t.error} IS NOT NULL)`,
+    ),
+    check("shelf_recognition_finished", sql`(${t.status} = 'queued') = (${t.finishedAt} IS NULL)`),
+    check(
+      "shelf_recognition_ticket_queued",
+      sql`${t.providerTicket} IS NULL OR ${t.status} = 'queued'`,
+    ),
+    check("shelf_recognition_counts", sql`${t.chargedPhotos} >= 0 AND ${t.attempts} >= 0`),
+    check("shelf_recognition_request_object", sql`jsonb_typeof(${t.request}) = 'object'`),
+    check("shelf_recognition_skipped_array", sql`jsonb_typeof(${t.skippedPhotos}) = 'array'`),
   ],
 );
 

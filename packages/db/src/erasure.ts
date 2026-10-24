@@ -29,6 +29,9 @@ export const BATCHED_TABLES = [
   // Push events (ADR-0116 п. 12): ids only, keyed to the project.
   "push_outbox",
   "report_export",
+  // Shelf recognition (ADR-0113): results point to visits and rules.
+  "shelf_recognition",
+  "recognition_rule",
   "report",
   // Messenger (ADR-0100 п. 10): attachments, then messages (replies are set null), members, chats.
   "chat_attachment",

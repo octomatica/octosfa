@@ -57,6 +57,27 @@ describe("start", () => {
     ]);
   });
 
+  test("a recognition provider without Valkey and the photo storage is off, with a warning", async () => {
+    const { lines, stream } = sink();
+    const running = await start(
+      {
+        DATABASE_URL_APP: db.appUrl,
+        HEALTH_PORT: "0",
+        POLL_SECONDS: "3600",
+        RECOGNITION_PROVIDER: "fake",
+      },
+      stream,
+    );
+    try {
+      expect(running).toBeDefined();
+      expect(lines.map((l) => l.msg)).toContain(
+        "REDIS_URL or the photo storage is not set: shelf recognition is off",
+      );
+    } finally {
+      await running?.stop();
+    }
+  });
+
   describe("running", () => {
     let running: Awaited<ReturnType<typeof start>>;
     const { lines, stream } = sink();

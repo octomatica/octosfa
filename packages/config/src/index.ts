@@ -62,6 +62,14 @@ export type {
   TableReport,
   TemplateParam,
 } from "./generated/report-definition.ts";
+export type {
+  PhotoIssue as RecognitionPhotoIssue,
+  ProviderPhotoIssue as RecognitionProviderPhotoIssue,
+  RecognitionRequest,
+  RecognitionResponse,
+  RequestPhoto as RecognitionRequestPhoto,
+  ShelfRecognitionResult,
+} from "./generated/shelf-recognition.ts";
 export * from "./generated/visit-answers.ts";
 export * from "./generated/visit-config.ts";
 export {
@@ -80,6 +88,18 @@ export {
   STANDARD_PRODUCT_ATTRIBUTES,
 } from "./publish-conditions.ts";
 export { type PublishLocale, publishTexts } from "./publish-texts.ts";
+export {
+  brandKey,
+  MAX_REQUEST_PHOTOS,
+  type NormalizedRecognition,
+  normalizeRecognition,
+  parseRecognitionResponse,
+  type RecognitionStatus,
+  recognitionRequestSchema,
+  recognitionResponseSchema,
+  type SkippedPhoto,
+  shelfRecognitionResultSchema,
+} from "./recognition.ts";
 export {
   localizedReportViews,
   type ReportLocale,

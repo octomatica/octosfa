@@ -78,6 +78,10 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     chat_member: ["SELECT", "INSERT"],
     chat_message: ["SELECT", "INSERT"],
     chat_attachment: ["SELECT", "INSERT"],
+    // Shelf recognition (ADR-0113 п. 4, 6): rules are deactivated, never deleted; results are
+    // written by the worker and kept, their state is column grants.
+    recognition_rule: ["SELECT", "INSERT", "UPDATE"],
+    shelf_recognition: ["SELECT", "INSERT"],
   },
   // ADR-0001: user and membership lookup at sign-in; list and create tenants and projects;
   // devices and refresh tokens of `auth`. Column-level grants are listed in EXPECTED_COLUMNS.
@@ -204,6 +208,25 @@ const EXPECTED_COLUMNS: Record<
     chat_message: { UPDATE: ["deleted_at", "entity_id", "entity_kind", "expires_at", "text"] },
     chat_attachment: {
       UPDATE: ["deleted_at", "expires_at", "message_id", "position", "thumb_at", "uploaded_at"],
+    },
+    // ADR-0113 п. 6: the worker writes the state, the result and what was charged; never the visit,
+    // the question, the rule or the request.
+    shelf_recognition: {
+      UPDATE: [
+        "attempts",
+        "charged_photos",
+        "error",
+        "finished_at",
+        "model",
+        "poll_after",
+        "prompt_version",
+        "provider",
+        "provider_ticket",
+        "result",
+        "skipped_photos",
+        "status",
+        "updated_at",
+      ],
     },
   },
   sfa_platform: {

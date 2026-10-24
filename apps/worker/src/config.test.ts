@@ -10,6 +10,7 @@ test("defaults; Sentry only with a DSN", () => {
     jobs: undefined,
     storage: undefined,
     retentionMinutes: 60,
+    recognition: { provider: "off", intervalSeconds: 60, ratePerMinute: 30 },
     sentry: undefined,
   });
   expect(
@@ -86,4 +87,32 @@ test("thumbnails need Valkey and the whole photo storage", () => {
     "S3_SECRET_ACCESS_KEY is not set (photo storage needs S3_BUCKET_PHOTOS, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY)",
   ]);
   expect((error as Error).message).not.toContain("secret");
+});
+
+test("shelf recognition: the provider by name, the interval and the rate in range", () => {
+  const base = { DATABASE_URL_APP: "postgres://sfa_app:x@db/sfa" };
+  expect(
+    loadConfig({
+      ...base,
+      RECOGNITION_PROVIDER: "fake",
+      RECOGNITION_INTERVAL_SECONDS: "30",
+      RECOGNITION_RATE_PER_MINUTE: "5",
+    }).recognition,
+  ).toEqual({ provider: "fake", intervalSeconds: 30, ratePerMinute: 5 });
+  let error: unknown;
+  try {
+    loadConfig({
+      ...base,
+      RECOGNITION_PROVIDER: "openai",
+      RECOGNITION_INTERVAL_SECONDS: "1",
+      RECOGNITION_RATE_PER_MINUTE: "0",
+    });
+  } catch (err) {
+    error = err;
+  }
+  expect((error as ConfigError).problems).toEqual([
+    "RECOGNITION_PROVIDER must be one of off, fake",
+    "RECOGNITION_INTERVAL_SECONDS must be an integer from 10 to 3600",
+    "RECOGNITION_RATE_PER_MINUTE must be an integer from 1 to 6000",
+  ]);
 });

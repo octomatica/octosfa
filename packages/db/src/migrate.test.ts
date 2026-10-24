@@ -42,6 +42,7 @@ describe("migrations on an empty database (S0-D1)", () => {
         "project",
         "project_membership",
         "push_outbox",
+        "recognition_rule",
         "refresh_token",
         "tenant",
         "user",
@@ -63,6 +64,7 @@ describe("migrations on an empty database (S0-D1)", () => {
         "rpt.fact_task",
         "rpt.fact_visit",
         "rpt.last_price",
+        "shelf_recognition",
       ].sort((x, y) => x.localeCompare(y)),
     );
     for (const t of tables) {
