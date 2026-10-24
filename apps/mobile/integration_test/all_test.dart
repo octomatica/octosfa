@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'app_test.dart' as app;
 import 'background_test.dart' as background;
+import 'chat_test.dart' as chat;
 import 'closing_test.dart' as closing;
 import 'field_task_test.dart' as field_task;
 import 'plan_test.dart' as plan;
@@ -36,5 +37,6 @@ void main() {
   group('supervisor', supervisor.main);
   group('field task', field_task.main);
   group('price hint', price_hint.main);
+  group('chat', chat.main);
   group('resilience', resilience.main);
 }

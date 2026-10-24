@@ -66,6 +66,7 @@ dependencies:
   url_launcher: ^6.3.3
   http: ^1.6.0
   share_plus: ^13.3.1
+  web_socket_channel: ^3.0.3
 
 dev_dependencies:
   flutter_test:
@@ -80,6 +81,7 @@ dev_dependencies:
   flutter_lints: ^6.0.0
   json_serializable: ^6.15.2
   retrofit_generator: ^10.3.2
+  stream_channel: ^2.1.4
   swagger_parser: ^1.45.0
 
 # Local database encryption (RFC-1): package:sqlite3 bundles the SQLCipher community build instead of

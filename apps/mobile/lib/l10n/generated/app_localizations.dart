@@ -2331,6 +2331,330 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Remove'**
   String get remove;
+
+  /// No description provided for @tabChats.
+  ///
+  /// In en, this message translates to:
+  /// **'Chats'**
+  String get tabChats;
+
+  /// No description provided for @chatsSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by name or chat'**
+  String get chatsSearch;
+
+  /// No description provided for @chatsNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New chat'**
+  String get chatsNew;
+
+  /// No description provided for @chatsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No chats yet. Start one with «New chat».'**
+  String get chatsEmpty;
+
+  /// No description provided for @chatsNothingFound.
+  ///
+  /// In en, this message translates to:
+  /// **'No chats with this name.'**
+  String get chatsNothingFound;
+
+  /// No description provided for @chatsOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Chats load when the phone is online.'**
+  String get chatsOffline;
+
+  /// No description provided for @chatsDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'The messenger is turned off in this project.'**
+  String get chatsDisabled;
+
+  /// No description provided for @chatsError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the chats. Pull down to try again.'**
+  String get chatsError;
+
+  /// No description provided for @chatAnnouncements.
+  ///
+  /// In en, this message translates to:
+  /// **'Announcements'**
+  String get chatAnnouncements;
+
+  /// No description provided for @chatTeamOf.
+  ///
+  /// In en, this message translates to:
+  /// **'Team · {name}'**
+  String chatTeamOf(String name);
+
+  /// No description provided for @chatTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'Team'**
+  String get chatTeam;
+
+  /// No description provided for @chatGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Group'**
+  String get chatGroup;
+
+  /// No description provided for @chatFormerMember.
+  ///
+  /// In en, this message translates to:
+  /// **'Former member'**
+  String get chatFormerMember;
+
+  /// No description provided for @chatYou.
+  ///
+  /// In en, this message translates to:
+  /// **'You'**
+  String get chatYou;
+
+  /// No description provided for @chatPreview.
+  ///
+  /// In en, this message translates to:
+  /// **'{author}: {text}'**
+  String chatPreview(String author, String text);
+
+  /// No description provided for @chatNoMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet'**
+  String get chatNoMessages;
+
+  /// No description provided for @chatMessageDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Message deleted'**
+  String get chatMessageDeleted;
+
+  /// No description provided for @chatEntityOutlet.
+  ///
+  /// In en, this message translates to:
+  /// **'Outlet'**
+  String get chatEntityOutlet;
+
+  /// No description provided for @chatEntityVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit'**
+  String get chatEntityVisit;
+
+  /// No description provided for @chatEntityTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Task'**
+  String get chatEntityTask;
+
+  /// No description provided for @chatToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get chatToday;
+
+  /// No description provided for @chatYesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get chatYesterday;
+
+  /// No description provided for @chatAnnouncementsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Project channel · only the office writes'**
+  String get chatAnnouncementsSubtitle;
+
+  /// No description provided for @chatMessageHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Message'**
+  String get chatMessageHint;
+
+  /// No description provided for @chatSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get chatSend;
+
+  /// No description provided for @chatReplyTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply: {name}'**
+  String chatReplyTo(String name);
+
+  /// No description provided for @chatCancelReply.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel reply'**
+  String get chatCancelReply;
+
+  /// No description provided for @chatReply.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply'**
+  String get chatReply;
+
+  /// No description provided for @chatCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy'**
+  String get chatCopy;
+
+  /// No description provided for @chatDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get chatDelete;
+
+  /// No description provided for @chatCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied'**
+  String get chatCopied;
+
+  /// No description provided for @chatDeleteFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not delete the message. Try again when the phone is online.'**
+  String get chatDeleteFailed;
+
+  /// No description provided for @chatSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending'**
+  String get chatSending;
+
+  /// No description provided for @chatNotSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Not sent'**
+  String get chatNotSent;
+
+  /// No description provided for @chatRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get chatRetry;
+
+  /// No description provided for @chatDelivered.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered'**
+  String get chatDelivered;
+
+  /// No description provided for @chatRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get chatRead;
+
+  /// No description provided for @chatReadBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Read by {count} of {total}'**
+  String chatReadBy(int count, int total);
+
+  /// No description provided for @chatOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'No connection'**
+  String get chatOffline;
+
+  /// No description provided for @chatOfflineBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages go by themselves when the network is back, while the app is open. Visits are not held up.'**
+  String get chatOfflineBody;
+
+  /// No description provided for @chatOnlyOffice.
+  ///
+  /// In en, this message translates to:
+  /// **'Only the office can write in this channel'**
+  String get chatOnlyOffice;
+
+  /// No description provided for @chatWriteOffice.
+  ///
+  /// In en, this message translates to:
+  /// **'Message the office'**
+  String get chatWriteOffice;
+
+  /// No description provided for @chatNoOffice.
+  ///
+  /// In en, this message translates to:
+  /// **'There is no one in the office to write to yet.'**
+  String get chatNoOffice;
+
+  /// No description provided for @chatClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'The conversation is closed: you are no longer in one team.'**
+  String get chatClosed;
+
+  /// No description provided for @chatReadOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'This chat is read-only.'**
+  String get chatReadOnly;
+
+  /// No description provided for @chatNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'This chat is not available to you any more.'**
+  String get chatNotFound;
+
+  /// No description provided for @chatLoadOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'The chat opens when the phone is online.'**
+  String get chatLoadOffline;
+
+  /// No description provided for @chatLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not open the chat. Try again later.'**
+  String get chatLoadError;
+
+  /// No description provided for @chatContactsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No one to write to yet.'**
+  String get chatContactsEmpty;
+
+  /// No description provided for @chatPickOffice.
+  ///
+  /// In en, this message translates to:
+  /// **'Whom to write to'**
+  String get chatPickOffice;
+
+  /// No description provided for @chatRoleProjectAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'Project admin'**
+  String get chatRoleProjectAdmin;
+
+  /// No description provided for @chatRoleSupervisor.
+  ///
+  /// In en, this message translates to:
+  /// **'Supervisor'**
+  String get chatRoleSupervisor;
+
+  /// No description provided for @chatRoleFieldWorker.
+  ///
+  /// In en, this message translates to:
+  /// **'Field worker'**
+  String get chatRoleFieldWorker;
+
+  /// No description provided for @chatMembers.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, one{{count} member} other{{count} members}}'**
+  String chatMembers(int count);
 }
 
 class _AppLocalizationsDelegate

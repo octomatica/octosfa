@@ -7,6 +7,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:sfa/app/field_work.dart';
+import 'package:sfa/auth/session.dart';
+import 'package:sfa/chat/messenger.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/field_data.dart';
 import 'package:sfa/data/team.dart';
@@ -215,6 +217,7 @@ FieldWork fieldWork(
   bool team = false,
   AboutApp? about,
   TextShare? share,
+  Messenger Function(Session session)? messenger,
 }) {
   var n = 0;
   return FieldWork(
@@ -237,6 +240,7 @@ FieldWork fieldWork(
     team: team ? TeamData(db, clock: clock) : null,
     about: about,
     share: share ?? FakeShare(),
+    messenger: messenger,
     newId: () => '00000000-0000-4000-8000-${(++n).toString().padLeft(12, '0')}',
   );
 }

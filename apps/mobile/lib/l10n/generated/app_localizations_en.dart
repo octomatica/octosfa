@@ -1412,4 +1412,186 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get remove => 'Remove';
+
+  @override
+  String get tabChats => 'Chats';
+
+  @override
+  String get chatsSearch => 'Search by name or chat';
+
+  @override
+  String get chatsNew => 'New chat';
+
+  @override
+  String get chatsEmpty => 'No chats yet. Start one with «New chat».';
+
+  @override
+  String get chatsNothingFound => 'No chats with this name.';
+
+  @override
+  String get chatsOffline => 'Chats load when the phone is online.';
+
+  @override
+  String get chatsDisabled => 'The messenger is turned off in this project.';
+
+  @override
+  String get chatsError => 'Could not load the chats. Pull down to try again.';
+
+  @override
+  String get chatAnnouncements => 'Announcements';
+
+  @override
+  String chatTeamOf(String name) {
+    return 'Team · $name';
+  }
+
+  @override
+  String get chatTeam => 'Team';
+
+  @override
+  String get chatGroup => 'Group';
+
+  @override
+  String get chatFormerMember => 'Former member';
+
+  @override
+  String get chatYou => 'You';
+
+  @override
+  String chatPreview(String author, String text) {
+    return '$author: $text';
+  }
+
+  @override
+  String get chatNoMessages => 'No messages yet';
+
+  @override
+  String get chatMessageDeleted => 'Message deleted';
+
+  @override
+  String get chatEntityOutlet => 'Outlet';
+
+  @override
+  String get chatEntityVisit => 'Visit';
+
+  @override
+  String get chatEntityTask => 'Task';
+
+  @override
+  String get chatToday => 'Today';
+
+  @override
+  String get chatYesterday => 'Yesterday';
+
+  @override
+  String get chatAnnouncementsSubtitle =>
+      'Project channel · only the office writes';
+
+  @override
+  String get chatMessageHint => 'Message';
+
+  @override
+  String get chatSend => 'Send';
+
+  @override
+  String chatReplyTo(String name) {
+    return 'Reply: $name';
+  }
+
+  @override
+  String get chatCancelReply => 'Cancel reply';
+
+  @override
+  String get chatReply => 'Reply';
+
+  @override
+  String get chatCopy => 'Copy';
+
+  @override
+  String get chatDelete => 'Delete';
+
+  @override
+  String get chatCopied => 'Copied';
+
+  @override
+  String get chatDeleteFailed =>
+      'Could not delete the message. Try again when the phone is online.';
+
+  @override
+  String get chatSending => 'Sending';
+
+  @override
+  String get chatNotSent => 'Not sent';
+
+  @override
+  String get chatRetry => 'Retry';
+
+  @override
+  String get chatDelivered => 'Delivered';
+
+  @override
+  String get chatRead => 'Read';
+
+  @override
+  String chatReadBy(int count, int total) {
+    return 'Read by $count of $total';
+  }
+
+  @override
+  String get chatOffline => 'No connection';
+
+  @override
+  String get chatOfflineBody =>
+      'Messages go by themselves when the network is back, while the app is open. Visits are not held up.';
+
+  @override
+  String get chatOnlyOffice => 'Only the office can write in this channel';
+
+  @override
+  String get chatWriteOffice => 'Message the office';
+
+  @override
+  String get chatNoOffice => 'There is no one in the office to write to yet.';
+
+  @override
+  String get chatClosed =>
+      'The conversation is closed: you are no longer in one team.';
+
+  @override
+  String get chatReadOnly => 'This chat is read-only.';
+
+  @override
+  String get chatNotFound => 'This chat is not available to you any more.';
+
+  @override
+  String get chatLoadOffline => 'The chat opens when the phone is online.';
+
+  @override
+  String get chatLoadError => 'Could not open the chat. Try again later.';
+
+  @override
+  String get chatContactsEmpty => 'No one to write to yet.';
+
+  @override
+  String get chatPickOffice => 'Whom to write to';
+
+  @override
+  String get chatRoleProjectAdmin => 'Project admin';
+
+  @override
+  String get chatRoleSupervisor => 'Supervisor';
+
+  @override
+  String get chatRoleFieldWorker => 'Field worker';
+
+  @override
+  String chatMembers(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count members',
+      one: '$count member',
+    );
+    return '$_temp0';
+  }
 }

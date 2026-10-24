@@ -4,11 +4,13 @@ import 'package:flutter/material.dart';
 
 import '../../app/field_work.dart';
 import '../../auth/session.dart';
+import '../../chat/messenger.dart';
 import '../../l10n/language.dart';
 import '../../sync/sync_status.dart';
 import '../../ui/widgets/floating_navigation_bar.dart';
 import '../../ui/widgets/sync_badge.dart';
 import '../../ui/widgets/test_id.dart';
+import '../chat/chats_tab.dart';
 import '../team/team_tab.dart';
 import '../update/update_app_screen.dart';
 import '../update/update_available_banner.dart';
@@ -19,7 +21,8 @@ import '../settings/settings_screen.dart';
 import 'sign_out.dart';
 
 /// The main screen of a signed-in worker (RFC-4 «Карта экранов»): «My day» and «Outlets», and
-/// «Team» for a supervisor (RFC-4 «Режим супервайзера»); the project name and `SyncBadge` on top. Everything comes from the local database: it opens without
+/// «Team» for a supervisor (RFC-4 «Режим супервайзера»), «Chats» last while the project has the
+/// messenger on (RFC-4 «Мессенджер», ADR-0100 p. 8); the project name and `SyncBadge` on top. Everything comes from the local database: it opens without
 /// network (S0-6). An app older than the minimum version shows «Update the app» instead, once no
 /// visit is in progress and the outbox is sent (ADR-0044); an app older than the latest released
 /// version only shows «Update available» on «My day» (ADR-0069 p. 6). The gear on top opens
@@ -46,13 +49,22 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
+/// The tabs of the main screen, in their order.
+enum HomeTab { day, outlets, team, chats }
+
 class _HomeScreenState extends State<HomeScreen> {
-  int _tab = 0;
+  HomeTab _tab = HomeTab.day;
   late final Stream<SyncStatus>? _status = widget.sync?.watchStatus();
 
   /// The user is a supervisor: the «Team» tab (RFC-4).
   bool _supervisor = false;
   StreamSubscription<bool>? _supervision;
+
+  /// The messenger while the project has it on; its tab is «Chats».
+  Messenger? _messenger;
+  Stream<int>? _unread;
+  StreamSubscription<bool>? _messengerSwitch;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
@@ -61,11 +73,42 @@ class _HomeScreenState extends State<HomeScreen> {
     _supervision = widget.work.team?.watchSupervisor().listen((value) {
       if (value != _supervisor) setState(() => _supervisor = value);
     });
+    if (widget.work.messenger != null) {
+      _messengerSwitch = widget.work.data.watchMessengerEnabled().listen(
+        _messengerChanged,
+      );
+    }
+    // No push (ADR-0100 p. 5): connected only in the foreground, the counter read on return.
+    _lifecycle = AppLifecycleListener(
+      onResume: () => _messenger?.resume(),
+      onPause: () => unawaited(_messenger?.pause()),
+    );
+  }
+
+  void _messengerChanged(bool enabled) {
+    final make = widget.work.messenger;
+    if (enabled && _messenger == null && make != null) {
+      final messenger = make(widget.session)..resume();
+      setState(() {
+        _messenger = messenger;
+        _unread = messenger.watchUnread();
+      });
+    } else if (!enabled && _messenger != null) {
+      final old = _messenger!;
+      setState(() {
+        _messenger = null;
+        _unread = null;
+      });
+      unawaited(old.dispose());
+    }
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     unawaited(_supervision?.cancel());
+    unawaited(_messengerSwitch?.cancel());
+    unawaited(_messenger?.dispose());
     super.dispose();
   }
 
@@ -141,8 +184,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _home(SyncControls? sync, SyncStatus? status) {
     final supervisor = _supervisor;
-    // No longer a supervisor (the last pull said so): back to «My day».
-    final tab = !supervisor && _tab == 2 ? 0 : _tab;
+    final messenger = _messenger;
+    final tabs = [
+      HomeTab.day,
+      HomeTab.outlets,
+      if (supervisor) HomeTab.team,
+      if (messenger != null) HomeTab.chats,
+    ];
+    // No longer a supervisor or the messenger turned off (the last pull said so): «My day».
+    final tab = tabs.contains(_tab) ? _tab : HomeTab.day;
     final available = status?.availableAppVersion;
     final dismiss = sync?.dismissAppUpdate;
     final l10n = context.l10n;
@@ -199,79 +249,117 @@ class _HomeScreenState extends State<HomeScreen> {
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (tab == 0 && available != null)
+                  if (tab == HomeTab.day && available != null)
                     UpdateAvailableBanner(
                       version: available,
                       onDismiss: dismiss == null
                           ? null
                           : () => unawaited(dismiss(available)),
                     ),
-                  Expanded(child: _tabs(sync, tab, supervisor)),
+                  Expanded(child: _tabs(sync, tabs, tab, messenger)),
                 ],
               ),
       ),
       bottomNavigationBar: FloatingNavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        selectedIndex: tabs.indexOf(tab),
+        onDestinationSelected: (i) => setState(() => _tab = tabs[i]),
         destinations: [
-          TestId(
-            'tab.day',
-            child: NavigationDestination(
-              key: const Key('tab.day'),
-              icon: const Icon(Icons.today_outlined),
-              selectedIcon: const Icon(Icons.today),
-              label: l10n.tabDay,
-            ),
-          ),
-          TestId(
-            'tab.outlets',
-            child: NavigationDestination(
-              key: const Key('tab.outlets'),
-              icon: const Icon(Icons.store_outlined),
-              selectedIcon: const Icon(Icons.store),
-              label: l10n.tabOutlets,
-            ),
-          ),
-          if (supervisor)
-            NavigationDestination(
-              key: const Key('tab.team'),
-              icon: const Icon(Icons.groups_outlined),
-              selectedIcon: const Icon(Icons.groups),
-              label: l10n.tabTeam,
-            ),
+          for (final t in tabs)
+            switch (t) {
+              HomeTab.day => TestId(
+                'tab.day',
+                child: NavigationDestination(
+                  key: const Key('tab.day'),
+                  icon: const Icon(Icons.today_outlined),
+                  selectedIcon: const Icon(Icons.today),
+                  label: l10n.tabDay,
+                ),
+              ),
+              HomeTab.outlets => TestId(
+                'tab.outlets',
+                child: NavigationDestination(
+                  key: const Key('tab.outlets'),
+                  icon: const Icon(Icons.store_outlined),
+                  selectedIcon: const Icon(Icons.store),
+                  label: l10n.tabOutlets,
+                ),
+              ),
+              HomeTab.team => NavigationDestination(
+                key: const Key('tab.team'),
+                icon: const Icon(Icons.groups_outlined),
+                selectedIcon: const Icon(Icons.groups),
+                label: l10n.tabTeam,
+              ),
+              HomeTab.chats => TestId(
+                'tab.chats',
+                child: StreamBuilder<int>(
+                  stream: _unread,
+                  initialData: messenger!.chats?.unreadTotal ?? 0,
+                  builder: (context, snapshot) {
+                    final unread = snapshot.data ?? 0;
+                    return NavigationDestination(
+                      key: const Key('tab.chats'),
+                      icon: Badge(
+                        key: const Key('tab.chats.unread'),
+                        isLabelVisible: unread > 0,
+                        label: Text('$unread'),
+                        child: const Icon(Icons.chat_bubble_outline),
+                      ),
+                      selectedIcon: Badge(
+                        isLabelVisible: unread > 0,
+                        label: Text('$unread'),
+                        child: const Icon(Icons.chat_bubble),
+                      ),
+                      label: l10n.tabChats,
+                    );
+                  },
+                ),
+              ),
+            },
         ],
       ),
     );
   }
 
-  Widget _tabs(SyncControls? sync, int tab, bool supervisor) => IndexedStack(
-    index: tab,
+  Widget _tabs(
+    SyncControls? sync,
+    List<HomeTab> tabs,
+    HomeTab tab,
+    Messenger? messenger,
+  ) => IndexedStack(
+    index: tabs.indexOf(tab),
     children: [
-      MyDayTab(
-        session: widget.session,
-        work: widget.work,
-        onRefresh: _refresh,
-        onCompleted: sync == null ? null : _completed,
-        onVisitClosed: _visitClosed,
-        onFindOutlet: () => setState(() => _tab = 1),
-      ),
-      OutletsTab(
-        session: widget.session,
-        work: widget.work,
-        onRefresh: _refresh,
-        onCompleted: sync == null ? null : _completed,
-        onVisitClosed: _visitClosed,
-        supervisor: supervisor,
-        onTaskSaved: sync?.visitCompleted,
-      ),
-      if (supervisor)
-        TeamTab(
-          session: widget.session,
-          work: widget.work,
-          onRefresh: _refresh,
-          // Up only, as a finished visit: the task goes at once.
-          onTaskSaved: sync?.visitCompleted,
-        ),
+      for (final t in tabs)
+        switch (t) {
+          HomeTab.day => MyDayTab(
+            session: widget.session,
+            work: widget.work,
+            onRefresh: _refresh,
+            onCompleted: sync == null ? null : _completed,
+            onVisitClosed: _visitClosed,
+            onFindOutlet: () => setState(() => _tab = HomeTab.outlets),
+          ),
+          HomeTab.outlets => OutletsTab(
+            session: widget.session,
+            work: widget.work,
+            onRefresh: _refresh,
+            onCompleted: sync == null ? null : _completed,
+            onVisitClosed: _visitClosed,
+            supervisor: _supervisor,
+            onTaskSaved: sync?.visitCompleted,
+          ),
+          HomeTab.team => TeamTab(
+            session: widget.session,
+            work: widget.work,
+            onRefresh: _refresh,
+            // Up only, as a finished visit: the task goes at once.
+            onTaskSaved: sync?.visitCompleted,
+          ),
+          HomeTab.chats => ChatsTab(
+            key: ObjectKey(messenger),
+            messenger: messenger!,
+          ),
+        },
     ],
   );
 }
