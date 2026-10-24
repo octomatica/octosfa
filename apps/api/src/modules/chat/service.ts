@@ -214,6 +214,9 @@ export interface ChatServiceDeps {
 /** The id is taken meanwhile: the transaction is rolled back and the send is looked at again. */
 class IdTaken extends Error {}
 
+/** An attachment went into another message meanwhile: the send is rolled back whole. */
+class AttachmentTaken extends Error {}
+
 /** Roles of the admin app that take part in chats; the observer and Platform admin do not. */
 const ADMIN_CHAT_ROLES: readonly string[] = ["project_admin", "supervisor"];
 
@@ -372,7 +375,7 @@ export class ChatService {
   ): Promise<Map<string, AttachmentView[]>> {
     const live = rows.filter((m) => m.deletedAt === null).map((m) => m.id);
     const stored = await messageAttachments(tx, live);
-    const links = withLinks ? this.links() : undefined;
+    const links = withLinks ? this.links() : { storage: undefined, now: this.deps.now() };
     const views = new Map<string, AttachmentView[]>();
     for (const [messageId, list] of stored) {
       views.set(messageId, await Promise.all(list.map((a) => attachmentView(a, links))));
@@ -589,7 +592,8 @@ export class ChatService {
             retentionMonths: s.retentionMonths,
           });
           if (!inserted) throw new IdTaken();
-          await attachToMessage(tx, id, attachmentIds, s.mediaRetentionMonths);
+          const attached = await attachToMessage(tx, id, attachmentIds, s.mediaRetentionMonths);
+          if (attached < attachmentIds.length) throw new AttachmentTaken();
           // One's own message is read.
           await markRead(tx, chat.id, s.actor.userId, seq);
           await publish(tx, {
@@ -611,6 +615,7 @@ export class ChatService {
         }
         return result;
       } catch (err) {
+        if (err instanceof AttachmentTaken) return fail("invalid_attachment");
         if (!(err instanceof IdTaken) || attempt > 0) throw err;
       }
     }
@@ -750,10 +755,13 @@ export class ChatService {
       fileName: file.fileName,
       createdBy: s.actor.userId,
     });
-    // Taken meanwhile, or by another project (invisible under RLS).
-    if (!inserted) return fail("conflict");
     const row = await findAttachment(tx, attachmentId);
-    if (!row) throw new Error(`attachment ${attachmentId} vanished`);
+    // Not inserted and not visible: the id is taken by another project (RLS).
+    if (!row) return fail("conflict");
+    // Inserted meanwhile by a repeat of the same upload — that one; by another upload — conflict.
+    if (!inserted && !ChatService.sameUpload(row, chat.id, s.actor.userId, file)) {
+      return fail("conflict");
+    }
     return ok(row);
   }
 
@@ -808,12 +816,14 @@ export class ChatService {
   ): Promise<Result<AttachmentView>> {
     const storage = this.deps.storage;
     if (!storage) return Promise.resolve(fail("unavailable"));
-    return this.session(user, projectId, app, async (tx, { actor }) => {
+    return this.session(user, projectId, app, async (tx, { actor, org }) => {
       const chat = await ChatService.visibleChat(tx, chatId.toLowerCase(), actor);
       const a = chat && (await findAttachment(tx, attachmentId.toLowerCase()));
       if (!chat || !a || a.chatId !== chat.id || a.createdBy !== actor.userId) {
         return fail("not_found");
       }
+      // As at the link: only into a chat the user may still write into.
+      if (!ChatService.canWrite(org, chat, actor.userId)) return fail("read_only");
       if (a.uploadedAt === null) {
         const size = await storage.objectSize(a.storageKey);
         if (size === undefined) return fail("not_uploaded");

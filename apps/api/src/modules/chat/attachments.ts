@@ -69,14 +69,14 @@ export interface AttachmentView {
   linksExpireAt: Date | null;
 }
 
-/** Links of the views: storage and the clock; absent — views without links. */
+/** Links of the views: storage (absent — views without links) and the clock of the terms. */
 export interface Links {
   storage: PhotoStorage | undefined;
   now: Date;
 }
 
-export async function attachmentView(row: AttachmentRow, links?: Links): Promise<AttachmentView> {
-  const deleted = row.deletedAt !== null || (links !== undefined && row.expiresAt <= links.now);
+export async function attachmentView(row: AttachmentRow, links: Links): Promise<AttachmentView> {
+  const deleted = row.deletedAt !== null || row.expiresAt <= links.now;
   const view: AttachmentView = {
     id: row.id,
     kind: row.kind,
@@ -88,8 +88,8 @@ export async function attachmentView(row: AttachmentRow, links?: Links): Promise
     previewUrl: null,
     linksExpireAt: null,
   };
-  const storage = links?.storage;
-  if (deleted || !links || !storage) return view;
+  const storage = links.storage;
+  if (deleted || !storage) return view;
   const original = await storage.downloadUrl(
     row.storageKey,
     links.now,

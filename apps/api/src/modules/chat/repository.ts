@@ -579,19 +579,25 @@ export async function markUploaded(tx: Transaction, attachmentId: string): Promi
 
 /**
  * Puts the uploads into a sent message in the order given (ADR-0101 п. 6): from now on they live
- * the media term of the project, never longer than the message (ADR-0106 п. 5).
+ * the media term of the project, never longer than the message (ADR-0106 п. 5). Only free uploads
+ * of the author in the message's chat: a send that attached one meanwhile wins, and the number of
+ * rows attached tells the caller (fewer than asked — roll back).
  */
 export async function attachToMessage(
   tx: Transaction,
   messageId: string,
   attachmentIds: readonly string[],
   mediaRetentionMonths: number,
-): Promise<void> {
-  if (attachmentIds.length === 0) return;
-  await tx.execute(sql`
+): Promise<number> {
+  if (attachmentIds.length === 0) return 0;
+  const { rows } = await tx.execute<{ id: string }>(sql`
     UPDATE chat_attachment a
        SET message_id = ${messageId}, position = u.ord - 1,
            expires_at = LEAST(now() + make_interval(months => ${mediaRetentionMonths}), m.expires_at)
       FROM unnest(${uuidArray(attachmentIds)}) WITH ORDINALITY AS u(id, ord), chat_message m
-     WHERE a.id = u.id AND m.id = ${messageId}`);
+     WHERE a.id = u.id AND m.id = ${messageId} AND a.message_id IS NULL
+       AND a.chat_id = m.chat_id AND a.created_by = m.author_id AND a.uploaded_at IS NOT NULL
+       AND a.deleted_at IS NULL
+    RETURNING a.id`);
+  return rows.length;
 }

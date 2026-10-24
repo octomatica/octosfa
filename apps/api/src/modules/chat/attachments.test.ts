@@ -4,6 +4,8 @@
 // thumbnail is asked of the worker through `rpt_outbox`. C-1 (a photo in the team chat), C-3 (a PDF
 // in «Announcements»), limits and isolation.
 import { randomUUID } from "node:crypto";
+import { PutObjectCommand } from "@aws-sdk/client-s3";
+import pg from "pg";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
 import { martEvents, query, type TestDatabase } from "../../../test/db.ts";
@@ -96,7 +98,9 @@ async function chatsOf(token: string, project = P) {
   return res.json().chats as {
     id: string;
     kind: string;
-    last_message: { attachments: { url: string | null; file_name: string }[] } | null;
+    last_message: {
+      attachments: { url: string | null; file_name: string; deleted: boolean }[];
+    } | null;
   }[];
 }
 
@@ -510,4 +514,108 @@ test("no storage configured: uploads answer 503", async () => {
   } finally {
     await bare.close();
   }
+});
+
+describe("races and access (review of PR #356)", () => {
+  test("two sends of one upload at once: one message gets it, the other is refused whole", async () => {
+    const shared = await uploaded(t.w, chat.team);
+    const [a, b] = [randomUUID(), randomUUID()];
+    // The chat row held: both sends check the upload, then wait for the number of the chat.
+    const holder = new pg.Client({ connectionString: h.db.ownerUrl });
+    await holder.connect();
+    let results: Awaited<ReturnType<typeof send>>[];
+    try {
+      await holder.query("BEGIN");
+      await holder.query("SELECT id FROM chat WHERE id = $1 FOR UPDATE", [chat.team]);
+      const sends = Promise.all(
+        [a, b].map((id) => send(t.w, chat.team, { text: "race", attachment_ids: [shared] }, id)),
+      );
+      const end = Date.now() + 10_000;
+      for (;;) {
+        const [waiting] = await query(
+          h.db.ownerUrl,
+          "SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND locktype IN ('transactionid', 'tuple')",
+        );
+        if (Number(waiting?.n) >= 2) break;
+        if (Date.now() > end) throw new Error("the sends never waited for the chat");
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+      await holder.query("COMMIT");
+      results = await sends;
+    } finally {
+      await holder.end();
+    }
+    expect(results.map((r) => r.statusCode).sort()).toEqual([201, 422]);
+    const winner = results[0]?.statusCode === 201 ? a : b;
+    const loser = winner === a ? b : a;
+    const [row] = await query(
+      h.db.ownerUrl,
+      "SELECT message_id FROM chat_attachment WHERE id = $1",
+      [shared],
+    );
+    expect(row?.message_id).toBe(winner);
+    // The refused send left no message and no number behind.
+    expect(
+      await query(h.db.ownerUrl, "SELECT id FROM chat_message WHERE id = $1", [loser]),
+    ).toEqual([]);
+  });
+
+  test("two link requests of one upload at once: both get a link, no conflict", async () => {
+    const id = randomUUID();
+    const results = await Promise.all([
+      uploadUrl(t.w, chat.team, id),
+      uploadUrl(t.w, chat.team, id),
+    ]);
+    expect(results.map((r) => r.statusCode)).toEqual([200, 200]);
+  });
+
+  test("a sent attachment: no links for someone outside the chat or who left it", async () => {
+    const id = await uploaded(t.w, chat.team);
+    await send(t.w, chat.team, { text: "", attachment_ids: [id] });
+    const path = `/chats/${chat.team}/attachments/${id}`;
+    expect((await call(t.w3, "GET", path)).statusCode).toBe(200);
+    expect((await call(t.w2, "GET", path)).statusCode).toBe(404);
+    await query(
+      h.db.ownerUrl,
+      "UPDATE chat_member SET left_at = now() WHERE chat_id = $1 AND user_id = $2",
+      [chat.team, PEOPLE.w3.id],
+    );
+    try {
+      expect((await call(t.w3, "GET", path)).statusCode).toBe(404);
+      expect((await call(t.w3, "GET", `/chats/${chat.team}/messages`)).statusCode).toBe(404);
+    } finally {
+      await query(
+        h.db.ownerUrl,
+        "UPDATE chat_member SET left_at = NULL WHERE chat_id = $1 AND user_id = $2",
+        [chat.team, PEOPLE.w3.id],
+      );
+    }
+  });
+
+  test("complete: a stored object of another size — size_mismatch, upload again", async () => {
+    const id = randomUUID();
+    await uploadUrl(t.w, chat.team, id);
+    await minio.client.send(
+      new PutObjectCommand({
+        Bucket: minio.config.bucket,
+        Key: `${P}/chat/${chat.team}/${id}.jpg`,
+        Body: bytes(100),
+      }),
+    );
+    const res = await complete(t.w, chat.team, id);
+    expect(res.statusCode).toBe(409);
+    expect(res.json().code).toBe("size_mismatch");
+  });
+
+  test("an attachment past its term reads deleted in the list too", async () => {
+    const id = await uploaded(t.w, chat.team);
+    await send(t.w, chat.team, { text: "", attachment_ids: [id] });
+    await query(
+      h.db.ownerUrl,
+      "UPDATE chat_attachment SET created_at = now() - interval '2 days', expires_at = now() - interval '1 day' WHERE id = $1",
+      [id],
+    );
+    const line = (await chatsOf(t.w)).find((c) => c.id === chat.team)?.last_message;
+    expect(line?.attachments.map((a) => a.deleted)).toEqual([true]);
+  });
 });
