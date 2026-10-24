@@ -397,9 +397,10 @@ jobs:
   # After mobile-it of the same run, and only when it passed: mobile-it takes the emulator
   # first, and this one queues behind mobile-it of PRs that started earlier (ADR-0071 p. 6). The
   # filters of mobile-it cover these, so mobile-it is never skipped when this job should run.
+  # Also only after a green `CI result`: a run that cannot be merged does not hold the emulator (ADR-0110).
   mobile-flows:
     name: Mobile flows (Maestro, pilot)
-    needs: [changes, mobile-it]
+    needs: [changes, mobile-it, ci-result]
     if: >-
       needs.changes.outputs.mobile_flows == 'true' ||
       (github.event_name == 'push' && needs.changes.outputs.mobile_it == 'true')
