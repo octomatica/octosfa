@@ -368,7 +368,7 @@ describe("the switch (ADR-0100 п. 8)", () => {
   });
 });
 
-describe("the flags of team chats and «Announcements» (ADR-0110)", () => {
+describe("the flags of team chats and «Announcements» (ADR-0111)", () => {
   test("a field left out keeps its value; the flags move no term", async () => {
     await reset();
     const off = await call("PUT", "/messenger-settings", "projectAdmin", {

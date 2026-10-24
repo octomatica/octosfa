@@ -125,7 +125,7 @@ export const project = pgTable(
     chatRetentionMonths: integer("chat_retention_months").notNull().default(12),
     chatMediaRetentionMonths: integer("chat_media_retention_months").notNull().default(3),
     /**
-     * Flags «Team chats» and «Announcements» (task M.9, ADR-0110): off hides those chats from
+     * Flags «Team chats» and «Announcements» (task M.9, ADR-0111): off hides those chats from
      * everyone and closes their routes; the chats and their messages stay until their term.
      */
     chatTeamEnabled: boolean("chat_team_enabled").notNull().default(true),
@@ -1376,6 +1376,8 @@ export const rptEventKind = pgEnum("rpt_event_kind", [
   "outlet_changed",
   "product_changed",
   "member_changed",
+  /** A photo of a chat is uploaded: the worker makes its thumbnail (ADR-0106 п. 7). */
+  "chat_photo_uploaded",
 ]);
 
 /**
@@ -2166,9 +2168,16 @@ export const chatAttachment = pgTable(
     /** Size declared for the upload link; the link accepts only this size. */
     sizeBytes: integer("size_bytes").notNull(),
     fileName: text("file_name").notNull(),
+    /**
+     * Who uploaded it (ADR-0106 п. 1): only they may attach it to a message. Empty only in rows
+     * from before migration 0040 that were never sent.
+     */
+    createdBy: uuid("created_by").references(() => user.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** Set by `complete`: the object is in the bucket. */
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
+    /** The worker stored the 400 px thumbnail of a photo next to it (ADR-0106 п. 7). */
+    thumbAt: timestamp("thumb_at", { withTimezone: true }),
     /** Created + the project's retention of media; the service keeps it within the message's term. */
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     /** The object is gone (retention, or the message was deleted); the row stays. */
@@ -2193,6 +2202,8 @@ export const chatAttachment = pgTable(
     unique("chat_attachment_message_position_unique").on(t.messageId, t.position),
     // Attachments of a chat: the key to the chat on deletion, uploads not sent yet.
     index("chat_attachment_chat_idx").on(t.tenantId, t.projectId, t.chatId),
+    // Attachments of a person: the GDPR commands (ADR-0091).
+    index("chat_attachment_project_creator_idx").on(t.projectId, t.createdBy),
     unique("chat_attachment_storage_key_unique").on(t.storageKey),
     index("chat_attachment_retention_idx")
       .on(t.projectId, t.expiresAt)
@@ -2211,5 +2222,9 @@ export const chatAttachment = pgTable(
       sql`btrim(${t.fileName}) <> '' AND length(${t.fileName}) <= 255`,
     ),
     check("chat_attachment_expires", sql`${t.expiresAt} > ${t.createdAt}`),
+    check(
+      "chat_attachment_thumb",
+      sql`${t.thumbAt} IS NULL OR (${t.kind} = 'photo' AND ${t.uploadedAt} IS NOT NULL)`,
+    ),
   ],
 );

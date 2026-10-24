@@ -829,6 +829,104 @@ class _FallbackClient implements FallbackClient {
   }
 
   @override
+  Future<ChatUploadUrl>
+  postApiMobileV1ProjectsProjectIdChatsChatIdAttachmentsAttachmentIdUploadUrl({
+    required String projectId,
+    required String chatId,
+    required String attachmentId,
+    required ChatAttachmentUploadInput body,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    final _data = <String, dynamic>{};
+    _data.addAll(body.toJson());
+    final _options = _setStreamType<ChatUploadUrl>(
+      Options(method: 'POST', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/projects/${projectId}/chats/${chatId}/attachments/${attachmentId}/upload-url',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late ChatUploadUrl _value;
+    try {
+      _value = ChatUploadUrl.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<ChatAttachment>
+  postApiMobileV1ProjectsProjectIdChatsChatIdAttachmentsAttachmentIdComplete({
+    required String projectId,
+    required String chatId,
+    required String attachmentId,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    const Map<String, dynamic>? _data = null;
+    final _options = _setStreamType<ChatAttachment>(
+      Options(method: 'POST', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/projects/${projectId}/chats/${chatId}/attachments/${attachmentId}/complete',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late ChatAttachment _value;
+    try {
+      _value = ChatAttachment.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
+  Future<ChatAttachment>
+  getApiMobileV1ProjectsProjectIdChatsChatIdAttachmentsAttachmentId({
+    required String projectId,
+    required String chatId,
+    required String attachmentId,
+  }) async {
+    final _extra = <String, dynamic>{};
+    final queryParameters = <String, dynamic>{};
+    final _headers = <String, dynamic>{};
+    const Map<String, dynamic>? _data = null;
+    final _options = _setStreamType<ChatAttachment>(
+      Options(method: 'GET', headers: _headers, extra: _extra)
+          .compose(
+            _dio.options,
+            '/api/mobile/v1/projects/${projectId}/chats/${chatId}/attachments/${attachmentId}',
+            queryParameters: queryParameters,
+            data: _data,
+          )
+          .copyWith(baseUrl: _combineBaseUrls(_dio.options.baseUrl, baseUrl)),
+    );
+    final _result = await _dio.fetch<Map<String, Object?>>(_options);
+    late ChatAttachment _value;
+    try {
+      _value = ChatAttachment.fromJson(_result.data!);
+    } on Object catch (e, s) {
+      errorLogger?.logError(e, s, _options, response: _result);
+      rethrow;
+    }
+    return _value;
+  }
+
+  @override
   Future<ChatDetails> postApiMobileV1ProjectsProjectIdChatsChatIdMembers({
     required String projectId,
     required String chatId,

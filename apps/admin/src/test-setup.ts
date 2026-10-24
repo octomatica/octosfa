@@ -4,8 +4,9 @@ import { afterEach } from "vitest";
 afterEach(cleanup);
 
 // CI runs with coverage on a shared runner: the first render of a route can take longer than the
-// default 1 s of `findBy…`.
-configure({ asyncUtilTimeout: 5000 });
+// default 1 s of `findBy…`. 5 s was not enough while the emulator jobs ran on the same machine
+// (answers-report and photo-report, 2026-10-24); `testTimeout` (30 s) still bounds a test.
+configure({ asyncUtilTimeout: 15_000 });
 
 // jsdom has no scrolling; the router restores the scroll position on navigation.
 if (typeof window !== "undefined") window.scrollTo = () => {};

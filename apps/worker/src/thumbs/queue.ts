@@ -9,7 +9,7 @@ import type { ErrorReporter } from "../errors.ts";
 import type { ProjectContext } from "../marts/outbox.ts";
 import { errorCode } from "../marts/outbox.ts";
 import type { PhotoFiles } from "./files.ts";
-import { makeThumbnail, type ThumbJob } from "./job.ts";
+import { makeChatThumbnail, makeThumbnail, type ThumbJob } from "./job.ts";
 
 export const THUMBS_QUEUE = "thumbs";
 
@@ -21,7 +21,12 @@ export interface ThumbQueue {
    * Adds a job per photo of the project; a photo whose job is still queued is not added twice.
    * Fails within `addTimeoutMs` when Valkey is unreachable: the loop of the marts must not wait.
    */
-  add(project: ProjectContext, photoIds: readonly string[]): Promise<void>;
+  add(
+    project: ProjectContext,
+    photoIds: readonly string[],
+    /** Photos of chats (ADR-0106 п. 7): jobs `chat-{id}`. */
+    chatPhotoIds?: readonly string[],
+  ): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -45,8 +50,8 @@ export function createThumbQueue(redisUrl: string, addTimeoutMs = ADD_TIMEOUT_MS
   const queue = new Queue<ThumbJob>(THUMBS_QUEUE, { connection });
   queue.on("error", () => {});
   return {
-    async add(project, photoIds) {
-      if (photoIds.length === 0) return;
+    async add(project, photoIds, chatPhotoIds = []) {
+      if (photoIds.length + chatPhotoIds.length === 0) return;
       let timer: NodeJS.Timeout | undefined;
       const timeout = new Promise<never>((_, reject) => {
         timer = setTimeout(
@@ -61,21 +66,27 @@ export function createThumbQueue(redisUrl: string, addTimeoutMs = ADD_TIMEOUT_MS
       }
 
       function addAll() {
-        return queue.addBulk(
-          photoIds.map((photoId) => ({
+        const context = { tenantId: project.tenantId, projectId: project.projectId };
+        const opts = {
+          attempts: THUMB_ATTEMPTS,
+          backoff: { type: "exponential", delay: 30_000 },
+          // Done and failed jobs are forgotten, so a later event or `--thumbs` adds the photo
+          // again (BullMQ ignores a jobId it still keeps); failures are in the log and Sentry.
+          removeOnComplete: true,
+          removeOnFail: true,
+        };
+        return queue.addBulk([
+          ...photoIds.map((photoId) => ({
             name: "thumb",
-            data: { tenantId: project.tenantId, projectId: project.projectId, photoId },
-            opts: {
-              jobId: photoId,
-              attempts: THUMB_ATTEMPTS,
-              backoff: { type: "exponential", delay: 30_000 },
-              // Done and failed jobs are forgotten, so a later event or `--thumbs` adds the photo
-              // again (BullMQ ignores a jobId it still keeps); failures are in the log and Sentry.
-              removeOnComplete: true,
-              removeOnFail: true,
-            },
+            data: { ...context, photoId },
+            opts: { ...opts, jobId: photoId },
           })),
-        );
+          ...chatPhotoIds.map((chatAttachmentId) => ({
+            name: "thumb",
+            data: { ...context, chatAttachmentId },
+            opts: { ...opts, jobId: `chat-${chatAttachmentId}` },
+          })),
+        ]);
       }
     },
     async close() {
@@ -108,9 +119,18 @@ export function startThumbWorker(deps: ThumbWorkerDeps): ThumbWorker {
   const worker = new Worker<ThumbJob>(
     THUMBS_QUEUE,
     async (job: Job<ThumbJob>) => {
-      const result = await makeThumbnail(deps.db, deps.files, job.data);
+      const data = job.data;
+      if ("chatAttachmentId" in data) {
+        const outcome = await makeChatThumbnail(deps.db, deps.files, data);
+        deps.onBeat?.();
+        const ids = { project: data.projectId, attachment: data.chatAttachmentId };
+        if (outcome === "file_missing") deps.logger.warn(ids, "thumbs: no original in storage");
+        else deps.logger.debug({ ...ids, outcome }, "thumbs: job done");
+        return outcome;
+      }
+      const result = await makeThumbnail(deps.db, deps.files, data);
       deps.onBeat?.();
-      const ids = { project: job.data.projectId, photo: job.data.photoId };
+      const ids = { project: data.projectId, photo: data.photoId };
       if (result.outcome === "file_missing") {
         deps.logger.warn(ids, "thumbs: no original in storage");
       } else {
@@ -121,8 +141,8 @@ export function startThumbWorker(deps: ThumbWorkerDeps): ThumbWorker {
         deps.logger.warn(ids, "thumbs: the stored file differs from its SHA-256");
         deps.errors?.captureJobError(new Error("photo file differs from its SHA-256"), {
           job: "thumbs.sha256",
-          tenant: job.data.tenantId,
-          project: job.data.projectId,
+          tenant: data.tenantId,
+          project: data.projectId,
         });
       }
       return result.outcome;
@@ -132,7 +152,13 @@ export function startThumbWorker(deps: ThumbWorkerDeps): ThumbWorker {
   worker.on("failed", (job, err) => {
     if (!job) return;
     const last = job.attemptsMade >= (job.opts.attempts ?? 1);
-    const ids = { project: job.data.projectId, photo: job.data.photoId, code: errorCode(err) };
+    const ids = {
+      project: job.data.projectId,
+      ...("chatAttachmentId" in job.data
+        ? { attachment: job.data.chatAttachmentId }
+        : { photo: job.data.photoId }),
+      code: errorCode(err),
+    };
     if (!last) {
       deps.logger.warn({ ...ids, attempt: job.attemptsMade }, "thumbs: job failed, retry later");
       return;

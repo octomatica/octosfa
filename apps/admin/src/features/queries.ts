@@ -9,6 +9,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { chatKeys } from "@/features/chats/queries";
 import type { AccessLogQuery } from "@/lib/access-log";
 import { useApi } from "@/lib/api-context";
 import { unwrap } from "@/lib/errors";
@@ -24,8 +25,6 @@ export const queryKeys = {
   cancelReasons: (projectId: string) => ["projects", projectId, "cancel-reasons"] as const,
   photoRetention: (projectId: string) => ["projects", projectId, "photo-retention"] as const,
   messengerSettings: (projectId: string) => ["projects", projectId, "messenger-settings"] as const,
-  /** The chat list of the screen «Chats» (task M.8 keys its list so; ADR-0110 п. 4). */
-  chatList: (projectId: string) => ["projects", projectId, "chat-list"] as const,
 };
 
 export function useTenants() {
@@ -437,9 +436,12 @@ export function useVisitAuthors(projectId: string, enabled = true) {
   });
 }
 
-export function useVisit(projectId: string, visitId: string) {
+/** `card`: behind a chat card (ADR-0108 п. 5) — read only when enabled, no refresh, no repeat. */
+export function useVisit(projectId: string, visitId: string, card?: { enabled: boolean }) {
   const { client } = useApi();
   return useQuery({
+    enabled: card?.enabled ?? true,
+    ...(card ? { retry: false } : {}),
     queryKey: visitKeys.one(projectId, visitId),
     queryFn: async () =>
       unwrap(
@@ -447,7 +449,7 @@ export function useVisit(projectId: string, visitId: string) {
           params: { path: { projectId, visitId } },
         }),
       ),
-    refetchInterval: VISIT_REFRESH_MS,
+    refetchInterval: card ? false : VISIT_REFRESH_MS,
   });
 }
 
@@ -617,9 +619,12 @@ export function useImportProductList(projectId: string, listId: string) {
   });
 }
 
-export function useOutlet(projectId: string, outletId: string) {
+/** `card`: behind a chat card (ADR-0108 п. 5) — read only when enabled, no refresh, no repeat. */
+export function useOutlet(projectId: string, outletId: string, card?: { enabled: boolean }) {
   const { client } = useApi();
   return useQuery({
+    enabled: card?.enabled ?? true,
+    ...(card ? { retry: false } : {}),
     queryKey: productKeys.outlet(projectId, outletId),
     queryFn: async () =>
       unwrap(
@@ -724,7 +729,7 @@ export function useUpdatePhotoRetention(projectId: string) {
 }
 
 /**
- * The switch, the terms and the flags of the messenger (tasks M.6, M.9, ADR-0104, ADR-0110):
+ * The switch, the terms and the flags of the messenger (tasks M.6, M.9, ADR-0104, ADR-0111):
  * Platform admin and the Project admin only.
  */
 export function useMessengerSettings(projectId: string) {
@@ -772,7 +777,7 @@ export function useUpdateMessengerSettings(projectId: string) {
     onSuccess: (settings) => {
       queryClient.setQueryData(queryKeys.messengerSettings(projectId), settings);
       void queryClient.invalidateQueries({ queryKey: queryKeys.settings(projectId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.chatList(projectId) });
+      void queryClient.invalidateQueries({ queryKey: chatKeys.list(projectId) });
     },
   });
 }
@@ -1212,10 +1217,15 @@ export function useTasks(projectId: string, q: TaskQuery) {
   });
 }
 
-/** The card of a task with its results; read again before its photo links expire. */
-export function useTask(projectId: string, taskId: string) {
+/**
+ * The card of a task with its results; read again before its photo links expire. `card`: behind a
+ * chat card (ADR-0108 п. 5) — read only when enabled, no refresh, no repeat.
+ */
+export function useTask(projectId: string, taskId: string, card?: { enabled: boolean }) {
   const { client } = useApi();
   return useQuery({
+    enabled: card?.enabled ?? true,
+    ...(card ? { retry: false } : {}),
     queryKey: taskKeys.one(projectId, taskId),
     queryFn: async () =>
       unwrap(
@@ -1223,7 +1233,7 @@ export function useTask(projectId: string, taskId: string) {
           params: { path: { projectId, taskId } },
         }),
       ),
-    refetchInterval: VISIT_REFRESH_MS,
+    refetchInterval: card ? false : VISIT_REFRESH_MS,
   });
 }
 

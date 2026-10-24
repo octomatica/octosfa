@@ -293,6 +293,33 @@ describe("chat_attachment", () => {
     ).toBe("42501");
   });
 
+  // ADR-0106 п. 1, 7: the worker marks the thumbnail of an uploaded photo; the uploader is fixed.
+  test("a thumbnail only of an uploaded photo, the uploader never changes", async () => {
+    const chatId = await newGroup();
+    const id = randomUUID();
+    await inA(sql`INSERT INTO chat_attachment (id, tenant_id, project_id, chat_id, kind,
+        storage_key, content_type, size_bytes, file_name, created_by, expires_at)
+      VALUES (${id}, ${A.tenant}, ${A.project}, ${chatId}, 'photo',
+        ${`${A.project}/chat/${chatId}/${id}.jpg`}, 'image/jpeg', 1000, 'a.jpg', ${A.user},
+        now() + interval '3 months')`);
+    const mark = sql`UPDATE chat_attachment SET thumb_at = now() WHERE id = ${id}`;
+    expect(await rejectionCode(inA(mark))).toBe("23514");
+    await inA(sql`UPDATE chat_attachment SET uploaded_at = now() WHERE id = ${id}`);
+    await inA(mark);
+    expect(
+      await rejectionCode(inA(sql`UPDATE chat_attachment SET created_by = NULL WHERE id = ${id}`)),
+    ).toBe("42501");
+    const file = randomUUID();
+    await inA(sql`INSERT INTO chat_attachment (id, tenant_id, project_id, chat_id, kind,
+        storage_key, content_type, size_bytes, file_name, uploaded_at, expires_at)
+      VALUES (${file}, ${A.tenant}, ${A.project}, ${chatId}, 'file',
+        ${`${A.project}/chat/${chatId}/${file}.pdf`}, 'application/pdf', 1000, 'a.pdf', now(),
+        now() + interval '3 months')`);
+    expect(
+      await rejectionCode(inA(sql`UPDATE chat_attachment SET thumb_at = now() WHERE id = ${file}`)),
+    ).toBe("23514");
+  });
+
   test("the object lives under {project}/chat/, files up to 20 MB, a named file", async () => {
     const chatId = await newGroup();
     expect(await rejectionCode(attach(chatId, null, null, `${A2.project}/chat/x.jpg`))).toBe(

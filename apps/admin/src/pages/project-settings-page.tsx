@@ -27,7 +27,7 @@ export function editWindowText(hours: number): string {
 /**
  * Platform admin, Project admin: settings of a project for devices (tasks 2.6 and 3.6, ADR-0031
  * п. 8, ADR-0036 п. 7), its cancellation reasons, the questions of its reports (task 5.7) and the
- * photo retention (task 7.4, ADR-0086) and the messenger (task M.9, ADR-0110).
+ * photo retention (task 7.4, ADR-0086) and the messenger (task M.9, ADR-0111).
  * Device settings reach the phones with the next sync, no new config version needed.
  */
 export function ProjectSettingsPage() {

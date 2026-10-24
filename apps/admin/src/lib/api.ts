@@ -83,6 +83,19 @@ export function createApi(options: ApiOptions) {
     client: createAdminClient({ ...common, fetch: authorized }),
     session,
     refresh,
+    /** Origin of the API ("" — the page's own): the messenger WebSocket connects there too. */
+    baseUrl: options.baseUrl,
+
+    /**
+     * A valid access token for a channel outside `client` (the messenger WebSocket, ADR-0103):
+     * renewed first when close to expiry or when `renew`; `undefined` — signed out.
+     */
+    async accessToken(renew = false): Promise<string | undefined> {
+      let current = session.get();
+      if (current && (renew || current.expiresAt - now() < EXPIRY_MARGIN_MS))
+        current = await refresh();
+      return current?.accessToken;
+    },
 
     async signIn(email: string, password: string): Promise<SignInResult> {
       const { data, error, response } = await auth.POST("/api/admin/v1/auth/login", {

@@ -694,7 +694,7 @@ describe("off and on again (C-7)", () => {
   });
 });
 
-describe("team chats and «Announcements» turned off (ADR-0110)", () => {
+describe("team chats and «Announcements» turned off (ADR-0111)", () => {
   const flags = (body: object) =>
     h.app.inject({
       method: "PUT",

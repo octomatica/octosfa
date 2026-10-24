@@ -1,6 +1,6 @@
 // HTTP of the settings «Messenger» of a project under the admin prefix (task M.6, ADR-0100 п. 7, 8,
 // ADR-0104): the switch, both terms and the flags of team chats and «Announcements» (task M.9,
-// ADR-0110), the effect of new terms before they are saved, and the change.
+// ADR-0111), the effect of new terms before they are saved, and the change.
 import type { FastifyReply } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -43,7 +43,7 @@ const FILES_TERM =
   "Months a photo or file of a message is kept after its upload; not longer than the messages";
 
 const TEAM_CHATS =
-  "The team chat of every supervisor is shown (ADR-0110); off hides it from everyone and closes its routes, the messages stay until their term";
+  "The team chat of every supervisor is shown (ADR-0111); off hides it from everyone and closes its routes, the messages stay until their term";
 const ANNOUNCEMENTS = "«Announcements» is shown, the same way";
 
 const MessengerSettingsBody = z

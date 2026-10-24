@@ -317,7 +317,7 @@ export class RealtimeHub {
       async (tx) => {
         const settings = await this.deps.settings.messenger(tx, notice.project);
         if (!settings?.enabled) return new Map<string, MembershipRole>();
-        // A team chat or «Announcements» turned off delivers nothing (ADR-0110).
+        // A team chat or «Announcements» turned off delivers nothing (ADR-0111).
         if (!settings.teamChats || !settings.announcements) {
           const chat = await findChat(tx, notice.event.chat_id);
           if (chat && !shown(settings, chat.kind)) return new Map<string, MembershipRole>();

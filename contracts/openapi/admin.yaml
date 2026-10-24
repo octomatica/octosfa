@@ -281,6 +281,16 @@ components:
         - kind
         - id
       description: "A card of a message: an outlet, visit or task of the project"
+    ChatContentTypeInput:
+      type: string
+      enum:
+        - image/jpeg
+        - application/pdf
+        - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+        - application/vnd.ms-excel
+        - text/csv
+      description: "`image/jpeg` — a photo (up to 2 MB, compressed as a visit photo);
+        PDF, XLSX, XLS, CSV — a file up to 20 MB (ADR-0106 п. 4)"
     ChatMessageUploadInput:
       type: object
       properties:
@@ -296,8 +306,35 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/ChatEntityInput"
+        attachment_ids:
+          nullable: true
+          maxItems: 10
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
       required:
         - text
+    ChatAttachmentFileInput:
+      type: object
+      properties:
+        content_type:
+          $ref: "#/components/schemas/ChatContentTypeInput"
+        file_name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        content_base64:
+          type: string
+          minLength: 1
+          maxLength: 27962028
+          format: base64
+          pattern: ^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$
+      required:
+        - content_type
+        - file_name
+        - content_base64
     ChatReadRequestInput:
       type: object
       properties:
@@ -366,7 +403,7 @@ components:
             longer than the messages
         team_chats_enabled:
           type: boolean
-          description: The team chat of every supervisor is shown (ADR-0110); off hides it
+          description: The team chat of every supervisor is shown (ADR-0111); off hides it
             from everyone and closes its routes, the messages stay until their
             term
         announcements_enabled:
@@ -2089,6 +2126,55 @@ components:
         - id
       additionalProperties: false
       description: "A card of a message: an outlet, visit or task of the project"
+    ChatAttachmentKind:
+      type: string
+      enum:
+        - photo
+        - file
+    ChatAttachment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        kind:
+          $ref: "#/components/schemas/ChatAttachmentKind"
+        content_type:
+          type: string
+        size_bytes:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        file_name:
+          type: string
+        deleted:
+          type: boolean
+        url:
+          nullable: true
+          type: string
+          format: uri
+        preview_url:
+          nullable: true
+          type: string
+          format: uri
+        links_expire_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - kind
+        - content_type
+        - size_bytes
+        - file_name
+        - deleted
+        - url
+        - preview_url
+        - links_expire_at
+      additionalProperties: false
+      description: A photo or file of a message (ADR-0106 п. 6)
     ChatReply:
       type: object
       properties:
@@ -2141,6 +2227,10 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/ChatEntity"
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatAttachment"
         created_at:
           type: string
           format: date-time
@@ -2162,6 +2252,7 @@ components:
         - text
         - reply_to
         - entity
+        - attachments
         - created_at
         - deleted_at
         - read_count
@@ -2185,6 +2276,10 @@ components:
           nullable: true
           allOf:
             - $ref: "#/components/schemas/ChatEntity"
+        attachments:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatAttachment"
         created_at:
           type: string
           format: date-time
@@ -2200,6 +2295,7 @@ components:
         - author
         - text
         - entity
+        - attachments
         - created_at
         - deleted_at
       additionalProperties: false
@@ -2403,6 +2499,30 @@ components:
         - name
         - role
       additionalProperties: false
+    ChatAttachmentRejected:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - conflict
+            - not_uploaded
+            - size_mismatch
+            - too_large
+      required:
+        - statusCode
+        - error
+        - message
+        - code
+      additionalProperties: false
     ChatReadResult:
       type: object
       properties:
@@ -2458,6 +2578,7 @@ components:
             - invalid_reply
             - invalid_entity
             - invalid_member
+            - invalid_attachment
       required:
         - statusCode
         - error
@@ -2482,7 +2603,7 @@ components:
             longer than the messages
         team_chats_enabled:
           type: boolean
-          description: The team chat of every supervisor is shown (ADR-0110); off hides it
+          description: The team chat of every supervisor is shown (ADR-0111); off hides it
             from everyone and closes its routes, the messages stay until their
             term
         announcements_enabled:
@@ -9641,6 +9762,149 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatForbidden"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/chats/{chatId}/attachments/{attachmentId}:
+    put:
+      summary: Upload a photo or file of a message through the API (the browser cannot
+        write to the bucket); the id comes from the client. 201 — stored, 200 —
+        already stored
+      description: Into a chat the user may write into (otherwise 403 `read_only`);
+        the same id with another chat or file — 409 `conflict`; over the limit —
+        422 `too_large`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChatAttachmentFileInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: chatId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: attachmentId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatAttachment"
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatAttachment"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatForbidden"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatAttachmentRejected"
+        "422":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatAttachmentRejected"
+        "503":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    get:
+      summary: An attachment of a sent message with fresh links; an upload not sent,
+        or of a deleted message — 404
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: chatId
+          required: true
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: attachmentId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChatAttachment"
         "401":
           description: Default Response
           content:

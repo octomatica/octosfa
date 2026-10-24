@@ -195,7 +195,7 @@ export interface MessengerSettings {
   retentionMonths: number;
   /** Months photos and files are kept, never longer than the messages. */
   mediaRetentionMonths: number;
-  /** Team chats are shown (task M.9, ADR-0110); off hides them, the messages stay. */
+  /** Team chats are shown (task M.9, ADR-0111); off hides them, the messages stay. */
   teamChats: boolean;
   /** «Announcements» is shown, the same way. */
   announcements: boolean;

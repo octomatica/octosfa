@@ -101,12 +101,16 @@ test("compat: breaking change of admin.yaml is reported but does not fail", { sk
   assert.match(run.stdout, /visits/);
 });
 
-test("ignored changes are only added codes of a visit rejection", () => {
+test("ignored changes are only added codes of a visit rejection or of the messenger", () => {
   const lines = readFileSync(join(here, "oasdiff-ignore.txt"), "utf8")
     .split("\n")
     .filter((line) => line !== "" && !line.startsWith("#"));
   assert.ok(lines.length > 0);
+  // ADR-0106 п. 5: `invalid_attachment` of ChatRejected, before any build talks to the messenger.
+  const chat =
+    /^(PUT \/api\/mobile\/v1\/projects\/\{projectId\}\/chats\/\{chatId\}\/messages\/\{messageId\}|POST \/api\/mobile\/v1\/projects\/\{projectId\}\/(chats\/\{chatId\}\/members|group-chats)) added the new `invalid_attachment` enum value to the `code` response property for the response status `(409|422)`$/;
   for (const line of lines) {
+    if (chat.test(line)) continue;
     assert.match(
       line,
       // AnswerErrorCode values (ADR-0025 п. 9); VisitRejected codes only those of ADR-0040 п. 8 and ADR-0055 п. 8.

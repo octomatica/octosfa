@@ -190,3 +190,12 @@ export function canManagePhotoRetention(user: SessionUser, projectId: string): b
 export function canManageReportSettings(user: SessionUser, projectId: string): boolean {
   return canManagePlan(user, projectId);
 }
+
+/**
+ * Who takes part in chats in the admin (ADR-0100 п. 4, ADR-0102 п. 1): the Project admin and a
+ * supervisor of the project. The observer and Platform admin do not; whether the messenger is on, the
+ * API says (403 `messenger_disabled`).
+ */
+export function canUseChats(user: SessionUser, projectId: string): boolean {
+  return hasRole(user, projectId, ["project_admin", "supervisor"]);
+}

@@ -55,7 +55,7 @@ class PhotoSlot extends StatelessWidget {
                     cacheWidth: SfaSize.photoSlot.toInt() * 3,
                   )
                 else
-                  ColoredBox(color: c.border),
+                  ColoredBox(color: c.surfaceMuted),
                 Positioned(
                   right: SfaSpacing.xs,
                   bottom: SfaSpacing.xs,
@@ -79,7 +79,7 @@ class PhotoSlot extends StatelessWidget {
   }
 }
 
-/// An empty slot: tapping it opens the camera.
+/// An empty slot: tapping it opens the camera. A soft accent marks it as the next thing to do.
 class EmptyPhotoSlot extends StatelessWidget {
   const EmptyPhotoSlot({super.key, required this.onTap});
 
@@ -98,7 +98,8 @@ class EmptyPhotoSlot extends StatelessWidget {
           width: SfaSize.photoSlot,
           height: SfaSize.photoSlot,
           decoration: BoxDecoration(
-            border: Border.all(color: c.border, width: SfaSize.border),
+            color: c.accentContainer,
+            border: Border.all(color: c.accent, width: SfaSize.border),
             borderRadius: BorderRadius.circular(SfaRadius.control),
           ),
           child: Icon(

@@ -20,7 +20,7 @@ const CHAT_ROLES: readonly MembershipRole[] = ["project_admin", "supervisor", "f
 export const takesPart = (p: Person | undefined): p is Person =>
   p !== undefined && CHAT_ROLES.includes(p.role);
 
-/** Flags of the project for the chats the server keeps (task M.9, ADR-0110). */
+/** Flags of the project for the chats the server keeps (task M.9, ADR-0111). */
 export interface ChatFlags {
   teamChats: boolean;
   announcements: boolean;

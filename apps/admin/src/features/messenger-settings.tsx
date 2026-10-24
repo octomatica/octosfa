@@ -23,7 +23,7 @@ import {
 import { RETENTION_MONTHS } from "@/lib/retention";
 
 /**
- * «Messenger» of the project settings (task M.9, RFC-4 «Мессенджер», ADR-0104, ADR-0110): the switch,
+ * «Messenger» of the project settings (task M.9, RFC-4 «Мессенджер», ADR-0104, ADR-0111): the switch,
  * the terms of messages and of photos and files, the flags of team chats and «Announcements» — one
  * form, one «Save». A shorter term is confirmed with what it deletes in 14 days, as for photos.
  */

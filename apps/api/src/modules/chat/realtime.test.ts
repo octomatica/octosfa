@@ -538,7 +538,7 @@ describe("delivery", () => {
     w.close();
   });
 
-  test("team chats turned off (ADR-0110): no events of them; «Announcements» still speaks", async () => {
+  test("team chats turned off (ADR-0111): no events of them; «Announcements» still speaks", async () => {
     const w = await connect(t.w);
     const team = await chatOf(t.w, "team", S);
     const flags = (value: boolean, column = "chat_team_enabled") =>

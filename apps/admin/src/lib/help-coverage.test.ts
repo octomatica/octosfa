@@ -34,6 +34,7 @@ const ROUTE_ROLES: Record<string, HelpRole[]> = {
   "/projects/$projectId/tasks": PROJECT_TEAM,
   "/projects/$projectId/tasks/new": PROJECT_TEAM,
   "/projects/$projectId/tasks/$taskId": PROJECT_TEAM,
+  "/projects/$projectId/chats": ["project_admin", "supervisor"],
   "/projects/$projectId/template": PROJECT_TEAM,
   "/projects/$projectId/builder": PROJECT_SETUP,
   "/projects/$projectId/visits": ALL,

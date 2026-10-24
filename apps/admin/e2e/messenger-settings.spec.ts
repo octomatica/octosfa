@@ -1,4 +1,4 @@
-// Task M.9 (docs/scenarios/messenger.md, C-7, ADR-0104, ADR-0110): the section «Messenger» of the
+// Task M.9 (docs/scenarios/messenger.md, C-7, ADR-0104, ADR-0111): the section «Messenger» of the
 // project settings end to end. A client «Talk» of its own is set up through the admin API as
 // Platform admin: a project with a Project admin and a field worker. The Project admin turns the
 // messenger on in the settings, writes into «Announcements», turns the channel off (the field worker

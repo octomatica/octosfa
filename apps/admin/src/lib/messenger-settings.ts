@@ -1,4 +1,4 @@
-// Settings «Messenger» of a project in the admin app (task M.9, ADR-0104, ADR-0110): the form of the
+// Settings «Messenger» of a project in the admin app (task M.9, ADR-0104, ADR-0111): the form of the
 // switch, both terms and the flags of team chats and «Announcements», its checks and the text that
 // confirms a shorter term.
 import type { components } from "@sfa/api-client";

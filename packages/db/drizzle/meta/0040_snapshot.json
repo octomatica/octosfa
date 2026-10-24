@@ -1,5 +1,5 @@
 {
-  "id": "f46b255e-54c1-4b5c-9331-76b64905e8cb",
+  "id": "98c8471c-942d-4552-8eac-528d585b5d4d",
   "prevId": "e9ca5f37-b7d2-4827-b970-cbada5bd4427",
   "version": "7",
   "dialect": "postgresql",
@@ -1038,6 +1038,12 @@
           "primaryKey": false,
           "notNull": true
         },
+        "created_by": {
+          "name": "created_by",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -1047,6 +1053,12 @@
         },
         "uploaded_at": {
           "name": "uploaded_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "thumb_at": {
+          "name": "thumb_at",
           "type": "timestamp with time zone",
           "primaryKey": false,
           "notNull": false
@@ -1092,6 +1104,27 @@
           "method": "btree",
           "with": {}
         },
+        "chat_attachment_project_creator_idx": {
+          "name": "chat_attachment_project_creator_idx",
+          "columns": [
+            {
+              "expression": "project_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_by",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
         "chat_attachment_retention_idx": {
           "name": "chat_attachment_retention_idx",
           "columns": [
@@ -1116,6 +1149,19 @@
         }
       },
       "foreignKeys": {
+        "chat_attachment_created_by_user_id_fk": {
+          "name": "chat_attachment_created_by_user_id_fk",
+          "tableFrom": "chat_attachment",
+          "tableTo": "user",
+          "columnsFrom": [
+            "created_by"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
         "chat_attachment_chat_fk": {
           "name": "chat_attachment_chat_fk",
           "tableFrom": "chat_attachment",
@@ -1192,6 +1238,10 @@
         "chat_attachment_expires": {
           "name": "chat_attachment_expires",
           "value": "\"chat_attachment\".\"expires_at\" > \"chat_attachment\".\"created_at\""
+        },
+        "chat_attachment_thumb": {
+          "name": "chat_attachment_thumb",
+          "value": "\"chat_attachment\".\"thumb_at\" IS NULL OR (\"chat_attachment\".\"kind\" = 'photo' AND \"chat_attachment\".\"uploaded_at\" IS NOT NULL)"
         }
       },
       "isRLSEnabled": false
@@ -5354,20 +5404,6 @@
           "notNull": true,
           "default": 3
         },
-        "chat_team_enabled": {
-          "name": "chat_team_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "chat_announcements_enabled": {
-          "name": "chat_announcements_enabled",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -8005,7 +8041,8 @@
         "task_changed",
         "outlet_changed",
         "product_changed",
-        "member_changed"
+        "member_changed",
+        "chat_photo_uploaded"
       ]
     },
     "public.task_status": {

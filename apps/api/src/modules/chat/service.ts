@@ -6,27 +6,44 @@ import type { AppDatabase, Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
 import { type CurrentUser, type MembershipRole, mobileContext } from "../auth/index.ts";
 import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
+import type { PhotoStorage } from "../visits/index.ts";
+import {
+  type AttachmentContentType,
+  type AttachmentView,
+  attachmentKey,
+  attachmentKind,
+  attachmentView,
+  type Links,
+  maxBytes,
+} from "./attachments.ts";
 import { publish } from "./events.ts";
 import {
+  type AttachmentRow,
+  attachToMessage,
   type ChatListRow,
   type ChatRow,
   clearMessage,
   currentMembers,
   type EntityKind,
+  findAttachment,
   findChat,
   findDirect,
   findMessage,
   findReply,
   type HistoryRow,
   history,
+  insertAttachment,
   insertChat,
   insertMessage,
   joinChat,
   leaveChat,
   listChats,
   type MemberRow,
+  type MessageRow,
   markRead,
+  markUploaded,
   membership,
+  messageAttachments,
   nextSeq,
   unreadCount,
 } from "./repository.ts";
@@ -49,13 +66,24 @@ export const CHAT_REJECTION_CODES = [
   "invalid_reply",
   "invalid_entity",
   "invalid_member",
+  "invalid_attachment",
+] as const;
+/** Codes of `ChatAttachmentRejected`: 409 and 422 of an upload (ADR-0106 п. 2, 4). */
+export const CHAT_ATTACHMENT_REJECTION_CODES = [
+  "conflict",
+  "not_uploaded",
+  "size_mismatch",
+  "too_large",
 ] as const;
 
 export type Failure =
   | (typeof CHAT_FORBIDDEN_CODES)[number]
   | (typeof CHAT_REJECTION_CODES)[number]
+  | (typeof CHAT_ATTACHMENT_REJECTION_CODES)[number]
   /** The project, the chat or the message is not visible to the user. */
-  | "not_found";
+  | "not_found"
+  /** No file storage configured: 503. */
+  | "unavailable";
 
 export type Result<T> = { ok: true; value: T } | { ok: false; reason: Failure };
 
@@ -89,7 +117,21 @@ export interface MessageInput {
   text: string;
   replyToId: string | null;
   entity: Entity | null;
+  /** Uploads of the sender in this chat, in their order (ADR-0106 п. 5). */
+  attachmentIds: readonly string[];
 }
+
+/** A file to upload into a chat (ADR-0106 п. 2–4). */
+export interface UploadInput {
+  contentType: AttachmentContentType;
+  sizeBytes: number;
+  fileName: string;
+}
+
+/** `upload-url`: a link, or nothing to upload — the file is already uploaded. */
+export type UploadLink =
+  | { uploaded: true }
+  | { uploaded: false; url: string; headers: Record<string, string>; expiresAt: Date };
 
 /** A person of a chat; `name: null` — no longer a member of the project. */
 export interface ChatPersonView {
@@ -106,12 +148,19 @@ export interface NamedMessage extends HistoryRow {
 export interface MessageView extends NamedMessage {
   /** Other current members (active) who have read it. */
   readCount: number;
+  /** In their places; none of a deleted message. */
+  attachments: AttachmentView[];
+}
+
+/** The last message of a chat in the list: attachments without links. */
+export interface LastMessageView extends NamedMessage {
+  attachments: AttachmentView[];
 }
 
 export interface ChatView extends ChatRow {
   readSeq: number;
   unread: number;
-  last: NamedMessage | null;
+  last: LastMessageView | null;
   /** The other person of a direct chat. */
   peer: ChatPersonView | null;
   /** The supervisor of a team chat. */
@@ -164,10 +213,18 @@ export interface ChatServiceDeps {
   org: Pick<OrgStructure, "members">;
   settings: Pick<ProjectSettings, "messenger">;
   cards: ChatCards;
+  /** Photo storage of `visits`; undefined — not configured, uploads answer 503. */
+  storage: PhotoStorage | undefined;
+  /** The `chat_photo_uploaded` event of `rpt_outbox` in `tx`: the worker makes the thumbnail. */
+  photoUploaded(tx: Transaction, attachmentId: string): Promise<void>;
+  now: () => Date;
 }
 
 /** The id is taken meanwhile: the transaction is rolled back and the send is looked at again. */
 class IdTaken extends Error {}
+
+/** An attachment went into another message meanwhile: the send is rolled back whole. */
+class AttachmentTaken extends Error {}
 
 /** Roles of the admin app that take part in chats; the observer and Platform admin do not. */
 const ADMIN_CHAT_ROLES: readonly string[] = ["project_admin", "supervisor"];
@@ -201,7 +258,7 @@ export class ChatService {
   /**
    * `fn` in one transaction with the project context, after the switch of the project (403
    * `messenger_disabled`, ADR-0100 п. 8) and the actor's current membership: the token may be older
-   * than a change of role. A team chat or «Announcements» turned off (ADR-0110) is not visible.
+   * than a change of role. A team chat or «Announcements» turned off (ADR-0111) is not visible.
    */
   private async session<T>(
     user: CurrentUser,
@@ -262,7 +319,11 @@ export class ChatService {
     org: Org,
     chat: ChatRow,
     userId: string,
-    mark: { readSeq: number; unread: number; last: HistoryRow | null },
+    mark: {
+      readSeq: number;
+      unread: number;
+      last: (HistoryRow & { attachments: AttachmentView[] }) | null;
+    },
   ): ChatView {
     const peer =
       chat.kind === "direct"
@@ -273,7 +334,10 @@ export class ChatService {
     return {
       ...chat,
       ...mark,
-      last: mark.last && ChatService.named(org, mark.last),
+      last: mark.last && {
+        ...ChatService.named(org, mark.last),
+        attachments: mark.last.attachments,
+      },
       peer: ChatService.person(org, peer),
       supervisor: ChatService.person(org, chat.teamSupervisorId),
       canWrite: ChatService.canWrite(org, chat, userId),
@@ -285,11 +349,56 @@ export class ChatService {
     return takesPart(p) && !p.deactivated;
   }
 
-  private static messageView(org: Org, members: readonly MemberRow[], m: HistoryRow): MessageView {
+  private static messageView(
+    org: Org,
+    members: readonly MemberRow[],
+    m: HistoryRow,
+    attachments: AttachmentView[],
+  ): MessageView {
     const readCount = members.filter(
       (x) => x.userId !== m.authorId && x.readSeq >= m.seq && ChatService.active(org, x.userId),
     ).length;
-    return { ...ChatService.named(org, m), readCount };
+    return { ...ChatService.named(org, m), readCount, attachments };
+  }
+
+  private links(): Links {
+    return { storage: this.deps.storage, now: this.deps.now() };
+  }
+
+  /**
+   * Attachments of the messages, by message: with download links (the caller checked membership
+   * of the chat, ADR-0106 п. 6), or without them (the chat list). A deleted message has none.
+   */
+  private async attachmentsOf(
+    tx: Transaction,
+    rows: readonly MessageRow[],
+    withLinks: boolean,
+  ): Promise<Map<string, AttachmentView[]>> {
+    const live = rows.filter((m) => m.deletedAt === null).map((m) => m.id);
+    const stored = await messageAttachments(tx, live);
+    const links = withLinks ? this.links() : { storage: undefined, now: this.deps.now() };
+    const views = new Map<string, AttachmentView[]>();
+    for (const [messageId, list] of stored) {
+      views.set(messageId, await Promise.all(list.map((a) => attachmentView(a, links))));
+    }
+    return views;
+  }
+
+  /** Messages as the apps get them: names, read counts, attachments with links. */
+  private async messageViews(
+    tx: Transaction,
+    org: Org,
+    members: readonly MemberRow[],
+    rows: readonly HistoryRow[],
+  ): Promise<MessageView[]> {
+    const attachments = await this.attachmentsOf(tx, rows, true);
+    return rows.map((m) => ChatService.messageView(org, members, m, attachments.get(m.id) ?? []));
+  }
+
+  private async messageViewOf(tx: Transaction, org: Org, m: HistoryRow): Promise<MessageView> {
+    const [view] = await this.messageViews(tx, org, await currentMembers(tx, m.chatId), [m]);
+    if (!view) throw new Error(`message ${m.id} has no view`);
+    return view;
   }
 
   private async details(
@@ -303,10 +412,11 @@ export class ChatService {
     const readSeq = mine?.readSeq ?? 0;
     const lastRow =
       chat.lastSeq > 0 ? (await history(tx, chat.id, { limit: 1 })).rows[0] : undefined;
+    const lastAttachments = lastRow ? await this.attachmentsOf(tx, [lastRow], false) : new Map();
     const view = ChatService.chatView(org, chat, actor.userId, {
       readSeq,
       unread: await unreadCount(tx, chat.id, actor.userId, readSeq),
-      last: lastRow ?? null,
+      last: lastRow ? { ...lastRow, attachments: lastAttachments.get(lastRow.id) ?? [] } : null,
     });
     const role = org.get(actor.userId)?.role;
     return {
@@ -344,15 +454,19 @@ export class ChatService {
   list(user: CurrentUser, projectId: string, app: App): Promise<Result<ChatListView>> {
     return this.session(user, projectId, app, async (tx, { actor, org, flags }) => {
       const rows: ChatListRow[] = await listChats(tx, projectId, actor.userId);
-      const chats = rows
-        .filter((r) => shown(flags, r.kind))
-        .map(({ readSeq, unread, last, ...chat }) =>
-          ChatService.chatView(org, chat, actor.userId, {
-            readSeq,
-            unread,
-            last: last && { ...last, reply: null },
-          }),
-        );
+      const visible = rows.filter((r) => shown(flags, r.kind));
+      const attachments = await this.attachmentsOf(
+        tx,
+        visible.flatMap((r) => (r.last ? [r.last] : [])),
+        false,
+      );
+      const chats = visible.map(({ readSeq, unread, last, ...chat }) =>
+        ChatService.chatView(org, chat, actor.userId, {
+          readSeq,
+          unread,
+          last: last && { ...last, reply: null, attachments: attachments.get(last.id) ?? [] },
+        }),
+      );
       return ok({ chats, unreadTotal: chats.reduce((n, c) => n + c.unread, 0) });
     });
   }
@@ -386,7 +500,7 @@ export class ChatService {
       const members = await currentMembers(tx, chat.id);
       const { rows, more } = await history(tx, chat.id, page);
       return ok({
-        messages: rows.map((m) => ChatService.messageView(org, members, m)),
+        messages: await this.messageViews(tx, org, members, rows),
         more,
         lastSeq: chat.lastSeq,
         readSeq: members.find((m) => m.userId === actor.userId)?.readSeq ?? 0,
@@ -434,6 +548,7 @@ export class ChatService {
     const id = messageId.toLowerCase();
     const replyToId = input.replyToId?.toLowerCase() ?? null;
     const entity = input.entity && { kind: input.entity.kind, id: input.entity.id.toLowerCase() };
+    const attachmentIds = input.attachmentIds.map((a) => a.toLowerCase());
     for (let attempt = 0; ; attempt++) {
       try {
         const result = await this.session(user, projectId, app, async (tx, s) => {
@@ -441,9 +556,10 @@ export class ChatService {
           // is even after leaving the chat, and the id is random — nobody else's is reachable.
           const existing = await findMessage(tx, id);
           if (existing) {
-            // A chat turned off answers nothing, a repeat too (ADR-0110).
+            // A chat turned off answers nothing, a repeat too (ADR-0111).
             const of = await findChat(tx, existing.chatId);
             if (of && !shown(s.flags, of.kind)) return fail("not_found");
+            const sent = (await messageAttachments(tx, [existing.id])).get(existing.id) ?? [];
             const same =
               existing.chatId === chatId.toLowerCase() &&
               existing.authorId === s.actor.userId &&
@@ -451,13 +567,10 @@ export class ChatService {
                 (existing.text === input.text &&
                   existing.replyToId === replyToId &&
                   existing.entityKind === (entity?.kind ?? null) &&
-                  existing.entityId === (entity?.id ?? null)));
+                  existing.entityId === (entity?.id ?? null) &&
+                  sent.map((a) => a.id).join() === attachmentIds.join()));
             if (!same) return fail("conflict");
-            const members = await currentMembers(tx, existing.chatId);
-            return ok({
-              created: false,
-              message: ChatService.messageView(s.org, members, existing),
-            });
+            return ok({ created: false, message: await this.messageViewOf(tx, s.org, existing) });
           }
           // A lost id race came back without a visible message: another project holds it.
           if (attempt > 0) return fail("conflict");
@@ -466,6 +579,12 @@ export class ChatService {
           if (!ChatService.canWrite(s.org, chat, s.actor.userId)) return fail("read_only");
           if (replyToId && !(await findReply(tx, chat.id, replyToId))) return fail("invalid_reply");
           if (entity && !(await this.deps.cards.exists(tx, entity))) return fail("invalid_entity");
+          for (const attachmentId of attachmentIds) {
+            const a = await findAttachment(tx, attachmentId);
+            if (!a || !ChatService.attachable(a, chat.id, s.actor.userId, this.deps.now())) {
+              return fail("invalid_attachment");
+            }
+          }
           // The term under the project row's share lock: a change of the terms (retention.ts)
           // waits for this send or moves its message after it, never misses it (ADR-0104 п. 3).
           const terms = await this.deps.settings.messenger(tx, projectId, { share: true });
@@ -485,6 +604,8 @@ export class ChatService {
             retentionMonths: terms.retentionMonths,
           });
           if (!inserted) throw new IdTaken();
+          const attached = await attachToMessage(tx, id, attachmentIds, terms.mediaRetentionMonths);
+          if (attached < attachmentIds.length) throw new AttachmentTaken();
           // One's own message is read.
           await markRead(tx, chat.id, s.actor.userId, seq);
           await publish(tx, {
@@ -496,8 +617,7 @@ export class ChatService {
           });
           const row = await findMessage(tx, id);
           if (!row) throw new Error(`message ${id} vanished`);
-          const members = await currentMembers(tx, chat.id);
-          return ok({ created: true, message: ChatService.messageView(s.org, members, row) });
+          return ok({ created: true, message: await this.messageViewOf(tx, s.org, row) });
         });
         if (result.ok && result.value.created) {
           log.info(
@@ -507,6 +627,7 @@ export class ChatService {
         }
         return result;
       } catch (err) {
+        if (err instanceof AttachmentTaken) return fail("invalid_attachment");
         if (!(err instanceof IdTaken) || attempt > 0) throw err;
       }
     }
@@ -540,7 +661,7 @@ export class ChatService {
       }
       const row = await findMessage(tx, message.id);
       if (!row) throw new Error(`message ${message.id} vanished`);
-      return ok(ChatService.messageView(org, await currentMembers(tx, chat.id), row));
+      return ok(await this.messageViewOf(tx, org, row));
     });
   }
 
@@ -585,6 +706,195 @@ export class ChatService {
         );
       }
       return ok({ readSeq, unread: await unreadCount(tx, chat.id, actor.userId, readSeq) });
+    });
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // Attachments (ADR-0106)
+
+  /** An upload the sender may put into a message of the chat: theirs, uploaded, free, alive. */
+  private static attachable(a: AttachmentRow, chatId: string, userId: string, now: Date): boolean {
+    return (
+      a.chatId === chatId &&
+      a.createdBy === userId &&
+      a.uploadedAt !== null &&
+      a.messageId === null &&
+      a.deletedAt === null &&
+      a.expiresAt > now
+    );
+  }
+
+  /** The same upload as asked: the chat, the uploader and the file. */
+  private static sameUpload(a: AttachmentRow, chatId: string, userId: string, f: UploadInput) {
+    return (
+      a.chatId === chatId &&
+      a.createdBy === userId &&
+      a.contentType === f.contentType &&
+      a.sizeBytes === f.sizeBytes &&
+      a.fileName === f.fileName
+    );
+  }
+
+  /**
+   * The row of an upload into a chat the user may write into (ADR-0106 п. 1, 4): new, or the same
+   * one again; the same id with another chat, uploader or file — 409 `conflict`.
+   */
+  private async upload(
+    tx: Transaction,
+    s: Session,
+    chatId: string,
+    attachmentId: string,
+    file: UploadInput,
+  ): Promise<Result<AttachmentRow>> {
+    const chat = await ChatService.visibleChat(tx, chatId, s);
+    if (!chat) return fail("not_found");
+    if (!ChatService.canWrite(s.org, chat, s.actor.userId)) return fail("read_only");
+    const kind = attachmentKind(file.contentType);
+    if (file.sizeBytes > maxBytes(kind)) return fail("too_large");
+    const existing = await findAttachment(tx, attachmentId);
+    if (existing) {
+      return ChatService.sameUpload(existing, chat.id, s.actor.userId, file)
+        ? ok(existing)
+        : fail("conflict");
+    }
+    const inserted = await insertAttachment(tx, {
+      id: attachmentId,
+      tenantId: s.actor.tenantId,
+      projectId: s.actor.projectId,
+      chatId: chat.id,
+      kind,
+      storageKey: attachmentKey(s.actor.projectId, chat.id, attachmentId, file.contentType),
+      contentType: file.contentType,
+      sizeBytes: file.sizeBytes,
+      fileName: file.fileName,
+      createdBy: s.actor.userId,
+    });
+    const row = await findAttachment(tx, attachmentId);
+    // Not inserted and not visible: the id is taken by another project (RLS).
+    if (!row) return fail("conflict");
+    // Inserted meanwhile by a repeat of the same upload — that one; by another upload — conflict.
+    if (!inserted && !ChatService.sameUpload(row, chat.id, s.actor.userId, file)) {
+      return fail("conflict");
+    }
+    return ok(row);
+  }
+
+  /** The object is in the bucket: the mark, and the thumbnail of a photo (ADR-0106 п. 7). */
+  private async uploaded(tx: Transaction, a: AttachmentRow): Promise<AttachmentRow> {
+    if (a.uploadedAt !== null) return a;
+    await markUploaded(tx, a.id);
+    if (a.kind === "photo") await this.deps.photoUploaded(tx, a.id);
+    const row = await findAttachment(tx, a.id);
+    if (!row) throw new Error(`attachment ${a.id} vanished`);
+    return row;
+  }
+
+  /**
+   * `POST …/attachments/{id}/upload-url` (phone, ADR-0106 п. 2): a presigned PUT of 15 minutes that
+   * signs the type and the length; an uploaded file — `uploaded: true`, nothing to upload.
+   */
+  uploadUrl(
+    user: CurrentUser,
+    projectId: string,
+    app: App,
+    chatId: string,
+    attachmentId: string,
+    file: UploadInput,
+  ): Promise<Result<UploadLink>> {
+    const storage = this.deps.storage;
+    if (!storage) return Promise.resolve(fail("unavailable"));
+    return this.session<UploadLink>(user, projectId, app, async (tx, s) => {
+      const row = await this.upload(tx, s, chatId.toLowerCase(), attachmentId.toLowerCase(), file);
+      if (!row.ok) return row;
+      if (row.value.uploadedAt !== null) return ok({ uploaded: true } as const);
+      const link = await storage.uploadUrl(
+        row.value.storageKey,
+        this.deps.now(),
+        row.value.sizeBytes,
+        row.value.contentType,
+      );
+      return ok({ uploaded: false, ...link } as const);
+    });
+  }
+
+  /**
+   * `POST …/attachments/{id}/complete` (phone): checks the object in the bucket; no object — 409
+   * `not_uploaded`, another size — 409 `size_mismatch` (upload again). Again — 200 as it is.
+   */
+  complete(
+    user: CurrentUser,
+    projectId: string,
+    app: App,
+    chatId: string,
+    attachmentId: string,
+  ): Promise<Result<AttachmentView>> {
+    const storage = this.deps.storage;
+    if (!storage) return Promise.resolve(fail("unavailable"));
+    return this.session(user, projectId, app, async (tx, s) => {
+      const { actor, org } = s;
+      const chat = await ChatService.visibleChat(tx, chatId.toLowerCase(), s);
+      const a = chat && (await findAttachment(tx, attachmentId.toLowerCase()));
+      if (!chat || !a || a.chatId !== chat.id || a.createdBy !== actor.userId) {
+        return fail("not_found");
+      }
+      // As at the link: only into a chat the user may still write into.
+      if (!ChatService.canWrite(org, chat, actor.userId)) return fail("read_only");
+      if (a.uploadedAt === null) {
+        const size = await storage.objectSize(a.storageKey);
+        if (size === undefined) return fail("not_uploaded");
+        if (size !== a.sizeBytes) return fail("size_mismatch");
+      }
+      return ok(await attachmentView(await this.uploaded(tx, a), this.links()));
+    });
+  }
+
+  /**
+   * `PUT …/attachments/{id}` (admin app, ADR-0106 п. 3): the browser cannot write to the bucket, so
+   * the API stores the file itself. The same upload again — 200 as it is.
+   */
+  store(
+    user: CurrentUser,
+    projectId: string,
+    app: App,
+    chatId: string,
+    attachmentId: string,
+    file: { contentType: AttachmentContentType; fileName: string; body: Uint8Array },
+  ): Promise<Result<{ created: boolean; attachment: AttachmentView }>> {
+    const storage = this.deps.storage;
+    if (!storage) return Promise.resolve(fail("unavailable"));
+    const input = {
+      contentType: file.contentType,
+      fileName: file.fileName,
+      sizeBytes: file.body.byteLength,
+    };
+    return this.session(user, projectId, app, async (tx, s) => {
+      const row = await this.upload(tx, s, chatId.toLowerCase(), attachmentId.toLowerCase(), input);
+      if (!row.ok) return row;
+      const created = row.value.uploadedAt === null;
+      if (created) await storage.putObject(row.value.storageKey, file.body, row.value.contentType);
+      const attachment = await attachmentView(await this.uploaded(tx, row.value), this.links());
+      return ok({ created, attachment });
+    });
+  }
+
+  /**
+   * `GET …/attachments/{id}`: an attachment of a sent message of the chat with fresh links (an
+   * expired link of the history, ADR-0106 п. 6). An upload not sent, or of a deleted message — 404.
+   */
+  attachment(
+    user: CurrentUser,
+    projectId: string,
+    app: App,
+    chatId: string,
+    attachmentId: string,
+  ): Promise<Result<AttachmentView>> {
+    return this.session(user, projectId, app, async (tx, s) => {
+      const chat = await ChatService.visibleChat(tx, chatId.toLowerCase(), s);
+      const a = chat && (await findAttachment(tx, attachmentId.toLowerCase()));
+      if (!chat || !a || a.chatId !== chat.id || a.messageId === null) return fail("not_found");
+      const message = await findMessage(tx, a.messageId);
+      if (!message || message.deletedAt !== null) return fail("not_found");
+      return ok(await attachmentView(a, this.links()));
     });
   }
 

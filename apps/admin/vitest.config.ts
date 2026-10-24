@@ -13,6 +13,8 @@ export default defineConfig({
     // Heavy screen tests take ~1.5 s locally but hit 15 s on the shared CI runner while API and
     // worker Testcontainers suites run next to them (task 5.9 CI runs).
     testTimeout: 30_000,
+    // Half the cores: the API and worker suites of the same `ts` job need the rest.
+    maxWorkers: "50%",
     coverage: {
       provider: "v8",
       include: ["src/**/*.{ts,tsx}"],

@@ -4,6 +4,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
+import 'chat_attachment.dart';
 import 'chat_entity.dart';
 import 'chat_person.dart';
 
@@ -18,6 +19,7 @@ class ChatMessagePreview {
     required this.author,
     required this.text,
     required this.entity,
+    required this.attachments,
     required this.createdAt,
     required this.deletedAt,
   });
@@ -30,6 +32,7 @@ class ChatMessagePreview {
   final ChatPerson author;
   final String text;
   final ChatEntity? entity;
+  final List<ChatAttachment> attachments;
   @JsonKey(name: 'created_at')
   final DateTime createdAt;
   @JsonKey(name: 'deleted_at')
