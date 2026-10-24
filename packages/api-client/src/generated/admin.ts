@@ -6442,6 +6442,182 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/chats/{chatId}/attachments/{attachmentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An attachment of a sent message with fresh links; an upload not sent, or of a deleted message — 404 */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                    chatId: string;
+                    attachmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatAttachment"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatForbidden"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /**
+         * Upload a photo or file of a message through the API (the browser cannot write to the bucket); the id comes from the client. 201 — stored, 200 — already stored
+         * @description Into a chat the user may write into (otherwise 403 `read_only`); the same id with another chat or file — 409 `conflict`; over the limit — 422 `too_large`.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                    chatId: string;
+                    attachmentId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["ChatAttachmentFileInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatAttachment"];
+                    };
+                };
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatAttachment"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatForbidden"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatAttachmentRejected"];
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ChatAttachmentRejected"];
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/projects/{projectId}/chats/{chatId}/members": {
         parameters: {
             query?: never;
@@ -6598,6 +6774,228 @@ export interface paths {
                 };
             };
         };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/messenger-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The switch and the terms of the messenger (Platform admin, Project admin)
+         * @description The observer and supervisors get 403; nothing of the chats themselves is shown (ADR-0100 п. 4).
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessengerSettings"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /**
+         * Change the switch or the terms of the messenger (Platform admin, Project admin)
+         * @description A field left out keeps its value. A new term moves the term of every message (from its sending) or file (from its upload) not deleted yet; a shorter one deletes nothing earlier than 14 days from now, deleted ones do not come back. Files longer than messages — 400. Turned off, the messages stay until their term.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateMessengerSettingsRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessengerSettings"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/messenger-settings/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What new terms of the messenger would delete, before they are saved
+         * @description Nothing is changed. A shorter term deletes nothing earlier than 14 days from now: `messages` and `files` count what is deleted then. Files longer than messages — 400.
+         */
+        get: {
+            parameters: {
+                query: {
+                    retention_months: number;
+                    media_retention_months: number;
+                };
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MessengerSettingsPreview"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -7133,11 +7531,23 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        /**
+         * @description `image/jpeg` — a photo (up to 2 MB, compressed as a visit photo); PDF, XLSX, XLS, CSV — a file up to 20 MB (ADR-0106 п. 4)
+         * @enum {string}
+         */
+        ChatContentTypeInput: "image/jpeg" | "application/pdf" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" | "application/vnd.ms-excel" | "text/csv";
         ChatMessageUploadInput: {
             text: string;
             /** Format: uuid */
             reply_to_id?: string | null;
             entity?: components["schemas"]["ChatEntityInput"] | null;
+            attachment_ids?: string[] | null;
+        };
+        ChatAttachmentFileInput: {
+            content_type: components["schemas"]["ChatContentTypeInput"];
+            file_name: string;
+            /** Format: base64 */
+            content_base64: string;
         };
         /** @description Read up to this number */
         ChatReadRequestInput: {
@@ -7153,6 +7563,13 @@ export interface components {
         };
         ChatAddMembersRequestInput: {
             user_ids: string[];
+        };
+        UpdateMessengerSettingsRequestInput: {
+            enabled?: boolean;
+            /** @description Months a message keeps its text after it was sent */
+            retention_months?: number;
+            /** @description Months a photo or file of a message is kept after its upload; not longer than the messages */
+            media_retention_months?: number;
         };
         CreateAppReleaseRequestInput: {
             version: string;
@@ -7704,6 +8121,24 @@ export interface components {
             /** Format: uuid */
             id: string;
         };
+        /** @enum {string} */
+        ChatAttachmentKind: "photo" | "file";
+        /** @description A photo or file of a message (ADR-0106 п. 6) */
+        ChatAttachment: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["ChatAttachmentKind"];
+            content_type: string;
+            size_bytes: number;
+            file_name: string;
+            deleted: boolean;
+            /** Format: uri */
+            url: string | null;
+            /** Format: uri */
+            preview_url: string | null;
+            /** Format: date-time */
+            links_expire_at: string | null;
+        };
         /** @description The message a reply quotes */
         ChatReply: {
             /** Format: uuid */
@@ -7723,6 +8158,7 @@ export interface components {
             text: string;
             reply_to: components["schemas"]["ChatReply"] | null;
             entity: components["schemas"]["ChatEntity"] | null;
+            attachments: components["schemas"]["ChatAttachment"][];
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -7737,6 +8173,7 @@ export interface components {
             author: components["schemas"]["ChatPerson"];
             text: string;
             entity: components["schemas"]["ChatEntity"] | null;
+            attachments: components["schemas"]["ChatAttachment"][];
             /** Format: date-time */
             created_at: string;
             /** Format: date-time */
@@ -7798,6 +8235,13 @@ export interface components {
             name: string;
             role: components["schemas"]["ChatRole"];
         };
+        ChatAttachmentRejected: {
+            statusCode: number;
+            error: string;
+            message: string;
+            /** @enum {string} */
+            code: "conflict" | "not_uploaded" | "size_mismatch" | "too_large";
+        };
         ChatReadResult: {
             read_seq: number;
             unread_count: number;
@@ -7814,7 +8258,26 @@ export interface components {
             error: string;
             message: string;
             /** @enum {string} */
-            code: "conflict" | "invalid_reply" | "invalid_entity" | "invalid_member";
+            code: "conflict" | "invalid_reply" | "invalid_entity" | "invalid_member" | "invalid_attachment";
+        };
+        MessengerSettings: {
+            enabled: boolean;
+            /** @description Months a message keeps its text after it was sent */
+            retention_months: number;
+            /** @description Months a photo or file of a message is kept after its upload; not longer than the messages */
+            media_retention_months: number;
+        };
+        ChatDeletionDay: {
+            /** Format: date */
+            date: string;
+            count: number;
+        };
+        MessengerSettingsPreview: {
+            retention_months: number;
+            media_retention_months: number;
+            shorter: boolean;
+            messages: components["schemas"]["ChatDeletionDay"] | null;
+            files: components["schemas"]["ChatDeletionDay"] | null;
         };
         AppRelease: {
             /** Format: uuid */

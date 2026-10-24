@@ -593,9 +593,8 @@ class _DaySeparator extends StatelessWidget {
           vertical: SfaSpacing.xs,
         ),
         decoration: BoxDecoration(
-          color: c.surface,
-          border: Border.all(color: c.border),
-          borderRadius: BorderRadius.circular(SfaRadius.card),
+          color: c.surfaceMuted,
+          borderRadius: BorderRadius.circular(SfaRadius.pill),
         ),
         child: Text(label, style: Theme.of(context).textTheme.bodySmall),
       ),
@@ -709,12 +708,10 @@ class _MessageBubble extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: mine && !notSent ? c.accent : c.surface,
-        border: mine && !notSent
-            ? null
-            : Border.all(
-                color: notSent ? c.error : c.border,
-                width: notSent ? SfaSize.border : 1,
-              ),
+        // White cards without borders (ADR-0112); «Not sent» keeps its red edge.
+        border: notSent
+            ? Border.all(color: c.error, width: SfaSize.border)
+            : null,
         borderRadius: BorderRadius.only(
           topLeft: round,
           topRight: round,

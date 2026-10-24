@@ -150,6 +150,7 @@ export function offlineModules() {
       outlets: visitOutlets,
       tasks: visitTasks,
       visits: chatVisits,
+      storage: undefined,
     }),
     // Mobile responses tell `MIN_APP_VERSION` alone: the table cannot be read here.
     releases: createReleases({

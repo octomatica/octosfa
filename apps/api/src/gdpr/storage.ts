@@ -1,8 +1,14 @@
 // Files of a project in the photo bucket (task 7.5, ADR-0091 п. 4): visit and task photos with
-// their thumbnails under `{project}/`, exports under `exports/{project}/` (RFC-1, ADR-0054,
-// ADR-0067, ADR-0076). Listed and deleted by prefix, so a file the database no longer knows about
+// their thumbnails and chat attachments (ADR-0100 п. 10) under `{project}/`, exports under
+// `exports/{project}/` (RFC-1, ADR-0054, ADR-0067, ADR-0076). Listed and deleted by prefix, so a file the database no longer knows about
 // (a thumbnail written meanwhile, a failed upload) goes as well.
-import { DeleteObjectsCommand, ListObjectsV2Command, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectsCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  NoSuchKey,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import type { PhotoStorageConfig } from "../config.ts";
 
 /** S3 DeleteObjects takes at most this many keys; ListObjectsV2 returns as many per page. */
@@ -28,6 +34,8 @@ export interface ProjectFiles {
    * (infra/CLAUDE.md). Throws if storage refused any key.
    */
   remove(projectId: string): Promise<number>;
+  /** Contents of one object (a chat attachment for `export-chat-data`); undefined if it is gone. */
+  get(key: string): Promise<Uint8Array | undefined>;
   close(): void;
 }
 
@@ -96,6 +104,15 @@ export function createProjectFiles(config: PhotoStorageConfig): ProjectFiles {
         }
       }
       return removed;
+    },
+    async get(key) {
+      try {
+        const object = await client.send(new GetObjectCommand({ Bucket: config.bucket, Key: key }));
+        return await object.Body?.transformToByteArray();
+      } catch (err) {
+        if (err instanceof NoSuchKey) return undefined;
+        throw err;
+      }
     },
     close: () => client.destroy(),
   };

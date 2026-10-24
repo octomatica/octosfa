@@ -37,6 +37,7 @@ import {
   hasCancelReason,
   hideStaffNames,
   type MessengerSettings,
+  type MessengerSettingsChange,
   type MobileSettings,
   messengerSettings,
   mobileSettings,
@@ -46,6 +47,7 @@ import {
   setHideStaffNames,
   setPhotoRetentionMonths,
   setReportParams,
+  updateMessengerSettings,
 } from "./settings.ts";
 import { UsersService } from "./users.ts";
 import { type ImportFiles, UsersImport } from "./users-import.ts";
@@ -60,6 +62,7 @@ export type {
   CancelReasonEntry,
   DeviceSettings,
   MessengerSettings,
+  MessengerSettingsChange,
   MobileSettings,
 } from "./settings.ts";
 export { hiddenStaffName } from "./settings.ts";
@@ -186,7 +189,23 @@ export interface ProjectSettings {
   hideStaffNames(tx: AppTransaction, projectId: string): Promise<boolean | undefined>;
   setHideStaffNames(tx: AppTransaction, projectId: string, hide: boolean): Promise<void>;
   /** The switch and the retention of the messenger (ADR-0100 п. 7, 8); read by `chat`. */
-  messenger(tx: AppTransaction, projectId: string): Promise<MessengerSettings | undefined>;
+  messenger(
+    tx: AppTransaction,
+    projectId: string,
+    options?: { share?: boolean },
+  ): Promise<MessengerSettings | undefined>;
+  /**
+   * Changes the switch and the terms of the messenger, returns them before and after; written by
+   * `chat`, which moves the terms of messages and files with it (task M.6). `media_longer` — the
+   * files would outlive the messages.
+   */
+  setMessenger(
+    tx: AppTransaction,
+    projectId: string,
+    change: MessengerSettingsChange,
+  ): Promise<
+    { previous: MessengerSettings; current: MessengerSettings } | "media_longer" | undefined
+  >;
 }
 
 export const projectSettings: ProjectSettings = {
@@ -203,6 +222,7 @@ export const projectSettings: ProjectSettings = {
   hideStaffNames,
   setHideStaffNames,
   messenger: messengerSettings,
+  setMessenger: updateMessengerSettings,
 };
 
 /**

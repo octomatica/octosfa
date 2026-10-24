@@ -5,7 +5,8 @@ import '../tokens/tokens.dart';
 import 'test_id.dart';
 
 /// Answer to a `boolean` question: two large segments «Yes» / «No», nothing selected until the
-/// worker picks one (RFC-4 «Поля по типам вопросов»).
+/// worker picks one (RFC-4 «Поля по типам вопросов»). The picked one is dark with a check mark, the
+/// other a muted segment (ADR-0112).
 class YesNoToggle extends StatelessWidget {
   const YesNoToggle({super.key, required this.value, required this.onChanged});
 
@@ -22,6 +23,7 @@ class YesNoToggle extends StatelessWidget {
   );
 
   Widget _segment(BuildContext context, bool option, String label) {
+    final c = SfaColors.of(context);
     final selected = value == option;
     final key = Key(option ? 'answer.yes' : 'answer.no');
     final child = Row(
@@ -38,17 +40,15 @@ class YesNoToggle extends StatelessWidget {
     final segment = Semantics(
       selected: selected,
       inMutuallyExclusiveGroup: true,
-      child: selected
-          ? FilledButton(
-              key: key,
-              onPressed: () => onChanged(option),
-              child: child,
-            )
-          : OutlinedButton(
-              key: key,
-              onPressed: () => onChanged(option),
-              child: child,
-            ),
+      child: FilledButton(
+        key: key,
+        style: FilledButton.styleFrom(
+          backgroundColor: selected ? c.inverse : c.surfaceMuted,
+          foregroundColor: selected ? c.onInverse : c.textPrimary,
+        ),
+        onPressed: () => onChanged(option),
+        child: child,
+      ),
     );
     // Not unique on a screen of several questions: a flow picks it inside `question.<key>`.
     return option

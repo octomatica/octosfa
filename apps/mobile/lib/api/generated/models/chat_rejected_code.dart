@@ -14,6 +14,8 @@ enum ChatRejectedCode {
   invalidEntity('invalid_entity'),
   @JsonValue('invalid_member')
   invalidMember('invalid_member'),
+  @JsonValue('invalid_attachment')
+  invalidAttachment('invalid_attachment'),
 
   /// Default value for all unparsed values, allows backward compatibility when adding new values on the backend.
   $unknown(null);

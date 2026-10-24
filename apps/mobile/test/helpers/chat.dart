@@ -139,6 +139,7 @@ class FakeChatServer implements HttpClientAdapter {
       'text': text,
       'reply_to': replyTo == null ? null : _reply(chat, replyTo),
       'entity': entity,
+      'attachments': <Object?>[],
       'created_at': (at ?? clock()).toUtc().toIso8601String(),
       'deleted_at': null,
       'read_count': 0,
@@ -205,6 +206,7 @@ class FakeChatServer implements HttpClientAdapter {
                 'author',
                 'text',
                 'entity',
+                'attachments',
                 'created_at',
                 'deleted_at',
               ])
@@ -367,6 +369,7 @@ class FakeChatServer implements HttpClientAdapter {
         final m = chat.messages.firstWhere((m) => m['id'] == id);
         m['text'] = '';
         m['entity'] = null;
+        m['attachments'] = <Object?>[];
         m['deleted_at'] ??= clock().toIso8601String();
         return _json(200, _withReads(chat, m));
       case ['read']:

@@ -6,6 +6,8 @@ import 'package:dio/dio.dart';
 import 'package:retrofit/retrofit.dart';
 
 import '../models/chat_add_members_request_input.dart';
+import '../models/chat_attachment.dart';
+import '../models/chat_attachment_upload_input.dart';
 import '../models/chat_contact.dart';
 import '../models/chat_details.dart';
 import '../models/chat_history.dart';
@@ -14,6 +16,7 @@ import '../models/chat_message.dart';
 import '../models/chat_message_upload_input.dart';
 import '../models/chat_read_request_input.dart';
 import '../models/chat_read_result.dart';
+import '../models/chat_upload_url.dart';
 import '../models/db_key.dart';
 import '../models/db_key_input.dart';
 import '../models/delete_api_mobile_v1_projects_project_id_chats_chat_id_members_user_id_response_enum2.dart';
@@ -281,6 +284,44 @@ abstract class FallbackClient {
     @Path('projectId') required String projectId,
     @Path('chatId') required String chatId,
     @Body() required ChatReadRequestInput body,
+  });
+
+  /// Presigned upload link (15 minutes) for a photo or file of a message; the id comes from the client. uploaded: true — already uploaded.
+  ///
+  /// Into a chat the user may write into (otherwise 403 `read_only`); the same id with another chat or file — 409 `conflict`; over the limit — 422 `too_large`.
+  @POST(
+    '/api/mobile/v1/projects/{projectId}/chats/{chatId}/attachments/{attachmentId}/upload-url',
+  )
+  Future<ChatUploadUrl>
+  postApiMobileV1ProjectsProjectIdChatsChatIdAttachmentsAttachmentIdUploadUrl({
+    @Path('projectId') required String projectId,
+    @Path('chatId') required String chatId,
+    @Path('attachmentId') required String attachmentId,
+    @Body() required ChatAttachmentUploadInput body,
+  });
+
+  /// Confirm an uploaded file: checks the stored object; repeating it is safe.
+  ///
+  /// No object — 409 `not_uploaded`, another size — 409 `size_mismatch`: upload the file again.
+  @POST(
+    '/api/mobile/v1/projects/{projectId}/chats/{chatId}/attachments/{attachmentId}/complete',
+  )
+  Future<ChatAttachment>
+  postApiMobileV1ProjectsProjectIdChatsChatIdAttachmentsAttachmentIdComplete({
+    @Path('projectId') required String projectId,
+    @Path('chatId') required String chatId,
+    @Path('attachmentId') required String attachmentId,
+  });
+
+  /// An attachment of a sent message with fresh links; an upload not sent, or of a deleted message — 404
+  @GET(
+    '/api/mobile/v1/projects/{projectId}/chats/{chatId}/attachments/{attachmentId}',
+  )
+  Future<ChatAttachment>
+  getApiMobileV1ProjectsProjectIdChatsChatIdAttachmentsAttachmentId({
+    @Path('projectId') required String projectId,
+    @Path('chatId') required String chatId,
+    @Path('attachmentId') required String attachmentId,
   });
 
   /// Add people to a group (its author, the Project admin), by the rules of making one

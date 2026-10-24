@@ -35,8 +35,7 @@ class ChatAvatar extends StatelessWidget {
         alignment: Alignment.center,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: announcements ? c.accent : c.background,
-          border: announcements ? null : Border.all(color: c.border),
+          color: announcements ? c.accent : c.accentContainer,
         ),
         child: icon != null
             ? Icon(

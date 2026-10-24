@@ -8,11 +8,13 @@ import type { Auth, CurrentUser } from "../auth/index.ts";
 import type { VisitOutlets } from "../catalog/index.ts";
 import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
 import type { VisitTasks } from "../tasks/index.ts";
-import type { ChatVisits } from "../visits/index.ts";
+import type { ChatVisits, PhotoStorage } from "../visits/index.ts";
 import { RealtimeHub, type RealtimeOptions } from "./realtime.ts";
+import { MessengerSettingsService } from "./retention.ts";
 import { type RosterPerson, syncRoster } from "./roster.ts";
 import { chatRoutes } from "./routes.ts";
 import { ChatService } from "./service.ts";
+import { messengerSettingsRoutes } from "./settings-routes.ts";
 
 export {
   CLOSE_CODES,
@@ -30,14 +32,18 @@ export interface ChatOptions {
   adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
   /** Members of the project with their supervisors (`orgStructure` of `projects`). */
   org: Pick<OrgStructure, "members">;
-  /** The switch and the retention of the messenger (`projectSettings` of `projects`). */
-  settings: Pick<ProjectSettings, "messenger">;
+  /** The switch and the terms of the messenger, the time zone (`projectSettings` of `projects`). */
+  settings: Pick<ProjectSettings, "messenger" | "setMessenger" | "timezone">;
   /** Cards of messages: outlets (`visitOutlets`), tasks (`visitTasks`), visits (`chatVisits`). */
   outlets: Pick<VisitOutlets, "describe">;
   tasks: Pick<VisitTasks, "describe">;
   visits: ChatVisits;
   /** Heartbeat and timeouts of the WebSocket (ADR-0103); production values unless a test sets them. */
   realtime?: RealtimeOptions | undefined;
+  /** Photo storage of `visits` for attachments (ADR-0106); undefined — uploads answer 503. */
+  storage: PhotoStorage | undefined;
+  /** The clock of the links of attachments and of the settings «Messenger»; tests set it. */
+  now?: (() => Date) | undefined;
 }
 
 export interface Chat {
@@ -46,6 +52,7 @@ export interface Chat {
    * WebSocket `/realtime`.
    */
   mobileRoutes: FastifyPluginAsyncZod;
+  /** The same and `…/messenger-settings` (task M.6). */
   adminRoutes: FastifyPluginAsyncZod;
   /** WebSocket connections open on this instance. */
   connections(): number;
@@ -57,6 +64,13 @@ export function createChat(options: ChatOptions): Chat {
     adminScope: options.adminScope,
     org: options.org,
     settings: options.settings,
+    storage: options.storage,
+    // Loaded on use: `projects` loads this module before `reports` and `auth` are ready.
+    photoUploaded: async (tx, attachmentId) => {
+      const { reportsOutbox } = await import("../reports/index.ts");
+      await reportsOutbox.enqueue(tx, { kind: "chat_photo_uploaded", attachmentId });
+    },
+    now: options.now ?? (() => new Date()),
     cards: {
       async exists(tx, entity) {
         switch (entity.kind) {
@@ -80,9 +94,20 @@ export function createChat(options: ChatOptions): Chat {
     },
     options.realtime,
   );
+  const settings = new MessengerSettingsService({
+    appDb: options.appDb,
+    settings: options.settings,
+    adminScope: options.adminScope,
+    now: options.now ?? (() => new Date()),
+  });
+  const adminChats = chatRoutes(service, options.auth, "admin", hub);
+  const settingsRoutes = messengerSettingsRoutes(settings, options.auth);
   return {
     mobileRoutes: chatRoutes(service, options.auth, "mobile", hub),
-    adminRoutes: chatRoutes(service, options.auth, "admin", hub),
+    adminRoutes: async (app, opts) => {
+      await adminChats(app, opts);
+      await settingsRoutes(app, opts);
+    },
     connections: () => hub.size,
   };
 }

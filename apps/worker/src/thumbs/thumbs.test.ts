@@ -1,7 +1,7 @@
 // Thumbnails of photos (task 5.6, ADR-0067) against Postgres, MinIO and Valkey in containers: a job
 // makes the 400 px JPEG once, checks the SHA-256 of ADR-0020, keeps its mark through a refresh of
 // the visit; the mart worker queues it after `photo_completed` and the BullMQ worker runs it.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { createAppDatabase } from "@sfa/db";
 import pino from "pino";
@@ -21,7 +21,7 @@ import { processBatch } from "../marts/outbox.ts";
 import { createMartWorker } from "../marts/worker.ts";
 import { createPhotoFiles, type PhotoFiles } from "./files.ts";
 import { thumbKey } from "./image.ts";
-import { makeThumbnail } from "./job.ts";
+import { makeChatThumbnail, makeThumbnail } from "./job.ts";
 import { createThumbQueue, startThumbWorker } from "./queue.ts";
 
 let db: TestDatabase;
@@ -181,7 +181,113 @@ test("storage errors other than a missing object are thrown", async () => {
   }
 });
 
+/** A group chat of the project, made once; photos of chats are attached to it. */
+let chat: string | undefined;
+
+/** An attachment of a chat (ADR-0106): uploaded unless `uploaded` is false; the file stored. */
+async function chatAttachment(
+  file: Buffer | null,
+  options: { kind?: "photo" | "file"; uploaded?: boolean; deleted?: boolean } = {},
+) {
+  if (chat === undefined) {
+    chat = randomUUID();
+    await query(
+      db.ownerUrl,
+      `INSERT INTO chat (id, tenant_id, project_id, kind, title, created_by)
+       VALUES ($1, $2, $3, 'group', 'Team', $4)`,
+      [chat, w.tenant, w.project, w.supervisor],
+    );
+  }
+  const id = randomUUID();
+  const kind = options.kind ?? "photo";
+  const key = `${w.project}/chat/${chat}/${id}.${kind === "photo" ? "jpg" : "pdf"}`;
+  await query(
+    db.ownerUrl,
+    `INSERT INTO chat_attachment (id, tenant_id, project_id, chat_id, kind, storage_key,
+       content_type, size_bytes, file_name, created_by, uploaded_at, deleted_at, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, 1000, 'a', $8, $9, $10, now() + interval '3 months')`,
+    [
+      id,
+      w.tenant,
+      w.project,
+      chat,
+      kind,
+      key,
+      kind === "photo" ? "image/jpeg" : "application/pdf",
+      w.supervisor,
+      options.uploaded === false ? null : new Date(),
+      options.deleted ? new Date() : null,
+    ],
+  );
+  if (file) {
+    await minio.client.send(
+      new PutObjectCommand({ Bucket: minio.config.bucket, Key: key, Body: file }),
+    );
+  }
+  return { id, key };
+}
+
+const chatThumbAt = async (id: string) =>
+  (await query(db.ownerUrl, "SELECT thumb_at FROM chat_attachment WHERE id = $1", [id]))[0]
+    ?.thumb_at;
+
+describe("a thumbnail of a chat photo (ADR-0106 п. 7)", () => {
+  test("stores the 400 px JPEG next to the original once and marks the attachment", async () => {
+    const { id, key } = await chatAttachment(await photoFile());
+    const job = { ...w.ctx, chatAttachmentId: id };
+    expect(await makeChatThumbnail(app, files, job)).toBe("made");
+    expect((await sharp(await stored(thumbKey(key))).metadata()).height).toBe(400);
+    expect(await chatThumbAt(id)).not.toBeNull();
+    expect(await makeChatThumbnail(app, files, job)).toBe("exists");
+  });
+
+  test("a file, an upload not completed, a deleted one, another project: nothing is made", async () => {
+    const pdf = await chatAttachment(await photoFile(), { kind: "file" });
+    const pending = await chatAttachment(await photoFile(), { uploaded: false });
+    const deleted = await chatAttachment(await photoFile(), { deleted: true });
+    const missing = await chatAttachment(null);
+    const other = await createWorld(db.ownerUrl, "Other chats");
+    const run = (id: string, ctx = w.ctx) =>
+      makeChatThumbnail(app, files, { ...ctx, chatAttachmentId: id });
+    expect(await run(pdf.id)).toBe("no_attachment");
+    expect(await run(pending.id)).toBe("no_attachment");
+    expect(await run(deleted.id)).toBe("deleted");
+    expect(await run(missing.id)).toBe("file_missing");
+    expect(await run(pdf.id, other.ctx)).toBe("no_attachment");
+    for (const a of [pdf, pending, deleted]) expect(await stored(thumbKey(a.key))).toBeUndefined();
+  });
+});
+
 describe("the queue", () => {
+  test("chat_photo_uploaded → a job in Valkey → the thumbnail of the chat photo", async () => {
+    const { id, key } = await chatAttachment(await photoFile());
+    const silent = pino({ level: "silent" });
+    const queue = createThumbQueue(valkey.url);
+    const thumbs = startThumbWorker({ redisUrl: valkey.url, db: app, files, logger: silent });
+    const marts = createMartWorker({ db: app, logger: silent, pollSeconds: 60, thumbs: queue });
+    try {
+      await thumbs.ready();
+      await enqueue(db.ownerUrl, w, "chat_photo_uploaded", { attachment_id: id });
+      marts.wake();
+      await marts.idle();
+      const end = Date.now() + 20_000;
+      while ((await chatThumbAt(id)) === null) {
+        if (Date.now() > end) throw new Error("no thumbnail within 20 s");
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      expect((await sharp(await stored(thumbKey(key))).metadata()).height).toBe(400);
+      const left = await query(
+        db.ownerUrl,
+        "SELECT count(*)::int AS n FROM rpt_outbox WHERE kind = 'chat_photo_uploaded'",
+      );
+      expect(left[0]?.n).toBe(0);
+    } finally {
+      await marts.stop();
+      await thumbs.close();
+      await queue.close();
+    }
+  });
+
   test("photo_completed → a job in Valkey → the thumbnail, also when the event repeats", async () => {
     const { photo, key } = await photoInMarts(await photoFile());
     const replaced = await photoInMarts(await photoFile(), "d".repeat(64));

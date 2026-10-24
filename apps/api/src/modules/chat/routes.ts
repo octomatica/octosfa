@@ -6,9 +6,17 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
+import {
+  ATTACHMENT_CONTENT_TYPES,
+  type AttachmentView,
+  FILE_MAX_BYTES,
+  FILE_NAME_MAX_LENGTH,
+  MAX_ATTACHMENTS,
+} from "./attachments.ts";
 import type { RealtimeHub } from "./realtime.ts";
 import {
   type App,
+  CHAT_ATTACHMENT_REJECTION_CODES,
   CHAT_FORBIDDEN_CODES,
   CHAT_REJECTION_CODES,
   type ChatDetailsView,
@@ -16,8 +24,8 @@ import {
   type ChatService,
   type ChatView,
   type Failure,
+  type LastMessageView,
   type MessageView,
-  type NamedMessage,
 } from "./service.ts";
 
 const CHAT_MESSAGE_MAX_LENGTH = 4000;
@@ -28,6 +36,10 @@ const ProjectParams = z.object({ projectId: z.uuid() });
 const ChatParams = ProjectParams.extend({ chatId: z.uuid() });
 const MessageParams = ChatParams.extend({ messageId: z.uuid() });
 const MemberParams = ChatParams.extend({ userId: z.uuid() });
+const AttachmentParams = ChatParams.extend({ attachmentId: z.uuid() });
+
+/** Base64 of the largest file (ADR-0106 п. 3). */
+const MAX_FILE_BASE64 = Math.ceil(FILE_MAX_BYTES / 3) * 4;
 
 const ChatKind = z.enum(["direct", "group", "team", "announcements"]).meta({
   id: "ChatKind",
@@ -54,6 +66,38 @@ const ChatEntity = z.object({ kind: ChatEntityKind, id: z.uuid() }).meta({
   description: "A card of a message: an outlet, visit or task of the project",
 });
 
+const ChatAttachmentKind = z.enum(["photo", "file"]).meta({ id: "ChatAttachmentKind" });
+
+const ChatContentType = z.enum(ATTACHMENT_CONTENT_TYPES).meta({
+  id: "ChatContentType",
+  description:
+    "`image/jpeg` — a photo (up to 2 MB, compressed as a visit photo); PDF, XLSX, XLS, CSV — a file up to 20 MB (ADR-0106 п. 4)",
+});
+
+const ChatAttachment = z
+  .object({
+    id: z.uuid(),
+    kind: ChatAttachmentKind,
+    content_type: z.string(),
+    size_bytes: z.number().int(),
+    file_name: z.string(),
+    /** The file is gone (retention): no links, the apps show «File no longer available». */
+    deleted: z.boolean(),
+    /**
+     * The original; a file downloads under its name. `null` — deleted, in the chat list, or no
+     * storage. Signed: do not log; the cache key of a picture is the attachment id, not this URL.
+     */
+    url: z.url().nullable(),
+    /** A photo: its 400 px thumbnail, the original until the thumbnail is made. A file — `null`. */
+    preview_url: z.url().nullable(),
+    /**
+     * When `url` and `preview_url` expire (15 minutes); read the history page or the attachment
+     * again for new ones.
+     */
+    links_expire_at: z.iso.datetime().nullable(),
+  })
+  .meta({ id: "ChatAttachment", description: "A photo or file of a message (ADR-0106 п. 6)" });
+
 const ChatReply = z
   .object({
     id: z.uuid(),
@@ -76,6 +120,8 @@ const ChatMessage = z
     text: z.string(),
     reply_to: ChatReply.nullable(),
     entity: ChatEntity.nullable(),
+    /** In their order; none of a deleted message. */
+    attachments: z.array(ChatAttachment),
     /** Server time. */
     created_at: z.iso.datetime(),
     /** Deleted by its author: no text and no card, the apps show «Message deleted». */
@@ -95,6 +141,8 @@ const ChatMessagePreview = z
     author: ChatPerson,
     text: z.string(),
     entity: ChatEntity.nullable(),
+    /** Kinds and names for the line of the list; without links. */
+    attachments: z.array(ChatAttachment),
     created_at: z.iso.datetime(),
     deleted_at: z.iso.datetime().nullable(),
   })
@@ -183,17 +231,81 @@ const HistoryQuery = z
 
 const MessageUpload = z
   .object({
-    /** Up to 4000 characters; empty only with a card. */
+    /** Up to 4000 characters; empty only with a card or an attachment. */
     text: z.string().max(CHAT_MESSAGE_MAX_LENGTH),
     /** A message of the same chat. */
     reply_to_id: z.uuid().nullish(),
     entity: ChatEntity.nullish(),
+    /**
+     * Up to 10 uploads of the sender in this chat, completed and not sent yet, in their order
+     * (ADR-0106 п. 5); otherwise 422 `invalid_attachment`.
+     */
+    attachment_ids: z.array(z.uuid()).max(MAX_ATTACHMENTS).nullish(),
   })
-  .refine((b) => b.text.trim().length > 0 || (b.entity ?? null) !== null, {
-    path: ["text"],
-    error: () => messages().chat.notBlank,
-  })
+  .refine(
+    (b) =>
+      b.text.trim().length > 0 ||
+      (b.entity ?? null) !== null ||
+      (b.attachment_ids ?? []).length > 0,
+    { path: ["text"], error: () => messages().chat.notBlank },
+  )
+  .refine(
+    (b) =>
+      new Set((b.attachment_ids ?? []).map((a) => a.toLowerCase())).size ===
+      (b.attachment_ids ?? []).length,
+    { path: ["attachment_ids"], error: () => messages().chat.attachmentsUnique },
+  )
   .meta({ id: "ChatMessageUpload" });
+
+const FileName = z.string().trim().min(1).max(FILE_NAME_MAX_LENGTH);
+
+const AttachmentUpload = z
+  .object({
+    content_type: ChatContentType,
+    /** Signed into the link: storage takes only a file of exactly this size. */
+    size_bytes: z.number().int().min(1).max(FILE_MAX_BYTES),
+    /** Shown in the chat and used when the file is downloaded. */
+    file_name: FileName,
+  })
+  .meta({ id: "ChatAttachmentUpload" });
+
+const AttachmentFile = z
+  .object({
+    content_type: ChatContentType,
+    file_name: FileName,
+    /** The file, base64: the browser cannot write to the bucket (ADR-0106 п. 3). */
+    content_base64: z.base64().min(1).max(MAX_FILE_BASE64),
+  })
+  .meta({ id: "ChatAttachmentFile" });
+
+const ChatUploadUrl = z
+  .object({
+    /**
+     * true — already uploaded (the answer of `complete` was lost): send `complete` once more or
+     * just send the message; `url`, `headers`, `expires_at` are absent. false — they are present.
+     */
+    uploaded: z.boolean(),
+    /** Presigned PUT of the file, valid until `expires_at` (15 minutes); with `uploaded: false`. */
+    url: z.url().optional(),
+    /** Headers the PUT must carry exactly (type, length): they are signed. */
+    headers: z.record(z.string(), z.string()).optional(),
+    expires_at: z.iso.datetime().optional(),
+  })
+  .meta({ id: "ChatUploadUrl" });
+
+/**
+ * 409 and 422 of an upload (ADR-0106 п. 2, 4): `not_uploaded`, `size_mismatch` — upload the file
+ * again (new `upload-url`, PUT, `complete`); `conflict` — the id is taken by another upload;
+ * `too_large` — a photo over 2 MB or a file over 20 MB.
+ */
+const ChatAttachmentRejected = z
+  .object({
+    statusCode: z.number().int(),
+    error: z.string(),
+    message: z.string(),
+    code: z.enum(CHAT_ATTACHMENT_REJECTION_CODES),
+  })
+  .meta({ id: "ChatAttachmentRejected" });
 
 const ReadRequest = z
   .object({ seq: z.number().int().min(0) })
@@ -235,7 +347,9 @@ const ChatForbidden = z
 /**
  * 409 and 422: `conflict` — the message id is taken by another message; `invalid_reply` — not a
  * message of this chat; `invalid_entity` — no such outlet, visit or task in the project;
- * `invalid_member` — a person the user may not put into a group. Sending it again does not help.
+ * `invalid_member` — a person the user may not put into a group; `invalid_attachment` — not an
+ * upload of the sender in this chat that is completed and not sent yet. Sending it again does not
+ * help.
  */
 const ChatRejected = z
   .object({
@@ -257,6 +371,11 @@ const FAILURES = (
   invalid_reply: [422, "Unprocessable Entity", m.chat.invalidReply],
   invalid_entity: [422, "Unprocessable Entity", m.chat.invalidEntity],
   invalid_member: [422, "Unprocessable Entity", m.chat.invalidMember],
+  invalid_attachment: [422, "Unprocessable Entity", m.chat.invalidAttachment],
+  not_uploaded: [409, "Conflict", m.chat.notUploaded],
+  size_mismatch: [409, "Conflict", m.chat.sizeMismatch],
+  too_large: [422, "Unprocessable Entity", m.chat.tooLarge(FILE_MAX_BYTES / (1024 * 1024))],
+  unavailable: [503, "Service Unavailable", m.chat.storageUnavailable],
 });
 
 function sendFailure(reply: FastifyReply, reason: Failure) {
@@ -265,7 +384,7 @@ function sendFailure(reply: FastifyReply, reason: Failure) {
     statusCode: status,
     error,
     message,
-    ...(reason === "not_found" ? {} : { code: reason }),
+    ...(reason === "not_found" || reason === "unavailable" ? {} : { code: reason }),
   });
 }
 
@@ -275,6 +394,18 @@ const entityBody = (m: { entityKind: string | null; entityId: string | null }) =
   m.entityKind && m.entityId
     ? { kind: m.entityKind as z.infer<typeof ChatEntityKind>, id: m.entityId }
     : null;
+
+const attachmentBody = (a: AttachmentView) => ({
+  id: a.id,
+  kind: a.kind,
+  content_type: a.contentType,
+  size_bytes: a.sizeBytes,
+  file_name: a.fileName,
+  deleted: a.deleted,
+  url: a.url,
+  preview_url: a.previewUrl,
+  links_expire_at: a.linksExpireAt?.toISOString() ?? null,
+});
 
 const messageBody = (m: MessageView) => ({
   id: m.id,
@@ -290,17 +421,19 @@ const messageBody = (m: MessageView) => ({
     deleted: m.reply.deletedAt !== null,
   },
   entity: entityBody(m),
+  attachments: m.attachments.map(attachmentBody),
   created_at: m.createdAt.toISOString(),
   deleted_at: m.deletedAt?.toISOString() ?? null,
   read_count: m.readCount,
 });
 
-const previewBody = (m: NamedMessage) => ({
+const previewBody = (m: LastMessageView) => ({
   id: m.id,
   seq: m.seq,
   author: { id: m.authorId, name: m.authorName },
   text: m.text,
   entity: entityBody(m),
+  attachments: m.attachments.map(attachmentBody),
   created_at: m.createdAt.toISOString(),
   deleted_at: m.deletedAt?.toISOString() ?? null,
 });
@@ -515,7 +648,12 @@ export function chatRoutes(
           app,
           chatId,
           messageId,
-          { text: b.text, replyToId: b.reply_to_id ?? null, entity: b.entity ?? null },
+          {
+            text: b.text,
+            replyToId: b.reply_to_id ?? null,
+            entity: b.entity ?? null,
+            attachmentIds: b.attachment_ids ?? [],
+          },
           request.log,
         );
         if (!result.ok) return sendFailure(reply, result.reason);
@@ -571,6 +709,147 @@ export function chatRoutes(
         );
         if (!result.ok) return sendFailure(reply, result.reason);
         return { read_seq: result.value.readSeq, unread_count: result.value.unread };
+      },
+    );
+
+    if (app === "mobile") {
+      fastify.post(
+        "/projects/:projectId/chats/:chatId/attachments/:attachmentId/upload-url",
+        {
+          preHandler: signedIn,
+          schema: {
+            summary:
+              "Presigned upload link (15 minutes) for a photo or file of a message; the id comes from the client. uploaded: true — already uploaded",
+            description:
+              "Into a chat the user may write into (otherwise 403 `read_only`); the same id with another chat or file — 409 `conflict`; over the limit — 422 `too_large`.",
+            params: AttachmentParams,
+            body: AttachmentUpload,
+            response: {
+              200: ChatUploadUrl,
+              400: ErrorResponse,
+              409: ChatAttachmentRejected,
+              422: ChatAttachmentRejected,
+              503: ErrorResponse,
+              ...refusals,
+            },
+          },
+        },
+        async (request, reply) => {
+          const { projectId, chatId, attachmentId } = request.params;
+          const b = request.body;
+          const result = await service.uploadUrl(
+            currentUser(request),
+            projectId,
+            app,
+            chatId,
+            attachmentId,
+            { contentType: b.content_type, sizeBytes: b.size_bytes, fileName: b.file_name },
+          );
+          if (!result.ok) return sendFailure(reply, result.reason);
+          if (result.value.uploaded) return { uploaded: true };
+          const { url, headers, expiresAt } = result.value;
+          return { uploaded: false, url, headers, expires_at: expiresAt.toISOString() };
+        },
+      );
+
+      fastify.post(
+        "/projects/:projectId/chats/:chatId/attachments/:attachmentId/complete",
+        {
+          preHandler: signedIn,
+          schema: {
+            summary: "Confirm an uploaded file: checks the stored object; repeating it is safe",
+            description:
+              "No object — 409 `not_uploaded`, another size — 409 `size_mismatch`: upload the file again.",
+            params: AttachmentParams,
+            response: {
+              200: ChatAttachment,
+              409: ChatAttachmentRejected,
+              503: ErrorResponse,
+              ...refusals,
+            },
+          },
+        },
+        async (request, reply) => {
+          const { projectId, chatId, attachmentId } = request.params;
+          const result = await service.complete(
+            currentUser(request),
+            projectId,
+            app,
+            chatId,
+            attachmentId,
+          );
+          if (!result.ok) return sendFailure(reply, result.reason);
+          return attachmentBody(result.value);
+        },
+      );
+    } else {
+      fastify.put(
+        "/projects/:projectId/chats/:chatId/attachments/:attachmentId",
+        {
+          preHandler: signedIn,
+          bodyLimit: MAX_FILE_BASE64 + 64 * 1024,
+          schema: {
+            summary:
+              "Upload a photo or file of a message through the API (the browser cannot write to the bucket); the id comes from the client. 201 — stored, 200 — already stored",
+            description:
+              "Into a chat the user may write into (otherwise 403 `read_only`); the same id with another chat or file — 409 `conflict`; over the limit — 422 `too_large`.",
+            params: AttachmentParams,
+            body: AttachmentFile,
+            response: {
+              200: ChatAttachment,
+              201: ChatAttachment,
+              400: ErrorResponse,
+              409: ChatAttachmentRejected,
+              422: ChatAttachmentRejected,
+              503: ErrorResponse,
+              ...refusals,
+            },
+          },
+        },
+        async (request, reply) => {
+          const { projectId, chatId, attachmentId } = request.params;
+          const b = request.body;
+          const result = await service.store(
+            currentUser(request),
+            projectId,
+            app,
+            chatId,
+            attachmentId,
+            {
+              contentType: b.content_type,
+              fileName: b.file_name,
+              body: Buffer.from(b.content_base64, "base64"),
+            },
+          );
+          if (!result.ok) return sendFailure(reply, result.reason);
+          const { created, attachment } = result.value;
+          return reply.code(created ? 201 : 200).send(attachmentBody(attachment));
+        },
+      );
+    }
+
+    fastify.get(
+      "/projects/:projectId/chats/:chatId/attachments/:attachmentId",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary:
+            "An attachment of a sent message with fresh links; an upload not sent, or of a deleted message — 404",
+          params: AttachmentParams,
+          response: { 200: ChatAttachment, ...refusals },
+        },
+      },
+      async (request, reply) => {
+        const { projectId, chatId, attachmentId } = request.params;
+        const result = await service.attachment(
+          currentUser(request),
+          projectId,
+          app,
+          chatId,
+          attachmentId,
+        );
+        if (!result.ok) return sendFailure(reply, result.reason);
+        return attachmentBody(result.value);
       },
     );
 

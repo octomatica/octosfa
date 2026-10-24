@@ -13,6 +13,10 @@ The section of a version is the release note testers get with the build. CI warn
 
 - Chats, when the project has the messenger on: a «Chats» tab with unread counters, «Announcements» from the office, team and direct chats, new chats with people you may write to, replies by a swipe, copy and delete by a long press, and «Sending», «Delivered» and «Read» marks. Without a connection a message waits as «Not sent» and goes by itself when the network is back while the app is open.
 
+### Changed
+
+- A new look in the colours of the OctoSFA icon: white cards without borders on a light grey background, selected options in a dark pill, a floating bottom menu with labels on every tab and softer rounded corners. The dark theme follows the admin. Text stays at least 7:1 for outdoor work.
+
 ## [1.1.0] - 2026-10-23
 
 ### Added
