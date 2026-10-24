@@ -1,7 +1,7 @@
 // What a push job carries and what it becomes for one device (ADR-0116 п. 2, 6–7; ADR-0117 п. 4).
-// The job holds ids only; the composer reads what it needs in the transaction of the send and
-// builds the FCM message per device (language, settings). Task P.3 composes the silent `sync`;
-// the visible kinds and their texts come with task P.4 — until then they are skipped.
+// The job holds ids only; the composer (compose.ts, task P.4) reads what it needs in the
+// transaction of the send and builds the FCM message per device (language, settings).
+import type { SyncPush } from "@sfa/config";
 import type { Transaction } from "@sfa/db";
 import type { FcmMessage } from "./fcm.ts";
 
@@ -49,31 +49,34 @@ export type Composer = (tx: Transaction, job: PushJob) => Promise<Compose | unde
 export const PUSH_TTL_MS = 3_600_000;
 
 /**
+ * What is left of the hour of the event (at least a second: FCM drops the message after it) and
+ * its end for `apns-expiration`.
+ */
+export function ttlOf(job: PushJob): { ttl: string; expiresAt: string } {
+  const expiresMs = Date.parse(job.createdAt) + PUSH_TTL_MS;
+  return {
+    ttl: `${Math.max(1, Math.floor((expiresMs - Date.now()) / 1000))}s`,
+    expiresAt: String(Math.floor(expiresMs / 1000)),
+  };
+}
+
+/**
  * The silent push of a sync (ADR-0116 п. 7): data only. Android — normal priority, iOS — a
  * background push with priority 5, which the system may delay or drop.
  */
 export function syncMessage(job: PushJob): FcmMessage {
-  const expiresMs = Date.parse(job.createdAt) + PUSH_TTL_MS;
-  const expiresAt = Math.floor(expiresMs / 1000);
-  // What is left of the hour, at least a second: FCM drops the message after it.
-  const ttl = Math.max(1, Math.floor((expiresMs - Date.now()) / 1000));
+  const { ttl, expiresAt } = ttlOf(job);
+  const data: SyncPush = { type: "sync", project_id: job.projectId };
   return {
-    data: { type: "sync", project_id: job.projectId },
-    android: { priority: "NORMAL", ttl: `${ttl}s` },
+    data: { ...data },
+    android: { priority: "NORMAL", ttl },
     apns: {
       headers: {
         "apns-push-type": "background",
         "apns-priority": "5",
-        "apns-expiration": String(expiresAt),
+        "apns-expiration": expiresAt,
       },
       payload: { aps: { "content-available": 1 } },
     },
   };
 }
-
-/** The composer of task P.3: `sync` only. */
-export const composeP3: Composer = async (_tx, job) => {
-  if (job.kind !== "sync") return undefined;
-  const message = syncMessage(job);
-  return () => message;
-};

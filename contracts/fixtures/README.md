@@ -12,6 +12,7 @@
 | `reports/` | определения отчётов: проходят ли проверку `parseReportDefinition` ([ADR-0063](../../docs/adr/0063-report-definition-contract.md)); только `@sfa/config` |
 | `report-templates/` | шаблоны стандартных отчётов с привязками проекта и ожидаемые определения (`instantiateReportTemplate`); только `@sfa/config` |
 | `realtime/` | кадры WebSocket мессенджера: проходит ли кадр схему (`clientFrameSchema`/`serverFrameSchema` в `@sfa/config`) и читает ли его мобилка (`ClientFrame.fromJson`/`ServerFrame.fromJson` в `sfa_config`; [ADR-0103](../../docs/adr/0103-chat-realtime.md)) |
+| `push/` | данные push-уведомления: проходят ли схему (`pushDataSchema` в `@sfa/config`; так их проверяют тесты воркера) и читает ли их мобилка (`PushData.fromJson` в `sfa_config`; [ADR-0118](../../docs/adr/0118-push-events.md)) |
 | `publish/` | невалидные и валидные конфиги для проверки публикации ([ADR-0026](../../docs/adr/0026-publication-checks.md)); только `@sfa/config`: мобилка не публикует |
 
 ## `schema/*.json`

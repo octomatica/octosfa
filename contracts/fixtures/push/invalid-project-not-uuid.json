@@ -1,0 +1,11 @@
+{
+  "name": "the server sends uuids; the app does not check formats",
+  "data": {
+    "type": "sync",
+    "project_id": "not-a-uuid"
+  },
+  "expect": {
+    "valid": false,
+    "device_parses": true
+  }
+}

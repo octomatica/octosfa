@@ -1,0 +1,12 @@
+{
+  "name": "a kind of a newer server: the app does not parse it and skips the push",
+  "data": {
+    "type": "task.done",
+    "project_id": "0a000000-0000-4000-8000-000000000001",
+    "task_id": "7a000000-0000-4000-8000-000000000001"
+  },
+  "expect": {
+    "valid": false,
+    "device_parses": false
+  }
+}

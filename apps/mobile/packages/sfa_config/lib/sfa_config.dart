@@ -1,6 +1,6 @@
 /// Dart counterpart of `@sfa/config`: visit config models, condition
-/// evaluator, answer validator (RFC-2) and the frames of the messenger
-/// WebSocket (ADR-0103). Verified against the shared fixtures in
+/// evaluator, answer validator (RFC-2), the frames of the messenger
+/// WebSocket (ADR-0103) and the data of a push (ADR-0118). Verified against the shared fixtures in
 /// `contracts/fixtures/`.
 library;
 
@@ -11,6 +11,7 @@ import 'src/generated/visit_config.g.dart';
 export 'src/answers.dart';
 export 'src/conditions.dart' hide isNoAnswer;
 export 'src/generated/chat_realtime.g.dart';
+export 'src/generated/push.g.dart';
 export 'src/geofence.dart';
 export 'src/progress.dart';
 export 'src/generated/visit_answers.g.dart';

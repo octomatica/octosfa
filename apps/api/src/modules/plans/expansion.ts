@@ -3,6 +3,7 @@
 // (ADR-0019 п. 1).
 import type { Transaction } from "@sfa/db";
 import type { PlanOutlets } from "../catalog/index.ts";
+import { pushOutbox } from "../push/index.ts";
 import { reportsOutbox } from "../reports/index.ts";
 import type { PlanLinks } from "../visits/index.ts";
 import { addDays, expand, localDate, type PlannedVisit, windowOf } from "./expand.ts";
@@ -81,6 +82,11 @@ export async function expandPlan(
   }[] = [];
   const links: { userId: string; outletId: string; date: string; planId: string | null }[] = [];
   const updatedDates: string[] = [];
+  /** Visits of an outlet's today or tomorrow that changed: their people sync (ADR-0118). */
+  const soon = new Set<string>();
+  const touch = (v: { userId: string; outletId: string; date: string }) => {
+    if (v.date <= addDays(outletToday(v.outletId), 1)) soon.add(v.userId);
+  };
   for (const visit of desired) {
     const row = current.get(key(visit));
     current.delete(key(visit));
@@ -92,6 +98,7 @@ export async function expandPlan(
       row.position !== visit.position
     ) {
       updatedDates.push(visit.date);
+      touch(visit);
       updates.push({
         id: row.id,
         ruleId: visit.ruleId,
@@ -102,6 +109,7 @@ export async function expandPlan(
     }
   }
   const removed = [...current.values()].filter((row) => row.active);
+  for (const visit of [...inserts, ...removed]) touch(visit);
 
   const ctx = { tenantId: scope.tenantId, projectId: scope.projectId };
   const ids = await planRepository.insertPlans(tx, ctx, inserts);
@@ -123,5 +131,6 @@ export async function expandPlan(
     kind: "plan_changed",
     dates: [...links.map((l) => l.date), ...updatedDates],
   });
+  await pushOutbox.enqueue(tx, { kind: "sync", userIds: [...soon] });
   return { created: inserts.length, changed: updates.length, removed: removed.length };
 }

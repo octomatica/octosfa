@@ -14,6 +14,7 @@ import type {
   OrgStructure,
   ProjectSettings,
 } from "../projects/index.ts";
+import { pushOutbox } from "../push/index.ts";
 import {
   type DownloadUrl,
   PHOTO_MAX_BYTES,
@@ -317,6 +318,22 @@ export class TasksService {
     );
   }
 
+  /**
+   * A new task tells its assignee (ADR-0116 п. 6, ADR-0118): a visible push; a task set to oneself
+   * only syncs the other devices.
+   */
+  private static async announce(
+    tx: Transaction,
+    task: { id: string; authorId: string; assigneeId: string },
+  ): Promise<void> {
+    await pushOutbox.enqueue(
+      tx,
+      task.assigneeId === task.authorId
+        ? { kind: "sync", userIds: [task.assigneeId] }
+        : { kind: "task.assigned", taskId: task.id, userIds: [task.assigneeId] },
+    );
+  }
+
   private view(row: TaskRow): TaskView {
     return { ...row, effectiveStatus: effectiveStatus(row, this.deps.now()) };
   }
@@ -392,6 +409,7 @@ export class TasksService {
       if (!inserted) return fail("conflict");
       const row = await findTask(tx, id, timezone);
       if (!row) throw new Error(`task ${id} vanished`);
+      await TasksService.announce(tx, row);
       return { ok: true, value: { created: true, row } } as const;
     });
     if (!result.ok) return result;
@@ -503,6 +521,8 @@ export class TasksService {
         return fail("photo_conflict");
       }
       if (marked) {
+        // The assignee gets «uploaded» with the next pull: their phones sync now.
+        await pushOutbox.enqueue(tx, { kind: "sync", userIds: [row.assigneeId] });
         log.info(
           { task_id: row.id, project_id: projectId, user_id: user.id },
           "tasks.example_photo_uploaded",
@@ -593,6 +613,7 @@ export class TasksService {
       });
       const row = await findTask(tx, id, timezone);
       if (!row) throw new Error(`task ${id} vanished`);
+      await pushOutbox.enqueue(tx, { kind: "sync", userIds: [row.assigneeId] });
       return { ok: true, value: { row, changed: true } } as const;
     });
     if (!result.ok) return result;
@@ -761,6 +782,7 @@ export class TasksService {
       for (const id of ids) {
         const row = await findTask(tx, id, timezone);
         if (!row) throw new Error(`task ${id} vanished`);
+        await TasksService.announce(tx, row);
         rows.push(row);
       }
       return { ok: true, value: await this.describe(tx, projectId, rows) } as const;

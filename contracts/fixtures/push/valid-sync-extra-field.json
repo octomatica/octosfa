@@ -1,0 +1,12 @@
+{
+  "name": "a field of a newer server is ignored",
+  "data": {
+    "type": "sync",
+    "project_id": "0a000000-0000-4000-8000-000000000001",
+    "reason": "plan"
+  },
+  "expect": {
+    "valid": true,
+    "device_parses": true
+  }
+}

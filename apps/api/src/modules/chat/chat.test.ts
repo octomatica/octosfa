@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { type Harness, harness, IDS, PASSWORD, USERS } from "../../../test/auth-fixture.ts";
-import { query, type TestDatabase } from "../../../test/db.ts";
+import { pushEvents, query, type TestDatabase } from "../../../test/db.ts";
 import { B, mobileToken, OUTLET, seedVisits, VISIT } from "../../../test/visits-fixture.ts";
 import { SURFACES } from "../../app.ts";
 
@@ -377,9 +377,13 @@ describe("messages", () => {
       read_count: 0,
     });
     const seq = first.json().seq as number;
+    // P-2: a push to the other member, ids only (ADR-0118).
+    const pushed = [{ kind: "chat.message", project_id: P, entity_id: id, recipients: [S] }];
+    expect(await pushEvents(h.db.ownerUrl, { entity: id })).toEqual(pushed);
     const again = await send(t.w, direct, { text: "Привет" }, id.toUpperCase());
     expect(again.statusCode).toBe(200);
     expect(again.json().seq).toBe(seq);
+    expect(await pushEvents(h.db.ownerUrl, { entity: id })).toEqual(pushed);
     expect((await send(t.w, direct, { text: "Другое" }, id)).json().code).toBe("conflict");
     const team = await chatOf(t.w, "team");
     expect((await send(t.w, team.id, { text: "Привет" }, id)).statusCode).toBe(409);
@@ -390,6 +394,7 @@ describe("messages", () => {
     expect(taken.statusCode).toBe(409);
     expect(taken.json().code).toBe("conflict");
     expect((await call(t.w, "GET", `/chats/${direct}`)).json().last_seq).toBe(before);
+    expect(await pushEvents(h.db.ownerUrl, { entity: MESSAGE_B })).toEqual([]);
   });
 
   test("two sends of one id at once: one message, numbers without gaps", async () => {
@@ -529,8 +534,15 @@ describe("«Announcements» (C-3)", () => {
     expect(refused.json().code).toBe("read_only");
     expect((await send(t.sAdmin, forW.id, { text: "Можно?" })).json().code).toBe("read_only");
     expect((await chatOf(t.pa, "announcements")).can_write).toBe(true);
+    expect(await pushEvents(h.db.ownerUrl, { kind: "chat.announcement" })).toEqual([]);
     const sent = await send(t.pa, forW.id, { text: "Собрание в пятницу" });
     expect(sent.statusCode).toBe(201);
+    // P-3: every member of «Announcements» but its author.
+    const [push] = await pushEvents(h.db.ownerUrl, { entity: sent.json().id });
+    expect(push?.kind).toBe("chat.announcement");
+    expect(push?.recipients).toEqual(expect.arrayContaining([W, S]));
+    expect(push?.recipients).not.toContain(USERS.projectAdmin.id);
+    expect(push?.recipients).not.toContain(USERS.observer.id);
     expect((await chatOf(t.w, "announcements")).last_message?.text).toBe("Собрание в пятницу");
   });
 });
