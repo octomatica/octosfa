@@ -300,4 +300,7 @@ class _Notifications implements Notifications {
 
   @override
   Future<bool> requestPermission() async => true;
+
+  @override
+  Future<bool> enabled() async => true;
 }

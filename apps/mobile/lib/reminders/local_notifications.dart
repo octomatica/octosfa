@@ -95,6 +95,25 @@ class LocalNotifications implements Notifications {
     }
     return granted ?? false;
   }
+
+  @override
+  Future<bool> enabled() async {
+    await _init();
+    if (Platform.isIOS) {
+      final options = await _plugin
+          .resolvePlatformSpecificImplementation<
+            IOSFlutterLocalNotificationsPlugin
+          >()
+          ?.checkPermissions();
+      return options?.isEnabled ?? false;
+    }
+    return await _plugin
+            .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin
+            >()
+            ?.areNotificationsEnabled() ??
+        false;
+  }
 }
 
 /// [PushNotices] through flutter_local_notifications (ADR-0116 p. 9): the Android channels of

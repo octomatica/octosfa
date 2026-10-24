@@ -117,6 +117,38 @@ class AppLocalizationsRu extends AppLocalizations {
   String get settingsTechInfoHint => 'Для техподдержки';
 
   @override
+  String get notificationsTitle => 'Уведомления';
+
+  @override
+  String get notificationsOsOff => 'Уведомления выключены на телефоне';
+
+  @override
+  String get notificationsOsOffHint =>
+      'Разрешите их в настройках телефона, чтобы узнавать о новых задачах и сообщениях.';
+
+  @override
+  String get notificationsOpenSettings => 'Открыть настройки';
+
+  @override
+  String get notificationsTasks => 'Задачи';
+
+  @override
+  String get notificationsTasksHint => 'Новая задача от супервайзера';
+
+  @override
+  String get notificationsChatMessages => 'Сообщения в чатах';
+
+  @override
+  String get notificationsChatMessagesHint => 'Личные, групповые и чат команды';
+
+  @override
+  String get notificationsAnnouncements => 'Объявления';
+
+  @override
+  String get notificationsAnnouncementsHint =>
+      'Всегда включены: офис должен достучаться до всех';
+
+  @override
   String get techInfoHint =>
       'Если что-то не работает, отправьте это в техподдержку. Паролей здесь нет.';
 

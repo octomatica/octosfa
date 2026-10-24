@@ -139,3 +139,7 @@ class GeolocatorPlatformLocation implements LocationPlatform {
     LocationPermission.unableToDetermine => LocationAccess.refused,
   };
 }
+
+/// Opens the app's page of the phone's settings, where notifications are allowed again
+/// (ADR-0119): the location plugin already does it on both OS, so no plugin of its own.
+Future<void> openAppSettings() => Geolocator.openAppSettings();

@@ -7,6 +7,7 @@ import 'package:sfa/app/dependencies.dart';
 import 'package:sfa/config/app_config.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/db/database_id.dart';
+import 'package:sfa/reminders/end_of_day_reminder.dart';
 import 'package:sfa/security/secure_store.dart';
 
 import '../helpers/fake_api.dart';
@@ -253,6 +254,33 @@ void main() {
     },
   );
 
+  test('«Notifications» of the settings only with the OS notifications; turning them on '
+      'counts as the one question (ADR-0119)', () async {
+    final none = await AppDependencies.create(
+      const AppConfig(apiBaseUrl: 'http://api.test'),
+      store: SecureStore(const FlutterSecureStorage()),
+      dataDirectory: dir,
+      device: FakeDevice(),
+    );
+    expect(none.work.notifications, isNull);
+    await none.dispose();
+
+    final os = _Notifications();
+    final deps = await AppDependencies.create(
+      const AppConfig(apiBaseUrl: 'http://api.test'),
+      store: SecureStore(const FlutterSecureStorage()),
+      dataDirectory: dir,
+      device: FakeDevice(),
+      notifications: os,
+    );
+    final settings = deps.work.notifications!;
+    expect(await settings.osEnabled(), isFalse);
+    expect(await settings.requestOs(), isTrue);
+    expect(os.requests, 1);
+    expect(await deps.reminder!.shouldAsk(), isFalse);
+    await deps.dispose();
+  });
+
   test('map tiles only with a key; their cache is in the data directory '
       '(ADR-0048)', () async {
     for (final key in [null, 'k-1']) {
@@ -334,4 +362,31 @@ class _FailingStorage extends FlutterSecureStorage {
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
   }) => throw PlatformException(code: 'KeyStoreError', message: 'secret');
+}
+
+/// The OS that allows notifications once asked.
+class _Notifications implements Notifications {
+  int requests = 0;
+
+  @override
+  Future<void> schedule(
+    int id,
+    DateTime at,
+    String title,
+    String body, {
+    required String channel,
+    required String channelDescription,
+  }) async {}
+
+  @override
+  Future<void> cancel(int id) async {}
+
+  @override
+  Future<bool> requestPermission() async {
+    requests++;
+    return true;
+  }
+
+  @override
+  Future<bool> enabled() async => requests > 0;
 }

@@ -286,6 +286,66 @@ abstract class AppLocalizations {
   /// **'For support'**
   String get settingsTechInfoHint;
 
+  /// No description provided for @notificationsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications'**
+  String get notificationsTitle;
+
+  /// No description provided for @notificationsOsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are off on this phone'**
+  String get notificationsOsOff;
+
+  /// No description provided for @notificationsOsOffHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow them in the phone settings to get new tasks and messages.'**
+  String get notificationsOsOffHint;
+
+  /// No description provided for @notificationsOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get notificationsOpenSettings;
+
+  /// No description provided for @notificationsTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get notificationsTasks;
+
+  /// No description provided for @notificationsTasksHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A new task from your supervisor'**
+  String get notificationsTasksHint;
+
+  /// No description provided for @notificationsChatMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Chat messages'**
+  String get notificationsChatMessages;
+
+  /// No description provided for @notificationsChatMessagesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Direct, group and team chats'**
+  String get notificationsChatMessagesHint;
+
+  /// No description provided for @notificationsAnnouncements.
+  ///
+  /// In en, this message translates to:
+  /// **'Announcements'**
+  String get notificationsAnnouncements;
+
+  /// No description provided for @notificationsAnnouncementsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Always on: the office reaches everyone'**
+  String get notificationsAnnouncementsHint;
+
   /// No description provided for @techInfoHint.
   ///
   /// In en, this message translates to:

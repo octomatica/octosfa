@@ -112,6 +112,13 @@ checking, the visit is accepted anyway.
 With the next sync of their phone. The task shows at the top of the visit to its outlet until it is
 done, cancelled or past its due date.
 
+### A field worker gets no notifications about new tasks or messages.
+
+Ask them to open **Settings** in the app (the gear on the main screen) and check **Notifications**:
+**Tasks** and **Chat messages** switch them on or off for this phone. **Announcements** always come.
+If notifications of the app are off in the phone, the section says so and offers **Open settings**.
+Without a notification the task still comes with the next sync.
+
 ### Can I change a task after it is done?
 
 No. A done or cancelled task cannot be changed. Set a new task if more work is needed.
