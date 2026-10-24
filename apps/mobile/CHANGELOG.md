@@ -9,6 +9,8 @@ The section of a version is the release note testers get with the build. CI warn
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-10-24
+
 ### Changed
 
 - The day map is dark in the dark theme of the app.
