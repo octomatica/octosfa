@@ -130,13 +130,18 @@ void main() {
     },
   );
 
-  testScreens('without the messenger only «Tasks» is there', (tester) async {
+  testScreens('without the messenger the section is the same (В3)', (
+    tester,
+  ) async {
     await messenger(false);
     await show(tester);
 
     expect(find.byKey(const Key('notifications.tasks')), findsOneWidget);
-    expect(find.byKey(const Key('notifications.chatMessages')), findsNothing);
-    expect(find.byKey(const Key('notifications.announcements')), findsNothing);
+    expect(find.byKey(const Key('notifications.chatMessages')), findsOneWidget);
+    expect(
+      find.byKey(const Key('notifications.announcements')),
+      findsOneWidget,
+    );
   });
 
   testScreens('a switch goes to the server at once', (tester) async {

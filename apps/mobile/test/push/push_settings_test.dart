@@ -178,6 +178,39 @@ void main() {
     api.routes[settingsPath] = (_, _) => FakeReply(400, error(400, 'bad'));
     await store.flush(userId);
     expect(errors, hasLength(1));
+    // Refused for good: not sent again after every session, reported once.
+    final sent = puts().length;
+    await store.flush(userId);
+    expect(puts(), hasLength(sent));
+    expect(errors, hasLength(1));
+    // A refused read changes nothing either.
+    await store.refresh(userId);
+    expect(await current(), const PushPrefs(tasks: false));
+    expect(errors, hasLength(2));
+  });
+
+  test(
+    'a server error is reported and retried after the next session',
+    () async {
+      api.routes[settingsPath] = (_, _) => FakeReply(503, error(503, 'down'));
+      await store.change(userId, tasks: false);
+      expect(errors, hasLength(1));
+      api.routes[settingsPath] = (request, body) {
+        if (request.method == 'PUT') server = {...server, ...body};
+        return FakeReply(200, server);
+      };
+      await store.flush(userId);
+      expect(server['tasks'], false);
+    },
+  );
+
+  test('two switches tapped at once both stay', () async {
+    api.routes[settingsPath] = (_, _) => const FakeReply.offline();
+    await Future.wait([
+      store.change(userId, tasks: false),
+      store.change(userId, chatMessages: false),
+    ]);
+    expect(await current(), const PushPrefs(tasks: false, chatMessages: false));
   });
 
   test('an unreadable copy counts as the defaults', () async {

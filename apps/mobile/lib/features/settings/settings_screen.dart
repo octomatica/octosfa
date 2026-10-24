@@ -11,8 +11,8 @@ import 'notifications_section.dart';
 import 'tech_info_screen.dart';
 
 /// «Settings» from the gear of the main screen (RFC-4 «Карта экранов»): who is signed in and in
-/// which project, «Language» (ADR-0094 p. 2), «Notifications» (ADR-0119), the app version, «Technical information» for support
-/// and «Sign out» (ADR-0060).
+/// which project, «Language» (ADR-0094 p. 2), «Notifications» (ADR-0119), the app version,
+/// «Technical information» for support and «Sign out» (ADR-0060).
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
     super.key,
@@ -66,7 +66,6 @@ class SettingsScreen extends StatelessWidget {
               NotificationsSection(
                 settings: notifications,
                 userId: session.user.id,
-                messenger: work.data.watchMessengerEnabled(),
               ),
               const Divider(),
             ],

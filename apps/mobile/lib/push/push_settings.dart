@@ -58,21 +58,24 @@ class PushSettingsStore {
     final local = await _read(userId);
     if (local != null && local.pending) return _send(userId, local.prefs);
     final answer = await _request(_client.getApiMobileV1MePushSettings);
-    if (answer == null) return;
+    if (answer == null || identical(answer, _rejected)) return;
     await _write(userId, _fromApi(answer), pending: false, unless: true);
   });
 
   /// The worker changed a switch: kept on the phone at once, sent when the network allows.
   Future<void> change(String userId, {bool? tasks, bool? chatMessages}) async {
-    final current = (await _read(userId))?.prefs ?? const PushPrefs();
-    await _write(
-      userId,
-      PushPrefs(
-        tasks: tasks ?? current.tasks,
-        chatMessages: chatMessages ?? current.chatMessages,
-      ),
-      pending: true,
-    );
+    // One transaction: two switches tapped at once both stay.
+    await _db.transaction(() async {
+      final current = (await _read(userId))?.prefs ?? const PushPrefs();
+      await _write(
+        userId,
+        PushPrefs(
+          tasks: tasks ?? current.tasks,
+          chatMessages: chatMessages ?? current.chatMessages,
+        ),
+        pending: true,
+      );
+    });
     await flush(userId);
   }
 
@@ -104,6 +107,15 @@ class PushSettingsStore {
         ),
       ),
     );
+    if (identical(answer, _rejected)) {
+      // The server will not take it (a bug, not the network): sending again would fail the same
+      // way after every session. The next refresh shows what the server keeps.
+      await _db.transaction(() async {
+        if ((await _read(userId))?.prefs != prefs) return;
+        await _write(userId, prefs, pending: false);
+      });
+      return;
+    }
     if (answer == null) return;
     await _db.transaction(() async {
       // A switch changed while the request was out: that change waits for its own flush.
@@ -112,17 +124,23 @@ class PushSettingsStore {
     });
   }
 
-  /// The answer, or null when there is none now: offline, signed out, the device revoked.
+  /// What [_request] answers when the server refused the request for good (4xx but 401, 403).
+  static const _rejected = PushSettings(tasks: true, chatMessages: true);
+
+  /// The answer; null when there is none now (offline, signed out, the device revoked, 5xx);
+  /// [_rejected] when the server refused it (reported).
   Future<PushSettings?> _request(Future<PushSettings> Function() call) async {
     try {
       return await call();
     } on DioException catch (e, stack) {
+      final status = e.response?.statusCode;
       final expected =
           isNetworkError(e) ||
           e.error is SessionExpiredException ||
-          const {401, 403}.contains(e.response?.statusCode);
-      if (!expected) onError?.call(e, stack);
-      return null;
+          const {401, 403}.contains(status);
+      if (expected) return null;
+      onError?.call(e, stack);
+      return status != null && status >= 400 && status < 500 ? _rejected : null;
     }
   }
 
