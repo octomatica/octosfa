@@ -6,6 +6,8 @@ import 'package:path_provider/path_provider.dart';
 import '../api/generated/export.dart';
 import '../api/http.dart';
 import '../background/background_tasks.dart';
+import '../chat/chat_realtime.dart';
+import '../chat/messenger.dart';
 import '../auth/auth_interceptor.dart';
 import '../auth/auth_repository.dart';
 import '../config/app_config.dart';
@@ -125,6 +127,18 @@ class AppDependencies {
         device: registration,
         environment: config.sentryEnvironment,
         apiBaseUrl: config.apiBaseUrl,
+      ),
+      messenger: (session) => Messenger(
+        api: FallbackClient(core.apiDio),
+        projectId: session.project.id,
+        userId: session.user.id,
+        onError: onSyncError,
+        realtime: ChatRealtime(
+          uri: realtimeUri(config.apiBaseUrl),
+          projectId: session.project.id,
+          token: core.auth.accessToken,
+          refreshToken: core.auth.refresh,
+        ),
       ),
       tiles: switch (config.stadiaMapsApiKey) {
         final key? => MapTiles(

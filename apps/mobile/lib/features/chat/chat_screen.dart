@@ -1,0 +1,926 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../api/generated/export.dart';
+import '../../chat/messenger.dart';
+import '../../l10n/language.dart';
+import '../../ui/tokens/tokens.dart';
+import '../../ui/widgets/test_id.dart';
+import 'chat_bloc.dart';
+import 'chat_labels.dart';
+import 'chat_widgets.dart';
+import 'new_chat_screen.dart';
+
+/// Longest message text (ADR-0102 p. 5).
+const chatMessageMaxLength = 4000;
+
+/// One chat (RFC-4 «Мессенджер»): the user's messages on the right in the accent colour, others'
+/// on the left with the author's name; reply by a swipe of a message, «Reply», «Copy» and
+/// «Delete» by a long press; the status of the user's messages; «No connection» under the header.
+/// «Announcements» has no input for a field worker, only «Message the office».
+class ChatScreen extends StatelessWidget {
+  const ChatScreen({
+    super.key,
+    required this.messenger,
+    required this.chatId,
+    DateTime Function()? clock,
+  }) : clock = clock ?? DateTime.now;
+
+  final Messenger messenger;
+  final String chatId;
+  final DateTime Function() clock;
+
+  @override
+  Widget build(BuildContext context) => BlocProvider(
+    create: (_) => ChatBloc(messenger, chatId)..add(const ChatOpened()),
+    child: _ChatView(messenger: messenger, clock: clock),
+  );
+}
+
+class _ChatView extends StatefulWidget {
+  const _ChatView({required this.messenger, required this.clock});
+
+  final Messenger messenger;
+  final DateTime Function() clock;
+
+  @override
+  State<_ChatView> createState() => _ChatViewState();
+}
+
+class _ChatViewState extends State<_ChatView> {
+  final _input = TextEditingController();
+  final _focus = FocusNode();
+  ChatMessage? _replyTo;
+
+  @override
+  void dispose() {
+    _input.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final text = _input.text;
+    if (text.trim().isEmpty) return;
+    context.read<ChatBloc>().add(ChatSendRequested(text, replyTo: _replyTo));
+    _input.clear();
+    setState(() => _replyTo = null);
+  }
+
+  void _reply(ChatMessage message) {
+    setState(() => _replyTo = message);
+    _focus.requestFocus();
+  }
+
+  Future<void> _menu(ChatMessage message, {required bool mine}) async {
+    final l10n = context.l10n;
+    final deleted = message.deletedAt != null;
+    final canWrite = context.read<ChatBloc>().state.canWrite;
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (canWrite && !deleted)
+              ListTile(
+                key: const Key('message.menu.reply'),
+                leading: const Icon(Icons.reply),
+                title: Text(l10n.chatReply),
+                onTap: () => Navigator.of(context).pop('reply'),
+              ),
+            if (!deleted && message.text.isNotEmpty)
+              ListTile(
+                key: const Key('message.menu.copy'),
+                leading: const Icon(Icons.copy),
+                title: Text(l10n.chatCopy),
+                onTap: () => Navigator.of(context).pop('copy'),
+              ),
+            if (mine && !deleted)
+              ListTile(
+                key: const Key('message.menu.delete'),
+                leading: const Icon(Icons.delete_outline),
+                title: Text(l10n.chatDelete),
+                onTap: () => Navigator.of(context).pop('delete'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (action) {
+      case 'reply':
+        _reply(message);
+      case 'copy':
+        await Clipboard.setData(ClipboardData(text: message.text));
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(l10n.chatCopied)));
+        }
+      case 'delete':
+        context.read<ChatBloc>().add(ChatDeleteRequested(message.id));
+    }
+  }
+
+  /// «Message the office»: the direct chat with the Project admin, or a choice of them.
+  Future<void> _writeOffice() async {
+    final l10n = context.l10n;
+    final messenger = widget.messenger;
+    final navigator = Navigator.of(context);
+    final snack = ScaffoldMessenger.of(context);
+    try {
+      final office = (await messenger.contacts())
+          .where((c) => c.role == ChatRole.projectAdmin)
+          .toList();
+      if (!mounted) return;
+      if (office.isEmpty) {
+        snack.showSnackBar(SnackBar(content: Text(l10n.chatNoOffice)));
+        return;
+      }
+      final contact = office.length == 1
+          ? office.single
+          : await showModalBottomSheet<ChatContact>(
+              context: context,
+              builder: (context) => SafeArea(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.all(SfaSpacing.l),
+                      child: Text(
+                        l10n.chatPickOffice,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    Flexible(
+                      child: ContactList(
+                        contacts: office,
+                        onTap: (c) => Navigator.of(context).pop(c),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+      if (contact == null) return;
+      final chat = await messenger.openDirect(contact.id);
+      await navigator.pushReplacement(
+        MaterialPageRoute<void>(
+          builder: (_) => ChatScreen(messenger: messenger, chatId: chat.id),
+        ),
+      );
+    } on ChatException catch (e) {
+      snack.showSnackBar(
+        SnackBar(
+          content: Text(
+            e.failure == ChatFailure.offline
+                ? l10n.chatLoadOffline
+                : l10n.chatLoadError,
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<ChatBloc, ChatState>(
+      listenWhen: (a, b) => a.notices != b.notices,
+      listener: (context, state) => ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(context.l10n.chatDeleteFailed))),
+      builder: (context, state) => Scaffold(
+        appBar: AppBar(titleSpacing: 0, title: _Header(state: state)),
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (state.offline) const ChatOfflineBanner(),
+              Expanded(child: _body(context, state)),
+              if (state.details != null && state.failure == null)
+                _footer(context, state),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _body(BuildContext context, ChatState state) {
+    final l10n = context.l10n;
+    final failure = state.failure;
+    if (failure != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(SfaSpacing.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                switch (failure) {
+                  ChatFailure.offline => l10n.chatLoadOffline,
+                  ChatFailure.notFound => l10n.chatNotFound,
+                  ChatFailure.disabled => l10n.chatsDisabled,
+                  ChatFailure.other => l10n.chatLoadError,
+                },
+                key: const Key('chat.failure'),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+              if (failure == ChatFailure.offline ||
+                  failure == ChatFailure.other)
+                TextButton(
+                  onPressed: () =>
+                      context.read<ChatBloc>().add(const ChatOpened()),
+                  child: Text(l10n.tryAgain),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    if (state.loading && state.details == null) {
+      return const Center(child: CircularProgressIndicator.adaptive());
+    }
+    return _Timeline(
+      state: state,
+      userId: widget.messenger.userId,
+      now: widget.clock(),
+      onReply: state.canWrite ? _reply : null,
+      onMenu: _menu,
+    );
+  }
+
+  Widget _footer(BuildContext context, ChatState state) {
+    final details = state.details!;
+    final l10n = context.l10n;
+    final c = SfaColors.of(context);
+    final text = Theme.of(context).textTheme;
+    if (!details.canWrite) {
+      final announcements = details.kind == ChatKind.announcements;
+      return Container(
+        color: c.surface,
+        padding: const EdgeInsets.all(SfaSpacing.l),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              switch (details.kind) {
+                ChatKind.announcements => l10n.chatOnlyOffice,
+                ChatKind.direct => l10n.chatClosed,
+                _ => l10n.chatReadOnly,
+              },
+              key: const Key('chat.readOnly'),
+              textAlign: TextAlign.center,
+              style: text.bodyMedium,
+            ),
+            if (announcements) ...[
+              const SizedBox(height: SfaSpacing.s),
+              TestId(
+                'chat.writeOffice',
+                child: OutlinedButton(
+                  key: const Key('chat.writeOffice'),
+                  onPressed: _writeOffice,
+                  child: Text(l10n.chatWriteOffice),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    final reply = _replyTo;
+    return Container(
+      color: c.surface,
+      padding: const EdgeInsets.fromLTRB(
+        SfaSpacing.s,
+        SfaSpacing.s,
+        SfaSpacing.s,
+        SfaSpacing.s,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (reply != null)
+            Row(
+              key: const Key('chat.replyPreview'),
+              children: [
+                const SizedBox(width: SfaSpacing.s),
+                Icon(Icons.reply, color: c.accent, size: SfaSize.iconSmall),
+                const SizedBox(width: SfaSpacing.s),
+                Expanded(
+                  child: _Quote(
+                    author: l10n.chatReplyTo(personName(l10n, reply.author)),
+                    text: _quoted(l10n, reply.text, reply.deletedAt != null),
+                    color: c.accent,
+                  ),
+                ),
+                IconButton(
+                  key: const Key('chat.cancelReply'),
+                  tooltip: l10n.chatCancelReply,
+                  icon: const Icon(Icons.close),
+                  onPressed: () => setState(() => _replyTo = null),
+                ),
+              ],
+            ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: TestId(
+                  'chat.input',
+                  child: TextField(
+                    key: const Key('chat.input'),
+                    controller: _input,
+                    focusNode: _focus,
+                    minLines: 1,
+                    maxLines: 5,
+                    textCapitalization: TextCapitalization.sentences,
+                    keyboardType: TextInputType.multiline,
+                    inputFormatters: [
+                      LengthLimitingTextInputFormatter(chatMessageMaxLength),
+                    ],
+                    decoration: InputDecoration(hintText: l10n.chatMessageHint),
+                  ),
+                ),
+              ),
+              const SizedBox(width: SfaSpacing.xs),
+              TestId(
+                'chat.send',
+                child: IconButton.filled(
+                  key: const Key('chat.send'),
+                  tooltip: l10n.chatSend,
+                  icon: const Icon(Icons.send),
+                  onPressed: _send,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _quoted(AppLocalizations l10n, String text, bool deleted) =>
+    deleted || text.isEmpty ? l10n.chatMessageDeleted : text;
+
+class _Header extends StatelessWidget {
+  const _Header({required this.state});
+
+  final ChatState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final details = state.details;
+    if (details == null) return const SizedBox.shrink();
+    final l10n = context.l10n;
+    final title = detailsTitle(l10n, details);
+    final peerRole = details.members
+        .where((m) => m.id == details.peer?.id)
+        .map((m) => m.role)
+        .firstOrNull;
+    final subtitle = switch (details.kind) {
+      ChatKind.announcements => l10n.chatAnnouncementsSubtitle,
+      ChatKind.direct => peerRole == null ? null : roleName(l10n, peerRole),
+      _ => l10n.chatMembers(details.members.where((m) => m.active).length),
+    };
+    return Row(
+      children: [
+        ChatAvatar(kind: details.kind, name: title, size: 40),
+        const SizedBox(width: SfaSpacing.m),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                key: const Key('chat.title'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (subtitle != null)
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A row of the chat: a day separator, a message from the server or one not sent yet.
+sealed class _Item {
+  const _Item();
+}
+
+final class _Day extends _Item {
+  const _Day(this.day);
+
+  final DateTime day;
+}
+
+final class _Sent extends _Item {
+  const _Sent(this.message);
+
+  final ChatMessage message;
+}
+
+final class _Waiting extends _Item {
+  const _Waiting(this.message);
+
+  final PendingMessage message;
+}
+
+class _Timeline extends StatelessWidget {
+  const _Timeline({
+    required this.state,
+    required this.userId,
+    required this.now,
+    required this.onReply,
+    required this.onMenu,
+  });
+
+  final ChatState state;
+  final String userId;
+  final DateTime now;
+  final void Function(ChatMessage message)? onReply;
+  final Future<void> Function(ChatMessage message, {required bool mine}) onMenu;
+
+  List<_Item> _items() {
+    final items = <_Item>[];
+    DateTime? day;
+    void dayOf(DateTime at) {
+      final d = DateUtils.dateOnly(at.toLocal());
+      if (d != day) items.add(_Day(day = d));
+    }
+
+    for (final m in state.messages) {
+      dayOf(m.createdAt);
+      items.add(_Sent(m));
+    }
+    final sent = {for (final m in state.messages) m.id};
+    for (final p in state.pending) {
+      if (sent.contains(p.id)) continue;
+      dayOf(p.createdAt);
+      items.add(_Waiting(p));
+    }
+    return items;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = _items();
+    if (items.isEmpty) {
+      return Center(
+        child: Text(
+          context.l10n.chatNoMessages,
+          style: Theme.of(context).textTheme.bodyMedium,
+        ),
+      );
+    }
+    final details = state.details;
+    final showAuthors = details?.kind != ChatKind.direct;
+    return NotificationListener<ScrollNotification>(
+      onNotification: (n) {
+        // The list is reversed: the top of the history is the end of the scroll.
+        if (n.metrics.extentAfter < 400 && state.hasOlder) {
+          context.read<ChatBloc>().add(const ChatOlderRequested());
+        }
+        return false;
+      },
+      child: ListView.builder(
+        key: const Key('chat.messages'),
+        reverse: true,
+        padding: const EdgeInsets.symmetric(
+          horizontal: SfaSpacing.m,
+          vertical: SfaSpacing.s,
+        ),
+        itemCount: items.length + (state.loadingOlder ? 1 : 0),
+        itemBuilder: (context, i) {
+          if (i == items.length) {
+            return const Padding(
+              padding: EdgeInsets.all(SfaSpacing.m),
+              child: Center(child: CircularProgressIndicator.adaptive()),
+            );
+          }
+          final item = items[items.length - 1 - i];
+          return switch (item) {
+            _Day(:final day) => _DaySeparator(
+              label: dayLabel(context, day, now),
+            ),
+            _Sent(:final message) => _sentBubble(context, message, showAuthors),
+            _Waiting(:final message) => _MessageBubble(
+              key: Key('message.${message.id}'),
+              mine: true,
+              author: null,
+              text: message.text,
+              replyTo: message.replyTo,
+              time: clockTime(context, message.createdAt),
+              status: message.failed ? OwnStatus.notSent : OwnStatus.sending,
+              onRetry: message.failed
+                  ? () => context.read<ChatBloc>().add(
+                      ChatRetryRequested(message.id),
+                    )
+                  : null,
+            ),
+          };
+        },
+      ),
+    );
+  }
+
+  Widget _sentBubble(
+    BuildContext context,
+    ChatMessage message,
+    bool showAuthors,
+  ) {
+    final l10n = context.l10n;
+    final mine = message.author.id == userId;
+    final deleted = message.deletedAt != null;
+    final own = mine ? state.statusOf(message, userId) : null;
+    final group = state.details?.kind != ChatKind.direct;
+    final bubble = _MessageBubble(
+      key: Key('message.${message.id}'),
+      mine: mine,
+      author: mine || !showAuthors ? null : personName(l10n, message.author),
+      text: deleted ? l10n.chatMessageDeleted : message.text,
+      deleted: deleted,
+      entity: deleted ? null : message.entity,
+      replyTo: deleted ? null : message.replyTo,
+      time: clockTime(context, message.createdAt),
+      status: own?.status,
+      readBy: group && own != null && own.readOf > 1
+          ? l10n.chatReadBy(own.readBy, own.readOf)
+          : null,
+      onLongPress: () => unawaited(onMenu(message, mine: mine)),
+    );
+    final reply = onReply;
+    if (reply == null || deleted) return bubble;
+    return SwipeToReply(
+      key: Key('swipe.${message.id}'),
+      onReply: () => reply(message),
+      child: bubble,
+    );
+  }
+}
+
+class _DaySeparator extends StatelessWidget {
+  const _DaySeparator({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SfaColors.of(context);
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: SfaSpacing.s),
+        padding: const EdgeInsets.symmetric(
+          horizontal: SfaSpacing.m,
+          vertical: SfaSpacing.xs,
+        ),
+        decoration: BoxDecoration(
+          color: c.surface,
+          border: Border.all(color: c.border),
+          borderRadius: BorderRadius.circular(SfaRadius.card),
+        ),
+        child: Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ),
+    );
+  }
+}
+
+/// A swipe of a message to the right quotes it in the input (RFC-4 «Мессенджер»).
+class SwipeToReply extends StatefulWidget {
+  const SwipeToReply({super.key, required this.onReply, required this.child});
+
+  final VoidCallback onReply;
+  final Widget child;
+
+  /// How far the message goes before the reply happens.
+  static const threshold = 64.0;
+
+  @override
+  State<SwipeToReply> createState() => _SwipeToReplyState();
+}
+
+class _SwipeToReplyState extends State<SwipeToReply> {
+  double _dx = 0;
+  bool _fired = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SfaColors.of(context);
+    final progress = (_dx / SwipeToReply.threshold).clamp(0.0, 1.0);
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragStart: (_) => _fired = false,
+      onHorizontalDragUpdate: (d) {
+        setState(
+          () => _dx = (_dx + d.delta.dx).clamp(0, SwipeToReply.threshold * 1.4),
+        );
+        if (!_fired && _dx >= SwipeToReply.threshold) {
+          _fired = true;
+          unawaited(HapticFeedback.selectionClick());
+        }
+      },
+      onHorizontalDragEnd: (_) {
+        if (_fired) widget.onReply();
+        setState(() => _dx = 0);
+      },
+      onHorizontalDragCancel: () => setState(() => _dx = 0),
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          if (_dx > 0)
+            Opacity(
+              opacity: progress,
+              child: Icon(Icons.reply, color: c.accent),
+            ),
+          Transform.translate(offset: Offset(_dx, 0), child: widget.child),
+        ],
+      ),
+    );
+  }
+}
+
+class _MessageBubble extends StatelessWidget {
+  const _MessageBubble({
+    super.key,
+    required this.mine,
+    required this.author,
+    required this.text,
+    required this.time,
+    this.deleted = false,
+    this.entity,
+    this.replyTo,
+    this.status,
+    this.readBy,
+    this.onRetry,
+    this.onLongPress,
+  });
+
+  final bool mine;
+  final String? author;
+  final String text;
+  final bool deleted;
+  final ChatEntity? entity;
+  final ChatReply? replyTo;
+  final String time;
+
+  /// Only for the user's own messages.
+  final OwnStatus? status;
+
+  /// «Read by N of M» of a group.
+  final String? readBy;
+  final VoidCallback? onRetry;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = SfaColors.of(context);
+    final l10n = context.l10n;
+    final theme = Theme.of(context).textTheme;
+    final notSent = status == OwnStatus.notSent;
+    final foreground = mine && !notSent ? c.onAccent : c.textPrimary;
+    final secondary = mine && !notSent ? c.onAccent : c.textSecondary;
+    const tail = Radius.circular(SfaSpacing.xs);
+    const round = Radius.circular(SfaRadius.sheet);
+    final bubble = Container(
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+      ),
+      padding: const EdgeInsets.symmetric(
+        horizontal: SfaSpacing.m,
+        vertical: SfaSpacing.s,
+      ),
+      decoration: BoxDecoration(
+        color: mine && !notSent ? c.accent : c.surface,
+        border: mine && !notSent
+            ? null
+            : Border.all(
+                color: notSent ? c.error : c.border,
+                width: notSent ? SfaSize.border : 1,
+              ),
+        borderRadius: BorderRadius.only(
+          topLeft: round,
+          topRight: round,
+          bottomLeft: mine ? round : tail,
+          bottomRight: mine ? tail : round,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (author != null)
+            Text(
+              author!,
+              style: theme.titleMedium?.copyWith(
+                color: c.pending,
+                fontSize: SfaTypeScale.small,
+              ),
+            ),
+          if (replyTo case final quote?)
+            Padding(
+              padding: const EdgeInsets.only(
+                top: SfaSpacing.xs,
+                bottom: SfaSpacing.xs,
+              ),
+              child: _Quote(
+                author: personName(l10n, quote.author),
+                text: _quoted(l10n, quote.text, quote.deleted),
+                color: secondary,
+              ),
+            ),
+          if (entity case final e?)
+            Padding(
+              padding: const EdgeInsets.only(bottom: SfaSpacing.xs),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    switch (e.kind) {
+                      ChatEntityKind.outlet => Icons.store_outlined,
+                      ChatEntityKind.visit => Icons.fact_check_outlined,
+                      _ => Icons.task_alt,
+                    },
+                    size: SfaSize.iconSmall,
+                    color: secondary,
+                  ),
+                  const SizedBox(width: SfaSpacing.xs),
+                  Text(
+                    entityName(l10n, e.kind),
+                    style: theme.bodyMedium?.copyWith(color: secondary),
+                  ),
+                ],
+              ),
+            ),
+          if (text.isNotEmpty)
+            Text(
+              text,
+              style: theme.bodyLarge?.copyWith(
+                color: deleted ? secondary : foreground,
+                fontStyle: deleted ? FontStyle.italic : null,
+              ),
+            ),
+          const SizedBox(height: SfaSpacing.xs),
+          Align(
+            alignment: Alignment.centerRight,
+            child: _Meta(
+              time: time,
+              status: status,
+              readBy: readBy,
+              color: secondary,
+            ),
+          ),
+        ],
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: SfaSpacing.xs),
+      child: Column(
+        crossAxisAlignment: mine
+            ? CrossAxisAlignment.end
+            : CrossAxisAlignment.start,
+        children: [
+          GestureDetector(onLongPress: onLongPress, child: bubble),
+          if (notSent)
+            Padding(
+              padding: const EdgeInsets.only(top: SfaSpacing.xs),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.error_outline,
+                    color: c.error,
+                    size: SfaSize.iconSmall,
+                  ),
+                  const SizedBox(width: SfaSpacing.xs),
+                  Text(
+                    l10n.chatNotSent,
+                    style: theme.bodyMedium?.copyWith(color: c.error),
+                  ),
+                  if (onRetry != null) ...[
+                    const SizedBox(width: SfaSpacing.s),
+                    OutlinedButton(
+                      key: const Key('message.retry'),
+                      onPressed: onRetry,
+                      child: Text(l10n.chatRetry),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The time and, for the user's messages, the status: the clock «Sending», one tick «Delivered»,
+/// two ticks «Read» (RFC-4); a label goes with each icon for screen readers.
+class _Meta extends StatelessWidget {
+  const _Meta({
+    required this.time,
+    required this.status,
+    required this.readBy,
+    required this.color,
+  });
+
+  final String time;
+  final OwnStatus? status;
+  final String? readBy;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final style = Theme.of(context).textTheme.bodySmall?.copyWith(color: color);
+    final (IconData? icon, String? label) = switch (status) {
+      // «Sending» is written next to it.
+      OwnStatus.sending => (Icons.schedule, null),
+      OwnStatus.notSent => (null, null),
+      OwnStatus.delivered => (Icons.done, l10n.chatDelivered),
+      OwnStatus.read => (Icons.done_all, l10n.chatRead),
+      null => (null, null),
+    };
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (readBy != null) ...[
+          Text(readBy!, key: const Key('message.readBy'), style: style),
+          const SizedBox(width: SfaSpacing.s),
+        ],
+        if (status == OwnStatus.sending) ...[
+          Text(l10n.chatSending, style: style),
+          const SizedBox(width: SfaSpacing.xs),
+        ],
+        Text(time, style: style),
+        if (icon != null) ...[
+          const SizedBox(width: SfaSpacing.xs),
+          Icon(
+            icon,
+            key: Key('message.status.${status!.name}'),
+            size: SfaSize.iconSmall,
+            color: color,
+            semanticLabel: label,
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _Quote extends StatelessWidget {
+  const _Quote({required this.author, required this.text, required this.color});
+
+  final String author;
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.only(left: SfaSpacing.s),
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(color: color, width: SfaSize.border + 1),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            author,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.bodyMedium?.copyWith(
+              color: color,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.bodyMedium?.copyWith(color: color),
+          ),
+        ],
+      ),
+    );
+  }
+}

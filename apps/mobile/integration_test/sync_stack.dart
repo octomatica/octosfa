@@ -270,6 +270,9 @@ class Stack {
   final List<Dio> _dios;
   bool _killed = false;
 
+  /// The client of the authorised API, over [api] (the messenger's REST, task M.10).
+  Dio get apiDio => _dios[1];
+
   /// The OS kills the app: whatever runs stops where it is (a request stopped by
   /// [FlakyNetwork.killing] never continues), the database file and the secrets stay. Then the app
   /// starts again over them, signed in as before, the access token gone with the process.
@@ -526,6 +529,47 @@ class Server {
       '/api/admin/v1/projects/$projectId/settings',
       data: {'price_hint': on},
     );
+  }
+
+  /// Turns the messenger of the project on or off (admin API, ADR-0102 p. 9).
+  Future<void> setMessenger(String projectId, bool on) async {
+    await _dio.patch<Map<String, dynamic>>(
+      '/api/admin/v1/projects/$projectId/settings',
+      data: {'messenger_enabled': on},
+    );
+  }
+
+  /// The project admin writes [text] in chat [chatId] (admin API, ADR-0102 p. 5); returns its id.
+  Future<String> sendMessage(
+    String projectId,
+    String chatId,
+    String text,
+  ) async {
+    final id = const Uuid().v4();
+    await _dio.put<Map<String, dynamic>>(
+      '/api/admin/v1/projects/$projectId/chats/$chatId/messages/$id',
+      data: {'text': text},
+    );
+    return id;
+  }
+
+  /// The project admin read chat [chatId] up to [seq].
+  Future<void> readChat(String projectId, String chatId, int seq) async {
+    await _dio.post<Map<String, dynamic>>(
+      '/api/admin/v1/projects/$projectId/chats/$chatId/read',
+      data: {'seq': seq},
+    );
+  }
+
+  /// Texts of chat [chatId] as the server has them, in order.
+  Future<List<String>> messageTexts(String projectId, String chatId) async {
+    final page = (await _get(
+      '/api/admin/v1/projects/$projectId/chats/$chatId/messages',
+      {'limit': 200},
+    )).data!;
+    return [
+      for (final m in page['messages'] as List) (m as Map)['text'] as String,
+    ];
   }
 
   /// The card of task [taskId]: status, the visit that did it.

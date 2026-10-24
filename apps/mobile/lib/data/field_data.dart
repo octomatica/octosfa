@@ -388,6 +388,23 @@ class FieldData {
   Future<bool> markRestOnShelf() async =>
       (await _settings())['mark_rest_on_shelf'] == true;
 
+  /// The project switch «Messenger» from the last pull (ADR-0100 p. 8): the «Chats» tab follows it.
+  Stream<bool> watchMessengerEnabled() =>
+      (_db.select(_db.syncState)
+            ..where((s) => s.key.equals(SyncState.settings)))
+          .watchSingleOrNull()
+          .map((row) {
+            final json = row?.value;
+            if (json == null) return false;
+            try {
+              final settings = jsonDecode(json);
+              return settings is Map && settings['messenger_enabled'] == true;
+            } on FormatException {
+              return false;
+            }
+          })
+          .distinct();
+
   /// The project flag «last price as a hint» from the last pull (ADR-0068 p. 4).
   Future<bool> priceHint() async => (await _settings())['price_hint'] == true;
 

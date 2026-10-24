@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:uuid/uuid.dart';
 
+import '../auth/session.dart';
+import '../chat/messenger.dart';
 import '../data/field_data.dart';
 import '../data/team.dart';
 import '../device/about_app.dart';
@@ -42,6 +44,7 @@ class FieldWork {
     this.team,
     this.about,
     this.share = const PluginTextShare(),
+    this.messenger,
     DateTime Function()? clock,
     String Function()? newId,
   }) : clock = clock ?? DateTime.now,
@@ -85,6 +88,10 @@ class FieldWork {
 
   /// «Share» of «Technical information».
   final TextShare share;
+
+  /// Makes the messenger of a signed-in user (ADR-0100); the main screen makes one while the
+  /// project has it on. Null — no «Chats» tab (widget tests of others).
+  final Messenger Function(Session session)? messenger;
 
   final DateTime Function() clock;
   final String Function() newId;
