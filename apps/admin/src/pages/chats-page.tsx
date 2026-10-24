@@ -10,7 +10,7 @@ import { useChat, useChatList } from "@/features/chats/queries";
 import { useT } from "@/i18n";
 import { canUseChats } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
-import { messengerUnavailable, parseCard } from "@/lib/chat";
+import { messengerUnavailable, type PendingMessage, parseCard } from "@/lib/chat";
 import { LoadState } from "./app-layout";
 
 const FROM = "/app/projects/$projectId/chats";
@@ -30,6 +30,7 @@ export function ChatsPage() {
   const allowed = user !== undefined && canUseChats(user, projectId);
   const list = useChatList(projectId, allowed);
   const [panel, setPanel] = useState<"chat" | "new" | "members">("chat");
+  const [pending, setPending] = useState<Record<string, PendingMessage[]>>({});
   const chatId = search.chat ?? "";
   const card = parseCard(search.card);
   const details = useChat(projectId, panel === "members" ? chatId : "");
@@ -77,6 +78,10 @@ export function ChatsPage() {
           card={card}
           onCardUsed={() => go({ chat: chatId })}
           onMembers={() => setPanel(panel === "members" ? "chat" : "members")}
+          pending={pending[chatId] ?? []}
+          setPending={(update) =>
+            setPending((all) => ({ ...all, [chatId]: update(all[chatId] ?? []) }))
+          }
         />
       ) : (
         <div className="grid place-items-center p-6 text-sm text-muted-foreground">

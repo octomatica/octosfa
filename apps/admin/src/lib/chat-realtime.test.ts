@@ -137,10 +137,15 @@ describe("connection", () => {
     expect(s.last().closedWith).toBe(1000);
   });
 
-  test("ping every 25 s; no pong in 10 s — closed and connected again", async () => {
+  test("ping every 25 s; no pong in 10 s — let go without waiting for close, connected again", async () => {
     const s = setup();
     s.client.start();
     await flush();
+    // A half-open connection: the browser would report close only minutes later.
+    const first = s.last();
+    first.close = (code = 1005) => {
+      first.closedWith = code;
+    };
     s.last().onopen?.();
     s.last().frame(READY());
     await vi.advanceTimersByTimeAsync(PING_MS);
@@ -166,6 +171,9 @@ describe("connection", () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(s.last().sent.at(-1)).toEqual({ type: "auth", token: "renewed", project_id: PROJECT });
     expect(s.sockets).toHaveLength(1);
+    // The answer to the renewal: nothing was missed, the histories are not read again.
+    s.last().frame(READY());
+    expect(s.ready()).toBe(1);
     s.client.stop();
   });
 

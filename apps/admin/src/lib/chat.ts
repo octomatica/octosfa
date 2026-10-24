@@ -125,6 +125,19 @@ export function mergeMessages(
   return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
 }
 
+/**
+ * The number of the last message before the first gap of a loaded history: deleted messages stay
+ * rows, so numbers run without gaps and a gap is a message not read yet (ADR-0108 п. 3).
+ */
+export function contiguousEnd(messages: readonly ChatMessage[]): number {
+  let end = messages[0]?.seq ?? 0;
+  for (const m of messages.slice(1)) {
+    if (m.seq !== end + 1) break;
+    end = m.seq;
+  }
+  return end;
+}
+
 export type ReadMark =
   | { kind: "delivered" }
   | { kind: "read" }

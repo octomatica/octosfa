@@ -439,7 +439,8 @@ describe("reply, delete and read-only chats", () => {
     const post = await screen.findByRole("article", { name: "You: Team, hi" });
     expect(post.textContent).toContain("Read by 1 of 2");
     expect(screen.getByRole("heading", { name: "My team" })).toBeTruthy();
-    expect(screen.getByText(/4 members · members follow the team structure/)).toBeTruthy();
+    // The former member is not counted.
+    expect(screen.getByText(/3 members · members follow the team structure/)).toBeTruthy();
 
     // Older pages are asked with `before`.
     fake.on(`GET ${P}/chats/${TEAM}/messages`, () =>
@@ -646,6 +647,100 @@ describe("«Send to chat» and realtime", () => {
     );
   });
 
+  test("someone else's message numbered before the user's sent one is read, not skipped", async () => {
+    const { fake, history } = server();
+    fake.onMatch("PUT", new RegExp(`^${P}/chats/${DIRECT}/messages/`), async (r) => {
+      const body = await r.json();
+      // Anna wrote 4 a moment earlier; its event has not come yet.
+      const theirs = message(4, DIRECT, { text: "Their news" });
+      const mine = message(5, DIRECT, {
+        id: new URL(r.url).pathname.split("/").at(-1) as string,
+        author: { id: ME, name: "Test user" },
+        text: body.text,
+      });
+      history[DIRECT]?.push(theirs, mine);
+      return json(200, mine);
+    });
+    await open(fake, `${CHATS}?chat=${DIRECT}`);
+    const log = await screen.findByRole("log", { name: "Messages" });
+    await userEvent.setup().type(await screen.findByLabelText("Message"), "Mine{Enter}");
+    expect(
+      await within(log).findByRole("article", { name: "Anna Field: Their news" }),
+    ).toBeTruthy();
+    expect(within(log).getByRole("article", { name: "You: Mine" })).toBeTruthy();
+    const reads = requestsOf(fake, `GET ${P}/chats/${DIRECT}/messages`);
+    expect(new URL(reads.at(-1)?.url ?? "").searchParams.get("after")).toBe("3");
+  });
+
+  test("an event reads after the first gap; a deletion older than the loaded part waits for «Show earlier»", async () => {
+    const { fake, history } = server();
+    const rows = () => history[DIRECT] ?? [];
+    fake.on(`GET ${P}/chats/${DIRECT}/messages`, (r) => {
+      const q = new URL(r.url).searchParams;
+      const page = (messages: ChatMessage[], has_more: boolean) =>
+        json(200, { messages, has_more, last_seq: rows().length, read_seq: 1 });
+      if (q.has("before"))
+        return page(
+          rows().filter((m) => m.seq < Number(q.get("before"))),
+          false,
+        );
+      if (q.has("after"))
+        return page(
+          rows().filter((m) => m.seq > Number(q.get("after"))),
+          false,
+        );
+      // The first page: only the newest message, older ones behind «Show earlier».
+      return page(rows().slice(-1), true);
+    });
+    await open(fake, `${CHATS}?chat=${DIRECT}`);
+    const log = await screen.findByRole("log", { name: "Messages" });
+    await within(log).findByRole("article", { name: /Done/ });
+    await waitFor(() => expect(TestSocket.all).toHaveLength(1));
+    const socket = TestSocket.all[0] as TestSocket;
+    socket.onopen?.();
+
+    const list = rows();
+    list[0] = { ...(list[0] as ChatMessage), text: "", deleted_at: today() };
+    const before = requestsOf(fake, `GET ${P}/chats/${DIRECT}/messages`).length;
+    socket.frame({ type: "message.deleted", chat_id: DIRECT, message_id: id("2b", 1), seq: 1 });
+    // Nothing read or merged for it: the loaded part starts at 3.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(requestsOf(fake, `GET ${P}/chats/${DIRECT}/messages`)).toHaveLength(before);
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Show earlier messages" }));
+    expect(await within(log).findByRole("article", { name: /Restock please/ })).toBeTruthy();
+    expect(within(log).getByText("Message deleted")).toBeTruthy();
+    const reads = requestsOf(fake, `GET ${P}/chats/${DIRECT}/messages`);
+    expect(new URL(reads.at(-1)?.url ?? "").searchParams.get("before")).toBe("3");
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: "Show earlier messages" })).toBeNull(),
+    );
+  });
+
+  test("an unsent message stays with its chat when the user opens another one", async () => {
+    const { fake } = server();
+    fake
+      .onMatch("PUT", new RegExp(`^${P}/chats/${DIRECT}/messages/`), () => {
+        throw new TypeError("Failed to fetch");
+      })
+      .on(`GET ${P}/chats/${TEAM}`, () =>
+        json(200, details(LIST[1] as Chat, [member({ id: ME, name: "Test user" }, 5)])),
+      )
+      .on(`GET ${P}/chats/${TEAM}/messages`, () =>
+        json(200, { messages: [], has_more: false, last_seq: 5, read_seq: 5 }),
+      );
+    await open(fake, `${CHATS}?chat=${DIRECT}`);
+    const u = userEvent.setup();
+    await u.type(await screen.findByLabelText("Message"), "Keep me{Enter}");
+    expect(await screen.findByText("Not sent")).toBeTruthy();
+    const chats = screen.getByRole("region", { name: "Chats" });
+    await u.click(within(chats).getByRole("button", { name: /Team of Sam Super/ }));
+    await waitFor(() => expect(screen.queryByText("Not sent")).toBeNull());
+    await u.click(within(chats).getByRole("button", { name: /Anna Field/ }));
+    expect(await screen.findByText("Not sent")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy();
+  });
+
   test("events re-read REST: a new message, a deletion, a read mark; reconnect reads it all again (C-5)", async () => {
     const { fake, history } = server();
     await open(fake, `${CHATS}?chat=${DIRECT}`);
@@ -701,9 +796,13 @@ describe("«Send to chat» and realtime", () => {
     socket.frame({ type: "chat.changed", chat_id: DIRECT });
     socket.frame({ type: "typing", chat_id: DIRECT });
 
-    // A new `ready` (after a reconnect) reads the whole loaded part again.
+    // A new `ready` after a reconnect (here: the server restarts) reads the whole loaded part again.
     const before = requestsOf(fake, `GET ${P}/chats/${DIRECT}/messages`).length;
-    socket.frame({
+    socket.onclose?.({ code: 1012 });
+    await waitFor(() => expect(TestSocket.all).toHaveLength(2), { timeout: 3000 });
+    const again = TestSocket.all[1] as TestSocket;
+    again.onopen?.();
+    again.frame({
       type: "ready",
       user_id: ME,
       expires_at: new Date(Date.now() + 900_000).toISOString(),

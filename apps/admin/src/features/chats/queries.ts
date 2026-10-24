@@ -9,6 +9,7 @@ import {
   type ChatEntity,
   type ChatMessage,
   type ChatReply,
+  contiguousEnd,
   mergeMessages,
   messengerUnavailable,
 } from "@/lib/chat";
@@ -159,17 +160,39 @@ export function chatSync(client: AdminClient, queryClient: QueryClient, projectI
   const list = () => queryClient.invalidateQueries({ queryKey: chatKeys.list(projectId) });
   const chat = (chatId: string) =>
     queryClient.invalidateQueries({ queryKey: chatKeys.chat(projectId, chatId) });
+  const refetchIfLoading = async (chatId: string) => {
+    const key = chatKeys.messages(projectId, chatId);
+    if (queryClient.getQueryState(key)?.fetchStatus === "fetching")
+      await queryClient.invalidateQueries({ queryKey: key, exact: true });
+  };
   return {
     async created(chatId: string, seq: number) {
       void list();
       const history = loaded(chatId);
-      if (!history) return;
-      const last = history.messages.at(-1)?.seq ?? 0;
-      if (seq > last) await readAfter(client, queryClient, projectId, chatId, last);
+      if (!history) {
+        // The first page may have been read before this message: read it again.
+        await refetchIfLoading(chatId);
+        return;
+      }
+      // Up to the first gap, not the last number: a sent message merged from its answer may be
+      // ahead of someone else's whose event comes later.
+      const end = contiguousEnd(history.messages);
+      if (seq > end) await readAfter(client, queryClient, projectId, chatId, end);
     },
     async deleted(chatId: string, seq: number) {
       void list();
-      if (!loaded(chatId)) return;
+      const history = loaded(chatId);
+      if (!history) {
+        await refetchIfLoading(chatId);
+        return;
+      }
+      // Older than the loaded part: «Show earlier» reads it; merged here it would hide the gap.
+      if (seq < (history.messages[0]?.seq ?? 0)) return;
+      const end = contiguousEnd(history.messages);
+      if (seq > end) {
+        await readAfter(client, queryClient, projectId, chatId, end);
+        return;
+      }
       const page = await historyPage(client, projectId, chatId, { after: seq - 1, limit: 1 });
       merge(queryClient, projectId, chatId)(page.messages);
     },
@@ -215,7 +238,11 @@ export function useLoadOlder(projectId: string, chatId: string) {
     mutationFn: async () => {
       const history = queryClient.getQueryData<History>(chatKeys.messages(projectId, chatId));
       const first = history?.messages[0]?.seq;
-      if (first === undefined || first <= 1) return;
+      if (first === undefined) return;
+      if (first <= 1) {
+        merge(queryClient, projectId, chatId)([], false);
+        return;
+      }
       const page = await historyPage(client, projectId, chatId, { before: first, limit: PAGE });
       merge(queryClient, projectId, chatId)(page.messages, page.has_more);
     },
@@ -242,8 +269,14 @@ export function useSendMessage(projectId: string, chatId: string) {
         }),
       ),
     onSuccess: (message) => {
-      merge(queryClient, projectId, chatId)([message]);
       void queryClient.invalidateQueries({ queryKey: chatKeys.list(projectId) });
+      const history = queryClient.getQueryData<History>(chatKeys.messages(projectId, chatId));
+      const end = history ? contiguousEnd(history.messages) : message.seq;
+      merge(queryClient, projectId, chatId)([message]);
+      // Messages of others numbered before this one and not read yet: read them now; a failure is
+      // healed by the next event or reconnect.
+      if (end < message.seq - 1)
+        readAfter(client, queryClient, projectId, chatId, end).catch(() => undefined);
     },
   });
 }

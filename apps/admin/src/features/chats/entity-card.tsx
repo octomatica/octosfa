@@ -26,11 +26,11 @@ function useCardText(projectId: string, entity: ChatEntity): string | undefined 
 }
 
 const useTaskIf = (projectId: string, e: ChatEntity) =>
-  useTask(projectId, e.kind === "task" ? e.id : "", e.kind === "task").data;
+  useTask(projectId, e.kind === "task" ? e.id : "", { enabled: e.kind === "task" }).data;
 const useVisitIf = (projectId: string, e: ChatEntity) =>
-  useVisit(projectId, e.kind === "visit" ? e.id : "", e.kind === "visit").data;
+  useVisit(projectId, e.kind === "visit" ? e.id : "", { enabled: e.kind === "visit" }).data;
 const useOutletIf = (projectId: string, e: ChatEntity) =>
-  useOutlet(projectId, e.kind === "outlet" ? e.id : "", e.kind === "outlet").data;
+  useOutlet(projectId, e.kind === "outlet" ? e.id : "", { enabled: e.kind === "outlet" }).data;
 
 export function EntityCard({
   projectId,

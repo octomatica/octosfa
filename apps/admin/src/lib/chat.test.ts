@@ -7,6 +7,7 @@ import {
   cardParam,
   chatErrorCode,
   chatTitle,
+  contiguousEnd,
   dayLabel,
   initials,
   listTime,
@@ -123,6 +124,12 @@ describe("history and read marks", () => {
     ]);
   });
 
+  test("the last number before the first gap", () => {
+    expect(contiguousEnd([])).toBe(0);
+    expect(contiguousEnd([message(4), message(5), message(6)])).toBe(6);
+    expect(contiguousEnd([message(4), message(6), message(7)])).toBe(4);
+  });
+
   test("direct: delivered, then read; others: read by N of the active members but the author", () => {
     const mine = message(4, { author: { id: ME, name: "Me" } });
     const m = (id: string, read_seq: number, active = true) => ({
@@ -153,7 +160,7 @@ describe("cards and errors", () => {
       id: UUID,
     });
     expect(parseCard("task:nope")).toBeUndefined();
-    expect(parseCard("photo:" + UUID)).toBeUndefined();
+    expect(parseCard(`photo:${UUID}`)).toBeUndefined();
     expect(parseCard(undefined)).toBeUndefined();
   });
 

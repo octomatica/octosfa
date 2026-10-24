@@ -40,7 +40,7 @@ function ReadOnlyNote({ chat }: { chat: ChatDetails }) {
 
 /** The line under the name: how many members, and who keeps the members of a team or the channel. */
 function subtitle(chat: ChatDetails, t: ReturnType<typeof useT>["chats"]): string {
-  const count = t.members(chat.members.length);
+  const count = t.members(chat.members.filter((m) => m.active).length);
   if (chat.kind === "team") return `${count} · ${t.teamNote}`;
   if (chat.kind === "announcements") return `${count} · ${t.announcementsNote}`;
   return count;
@@ -57,8 +57,10 @@ function useReadWhileOpen(projectId: string, chatId: string, lastSeq: number, re
     const mark = () => {
       if (document.visibilityState !== "visible") return;
       if (lastSeq <= Math.max(sent.current, readSeq)) return;
+      const before = sent.current;
       sent.current = lastSeq;
-      markRead.mutate(lastSeq);
+      // Not marked: the next visit of the tab or the next message tries again.
+      markRead.mutate(lastSeq, { onError: () => (sent.current = before) });
     };
     mark();
     document.addEventListener("visibilitychange", mark);
@@ -74,6 +76,8 @@ export function ChatView({
   card,
   onCardUsed,
   onMembers,
+  pending,
+  setPending,
 }: {
   projectId: string;
   chatId: string;
@@ -82,6 +86,9 @@ export function ChatView({
   card: ChatEntity | undefined;
   onCardUsed: () => void;
   onMembers: () => void;
+  /** Kept by the page: switching chats does not lose a message being sent or not sent. */
+  pending: PendingMessage[];
+  setPending: (update: (list: PendingMessage[]) => PendingMessage[]) => void;
 }) {
   const t = useT().chats;
   const chat = useChat(projectId, chatId);
@@ -89,7 +96,6 @@ export function ChatView({
   const older = useLoadOlder(projectId, chatId);
   const send = useSendMessage(projectId, chatId);
   const remove = useDeleteMessage(projectId, chatId);
-  const [pending, setPending] = useState<PendingMessage[]>([]);
   const [replyTo, setReplyTo] = useState<ChatMessage | undefined>();
   const [deleteError, setDeleteError] = useState<string | undefined>();
   const messages = history.data?.messages ?? [];
@@ -151,6 +157,7 @@ export function ChatView({
       status: "sending",
     });
     setReplyTo(undefined);
+    setDeleteError(undefined);
     if (card) onCardUsed();
   }
 

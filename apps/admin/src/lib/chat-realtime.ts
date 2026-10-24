@@ -46,6 +46,7 @@ export const CLOSE = {
   notFound: 4404,
   restart: 1012,
   tooBig: 1009,
+  abnormal: 1006,
 } as const;
 
 /** The app asks for a `pong` this often: a browser does not see the protocol pings. */
@@ -87,6 +88,7 @@ export class ChatRealtime {
   #stopped = false;
   #failures = 0;
   #renewNext = false;
+  #authorized = false;
   #timers: ReturnType<typeof setTimeout>[] = [];
   #ping: ReturnType<typeof setInterval> | undefined;
   #pong: ReturnType<typeof setTimeout> | undefined;
@@ -131,6 +133,7 @@ export class ChatRealtime {
     const create = this.#options.createSocket ?? ((url) => new WebSocket(url) as SocketLike);
     const socket = create(this.#options.url);
     this.#socket = socket;
+    this.#authorized = false;
     socket.onopen = () => this.#send({ type: "auth", token, project_id: this.#options.projectId });
     socket.onmessage = (event) => this.#receive(event.data);
     socket.onclose = (event) => this.#closed(event.code);
@@ -147,7 +150,9 @@ export class ChatRealtime {
       this.#failures = 0;
       this.#keepAlive();
       this.#scheduleRenewal(frame.expires_at);
-      this.#options.onReady();
+      // A renewed token on the same connection: nothing was missed.
+      if (!this.#authorized) this.#options.onReady();
+      this.#authorized = true;
     } else if (frame.type === "pong") {
       clearTimeout(this.#pong);
       this.#pong = undefined;
@@ -161,7 +166,7 @@ export class ChatRealtime {
     this.#ping = setInterval(() => {
       if (this.#pong) return;
       this.#send({ type: "ping" });
-      this.#pong = setTimeout(() => this.#socket?.close(), PONG_TIMEOUT_MS);
+      this.#pong = setTimeout(() => this.#dropSilent(), PONG_TIMEOUT_MS);
     }, PING_MS);
   }
 
@@ -177,6 +182,20 @@ export class ChatRealtime {
           this.#send({ type: "auth", token, project_id: this.#options.projectId });
       }, wait),
     );
+  }
+
+  /**
+   * No `pong`: a half-open connection may take minutes to report `close`, so the client lets it go
+   * and connects again at once.
+   */
+  #dropSilent(): void {
+    const socket = this.#socket;
+    if (socket) {
+      socket.onclose = null;
+      socket.onmessage = null;
+      socket.close();
+    }
+    this.#closed(CLOSE.abnormal);
   }
 
   #closed(code: number): void {
