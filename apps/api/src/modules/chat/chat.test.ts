@@ -710,14 +710,17 @@ describe("team chats and «Announcements» turned off (ADR-0110)", () => {
     expect((await send(t.w, team.id, { text: "До выключения" }, id)).statusCode).toBe(201);
     expect((await send(t.pa, announcements.id, { text: "Всем" })).statusCode).toBe(201);
     const before = (await call(t.s, "GET", `/chats/${team.id}/messages`)).json().messages.length;
+    // The supervisor has «До выключения» unread in the team chat: the total drops with it.
+    const unreadBefore = (await chats(t.s)).unread_total;
+    const teamUnread = (await chatOf(t.s, "team", (c) => c.supervisor?.id === S)).unread_count;
+    expect(teamUnread).toBeGreaterThan(0);
 
     expect((await flags({ team_chats_enabled: false })).statusCode).toBe(200);
     for (const token of [t.w, t.s, t.sAdmin]) {
       expect((await chats(token)).chats.map((c) => c.kind)).not.toContain("team");
     }
     expect((await chats(t.w)).chats.map((c) => c.kind)).toContain("announcements");
-    const { unread_total, chats: list } = await chats(t.s);
-    expect(unread_total).toBe(list.reduce((n, c) => n + c.unread_count, 0));
+    expect((await chats(t.s)).unread_total).toBe(unreadBefore - teamUnread);
     for (const [method, path, body] of [
       ["GET", `/chats/${team.id}`],
       ["GET", `/chats/${team.id}/messages`],
@@ -726,6 +729,8 @@ describe("team chats and «Announcements» turned off (ADR-0110)", () => {
       // A repeat of a message sent before answers nothing either.
       ["PUT", `/chats/${team.id}/messages/${id}`, { text: "До выключения" }],
       ["DELETE", `/chats/${team.id}/messages/${id}`],
+      ["POST", `/chats/${team.id}/members`, { user_ids: [PEOPLE.w3.id] }],
+      ["DELETE", `/chats/${team.id}/members/${W}`],
     ] as const) {
       expect((await call(t.w, method, path, body)).statusCode, `${method} ${path}`).toBe(404);
     }

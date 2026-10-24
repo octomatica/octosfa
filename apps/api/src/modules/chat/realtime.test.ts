@@ -541,8 +541,8 @@ describe("delivery", () => {
   test("team chats turned off (ADR-0110): no events of them; «Announcements» still speaks", async () => {
     const w = await connect(t.w);
     const team = await chatOf(t.w, "team", S);
-    const flags = (value: boolean) =>
-      query(h.db.ownerUrl, "UPDATE project SET chat_team_enabled = $2 WHERE id = $1", [P, value]);
+    const flags = (value: boolean, column = "chat_team_enabled") =>
+      query(h.db.ownerUrl, `UPDATE project SET ${column} = $2 WHERE id = $1`, [P, value]);
     await flags(false);
     const notify = (chatId: string) =>
       query(
@@ -559,6 +559,21 @@ describe("delivery", () => {
     await settle();
     expect(w.events("chat.changed").filter((f) => f.chat_id === team.id)).toEqual([]);
     await flags(true);
+
+    // «Announcements» turned off the same way: silent; the team chat speaks again.
+    await flags(false, "chat_announcements_enabled");
+    const seen = w.events("chat.changed").length;
+    await notify(announcements.id);
+    await notify(team.id);
+    await w.waitFor((f) => f.type === "chat.changed" && f.chat_id === team.id);
+    await settle();
+    expect(
+      w
+        .events("chat.changed")
+        .slice(seen)
+        .map((f) => f.chat_id),
+    ).toEqual([team.id]);
+    await flags(true, "chat_announcements_enabled");
     w.close();
   });
 });

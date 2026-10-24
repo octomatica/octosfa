@@ -24,6 +24,8 @@ export const queryKeys = {
   cancelReasons: (projectId: string) => ["projects", projectId, "cancel-reasons"] as const,
   photoRetention: (projectId: string) => ["projects", projectId, "photo-retention"] as const,
   messengerSettings: (projectId: string) => ["projects", projectId, "messenger-settings"] as const,
+  /** The chat list of the screen «Chats» (task M.8 keys its list so; ADR-0110 п. 4). */
+  chatList: (projectId: string) => ["projects", projectId, "chat-list"] as const,
 };
 
 export function useTenants() {
@@ -770,8 +772,7 @@ export function useUpdateMessengerSettings(projectId: string) {
     onSuccess: (settings) => {
       queryClient.setQueryData(queryKeys.messengerSettings(projectId), settings);
       void queryClient.invalidateQueries({ queryKey: queryKeys.settings(projectId) });
-      // The chat list of the screen «Chats» (task M.8).
-      void queryClient.invalidateQueries({ queryKey: ["projects", projectId, "chat-list"] });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.chatList(projectId) });
     },
   });
 }

@@ -575,7 +575,7 @@ export const en = {
     mediaHelp: "Not longer than messages. A deleted file shows as a plate.",
     range: (min: number, max: number) => `From ${min} to ${max} months`,
     mediaLonger: "Photos and files cannot be kept longer than messages",
-    chats: "Chats the server keeps",
+    chats: "Shared chats",
     teamChats: "Team chat of every supervisor (members follow the org structure)",
     announcements: "“Announcements” channel for the whole project; only the office writes",
     flagsHelp:

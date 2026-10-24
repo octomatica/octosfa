@@ -74,6 +74,7 @@ function MessengerSettingsForm({
 
   const save = (b: MessengerSettings) =>
     update.mutate(b, {
+      onSettled: () => preview.reset(),
       onSuccess: () => {
         setEdited(undefined);
         setConfirming(undefined);
@@ -103,7 +104,7 @@ function MessengerSettingsForm({
             aria-checked={form.enabled}
             className="size-4"
             checked={form.enabled}
-            disabled={locked}
+            disabled={locked || busy}
             onChange={(e) => set({ enabled: e.target.checked })}
           />
           {m.enabled}
@@ -117,7 +118,7 @@ function MessengerSettingsForm({
           help={m.retentionHelp}
           value={form.retention}
           error={errors.retention}
-          disabled={locked}
+          disabled={locked || busy}
           onChange={(retention) => set({ retention })}
         />
         <Term
@@ -126,7 +127,7 @@ function MessengerSettingsForm({
           help={m.mediaHelp}
           value={form.media}
           error={errors.media}
-          disabled={locked}
+          disabled={locked || busy}
           onChange={(media) => set({ media })}
         />
       </div>
@@ -137,7 +138,7 @@ function MessengerSettingsForm({
             type="checkbox"
             className="mt-0.5 size-4"
             checked={form.teamChats}
-            disabled={locked}
+            disabled={locked || busy}
             onChange={(e) => set({ teamChats: e.target.checked })}
           />
           {m.teamChats}
@@ -147,7 +148,7 @@ function MessengerSettingsForm({
             type="checkbox"
             className="mt-0.5 size-4"
             checked={form.announcements}
-            disabled={locked}
+            disabled={locked || busy}
             onChange={(e) => set({ announcements: e.target.checked })}
           />
           {m.announcements}
@@ -169,7 +170,10 @@ function MessengerSettingsForm({
               type="button"
               variant="outline"
               disabled={busy}
-              onClick={() => setConfirming(undefined)}
+              onClick={() => {
+                setConfirming(undefined);
+                preview.reset();
+              }}
             >
               {texts.common.cancel}
             </Button>

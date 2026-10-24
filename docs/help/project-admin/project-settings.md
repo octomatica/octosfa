@@ -84,7 +84,7 @@ working offline. Change the fields and select **Save**: they are saved together.
 - **Keep chat photos and files, months** — from 1 to 120, 3 by default, not longer than messages. A
   deleted file shows as a plate "Deleted by retention policy"; the text of its message stays until
   its own term.
-- **Team chat of every supervisor** and the **"Announcements" channel** — the chats the server keeps
+- **Team chat of every supervisor** and the **“Announcements” channel** — the chats the server keeps
   by the org structure; both on by default. A chat turned off is hidden from everyone, its messages
   are kept until their term and come back when it is turned on. Direct chats and groups stay.
 
