@@ -569,6 +569,20 @@ describe("races and access (review of PR #356)", () => {
     expect(results.map((r) => r.statusCode)).toEqual([200, 200]);
   });
 
+  test("an insert that meets another unique key of the row is a conflict, not a 500", async () => {
+    // Two link requests at once can both pass the id check and collide on the unique storage key
+    // first; here the key is taken by a row under another id, which makes that order certain.
+    const id = randomUUID();
+    expect((await uploadUrl(t.w, chat.team, id)).statusCode).toBe(200);
+    await query(h.db.ownerUrl, "UPDATE chat_attachment SET id = $1 WHERE id = $2", [
+      randomUUID(),
+      id,
+    ]);
+    const again = await uploadUrl(t.w, chat.team, id);
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toMatchObject({ code: "conflict" });
+  });
+
   test("a sent attachment: no links for someone outside the chat or who left it", async () => {
     const id = await uploaded(t.w, chat.team);
     await send(t.w, chat.team, { text: "", attachment_ids: [id] });

@@ -245,4 +245,22 @@ abstract final class SfaMapColors {
   /// Under the attribution text.
   static const scrim = Color(0xD9FFFFFF);
   static const text = Color(0xFF14181F);
+
+  /// The same in the dark theme, over the dark tiles (`alidade_smooth_dark`).
+  static const backgroundDark = Color(0xFF2A2D33);
+  static const routeDark = Color(0xCCC5CAD3);
+  static const scrimDark = Color(0xD9000000);
+  static const textDark = Color(0xFFE6E8EC);
+
+  /// The base map, the route and the attribution follow the theme; the markers stay.
+  static ({Color background, Color route, Color scrim, Color text}) of(
+    Brightness brightness,
+  ) => brightness == Brightness.dark
+      ? (
+          background: backgroundDark,
+          route: routeDark,
+          scrim: scrimDark,
+          text: textDark,
+        )
+      : (background: background, route: route, scrim: scrim, text: text);
 }

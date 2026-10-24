@@ -9,9 +9,18 @@ The section of a version is the release note testers get with the build. CI warn
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-10-24
+
+### Changed
+
+- The day map is dark in the dark theme of the app.
+
+## [1.2.0] - 2026-10-24
+
 ### Added
 
 - Chats, when the project has the messenger on: a «Chats» tab with unread counters, «Announcements» from the office, team and direct chats, new chats with people you may write to, replies by a swipe, copy and delete by a long press, and «Sending», «Delivered» and «Read» marks. Without a connection a message waits as «Not sent» and goes by itself when the network is back while the app is open.
+- Photos and files in chats: attach photos from the camera or the gallery and PDF, Excel or CSV files (up to 10 in a message); tap a photo to see it full screen, tap a file to open it. Cards of an outlet, a visit or a task show its name and open its screen. A photo or file deleted after the project's storage period says so.
 
 ### Changed
 

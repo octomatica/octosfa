@@ -1,8 +1,11 @@
 // Acceptance of task M.8 (docs/scenarios/messenger.md, C-1, C-3, C-5): the Project admin and a
 // supervisor write to each other in «Chats»; the answer arrives over the WebSocket without a
 // reload, the read mark follows, a file reaches the other side, «Announcements» is read only for
-// the supervisor. Runs on its own client «Kappa» so the other specifications see no new members.
+// the supervisor. Task M.12 (C-8): the term of the planogram is moved into the past in the table,
+// the worker of the stack (retention every minute, global-setup.ts) deletes the file, the message
+// keeps its text. Runs on its own client «Kappa» so the other specifications see no new members.
 import { type Browser, expect, type Page, test } from "@playwright/test";
+import pg from "pg";
 import { ADMIN_API, adminLogin, call, projectMenu, signIn } from "./api";
 import { PASSWORD, USERS } from "./env";
 
@@ -51,15 +54,28 @@ async function seed(): Promise<Kappa> {
   return { project, passwords };
 }
 
+/** A statement as the schema owner: the clock of retention is moved in the table. */
+async function owner(text: string, params: unknown[]): Promise<void> {
+  const client = new pg.Client({ connectionString: process.env.E2E_OWNER_DATABASE_URL });
+  await client.connect();
+  try {
+    await client.query(text, params);
+  } finally {
+    await client.end();
+  }
+}
+
 async function signedIn(browser: Browser, email: string, password: string): Promise<Page> {
   const page = await (await browser.newContext()).newPage();
   await signIn(page, email, password);
   return page;
 }
 
-test("C-1, C-3, C-5: two people write in «Chats», the answer comes live, Announcements is read only", async ({
+test("C-1, C-3, C-5, C-8: two people write in «Chats», the answer comes live, Announcements is read only", async ({
   browser,
 }) => {
+  // The worker's retention runs every minute: C-8 waits up to two and a half.
+  test.setTimeout(240_000);
   const { project, passwords } = await seed();
   const office = await signedIn(browser, PA, passwords[PA] ?? "");
   await office.goto(`/projects/${project}/visits`);
@@ -148,4 +164,21 @@ test("C-1, C-3, C-5: two people write in «Chats», the answer comes live, Annou
   await expect(
     office.getByRole("article", { name: "You: New planogram from Monday" }),
   ).toContainText("Read by 1 of 2");
+
+  // C-8: the file of the planogram is past its term; the worker deletes it within a minute or
+  // two, the message keeps its text and says the file was removed.
+  await owner(
+    // The earliest term the table takes (`chat_attachment_expires`: after the upload).
+    `UPDATE chat_attachment SET expires_at = created_at + interval '1 millisecond'
+      WHERE project_id = $1 AND file_name = 'planogram.pdf'`,
+    [project],
+  );
+  const expired = office.getByRole("article", { name: "You: New planogram from Monday" });
+  await expect(async () => {
+    await office.reload();
+    await expect(expired.getByText("Removed after the storage period")).toBeVisible({
+      timeout: 2_000,
+    });
+  }).toPass({ timeout: 150_000, intervals: [3_000] });
+  await expect(expired.getByRole("link", { name: "Download planogram.pdf" })).toHaveCount(0);
 });

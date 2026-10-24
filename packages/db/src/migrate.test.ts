@@ -41,6 +41,7 @@ describe("migrations on an empty database (S0-D1)", () => {
         "product_list_rule",
         "project",
         "project_membership",
+        "push_outbox",
         "recognition_rule",
         "refresh_token",
         "tenant",

@@ -20,6 +20,7 @@
     "gdpr:export-chat-data": "node --env-file-if-exists=../../.env scripts/export-chat-data.ts",
     "demo:generate": "node scripts/generate-demo-data.ts",
     "demo:visits": "node --env-file-if-exists=../../.env scripts/seed-demo-visits.ts",
+    "demo:chats": "node --env-file-if-exists=../../.env scripts/seed-demo-chats.ts",
     "format": "biome format --write .",
     "lint": "biome check .",
     "typecheck": "tsc --noEmit",

@@ -51,6 +51,17 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Files of chat messages open in the phone's app for their type from the app's own
+             folder, read-only, without a copy in Downloads (ADR-0114 p. 3). -->
+        <provider
+            android:name=".ChatFileProvider"
+            android:authorities="${applicationId}.chatfiles"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/chat_files" />
+        </provider>
         <!-- The reminder at the end of the day (ADR-0046): shows the scheduled notification and
              schedules it again after a reboot or an update of the app. -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />

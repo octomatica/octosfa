@@ -6,7 +6,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 /// Name not received and was auto-generated.
 @JsonEnum()
-enum PostApiMobileV1AuthLogoutResponseEnum1 {
+enum PostApiMobileV1AuthLogoutResponseEnum3 {
   /// The name has been replaced because it contains a keyword. Original name: `null`.
   @JsonValue('null')
   valueNull('null'),
@@ -14,9 +14,9 @@ enum PostApiMobileV1AuthLogoutResponseEnum1 {
   /// Default value for all unparsed values, allows backward compatibility when adding new values on the backend.
   $unknown(null);
 
-  const PostApiMobileV1AuthLogoutResponseEnum1(this.json);
+  const PostApiMobileV1AuthLogoutResponseEnum3(this.json);
 
-  factory PostApiMobileV1AuthLogoutResponseEnum1.fromJson(String json) =>
+  factory PostApiMobileV1AuthLogoutResponseEnum3.fromJson(String json) =>
       values.firstWhere((e) => e.json == json, orElse: () => $unknown);
 
   final String? json;
@@ -25,6 +25,6 @@ enum PostApiMobileV1AuthLogoutResponseEnum1 {
   String toString() => json?.toString() ?? super.toString();
 
   /// Returns all defined enum values excluding the $unknown value.
-  static List<PostApiMobileV1AuthLogoutResponseEnum1> get $valuesDefined =>
+  static List<PostApiMobileV1AuthLogoutResponseEnum3> get $valuesDefined =>
       values.where((value) => value != $unknown).toList();
 }

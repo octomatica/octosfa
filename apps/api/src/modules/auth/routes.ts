@@ -6,6 +6,7 @@ import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { messages } from "../../i18n/index.ts";
 import type { DbKeys } from "./db-keys.ts";
+import type { PushSettings, PushTokens } from "./push-tokens.ts";
 import { currentUserOf } from "./request-user.ts";
 import type { AuthService, LoginResult, SignedIn } from "./service.ts";
 
@@ -188,12 +189,121 @@ function sendKeyRefused(reply: FastifyReply, code: "db_key_not_found" | "other_u
   });
 }
 
+const PushTokenRequest = z
+  .object({
+    token: z
+      .string()
+      .min(1)
+      .max(4096)
+      .regex(/^[\x21-\x7e]+$/, "must be printable ASCII without spaces")
+      .meta({ description: "FCM registration token of the installation" }),
+    platform: z.enum(["android", "ios"]),
+    locale: z
+      .enum(["en", "ru"])
+      .meta({ description: "Language of the app's interface: the language of notification texts" }),
+  })
+  .meta({ id: "PushTokenRequest" });
+
+const PushSettingsBody = z
+  .object({
+    tasks: z.boolean().meta({ description: "«Tasks»: a new task" }),
+    chat_messages: z.boolean().meta({
+      description: "«Chat messages»: direct, group and team chats; announcements always come",
+    }),
+  })
+  .meta({ id: "PushSettings" });
+
+const PushSettingsUpdate = PushSettingsBody.partial().meta({
+  id: "PushSettingsUpdate",
+  description: "Only the switches to change; the others keep their value",
+});
+
+const pushSettings = (s: PushSettings) => ({ tasks: s.tasks, chat_messages: s.chatMessages });
+
 export function mobileRoutes(
   service: AuthService,
   keys: DbKeys,
+  push: PushTokens,
   signedIn: preHandlerAsyncHookHandler,
 ): FastifyPluginAsyncZod {
   return async (app) => {
+    app.put(
+      "/me/push-token",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Save the push token of this installation (repeatable)",
+          description:
+            "ADR-0116 п. 3: the token is bound to the device of the session; a token saved by another user of the same installation moves here. Send after sign-in, when FCM renews the token and when the interface language changes. 403 — the device is revoked or the session signed out, nothing saved.",
+          body: PushTokenRequest,
+          response: { 204: z.null(), 400: ErrorResponse, 401: ErrorResponse, 403: ErrorResponse },
+        },
+      },
+      async (request, reply) => {
+        const result = await push.save(currentUserOf(request), request.body, request.log);
+        if (!result.ok) return sendError(reply, 403, MESSAGES().pushSignedOut);
+        return reply.code(204).send(null);
+      },
+    );
+
+    app.delete(
+      "/me/push-token",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Delete the push token of this installation (repeatable)",
+          description:
+            "ADR-0116 п. 3: send before sign-out; the server also clears the token at sign-out, revocation and deactivation.",
+          response: { 204: z.null(), 401: ErrorResponse, 403: ErrorResponse },
+        },
+      },
+      async (request, reply) => {
+        await push.delete(currentUserOf(request), request.log);
+        return reply.code(204).send(null);
+      },
+    );
+
+    app.get(
+      "/me/push-settings",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Notification settings of this installation",
+          description:
+            "ADR-0116 п. 8: a switched off kind is not sent at all. Every kind is on by default.",
+          response: { 200: PushSettingsBody, 401: ErrorResponse, 403: ErrorResponse },
+        },
+      },
+      async (request) => pushSettings(await push.settings(currentUserOf(request))),
+    );
+
+    app.put(
+      "/me/push-settings",
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Change notification settings of this installation",
+          description:
+            "ADR-0116 п. 8: changes only the switches in the body and answers the whole settings. 403 — the device is revoked or the session signed out, nothing changed.",
+          body: PushSettingsUpdate,
+          response: {
+            200: PushSettingsBody,
+            400: ErrorResponse,
+            401: ErrorResponse,
+            403: ErrorResponse,
+          },
+        },
+      },
+      async (request, reply) => {
+        const result = await push.updateSettings(currentUserOf(request), {
+          tasks: request.body.tasks,
+          chatMessages: request.body.chat_messages,
+        });
+        if (!result.ok) return sendError(reply, 403, MESSAGES().pushSignedOut);
+        return pushSettings(result.value);
+      },
+    );
+
     app.put(
       "/db-keys/:db_id",
       {

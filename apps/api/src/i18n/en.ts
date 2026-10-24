@@ -59,6 +59,7 @@ export const en = {
     keyNotFound: "No database key copy for this database",
     keyOfOtherUser: "This database holds data of another user: they must sign in on this phone",
     keyDeviceRevoked: "This device is revoked",
+    pushSignedOut: "This device is revoked or signed out",
     invalidAccessToken: "Missing, invalid or expired access token",
     platformAdminOnly: "Platform admin only",
     uploadOnly: "Account deactivated: only the outbox upload is accepted",

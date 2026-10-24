@@ -91,6 +91,14 @@ void main() {
     }
     final worst = Color.alphaBlend(SfaMapColors.scrim, Colors.black);
     expect(contrast(SfaMapColors.text, worst), greaterThanOrEqualTo(7));
+    // In the dark theme: light text on a dark scrim, over the lightest tile.
+    final worstDark = Color.alphaBlend(SfaMapColors.scrimDark, Colors.white);
+    expect(contrast(SfaMapColors.textDark, worstDark), greaterThanOrEqualTo(7));
+    expect(
+      SfaMapColors.of(Brightness.dark).background,
+      SfaMapColors.backgroundDark,
+    );
+    expect(SfaMapColors.of(Brightness.light).route, SfaMapColors.route);
   });
 
   test('every status has its own icon', () {

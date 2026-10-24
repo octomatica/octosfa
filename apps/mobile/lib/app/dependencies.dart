@@ -133,6 +133,9 @@ class AppDependencies {
         projectId: session.project.id,
         userId: session.user.id,
         onError: onSyncError,
+        storage: core.storageDio,
+        // Photos and files wait here until their message is on the server (ADR-0114 p. 2).
+        uploads: Directory('${directory.path}/chat_uploads'),
         realtime: ChatRealtime(
           uri: realtimeUri(config.apiBaseUrl),
           projectId: session.project.id,
@@ -239,7 +242,7 @@ class _Core {
     if (version != null) apiDio.interceptors.add(version);
     apiDio.interceptors.add(AuthInterceptor(auth, apiDio));
     // Presigned uploads to the photo storage: absolute URLs, no auth header, no JSON default.
-    final storageDio = Dio(
+    storageDio = Dio(
       BaseOptions(
         connectTimeout: const Duration(seconds: 10),
         sendTimeout: const Duration(seconds: 60),
@@ -274,6 +277,9 @@ class _Core {
 
   late final AuthRepository auth;
   late final Dio apiDio;
+
+  /// Presigned uploads and downloads of the photo storage.
+  late final Dio storageDio;
   late final SyncService sync;
   late final List<Dio> dios;
 }

@@ -10,6 +10,7 @@ import 'package:sfa/auth/session.dart';
 import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/visits.dart' show GeoPoint;
 import 'package:sfa/features/home/home_screen.dart';
+import 'package:sfa/map/map_tiles.dart';
 import 'package:sfa/ui/tokens/tokens.dart';
 import 'package:sfa/l10n/language.dart';
 
@@ -63,11 +64,13 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  Future<void> show(WidgetTester tester) async {
+  Future<void> show(WidgetTester tester, {bool dark = false}) async {
     await tester.pumpWidget(
       MaterialApp(
         localizationsDelegates: AppLocalization.delegates,
         theme: SfaTheme.light(),
+        darkTheme: SfaTheme.dark(),
+        themeMode: dark ? ThemeMode.dark : ThemeMode.light,
         home: HomeScreen(session: session, work: work),
       ),
     );
@@ -227,6 +230,52 @@ void main() {
       findsOneWidget,
     );
     expect(network.clients, 0, reason: 'no tile requests without a key');
+  });
+
+  testScreens('the dark theme: dark tiles, background, route and attribution', (
+    tester,
+  ) async {
+    work = fieldWork(
+      db,
+      dir,
+      location: location,
+      maps: maps,
+      clock: () => now,
+      tiles: MapTiles(apiKey: 'k-1', cacheDirectory: '${dir.path}/tiles'),
+    );
+    await seed(positions: {outletB: 1, outletA: 2});
+    await show(tester, dark: true);
+    await openMap(tester);
+
+    final layer = tester.widget<TileLayer>(find.byType(TileLayer));
+    expect(layer.urlTemplate, contains('/tiles/alidade_smooth_dark/'));
+    final map = tester.widget<FlutterMap>(find.byKey(const Key('day.map')));
+    expect(map.options.backgroundColor, SfaMapColors.backgroundDark);
+    final route = tester.widget<PolylineLayer>(
+      find.byKey(const Key('day.map.route')),
+    );
+    expect(route.polylines.single.color, SfaMapColors.routeDark);
+    final attribution = tester.widget<Text>(
+      find.byKey(const Key('day.map.attribution')),
+    );
+    expect(attribution.style?.color, SfaMapColors.textDark);
+  });
+
+  testScreens('the light theme: the light tiles', (tester) async {
+    work = fieldWork(
+      db,
+      dir,
+      location: location,
+      maps: maps,
+      clock: () => now,
+      tiles: MapTiles(apiKey: 'k-1', cacheDirectory: '${dir.path}/tiles'),
+    );
+    await seed(positions: {outletB: 1, outletA: 2});
+    await show(tester);
+    await openMap(tester);
+
+    final layer = tester.widget<TileLayer>(find.byType(TileLayer));
+    expect(layer.urlTemplate, contains('/tiles/alidade_smooth/'));
   });
 
   testScreens('a cancelled planned visit is red with its icon', (tester) async {

@@ -8,6 +8,7 @@ import { type App, type CurrentUser, canSignIn, type Membership, mobileProject }
 import {
   type Account,
   type AuthDatabase,
+  clearPushTokens,
   createSession,
   type DeviceInfo,
   findAccount,
@@ -264,6 +265,14 @@ export class AuthService {
       await revokeSessions(tx, { sessionId: row.sessionId }, now);
       return row;
     });
+    // ADR-0116 п. 3: a signed-out phone gets no push, even if the app could not delete its token.
+    // A transaction of its own: the session is locked above, and the lock order of `device` is
+    // «device, then session» (sign-in, revocation). A save after the commit sees the revoked
+    // session; a crash in between leaves a token the sender skips (no live session).
+    if (revoked?.deviceId) {
+      const deviceId = revoked.deviceId;
+      await this.deps.db.transaction((tx) => clearPushTokens(tx, { deviceId }));
+    }
     if (revoked) {
       log.info(
         { event: "auth.logout", app, user_id: revoked.userId, session_id: revoked.sessionId },

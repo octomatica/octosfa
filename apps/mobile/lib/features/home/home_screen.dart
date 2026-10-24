@@ -10,6 +10,8 @@ import '../../sync/sync_status.dart';
 import '../../ui/widgets/floating_navigation_bar.dart';
 import '../../ui/widgets/sync_badge.dart';
 import '../../ui/widgets/test_id.dart';
+import '../chat/chat_cards.dart';
+import '../chat/chat_tools.dart';
 import '../chat/chats_tab.dart';
 import '../team/team_tab.dart';
 import '../update/update_app_screen.dart';
@@ -321,6 +323,25 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  ChatTools? _tools;
+
+  /// Attachments and cards of the chats: one set while the screen lives, so the cards keep the
+  /// names they read (ADR-0114).
+  ChatTools _chatTools(SyncControls? sync) => _tools ??= ChatTools(
+    camera: widget.work.camera,
+    gallery: widget.work.chatGallery,
+    files: widget.work.chatFiles,
+    links: widget.work.links,
+    opener: widget.work.fileOpener,
+    cards: FieldChatCards(
+      session: widget.session,
+      work: widget.work,
+      onCompleted: sync == null ? null : _completed,
+      onVisitClosed: _visitClosed,
+      onTaskSaved: sync?.visitCompleted,
+    ),
+  );
+
   Widget _tabs(
     SyncControls? sync,
     List<HomeTab> tabs,
@@ -358,6 +379,7 @@ class _HomeScreenState extends State<HomeScreen> {
           HomeTab.chats => ChatsTab(
             key: ObjectKey(messenger),
             messenger: messenger!,
+            tools: _chatTools(sync),
           ),
         },
     ],

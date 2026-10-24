@@ -12,6 +12,7 @@ import 'package:sfa_config/sfa_config.dart'
         ServerFrame;
 
 import '../../api/generated/export.dart';
+import '../../chat/chat_attachments.dart';
 import '../../chat/messenger.dart';
 
 sealed class ChatEvent {
@@ -29,10 +30,17 @@ final class ChatOlderRequested extends ChatEvent {
 }
 
 final class ChatSendRequested extends ChatEvent {
-  const ChatSendRequested(this.text, {this.replyTo});
+  const ChatSendRequested(
+    this.text, {
+    this.replyTo,
+    this.attachments = const [],
+  });
 
   final String text;
   final ChatMessage? replyTo;
+
+  /// Photos and files ready on the phone; a message with them may have no text.
+  final List<ChatUpload> attachments;
 }
 
 /// «Retry» of a message that was not sent.
@@ -317,7 +325,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
 
   void _onSend(ChatSendRequested event, Emitter<ChatState> emit) {
     final text = event.text.trim();
-    if (text.isEmpty || !state.canWrite) return;
+    if (text.isEmpty && event.attachments.isEmpty || !state.canWrite) return;
     final quoted = event.replyTo;
     _messenger.send(
       chatId,
@@ -331,6 +339,7 @@ class ChatBloc extends Bloc<ChatEvent, ChatState> {
               text: quoted.text,
               deleted: quoted.deletedAt != null,
             ),
+      attachments: event.attachments,
     );
     emit(state.copyWith(pending: _messenger.pending(chatId)));
   }
