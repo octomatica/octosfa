@@ -184,7 +184,7 @@ test("storage errors other than a missing object are thrown", async () => {
 /** A group chat of the project, made once; photos of chats are attached to it. */
 let chat: string | undefined;
 
-/** An attachment of a chat (ADR-0104): uploaded unless `uploaded` is false; the file stored. */
+/** An attachment of a chat (ADR-0106): uploaded unless `uploaded` is false; the file stored. */
 async function chatAttachment(
   file: Buffer | null,
   options: { kind?: "photo" | "file"; uploaded?: boolean; deleted?: boolean } = {},
@@ -231,7 +231,7 @@ const chatThumbAt = async (id: string) =>
   (await query(db.ownerUrl, "SELECT thumb_at FROM chat_attachment WHERE id = $1", [id]))[0]
     ?.thumb_at;
 
-describe("a thumbnail of a chat photo (ADR-0104 п. 7)", () => {
+describe("a thumbnail of a chat photo (ADR-0106 п. 7)", () => {
   test("stores the 400 px JPEG next to the original once and marks the attachment", async () => {
     const { id, key } = await chatAttachment(await photoFile());
     const job = { ...w.ctx, chatAttachmentId: id };

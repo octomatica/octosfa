@@ -24,7 +24,7 @@ export interface ThumbQueue {
   add(
     project: ProjectContext,
     photoIds: readonly string[],
-    /** Photos of chats (ADR-0104 п. 7): jobs `chat-{id}`. */
+    /** Photos of chats (ADR-0106 п. 7): jobs `chat-{id}`. */
     chatPhotoIds?: readonly string[],
   ): Promise<void>;
   close(): Promise<void>;

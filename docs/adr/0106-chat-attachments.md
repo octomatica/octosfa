@@ -1,4 +1,4 @@
-# ADR-0104: Вложения мессенджера — id от клиента, загрузка с телефона по ссылке и из админки через API, ссылки на скачивание в истории, превью через `rpt_outbox`
+# ADR-0106: Вложения мессенджера — id от клиента, загрузка с телефона по ссылке и из админки через API, ссылки на скачивание в истории, превью через `rpt_outbox`
 
 Статус: утверждён (архитектор) · 2026-10-24 · затрагивает [ADR-0100](0100-team-messenger.md) п. 6; [ADR-0101](0101-messenger-tables.md) п. 6, 8; [ADR-0102](0102-chat-api.md) п. 5, 8; [ADR-0067](0067-photo-thumbnails-and-photo-report-api.md); задача M.5 ([messenger.md](../scenarios/messenger.md#m5-api-и-воркер-вложения), [#342](https://github.com/champion-automatica/octosfa/issues/342))
 

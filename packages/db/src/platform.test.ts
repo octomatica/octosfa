@@ -196,7 +196,7 @@ const EXPECTED_COLUMNS: Record<
     },
     // ADR-0101: a chat is renamed, archived and numbers its messages; a member reads and leaves; a
     // message and an attachment lose their content (author, retention); never kind, people, authors.
-    // ADR-0104: the worker marks the thumbnail of a photo; who uploaded it never changes.
+    // ADR-0106: the worker marks the thumbnail of a photo; who uploaded it never changes.
     chat: { UPDATE: ["archived_at", "last_message_at", "last_seq", "title", "updated_at"] },
     chat_member: { UPDATE: ["joined_at", "left_at", "read_seq", "updated_at"] },
     chat_message: { UPDATE: ["deleted_at", "entity_id", "entity_kind", "expires_at", "text"] },

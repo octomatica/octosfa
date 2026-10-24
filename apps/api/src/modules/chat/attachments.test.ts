@@ -1,4 +1,4 @@
-// Attachments of the messenger (task M.5, ADR-0100 п. 6, ADR-0104) against Postgres and MinIO in
+// Attachments of the messenger (task M.5, ADR-0100 п. 6, ADR-0106) against Postgres and MinIO in
 // containers: the phone uploads by a presigned link and confirms, the admin app through the API;
 // a message takes the sender's uploads of its chat; history carries short download links; the
 // thumbnail is asked of the worker through `rpt_outbox`. C-1 (a photo in the team chat), C-3 (a PDF
@@ -302,7 +302,7 @@ describe("C-1: a photo in the team chat", () => {
   });
 });
 
-describe("upload rules (ADR-0104 п. 4)", () => {
+describe("upload rules (ADR-0106 п. 4)", () => {
   test("a photo of a chat has the limit of a visit photo", () => {
     expect(CHAT_PHOTO_MAX_BYTES).toBe(PHOTO_MAX_BYTES);
   });

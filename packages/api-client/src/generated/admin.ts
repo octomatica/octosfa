@@ -7310,7 +7310,7 @@ export interface components {
             id: string;
         };
         /**
-         * @description `image/jpeg` — a photo (up to 2 MB, compressed as a visit photo); PDF, XLSX, XLS, CSV — a file up to 20 MB (ADR-0104 п. 4)
+         * @description `image/jpeg` — a photo (up to 2 MB, compressed as a visit photo); PDF, XLSX, XLS, CSV — a file up to 20 MB (ADR-0106 п. 4)
          * @enum {string}
          */
         ChatContentTypeInput: "image/jpeg" | "application/pdf" | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" | "application/vnd.ms-excel" | "text/csv";
@@ -7894,7 +7894,7 @@ export interface components {
         };
         /** @enum {string} */
         ChatAttachmentKind: "photo" | "file";
-        /** @description A photo or file of a message (ADR-0104 п. 6) */
+        /** @description A photo or file of a message (ADR-0106 п. 6) */
         ChatAttachment: {
             /** Format: uuid */
             id: string;

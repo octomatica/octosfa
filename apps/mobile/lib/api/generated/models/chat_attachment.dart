@@ -8,7 +8,7 @@ import 'chat_attachment_kind.dart';
 
 part 'chat_attachment.g.dart';
 
-/// A photo or file of a message (ADR-0104 п. 6)
+/// A photo or file of a message (ADR-0106 п. 6)
 @JsonSerializable()
 class ChatAttachment {
   const ChatAttachment({

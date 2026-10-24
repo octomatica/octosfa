@@ -92,7 +92,7 @@ components:
         - application/vnd.ms-excel
         - text/csv
       description: "`image/jpeg` — a photo (up to 2 MB, compressed as a visit photo);
-        PDF, XLSX, XLS, CSV — a file up to 20 MB (ADR-0104 п. 4)"
+        PDF, XLSX, XLS, CSV — a file up to 20 MB (ADR-0106 п. 4)"
     ChatMessageUploadInput:
       type: object
       properties:
@@ -780,7 +780,7 @@ components:
         - preview_url
         - links_expire_at
       additionalProperties: false
-      description: A photo or file of a message (ADR-0104 п. 6)
+      description: A photo or file of a message (ADR-0106 п. 6)
     ChatReply:
       type: object
       properties:

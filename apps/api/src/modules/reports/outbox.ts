@@ -15,7 +15,7 @@ export type ReportEvent =
   | { kind: "outlet_changed"; outletIds?: readonly string[] | undefined }
   | { kind: "product_changed" }
   | { kind: "member_changed"; userIds: readonly string[] }
-  /** Not a mart: the worker makes the thumbnail of a photo of a chat (ADR-0104 п. 7). */
+  /** Not a mart: the worker makes the thumbnail of a photo of a chat (ADR-0106 п. 7). */
   | { kind: "chat_photo_uploaded"; attachmentId: string };
 
 const sorted = (values: readonly string[]) => [...new Set(values)].sort();

@@ -37,7 +37,7 @@ export interface BatchResult {
   failed: { ids: string[]; kind: string; error: unknown }[];
   /** Photos of the applied `photo_completed` events: they need a thumbnail (ADR-0067 п. 1). */
   photos: string[];
-  /** Attachments of the applied `chat_photo_uploaded` events: thumbnails too (ADR-0104 п. 7). */
+  /** Attachments of the applied `chat_photo_uploaded` events: thumbnails too (ADR-0106 п. 7). */
   chatPhotos: string[];
 }
 
@@ -203,7 +203,7 @@ async function apply(tx: Transaction, events: OutboxEvent[]): Promise<void> {
     case "member_changed":
       return refreshUsers(tx, collect(events, "user_ids"));
     case "chat_photo_uploaded":
-      // No mart: the event only asks for a thumbnail (ADR-0104 п. 7), queued after the commit.
+      // No mart: the event only asks for a thumbnail (ADR-0106 п. 7), queued after the commit.
       collect(events, "attachment_id");
       return;
     default:

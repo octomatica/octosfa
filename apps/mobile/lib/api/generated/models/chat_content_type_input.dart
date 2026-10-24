@@ -4,7 +4,7 @@
 
 import 'package:json_annotation/json_annotation.dart';
 
-/// `image/jpeg` — a photo (up to 2 MB, compressed as a visit photo); PDF, XLSX, XLS, CSV — a file up to 20 MB (ADR-0104 п. 4)
+/// `image/jpeg` — a photo (up to 2 MB, compressed as a visit photo); PDF, XLSX, XLS, CSV — a file up to 20 MB (ADR-0106 п. 4)
 @JsonEnum()
 enum ChatContentTypeInput {
   /// Incorrect name has been replaced. Original name: `image/jpeg`.

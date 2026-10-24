@@ -172,7 +172,7 @@ export function createMartWorker({
         if (thumbs && result.photos.length + result.chatPhotos.length > 0) {
           // After the commit: the marts are written whatever happens to Valkey; a photo whose job
           // is lost shows its original until `rebuild-reports --thumbs` (ADR-0067 п. 1, 4), a photo
-          // of a chat — its original in `preview_url` (ADR-0104 п. 7).
+          // of a chat — its original in `preview_url` (ADR-0106 п. 7).
           try {
             await thumbs.add(project, result.photos, result.chatPhotos);
           } catch (err) {

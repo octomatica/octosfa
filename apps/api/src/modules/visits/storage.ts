@@ -40,12 +40,12 @@ export interface PhotoStorage {
   /**
    * Presigned PUT of `key`, valid for UPLOAD_URL_TTL_SECONDS from `now`. With `sizeBytes` the
    * length is signed too (ADR-0020): storage accepts only a file of exactly this size. The type is
-   * JPEG unless `contentType` says otherwise (a file of a chat, ADR-0104 п. 4).
+   * JPEG unless `contentType` says otherwise (a file of a chat, ADR-0106 п. 4).
    */
   uploadUrl(key: string, now: Date, sizeBytes?: number, contentType?: string): Promise<UploadUrl>;
   /**
    * Stores a JPEG file under `key` from the API itself: only the example photo of a task set in
-   * the admin app (ADR-0054 п. 5) and an attachment of a chat sent from it (ADR-0104 п. 3), whose
+   * the admin app (ADR-0054 п. 5) and an attachment of a chat sent from it (ADR-0106 п. 3), whose
    * browser cannot write to the bucket. The type is JPEG unless `contentType` says otherwise.
    */
   putObject(key: string, body: Uint8Array, contentType?: string): Promise<void>;

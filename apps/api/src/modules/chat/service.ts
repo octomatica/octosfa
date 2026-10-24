@@ -66,7 +66,7 @@ export const CHAT_REJECTION_CODES = [
   "invalid_member",
   "invalid_attachment",
 ] as const;
-/** Codes of `ChatAttachmentRejected`: 409 and 422 of an upload (ADR-0104 п. 2, 4). */
+/** Codes of `ChatAttachmentRejected`: 409 and 422 of an upload (ADR-0106 п. 2, 4). */
 export const CHAT_ATTACHMENT_REJECTION_CODES = [
   "conflict",
   "not_uploaded",
@@ -108,11 +108,11 @@ export interface MessageInput {
   text: string;
   replyToId: string | null;
   entity: Entity | null;
-  /** Uploads of the sender in this chat, in their order (ADR-0104 п. 5). */
+  /** Uploads of the sender in this chat, in their order (ADR-0106 п. 5). */
   attachmentIds: readonly string[];
 }
 
-/** A file to upload into a chat (ADR-0104 п. 2–4). */
+/** A file to upload into a chat (ADR-0106 п. 2–4). */
 export interface UploadInput {
   contentType: AttachmentContentType;
   sizeBytes: number;
@@ -363,7 +363,7 @@ export class ChatService {
 
   /**
    * Attachments of the messages, by message: with download links (the caller checked membership
-   * of the chat, ADR-0104 п. 6), or without them (the chat list). A deleted message has none.
+   * of the chat, ADR-0106 п. 6), or without them (the chat list). A deleted message has none.
    */
   private async attachmentsOf(
     tx: Transaction,
@@ -691,7 +691,7 @@ export class ChatService {
   }
 
   // -------------------------------------------------------------------------------------------
-  // Attachments (ADR-0104)
+  // Attachments (ADR-0106)
 
   /** An upload the sender may put into a message of the chat: theirs, uploaded, free, alive. */
   private static attachable(a: AttachmentRow, chatId: string, userId: string, now: Date): boolean {
@@ -717,7 +717,7 @@ export class ChatService {
   }
 
   /**
-   * The row of an upload into a chat the user may write into (ADR-0104 п. 1, 4): new, or the same
+   * The row of an upload into a chat the user may write into (ADR-0106 п. 1, 4): new, or the same
    * one again; the same id with another chat, uploader or file — 409 `conflict`.
    */
   private async upload(
@@ -757,7 +757,7 @@ export class ChatService {
     return ok(row);
   }
 
-  /** The object is in the bucket: the mark, and the thumbnail of a photo (ADR-0104 п. 7). */
+  /** The object is in the bucket: the mark, and the thumbnail of a photo (ADR-0106 п. 7). */
   private async uploaded(tx: Transaction, a: AttachmentRow): Promise<AttachmentRow> {
     if (a.uploadedAt !== null) return a;
     await markUploaded(tx, a.id);
@@ -768,7 +768,7 @@ export class ChatService {
   }
 
   /**
-   * `POST …/attachments/{id}/upload-url` (phone, ADR-0104 п. 2): a presigned PUT of 15 minutes that
+   * `POST …/attachments/{id}/upload-url` (phone, ADR-0106 п. 2): a presigned PUT of 15 minutes that
    * signs the type and the length; an uploaded file — `uploaded: true`, nothing to upload.
    */
   uploadUrl(
@@ -824,7 +824,7 @@ export class ChatService {
   }
 
   /**
-   * `PUT …/attachments/{id}` (admin app, ADR-0104 п. 3): the browser cannot write to the bucket, so
+   * `PUT …/attachments/{id}` (admin app, ADR-0106 п. 3): the browser cannot write to the bucket, so
    * the API stores the file itself. The same upload again — 200 as it is.
    */
   store(
@@ -854,7 +854,7 @@ export class ChatService {
 
   /**
    * `GET …/attachments/{id}`: an attachment of a sent message of the chat with fresh links (an
-   * expired link of the history, ADR-0104 п. 6). An upload not sent, or of a deleted message — 404.
+   * expired link of the history, ADR-0106 п. 6). An upload not sent, or of a deleted message — 404.
    */
   attachment(
     user: CurrentUser,

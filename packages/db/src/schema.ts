@@ -1370,7 +1370,7 @@ export const rptEventKind = pgEnum("rpt_event_kind", [
   "outlet_changed",
   "product_changed",
   "member_changed",
-  /** A photo of a chat is uploaded: the worker makes its thumbnail (ADR-0104 п. 7). */
+  /** A photo of a chat is uploaded: the worker makes its thumbnail (ADR-0106 п. 7). */
   "chat_photo_uploaded",
 ]);
 
@@ -2163,14 +2163,14 @@ export const chatAttachment = pgTable(
     sizeBytes: integer("size_bytes").notNull(),
     fileName: text("file_name").notNull(),
     /**
-     * Who uploaded it (ADR-0104 п. 1): only they may attach it to a message. Empty only in rows
+     * Who uploaded it (ADR-0106 п. 1): only they may attach it to a message. Empty only in rows
      * from before migration 0040 that were never sent.
      */
     createdBy: uuid("created_by").references(() => user.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     /** Set by `complete`: the object is in the bucket. */
     uploadedAt: timestamp("uploaded_at", { withTimezone: true }),
-    /** The worker stored the 400 px thumbnail of a photo next to it (ADR-0104 п. 7). */
+    /** The worker stored the 400 px thumbnail of a photo next to it (ADR-0106 п. 7). */
     thumbAt: timestamp("thumb_at", { withTimezone: true }),
     /** Created + the project's retention of media; the service keeps it within the message's term. */
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),

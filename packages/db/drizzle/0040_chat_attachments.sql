@@ -1,4 +1,4 @@
--- Task M.5 (ADR-0104): attachments of the messenger — who uploaded one (`created_by`), the thumbnail
+-- Task M.5 (ADR-0106): attachments of the messenger — who uploaded one (`created_by`), the thumbnail
 -- mark of the worker (`thumb_at`) and the event `chat_photo_uploaded` of `rpt_outbox` that has the
 -- worker make it. Sensitive: a grant of `sfa_app`. Additions only; existing sent attachments get the
 -- author of their message as `created_by`. Rolling back is dropping the two columns; the value of

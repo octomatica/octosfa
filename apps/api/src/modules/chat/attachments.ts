@@ -1,11 +1,11 @@
-// Attachments of the messenger (task M.5, ADR-0100 п. 6, ADR-0104): which files are taken, their
+// Attachments of the messenger (task M.5, ADR-0100 п. 6, ADR-0106): which files are taken, their
 // limits and keys in the bucket, and the view of an attachment with its download links. Links are
 // signed locally (no request to storage), only in answers that checked membership of the chat.
 // Types only from `visits`: `projects` loads this module while `visits` may still be loading.
 import type { PhotoStorage } from "../visits/index.ts";
 import type { AttachmentKind, AttachmentRow } from "./repository.ts";
 
-/** ADR-0104 п. 4: the type of a file decides its kind and the extension of its key. */
+/** ADR-0106 п. 4: the type of a file decides its kind and the extension of its key. */
 const TYPES = {
   "image/jpeg": { kind: "photo", extension: "jpg" },
   "application/pdf": { kind: "file", extension: "pdf" },
@@ -42,7 +42,7 @@ export const attachmentKind = (type: AttachmentContentType): AttachmentKind => T
 export const maxBytes = (kind: AttachmentKind): number =>
   kind === "photo" ? CHAT_PHOTO_MAX_BYTES : FILE_MAX_BYTES;
 
-/** `{project}/chat/{chat}/{attachment}.{ext}` (ADR-0104 п. 4). */
+/** `{project}/chat/{chat}/{attachment}.{ext}` (ADR-0106 п. 4). */
 export const attachmentKey = (
   projectId: string,
   chatId: string,

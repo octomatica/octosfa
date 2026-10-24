@@ -472,7 +472,7 @@ export async function leaveChat(tx: Transaction, chatId: string, userId: string)
 }
 
 // ---------------------------------------------------------------------------------------------
-// Attachments (ADR-0104)
+// Attachments (ADR-0106)
 
 export type AttachmentKind = "photo" | "file";
 
@@ -542,10 +542,10 @@ export async function messageAttachments(
   return byMessage;
 }
 
-/** An upload not sent lives this long, then retention deletes it (ADR-0104 п. 8). */
+/** An upload not sent lives this long, then retention deletes it (ADR-0106 п. 8). */
 export const UNSENT_UPLOAD_DAYS = 7;
 
-/** A new upload (ADR-0104 п. 1); `false` — the id is taken (this or another project). */
+/** A new upload (ADR-0106 п. 1); `false` — the id is taken (this or another project). */
 export async function insertAttachment(
   tx: Transaction,
   a: {
@@ -579,7 +579,7 @@ export async function markUploaded(tx: Transaction, attachmentId: string): Promi
 
 /**
  * Puts the uploads into a sent message in the order given (ADR-0101 п. 6): from now on they live
- * the media term of the project, never longer than the message (ADR-0104 п. 5).
+ * the media term of the project, never longer than the message (ADR-0106 п. 5).
  */
 export async function attachToMessage(
   tx: Transaction,

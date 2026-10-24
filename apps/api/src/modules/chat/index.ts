@@ -38,7 +38,7 @@ export interface ChatOptions {
   visits: ChatVisits;
   /** Heartbeat and timeouts of the WebSocket (ADR-0103); production values unless a test sets them. */
   realtime?: RealtimeOptions | undefined;
-  /** Photo storage of `visits` for attachments (ADR-0104); undefined — uploads answer 503. */
+  /** Photo storage of `visits` for attachments (ADR-0106); undefined — uploads answer 503. */
   storage: PhotoStorage | undefined;
   /** Clock of the upload and download links; the real one unless a test moves it. */
   now?: (() => Date) | undefined;

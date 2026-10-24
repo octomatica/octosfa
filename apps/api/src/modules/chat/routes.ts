@@ -38,7 +38,7 @@ const MessageParams = ChatParams.extend({ messageId: z.uuid() });
 const MemberParams = ChatParams.extend({ userId: z.uuid() });
 const AttachmentParams = ChatParams.extend({ attachmentId: z.uuid() });
 
-/** Base64 of the largest file (ADR-0104 п. 3). */
+/** Base64 of the largest file (ADR-0106 п. 3). */
 const MAX_FILE_BASE64 = Math.ceil(FILE_MAX_BYTES / 3) * 4;
 
 const ChatKind = z.enum(["direct", "group", "team", "announcements"]).meta({
@@ -71,7 +71,7 @@ const ChatAttachmentKind = z.enum(["photo", "file"]).meta({ id: "ChatAttachmentK
 const ChatContentType = z.enum(ATTACHMENT_CONTENT_TYPES).meta({
   id: "ChatContentType",
   description:
-    "`image/jpeg` — a photo (up to 2 MB, compressed as a visit photo); PDF, XLSX, XLS, CSV — a file up to 20 MB (ADR-0104 п. 4)",
+    "`image/jpeg` — a photo (up to 2 MB, compressed as a visit photo); PDF, XLSX, XLS, CSV — a file up to 20 MB (ADR-0106 п. 4)",
 });
 
 const ChatAttachment = z
@@ -96,7 +96,7 @@ const ChatAttachment = z
      */
     links_expire_at: z.iso.datetime().nullable(),
   })
-  .meta({ id: "ChatAttachment", description: "A photo or file of a message (ADR-0104 п. 6)" });
+  .meta({ id: "ChatAttachment", description: "A photo or file of a message (ADR-0106 п. 6)" });
 
 const ChatReply = z
   .object({
@@ -238,7 +238,7 @@ const MessageUpload = z
     entity: ChatEntity.nullish(),
     /**
      * Up to 10 uploads of the sender in this chat, completed and not sent yet, in their order
-     * (ADR-0104 п. 5); otherwise 422 `invalid_attachment`.
+     * (ADR-0106 п. 5); otherwise 422 `invalid_attachment`.
      */
     attachment_ids: z.array(z.uuid()).max(MAX_ATTACHMENTS).nullish(),
   })
@@ -273,7 +273,7 @@ const AttachmentFile = z
   .object({
     content_type: ChatContentType,
     file_name: FileName,
-    /** The file, base64: the browser cannot write to the bucket (ADR-0104 п. 3). */
+    /** The file, base64: the browser cannot write to the bucket (ADR-0106 п. 3). */
     content_base64: z.base64().min(1).max(MAX_FILE_BASE64),
   })
   .meta({ id: "ChatAttachmentFile" });
@@ -294,7 +294,7 @@ const ChatUploadUrl = z
   .meta({ id: "ChatUploadUrl" });
 
 /**
- * 409 and 422 of an upload (ADR-0104 п. 2, 4): `not_uploaded`, `size_mismatch` — upload the file
+ * 409 and 422 of an upload (ADR-0106 п. 2, 4): `not_uploaded`, `size_mismatch` — upload the file
  * again (new `upload-url`, PUT, `complete`); `conflict` — the id is taken by another upload;
  * `too_large` — a photo over 2 MB or a file over 20 MB.
  */

@@ -290,7 +290,7 @@ describe("chat_attachment", () => {
     ).toBe("42501");
   });
 
-  // ADR-0104 п. 1, 7: the worker marks the thumbnail of an uploaded photo; the uploader is fixed.
+  // ADR-0106 п. 1, 7: the worker marks the thumbnail of an uploaded photo; the uploader is fixed.
   test("a thumbnail only of an uploaded photo, the uploader never changes", async () => {
     const chatId = await newGroup();
     const id = randomUUID();

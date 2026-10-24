@@ -7,7 +7,7 @@ import { type ProjectContext, projectLock } from "../marts/outbox.ts";
 import type { PhotoFiles } from "./files.ts";
 import { renderThumbnail, thumbKey } from "./image.ts";
 
-/** What a job carries: ids only — a photo of a visit, or a photo of a chat (ADR-0104 п. 7). */
+/** What a job carries: ids only — a photo of a visit, or a photo of a chat (ADR-0106 п. 7). */
 export type ThumbJob = VisitThumbJob | ChatThumbJob;
 
 export interface VisitThumbJob extends ProjectContext {
@@ -82,7 +82,7 @@ export async function makeThumbnail(
 }
 
 /**
- * The thumbnail of a photo of a chat (ADR-0104 п. 7): read the attachment, store `_400` next to the
+ * The thumbnail of a photo of a chat (ADR-0106 п. 7): read the attachment, store `_400` next to the
  * original, set `thumb_at`. Idempotent: an attachment with a thumbnail is left alone. Not a photo,
  * not uploaded, another project — `no_attachment`; deleted by retention or with its message —
  * `deleted`.
