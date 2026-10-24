@@ -101,6 +101,8 @@ class _DayMapState extends State<DayMap> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final brightness = Theme.of(context).brightness;
+    final base = SfaMapColors.of(brightness);
     final numbered = mapOrder(widget.plan, _me);
     final onMap = [
       for (final (n, p) in numbered)
@@ -108,7 +110,7 @@ class _DayMapState extends State<DayMap> {
     ];
     if (onMap.isEmpty) {
       return ColoredBox(
-        color: SfaMapColors.background,
+        color: base.background,
         child: Center(
           child: Padding(
             padding: const EdgeInsets.all(SfaSpacing.xl),
@@ -118,7 +120,7 @@ class _DayMapState extends State<DayMap> {
                   : context.l10n.mapNoCoordinates,
               key: const Key('day.map.empty'),
               textAlign: TextAlign.center,
-              style: text.bodyLarge?.copyWith(color: SfaMapColors.text),
+              style: text.bodyLarge?.copyWith(color: base.text),
             ),
           ),
         ),
@@ -132,7 +134,7 @@ class _DayMapState extends State<DayMap> {
       key: const Key('day.map'),
       mapController: _controller,
       options: MapOptions(
-        backgroundColor: SfaMapColors.background,
+        backgroundColor: base.background,
         initialCenter: points.first,
         initialZoom: _singleZoom,
         initialCameraFit: points.length < 2
@@ -151,7 +153,7 @@ class _DayMapState extends State<DayMap> {
       children: [
         if (tiles != null && provider != null)
           TileLayer(
-            urlTemplate: tiles.url,
+            urlTemplate: tiles.url(dark: brightness == Brightness.dark),
             tileProvider: provider,
             userAgentPackageName: MapTiles.userAgentPackageName,
             maxZoom: MapTiles.maxZoom,
@@ -163,7 +165,7 @@ class _DayMapState extends State<DayMap> {
             if (points.length > 1)
               Polyline(
                 points: points,
-                color: SfaMapColors.route,
+                color: base.route,
                 strokeWidth: SfaMapSize.route,
               ),
           ],
@@ -321,22 +323,25 @@ class _Attribution extends StatelessWidget {
   const _Attribution();
 
   @override
-  Widget build(BuildContext context) => Align(
-    alignment: Alignment.bottomRight,
-    child: ColoredBox(
-      color: SfaMapColors.scrim,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: SfaSpacing.xs,
-          vertical: SfaSpacing.xs / 2,
-        ),
-        child: Text(
-          MapTiles.attribution,
-          key: const Key('day.map.attribution'),
-          style: Theme.of(context).textTheme.labelSmall
-              ?.copyWith(color: SfaMapColors.text),
+  Widget build(BuildContext context) {
+    final base = SfaMapColors.of(Theme.of(context).brightness);
+    return Align(
+      alignment: Alignment.bottomRight,
+      child: ColoredBox(
+        color: base.scrim,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: SfaSpacing.xs,
+            vertical: SfaSpacing.xs / 2,
+          ),
+          child: Text(
+            MapTiles.attribution,
+            key: const Key('day.map.attribution'),
+            style: Theme.of(context).textTheme.labelSmall
+                ?.copyWith(color: base.text),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
