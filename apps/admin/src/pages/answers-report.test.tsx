@@ -193,11 +193,9 @@ async function runs(fake: FakeServer): Promise<RunBody[]> {
 const observer = () =>
   user({ memberships: [{ tenant_id: IDS.tenant, project_id: IDS.project, role: "observer" }] });
 
-// The first render loads the app, its routes and AG Grid: under a loaded CI runner that takes
-// longer than the default second of `findBy*`.
-const TABLE_TIMEOUT = 5_000;
-const findTable = () =>
-  screen.findByRole("region", { name: "Answers: table" }, { timeout: TABLE_TIMEOUT });
+// The first render loads the app, its routes and AG Grid: slow under a loaded CI runner, hence
+// the long `asyncUtilTimeout` of test-setup.ts.
+const findTable = () => screen.findByRole("region", { name: "Answers: table" });
 
 describe("«Answers» (S7-10)", () => {
   test("a row per answer: names, the question label, values as in the visit card", async () => {
