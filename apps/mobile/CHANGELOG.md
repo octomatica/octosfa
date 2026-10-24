@@ -9,6 +9,8 @@ The section of a version is the release note testers get with the build. CI warn
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-10-24
+
 ### Added
 
 - Chats, when the project has the messenger on: a «Chats» tab with unread counters, «Announcements» from the office, team and direct chats, new chats with people you may write to, replies by a swipe, copy and delete by a long press, and «Sending», «Delivered» and «Read» marks. Without a connection a message waits as «Not sent» and goes by itself when the network is back while the app is open.
