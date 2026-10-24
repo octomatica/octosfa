@@ -168,7 +168,8 @@ test("C-1, C-3, C-5, C-8: two people write in «Chats», the answer comes live, 
   // C-8: the file of the planogram is past its term; the worker deletes it within a minute or
   // two, the message keeps its text and says the file was removed.
   await owner(
-    `UPDATE chat_attachment SET expires_at = now() - interval '1 minute'
+    // The earliest term the table takes (`chat_attachment_expires`: after the upload).
+    `UPDATE chat_attachment SET expires_at = created_at + interval '1 millisecond'
       WHERE project_id = $1 AND file_name = 'planogram.pdf'`,
     [project],
   );
