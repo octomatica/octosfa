@@ -97,6 +97,10 @@ void main() {
     expect(importersOf('storage_space'), ['lib/device/storage.dart']);
   });
 
+  test('only the messenger\'s client uses web_socket_channel', () {
+    expect(importersOf('web_socket_channel'), ['lib/chat/chat_realtime.dart']);
+  });
+
   test('only the share adapter uses share_plus', () {
     expect(importersOf('share_plus'), ['lib/device/share.dart']);
   });

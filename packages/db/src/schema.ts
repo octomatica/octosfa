@@ -125,6 +125,12 @@ export const project = pgTable(
     chatRetentionMonths: integer("chat_retention_months").notNull().default(12),
     chatMediaRetentionMonths: integer("chat_media_retention_months").notNull().default(3),
     /**
+     * Flags «Team chats» and «Announcements» (task M.9, ADR-0111): off hides those chats from
+     * everyone and closes their routes; the chats and their messages stay until their term.
+     */
+    chatTeamEnabled: boolean("chat_team_enabled").notNull().default(true),
+    chatAnnouncementsEnabled: boolean("chat_announcements_enabled").notNull().default(true),
+    /**
      * Shelf recognition (RFC-6, ADR-0113 п. 5): photos a month the worker may send to the provider,
      * by the UTC month of queueing. 0 — recognition is off and no photo leaves the system.
      */

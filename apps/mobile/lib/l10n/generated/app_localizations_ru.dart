@@ -1426,4 +1426,187 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get remove => 'Удалить';
+
+  @override
+  String get tabChats => 'Чаты';
+
+  @override
+  String get chatsSearch => 'Поиск по имени или чату';
+
+  @override
+  String get chatsNew => 'Новый чат';
+
+  @override
+  String get chatsEmpty => 'Чатов пока нет. Начните с «Нового чата».';
+
+  @override
+  String get chatsNothingFound => 'Нет чатов с таким именем.';
+
+  @override
+  String get chatsOffline => 'Чаты загрузятся, когда появится связь.';
+
+  @override
+  String get chatsDisabled => 'Мессенджер в проекте выключен.';
+
+  @override
+  String get chatsError =>
+      'Не удалось загрузить чаты. Потяните вниз, чтобы повторить.';
+
+  @override
+  String get chatAnnouncements => 'Объявления';
+
+  @override
+  String chatTeamOf(String name) {
+    return 'Команда · $name';
+  }
+
+  @override
+  String get chatTeam => 'Команда';
+
+  @override
+  String get chatGroup => 'Группа';
+
+  @override
+  String get chatFormerMember => 'Бывший участник';
+
+  @override
+  String get chatYou => 'Вы';
+
+  @override
+  String chatPreview(String author, String text) {
+    return '$author: $text';
+  }
+
+  @override
+  String get chatNoMessages => 'Сообщений пока нет';
+
+  @override
+  String get chatMessageDeleted => 'Сообщение удалено';
+
+  @override
+  String get chatEntityOutlet => 'Точка';
+
+  @override
+  String get chatEntityVisit => 'Визит';
+
+  @override
+  String get chatEntityTask => 'Задача';
+
+  @override
+  String get chatToday => 'Сегодня';
+
+  @override
+  String get chatYesterday => 'Вчера';
+
+  @override
+  String get chatAnnouncementsSubtitle => 'Канал проекта · пишет только офис';
+
+  @override
+  String get chatMessageHint => 'Сообщение';
+
+  @override
+  String get chatSend => 'Отправить';
+
+  @override
+  String chatReplyTo(String name) {
+    return 'Ответ: $name';
+  }
+
+  @override
+  String get chatCancelReply => 'Отменить ответ';
+
+  @override
+  String get chatReply => 'Ответить';
+
+  @override
+  String get chatCopy => 'Скопировать';
+
+  @override
+  String get chatDelete => 'Удалить';
+
+  @override
+  String get chatCopied => 'Скопировано';
+
+  @override
+  String get chatDeleteFailed =>
+      'Не удалось удалить сообщение. Попробуйте снова, когда будет связь.';
+
+  @override
+  String get chatSending => 'Отправляется';
+
+  @override
+  String get chatNotSent => 'Не отправлено';
+
+  @override
+  String get chatRetry => 'Повторить';
+
+  @override
+  String get chatDelivered => 'Доставлено';
+
+  @override
+  String get chatRead => 'Прочитано';
+
+  @override
+  String chatReadBy(int count, int total) {
+    return 'Прочитали $count из $total';
+  }
+
+  @override
+  String get chatOffline => 'Нет связи';
+
+  @override
+  String get chatOfflineBody =>
+      'Сообщения уйдут сами, когда появится сеть, если приложение открыто. Визиты это не задерживает.';
+
+  @override
+  String get chatOnlyOffice => 'Писать в этот канал может только офис';
+
+  @override
+  String get chatWriteOffice => 'Написать офису';
+
+  @override
+  String get chatNoOffice => 'Пока некому написать в офисе.';
+
+  @override
+  String get chatClosed => 'Переписка закрыта: вы больше не в одной команде.';
+
+  @override
+  String get chatReadOnly => 'Этот чат только для чтения.';
+
+  @override
+  String get chatNotFound => 'Этот чат вам больше недоступен.';
+
+  @override
+  String get chatLoadOffline => 'Чат откроется, когда появится связь.';
+
+  @override
+  String get chatLoadError => 'Не удалось открыть чат. Попробуйте позже.';
+
+  @override
+  String get chatContactsEmpty => 'Пока некому написать.';
+
+  @override
+  String get chatPickOffice => 'Кому написать';
+
+  @override
+  String get chatRoleProjectAdmin => 'Администратор проекта';
+
+  @override
+  String get chatRoleSupervisor => 'Супервайзер';
+
+  @override
+  String get chatRoleFieldWorker => 'Сотрудник';
+
+  @override
+  String chatMembers(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count участника',
+      many: '$count участников',
+      few: '$count участника',
+      one: '$count участник',
+    );
+    return '$_temp0';
+  }
 }

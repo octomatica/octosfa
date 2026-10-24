@@ -963,5 +963,100 @@
   "taskFormWhatError": "Write what to do.",
   "taskFormPhotoHint": "The task can be marked done only with a photo.",
   "taskFormExample": "Example photo (optional)",
-  "remove": "Remove"
+  "remove": "Remove",
+  "tabChats": "Chats",
+  "chatsSearch": "Search by name or chat",
+  "chatsNew": "New chat",
+  "chatsEmpty": "No chats yet. Start one with «New chat».",
+  "chatsNothingFound": "No chats with this name.",
+  "chatsOffline": "Chats load when the phone is online.",
+  "chatsDisabled": "The messenger is turned off in this project.",
+  "chatsError": "Could not load the chats. Pull down to try again.",
+  "chatAnnouncements": "Announcements",
+  "chatTeamOf": "Team · {name}",
+  "@chatTeamOf": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatTeam": "Team",
+  "chatGroup": "Group",
+  "chatFormerMember": "Former member",
+  "chatYou": "You",
+  "chatPreview": "{author}: {text}",
+  "@chatPreview": {
+    "placeholders": {
+      "author": {
+        "type": "String"
+      },
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "chatNoMessages": "No messages yet",
+  "chatMessageDeleted": "Message deleted",
+  "chatEntityOutlet": "Outlet",
+  "chatEntityVisit": "Visit",
+  "chatEntityTask": "Task",
+  "chatToday": "Today",
+  "chatYesterday": "Yesterday",
+  "chatAnnouncementsSubtitle": "Project channel · only the office writes",
+  "chatMessageHint": "Message",
+  "chatSend": "Send",
+  "chatReplyTo": "Reply: {name}",
+  "@chatReplyTo": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "chatCancelReply": "Cancel reply",
+  "chatReply": "Reply",
+  "chatCopy": "Copy",
+  "chatDelete": "Delete",
+  "chatCopied": "Copied",
+  "chatDeleteFailed": "Could not delete the message. Try again when the phone is online.",
+  "chatSending": "Sending",
+  "chatNotSent": "Not sent",
+  "chatRetry": "Retry",
+  "chatDelivered": "Delivered",
+  "chatRead": "Read",
+  "chatReadBy": "Read by {count} of {total}",
+  "@chatReadBy": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "chatOffline": "No connection",
+  "chatOfflineBody": "Messages go by themselves when the network is back, while the app is open. Visits are not held up.",
+  "chatOnlyOffice": "Only the office can write in this channel",
+  "chatWriteOffice": "Message the office",
+  "chatNoOffice": "There is no one in the office to write to yet.",
+  "chatClosed": "The conversation is closed: you are no longer in one team.",
+  "chatReadOnly": "This chat is read-only.",
+  "chatNotFound": "This chat is not available to you any more.",
+  "chatLoadOffline": "The chat opens when the phone is online.",
+  "chatLoadError": "Could not open the chat. Try again later.",
+  "chatContactsEmpty": "No one to write to yet.",
+  "chatPickOffice": "Whom to write to",
+  "chatRoleProjectAdmin": "Project admin",
+  "chatRoleSupervisor": "Supervisor",
+  "chatRoleFieldWorker": "Field worker",
+  "chatMembers": "{count, plural, one{{count} member} other{{count} members}}",
+  "@chatMembers": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
 }

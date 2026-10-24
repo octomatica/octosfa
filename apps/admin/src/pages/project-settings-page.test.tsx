@@ -34,6 +34,7 @@ const SETTINGS = `${API}/projects/${IDS.project}/settings`;
 const REASONS = `${API}/projects/${IDS.project}/cancel-reasons`;
 const REPORT_SETTINGS = `${API}/projects/${IDS.project}/report-settings`;
 const RETENTION = `${API}/projects/${IDS.project}/photo-retention`;
+const MESSENGER = `${API}/projects/${IDS.project}/messenger-settings`;
 
 type Param = {
   key: string | null;
@@ -88,7 +89,32 @@ function server(initial = false) {
     deletion_started: true,
     next_deletion: { date: "2027-01-15", count: 120 },
   };
+  let messenger = {
+    enabled: true,
+    retention_months: 12,
+    media_retention_months: 3,
+    team_chats_enabled: true,
+    announcements_enabled: true,
+  };
   const fake = new FakeServer()
+    .on(`GET ${MESSENGER}`, () => json(200, messenger))
+    .on(`GET ${MESSENGER}/preview`, (request) => {
+      const q = new URL(request.url).searchParams;
+      const retention = Number(q.get("retention_months"));
+      const media = Number(q.get("media_retention_months"));
+      return json(200, {
+        retention_months: retention,
+        media_retention_months: media,
+        shorter: true,
+        messages:
+          retention < messenger.retention_months ? { date: "2026-11-05", count: 1240 } : null,
+        files: media < messenger.media_retention_months ? { date: "2026-11-05", count: 1 } : null,
+      });
+    })
+    .on(`PUT ${MESSENGER}`, async (request) => {
+      messenger = { ...messenger, ...((await request.json()) as object) };
+      return json(200, messenger);
+    })
     .on(`GET ${RETENTION}`, () => json(200, retention))
     .on(`GET ${RETENTION}/preview`, (request) => {
       const months = Number(new URL(request.url).searchParams.get("months"));
@@ -502,5 +528,146 @@ describe("photo retention (task 7.4, В3)", () => {
     expect(screen.getByText("From 1 to 120 months")).toBeTruthy();
     const form = screen.getByRole("form", { name: "Photo retention" });
     expect(within(form).getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+  });
+});
+
+describe("messenger (M.9)", () => {
+  const messengerPuts = (fake: FakeServer) =>
+    Promise.all(
+      fake.requests
+        .filter((r) => r.method === "PUT" && new URL(r.url).pathname === MESSENGER)
+        .map((r) => r.clone().json()),
+    );
+
+  test("shows the switch, the terms and the flags; turning off and a flag are saved together", async () => {
+    const fake = server();
+    await open(fake);
+    const form = await screen.findByRole("form", { name: "Messenger" });
+    const toggle = within(form).getByRole("switch", { name: "On" }) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    expect((within(form).getByLabelText("Keep messages, months") as HTMLInputElement).value).toBe(
+      "12",
+    );
+    expect(
+      (within(form).getByLabelText("Keep chat photos and files, months") as HTMLInputElement).value,
+    ).toBe("3");
+    const announcements = within(form).getByRole("checkbox", {
+      name: "“Announcements” channel for the whole project; only the office writes",
+    }) as HTMLInputElement;
+    expect(announcements.checked).toBe(true);
+    const save = within(form).getByRole("button", { name: "Save" });
+    expect(save.hasAttribute("disabled")).toBe(true);
+
+    await userEvent.click(toggle);
+    expect(within(form).getByText(/Chats are hidden from everyone/)).toBeTruthy();
+    await userEvent.click(announcements);
+    await userEvent.click(save);
+    await waitFor(async () =>
+      expect(await messengerPuts(fake)).toEqual([
+        {
+          enabled: false,
+          retention_months: 12,
+          media_retention_months: 3,
+          team_chats_enabled: true,
+          announcements_enabled: false,
+        },
+      ]),
+    );
+    expect(await within(form).findByText("Saved")).toBeTruthy();
+    expect(fake.calls()).not.toContain(`GET ${MESSENGER}/preview`);
+    expect(toggle.checked).toBe(false);
+
+    await userEvent.click(toggle);
+    await userEvent.click(save);
+    await waitFor(async () => expect(await messengerPuts(fake)).toHaveLength(2));
+    expect((await messengerPuts(fake))[1]).toMatchObject({ enabled: true });
+  });
+
+  test("shorter terms ask to confirm with what is deleted and the day; Cancel keeps them", async () => {
+    const fake = server();
+    await open(fake);
+    const form = await screen.findByRole("form", { name: "Messenger" });
+    const messages = within(form).getByLabelText("Keep messages, months");
+    const files = within(form).getByLabelText("Keep chat photos and files, months");
+    await userEvent.clear(messages);
+    await userEvent.type(messages, "6");
+    await userEvent.clear(files);
+    await userEvent.type(files, "1");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    const confirm = await screen.findByRole("alertdialog", { name: "Shorten messenger retention" });
+    expect(confirm.textContent).toContain(
+      "Messages will be kept 6 months, photos and files 1 month. To be deleted on 5 Nov 2026: 1 240 messages. To be deleted on 5 Nov 2026: 1 photo or file. Deleted messages and files cannot be restored.",
+    );
+    expect((messages as HTMLInputElement).disabled).toBe(true);
+    await userEvent.click(within(confirm).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(await messengerPuts(fake)).toEqual([]);
+
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Shorten retention",
+      }),
+    );
+    await waitFor(async () =>
+      expect(await messengerPuts(fake)).toEqual([
+        {
+          enabled: true,
+          retention_months: 6,
+          media_retention_months: 1,
+          team_chats_enabled: true,
+          announcements_enabled: true,
+        },
+      ]),
+    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+  });
+
+  test("a longer term is saved at once", async () => {
+    const fake = server();
+    await open(fake);
+    const form = await screen.findByRole("form", { name: "Messenger" });
+    const messages = within(form).getByLabelText("Keep messages, months");
+    await userEvent.clear(messages);
+    await userEvent.type(messages, "24");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(async () =>
+      expect(await messengerPuts(fake)).toEqual([
+        expect.objectContaining({ retention_months: 24 }),
+      ]),
+    );
+    expect(fake.calls()).not.toContain(`GET ${MESSENGER}/preview`);
+  });
+
+  test("terms out of bounds or files longer than messages cannot be saved", async () => {
+    await open(server());
+    const form = await screen.findByRole("form", { name: "Messenger" });
+    const messages = within(form).getByLabelText("Keep messages, months");
+    const files = within(form).getByLabelText("Keep chat photos and files, months");
+    await userEvent.clear(files);
+    await userEvent.type(files, "13");
+    expect(
+      within(form).getByText("Photos and files cannot be kept longer than messages"),
+    ).toBeTruthy();
+    expect(within(form).getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+    await userEvent.clear(messages);
+    expect(within(form).getAllByText("From 1 to 120 months")).toHaveLength(1);
+    await userEvent.type(messages, "121");
+    expect(within(form).getByText("From 1 to 120 months")).toBeTruthy();
+    expect(within(form).getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  test("a refused load and a refused save are shown", async () => {
+    const fake = server().on(`GET ${MESSENGER}`, () => refused(403, "Only the office"));
+    await open(fake);
+    expect(await screen.findByText(/Only the office/)).toBeTruthy();
+
+    const other = server().on(`PUT ${MESSENGER}`, () => refused(400, "Not now"));
+    document.body.innerHTML = "";
+    await open(other);
+    const form = await screen.findByRole("form", { name: "Messenger" });
+    await userEvent.click(within(form).getByRole("switch", { name: "On" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect(await within(form).findByRole("alert")).toBeTruthy();
   });
 });

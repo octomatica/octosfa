@@ -537,6 +537,45 @@ describe("delivery", () => {
     expect((await setMessenger(true)).statusCode).toBe(200);
     w.close();
   });
+
+  test("team chats turned off (ADR-0111): no events of them; «Announcements» still speaks", async () => {
+    const w = await connect(t.w);
+    const team = await chatOf(t.w, "team", S);
+    const flags = (value: boolean, column = "chat_team_enabled") =>
+      query(h.db.ownerUrl, `UPDATE project SET ${column} = $2 WHERE id = $1`, [P, value]);
+    await flags(false);
+    const notify = (chatId: string) =>
+      query(
+        h.db.ownerUrl,
+        `SELECT pg_notify('chat_event', json_build_object('tenant', $1::text, 'project', $2::text,
+           'event', json_build_object('type', 'chat.changed', 'chat_id', $3::text),
+           'members', true, 'users', '[]'::json)::text)`,
+        [IDS.tenant, P, chatId],
+      );
+    await notify(team.id);
+    const announcements = await chatOf(t.w, "announcements");
+    await notify(announcements.id);
+    await w.waitFor((f) => f.type === "chat.changed" && f.chat_id === announcements.id);
+    await settle();
+    expect(w.events("chat.changed").filter((f) => f.chat_id === team.id)).toEqual([]);
+    await flags(true);
+
+    // «Announcements» turned off the same way: silent; the team chat speaks again.
+    await flags(false, "chat_announcements_enabled");
+    const seen = w.events("chat.changed").length;
+    await notify(announcements.id);
+    await notify(team.id);
+    await w.waitFor((f) => f.type === "chat.changed" && f.chat_id === team.id);
+    await settle();
+    expect(
+      w
+        .events("chat.changed")
+        .slice(seen)
+        .map((f) => f.chat_id),
+    ).toEqual([team.id]);
+    await flags(true, "chat_announcements_enabled");
+    w.close();
+  });
 });
 
 describe("the connection", () => {

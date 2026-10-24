@@ -564,6 +564,35 @@ export const en = {
     priceHintHelp:
       "At a price question of a per-product block, the phone shows the last price entered at this outlet in the last 90 days. Reaches field workers with their next sync. Off by default.",
   },
+  messengerSettings: {
+    title: "Messenger",
+    help: "Team chats in the mobile app and in the admin app. Messages are delivered only online; offline visits are not affected.",
+    enabled: "On",
+    offHelp:
+      "Chats are hidden from everyone. Messages are kept until their term and come back when the messenger is turned on.",
+    retention: "Keep messages, months",
+    retentionHelp: "Older messages are deleted automatically.",
+    media: "Keep chat photos and files, months",
+    mediaHelp: "Not longer than messages. A deleted file shows as a plate.",
+    range: (min: number, max: number) => `From ${min} to ${max} months`,
+    mediaLonger: "Photos and files cannot be kept longer than messages",
+    chats: "Shared chats",
+    teamChats: "Team chat of every supervisor (members follow the org structure)",
+    announcements: "“Announcements” channel for the whole project; only the office writes",
+    flagsHelp:
+      "A chat turned off is hidden from everyone; its messages are kept until their term and come back when it is turned on.",
+    shortenNote:
+      "A shorter term is confirmed and deletes nothing earlier than 14 days from now, as for photos.",
+    shorten: "Shorten messenger retention",
+    shortenButton: "Shorten retention",
+    keptFor: (messages: number, files: number) =>
+      `Messages will be kept ${messages} ${pluralEn(messages, "month", "months")}, photos and files ${files} ${pluralEn(files, "month", "months")}.`,
+    soon: (count: string, date: string) => `To be deleted on ${date}: ${count}.`,
+    messages: (n: number) => pluralEn(n, "message", "messages"),
+    files: (n: number) => pluralEn(n, "photo or file", "photos and files"),
+    notRestored: "Deleted messages and files cannot be restored.",
+    notEarlier: "Nothing is deleted earlier than 14 days from now.",
+  },
   retention: {
     title: "Photo retention",
     change: "Change retention",

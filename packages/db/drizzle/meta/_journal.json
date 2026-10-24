@@ -292,8 +292,15 @@
     {
       "idx": 41,
       "version": "7",
-      "when": 1792826167053,
-      "tag": "0041_shelf_recognition",
+      "when": 1792825607123,
+      "tag": "0041_chat_flags",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1792826801812,
+      "tag": "0042_shelf_recognition",
       "breakpoints": true
     }
   ]

@@ -1,5 +1,5 @@
 {
-  "id": "f9472331-e483-4e46-b907-5f3379b6105c",
+  "id": "bd952de3-7bb1-48ad-93df-12b514fd6084",
   "prevId": "98c8471c-942d-4552-8eac-528d585b5d4d",
   "version": "7",
   "dialect": "postgresql",
@@ -5404,12 +5404,19 @@
           "notNull": true,
           "default": 3
         },
-        "recognition_monthly_photo_limit": {
-          "name": "recognition_monthly_photo_limit",
-          "type": "integer",
+        "chat_team_enabled": {
+          "name": "chat_team_enabled",
+          "type": "boolean",
           "primaryKey": false,
           "notNull": true,
-          "default": 0
+          "default": true
+        },
+        "chat_announcements_enabled": {
+          "name": "chat_announcements_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
         },
         "created_at": {
           "name": "created_at",
@@ -5496,10 +5503,6 @@
         "project_chat_media_retention_range": {
           "name": "project_chat_media_retention_range",
           "value": "\"project\".\"chat_media_retention_months\" BETWEEN 1 AND \"project\".\"chat_retention_months\""
-        },
-        "project_recognition_limit_range": {
-          "name": "project_recognition_limit_range",
-          "value": "\"project\".\"recognition_monthly_photo_limit\" BETWEEN 0 AND 10000000"
         }
       },
       "isRLSEnabled": false
@@ -5686,134 +5689,6 @@
         "project_membership_supervisor_not_self": {
           "name": "project_membership_supervisor_not_self",
           "value": "\"project_membership\".\"supervisor_id\" <> \"project_membership\".\"user_id\""
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.recognition_rule": {
-      "name": "recognition_rule",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "question_keys": {
-          "name": "question_keys",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "category": {
-          "name": "category",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "competitor_brands": {
-          "name": "competitor_brands",
-          "type": "text[]",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'{}'::text[]"
-        },
-        "active_from": {
-          "name": "active_from",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "active": {
-          "name": "active",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": true
-        },
-        "version": {
-          "name": "version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 1
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "recognition_rule_project_fk": {
-          "name": "recognition_rule_project_fk",
-          "tableFrom": "recognition_rule",
-          "tableTo": "project",
-          "columnsFrom": [
-            "tenant_id",
-            "project_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "recognition_rule_tenant_project_id_unique": {
-          "name": "recognition_rule_tenant_project_id_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "tenant_id",
-            "project_id",
-            "id"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "recognition_rule_question_keys": {
-          "name": "recognition_rule_question_keys",
-          "value": "cardinality(\"recognition_rule\".\"question_keys\") BETWEEN 1 AND 20 AND array_position(\"recognition_rule\".\"question_keys\", NULL) IS NULL"
-        },
-        "recognition_rule_competitors": {
-          "name": "recognition_rule_competitors",
-          "value": "cardinality(\"recognition_rule\".\"competitor_brands\") <= 50"
-        },
-        "recognition_rule_category": {
-          "name": "recognition_rule_category",
-          "value": "\"recognition_rule\".\"category\" IS NULL OR length(\"recognition_rule\".\"category\") BETWEEN 1 AND 200"
-        },
-        "recognition_rule_version": {
-          "name": "recognition_rule_version",
-          "value": "\"recognition_rule\".\"version\" >= 1"
         }
       },
       "isRLSEnabled": false
@@ -6438,283 +6313,6 @@
         "rpt_outbox_attempts_not_negative": {
           "name": "rpt_outbox_attempts_not_negative",
           "value": "\"rpt_outbox\".\"attempts\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "public.shelf_recognition": {
-      "name": "shelf_recognition",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "tenant_id": {
-          "name": "tenant_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "project_id": {
-          "name": "project_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "visit_id": {
-          "name": "visit_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "local_date": {
-          "name": "local_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "question_key": {
-          "name": "question_key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rule_id": {
-          "name": "rule_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "rule_version": {
-          "name": "rule_version",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "shelf_recognition_status",
-          "typeSchema": "public",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "request": {
-          "name": "request",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "skipped_photos": {
-          "name": "skipped_photos",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
-        "charged_photos": {
-          "name": "charged_photos",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "result": {
-          "name": "result",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "model": {
-          "name": "model",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "prompt_version": {
-          "name": "prompt_version",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "provider_ticket": {
-          "name": "provider_ticket",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "poll_after": {
-          "name": "poll_after",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "attempts": {
-          "name": "attempts",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "finished_at": {
-          "name": "finished_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "shelf_recognition_project_created_idx": {
-          "name": "shelf_recognition_project_created_idx",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "shelf_recognition_queued_idx": {
-          "name": "shelf_recognition_queued_idx",
-          "columns": [
-            {
-              "expression": "project_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "updated_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "where": "\"shelf_recognition\".\"status\" = 'queued'",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "shelf_recognition_visit_fk": {
-          "name": "shelf_recognition_visit_fk",
-          "tableFrom": "shelf_recognition",
-          "tableTo": "visit",
-          "columnsFrom": [
-            "tenant_id",
-            "project_id",
-            "visit_id",
-            "local_date"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "project_id",
-            "id",
-            "local_date"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        },
-        "shelf_recognition_rule_fk": {
-          "name": "shelf_recognition_rule_fk",
-          "tableFrom": "shelf_recognition",
-          "tableTo": "recognition_rule",
-          "columnsFrom": [
-            "tenant_id",
-            "project_id",
-            "rule_id"
-          ],
-          "columnsTo": [
-            "tenant_id",
-            "project_id",
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "shelf_recognition_visit_question_unique": {
-          "name": "shelf_recognition_visit_question_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "visit_id",
-            "question_key"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "shelf_recognition_result_counted": {
-          "name": "shelf_recognition_result_counted",
-          "value": "(\"shelf_recognition\".\"result\" IS NOT NULL) = (\"shelf_recognition\".\"status\" IN ('ok', 'partial', 'bad_photo'))"
-        },
-        "shelf_recognition_failed_error": {
-          "name": "shelf_recognition_failed_error",
-          "value": "(\"shelf_recognition\".\"status\" = 'failed') = (\"shelf_recognition\".\"error\" IS NOT NULL)"
-        },
-        "shelf_recognition_finished": {
-          "name": "shelf_recognition_finished",
-          "value": "(\"shelf_recognition\".\"status\" = 'queued') = (\"shelf_recognition\".\"finished_at\" IS NULL)"
-        },
-        "shelf_recognition_ticket_queued": {
-          "name": "shelf_recognition_ticket_queued",
-          "value": "\"shelf_recognition\".\"provider_ticket\" IS NULL OR \"shelf_recognition\".\"status\" = 'queued'"
-        },
-        "shelf_recognition_counts": {
-          "name": "shelf_recognition_counts",
-          "value": "\"shelf_recognition\".\"charged_photos\" >= 0 AND \"shelf_recognition\".\"attempts\" >= 0"
-        },
-        "shelf_recognition_request_object": {
-          "name": "shelf_recognition_request_object",
-          "value": "jsonb_typeof(\"shelf_recognition\".\"request\") = 'object'"
-        },
-        "shelf_recognition_skipped_array": {
-          "name": "shelf_recognition_skipped_array",
-          "value": "jsonb_typeof(\"shelf_recognition\".\"skipped_photos\") = 'array'"
         }
       },
       "isRLSEnabled": false
@@ -8459,18 +8057,6 @@
         "product_changed",
         "member_changed",
         "chat_photo_uploaded"
-      ]
-    },
-    "public.shelf_recognition_status": {
-      "name": "shelf_recognition_status",
-      "schema": "public",
-      "values": [
-        "queued",
-        "ok",
-        "partial",
-        "bad_photo",
-        "failed",
-        "over_limit"
       ]
     },
     "public.task_status": {
