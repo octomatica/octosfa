@@ -177,7 +177,8 @@ services:
       start_period: 10s
 
   # Mart worker (task 5.2, ADR-0064): rpt_outbox -> schema rpt. Same image as the API; connects as
-  # sfa_app only, no other secret; no port, the health-check asks it from inside the container.
+  # sfa_app only, its other secrets are the photo key and the FCM key; no port, the health-check
+  # asks it from inside the container.
   worker:
     image: ${API_IMAGE:?is not set}
     restart: unless-stopped
@@ -195,6 +196,8 @@ services:
       SENTRY_DSN: ${SENTRY_DSN_API:?is not set}
       SENTRY_ENVIRONMENT: staging
       HEALTH_PORT: "3001"
+      # Push (ADR-0116, ADR-0117 п. 8): the FCM service account, only here; empty — push is off.
+      FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
     command: ["node", "apps/worker/bin/worker.ts"]
     read_only: true
     cap_drop: [ALL]

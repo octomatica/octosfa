@@ -21,10 +21,11 @@
 
 Письмо «Monitor `worker`: failed check-in»: процесс жив, но цикл не подаёт признаков жизни или база не читается.
 
-1. `docker logs octosfa-staging-worker-1 --since 30m | grep -E 'unhealthy|failed|lost'` — строка `alerts: worker unhealthy` называет `stale` (`marts`, `retention`) и `failed` (проектов не прочитано).
+1. `docker logs octosfa-staging-worker-1 --since 30m | grep -E 'unhealthy|failed|lost'` — строка `alerts: worker unhealthy` называет `stale` (`marts`, `retention`, `push`) и `failed` (проектов не прочитано).
 2. `failed` > 0 и `database connection lost` — база: `dc ps postgres`, `docker logs octosfa-staging-postgres-1 --tail 100`.
 3. `stale: ["marts"]` — цикл витрин стоит: `curl` health изнутри — `docker exec octosfa-staging-worker-1 wget -qO- 127.0.0.1:3001/health`. Перезапуск: `dc restart worker`. Повторяется — issue с логами за час.
-4. `stale: ["retention"]` — сроки хранения не завершались 2,5 часа: в логе `retention: project failed` с `code`; при сетевых кодах (`EAI_AGAIN`, `ECONNRESET`, `AccessDenied`) — [b2-failure.md](b2-failure.md). Перезапуск безопасен: удаление повторяется с того же места.
+4. `stale: ["push"]` — раздача `push_outbox` молчит 10 минут: в логе `push: cannot queue push events` с `code` (Valkey или Postgres недоступны). Перезапуск безопасен: строки ждут в таблице час. `push: FCM refused the key` (Sentry `job=push.fcm_auth`) — неверный или удалённый ключ: [staging-secrets.md](staging-secrets.md). Счётчики отправки — строка `push: stats` раз в 5 минут.
+5. `stale: ["retention"]` — сроки хранения не завершались 2,5 часа: в логе `retention: project failed` с `code`; при сетевых кодах (`EAI_AGAIN`, `ECONNRESET`, `AccessDenied`) — [b2-failure.md](b2-failure.md). Перезапуск безопасен: удаление повторяется с того же места.
 
 ## Пороги
 

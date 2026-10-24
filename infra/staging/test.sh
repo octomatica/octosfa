@@ -192,6 +192,20 @@ for name in B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGI
   fi
   grep -q "$name is not set" "$WORK/err" || fail "make-env.sh does not name the missing $name"
 done
+# Push (ADR-0117 п. 8): the FCM key is optional, checked and written on one line; never printed.
+grep -qx "FCM_SERVICE_ACCOUNT_JSON=''" "$DEPLOY_DIR/.env" || fail "env file: FCM key not empty when unset"
+fcm_secret="fcm-$(rnd)"
+fcm_json="$(printf '{\n  "project_id": "octosfa-staging",\n  "client_email": "push@x.iam.gserviceaccount.com",\n  "private_key": "%s\\n"\n}' "$fcm_secret")"
+FCM_SERVICE_ACCOUNT_JSON="$fcm_json" bash "$ROOT/infra/staging/make-env.sh" >"$WORK/fcm.env" ||
+  fail "make-env.sh refused a service account JSON"
+grep -q "^FCM_SERVICE_ACCOUNT_JSON='{\"project_id\":\"octosfa-staging\",.*$fcm_secret\\\\n\"}'\$" "$WORK/fcm.env" ||
+  fail "make-env.sh did not write the FCM key on one line"
+if FCM_SERVICE_ACCOUNT_JSON="{\"private_key\": \"$fcm_secret\"}" bash "$ROOT/infra/staging/make-env.sh" \
+  >/dev/null 2>"$WORK/err"; then
+  fail "make-env.sh accepted an FCM key without project_id"
+fi
+grep -q "FCM_SERVICE_ACCOUNT_JSON must be the JSON key" "$WORK/err" || fail "make-env.sh does not explain the bad FCM key"
+grep -qF "$fcm_secret" "$WORK/err" && fail "make-env.sh printed the FCM key"
 # bad_env <expected message> [-u NAME] VAR=value…: refused, explained, the values not printed.
 bad_env() {
   local message="$1" arg

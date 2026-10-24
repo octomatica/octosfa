@@ -61,6 +61,12 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 | `SENTRY_AUTH_TOKEN` | секрет, необязателен | токен Sentry (organization token) для загрузки source maps админки; без него — предупреждение в деплое, стек админки минифицирован |
 | `SENTRY_ORG`, `SENTRY_PROJECT_ADMIN` | переменные | организация и проект админки в Sentry; обязательны при `SENTRY_AUTH_TOKEN` |
 
+**Push в Environment `staging`** (P.3, [ADR-0117](../docs/adr/0117-push-worker.md) п. 8):
+
+| Имя | Вид | Что |
+|---|---|---|
+| `FCM_SERVICE_ACCOUNT_JSON` | секрет, необязателен | JSON ключа сервисного аккаунта Firebase с ролью «Firebase Cloud Messaging API Admin» (как скачан, многострочный) → `FCM_SERVICE_ACCOUNT_JSON` только у воркера; без него — предупреждение в деплое, push выключен. `make-env.sh` проверяет поля и пишет JSON одной строкой; `verify` — что ключ есть только у воркера |
+
 **Хранилище фото в Environment `staging`** (1.13, дополняют имена ADR-0010):
 
 | Имя | Вид | Что |

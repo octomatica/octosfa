@@ -1,3 +1,4 @@
+import { generateKeyPairSync } from "node:crypto";
 import { expect, test } from "vitest";
 import { ConfigError, loadConfig } from "./config.ts";
 
@@ -9,6 +10,8 @@ test("defaults; Sentry only with a DSN", () => {
     logLevel: "info",
     jobs: undefined,
     storage: undefined,
+    redisUrl: undefined,
+    fcm: undefined,
     retentionMinutes: 60,
     sentry: undefined,
   });
@@ -84,6 +87,36 @@ test("thumbnails need Valkey and the whole photo storage", () => {
     "S3_FORCE_PATH_STYLE must be true or false",
     "S3_ACCESS_KEY_ID is not set (photo storage needs S3_BUCKET_PHOTOS, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY)",
     "S3_SECRET_ACCESS_KEY is not set (photo storage needs S3_BUCKET_PHOTOS, S3_ACCESS_KEY_ID, S3_SECRET_ACCESS_KEY)",
+  ]);
+  expect((error as Error).message).not.toContain("secret");
+});
+
+test("push: the service account of FCM is parsed; a bad one is named, not printed", () => {
+  const base = {
+    DATABASE_URL_APP: "postgres://sfa_app:x@db/sfa",
+    REDIS_URL: "redis://valkey:6379",
+  };
+  const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const json = JSON.stringify({
+    project_id: "octosfa-staging",
+    client_email: "push@octosfa-staging.iam.gserviceaccount.com",
+    private_key: privateKey.export({ type: "pkcs8", format: "pem" }),
+  });
+  const config = loadConfig({ ...base, FCM_SERVICE_ACCOUNT_JSON: json });
+  expect(config.redisUrl).toBe("redis://valkey:6379");
+  expect(config.fcm).toMatchObject({
+    projectId: "octosfa-staging",
+    clientEmail: "push@octosfa-staging.iam.gserviceaccount.com",
+    tokenUri: "https://oauth2.googleapis.com/token",
+  });
+  let error: unknown;
+  try {
+    loadConfig({ ...base, FCM_SERVICE_ACCOUNT_JSON: '{"private_key": "secret"}' });
+  } catch (err) {
+    error = err;
+  }
+  expect((error as ConfigError).problems).toEqual([
+    "FCM_SERVICE_ACCOUNT_JSON must be the JSON key of a service account (project_id, client_email, private_key)",
   ]);
   expect((error as Error).message).not.toContain("secret");
 });

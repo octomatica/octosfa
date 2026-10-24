@@ -1,4 +1,5 @@
 // Environment of the worker. Like the API it names a bad variable, never its value.
+import { type FcmServiceAccount, parseServiceAccount } from "./push/fcm.ts";
 
 const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -22,6 +23,13 @@ export interface WorkerConfig {
    * deleted, service rows are.
    */
   storage: PhotoStorageConfig | undefined;
+  /** Valkey of every BullMQ queue; thumbnails and exports also need the photo storage (`jobs`). */
+  redisUrl: string | undefined;
+  /**
+   * Service account of Firebase Cloud Messaging (ADR-0116 п. 5), `FCM_SERVICE_ACCOUNT_JSON`. Unset,
+   * or no Valkey: push is off, events in push_outbox are deleted unsent. Secret: never printed.
+   */
+  fcm: FcmServiceAccount | undefined;
   /** Minutes between runs of retention (ADR-0086: hourly, so a file goes within an hour of its term). */
   retentionMinutes: number;
   /** Unset: error reporting is off (local, tests). */
@@ -105,6 +113,9 @@ export function loadConfig(env: Record<string, string | undefined>): WorkerConfi
       problems.push(`${name} is not set (photo storage needs ${STORAGE_VARIABLES.join(", ")})`);
     }
   }
+  const fcmJson = get("FCM_SERVICE_ACCOUNT_JSON");
+  const fcm = fcmJson === undefined ? undefined : parseServiceAccount(fcmJson);
+  if (typeof fcm === "string") problems.push(fcm);
   if (problems.length > 0) throw new ConfigError(problems);
   const storage: PhotoStorageConfig | undefined =
     storageSet.length === STORAGE_VARIABLES.length
@@ -124,6 +135,8 @@ export function loadConfig(env: Record<string, string | undefined>): WorkerConfi
     logLevel,
     jobs: redisUrl && storage ? { redisUrl, storage } : undefined,
     storage,
+    redisUrl,
+    fcm: fcm as FcmServiceAccount | undefined,
     retentionMinutes,
     sentry:
       dsn === undefined

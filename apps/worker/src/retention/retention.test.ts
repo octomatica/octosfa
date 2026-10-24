@@ -1,7 +1,8 @@
 // Retention (task 7.4, S7-3, ADR-0086) against Postgres and MinIO in containers: files past their
 // term are deleted with their thumbnails, rows stay marked and the marts keep counting them; a repeat
 // after a failure deletes nothing more; another project is not touched; service rows go by Г2;
-// messages and files of the messenger go by their own terms (task M.6, C-8).
+// messages and files of the messenger go by their own terms (task M.6, C-8); push tokens after 60
+// days without a save (task P.3).
 import { randomUUID } from "node:crypto";
 import { HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { createAppDatabase } from "@sfa/db";
@@ -455,6 +456,31 @@ describe("service rows (Г2)", () => {
     const rejections = await ids("visit_rejection");
     expect(rejections).not.toContain(oldRejection?.id);
     expect(rejections).toContain(freshRejection?.id);
+  });
+});
+
+describe("push tokens (ADR-0116 п. 3)", () => {
+  test("a token the app has not saved for 60 days is cleared, a fresh one stays", async () => {
+    const device = (w: World, age: string) =>
+      query(
+        db.ownerUrl,
+        `INSERT INTO device (user_id, client_device_id, model, os_version, app_version, push_token,
+                             push_platform, push_locale, push_token_updated_at)
+         VALUES ($1, $2, 'Pixel', 'Android 15', '1.3.0', $2, 'android', 'en', now() - $3::interval)
+         RETURNING id`,
+        [w.worker, `token-${randomUUID()}`, age],
+      );
+    const [old] = await device(a, "61 days");
+    const [fresh] = await device(b, "59 days");
+
+    const result = await runRetention({ db: app, files: undefined, logger, now: () => NOW });
+
+    expect(result).toMatchObject({ pushTokens: 1, failed: 0 });
+    const token = async (id: unknown) =>
+      (await query(db.ownerUrl, "SELECT push_token FROM device WHERE id = $1", [id]))[0]
+        ?.push_token;
+    expect(await token(old?.id)).toBeNull();
+    expect(await token(fresh?.id)).toMatch(/^token-/);
   });
 });
 
