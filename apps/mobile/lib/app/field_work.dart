@@ -19,6 +19,7 @@ import '../map/maps_launcher.dart';
 import '../photos/camera.dart';
 import '../photos/gallery.dart';
 import '../photos/photo_processing.dart' as photos;
+import '../push/push_settings.dart';
 import '../sync/sync_status.dart';
 
 /// Turns a camera shot or a gallery picture into the stored photo; returns its EXIF time (see
@@ -51,6 +52,7 @@ class FieldWork {
     this.chatGallery = const PluginMultiGallerySource(),
     this.chatFiles = const PluginChatFileSource(),
     this.links = const PluginLinkOpener(),
+    this.notifications,
     FileOpener? fileOpener,
     DateTime Function()? clock,
     String Function()? newId,
@@ -116,6 +118,10 @@ class FieldWork {
   /// iOS, which shows the file by its link (ADR-0114 p. 3).
   final FileOpener? fileOpener;
 
+  /// «Notifications» of the settings (push.md В3, ADR-0119); null — the settings do not show it
+  /// (widget tests of others).
+  final NotificationSettings? notifications;
+
   final DateTime Function() clock;
   final String Function() newId;
 
@@ -173,4 +179,26 @@ class ReminderPermission {
 
   /// Records the answer to the explanation; [request]: ask the OS too.
   final Future<void> Function({required bool request}) ask;
+}
+
+/// «Notifications» of the settings (push.md В3, ADR-0119): the switches kept on the server and the
+/// permission of the OS.
+class NotificationSettings {
+  const NotificationSettings({
+    required this.store,
+    required this.osEnabled,
+    required this.requestOs,
+    required this.openOsSettings,
+  });
+
+  final PushSettingsStore store;
+
+  /// Whether the OS lets the app notify now.
+  final Future<bool> Function() osEnabled;
+
+  /// Asks the OS where it still can (the one question of Г9 counts as asked); true if allowed.
+  final Future<bool> Function() requestOs;
+
+  /// The app's page of the phone's settings.
+  final Future<void> Function() openOsSettings;
 }

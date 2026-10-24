@@ -7,10 +7,11 @@ import '../../auth/session.dart';
 import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../home/sign_out.dart';
+import 'notifications_section.dart';
 import 'tech_info_screen.dart';
 
 /// «Settings» from the gear of the main screen (RFC-4 «Карта экранов»): who is signed in and in
-/// which project, «Language» (ADR-0094 p. 2), the app version, «Technical information» for support
+/// which project, «Language» (ADR-0094 p. 2), «Notifications» (ADR-0119), the app version, «Technical information» for support
 /// and «Sign out» (ADR-0060).
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
@@ -35,6 +36,7 @@ class SettingsScreen extends StatelessWidget {
     final l10n = context.l10n;
     final language = LanguageScope.maybeOf(context);
     final about = work.about;
+    final notifications = work.notifications;
     final scheme = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsTitle)),
@@ -59,6 +61,15 @@ class SettingsScreen extends StatelessWidget {
                 subtitle: Text(languageName(language.value, l10n)),
                 onTap: () => unawaited(chooseLanguage(context, language)),
               ),
+            if (notifications != null) ...[
+              const Divider(),
+              NotificationsSection(
+                settings: notifications,
+                userId: session.user.id,
+                messenger: work.data.watchMessengerEnabled(),
+              ),
+              const Divider(),
+            ],
             if (about != null) ...[
               FutureBuilder(
                 future: about.device.read(),

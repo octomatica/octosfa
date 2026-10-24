@@ -83,6 +83,7 @@ class _SfaAppState extends State<SfaApp> {
         );
 
   StreamSubscription<int>? _pending;
+  StreamSubscription<DateTime>? _pushFlush;
   final _navigator = GlobalKey<NavigatorState>();
 
   @override
@@ -99,6 +100,7 @@ class _SfaAppState extends State<SfaApp> {
     _language.removeListener(_languageChanged);
     if (widget.language == null) _language.dispose();
     unawaited(_pending?.cancel());
+    unawaited(_pushFlush?.cancel());
     _scheduler?.stop();
     super.dispose();
   }
@@ -109,6 +111,7 @@ class _SfaAppState extends State<SfaApp> {
     if (state is SessionSignedIn) {
       _scheduler?.start();
       _followOutbox();
+      _flushPushSettings(state.session.user.id);
     } else if (state is SessionSignedOut) {
       // The data is gone (ADR-0038 p. 4): no visit or «Upload» stays open over the sign-in screen.
       if (state.revoked) {
@@ -117,6 +120,8 @@ class _SfaAppState extends State<SfaApp> {
       _scheduler?.signedOut();
       unawaited(_pending?.cancel());
       _pending = null;
+      unawaited(_pushFlush?.cancel());
+      _pushFlush = null;
       // After a wipe nothing waits: the reminder goes.
       unawaited(widget.reminder?.update());
     } else {
@@ -134,6 +139,14 @@ class _SfaAppState extends State<SfaApp> {
         .map((s) => s.pendingVisits)
         .distinct()
         .listen((_) => unawaited(reminder.update()));
+  }
+
+  /// A notification switch changed offline goes after the next successful session (ADR-0119).
+  void _flushPushSettings(String userId) {
+    final sync = widget.sync;
+    final store = widget.work.notifications?.store;
+    if (sync == null || store == null || _pushFlush != null) return;
+    _pushFlush = store.flushAfterSync(sync.watchStatus(), userId);
   }
 
   @override

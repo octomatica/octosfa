@@ -218,6 +218,7 @@ FieldWork fieldWork(
   AboutApp? about,
   TextShare? share,
   Messenger Function(Session session)? messenger,
+  NotificationSettings? notifications,
 }) {
   var n = 0;
   return FieldWork(
@@ -241,6 +242,7 @@ FieldWork fieldWork(
     about: about,
     share: share ?? FakeShare(),
     messenger: messenger,
+    notifications: notifications,
     newId: () => '00000000-0000-4000-8000-${(++n).toString().padLeft(12, '0')}',
   );
 }

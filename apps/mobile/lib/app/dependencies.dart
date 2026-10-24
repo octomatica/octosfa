@@ -28,6 +28,7 @@ import '../map/map_tiles.dart';
 import '../features/visit/visit_context.dart' show loadTimeZones;
 import '../photos/camera.dart';
 import '../photos/gallery.dart';
+import '../push/push_settings.dart';
 import '../reminders/end_of_day_reminder.dart';
 import '../sync/app_version.dart';
 import '../sync/process_ports.dart';
@@ -112,6 +113,14 @@ class AppDependencies {
       dbId: DatabaseId(file).read(),
       appVersion: appVersion,
     );
+    final reminder = notifications == null
+        ? null
+        : EndOfDayReminder(
+            database,
+            notifications,
+            onError: onSyncError,
+            strings: language?.strings,
+          );
     final work = FieldWork(
       data: FieldData(database, appVersion: appVersion),
       visits: VisitStore(database),
@@ -143,6 +152,21 @@ class AppDependencies {
           refreshToken: core.auth.refresh,
         ),
       ),
+      notifications: notifications == null
+          ? null
+          : NotificationSettings(
+              store: PushSettingsStore(
+                database,
+                core.apiDio,
+                onError: onSyncError,
+              ),
+              osEnabled: notifications.enabled,
+              requestOs: () async {
+                await reminder!.ask(request: true);
+                return notifications.enabled();
+              },
+              openOsSettings: openAppSettings,
+            ),
       tiles: switch (config.stadiaMapsApiKey) {
         final key? => MapTiles(
           apiKey: key,
@@ -159,14 +183,7 @@ class AppDependencies {
       work,
       core.dios,
       background,
-      notifications == null
-          ? null
-          : EndOfDayReminder(
-              database,
-              notifications,
-              onError: onSyncError,
-              strings: language?.strings,
-            ),
+      reminder,
     );
   }
 

@@ -39,6 +39,9 @@ class FakeNotifications implements Notifications {
     permissionRequests++;
     return granted;
   }
+
+  @override
+  Future<bool> enabled() async => granted;
 }
 
 void main() {

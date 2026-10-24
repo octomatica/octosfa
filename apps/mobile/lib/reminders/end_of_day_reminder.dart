@@ -24,6 +24,9 @@ abstract interface class Notifications {
 
   /// Asks the OS for permission to notify; true if granted.
   Future<bool> requestPermission();
+
+  /// Whether the OS lets the app notify now, without asking (ADR-0119).
+  Future<bool> enabled();
 }
 
 /// The reminder at the end of the day (RFC-4 «Конец дня», ADR-0046, Г9): when visits of the

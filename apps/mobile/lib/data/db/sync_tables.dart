@@ -532,6 +532,10 @@ class SyncState extends Table {
   /// The worker was asked for notifications once, after the first finished visit (ADR-0046, Г9).
   static const reminderAsked = 'reminder.permission_asked';
 
+  /// The notification switches of this installation, JSON: the user, `tasks`, `chat_messages` and
+  /// `pending` while a change waits for the server (ADR-0119).
+  static const pushSettings = 'push.settings';
+
   /// `team_status` of the last pull, JSON; absent — not a supervisor (ADR-0056 p. 5, ADR-0059
   /// p. 1).
   static const teamStatus = 'sync.team_status';

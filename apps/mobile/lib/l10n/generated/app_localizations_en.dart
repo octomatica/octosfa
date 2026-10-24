@@ -117,6 +117,38 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settingsTechInfoHint => 'For support';
 
   @override
+  String get notificationsTitle => 'Notifications';
+
+  @override
+  String get notificationsOsOff => 'Notifications are off on this phone';
+
+  @override
+  String get notificationsOsOffHint =>
+      'Allow them in the phone settings to get new tasks and messages.';
+
+  @override
+  String get notificationsOpenSettings => 'Open settings';
+
+  @override
+  String get notificationsTasks => 'Tasks';
+
+  @override
+  String get notificationsTasksHint => 'A new task from your supervisor';
+
+  @override
+  String get notificationsChatMessages => 'Chat messages';
+
+  @override
+  String get notificationsChatMessagesHint => 'Direct, group and team chats';
+
+  @override
+  String get notificationsAnnouncements => 'Announcements';
+
+  @override
+  String get notificationsAnnouncementsHint =>
+      'Always on: the office reaches everyone';
+
+  @override
   String get techInfoHint =>
       'If something does not work, send this to support. There are no passwords here.';
 
