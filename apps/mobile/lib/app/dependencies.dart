@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart' show Locale;
 import 'package:path_provider/path_provider.dart';
 
 import '../api/generated/export.dart';
@@ -28,6 +29,8 @@ import '../map/map_tiles.dart';
 import '../features/visit/visit_context.dart' show loadTimeZones;
 import '../photos/camera.dart';
 import '../photos/gallery.dart';
+import '../push/push_messaging.dart';
+import '../push/push_service.dart';
 import '../push/push_settings.dart';
 import '../reminders/end_of_day_reminder.dart';
 import '../sync/app_version.dart';
@@ -48,6 +51,7 @@ class AppDependencies {
     this._dios,
     this.background,
     this.reminder,
+    this.push,
   );
 
   /// Opens the encrypted database and wires the API clients for [config].
@@ -60,7 +64,9 @@ class AppDependencies {
   /// refreshes wait for a background task's and [background] schedules the upload task
   /// (ADR-0022). [appVersion] goes with every request and is compared with the minimum version
   /// (ADR-0044); null — not told, never «update the app». [language] gives the reminder its texts
-  /// (ADR-0094 p. 9); null — English. Other parameters replace platform parts in tests.
+  /// (ADR-0094 p. 9); null — English. With [messaging] and [pushNotices] the app receives push
+  /// (ADR-0116); the token goes with the language of [language]. Other parameters replace platform
+  /// parts in tests.
   static Future<AppDependencies> create(
     AppConfig config, {
     SecureStore? store,
@@ -77,6 +83,8 @@ class AppDependencies {
     HttpClientAdapter? http,
     String? appVersion,
     LanguageController? language,
+    PushMessaging? messaging,
+    PushNotices? pushNotices,
   }) async {
     loadTimeZones();
     final secrets = store ?? SecureStore();
@@ -121,6 +129,8 @@ class AppDependencies {
             onError: onSyncError,
             strings: language?.strings,
           );
+    // The chat open on the screen: its pushes are not shown (ADR-0116 p. 9).
+    final presence = ChatPresence();
     final work = FieldWork(
       data: FieldData(database, appVersion: appVersion),
       visits: VisitStore(database),
@@ -142,6 +152,7 @@ class AppDependencies {
         projectId: session.project.id,
         userId: session.user.id,
         onError: onSyncError,
+        presence: presence,
         storage: core.storageDio,
         // Photos and files wait here until their message is on the server (ADR-0114 p. 2).
         uploads: Directory('${directory.path}/chat_uploads'),
@@ -184,8 +195,22 @@ class AppDependencies {
       core.dios,
       background,
       reminder,
+      messaging == null || pushNotices == null
+          ? null
+          : PushService(
+              messaging: messaging,
+              tokens: ApiPushTokens(FallbackClient(core.apiDio)),
+              notices: pushNotices,
+              presence: presence,
+              platform: Platform.isIOS ? 'ios' : 'android',
+              locale: () => (language?.strings() ?? _english).localeName,
+              sync: core.sync.sync,
+              onError: onSyncError,
+            ),
     );
   }
+
+  static final _english = lookupAppLocalizations(const Locale('en'));
 
   final AppDatabase database;
   final AuthRepository auth;
@@ -204,9 +229,13 @@ class AppDependencies {
   /// The reminder at the end of the day (ADR-0046); null in tests without notifications.
   final EndOfDayReminder? reminder;
 
+  /// Push (ADR-0116); null without Firebase (a build without its config, tests).
+  final PushService? push;
+
   final List<Dio> _dios;
 
   Future<void> dispose() async {
+    await push?.dispose();
     await sync.dispose();
     for (final dio in _dios) {
       dio.close(force: true);

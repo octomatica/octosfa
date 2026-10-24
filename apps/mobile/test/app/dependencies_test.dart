@@ -11,6 +11,7 @@ import 'package:sfa/reminders/end_of_day_reminder.dart';
 import 'package:sfa/security/secure_store.dart';
 
 import '../helpers/fake_api.dart';
+import '../helpers/push.dart';
 
 void main() {
   late Directory dir;
@@ -21,6 +22,33 @@ void main() {
   });
 
   tearDown(() => dir.deleteSync(recursive: true));
+
+  test('push only with FCM and the notifications; the token goes over the '
+      'API (ADR-0116)', () async {
+    final store = SecureStore(const FlutterSecureStorage());
+    final api = FakeApi();
+    final without = await AppDependencies.create(
+      const AppConfig(apiBaseUrl: 'http://api.test'),
+      store: store,
+      dataDirectory: dir,
+      device: FakeDevice(),
+    );
+    expect(without.push, isNull);
+    await without.dispose();
+
+    final deps = await AppDependencies.create(
+      const AppConfig(apiBaseUrl: 'http://api.test'),
+      store: store,
+      dataDirectory: dir,
+      device: FakeDevice(),
+      http: api,
+      messaging: FakeMessaging(),
+      pushNotices: FakeNotices(),
+    );
+    expect(deps.push, isNotNull);
+    expect(deps.push!.presence.current, isNull);
+    await deps.dispose();
+  });
 
   test(
     'creates the encrypted database with a key from the secure storage',

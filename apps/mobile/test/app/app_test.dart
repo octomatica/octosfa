@@ -6,10 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/app/app.dart';
 import 'package:sfa/features/login/login_bloc.dart';
 import 'package:sfa/features/login/login_screen.dart';
+import 'package:sfa/chat/chat_presence.dart';
+import 'package:sfa/l10n/language.dart';
+import 'package:sfa/push/push_service.dart';
 
 import '../helpers/fake_api.dart';
 import '../helpers/l10n.dart';
 import '../helpers/field_harness.dart';
+import '../helpers/push.dart';
 import '../helpers/still_octopus.dart';
 
 /// Widget tests of the login and project screens through the whole app (task 0.8 «e2e»): real
@@ -93,6 +97,62 @@ void main() {
       expect(offline.count(refreshPath), 1);
     },
   );
+
+  testScreens('push follows the session and the language: the token after '
+      'sign-in, deleted before sign-out, the notifications go after it '
+      '(ADR-0116, P-5)', (tester) async {
+    h.api.routes[loginPath] = (_, _) => FakeReply(200, loginBody());
+    h.api.routes[logoutPath] = (_, _) => const FakeReply(204);
+    final messaging = FakeMessaging();
+    final tokens = FakePushTokens();
+    final notices = FakeNotices();
+    final language = LanguageController();
+    final push = PushService(
+      messaging: messaging,
+      tokens: tokens,
+      notices: notices,
+      presence: ChatPresence(),
+      platform: 'android',
+      locale: () => language.strings().localeName,
+      sync: () async {},
+    );
+    await tester.pumpWidget(
+      SfaApp(
+        auth: h.auth,
+        work: fieldWork(h.database, dir),
+        push: push,
+        language: language,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(notices.channels?['tasks']?.name, 'Tasks');
+    expect(tokens.saved, isEmpty);
+
+    // Nobody signed in at start: nothing of a previous user stays on the screen.
+    expect(notices.cleared, 1);
+    await signIn(tester);
+    expect(tokens.saved, ['token-1 android en']);
+
+    language.choose(AppLanguage.russian);
+    await tester.pumpAndSettle();
+    expect(notices.channels?['tasks']?.name, 'Задачи');
+    expect(tokens.saved.last, 'token-1 android ru');
+
+    await tester.tap(find.byKey(const Key('account.menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('account.signOut')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('signOut.confirm')));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(tokens.removed, 1);
+    expect(messaging.deleted, 1);
+    expect(notices.cleared, 2);
+    expect(find.byKey(const Key('login.submit')), findsOneWidget);
+    await unmount(tester);
+    language.dispose();
+  });
 
   testScreens('S0-M1: wrong password -> message, stays on the login screen', (
     tester,

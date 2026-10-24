@@ -65,6 +65,7 @@ class _AppLoaderState extends State<AppLoader> {
           sync: deps.sync,
           background: deps.background,
           reminder: deps.reminder,
+          push: deps.push,
           language: widget.language,
         );
       }

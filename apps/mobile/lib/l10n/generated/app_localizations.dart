@@ -229,13 +229,13 @@ abstract class AppLocalizations {
   /// No description provided for @reminderTitle.
   ///
   /// In en, this message translates to:
-  /// **'Reminder about unsent visits'**
+  /// **'Notifications'**
   String get reminderTitle;
 
   /// No description provided for @reminderBody.
   ///
   /// In en, this message translates to:
-  /// **'If visits are still on the phone in the evening, the app reminds you to connect to the network. It needs permission to show notifications.'**
+  /// **'The app tells you about new tasks and messages and reminds you in the evening if visits are still on the phone. It needs permission to show notifications.'**
   String get reminderBody;
 
   /// No description provided for @reminderLater.
@@ -1215,6 +1215,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Visits not uploaded at the end of the day'**
   String get reminderChannelDescription;
+
+  /// No description provided for @pushChannelTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks'**
+  String get pushChannelTasks;
+
+  /// No description provided for @pushChannelTasksDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'New tasks from the supervisor'**
+  String get pushChannelTasksDescription;
+
+  /// No description provided for @pushChannelMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages'**
+  String get pushChannelMessages;
+
+  /// No description provided for @pushChannelMessagesDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages in chats'**
+  String get pushChannelMessagesDescription;
+
+  /// No description provided for @pushChannelAnnouncements.
+  ///
+  /// In en, this message translates to:
+  /// **'Announcements'**
+  String get pushChannelAnnouncements;
+
+  /// No description provided for @pushChannelAnnouncementsDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages from the office in «Announcements»'**
+  String get pushChannelAnnouncementsDescription;
 
   /// No description provided for @uploadTitle.
   ///

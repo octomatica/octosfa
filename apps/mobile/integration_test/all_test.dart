@@ -13,6 +13,7 @@ import 'field_task_test.dart' as field_task;
 import 'plan_test.dart' as plan;
 import 'price_hint_test.dart' as price_hint;
 import 'product_block_test.dart' as product_block;
+import 'push_test.dart' as push;
 import 'resilience_test.dart' as resilience;
 import 'russian_test.dart' as russian;
 import 'supervisor_test.dart' as supervisor;
@@ -38,5 +39,6 @@ void main() {
   group('field task', field_task.main);
   group('price hint', price_hint.main);
   group('chat', chat.main);
+  group('push', push.main);
   group('resilience', resilience.main);
 }

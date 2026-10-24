@@ -11,7 +11,15 @@ The section of a version is the release note testers get with the build. CI warn
 
 ### Added
 
+- Notifications about new tasks, chat messages and «Announcements», also with the app closed;
+  a tap opens the task or the chat. A new or changed plan comes to the phone in the background
+  on its own.
 - «Notifications» in the settings: switch notifications about new tasks and chat messages on or off; announcements from the office always come. If the phone does not allow notifications of the app, the section says so and opens the phone settings. A change made without a connection is kept and sent when the network is back.
+
+### Changed
+
+- The question about notifications explains the reminder, tasks and messages; a supervisor also
+  gets it the first time «Chats» is opened.
 
 ## [1.2.1] - 2026-10-24
 
