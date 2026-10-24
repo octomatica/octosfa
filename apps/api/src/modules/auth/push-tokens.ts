@@ -7,6 +7,7 @@ import {
   type AuthDatabase,
   clearPushTokens,
   lockPushDevice,
+  lockPushToken,
   type PushTokenValues,
   pushPrefsOf,
   savePushToken,
@@ -32,8 +33,8 @@ export class PushTokens {
   }
 
   /**
-   * Saves the token on the device of the session; repeatable. A revoked device or a signed-out
-   * session (its access token lives on for minutes) saves nothing.
+   * Saves the token on the device of the session; repeatable. A revoked device, a signed-out
+   * session or a deactivated user (their access token lives on for minutes) saves nothing.
    */
   async save(
     user: CurrentUser,
@@ -41,6 +42,7 @@ export class PushTokens {
     log: FastifyBaseLogger,
   ): Promise<PushWriteResult<void>> {
     const result = await this.db.transaction(async (tx) => {
+      await lockPushToken(tx, values.token);
       const target = await this.#liveDevice(tx, user);
       if (!target) return undefined;
       const moved = await savePushToken(tx, target, values, this.now());
@@ -68,13 +70,11 @@ export class PushTokens {
 
   /** Clears the token of the device of the session; repeatable, also after a revocation. */
   async delete(user: CurrentUser, log: FastifyBaseLogger): Promise<void> {
-    const cleared = await this.db.transaction(async (tx) => {
+    await this.db.transaction(async (tx) => {
       const target = await lockPushDevice(tx, user.sessionId);
-      return target ? clearPushTokens(tx, { deviceId: target.id }) : 0;
+      if (target) await clearPushTokens(tx, { deviceId: target.id });
     });
-    if (cleared > 0) {
-      log.info({ event: "push.token_deleted", user_id: user.id }, "push token deleted");
-    }
+    log.info({ event: "push.token_deleted", user_id: user.id }, "push token deleted");
   }
 
   async settings(user: CurrentUser): Promise<PushSettings> {
@@ -104,7 +104,8 @@ export class PushTokens {
     const target = await lockPushDevice(tx, user.sessionId);
     // Mobile sessions always have a device (CHECK auth_session_device_iff_mobile).
     if (!target) throw new Error("mobile session without a device");
-    return target.revokedAt || target.sessionRevokedAt ? undefined : target.id;
+    const signedOut = target.revokedAt || target.sessionRevokedAt || target.userDeactivatedAt;
+    return signedOut ? undefined : target.id;
   }
 }
 

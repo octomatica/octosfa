@@ -639,25 +639,40 @@ export interface PushTokenValues {
 }
 
 /**
- * The device of a mobile session for a push write: the session is locked `FOR SHARE`, so a sign-out
- * or revocation (`revokeSessions` locks it `FOR UPDATE`) runs before or after the write, never
- * between the check and the write. Undefined for an admin session.
+ * The device of a mobile session for a push write, with what decides whether it may write. Lock
+ * order is that of sign-in, device revocation and anonymization: the device row first (`FOR
+ * UPDATE`), then the session (`FOR SHARE`), so a sign-out (session `FOR UPDATE`) or a revocation
+ * runs before or after the write, never between the check and the write. `auth_session.device_id`
+ * never changes, so it is read without a lock. Undefined for an admin session.
  */
-export async function lockPushDevice(
-  tx: Transaction,
-  sessionId: string,
-): Promise<{ id: string; revokedAt: Date | null; sessionRevokedAt: Date | null } | undefined> {
+export async function lockPushDevice(tx: Transaction, sessionId: string) {
+  const [found] = await tx
+    .select({ deviceId: authSession.deviceId })
+    .from(authSession)
+    .where(eq(authSession.id, sessionId));
+  if (!found?.deviceId) return undefined;
+  const [row] = await tx
+    .select({ id: device.id, revokedAt: device.revokedAt, userId: device.userId })
+    .from(device)
+    .where(eq(device.id, found.deviceId))
+    .for("update");
   const [session] = await tx
-    .select({ deviceId: authSession.deviceId, revokedAt: authSession.revokedAt })
+    .select({ revokedAt: authSession.revokedAt })
     .from(authSession)
     .where(eq(authSession.id, sessionId))
     .for("share");
-  if (!session?.deviceId) return undefined;
-  const [row] = await tx
-    .select({ id: device.id, revokedAt: device.revokedAt })
-    .from(device)
-    .where(eq(device.id, session.deviceId));
-  return row && { ...row, sessionRevokedAt: session.revokedAt };
+  if (!row || !session) return undefined;
+  // An access token issued before a deactivation lives on for minutes without the upload-only mark.
+  const [account] = await tx
+    .select({ deactivatedAt: user.deactivatedAt })
+    .from(user)
+    .where(eq(user.id, row.userId));
+  return {
+    id: row.id,
+    revokedAt: row.revokedAt,
+    sessionRevokedAt: session.revokedAt,
+    userDeactivatedAt: account?.deactivatedAt ?? null,
+  };
 }
 
 const NO_PUSH_TOKEN = {
@@ -668,10 +683,22 @@ const NO_PUSH_TOKEN = {
 } as const;
 
 /**
+ * Makes saves of one token wait for each other (ADR-0116 п. 3): take it first in the transaction,
+ * before `lockPushDevice` — a save locks its own row and then the row that held the token.
+ */
+export async function lockPushToken(tx: Transaction, token: string) {
+  await tx.execute(
+    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`push_token:${token}`}, 0))`,
+  );
+}
+
+/**
  * Saves the token on `deviceId` (ADR-0116 п. 3): one installation, one owner — the token is cleared
  * on any other device row first (another user signed in on the same phone). Two saves of one token
- * wait for each other (advisory lock by the token), so the unique index never fails. Returns how
- * many other rows lost it. `updated_at` stays the last sign-in.
+ * wait for each other (`lockPushToken`), so the unique index never fails. Returns how
+ * many other rows lost it. `updated_at` stays the last sign-in. Call after `lockPushToken` and
+ * `lockPushDevice`. Two installations swapping two tokens at the same moment would lock each
+ * other's rows in opposite order (Postgres aborts one, the app retries): FCM never issues that.
  */
 export async function savePushToken(
   tx: Transaction,
@@ -679,9 +706,6 @@ export async function savePushToken(
   values: PushTokenValues,
   at: Date,
 ): Promise<number> {
-  await tx.execute(
-    sql`SELECT pg_advisory_xact_lock(hashtextextended(${`push_token:${values.token}`}, 0))`,
-  );
   const moved = await tx
     .update(device)
     .set(NO_PUSH_TOKEN)
@@ -701,23 +725,18 @@ export async function savePushToken(
 
 /**
  * Clears the push tokens of one device or of every device of a user (sign-out, revocation,
- * deactivation — ADR-0116 п. 3); the settings stay. Returns how many tokens were cleared.
+ * deactivation — ADR-0116 п. 3); the settings stay. Every row
+ * of the scope is written, with a token or not: a save in progress holds its row, the update waits
+ * for it and then clears the token it wrote.
  */
 export async function clearPushTokens(
   tx: Transaction,
   scope: { deviceId: string } | { userId: string },
-): Promise<number> {
-  const rows = await tx
+): Promise<void> {
+  await tx
     .update(device)
     .set(NO_PUSH_TOKEN)
-    .where(
-      and(
-        "deviceId" in scope ? eq(device.id, scope.deviceId) : eq(device.userId, scope.userId),
-        sql`${device.pushToken} IS NOT NULL`,
-      ),
-    )
-    .returning({ id: device.id });
-  return rows.length;
+    .where("deviceId" in scope ? eq(device.id, scope.deviceId) : eq(device.userId, scope.userId));
 }
 
 export async function pushPrefsOf(tx: Transaction, deviceId: string): Promise<PushPrefs> {

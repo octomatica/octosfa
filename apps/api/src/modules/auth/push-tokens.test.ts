@@ -266,6 +266,62 @@ describe("the token is cleared (P-5, P-6)", () => {
   });
 });
 
+describe("races with sign-in, sign-out, revocation and deactivation", () => {
+  const body = () => ({ token: fcmToken(), platform: "android", locale: "en" });
+  const deviceRow = async (userId: string) => {
+    const [row] = await query<{ id: string }>(
+      h.db.ownerUrl,
+      "SELECT id FROM device WHERE user_id = $1 AND client_device_id = $2",
+      [userId, DEVICE.device_id],
+    );
+    return row?.id ?? "";
+  };
+
+  test("an access token from before a deactivation saves nothing", async () => {
+    const { access_token } = await signIn(USERS.supervisor.email);
+    await h.accounts.deactivate(USERS.supervisor.id);
+    expect((await saveToken(access_token, body())).status).toBe(403);
+    expect((await call("PUT", "push-settings", access_token, { tasks: false })).status).toBe(403);
+    expect(await tokenOn(USERS.supervisor.id)).toBeNull();
+    await h.accounts.reactivate(USERS.supervisor.id);
+  });
+
+  test("saves at the same time as sign-out, a new sign-in and revocation: no deadlock, no token left", async () => {
+    for (let round = 0; round < 5; round++) {
+      const session = await signIn(USERS.fieldWorker.email);
+      const id = await deviceRow(USERS.fieldWorker.id);
+      const results = await Promise.all([
+        saveToken(session.access_token, body()),
+        saveToken(session.access_token, body()),
+        h.app.inject({
+          method: "POST",
+          url: `${MOBILE}/auth/logout`,
+          payload: { refresh_token: session.refresh_token },
+        }),
+        h.app.inject({
+          method: "POST",
+          url: `${MOBILE}/auth/login`,
+          payload: { email: USERS.fieldWorker.email, password: PASSWORD, device: DEVICE },
+        }),
+        h.accounts.revokeDevice(USERS.fieldWorker.id, id).then(() => ({ statusCode: 200 })),
+        h.accounts.deactivate(USERS.fieldWorker.id).then(() => ({ statusCode: 200 })),
+      ]);
+      const statuses = results.map((r) => ("status" in r ? r.status : r.statusCode));
+      expect(statuses.every((s) => s < 500)).toBe(true);
+      for (const r of results) {
+        if ("headers" in r && r.statusCode === 200) {
+          const login = r.json() as { access_token: string; refresh_token: string };
+          secrets.add(login.access_token);
+          secrets.add(login.refresh_token);
+        }
+      }
+      // Revoked and deactivated: whatever order the writes took, no token stays.
+      expect(await tokenOn(USERS.fieldWorker.id)).toBeNull();
+      await h.accounts.reactivate(USERS.fieldWorker.id);
+    }
+  });
+});
+
 describe("push settings", () => {
   test("all on by default; a change keeps the switches it does not name", async () => {
     const fresh = { ...DEVICE, device_id: "a1b2c3d4-install-settings" };
