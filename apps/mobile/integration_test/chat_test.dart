@@ -4,7 +4,9 @@
 // over the WebSocket, and the phone's message gets through a lost answer exactly once and is read
 // (ADR-0109). Task M.11 (ADR-0114): a photo and a PDF of the phone go through the storage with
 // the message, a file and a task card of the office come and the card names the task the pull
-// brought. The whole C-1, C-4 and C-5 of docs/scenarios/messenger.md are M.12.
+// brought. Task M.12: C-4 — without a network the text and the photo wait as «Not sent» and go
+// once each when it is back, the visits of the outbox go as usual; C-5 — the phone is away while
+// the office writes three messages, then catches up in order, without doubles, the counter right.
 //
 //   integration_test/stack.sh up
 //   fvm flutter test integration_test/chat_test.dart --dart-define-from-file=integration_test/stack.json
@@ -12,6 +14,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart' show RequestOptions;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:integration_test/integration_test.dart';
@@ -261,6 +264,163 @@ void main() {
     },
     // Compressing the photo and three uploads on the emulator take longer than 30 seconds.
     timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  /// The messenger of the signed-in field worker in a direct chat with the office, connected.
+  Future<(Messenger, ChatBloc, String)> officeChat(Directory dir) async {
+    await server.setMessenger(project, true);
+    await stack.sync.sync();
+    final user = await stack.userId;
+    final m = messenger = Messenger(
+      api: FallbackClient(stack.apiDio),
+      projectId: project,
+      userId: user,
+      retryEvery: const Duration(seconds: 1),
+      storage: stack.storageDio,
+      uploads: Directory('${dir.path}/uploads'),
+      onError: (error, trace) => fail('messenger: $error\n$trace'),
+      realtime: ChatRealtime(
+        uri: realtimeUri(apiBaseUrl),
+        projectId: project,
+        token: stack.auth.accessToken,
+        refreshToken: stack.auth.refresh,
+      ),
+    );
+    final ready = m.readies.first.timeout(const Duration(seconds: 20));
+    m.resume();
+    await ready;
+    final office = (await m.contacts()).firstWhere(
+      (c) => c.role == ChatRole.projectAdmin,
+    );
+    final chat = await m.openDirect(office.id);
+    final bloc = ChatBloc(m, chat.id)..add(const ChatOpened());
+    addTearDown(bloc.close);
+    await until(bloc, (s) => s.details != null);
+    return (m, bloc, chat.id);
+  }
+
+  /// No network for the phone: REST and the storage fail as a dropped connection, the WebSocket
+  /// is closed; [on] false brings all of it back.
+  Future<void> offline(Messenger m, bool on) async {
+    Break? drop(RequestOptions _) => Break.request;
+    stack.api.rule = on ? drop : null;
+    stack.storage.rule = on ? drop : null;
+    if (on) {
+      await m.pause();
+    } else {
+      final ready = m.readies.first.timeout(const Duration(seconds: 20));
+      m.resume();
+      await ready;
+    }
+  }
+
+  test('C-4: without a network the text and the photo wait as «Not sent» and '
+      'go once each when it is back; the visits go as usual', () async {
+    final dir = Directory.systemTemp.createTempSync('chat_it');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final (m, bloc, chatId) = await officeChat(dir);
+    final (visitId, _) = await stack.finishVisit();
+
+    await offline(m, true);
+    final shot = File('${dir.path}/shot.jpg')
+      ..writeAsBytesSync(img.encodeJpg(img.Image(width: 640, height: 480)));
+    final photo = await m.preparePhoto(shot.path);
+    bloc
+      ..add(const ChatSendRequested('No network here'))
+      ..add(ChatSendRequested('The shelf', attachments: [photo]));
+    final waiting = await until(
+      bloc,
+      (s) => s.pending.length == 2 && s.pending.every((p) => p.failed),
+    );
+    expect(waiting.pending.map((p) => p.text), [
+      'No network here',
+      'The shelf',
+    ]);
+    expect(m.offline, isTrue);
+    // The visit waits in the outbox as well: the messenger does not hold it.
+    expect(await stack.outboxSize(), greaterThan(0));
+
+    await offline(m, false);
+    final sent = await until(
+      bloc,
+      (s) =>
+          s.pending.isEmpty &&
+          s.messages.any((x) => x.text == 'The shelf') &&
+          s.messages.any((x) => x.text == 'No network here'),
+      seconds: 60,
+    );
+    expect(m.offline, isFalse);
+    final texts = await server.messageTexts(project, chatId);
+    expect(texts.where((t) => t == 'No network here'), hasLength(1));
+    expect(texts.where((t) => t == 'The shelf'), hasLength(1));
+    expect(
+      sent.messages.lastWhere((x) => x.text == 'The shelf').attachments,
+      hasLength(1),
+    );
+
+    await stack.sync.sync();
+    expect(await stack.outboxSize(), 0);
+    expect(
+      await server.visitIds(project, await stack.userId),
+      contains(visitId),
+    );
+  }, timeout: const Timeout(Duration(minutes: 3)));
+
+  test(
+    'C-5: the phone is away while the office writes three messages; back, '
+    'it has them in order, without doubles, and the counter is right',
+    () async {
+      final dir = Directory.systemTemp.createTempSync('chat_it');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final (m, bloc, chatId) = await officeChat(dir);
+      await server.sendMessage(project, chatId, 'Before');
+      final seen = await until(
+        bloc,
+        (s) => s.messages.any((x) => x.text == 'Before'),
+      );
+      await bloc.close();
+      // The screen marks it read in the background: done here before the network goes, so the
+      // counter below counts only what came while away.
+      await m.markRead(
+        chatId,
+        seen.messages.lastWhere((x) => x.text == 'Before').seq,
+      );
+
+      await offline(m, true);
+      for (final text in ['One', 'Two', 'Three']) {
+        await server.sendMessage(project, chatId, text);
+      }
+
+      await offline(m, false);
+      await m.refreshChats();
+      final unread = m.chats!.chats.firstWhere((c) => c.id == chatId);
+      expect(unread.unreadCount, 3);
+
+      final again = ChatBloc(m, chatId)..add(const ChatOpened());
+      addTearDown(again.close);
+      final got = await until(
+        again,
+        (s) => s.messages.any((x) => x.text == 'Three'),
+      );
+      final texts = got.messages.map((x) => x.text).toList();
+      expect(
+        texts.where((t) => ['Before', 'One', 'Two', 'Three'].contains(t)),
+        ['Before', 'One', 'Two', 'Three'],
+      );
+      // Each once on the server too: the phone sent nothing twice.
+      final stored = await server.messageTexts(project, chatId);
+      for (final t in ['Before', 'One', 'Two', 'Three']) {
+        expect(stored.where((x) => x == t), hasLength(1), reason: t);
+      }
+      // Opened, the chat is read: the counter goes to zero.
+      final read = await m
+          .watchChats()
+          .map((l) => l.chats.firstWhere((c) => c.id == chatId).unreadCount)
+          .firstWhere((n) => n == 0)
+          .timeout(const Duration(seconds: 20));
+      expect(read, 0);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
   );
 }
 

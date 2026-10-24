@@ -40,6 +40,22 @@
 
 <a id="c-gdpr"></a>**C-9. GDPR.** **Дано** сотрудник писал в чаты. **Когда** выполняются `export-chat-data`, затем `anonymize-user`. **Тогда** выписка содержит его сообщения и вложения; после обезличивания в чатах автор — «Former employee N»; `delete-project-data` не оставляет строк чатов и файлов под `{project}/chat/`.
 
+## Покрытие сценариев тестами
+
+Каждый сценарий проверяется автоматически на уровне, где живёт его правило ([ADR-0115](../adr/0115-messenger-acceptance.md) п. 3); шаги владельца на staging — [demo/README.md](../../demo/README.md#мессенджер-приёмка-c-1c-9).
+
+| Сценарий | API, БД, воркер | Админка (e2e) | Мобилка |
+| --- | --- | --- | --- |
+| C-1 команда | `chat.test.ts` (прочтения, «прочитали N из M», цитата, карточка), `attachments.test.ts` «C-1: a photo in the team chat», `realtime.test.ts` доставка | `chats.spec.ts` — переписка, ответ, «Read» | `chat_screens_test` C-1, `chat_media_test` C-1 (карточка открывает задачу), `chat_cards_test`; интеграционный `chat_test` M.11 (фото до сервера, карточка задачи) |
+| C-2 личный чат и права | `chat.test.ts` «who talks to whom (C-2)», `rules.test.ts` | `chats.spec.ts` — «New chat» | `chat_screens_test` «New chat» |
+| C-3 объявления | `chat.test.ts` «Announcements (C-3)», `attachments.test.ts` «C-3: a PDF…» | `chats.spec.ts` — PDF, только чтение у супервайзера | `chat_screens_test` C-3, `chat_media_test` C-3 |
+| C-4 без сети | — (сервер ничего не знает о сети телефона) | — | `chat_screens_test` C-4; интеграционный `chat_test` C-4 (текст и фото по разу; визит ждёт в outbox и уходит после возврата сети) |
+| C-5 обрыв | `realtime.test.ts` «C-5: a phone offline while three write…» | `chats.spec.ts` — ответ по WebSocket без перезагрузки | `chat_screens_test` C-5; интеграционный `chat_test` C-5 (порядок, без дублей, счётчик) |
+| C-6 изоляция | `isolation.test.ts` (RLS), `chat.test.ts` «isolation (C-6)», `attachments.test.ts` чужие ссылки | — | — |
+| C-7 выключение | `chat.test.ts` «off and on again (C-7)», `realtime.test.ts`, `retention.test.ts` «the switch» | `messenger-settings.spec.ts` | `chat_screens_test` «Chats is the last tab while the project has the messenger…» |
+| C-8 сроки | `retention.test.ts` (сроки), воркер `retention.test.ts` «the messenger (task M.6, C-8)» | `chats.spec.ts` — файл после срока, текст остаётся | `chat_screens_test` / `chat_media_test` C-8 по-русски |
+| C-9 GDPR | `gdpr/commands.test.ts` «chats (C-9)», `erasure.test.ts` | — | — |
+
 ## Задачи
 
 Issues: M.2 [#339](https://github.com/champion-automatica/octosfa/issues/339), M.3 [#340](https://github.com/champion-automatica/octosfa/issues/340), M.4 [#341](https://github.com/champion-automatica/octosfa/issues/341), M.5 [#342](https://github.com/champion-automatica/octosfa/issues/342), M.6 [#343](https://github.com/champion-automatica/octosfa/issues/343), M.7 [#344](https://github.com/champion-automatica/octosfa/issues/344), M.8 [#345](https://github.com/champion-automatica/octosfa/issues/345), M.9 [#346](https://github.com/champion-automatica/octosfa/issues/346), M.10 [#347](https://github.com/champion-automatica/octosfa/issues/347), M.11 [#348](https://github.com/champion-automatica/octosfa/issues/348), M.12 [#349](https://github.com/champion-automatica/octosfa/issues/349).
@@ -93,6 +109,7 @@ Issues: M.2 [#339](https://github.com/champion-automatica/octosfa/issues/339), M
 ### M.12 Приёмка: e2e, демо-данные, staging
 - Сценарии C-1–C-9 в e2e админки и интеграционных тестах мобилки, демо-переписка для staging, отчёт о приёмке.
 - Чувствительное изменение: нет.
+- Сделано ([ADR-0115](../adr/0115-messenger-acceptance.md)): команды `seed-demo-chats` и `expire-demo-chat-files`, интеграционные тесты мобилки C-4 и C-5, C-8 в e2e админки, [покрытие](#покрытие-сценариев-тестами), шаги приёмки в `demo/README.md`.
 
 ## Что нужно от владельца
 
