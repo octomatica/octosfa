@@ -115,7 +115,7 @@ services:
       PLATFORM_ADMIN_PASSWORD: ${PLATFORM_ADMIN_PASSWORD:?is not set}
     command: ["node", "apps/api/scripts/create-platform-admin.ts"]
 
-  # GDPR requests (task 7.5, ADR-0091, ADR-0096, ADR-0104): `delete-project-data`,
+  # GDPR requests (task 7.5, ADR-0091, ADR-0096, ADR-0107): `delete-project-data`,
   # `delete-client-data`, `anonymize-user` and `export-chat-data` (writes to a folder mounted with
   # `-v`, the root filesystem is read-only), run by hand
   # (docs/runbooks/gdpr-requests.md), never by deploy.sh. The only service besides migrate with the

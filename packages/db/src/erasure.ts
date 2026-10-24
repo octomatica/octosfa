@@ -443,7 +443,7 @@ export interface ChatExport {
 }
 
 /**
- * Chat data of a person in a project (ADR-0100 п. 10, ADR-0104): the chats they are or were a
+ * Chat data of a person in a project (ADR-0100 п. 10, ADR-0107): the chats they are or were a
  * member of or wrote to, and the messages they wrote with their attachments, in the order of
  * chats and numbers. Messages of other people are not included. Changes nothing; one snapshot,
  * so a message written meanwhile is either there with its chat and attachments or not at all.

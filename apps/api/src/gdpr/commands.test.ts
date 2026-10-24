@@ -1,6 +1,6 @@
 // GDPR commands (task 7.5, ADR-0091), scenario S7-4 against MinIO and the database of
 // packages/db/gate/seed.sql: project A of client A is deleted; project A2 of the same client and
-// project B of client B keep their rows and files. Chats (task M.7, ADR-0104): scenario C-9.
+// project B of client B keep their rows and files. Chats (task M.7, ADR-0107): scenario C-9.
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

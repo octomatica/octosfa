@@ -2,7 +2,7 @@
 // `delete-client-data` (ADR-0096) and `anonymize-user`, run by us on a request of the client (the controller, RFC-0) by
 // docs/runbooks/gdpr-requests.md. All print a report and change nothing by default; `--execute`
 // asks to type the project or client name (or the email) before anything irreversible.
-// `export-chat-data` (ADR-0100 п. 10, ADR-0104) changes nothing: it writes a person's chat data
+// `export-chat-data` (ADR-0100 п. 10, ADR-0107) changes nothing: it writes a person's chat data
 // to a folder.
 // They connect as the schema owner (DATABASE_URL_OWNER): the application roles cannot delete
 // visits, photos or config versions, nor change an email (ADR-0091 п. 1).
@@ -391,7 +391,7 @@ const extension = (key: string) => /\.[a-z0-9]{1,5}$/i.exec(key)?.[0].toLowerCas
 
 /**
  * `export-chat-data --project <id> --user <email> --out <folder>`, or `--tenant <client> --project
- * <project>` (ADR-0100 п. 10, ADR-0104): the chats of the person in the project, the messages they
+ * <project>` (ADR-0100 п. 10, ADR-0107): the chats of the person in the project, the messages they
  * wrote and their attachments go to `<folder>/chat-export-<user id>-<time>/`: `chat-data.json` and
  * `files/`. Messages of other people are not exported. Texts are never printed: the output goes
  * to the log of the request. Exit code: 0 — written, or nothing to write; 1 — nothing done.
