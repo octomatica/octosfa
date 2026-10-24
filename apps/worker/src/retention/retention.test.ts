@@ -372,6 +372,40 @@ describe("the messenger (task M.6, C-8)", () => {
     expect(left?.n).toBe(0);
   }, 120_000);
 
+  test("an attachment never sent goes by its own term", async () => {
+    const [m] = await chatWith(a, [{ expires: FUTURE, files: [{ kind: "file", expires: PAST }] }]);
+    const [file] = m?.files ?? [];
+    if (!file) throw new Error("no file");
+    // Detached from its message: an upload whose message was never sent (ADR-0101 п. 6).
+    await query(
+      db.ownerUrl,
+      "UPDATE chat_attachment SET message_id = NULL, position = NULL WHERE id = $1",
+      [file.id],
+    );
+    const result = await runRetention({ db: app, files, logger, now: () => NOW });
+    expect(result).toMatchObject({ chatFiles: 1, failed: 0 });
+    expect(await stored(file.key)).toBe(false);
+    expect((await fileRow(file.id))?.deleted_at).toEqual(NOW);
+  });
+
+  test("a storage failure leaves the files due and unmarked; the repeat deletes them", async () => {
+    const [m] = await chatWith(a, [{ expires: FUTURE, files: [{ kind: "photo", expires: PAST }] }]);
+    const [photo] = m?.files ?? [];
+    if (!photo) throw new Error("no file");
+    const broken: PhotoFiles = {
+      ...files,
+      remove: () => Promise.reject(Object.assign(new Error("storage down"), { code: "EAI_AGAIN" })),
+    };
+    const failed = await runRetention({ db: app, files: broken, logger, now: () => NOW });
+    expect(failed.failed).toBeGreaterThan(0);
+    expect((await fileRow(photo.id))?.deleted_at).toBeNull();
+    expect(await stored(photo.key)).toBe(true);
+    const repeat = await runRetention({ db: app, files, logger, now: () => NOW });
+    expect(repeat).toMatchObject({ chatFiles: 1, failed: 0 });
+    expect((await fileRow(photo.id))?.deleted_at).toEqual(NOW);
+    expect(await stored(thumbKey(photo.key))).toBe(false);
+  });
+
   test("without photo storage messages are cleared, files wait for it", async () => {
     const [due] = await chatWith(a, [{ expires: PAST, files: [{ kind: "file", expires: PAST }] }]);
     const [file] = due?.files ?? [];

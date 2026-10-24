@@ -291,6 +291,32 @@ describe("the terms", () => {
     expect(after[FILE.recent]).toBe("2026-11-10T09:59:00.000Z");
   });
 
+  test("a preview counts files of live messages only", async () => {
+    await reset();
+    // Files 3 → 1 month: uploaded on 2026-09-01, the recent file and the files of the deleted
+    // message and of no message would all be due; only the first one counts.
+    await query(
+      h.db.ownerUrl,
+      "UPDATE chat_attachment SET uploaded_at = '2026-09-01T10:00:00Z' WHERE id = ANY($1)",
+      [[FILE.recent, FILE.deleted, FILE.unsent]],
+    );
+    await query(
+      h.db.ownerUrl,
+      "UPDATE chat_attachment SET expires_at = '2027-01-01T10:00:00Z' WHERE id = ANY($1)",
+      [[FILE.deleted, FILE.unsent]],
+    );
+    const res = await call(
+      "GET",
+      "/messenger-settings/preview?retention_months=12&media_retention_months=1",
+    );
+    expect(res.json()).toMatchObject({ shorter: true, files: { date: "2026-10-29", count: 1 } });
+    await query(
+      h.db.ownerUrl,
+      `UPDATE chat_attachment SET uploaded_at = created_at WHERE id = ANY($1)`,
+      [[FILE.recent, FILE.deleted, FILE.unsent]],
+    );
+  });
+
   test("a preview of the same or longer terms is not shorter and deletes nothing", async () => {
     await reset();
     const res = await call(
