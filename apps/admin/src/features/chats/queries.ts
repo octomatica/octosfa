@@ -10,10 +10,12 @@ import {
   type ChatMessage,
   type ChatReply,
   contiguousEnd,
+  type LocalAttachment,
   mergeMessages,
   messengerUnavailable,
 } from "@/lib/chat";
 import { ApiError, unwrap } from "@/lib/errors";
+import { fileBase64 } from "@/lib/outlet-file";
 
 export const chatKeys = {
   list: (projectId: string) => ["projects", projectId, "chat-list"] as const,
@@ -254,20 +256,51 @@ export interface Outgoing {
   text: string;
   reply_to: ChatReply | null;
   entity: ChatEntity | null;
+  attachments: LocalAttachment[];
+  /** Attachments already uploaded by an earlier try: not sent again. */
+  uploaded?: ReadonlySet<string>;
+  onUploaded?: (attachmentId: string) => void;
 }
 
-/** Sends a message by its own id: a repeat after a failure is the same message (ADR-0102 п. 5). */
+/**
+ * Sends a message by its own id: a repeat after a failure is the same message (ADR-0102 п. 5).
+ * Its photos and files go first, one by one, each by its own id through the API (the bucket has no
+ * CORS, ADR-0106 п. 3); the message names them in `attachment_ids`.
+ */
 export function useSendMessage(projectId: string, chatId: string) {
   const { client } = useApi();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async (m: Outgoing) =>
-      unwrap(
+    mutationFn: async (m: Outgoing) => {
+      for (const a of m.attachments) {
+        if (m.uploaded?.has(a.id)) continue;
+        unwrap(
+          await client.PUT(
+            "/api/admin/v1/projects/{projectId}/chats/{chatId}/attachments/{attachmentId}",
+            {
+              params: { path: { projectId, chatId, attachmentId: a.id } },
+              body: {
+                content_type: a.content_type,
+                file_name: a.file_name,
+                content_base64: await fileBase64(a.file),
+              },
+            },
+          ),
+        );
+        m.onUploaded?.(a.id);
+      }
+      return unwrap(
         await client.PUT("/api/admin/v1/projects/{projectId}/chats/{chatId}/messages/{messageId}", {
           params: { path: { projectId, chatId, messageId: m.id } },
-          body: { text: m.text, reply_to_id: m.reply_to?.id ?? null, entity: m.entity },
+          body: {
+            text: m.text,
+            reply_to_id: m.reply_to?.id ?? null,
+            entity: m.entity,
+            attachment_ids: m.attachments.map((a) => a.id),
+          },
         }),
-      ),
+      );
+    },
     onSuccess: (message) => {
       void queryClient.invalidateQueries({ queryKey: chatKeys.list(projectId) });
       const history = queryClient.getQueryData<History>(chatKeys.messages(projectId, chatId));
@@ -399,5 +432,30 @@ export function useRemoveMember(projectId: string, chatId: string) {
         queryClient.invalidateQueries({ queryKey: chatKeys.chat(projectId, chatId) }),
         queryClient.invalidateQueries({ queryKey: chatKeys.list(projectId) }),
       ]),
+  });
+}
+
+/** Fresh download links of an attachment whose links in the history expired (ADR-0106 п. 6). */
+export function useAttachmentLinks(
+  projectId: string,
+  chatId: string,
+  attachmentId: string,
+  enabled: boolean,
+) {
+  const { client } = useApi();
+  return useQuery({
+    enabled,
+    queryKey: ["projects", projectId, "chat-attachment", attachmentId],
+    queryFn: async () =>
+      unwrap(
+        await client.GET(
+          "/api/admin/v1/projects/{projectId}/chats/{chatId}/attachments/{attachmentId}",
+          { params: { path: { projectId, chatId, attachmentId } } },
+        ),
+      ),
+    // A link lives 15 minutes: read again before it expires.
+    staleTime: 10 * 60_000,
+    refetchInterval: 10 * 60_000,
+    retry: false,
   });
 }

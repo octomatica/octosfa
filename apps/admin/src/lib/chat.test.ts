@@ -2,21 +2,29 @@
 // (task M.8, ADR-0102 п. 7, ADR-0108 п. 3, 6).
 import { describe, expect, test } from "vitest";
 import {
+  attachmentsLabel,
   type Chat,
+  type ChatAttachment,
   type ChatMessage,
   cardParam,
   chatErrorCode,
   chatTitle,
   contiguousEnd,
   dayLabel,
+  fileSize,
   initials,
+  linksFresh,
   listTime,
+  MAX_FILE_BYTES,
+  MAX_PHOTO_BYTES,
   mergeMessages,
+  messageBody,
   parseCard,
   previewText,
   readMark,
   readMarkText,
   sendErrorText,
+  toAttachment,
 } from "./chat";
 import { ApiError } from "./errors";
 
@@ -47,6 +55,7 @@ const message = (seq: number, overrides: Partial<ChatMessage> = {}): ChatMessage
   text: `m${seq}`,
   reply_to: null,
   entity: null,
+  attachments: [],
   created_at: "2026-10-24T08:00:00.000Z",
   deleted_at: null,
   read_count: 0,
@@ -79,6 +88,7 @@ describe("preview", () => {
     author: ANNA,
     text: "Hi",
     entity: null,
+    attachments: [],
     created_at: "2026-10-24T08:00:00.000Z",
     deleted_at: null,
     ...o,
@@ -181,5 +191,83 @@ describe("cards and errors", () => {
     expect(sendErrorText(new TypeError("Failed to fetch"))).toBeUndefined();
     expect(chatErrorCode(new ApiError(400, "x"))).toBeUndefined();
     expect(chatErrorCode(new ApiError(403, "x", { code: 1 }))).toBeUndefined();
+  });
+});
+
+describe("attachments", () => {
+  const file = (name: string, size = 10, type = "") => {
+    const f = new File(["x"], name, { type });
+    Object.defineProperty(f, "size", { value: size });
+    return f;
+  };
+
+  test("the type follows the name; photos up to 2 MB, files up to 20 MB, others refused", () => {
+    expect(toAttachment(file("shelf.JPG"), UUID)).toEqual({
+      attachment: expect.objectContaining({
+        id: UUID,
+        file_name: "shelf.JPG",
+        content_type: "image/jpeg",
+        kind: "photo",
+        size_bytes: 10,
+      }),
+    });
+    // A CSV that Windows reports as Excel is still a CSV.
+    const csv = toAttachment(file("plan.csv", 10, "application/vnd.ms-excel"));
+    expect("attachment" in csv && csv.attachment.content_type).toBe("text/csv");
+    const xlsx = toAttachment(file("plan.xlsx"));
+    expect("attachment" in xlsx && xlsx.attachment.kind).toBe("file");
+    expect(toAttachment(file("shot.png"))).toEqual({
+      error: "shot.png: only JPEG photos and PDF, XLSX, XLS, CSV files.",
+    });
+    expect(toAttachment(file("big.jpg", MAX_PHOTO_BYTES + 1))).toEqual({
+      error: "big.jpg: a photo up to 2 MB.",
+    });
+    expect(toAttachment(file("big.pdf", MAX_FILE_BYTES + 1))).toEqual({
+      error: "big.pdf: a file up to 20 MB.",
+    });
+    expect("attachment" in toAttachment(file("ok.pdf", MAX_FILE_BYTES))).toBe(true);
+  });
+
+  test("sizes, labels and links", () => {
+    expect(fileSize(300)).toBe("1 KB");
+    expect(fileSize(820 * 1024)).toBe("820 KB");
+    expect(fileSize(1.4 * 1024 * 1024)).toBe("1.4 MB");
+    const photo = { kind: "photo" as const, file_name: "a.jpg" };
+    const pdf = { kind: "file" as const, file_name: "plan.pdf" };
+    expect(attachmentsLabel([photo])).toBe("Photo");
+    expect(attachmentsLabel([photo, photo, photo])).toBe("3 photos");
+    expect(attachmentsLabel([pdf])).toBe("plan.pdf");
+    expect(attachmentsLabel([photo, pdf])).toBe("Photo, plan.pdf");
+    expect(messageBody({ text: " ", entity: null, attachments: [pdf] })).toBe("plan.pdf");
+    expect(messageBody({ text: "", entity: null, deleted_at: "2026-10-24T09:00:00.000Z" })).toBe(
+      "Message deleted",
+    );
+    expect(
+      previewText(
+        chat({
+          last_message: { ...message(1, { text: "" }), attachments: [photo] as ChatAttachment[] },
+        }),
+        ME,
+      ),
+    ).toBe("Photo");
+
+    const now = Date.parse("2026-10-24T09:00:00.000Z");
+    const links = (expires: string | null, url: string | null = "https://b2.test/a") => ({
+      url,
+      links_expire_at: expires,
+    });
+    expect(linksFresh(links("2026-10-24T09:10:00.000Z"), now)).toBe(true);
+    expect(linksFresh(links("2026-10-24T09:00:20.000Z"), now)).toBe(false);
+    expect(linksFresh(links(null), now)).toBe(false);
+    expect(linksFresh(links("2026-10-24T09:10:00.000Z", null), now)).toBe(false);
+  });
+
+  test("what a refused attachment says", () => {
+    const refused = (status: number, code: string) =>
+      new ApiError(status, "no", { statusCode: status, message: "no", code });
+    expect(sendErrorText(refused(422, "invalid_attachment"))).toBe(
+      "An attachment cannot be sent any more: remove it and attach the file again.",
+    );
+    expect(sendErrorText(refused(422, "too_large"))).toBe("The file is larger than allowed.");
   });
 });

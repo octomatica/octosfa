@@ -1,7 +1,7 @@
-// Acceptance of task M.8 (docs/scenarios/messenger.md, C-1, C-3, C-5 without attachments): the
-// Project admin and a supervisor write to each other in «Chats»; the answer arrives over the
-// WebSocket without a reload, the read mark follows, «Announcements» is read only for the
-// supervisor. Runs on its own client «Kappa» so the other specifications see no new members.
+// Acceptance of task M.8 (docs/scenarios/messenger.md, C-1, C-3, C-5): the Project admin and a
+// supervisor write to each other in «Chats»; the answer arrives over the WebSocket without a
+// reload, the read mark follows, a file reaches the other side, «Announcements» is read only for
+// the supervisor. Runs on its own client «Kappa» so the other specifications see no new members.
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { ADMIN_API, adminLogin, call, projectMenu, signIn } from "./api";
 import { PASSWORD, USERS } from "./env";
@@ -106,6 +106,22 @@ test("C-1, C-3, C-5: two people write in «Chats», the answer comes live, Annou
   await expect(
     officeLog.getByRole("article", { name: "You: Hello from the office" }),
   ).toContainText("Read");
+
+  // A file goes through the API to the bucket before the message; the other side downloads it.
+  await office.locator('input[type="file"]').setInputFiles({
+    name: "plan.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from("code;qty\nS1;5\n"),
+  });
+  await office.getByRole("textbox", { name: "Message" }).fill("Plan attached");
+  await office.getByRole("button", { name: "Send" }).click();
+  await expect(officeLog.getByRole("article", { name: "You: Plan attached" })).toContainText(
+    "plan.csv",
+  );
+  const withFile = leadLog.getByRole("article", { name: "Kira Office: Plan attached" });
+  const download = withFile.getByRole("link", { name: "Download plan.csv" });
+  // The link is signed by the API for the bucket (here MinIO inside the test network).
+  await expect(download).toHaveAttribute("href", /\.csv\?.*X-Amz-Signature=/);
 
   // «Announcements»: the office writes, the supervisor only reads.
   await officeList.getByRole("button", { name: /Announcements/ }).click();

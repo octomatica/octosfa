@@ -9,6 +9,7 @@ import {
   chatTitle,
   dayKey,
   dayLabel,
+  type LocalAttachment,
   type PendingMessage,
   sendErrorText,
 } from "@/lib/chat";
@@ -130,7 +131,16 @@ export function ChatView({
     ]);
     atBottom.current = true;
     try {
-      await send.mutateAsync(message);
+      await send.mutateAsync({
+        ...message,
+        uploaded: new Set(message.uploaded),
+        onUploaded: (attachmentId) =>
+          setPending((list) =>
+            list.map((p) =>
+              p.id === message.id ? { ...p, uploaded: [...p.uploaded, attachmentId] } : p,
+            ),
+          ),
+      });
       setPending((list) => list.filter((p) => p.id !== message.id));
     } catch (err) {
       setPending((list) =>
@@ -141,7 +151,7 @@ export function ChatView({
     }
   }
 
-  function compose(text: string) {
+  function compose(text: string, attachments: LocalAttachment[]) {
     const reply = replyTo && {
       id: replyTo.id,
       seq: replyTo.seq,
@@ -154,6 +164,8 @@ export function ChatView({
       text,
       reply_to: reply ?? null,
       entity: card ?? null,
+      attachments,
+      uploaded: [],
       status: "sending",
     });
     setReplyTo(undefined);

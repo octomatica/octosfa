@@ -15,6 +15,24 @@ export type ChatEntity = Schemas["ChatEntity"];
 export type ChatReply = Schemas["ChatReply"];
 export type ChatPerson = Schemas["ChatPerson"];
 export type ChatPreview = Schemas["ChatMessagePreview"];
+export type ChatAttachment = Schemas["ChatAttachment"];
+export type ChatContentType = Schemas["ChatContentTypeInput"];
+
+/** Photos and files in a message, and their limits (ADR-0106 п. 4, 5). */
+export const MAX_ATTACHMENTS = 10;
+export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+/** A photo or file chosen in the admin, uploaded by its own id before the message goes. */
+export interface LocalAttachment {
+  /** The id the client made: uploading again is the same attachment (ADR-0106 п. 1). */
+  id: string;
+  file: Blob;
+  file_name: string;
+  content_type: ChatContentType;
+  kind: "photo" | "file";
+  size_bytes: number;
+}
 
 /** A message on its way: shown under the history until the server accepts it (ADR-0108 п. 4). */
 export interface PendingMessage {
@@ -23,6 +41,9 @@ export interface PendingMessage {
   text: string;
   reply_to: ChatReply | null;
   entity: ChatEntity | null;
+  attachments: LocalAttachment[];
+  /** Attachments the server already has: «Retry» does not upload them again. */
+  uploaded: string[];
   status: "sending" | "failed";
   /** Why the server refused it; none — the server was out of reach. */
   error?: string | undefined;
@@ -64,11 +85,90 @@ export function previewText(chat: Chat, me: string): string {
   const m = t().chats;
   const last = chat.last_message;
   if (!last) return m.noMessages;
-  const body = last.deleted_at
-    ? m.deleted
-    : last.text.trim() || (last.entity ? entityLabel(last.entity) : "");
+  const body = messageBody(last);
   if (last.author.id === me) return m.youSaid(body);
   return chat.kind === "direct" ? body : m.someoneSaid(personName(last.author), body);
+}
+
+/**
+ * What a message says in a word for the list and for screen readers: its text, else its card,
+ * else its photos and files; a deleted one — «Message deleted».
+ */
+export function messageBody(m: {
+  text: string;
+  entity: ChatEntity | null;
+  attachments?: readonly Pick<ChatAttachment, "kind" | "file_name">[];
+  deleted_at?: string | null;
+}): string {
+  if (m.deleted_at) return t().chats.deleted;
+  return (
+    m.text.trim() || (m.entity ? entityLabel(m.entity) : attachmentsLabel(m.attachments ?? []))
+  );
+}
+
+/** A message of photos and files alone, in the list: «Photo», «3 photos» or the file's name. */
+export function attachmentsLabel(
+  attachments: readonly Pick<ChatAttachment, "kind" | "file_name">[],
+) {
+  const m = t().chats;
+  const photos = attachments.filter((a) => a.kind === "photo").length;
+  const file = attachments.find((a) => a.kind === "file");
+  if (file && photos === 0) return file.file_name;
+  if (photos === 1 && !file) return m.photo;
+  if (photos > 0 && !file) return m.photos(photos);
+  return attachments.map((a) => (a.kind === "photo" ? m.photo : a.file_name)).join(", ");
+}
+
+const BY_EXTENSION: Record<string, ChatContentType> = {
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  pdf: "application/pdf",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  xls: "application/vnd.ms-excel",
+  csv: "text/csv",
+};
+
+/** What the file input offers: the types the API takes (ADR-0106 п. 4). */
+export const ACCEPT = Object.keys(BY_EXTENSION)
+  .map((ext) => `.${ext}`)
+  .join(",");
+
+/**
+ * A chosen file as an attachment, or why it cannot be one. The type follows the name: browsers
+ * report CSV and XLS differently (`application/vnd.ms-excel` for a CSV on Windows).
+ */
+export function toAttachment(
+  file: File,
+  id = crypto.randomUUID(),
+): { attachment: LocalAttachment } | { error: string } {
+  const m = t().chats;
+  const ext = file.name.split(".").at(-1)?.toLowerCase() ?? "";
+  const content_type = BY_EXTENSION[ext];
+  if (!content_type) return { error: m.wrongType(file.name) };
+  const kind = content_type === "image/jpeg" ? "photo" : "file";
+  if (kind === "photo" && file.size > MAX_PHOTO_BYTES) return { error: m.photoTooBig(file.name) };
+  if (kind === "file" && file.size > MAX_FILE_BYTES) return { error: m.fileTooBig(file.name) };
+  return {
+    attachment: { id, file, file_name: file.name, content_type, kind, size_bytes: file.size },
+  };
+}
+
+/** «820 KB», «1.4 MB». */
+export function fileSize(bytes: number): string {
+  const m = t().chats;
+  const format = (n: number) =>
+    new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 1 }).format(n);
+  if (bytes < 1024 * 1024) return m.kilobytes(format(Math.max(1, Math.round(bytes / 1024))));
+  return m.megabytes(format(bytes / (1024 * 1024)));
+}
+
+/** The download links of an attachment still work for at least half a minute (ADR-0106 п. 6). */
+export function linksFresh(
+  attachment: Pick<ChatAttachment, "links_expire_at" | "url">,
+  now = Date.now(),
+): boolean {
+  if (!attachment.url || !attachment.links_expire_at) return false;
+  return Date.parse(attachment.links_expire_at) - now > 30_000;
 }
 
 const sameDay = (a: Date, b: Date) =>
@@ -227,6 +327,10 @@ export function sendErrorText(err: unknown): string | undefined {
       return m.invalidEntity;
     case "invalid_reply":
       return m.invalidReply;
+    case "invalid_attachment":
+      return m.invalidAttachment;
+    case "too_large":
+      return m.tooLarge;
   }
   // Out of reach or the server failed: the same message can go again.
   if (!(err instanceof ApiError) || err.status >= 500) return undefined;

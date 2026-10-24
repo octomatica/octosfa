@@ -31,6 +31,8 @@ while the page is open; there are no browser notifications. Your field workers w
 
 - Type in **Message** and press Enter or **Send**; Shift+Enter starts a new line.
 - **Reply** quotes a message; **Delete** removes your own message for everyone.
+- **Attach** (the paper clip) adds JPEG photos up to 2 MB and PDF, XLSX, XLS, CSV files up to 20 MB,
+  up to 10 in a message. A photo opens full size, a file downloads.
 - **Send to chat** on a task or visit opens **Chats** with its card: choose a chat, and the card
   goes with your next message.
 - Under your message: **Delivered** or **Read** in a direct chat, **Read by N of M** in a group or

@@ -80,6 +80,7 @@ const message = (
   text: `Message ${seq}`,
   reply_to: null,
   entity: null,
+  attachments: [],
   created_at: today(10 - seq),
   deleted_at: null,
   read_count: 0,
@@ -294,7 +295,12 @@ describe("list and chat", () => {
     expect(await screen.findByText("Not sent")).toBeTruthy();
     expect((box as HTMLTextAreaElement).value).toBe("");
     const firstId = new URL(sent[0]?.url ?? "").pathname.split("/").at(-1);
-    expect(await sent[0]?.json()).toEqual({ text: "On my way", reply_to_id: null, entity: null });
+    expect(await sent[0]?.json()).toEqual({
+      text: "On my way",
+      reply_to_id: null,
+      entity: null,
+      attachment_ids: [],
+    });
 
     fail = false;
     await u.click(screen.getByRole("button", { name: "Retry" }));
@@ -336,7 +342,12 @@ describe("reply, delete and read-only chats", () => {
     await u.type(screen.getByLabelText("Message"), "Thanks");
     await u.click(screen.getByRole("button", { name: "Send" }));
     await waitFor(() =>
-      expect(body).toEqual({ text: "Thanks", reply_to_id: id("2b", 3), entity: null }),
+      expect(body).toEqual({
+        text: "Thanks",
+        reply_to_id: id("2b", 3),
+        entity: null,
+        attachment_ids: [],
+      }),
     );
     expect(await within(log).findByRole("article", { name: "You: Thanks" })).toBeTruthy();
 
@@ -491,6 +502,139 @@ describe("reply, delete and read-only chats", () => {
   });
 });
 
+describe("attachments", () => {
+  const attachInput = () => document.querySelector('input[type="file"]') as HTMLInputElement;
+  const saved = (a: { id: string; kind: "photo" | "file"; name: string }, minutes = 15) => ({
+    id: a.id,
+    kind: a.kind,
+    content_type: a.kind === "photo" ? "image/jpeg" : "application/pdf",
+    size_bytes: 2048,
+    file_name: a.name,
+    deleted: false,
+    url: `https://b2.example.test/${a.name}`,
+    preview_url: a.kind === "photo" ? `https://b2.example.test/${a.name}_400` : null,
+    links_expire_at: new Date(Date.now() + minutes * 60_000).toISOString(),
+  });
+
+  test("photos and files go first by their own ids, then the message names them; «Retry» does not upload again", async () => {
+    const { fake, history } = server();
+    const uploads: { id: string; body: Record<string, string> }[] = [];
+    let failPdf = true;
+    fake.onMatch("PUT", new RegExp(`^${P}/chats/${DIRECT}/attachments/`), async (r) => {
+      const attachmentId = new URL(r.url).pathname.split("/").at(-1) as string;
+      const body = await r.json();
+      uploads.push({ id: attachmentId, body });
+      if (body.file_name === "plan.pdf" && failPdf) throw new TypeError("Failed to fetch");
+      return json(
+        201,
+        saved({
+          id: attachmentId,
+          kind: body.content_type === "image/jpeg" ? "photo" : "file",
+          name: body.file_name,
+        }),
+      );
+    });
+    const messages: Record<string, unknown>[] = [];
+    fake.onMatch("PUT", new RegExp(`^${P}/chats/${DIRECT}/messages/`), async (r) => {
+      const body = await r.json();
+      messages.push(body);
+      const ids = body.attachment_ids as string[];
+      const m = message(4, DIRECT, {
+        id: new URL(r.url).pathname.split("/").at(-1) as string,
+        author: { id: ME, name: "Test user" },
+        text: body.text,
+        attachments: [
+          saved({ id: ids[0] as string, kind: "photo", name: "shelf.jpg" }),
+          saved({ id: ids[1] as string, kind: "file", name: "plan.pdf" }),
+        ] as ChatMessage["attachments"],
+      });
+      history[DIRECT]?.push(m);
+      return json(200, m);
+    });
+    await open(fake, `${CHATS}?chat=${DIRECT}`);
+    await screen.findByLabelText("Message");
+    const u = userEvent.setup({ applyAccept: false });
+    await u.upload(attachInput(), [
+      new File(["jpeg"], "shelf.jpg", { type: "image/jpeg" }),
+      new File(["png"], "shot.png", { type: "image/png" }),
+      new File(["pdf"], "plan.pdf", { type: "application/pdf" }),
+    ]);
+    expect(
+      screen.getByText("shot.png: only JPEG photos and PDF, XLSX, XLS, CSV files."),
+    ).toBeTruthy();
+    const chosen = screen.getByRole("list", { name: "Attachments" });
+    expect(within(chosen).getByText("shelf.jpg")).toBeTruthy();
+    expect(within(chosen).getByText("plan.pdf")).toBeTruthy();
+
+    // Photos and files alone are a message.
+    await u.click(screen.getByRole("button", { name: "Send" }));
+    expect(await screen.findByText("Not sent")).toBeTruthy();
+    expect(screen.getByRole("article", { name: "You: Photo, plan.pdf" })).toBeTruthy();
+    expect(uploads.map((x) => x.body.file_name)).toEqual(["shelf.jpg", "plan.pdf"]);
+    expect(uploads[0]?.body).toEqual({
+      content_type: "image/jpeg",
+      file_name: "shelf.jpg",
+      content_base64: btoa("jpeg"),
+    });
+    expect(messages).toHaveLength(0);
+
+    failPdf = false;
+    await u.click(screen.getByRole("button", { name: "Retry" }));
+    const log = screen.getByRole("log", { name: "Messages" });
+    const sent = await within(log).findByRole("article", { name: "You: Photo, plan.pdf" });
+    await waitFor(() => expect(within(log).queryByText("Not sent")).toBeNull());
+    // The photo was not uploaded again; the message names both in their order.
+    expect(uploads.map((x) => x.body.file_name)).toEqual(["shelf.jpg", "plan.pdf", "plan.pdf"]);
+    expect(messages[0]).toMatchObject({
+      text: "",
+      attachment_ids: [uploads[0]?.id, uploads[1]?.id],
+    });
+    expect(
+      within(sent).getByRole("link", { name: "Open photo shelf.jpg" }).getAttribute("href"),
+    ).toBe("https://b2.example.test/shelf.jpg");
+    expect(within(sent).getByRole("link", { name: "Download plan.pdf" })).toBeTruthy();
+    expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
+  });
+
+  test("history: expired links are read again; a removed file says so; a chip comes off the input", async () => {
+    const { fake, history } = server();
+    const old = saved({ id: id("3a", 1), kind: "file", name: "old.pdf" }, -1);
+    history[DIRECT]?.push(
+      message(4, DIRECT, {
+        text: "Files",
+        attachments: [
+          old,
+          {
+            ...saved({ id: id("3a", 2), kind: "photo", name: "gone.jpg" }),
+            deleted: true,
+            url: null,
+            preview_url: null,
+            links_expire_at: null,
+          },
+        ] as ChatMessage["attachments"],
+      }),
+    );
+    fake.on(`GET ${P}/chats/${DIRECT}/attachments/${id("3a", 1)}`, () =>
+      json(200, {
+        ...old,
+        url: "https://b2.example.test/fresh.pdf",
+        links_expire_at: new Date(Date.now() + 900_000).toISOString(),
+      }),
+    );
+    await open(fake, `${CHATS}?chat=${DIRECT}`);
+    const post = await screen.findByRole("article", { name: "Anna Field: Files" });
+    const download = await within(post).findByRole("link", { name: "Download old.pdf" });
+    expect(download.getAttribute("href")).toBe("https://b2.example.test/fresh.pdf");
+    expect(within(post).getByText("Removed after the storage period")).toBeTruthy();
+    expect(within(post).queryByRole("link", { name: /gone\.jpg/ })).toBeNull();
+
+    const u = userEvent.setup();
+    await u.upload(attachInput(), new File(["a"], "a.csv", { type: "text/csv" }));
+    await u.click(screen.getByRole("button", { name: "Remove a.csv" }));
+    expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
+  });
+});
+
 describe("new chats, groups and members", () => {
   const CONTACTS = [
     { ...ANNA, role: "field_worker" },
@@ -640,7 +784,12 @@ describe("«Send to chat» and realtime", () => {
     // A card alone may go: no text needed.
     await u.click(within(composer).getByRole("button", { name: "Send" }));
     await waitFor(() =>
-      expect(body).toEqual({ text: "", reply_to_id: null, entity: { kind: "task", id: TASK } }),
+      expect(body).toEqual({
+        text: "",
+        reply_to_id: null,
+        entity: { kind: "task", id: TASK },
+        attachment_ids: [],
+      }),
     );
     await waitFor(() =>
       expect(within(composer).queryByRole("button", { name: "Remove card" })).toBeNull(),

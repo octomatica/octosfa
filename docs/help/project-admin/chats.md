@@ -24,7 +24,11 @@ there are no browser notifications. Field workers read and write in the **Chats*
 - Type in **Message** and press Enter or **Send**. Shift+Enter starts a new line. Up to 4000
   characters.
 - **Reply** next to a message quotes it in your answer.
-- **Delete** next to your own message removes its text and card for everyone; the chat shows
+- **Attach** (the paper clip) adds photos and files: JPEG photos up to 2 MB, PDF, XLSX, XLS and CSV
+  files up to 20 MB, up to 10 in a message. They go with the message; a photo opens full size, a file
+  downloads. Photos and files are kept for the storage period set in the project, then the chat
+  shows "Removed after the storage period".
+- **Delete** next to your own message removes its text, card, photos and files for everyone; the chat shows
   "Message deleted".
 - **Send to chat** on a task, visit or outlet opens **Chats** with its card. Choose a chat: the card
   goes with your next message, and anyone in the chat can open it.
@@ -40,5 +44,3 @@ team chat and **Announcements**. A message that could not be sent shows **Not se
   in **Users**: a field worker moved to another supervisor leaves the old team chat and joins the
   new one.
 - In a group you created, **Members** adds and removes people. Anyone can **Leave group**.
-
-Photos and files in chats come in a later version.

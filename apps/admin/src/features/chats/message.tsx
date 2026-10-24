@@ -6,6 +6,7 @@ import {
   type ChatDetails,
   type ChatMessage,
   type ChatReply,
+  messageBody,
   type PendingMessage,
   personName,
   readMark,
@@ -13,6 +14,7 @@ import {
   timeOf,
 } from "@/lib/chat";
 import { cn } from "@/lib/utils";
+import { Attachments, LocalAttachments } from "./attachments";
 import { EntityCard } from "./entity-card";
 
 /** The quoted message of a reply: who wrote it and its text. */
@@ -87,9 +89,7 @@ export function MessageItem({
         <Bubble
           own={own}
           label={
-            own
-              ? t.youSaid(deleted ? t.deleted : message.text)
-              : t.someoneSaid(author, deleted ? t.deleted : message.text)
+            own ? t.youSaid(messageBody(message)) : t.someoneSaid(author, messageBody(message))
           }
         >
           {!own && chat.kind !== "direct" && <p className="mb-0.5 font-medium">{author}</p>}
@@ -102,6 +102,11 @@ export function MessageItem({
               {message.entity && (
                 <EntityCard projectId={projectId} entity={message.entity} className="mt-1.5" />
               )}
+              <Attachments
+                projectId={projectId}
+                chatId={message.chat_id}
+                attachments={message.attachments}
+              />
             </>
           )}
           <p className="mt-0.5 text-right text-xs">
@@ -169,11 +174,16 @@ export function PendingItem({
   const t = useT().chats;
   return (
     <div className="flex flex-col items-end gap-1">
-      <Bubble own label={t.youSaid(message.text)}>
+      <Bubble own label={t.youSaid(messageBody(message))}>
         {message.reply_to && <Quote reply={message.reply_to} own />}
         <Text text={message.text} />
         {message.entity && (
           <EntityCard projectId={projectId} entity={message.entity} className="mt-1.5" />
+        )}
+        {message.attachments.length > 0 && (
+          <div className="mt-1.5">
+            <LocalAttachments attachments={message.attachments} />
+          </div>
         )}
         <p className="mt-0.5 text-right text-xs">
           {message.status === "sending" ? t.sending : t.notSent}

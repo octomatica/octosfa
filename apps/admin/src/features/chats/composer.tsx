@@ -1,16 +1,25 @@
-import { useState } from "react";
-import { RemoveIcon, SendIcon } from "@/components/icons";
+import { useRef, useState } from "react";
+import { AttachIcon, RemoveIcon, SendIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
-import { type ChatEntity, type ChatMessage, personName } from "@/lib/chat";
+import {
+  ACCEPT,
+  type ChatEntity,
+  type ChatMessage,
+  type LocalAttachment,
+  MAX_ATTACHMENTS,
+  personName,
+  toAttachment,
+} from "@/lib/chat";
+import { LocalAttachments } from "./attachments";
 import { EntityCard } from "./entity-card";
 
 /** Up to this many characters in a message (ADR-0100 п. 3). */
 export const MAX_TEXT = 4000;
 
 /**
- * The input under a chat: the quoted message of a reply, the card from «Send to chat», the text.
- * Enter sends, Shift+Enter starts a new line.
+ * The input under a chat: the quoted message of a reply, the card from «Send to chat», photos and
+ * files (ADR-0106 п. 4), the text. Enter sends, Shift+Enter starts a new line.
  */
 export function Composer({
   projectId,
@@ -25,16 +34,34 @@ export function Composer({
   card: ChatEntity | undefined;
   onCancelReply: () => void;
   onRemoveCard: () => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, attachments: LocalAttachment[]) => void;
 }) {
   const t = useT().chats;
   const [text, setText] = useState("");
+  const [files, setFiles] = useState<LocalAttachment[]>([]);
+  const [fileErrors, setFileErrors] = useState<string[]>([]);
+  const input = useRef<HTMLInputElement>(null);
   const tooLong = text.length > MAX_TEXT;
-  const ready = !tooLong && (text.trim() !== "" || card !== undefined);
+  const ready = !tooLong && (text.trim() !== "" || card !== undefined || files.length > 0);
   const send = () => {
     if (!ready) return;
-    onSend(text.trim());
+    onSend(text.trim(), files);
     setText("");
+    setFiles([]);
+    setFileErrors([]);
+  };
+  const choose = (chosen: FileList | null) => {
+    const errors: string[] = [];
+    const added: LocalAttachment[] = [];
+    for (const file of Array.from(chosen ?? [])) {
+      const result = toAttachment(file);
+      if ("error" in result) errors.push(result.error);
+      else added.push(result.attachment);
+    }
+    const room = MAX_ATTACHMENTS - files.length;
+    if (added.length > room) errors.push(t.tooManyAttachments(MAX_ATTACHMENTS));
+    setFiles([...files, ...added.slice(0, Math.max(room, 0))]);
+    setFileErrors(errors);
   };
   return (
     <div className="grid gap-2 border-t bg-background px-4 py-3">
@@ -71,7 +98,34 @@ export function Composer({
           </Button>
         </div>
       )}
+      <LocalAttachments
+        attachments={files}
+        removeLabel={t.removeAttachment}
+        onRemove={(id) => setFiles(files.filter((f) => f.id !== id))}
+      />
       <div className="flex items-end gap-2">
+        <input
+          ref={input}
+          type="file"
+          multiple
+          accept={ACCEPT}
+          className="hidden"
+          aria-label={t.attach}
+          onChange={(e) => {
+            choose(e.target.files);
+            e.target.value = "";
+          }}
+        />
+        <Button
+          variant="ghost"
+          className="px-2"
+          aria-label={t.attach}
+          title={t.attachHint}
+          disabled={files.length >= MAX_ATTACHMENTS}
+          onClick={() => input.current?.click()}
+        >
+          <AttachIcon className="size-4" />
+        </Button>
         <textarea
           aria-label={t.message}
           placeholder={t.placeholder}
@@ -93,6 +147,11 @@ export function Composer({
         </Button>
       </div>
       {tooLong && <p className="text-sm text-destructive">{t.tooLong(MAX_TEXT)}</p>}
+      {fileErrors.map((error) => (
+        <p key={error} className="text-sm text-destructive">
+          {error}
+        </p>
+      ))}
     </div>
   );
 }
