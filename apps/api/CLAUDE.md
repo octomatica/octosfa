@@ -138,6 +138,7 @@ pnpm --filter @sfa/api auth:revoke-device <email> <device id>      # тольк�
 pnpm --filter @sfa/api gdpr:delete-project-data --tenant <клиент> --project <проект> [--execute]   # или --project <id>
 pnpm --filter @sfa/api gdpr:delete-client-data --tenant <клиент или id> [--execute]   # все проекты клиента и сам клиент (ADR-0096)
 pnpm --filter @sfa/api gdpr:anonymize-user <email> [--execute] [--all-clients]
+pnpm --filter @sfa/api gdpr:export-chat-data --project <id> --user <email> --out <папка>   # M.7, ADR-0104: выписка переписки, ничего не меняет
 ```
 
 `auth.operatorTokens` (ADR-0077 п. 4) выдаёт access-токен существующего активного пользователя без пароля и сессии (проверка `canSignIn` и запись `auth.operator_token` в журнал — как у входа) — только для команд в `scripts/`, никогда в маршрутах. Команды `seed-demo-visits` и `expire-demo-photos` работают только при `SENTRY_ENVIRONMENT` `local` или `staging`.

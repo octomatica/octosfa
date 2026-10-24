@@ -361,10 +361,11 @@ export interface AccountRow {
   isPlatformAdmin: boolean;
   deactivatedAt: Date | null;
   memberships: { tenant: string; project: string; role: string }[];
-  /** Devices not revoked yet, sessions not revoked yet, visits authored (all projects). */
+  /** Not revoked yet: devices, sessions. Authored in all projects: visits, chat messages. */
   activeDevices: number;
   activeSessions: number;
   visits: number;
+  chatMessages: number;
 }
 
 /** The account with this email (ignoring case) and what anonymizing it touches; changes nothing. */
@@ -376,7 +377,8 @@ export async function findAccount(pool: pg.Pool, email: string): Promise<Account
               AS "activeDevices",
             (SELECT count(*)::int FROM auth_session s WHERE s.user_id = u.id AND s.revoked_at IS NULL)
               AS "activeSessions",
-            (SELECT count(*)::int FROM visit v WHERE v.user_id = u.id) AS visits
+            (SELECT count(*)::int FROM visit v WHERE v.user_id = u.id) AS visits,
+            (SELECT count(*)::int FROM chat_message c WHERE c.author_id = u.id) AS "chatMessages"
        FROM "user" u WHERE lower(u.email) = lower($1)`,
     [email],
   );
@@ -394,6 +396,116 @@ export async function findAccount(pool: pg.Pool, email: string): Promise<Account
   return { ...account, memberships: memberships.rows };
 }
 
+export interface ChatExportChat {
+  id: string;
+  kind: "direct" | "group" | "team" | "announcements";
+  /**
+   * As the apps name it: a group by its title, a direct chat by the other person, a team chat by
+   * its supervisor; «Announcements» has no name.
+   */
+  name: string | null;
+  joinedAt: Date;
+  leftAt: Date | null;
+  /** `seq` of the last message the person has read. */
+  readSeq: number;
+}
+
+export interface ChatExportAttachment {
+  id: string;
+  kind: "photo" | "file";
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  storageKey: string;
+  uploadedAt: Date | null;
+  /** The object is gone: retention, or the message was deleted. */
+  deletedAt: Date | null;
+}
+
+export interface ChatExportMessage {
+  id: string;
+  chatId: string;
+  seq: number;
+  createdAt: Date;
+  text: string;
+  /** `seq` of the message replied to, in the same chat; its text is someone else's data. */
+  replyToSeq: number | null;
+  entityKind: "outlet" | "visit" | "task" | null;
+  entityId: string | null;
+  deletedAt: Date | null;
+  attachments: ChatExportAttachment[];
+}
+
+export interface ChatExport {
+  chats: ChatExportChat[];
+  messages: ChatExportMessage[];
+}
+
+/**
+ * Chat data of a person in a project (ADR-0100 п. 10, ADR-0104): the chats they are or were a
+ * member of or wrote to, and the messages they wrote with their attachments, in the order of
+ * chats and numbers. Messages of other people are not included. Changes nothing.
+ */
+export async function chatExport(
+  pool: pg.Pool,
+  projectId: string,
+  userId: string,
+): Promise<ChatExport> {
+  const chats = await pool.query<ChatExportChat>(
+    `SELECT c.id, c.kind::text AS kind,
+            CASE c.kind
+              WHEN 'group' THEN c.title
+              WHEN 'team' THEN s.name
+              WHEN 'direct' THEN o.name
+            END AS name,
+            coalesce(m.joined_at, c.created_at) AS "joinedAt", m.left_at AS "leftAt",
+            coalesce(m.read_seq, 0)::int AS "readSeq"
+       FROM chat c
+       LEFT JOIN chat_member m ON m.chat_id = c.id AND m.user_id = $2
+       LEFT JOIN "user" s ON s.id = c.team_supervisor_id
+       LEFT JOIN "user" o
+         ON o.id = CASE WHEN c.direct_user_a = $2 THEN c.direct_user_b ELSE c.direct_user_a END
+      WHERE c.project_id = $1
+        AND (m.id IS NOT NULL
+             OR EXISTS (SELECT 1 FROM chat_message x
+                         WHERE x.project_id = $1 AND x.chat_id = c.id AND x.author_id = $2))
+      ORDER BY c.created_at, c.id`,
+    [projectId, userId],
+  );
+  const messages = await pool.query<Omit<ChatExportMessage, "attachments">>(
+    `SELECT x.id, x.chat_id AS "chatId", x.seq::int AS seq, x.created_at AS "createdAt", x.text,
+            r.seq::int AS "replyToSeq", x.entity_kind::text AS "entityKind",
+            x.entity_id AS "entityId", x.deleted_at AS "deletedAt"
+       FROM chat_message x
+       JOIN chat c ON c.id = x.chat_id
+       LEFT JOIN chat_message r ON r.id = x.reply_to_id
+      WHERE x.project_id = $1 AND x.author_id = $2
+      ORDER BY c.created_at, c.id, x.seq`,
+    [projectId, userId],
+  );
+  const attachments = await pool.query<ChatExportAttachment & { messageId: string }>(
+    `SELECT a.id, a.message_id AS "messageId", a.kind::text AS kind, a.file_name AS "fileName",
+            a.content_type AS "contentType", a.size_bytes AS "sizeBytes",
+            a.storage_key AS "storageKey", a.uploaded_at AS "uploadedAt",
+            a.deleted_at AS "deletedAt"
+       FROM chat_attachment a
+       JOIN chat_message x ON x.id = a.message_id
+      WHERE a.project_id = $1 AND x.project_id = $1 AND x.author_id = $2
+      ORDER BY a.message_id, a.position`,
+    [projectId, userId],
+  );
+  const byMessage = new Map<string, ChatExportAttachment[]>();
+  for (const { messageId, ...a } of attachments.rows) {
+    const list = byMessage.get(messageId) ?? [];
+    list.push(a);
+    byMessage.set(messageId, list);
+  }
+  return {
+    chats: chats.rows,
+    messages: messages.rows.map((m) => ({ ...m, attachments: byMessage.get(m.id) ?? [] })),
+  };
+}
+
 export type AnonymizeResult =
   | { outcome: "anonymized"; number: number; name: string }
   | { outcome: "already" | "platform_admin" | "not_found" };
@@ -403,7 +515,8 @@ export type AnonymizeResult =
  * N», the email `former-employee-N@anonymized.invalid` (the address is free again), no password,
  * deactivated, every device and session revoked, copies of database keys deleted; marts rebuild
  * the name (`rpt_enqueue_account_changed`). Visits, answers and photos stay: they are the client's
- * data for its reports.
+ * data for its reports. Chat messages stay too (ADR-0100 п. 10): chats show the author's name from
+ * the account, so they show «Former employee N» with nothing else to change.
  */
 export async function anonymizeAccount(pool: pg.Pool, userId: string): Promise<AnonymizeResult> {
   const client = await pool.connect();

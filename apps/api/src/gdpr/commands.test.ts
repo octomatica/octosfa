@@ -1,6 +1,9 @@
 // GDPR commands (task 7.5, ADR-0091), scenario S7-4 against MinIO and the database of
 // packages/db/gate/seed.sql: project A of client A is deleted; project A2 of the same client and
-// project B of client B keep their rows and files.
+// project B of client B keep their rows and files. Chats (task M.7, ADR-0104): scenario C-9.
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { runSqlFile } from "@sfa/db/migrate";
@@ -12,6 +15,7 @@ import {
   runAnonymizeUser,
   runDeleteClientData,
   runDeleteProjectData,
+  runExportChatData,
   storageFromEnv,
 } from "./commands.ts";
 import { createProjectFiles, type ProjectFiles } from "./storage.ts";
@@ -48,12 +52,19 @@ const keysOf = (project: string) => [
   `exports/${project}/2026/10/e1.xlsx`,
 ];
 
-async function put(key: string) {
+/** Chats of packages/db/gate/seed.sql: the photo of member A in the team chat of project A. */
+const CHAT_A = "0a000000-0000-4000-8000-000000000161";
+const PHOTO_A = "0a000000-0000-4000-8000-000000000166";
+const chatPhotoA = `${A.project}/chat/${CHAT_A}/${PHOTO_A}.jpg`;
+const chatPhotoB =
+  "0b000000-0000-4000-8000-000000000002/chat/0b000000-0000-4000-8000-000000000161/0b000000-0000-4000-8000-000000000166.xlsx";
+
+async function put(key: string, body = "x") {
   await minio.client.send(
     new PutObjectCommand({
       Bucket: minio.config.bucket,
       Key: key,
-      Body: "x",
+      Body: body,
       ContentType: "image/jpeg",
     }),
   );
@@ -412,7 +423,7 @@ describe("anonymize-user", () => {
     expect(report.lines).toEqual([
       `account ${MEMBER_A}: Member A`,
       "  member of Gate project (client Gate tenant A) as field_worker",
-      "  devices to revoke: 1; sessions to revoke: 1; visits kept: 2",
+      "  devices to revoke: 1; sessions to revoke: 1; visits kept: 2; chat messages kept: 1",
       "report only, nothing changed; to anonymize irreversibly run again with --execute",
     ]);
     expect(await name(MEMBER_A)).toBe("Member A");
@@ -467,5 +478,263 @@ describe("anonymize-user", () => {
     expect(await runAnonymizeUser(["--bogus"], usage.io)).toBe(1);
     const noDb = io("", { env: {} });
     expect(await runAnonymizeUser(["a@b.c"], noDb.io)).toBe(1);
+  });
+});
+
+describe("chats (C-9)", () => {
+  let out: string;
+  beforeEach(async () => {
+    out = await mkdtemp(join(tmpdir(), "chat-export-"));
+    await put(chatPhotoA, "photo-bytes");
+    await put(chatPhotoB, "xlsx-bytes");
+    return () => rm(out, { recursive: true, force: true });
+  });
+
+  async function exported(folder: string) {
+    // biome-ignore lint/suspicious/noExplicitAny: the JSON of the export, checked field by field
+    return JSON.parse(await readFile(join(folder, "chat-data.json"), "utf8")) as any;
+  }
+
+  test("exports the chats, messages and files of the person, then anonymizes them", async () => {
+    const run = io();
+    expect(
+      await runExportChatData(
+        ["--project", A.project, "--user", "MEMBER.A@example.test", "--out", out],
+        run.io,
+      ),
+    ).toBe(0);
+    const folder = join(out, `chat-export-${MEMBER_A}-20261023T100000Z`);
+    expect(run.lines).toEqual([
+      `project Gate project (${A.project}) of client Gate tenant A`,
+      `account ${MEMBER_A}: Member A`,
+      "  chats: 1; messages: 1 (deleted 0); attachments: 1 included (11 bytes), 0 gone",
+      `written: ${folder}`,
+    ]);
+    // Texts are never printed: the output goes to the log of the request.
+    expect(run.lines.join("\n")).not.toContain("Done, see the photo");
+
+    const data = await exported(folder);
+    expect(data).toMatchObject({
+      exported_at: "2026-10-23T10:00:00.000Z",
+      client: "Gate tenant A",
+      project: { id: A.project, name: "Gate project" },
+      person: { id: MEMBER_A, name: "Member A", email: "member.a@example.test" },
+      chats: [{ id: CHAT_A, kind: "team", name: "Supervisor A", read_up_to_seq: 2, left_at: null }],
+      messages: [
+        {
+          chat_id: CHAT_A,
+          seq: 2,
+          sent_at: "2026-10-16T09:05:00.000Z",
+          text: "Done, see the photo",
+          reply_to_seq: 1,
+          card: null,
+          deleted_at: null,
+          attachments: [
+            {
+              kind: "photo",
+              file_name: "stand.jpg",
+              content_type: "image/jpeg",
+              status: "included",
+              file: `files/${PHOTO_A}.jpg`,
+            },
+          ],
+        },
+      ],
+    });
+    // Only the person's own messages: the supervisor's message is not there.
+    expect(JSON.stringify(data)).not.toContain("Please check the promo stand");
+    expect(await readdir(join(folder, "files"))).toEqual([`${PHOTO_A}.jpg`]);
+    expect(await readFile(join(folder, "files", `${PHOTO_A}.jpg`), "utf8")).toBe("photo-bytes");
+
+    // Then anonymization: the messages stay, chats show the new name of the author.
+    const anon = io("member.a@example.test");
+    expect(await runAnonymizeUser(["member.a@example.test", "--execute"], anon.io)).toBe(0);
+    const authors = await query<{ text: string; name: string }>(
+      ownerUrl,
+      `SELECT m.text, u.name FROM chat_message m JOIN "user" u ON u.id = m.author_id
+        WHERE m.chat_id = $1 ORDER BY m.seq`,
+      [CHAT_A],
+    );
+    expect(authors).toEqual([
+      { text: "Please check the promo stand", name: "Supervisor A" },
+      { text: "Done, see the photo", name: "Former employee 1" },
+    ]);
+    // The old email no longer finds the person.
+    const after = io();
+    expect(
+      await runExportChatData(
+        ["--project", A.project, "--user", "member.a@example.test", "--out", out],
+        after.io,
+      ),
+    ).toBe(1);
+  });
+
+  test("a deleted message, a file gone from storage and a direct chat", async () => {
+    const SUPERVISOR = "0a000000-0000-4000-8000-000000000083";
+    const DIRECT = "0a000000-0000-4000-8000-000000000191";
+    await query(
+      ownerUrl,
+      `INSERT INTO chat (id, tenant_id, project_id, kind, created_by, direct_user_a, direct_user_b, last_seq)
+       VALUES ($1, $2, $3, 'direct', $4, $5, $4, 2)`,
+      [DIRECT, A.tenantId, A.project, SUPERVISOR, MEMBER_A],
+    );
+    await query(
+      ownerUrl,
+      `INSERT INTO chat_message (id, tenant_id, project_id, chat_id, seq, author_id, text, deleted_at,
+                                entity_kind, entity_id, created_at, expires_at)
+       VALUES ('0a000000-0000-4000-8000-000000000192', $1, $2, $3, 1, $4, '', now(), NULL, NULL,
+               '2026-10-17 08:00+00', '2027-10-17 08:00+00'),
+              ('0a000000-0000-4000-8000-000000000193', $1, $2, $3, 2, $4, 'At the outlet', NULL,
+               'outlet', '0a000000-0000-4000-8000-000000000021', '2026-10-17 08:01+00', '2027-10-17 08:01+00')`,
+      [A.tenantId, A.project, DIRECT, MEMBER_A],
+    );
+    await query(
+      ownerUrl,
+      `INSERT INTO chat_attachment (id, tenant_id, project_id, chat_id, message_id, position, kind,
+                                   storage_key, content_type, size_bytes, file_name, uploaded_at,
+                                   expires_at, deleted_at)
+       VALUES ('0a000000-0000-4000-8000-000000000194', $1, $2, $3,
+               '0a000000-0000-4000-8000-000000000192', 0, 'file', $4, 'application/pdf', 10,
+               'old.pdf', now(), now() + interval '1 day', now()),
+              ('0a000000-0000-4000-8000-000000000195', $1, $2, $3,
+               '0a000000-0000-4000-8000-000000000193', 0, 'photo', $5, 'image/jpeg', 10,
+               'lost.jpg', now(), now() + interval '1 day', NULL),
+              ('0a000000-0000-4000-8000-000000000196', $1, $2, $3,
+               '0a000000-0000-4000-8000-000000000193', 1, 'photo', $6, 'image/jpeg', 10,
+               'never.jpg', NULL, now() + interval '1 day', NULL)`,
+      [
+        A.tenantId,
+        A.project,
+        DIRECT,
+        `${A.project}/chat/${DIRECT}/0a000000-0000-4000-8000-000000000194.pdf`,
+        `${A.project}/chat/${DIRECT}/0a000000-0000-4000-8000-000000000195.jpg`,
+        `${A.project}/chat/${DIRECT}/0a000000-0000-4000-8000-000000000196.jpg`,
+      ],
+    );
+    const run = io();
+    expect(
+      await runExportChatData(
+        [
+          "--tenant",
+          "gate tenant a",
+          "--project",
+          "gate project",
+          "--user",
+          "member.a@example.test",
+          "--out",
+          out,
+        ],
+        run.io,
+      ),
+    ).toBe(0);
+    expect(run.lines).toContain(
+      "  chats: 2; messages: 3 (deleted 1); attachments: 1 included (11 bytes), 3 gone",
+    );
+    const data = await exported(join(out, `chat-export-${MEMBER_A}-20261023T100000Z`));
+    // A direct chat has no member rows in this test: the person wrote to it.
+    expect(data.chats[1]).toMatchObject({ id: DIRECT, kind: "direct", name: "Supervisor A" });
+    expect(data.messages.slice(1)).toMatchObject([
+      {
+        seq: 1,
+        text: "",
+        deleted_at: expect.any(String),
+        attachments: [{ file_name: "old.pdf", status: "deleted", file: null }],
+      },
+      {
+        seq: 2,
+        text: "At the outlet",
+        card: { kind: "outlet", id: "0a000000-0000-4000-8000-000000000021" },
+        attachments: [
+          { file_name: "lost.jpg", status: "missing", file: null },
+          { file_name: "never.jpg", status: "not_uploaded", file: null },
+        ],
+      },
+    ]);
+
+    // The same second again: the folder is not overwritten.
+    await expect(
+      runExportChatData(
+        ["--project", A.project, "--user", "member.a@example.test", "--out", out],
+        io().io,
+      ),
+    ).rejects.toThrow(/EEXIST/);
+  });
+
+  test("a person without chat data, unknown project or account, bad arguments", async () => {
+    const none = io();
+    expect(
+      await runExportChatData(
+        ["--project", A2, "--user", "member.a@example.test", "--out", out],
+        none.io,
+      ),
+    ).toBe(0);
+    expect(none.lines.at(-1)).toBe("no chat data of this person in the project, nothing written");
+    expect(await readdir(out)).toEqual([]);
+
+    const project = io();
+    expect(
+      await runExportChatData(
+        [
+          "--tenant",
+          A.tenant,
+          "--project",
+          "Nope",
+          "--user",
+          "member.a@example.test",
+          "--out",
+          out,
+        ],
+        project.io,
+      ),
+    ).toBe(1);
+    expect(project.lines).toEqual(["error: no such project, nothing written"]);
+    const account = io();
+    expect(
+      await runExportChatData(
+        ["--project", A.project, "--user", "nobody@example.test", "--out", out],
+        account.io,
+      ),
+    ).toBe(1);
+    expect(account.lines.at(-1)).toMatch(/^error: no account with this email/);
+
+    const usage = io();
+    expect(await runExportChatData(["--project", A.project, "--out", out], usage.io)).toBe(1);
+    expect(
+      await runExportChatData(
+        ["--project", "Gate project", "--user", "a@b.c", "--out", out],
+        usage.io,
+      ),
+    ).toBe(1);
+    expect(await runExportChatData(["--bogus"], usage.io)).toBe(1);
+    expect(usage.lines.filter((l) => l.startsWith("usage:"))).toHaveLength(2);
+    const noDb = io("", { env: {} });
+    expect(
+      await runExportChatData(["--project", A.project, "--user", "a@b.c", "--out", out], noDb.io),
+    ).toBe(1);
+    expect(noDb.lines).toEqual(["error: not set: DATABASE_URL_OWNER"]);
+    const noStorage = io();
+    const { files: _, ...withoutFiles } = noStorage.io;
+    expect(
+      await runExportChatData(
+        ["--project", A.project, "--user", "a@b.c", "--out", out],
+        withoutFiles,
+      ),
+    ).toBe(1);
+  });
+
+  test("deleting the project leaves no chat rows and no files under {project}/chat/", async () => {
+    const run = io("Gate project");
+    expect(await runDeleteProjectData(["--project", A.project, "--execute"], run.io)).toBe(0);
+    const [left] = await query<{ chats: number; members: number; messages: number; files: number }>(
+      ownerUrl,
+      `SELECT (SELECT count(*)::int FROM chat WHERE project_id = $1) AS chats,
+              (SELECT count(*)::int FROM chat_member WHERE project_id = $1) AS members,
+              (SELECT count(*)::int FROM chat_message WHERE project_id = $1) AS messages,
+              (SELECT count(*)::int FROM chat_attachment WHERE project_id = $1) AS files`,
+      [A.project],
+    );
+    expect(left).toEqual({ chats: 0, members: 0, messages: 0, files: 0 });
+    expect(await exists(chatPhotoA)).toBe(false);
+    expect(await exists(chatPhotoB)).toBe(true);
   });
 });
