@@ -19,7 +19,8 @@ import '../models/chat_read_result.dart';
 import '../models/chat_upload_url.dart';
 import '../models/db_key.dart';
 import '../models/db_key_input.dart';
-import '../models/delete_api_mobile_v1_projects_project_id_chats_chat_id_members_user_id_response_enum2.dart';
+import '../models/delete_api_mobile_v1_me_push_token_response_enum1.dart';
+import '../models/delete_api_mobile_v1_projects_project_id_chats_chat_id_members_user_id_response_enum4.dart';
 import '../models/direct_chat_request_input.dart';
 import '../models/group_chat_request_input.dart';
 import '../models/mobile_login_request_input.dart';
@@ -29,8 +30,12 @@ import '../models/mobile_tokens.dart';
 import '../models/photo_upload_complete_input.dart';
 import '../models/photo_upload_url.dart';
 import '../models/photo_uploaded.dart';
-import '../models/post_api_mobile_v1_auth_logout_response_enum1.dart';
-import '../models/put_api_mobile_v1_db_keys_db_id_response_enum0.dart';
+import '../models/post_api_mobile_v1_auth_logout_response_enum3.dart';
+import '../models/push_settings.dart';
+import '../models/push_settings_update_input.dart';
+import '../models/push_token_request_input.dart';
+import '../models/put_api_mobile_v1_db_keys_db_id_response_enum2.dart';
+import '../models/put_api_mobile_v1_me_push_token_response_enum0.dart';
 import '../models/sync_pull_request_input.dart';
 import '../models/sync_pull_response.dart';
 import '../models/sync_status_response.dart';
@@ -47,13 +52,42 @@ part 'fallback_client.g.dart';
 abstract class FallbackClient {
   factory FallbackClient(Dio dio, {String? baseUrl}) = _FallbackClient;
 
+  /// Save the push token of this installation (repeatable).
+  ///
+  /// ADR-0116 п. 3: the token is bound to the device of the session; a token saved by another user of the same installation moves here. Send after sign-in, when FCM renews the token and when the interface language changes. 403 — the device is revoked or the session signed out, nothing saved.
+  @PUT('/api/mobile/v1/me/push-token')
+  Future<PutApiMobileV1MePushTokenResponseEnum0?> putApiMobileV1MePushToken({
+    @Body() required PushTokenRequestInput body,
+  });
+
+  /// Delete the push token of this installation (repeatable).
+  ///
+  /// ADR-0116 п. 3: send before sign-out; the server also clears the token at sign-out, revocation and deactivation.
+  @DELETE('/api/mobile/v1/me/push-token')
+  Future<DeleteApiMobileV1MePushTokenResponseEnum1?>
+  deleteApiMobileV1MePushToken();
+
+  /// Notification settings of this installation.
+  ///
+  /// ADR-0116 п. 8: a switched off kind is not sent at all. Every kind is on by default.
+  @GET('/api/mobile/v1/me/push-settings')
+  Future<PushSettings> getApiMobileV1MePushSettings();
+
+  /// Change notification settings of this installation.
+  ///
+  /// ADR-0116 п. 8: changes only the switches in the body and answers the whole settings. 403 — the device is revoked or the session signed out, nothing changed.
+  @PUT('/api/mobile/v1/me/push-settings')
+  Future<PushSettings> putApiMobileV1MePushSettings({
+    @Body() required PushSettingsUpdateInput body,
+  });
+
   /// Save the copy of the local database key (repeatable).
   ///
   /// ADR-0042: the copy belongs to the user and the database and is bound to the device of the session; a repeated save overwrites it. 403 — the device is revoked, nothing saved. 503 — the server keeps no copies (not configured): try again later.
   ///
   /// [dbId] - Open id of the local database file (ADR-0042 п. 6).
   @PUT('/api/mobile/v1/db-keys/{db_id}')
-  Future<PutApiMobileV1DbKeysDbIdResponseEnum0?> putApiMobileV1DbKeysDbId({
+  Future<PutApiMobileV1DbKeysDbIdResponseEnum2?> putApiMobileV1DbKeysDbId({
     @Path('db_id') required String dbId,
     @Body() required DbKeyInput body,
   });
@@ -80,7 +114,7 @@ abstract class FallbackClient {
 
   /// Sign out: revokes the session of the refresh token; unknown, used or expired tokens are ignored
   @POST('/api/mobile/v1/auth/logout')
-  Future<PostApiMobileV1AuthLogoutResponseEnum1?> postApiMobileV1AuthLogout({
+  Future<PostApiMobileV1AuthLogoutResponseEnum3?> postApiMobileV1AuthLogout({
     @Body() required MobileRefreshRequestInput body,
   });
 
@@ -335,7 +369,7 @@ abstract class FallbackClient {
   /// Leave a group, or remove someone from it (its author, the Project admin); the messages stay
   @DELETE('/api/mobile/v1/projects/{projectId}/chats/{chatId}/members/{userId}')
   Future<
-    DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum2?
+    DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum4?
   >
   deleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserId({
     @Path('projectId') required String projectId,

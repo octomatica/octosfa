@@ -26,6 +26,8 @@ export const BATCHED_TABLES = [
   "rpt.dim_user",
   "rpt.last_price",
   "rpt_outbox",
+  // Push events (ADR-0116 п. 12): ids only, keyed to the project.
+  "push_outbox",
   "report_export",
   "report",
   // Messenger (ADR-0100 п. 10): attachments, then messages (replies are set null), members, chats.
@@ -581,6 +583,14 @@ async function anonymizeIn(client: pg.PoolClient, userId: string): Promise<Anony
   await client.query(
     `UPDATE device SET revoked_at = now(), updated_at = now()
       WHERE user_id = $1 AND revoked_at IS NULL`,
+    [userId],
+  );
+  // ADR-0116 п. 12: push tokens and notification settings are data of the device.
+  await client.query(
+    `UPDATE device
+        SET push_token = NULL, push_platform = NULL, push_locale = NULL,
+            push_token_updated_at = NULL, push_prefs = '{}'
+      WHERE user_id = $1 AND (push_token IS NOT NULL OR push_prefs <> '{}')`,
     [userId],
   );
   await client.query(

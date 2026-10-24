@@ -251,6 +251,14 @@ describe("anonymizeAccount", () => {
         ownerUrl,
         "SELECT count(*)::int AS n FROM rpt_outbox WHERE kind = 'member_changed'",
       );
+      // ADR-0116 п. 12: the push token and settings of the device go too.
+      await ownerQuery(
+        ownerUrl,
+        `UPDATE device SET push_token = 'fcm-a', push_platform = 'android', push_locale = 'ru',
+                push_token_updated_at = now(), push_prefs = '{"tasks": false}'
+          WHERE user_id = $1`,
+        [A.user],
+      );
 
       expect(await anonymizeAccount(pool, A.user)).toEqual({
         outcome: "anonymized",
@@ -270,6 +278,21 @@ describe("anonymizeAccount", () => {
         A.user,
       ]);
       expect(copies).toEqual([]);
+      const push = await ownerQuery(
+        ownerUrl,
+        `SELECT push_token, push_platform, push_locale, push_token_updated_at, push_prefs
+           FROM device WHERE user_id = $1`,
+        [A.user],
+      );
+      expect(push).toEqual([
+        {
+          push_token: null,
+          push_platform: null,
+          push_locale: null,
+          push_token_updated_at: null,
+          push_prefs: {},
+        },
+      ]);
       const [events] = await ownerQuery<{ n: number }>(
         ownerUrl,
         "SELECT count(*)::int AS n FROM rpt_outbox WHERE kind = 'member_changed'",

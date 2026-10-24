@@ -6,7 +6,7 @@ import 'package:json_annotation/json_annotation.dart';
 
 /// Name not received and was auto-generated.
 @JsonEnum()
-enum DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum2 {
+enum DeleteApiMobileV1MePushTokenResponseEnum1 {
   /// The name has been replaced because it contains a keyword. Original name: `null`.
   @JsonValue('null')
   valueNull('null'),
@@ -14,13 +14,10 @@ enum DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum2 {
   /// Default value for all unparsed values, allows backward compatibility when adding new values on the backend.
   $unknown(null);
 
-  const DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum2(
-    this.json,
-  );
+  const DeleteApiMobileV1MePushTokenResponseEnum1(this.json);
 
-  factory DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum2.fromJson(
-    String json,
-  ) => values.firstWhere((e) => e.json == json, orElse: () => $unknown);
+  factory DeleteApiMobileV1MePushTokenResponseEnum1.fromJson(String json) =>
+      values.firstWhere((e) => e.json == json, orElse: () => $unknown);
 
   final String? json;
 
@@ -28,8 +25,6 @@ enum DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum2 {
   String toString() => json?.toString() ?? super.toString();
 
   /// Returns all defined enum values excluding the $unknown value.
-  static List<
-    DeleteApiMobileV1ProjectsProjectIdChatsChatIdMembersUserIdResponseEnum2
-  >
-  get $valuesDefined => values.where((value) => value != $unknown).toList();
+  static List<DeleteApiMobileV1MePushTokenResponseEnum1> get $valuesDefined =>
+      values.where((value) => value != $unknown).toList();
 }
