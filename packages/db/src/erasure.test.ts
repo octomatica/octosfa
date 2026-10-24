@@ -8,6 +8,7 @@ import {
   archiveProject,
   archiveTenant,
   BATCHED_TABLES,
+  chatExport,
   createOwnerPool,
   eraseProject,
   eraseTenant,
@@ -242,6 +243,7 @@ describe("anonymizeAccount", () => {
         isPlatformAdmin: false,
         activeDevices: 1,
         activeSessions: 1,
+        chatMessages: 1,
       });
       expect(before?.visits).toBeGreaterThan(0);
       expect(before?.memberships).toHaveLength(1);
@@ -285,6 +287,60 @@ describe("anonymizeAccount", () => {
       expect(await anonymizeAccount(pool, "00000000-0000-4000-8000-000000000000")).toEqual({
         outcome: "not_found",
       });
+    } finally {
+      await pool.end();
+    }
+  });
+});
+
+describe("chatExport", () => {
+  test("chats of the person and only their own messages with attachments, per project", async () => {
+    const pool = createOwnerPool(ownerUrl);
+    try {
+      const member = await chatExport(pool, A.project, A.user);
+      expect(member.chats).toEqual([
+        {
+          id: "0a000000-0000-4000-8000-000000000161",
+          kind: "team",
+          name: "Supervisor A",
+          joinedAt: expect.any(Date),
+          leftAt: null,
+          readSeq: 2,
+        },
+      ]);
+      expect(member.messages).toEqual([
+        {
+          id: "0a000000-0000-4000-8000-000000000165",
+          chatId: "0a000000-0000-4000-8000-000000000161",
+          seq: 2,
+          createdAt: new Date("2026-10-16T09:05:00Z"),
+          text: "Done, see the photo",
+          replyToSeq: 1,
+          entityKind: null,
+          entityId: null,
+          deletedAt: null,
+          attachments: [
+            {
+              id: "0a000000-0000-4000-8000-000000000166",
+              kind: "photo",
+              fileName: "stand.jpg",
+              contentType: "image/jpeg",
+              sizeBytes: 180000,
+              storageKey: `${A.project}/chat/0a000000-0000-4000-8000-000000000161/0a000000-0000-4000-8000-000000000166.jpg`,
+              uploadedAt: new Date("2026-10-16T09:04:00Z"),
+              deletedAt: null,
+            },
+          ],
+        },
+      ]);
+
+      const supervisor = await chatExport(pool, A.project, SUPERVISOR_A);
+      expect(supervisor.messages).toMatchObject([
+        { seq: 1, replyToSeq: null, entityKind: "task", attachments: [] },
+      ]);
+      // Another project of the same client: nothing of project A.
+      expect(await chatExport(pool, A2.project, A.user)).toEqual({ chats: [], messages: [] });
+      expect(await chatExport(pool, B.project, A.user)).toEqual({ chats: [], messages: [] });
     } finally {
       await pool.end();
     }
