@@ -60,6 +60,22 @@
 
 <a id="p-isolation"></a>**P-8. Изоляция и надёжность.** **Когда** событие в одном проекте, у получателя устройства в двух клиентах, FCM отвечает ошибкой, воркер перезапускается. **Тогда** push не уходит людям вне проекта и чата, текст не попадает в журнал, повтор не дублирует уведомление больше одного раза на событие, после перезапуска очередь доходит; push старше часа не отправляется.
 
+## Покрытие сценариев тестами
+
+Каждый сценарий проверяется автоматически на уровне, где живёт его правило ([ADR-0121](../adr/0121-push-acceptance.md) п. 5); доставку до экрана блокировки проверяет владелец на staging — [demo/README.md](../../demo/README.md#push-приёмка-p-1p-8), начиная с `send-test-push`.
+
+| Сценарий | API, БД | Воркер | Мобилка |
+| --- | --- | --- | --- |
+| P-1 задача | `tasks.test.ts` (`task.assigned` исполнителю, самому себе — `sync`, задачи админки) | `compose.test.ts` «task.assigned» (текст, `sync: "1"`, снятая и чужая задача — ничего), «deliver» | `push_service_test` «a new task is shown on «Tasks» and syncs at once (P-1)», «taps»; `chat_screens_test` «a task the push outran opens after a sync (P-1)» |
+| P-2 чат | `chat.test.ts` (получатели личного, группового чата и чата команды, автор не получает) | `compose.test.ts` «chat.message» (тексты В2, группировка `tag`/`thread-id`/`apns-collapse-id`, без текста — фото, файл, карточка) | `push_service_test` «a message is shown on «Messages», grouped by its chat…», открытый чат не показывается; `push_data_test` (каналы и группы); `chat_screens_test` «push (ADR-0116 p. 9)» |
+| P-3 объявления | `chat.test.ts` (`chat.announcement` всем членам с мессенджером, кроме автора) | `compose.test.ts` «chat.announcement» («Сообщения в чатах» выключены — объявление всё равно), ««Сообщения в чатах» off: nothing (P-3)» | `push_data_test` (канал `announcements`) |
+| P-4 настройки | `push-tokens.test.ts` «push settings» | `compose.test.ts` ««Задачи» off: only the silent sync (P-4)» | `push_settings_test` (копия, офлайн, после сети), `notifications_settings_test` (переключатели, запрет в ОС, «Открыть настройки», по-русски) |
+| P-5 выход | `push-tokens.test.ts` «P-5: the token moves…», «the token is cleared (P-5, P-6)» (выход, поздняя запись отклонена) | `push.test.ts` «deliver» (только живые устройства из `push_devices`) | `push_service_test` «every sign-in sends it, another user too (P-5)», «signed out: a tap opens nothing (P-5)»; интеграционный `push_test` «P-5: the token reaches the server and goes before sign-out» |
+| P-6 отзыв, деактивация, мессенджер | `push-tokens.test.ts` (отзыв, деактивация, гонки с выходом и отзывом) | `compose.test.ts` «the messenger off, the team chats off…(P-6)», «the author, someone who left…»; `push.test.ts` «a gone token is cleared…» | — (сервер не шлёт) |
+| P-7 тихая синхронизация | `plans.test.ts` (`sync` при изменении плана на сегодня и завтра, новый день окна — без `sync`), `tasks.test.ts` и `example-photo.test.ts` (`sync` при изменении задачи и фото-примера) | `push.test.ts` «pushJobId» (окно 2 минуты), «`sync` events of a user in one window are one delayed job…»; `compose.test.ts` «sync is the same silent message…» | `push_background_test` (Android — разовая задача, iOS — сессия), `firebase_push_test` «a push in the background on Android schedules the sync task», `push_service_test` «a silent sync only syncs (P-7)» |
+| P-8 изоляция и надёжность | `outbox.test.ts` (откат транзакции, RLS без контекста проекта) | `compose.test.ts` «a message of another project: nothing (P-8)»; `push.test.ts` «two dispatchers at once never take the same row (P-8)», «not a member of the job's project…(P-8)», «a row older than an hour goes unsent», повторы 429/5xx без повторной отправки; `fcm.test.ts` (ключ, повторы, разбор ответов); `push-tokens.test.ts` «log» — без токенов | `push_data_test` (фикстуры контракта) |
+| Проверка телефона | — | `test-push.test.ts` (устройства пользователя во всех его проектах по разу, `--project`, отказы, стирание ушедшего токена, токен не печатается) | — |
+
 ## Задачи
 
 Порядок: P.1 → (P.2, P.3 параллельно) → P.4 → (P.5, P.6) → P.7. Задачи — подзадачи [#42](https://github.com/champion-automatica/octosfa/issues/42).
@@ -92,11 +108,12 @@ PR [#369](https://github.com/champion-automatica/octosfa/pull/369), слит: AD
 ### P.7 [#376](https://github.com/champion-automatica/octosfa/issues/376) Приёмка: staging и шаги владельца
 - Служебная команда `send-test-push --user <email>` для проверки устройства, шаги приёмки P-1–P-8 в `demo/README.md`, покрытие сценариев тестами (таблица, как в [messenger.md](messenger.md#покрытие-сценариев-тестами)), запись в `CHANGELOG.md` мобилки.
 - Чувствительное изменение: нет.
+- Решения — [ADR-0121](../adr/0121-push-acceptance.md): команда в воркере (там ключ FCM), видимое уведомление с данными `sync` контракта в канал «Задачи», устройства через `push_devices` как у настоящего push; шаги — [demo/README.md](../../demo/README.md#push-приёмка-p-1p-8), покрытие — [таблица](#покрытие-сценариев-тестами). Строки `CHANGELOG.md` мобилки добавили P.5 и P.6.
 
 ## Что нужно от владельца
 
 - ~~Ответы на В1–В5 и согласие с ADR-0116~~ — получены 2026-10-24.
-- До приёмки на staging (к P.7; шаги будут в `staging-secrets.md`):
+- До приёмки на staging (шаги — ниже и в [staging-secrets.md](../runbooks/staging-secrets.md), проверка — `send-test-push`, [demo/README.md](../../demo/README.md#push-приёмка-p-1p-8)):
   1. Apple Developer → Keys: ключ APNs (.p8), загрузить в Firebase → Project settings → Cloud Messaging для приложения `io.octomatica.sfa.staging`; у App ID включить Push Notifications и перевыпустить профиль для TestFlight.
   2. Google Cloud проекта Firebase: включить Firebase Cloud Messaging API, создать сервисный аккаунт с ролью «Firebase Cloud Messaging API Admin», его JSON — в секрет staging `FCM_SERVICE_ACCOUNT_JSON`.
 - Слияние sensitive PR P.2–P.5 и приёмка на staging по P-1–P-8.
