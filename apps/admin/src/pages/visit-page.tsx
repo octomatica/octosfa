@@ -1,5 +1,6 @@
 import { Link, useParams } from "@tanstack/react-router";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { SendToChat } from "@/features/chats/send-to-chat";
 import { useVisit } from "@/features/queries";
 import { DeletedPhoto } from "@/features/retention";
 import { TaskPhotos } from "@/features/task-photos";
@@ -129,6 +130,7 @@ function VisitCard({ visit }: { visit: VisitDetail }) {
   return (
     <>
       <PageTitle>{v.cardTitle(visit.outlet.external_code, visit.outlet.name)}</PageTitle>
+      <SendToChat entity={{ kind: "visit", id: visit.id }} />
       <Card>
         <CardContent>
           <dl

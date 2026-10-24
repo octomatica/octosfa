@@ -14,12 +14,12 @@ abstract final class SfaTypeScale {
   static TextTheme textTheme(SfaColors c) => TextTheme(
     headlineSmall: TextStyle(
       fontSize: headline,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w700,
       color: c.textPrimary,
     ),
     titleLarge: TextStyle(
       fontSize: title,
-      fontWeight: FontWeight.w600,
+      fontWeight: FontWeight.w700,
       color: c.textPrimary,
     ),
     titleMedium: TextStyle(

@@ -252,6 +252,7 @@ describe("visit_accepted (S5-2)", () => {
         done: 0,
         failed: [],
         photos: [],
+        chatPhotos: [],
       });
     } finally {
       await holder.query("COMMIT");
