@@ -2,9 +2,10 @@ import { Link, useMatches, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { HideMenuIcon, ShowMenuIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { useAvailableChats } from "@/features/chats/queries";
 import { useProjects, useTenantProjects } from "@/features/queries";
 import { useT } from "@/i18n";
-import { ownProjects } from "@/lib/access";
+import { canUseChats, ownProjects } from "@/lib/access";
 import { isSectionActive, projectSections } from "@/lib/project-nav";
 import type { SessionUser } from "@/lib/session";
 
@@ -24,6 +25,8 @@ export function ProjectNav({
 }) {
   const t = useT().projectNav;
   const route = useMatches({ select: (matches) => matches.at(-1)?.fullPath ?? "" });
+  const chats = useAvailableChats(projectId, canUseChats(user, projectId));
+  const unread = useT().chats.unread;
   return (
     <nav id={MENU_ID} aria-label={t.label} className="grid content-start gap-5 text-sm">
       <div className="flex items-center gap-1">
@@ -32,7 +35,7 @@ export function ProjectNav({
         </div>
         <MenuToggle hidden={false} onToggle={onHide} />
       </div>
-      {projectSections(user, projectId).map((group) => (
+      {projectSections(user, projectId, chats && { unread: chats.unread_total }).map((group) => (
         <div key={group.label} className="grid gap-1">
           <p className="px-2 text-xs font-medium text-muted-foreground uppercase">{group.label}</p>
           <ul className="grid gap-0.5">
@@ -59,6 +62,17 @@ export function ProjectNav({
                       }
                     />
                     {s.label}
+                    {s.badge ? (
+                      <>
+                        <span
+                          aria-hidden="true"
+                          className="ml-auto min-w-5 rounded-full bg-primary px-1.5 text-center text-xs font-semibold text-primary-foreground"
+                        >
+                          {s.badge}
+                        </span>
+                        <span className="sr-only">{unread(s.badge)}</span>
+                      </>
+                    ) : null}
                   </Link>
                 </li>
               );

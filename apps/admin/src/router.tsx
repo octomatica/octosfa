@@ -19,6 +19,7 @@ import type { Api } from "./lib/api";
 import { parseReportSearch } from "./lib/reports";
 import { AccessLogPage } from "./pages/access-log-page";
 import { AppLayout } from "./pages/app-layout";
+import { ChatsPage } from "./pages/chats-page";
 import { LoginPage } from "./pages/login-page";
 import { MyProjectsPage } from "./pages/my-projects-page";
 import { NewOutletPage } from "./pages/new-outlet-page";
@@ -227,6 +228,21 @@ const taskRoute = createRoute({
   component: TaskPage,
 });
 
+/**
+ * Chats of a project (task M.8, ADR-0100 п. 9): the Project admin and a supervisor while the
+ * messenger is on; the API checks access. `?chat=` — the open chat, `?card=task:<id>` — a card from
+ * «Send to chat» waiting for the next message.
+ */
+const chatsRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/chats",
+  validateSearch: (search: Record<string, unknown>): { chat?: string; card?: string } => ({
+    ...(typeof search.chat === "string" ? { chat: search.chat } : {}),
+    ...(typeof search.card === "string" ? { card: search.card } : {}),
+  }),
+  component: ChatsPage,
+});
+
 /** Visit template of a project (task 1.4): anyone who sees the project; the API checks access. */
 const visitTemplateRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -321,6 +337,7 @@ const routeTree = rootRoute.addChildren([
     tasksRoute,
     newTaskRoute,
     taskRoute,
+    chatsRoute,
     visitTemplateRoute,
     visitBuilderRoute,
     visitsRoute,

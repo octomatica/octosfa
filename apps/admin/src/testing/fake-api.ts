@@ -40,16 +40,25 @@ export const refused = (status: number, message: string) =>
 export class FakeServer {
   readonly requests: Request[] = [];
   readonly handlers = new Map<string, Handler>();
+  readonly patterns: [method: string, path: RegExp, handler: Handler][] = [];
 
   on(route: string, handler: Handler): this {
     this.handlers.set(route, handler);
     return this;
   }
 
+  /** A handler for every path of `method` that `path` matches, when no exact route is set. */
+  onMatch(method: string, path: RegExp, handler: Handler): this {
+    this.patterns.push([method, path, handler]);
+    return this;
+  }
+
   readonly fetch = async (request: Request): Promise<Response> => {
     this.requests.push(request.clone());
     const url = new URL(request.url);
-    const handler = this.handlers.get(`${request.method} ${url.pathname}`);
+    const handler =
+      this.handlers.get(`${request.method} ${url.pathname}`) ??
+      this.patterns.find(([m, p]) => m === request.method && p.test(url.pathname))?.[2];
     if (!handler) return refused(404, "Not found");
     return handler(request);
   };
