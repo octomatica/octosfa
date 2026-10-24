@@ -394,7 +394,7 @@ jobs:
   # mobile-it; on the owner's machine the two run one after the other (one runner, one emulator port).
   # On a PR only when the app or its flows change: a PR changing just the API would hold the one
   # emulator twice as long (ADR-0075). A push to main runs them whenever mobile-it runs.
-  # After mobile-it of the same run, and only when it passed: the required job takes the emulator
+  # After mobile-it of the same run, and only when it passed: mobile-it takes the emulator
   # first, and this one queues behind mobile-it of PRs that started earlier (ADR-0071 p. 6). The
   # filters of mobile-it cover these, so mobile-it is never skipped when this job should run.
   mobile-flows:
@@ -649,10 +649,12 @@ jobs:
         run: osv-scanner scan source --lockfile apps/mobile/pubspec.lock
 
   # The single required check. Skipped jobs are fine (path filters); failed or cancelled are not.
+  # mobile-it is not here (ADR-0110): a PR does not wait for the one emulator. On a push to main a red
+  # mobile-it still fails the run, and deploy-staging deploys only a run that succeeded as a whole.
   ci-result:
     name: CI result
     if: always()
-    needs: [changes, ts, dart, migrations, e2e, mobile-it, mobile-release, staging, security]
+    needs: [changes, ts, dart, migrations, e2e, mobile-release, staging, security]
     runs-on: ubuntu-latest
     steps:
       - name: Evaluate needed jobs
@@ -664,12 +666,12 @@ jobs:
             echo "::error::at least one required job failed or was cancelled"
             exit 1
           fi
-          # `changes` and `security` must actually run; only ts/dart/migrations/e2e/mobile-it/mobile-release/staging may be skipped.
+          # `changes` and `security` must actually run; only ts/dart/migrations/e2e/mobile-release/staging may be skipped.
           for j in changes security; do
             [ "$(echo "$NEEDS" | jq -r ".$j.result")" = "success" ] || { echo "::error::$j did not succeed"; exit 1; }
           done
           # Path-filter outputs must be exactly true/false. Empty means the filter step broke:
-          # skipping ts/dart/migrations/e2e/mobile-it/mobile-release/staging on that basis would turn this check green with nothing verified.
+          # skipping ts/dart/migrations/e2e/mobile-release/staging on that basis would turn this check green with nothing verified.
           for o in ts dart db e2e mobile_it mobile_release staging; do
             v="$(echo "$NEEDS" | jq -r ".changes.outputs.$o")"
             case "$v" in
