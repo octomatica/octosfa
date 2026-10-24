@@ -63,7 +63,9 @@ export function isSourceFile(repoPath, root) {
   const rel = posix.relative(root, repoPath);
   if (rel.startsWith("..")) return false;
   if (/^lib\/.+\.dart$/.test(rel)) return !/\.(g|freezed)\.dart$/.test(rel);
-  if (/^src\/.+\.tsx?$/.test(rel)) return !/\.(test|spec)\.tsx?$|\.d\.ts$/.test(rel);
+  // Test setup files are test code too: vitest configs leave them out of coverage.
+  if (/^src\/.+\.tsx?$/.test(rel))
+    return !/\.(test|spec)\.tsx?$|\.d\.ts$|\/test-setup\.tsx?$/.test(rel);
   return false;
 }
 

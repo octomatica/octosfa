@@ -26,5 +26,6 @@ const _$ChatRejectedCodeEnumMap = {
   ChatRejectedCode.invalidReply: 'invalid_reply',
   ChatRejectedCode.invalidEntity: 'invalid_entity',
   ChatRejectedCode.invalidMember: 'invalid_member',
+  ChatRejectedCode.invalidAttachment: 'invalid_attachment',
   ChatRejectedCode.$unknown: r'$unknown',
 };

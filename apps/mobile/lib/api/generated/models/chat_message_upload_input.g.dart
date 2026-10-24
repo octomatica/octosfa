@@ -14,6 +14,9 @@ ChatMessageUploadInput _$ChatMessageUploadInputFromJson(
   entity: json['entity'] == null
       ? null
       : ChatEntityInput.fromJson(json['entity'] as Map<String, dynamic>),
+  attachmentIds: (json['attachment_ids'] as List<dynamic>?)
+      ?.map((e) => e as String)
+      .toList(),
 );
 
 Map<String, dynamic> _$ChatMessageUploadInputToJson(
@@ -22,4 +25,5 @@ Map<String, dynamic> _$ChatMessageUploadInputToJson(
   'text': instance.text,
   'reply_to_id': instance.replyToId,
   'entity': instance.entity,
+  'attachment_ids': instance.attachmentIds,
 };

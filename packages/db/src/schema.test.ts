@@ -172,6 +172,7 @@ test("messenger tables reference accounts and a chat of their own project", () =
     "tenant_id,project_id,chat_id -> chat.tenant_id,project_id,id",
   ]);
   expect(references(chatAttachment)).toEqual([
+    "created_by -> user.id",
     "tenant_id,project_id,chat_id -> chat.tenant_id,project_id,id",
     "tenant_id,project_id,chat_id,message_id -> chat_message.tenant_id,project_id,chat_id,id",
   ]);

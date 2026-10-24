@@ -281,6 +281,13 @@
       "when": 1792791591029,
       "tag": "0039_messenger",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1792816360831,
+      "tag": "0040_chat_attachments",
+      "breakpoints": true
     }
   ]
 }
