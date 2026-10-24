@@ -15,6 +15,9 @@ ChatMessagePreview _$ChatMessagePreviewFromJson(Map<String, dynamic> json) =>
       entity: json['entity'] == null
           ? null
           : ChatEntity.fromJson(json['entity'] as Map<String, dynamic>),
+      attachments: (json['attachments'] as List<dynamic>)
+          .map((e) => ChatAttachment.fromJson(e as Map<String, dynamic>))
+          .toList(),
       createdAt: DateTime.parse(json['created_at'] as String),
       deletedAt: json['deleted_at'] == null
           ? null
@@ -28,6 +31,7 @@ Map<String, dynamic> _$ChatMessagePreviewToJson(ChatMessagePreview instance) =>
       'author': instance.author,
       'text': instance.text,
       'entity': instance.entity,
+      'attachments': instance.attachments,
       'created_at': instance.createdAt.toIso8601String(),
       'deleted_at': instance.deletedAt?.toIso8601String(),
     };

@@ -7,9 +7,15 @@ import { type ProjectContext, projectLock } from "../marts/outbox.ts";
 import type { PhotoFiles } from "./files.ts";
 import { renderThumbnail, thumbKey } from "./image.ts";
 
-/** What a job carries: ids only. */
-export interface ThumbJob extends ProjectContext {
+/** What a job carries: ids only — a photo of a visit, or a photo of a chat (ADR-0106 п. 7). */
+export type ThumbJob = VisitThumbJob | ChatThumbJob;
+
+export interface VisitThumbJob extends ProjectContext {
   photoId: string;
+}
+
+export interface ChatThumbJob extends ProjectContext {
+  chatAttachmentId: string;
 }
 
 export type ThumbOutcome =
@@ -19,6 +25,8 @@ export type ThumbOutcome =
   | "exists"
   /** No row: the photo is not uploaded or no longer in its visit. */
   | "not_in_marts"
+  /** A photo of a chat: no uploaded photo with this id in the project. */
+  | "no_attachment"
   /** No original in storage. */
   | "file_missing"
   /** The photo is deleted by retention (ADR-0086): no thumbnail is made after its files are gone. */
@@ -33,7 +41,7 @@ export interface ThumbResult {
 export async function makeThumbnail(
   db: AppDatabase,
   files: PhotoFiles,
-  job: ThumbJob,
+  job: VisitThumbJob,
 ): Promise<ThumbResult> {
   const context = { tenantId: job.tenantId, projectId: job.projectId };
   const [row] = await db.withContext(
@@ -71,6 +79,44 @@ export async function makeThumbnail(
        WHERE photo_id = ${job.photoId}`);
   });
   return { outcome: "made", sha256Mismatch: mismatch };
+}
+
+/**
+ * The thumbnail of a photo of a chat (ADR-0106 п. 7): read the attachment, store `_400` next to the
+ * original, set `thumb_at`. Idempotent: an attachment with a thumbnail is left alone. Not a photo,
+ * not uploaded, another project — `no_attachment`; deleted by retention or with its message —
+ * `deleted`.
+ */
+export async function makeChatThumbnail(
+  db: AppDatabase,
+  files: PhotoFiles,
+  job: ChatThumbJob,
+): Promise<ThumbOutcome> {
+  const context = { tenantId: job.tenantId, projectId: job.projectId };
+  const [row] = await db.withContext(
+    context,
+    async (tx) =>
+      (
+        await tx.execute<{ storage_key: string; has_thumb: boolean; deleted: boolean }>(sql`
+          SELECT storage_key, thumb_at IS NOT NULL AS has_thumb,
+                 (deleted_at IS NOT NULL OR expires_at <= now()) AS deleted
+            FROM chat_attachment
+           WHERE id = ${job.chatAttachmentId} AND kind = 'photo' AND uploaded_at IS NOT NULL`)
+      ).rows,
+    { accessMode: "read only" },
+  );
+  if (row === undefined) return "no_attachment";
+  if (row.deleted) return "deleted";
+  if (row.has_thumb) return "exists";
+  const original = await files.get(row.storage_key);
+  if (original === undefined) return "file_missing";
+  await files.put(thumbKey(row.storage_key), await renderThumbnail(original));
+  await db.withContext(context, async (tx) => {
+    await tx.execute(sql`
+      UPDATE chat_attachment SET thumb_at = now()
+       WHERE id = ${job.chatAttachmentId} AND thumb_at IS NULL AND deleted_at IS NULL`);
+  });
+  return "made";
 }
 
 /** Photos of the project in the marts without a thumbnail, not deleted by retention (`--thumbs`). */

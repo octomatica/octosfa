@@ -1,8 +1,8 @@
 # Approved exceptions of the mobile API compatibility check (openapi-breaking.sh). Each line is an
 # oasdiff change as it reports it: method, path, text. Only additions of codes of a visit rejection
 # belong here — AnswerErrorCode values (errors/items/code, ADR-0025 п. 9) and VisitRejected codes old
-# builds cannot provoke (ADR-0040 п. 8): the app reads an unknown code as `$unknown`. Once in main, a
-# line matches nothing.
+# builds cannot provoke (ADR-0040 п. 8): the app reads an unknown code as `$unknown`; and codes of the
+# messenger no build can provoke yet (ADR-0106 п. 5). Once in main, a line matches nothing.
 PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `too_small` enum value to the `errors/items/code` response property for the response status `409`
 PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `too_small` enum value to the `errors/items/code` response property for the response status `422`
 PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `too_large` enum value to the `errors/items/code` response property for the response status `409`
@@ -23,3 +23,9 @@ PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `unknown_
 PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `unknown_task` enum value to the `code` response property for the response status `422`
 PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `invalid_task_results` enum value to the `code` response property for the response status `409`
 PUT /api/mobile/v1/projects/{projectId}/visits/{visitId} added the new `invalid_task_results` enum value to the `code` response property for the response status `422`
+# ADR-0106 п. 5: `invalid_attachment` of ChatRejected — only a send with attachments gets it, and no
+# build of the app talks to the messenger yet (M.10); group-chats and members never answer it.
+POST /api/mobile/v1/projects/{projectId}/chats/{chatId}/members added the new `invalid_attachment` enum value to the `code` response property for the response status `422`
+PUT /api/mobile/v1/projects/{projectId}/chats/{chatId}/messages/{messageId} added the new `invalid_attachment` enum value to the `code` response property for the response status `409`
+PUT /api/mobile/v1/projects/{projectId}/chats/{chatId}/messages/{messageId} added the new `invalid_attachment` enum value to the `code` response property for the response status `422`
+POST /api/mobile/v1/projects/{projectId}/group-chats added the new `invalid_attachment` enum value to the `code` response property for the response status `422`

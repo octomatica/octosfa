@@ -333,6 +333,7 @@ export async function harness(
       tasks: visitTasks,
       visits: chatVisits,
       realtime: { now: () => now, ...options.realtime },
+      storage: options.storage,
       now: () => now,
     });
   const sink = new LogSink();

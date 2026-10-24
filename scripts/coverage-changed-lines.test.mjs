@@ -160,6 +160,7 @@ test("isSourceFile excludes tests, typings and files outside the package", () =>
   assert.equal(isSourceFile("pkg/test/a_test.dart", "pkg"), false);
   assert.equal(isSourceFile("pkg/src/a.test.ts", "pkg"), false);
   assert.equal(isSourceFile("pkg/src/a.d.ts", "pkg"), false);
+  assert.equal(isSourceFile("pkg/src/test-setup.ts", "pkg"), false);
   assert.equal(isSourceFile("other/src/a.ts", "pkg"), false);
 });
 

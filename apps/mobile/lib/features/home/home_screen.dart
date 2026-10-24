@@ -6,6 +6,7 @@ import '../../app/field_work.dart';
 import '../../auth/session.dart';
 import '../../l10n/language.dart';
 import '../../sync/sync_status.dart';
+import '../../ui/widgets/floating_navigation_bar.dart';
 import '../../ui/widgets/sync_badge.dart';
 import '../../ui/widgets/test_id.dart';
 import '../team/team_tab.dart';
@@ -209,7 +210,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
       ),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: FloatingNavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: [
