@@ -8,12 +8,13 @@ import {
   HelpIcon,
   ProjectsIcon,
 } from "@/components/icons";
+import { ChatRealtimeConnection } from "@/features/chats/realtime";
 import { ExportsMenu } from "@/features/exports";
 import { ScreenHelp } from "@/features/help-panel";
 import { MenuToggle, ProjectNav, useMenuHidden } from "@/features/project-nav";
 import { UserMenu } from "@/features/user-menu";
 import { useT } from "@/i18n";
-import { canViewAppVersions, canViewReports } from "@/lib/access";
+import { canUseChats, canViewAppVersions, canViewReports } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 
 /**
@@ -34,6 +35,9 @@ export function AppLayout() {
   const [menuHidden, setMenuHidden] = useMenuHidden();
   return (
     <div className="min-h-svh">
+      {projectId && user && (
+        <ChatRealtimeConnection projectId={projectId} enabled={canUseChats(user, projectId)} />
+      )}
       <header className="border-b">
         <div className="flex h-14 items-center gap-6 px-6">
           <span className="font-semibold">

@@ -434,9 +434,10 @@ export function useVisitAuthors(projectId: string, enabled = true) {
   });
 }
 
-export function useVisit(projectId: string, visitId: string) {
+export function useVisit(projectId: string, visitId: string, enabled = true) {
   const { client } = useApi();
   return useQuery({
+    enabled,
     queryKey: visitKeys.one(projectId, visitId),
     queryFn: async () =>
       unwrap(
@@ -614,9 +615,10 @@ export function useImportProductList(projectId: string, listId: string) {
   });
 }
 
-export function useOutlet(projectId: string, outletId: string) {
+export function useOutlet(projectId: string, outletId: string, enabled = true) {
   const { client } = useApi();
   return useQuery({
+    enabled,
     queryKey: productKeys.outlet(projectId, outletId),
     queryFn: async () =>
       unwrap(
@@ -1156,9 +1158,10 @@ export function useTasks(projectId: string, q: TaskQuery) {
 }
 
 /** The card of a task with its results; read again before its photo links expire. */
-export function useTask(projectId: string, taskId: string) {
+export function useTask(projectId: string, taskId: string, enabled = true) {
   const { client } = useApi();
   return useQuery({
+    enabled,
     queryKey: taskKeys.one(projectId, taskId),
     queryFn: async () =>
       unwrap(

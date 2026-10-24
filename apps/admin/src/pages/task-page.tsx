@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SendToChat } from "@/features/chats/send-to-chat";
 import { ConfirmAction } from "@/features/confirm-action";
 import { FormError } from "@/features/field";
 import { useProjects, useTask, useUpdateTask } from "@/features/queries";
@@ -131,6 +132,7 @@ function TaskCard({
   return (
     <>
       <PageTitle>{m.cardTitle(outletText(task.outlet))}</PageTitle>
+      <SendToChat entity={{ kind: "task", id: task.id }} />
       <Card>
         <CardContent className="grid gap-4">
           <p className="whitespace-pre-wrap text-base">{task.description}</p>

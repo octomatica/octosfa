@@ -1,0 +1,221 @@
+// The messenger screen of the admin (task M.8, ADR-0100, ADR-0102, ADR-0104): names of chats, the
+// list preview, read marks, day labels and the pages of the history merged by number.
+import type { components } from "@sfa/api-client";
+import { t } from "@/i18n";
+import { intlLocale } from "@/i18n/format";
+import { ApiError, errorText } from "./errors";
+
+type Schemas = components["schemas"];
+export type Chat = Schemas["Chat"];
+export type ChatDetails = Schemas["ChatDetails"];
+export type ChatMessage = Schemas["ChatMessage"];
+export type ChatMember = Schemas["ChatMember"];
+export type ChatContact = Schemas["ChatContact"];
+export type ChatEntity = Schemas["ChatEntity"];
+export type ChatReply = Schemas["ChatReply"];
+export type ChatPerson = Schemas["ChatPerson"];
+export type ChatPreview = Schemas["ChatMessagePreview"];
+
+/** A message on its way: shown under the history until the server accepts it (ADR-0104 п. 4). */
+export interface PendingMessage {
+  /** The id the client made: sending it again is the same message (ADR-0100 п. 3). */
+  id: string;
+  text: string;
+  reply_to: ChatReply | null;
+  entity: ChatEntity | null;
+  status: "sending" | "failed";
+  /** Why the server refused it; none — the server was out of reach. */
+  error?: string | undefined;
+}
+
+/** A person by name; `null` — no longer a member of the project. */
+export const personName = (person: ChatPerson | null | undefined) =>
+  person?.name ?? t().chats.formerMember;
+
+/** The name of a chat in the list and over the chat. */
+export function chatTitle(chat: Pick<Chat, "kind" | "title" | "peer" | "supervisor">, me: string) {
+  const m = t().chats;
+  switch (chat.kind) {
+    case "announcements":
+      return m.announcements;
+    case "team":
+      return chat.supervisor?.id === me ? m.myTeam : m.teamOf(personName(chat.supervisor));
+    case "group":
+      return chat.title ?? m.group;
+    case "direct":
+      return personName(chat.peer);
+  }
+}
+
+/** Two letters of a name for the round picture: «Anna Field» — «AF». */
+export function initials(name: string): string {
+  const letters = name
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((w) => w[0]?.toUpperCase() ?? "");
+  return (letters.length > 1 ? `${letters[0]}${letters.at(-1)}` : (letters[0] ?? "?")).slice(0, 2);
+}
+
+/** What a card is, in a word: «Task». */
+export const entityLabel = (entity: ChatEntity) => t().chats.entity[entity.kind];
+
+/** The last message under the name of a chat: «You: …», «Anna Field: …» in a group. */
+export function previewText(chat: Chat, me: string): string {
+  const m = t().chats;
+  const last = chat.last_message;
+  if (!last) return m.noMessages;
+  const body = last.deleted_at
+    ? m.deleted
+    : last.text.trim() || (last.entity ? entityLabel(last.entity) : "");
+  if (last.author.id === me) return m.youSaid(body);
+  return chat.kind === "direct" ? body : m.someoneSaid(personName(last.author), body);
+}
+
+const sameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
+
+const dayBefore = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1);
+
+/** Time of a message: «10:44». */
+export const timeOf = (iso: string) =>
+  new Intl.DateTimeFormat(intlLocale(), { hour: "2-digit", minute: "2-digit" }).format(
+    new Date(iso),
+  );
+
+/** Time in the list: today — «10:44», yesterday — «Yesterday», this week — «Mon», else «17.10.26». */
+export function listTime(iso: string, now: Date): string {
+  const at = new Date(iso);
+  if (sameDay(at, now)) return timeOf(iso);
+  if (sameDay(at, dayBefore(now))) return t().chats.yesterday;
+  if (now.getTime() - at.getTime() < 6 * 86_400_000)
+    return new Intl.DateTimeFormat(intlLocale(), { weekday: "short" }).format(at);
+  return new Intl.DateTimeFormat(intlLocale(), {
+    day: "2-digit",
+    month: "2-digit",
+    year: "2-digit",
+  }).format(at);
+}
+
+/** The label between days of the history: «Today», «Yesterday», «17 October 2026». */
+export function dayLabel(iso: string, now: Date): string {
+  const at = new Date(iso);
+  if (sameDay(at, now)) return t().chats.today;
+  if (sameDay(at, dayBefore(now))) return t().chats.yesterday;
+  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: "long" }).format(at);
+}
+
+/** The local day of a message, to put labels between days. */
+export const dayKey = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
+
+/**
+ * Pages of the history joined into one list in `seq` order, one message per number: an event may
+ * repeat what a read already brought (ADR-0103 п. 7), and the newer copy (deleted) wins.
+ */
+export function mergeMessages(
+  current: readonly ChatMessage[],
+  incoming: readonly ChatMessage[],
+): ChatMessage[] {
+  const bySeq = new Map(current.map((m) => [m.seq, m]));
+  for (const m of incoming) bySeq.set(m.seq, m);
+  return [...bySeq.values()].sort((a, b) => a.seq - b.seq);
+}
+
+export type ReadMark =
+  | { kind: "delivered" }
+  | { kind: "read" }
+  | { kind: "readBy"; readers: number; of: number };
+
+/**
+ * The mark under the user's own message: a direct chat — «Delivered» or «Read»; other chats — «Read
+ * by N of M», M being the active members but the author (ADR-0102 п. 7). Counted from the members'
+ * read marks of the chat, which `chat.read` events keep fresh.
+ */
+export function readMark(
+  message: ChatMessage,
+  chat: Pick<ChatDetails, "kind" | "members">,
+): ReadMark {
+  const others = chat.members.filter((m) => m.active && m.id !== message.author.id);
+  const readers = others.filter((m) => m.read_seq >= message.seq).length;
+  if (chat.kind === "direct") return readers > 0 ? { kind: "read" } : { kind: "delivered" };
+  return { kind: "readBy", readers, of: others.length };
+}
+
+/** The text of a read mark. */
+export function readMarkText(mark: ReadMark): string {
+  const m = t().chats;
+  switch (mark.kind) {
+    case "delivered":
+      return m.delivered;
+    case "read":
+      return m.read;
+    case "readBy":
+      return m.readBy(mark.readers, mark.of);
+  }
+}
+
+/** The screen of a card's outlet, visit or task. */
+export function entityRoute(entity: ChatEntity) {
+  switch (entity.kind) {
+    case "task":
+      return { to: "/projects/$projectId/tasks/$taskId", params: { taskId: entity.id } } as const;
+    case "visit":
+      return {
+        to: "/projects/$projectId/visits/$visitId",
+        params: { visitId: entity.id },
+      } as const;
+    case "outlet":
+      return {
+        to: "/projects/$projectId/outlets/$outletId",
+        params: { outletId: entity.id },
+      } as const;
+  }
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** `?card=task:<id>` of «Send to chat» on a task, visit or outlet; anything else — none. */
+export function parseCard(value: string | undefined): ChatEntity | undefined {
+  const [kind, id] = (value ?? "").split(":");
+  if ((kind === "task" || kind === "visit" || kind === "outlet") && id && UUID.test(id))
+    return { kind, id };
+  return undefined;
+}
+
+/** The `?card=` value of a card. */
+export const cardParam = (entity: ChatEntity) => `${entity.kind}:${entity.id}`;
+
+/** The 403/409/422 code of the messenger, if the error is one (ADR-0102 п. 8). */
+export function chatErrorCode(err: unknown): string | undefined {
+  if (!(err instanceof ApiError) || typeof err.body !== "object" || err.body === null)
+    return undefined;
+  const code = (err.body as { code?: unknown }).code;
+  return typeof code === "string" ? code : undefined;
+}
+
+/** The messenger is off in the project, or the user's role does not take part in chats. */
+export function messengerUnavailable(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 403;
+}
+
+/** The text of a refused send: what the user can do about it. */
+export function sendErrorText(err: unknown): string | undefined {
+  const m = t().chats.errors;
+  switch (chatErrorCode(err)) {
+    case "read_only":
+      return m.readOnly;
+    case "messenger_disabled":
+      return m.disabled;
+    case "invalid_entity":
+      return m.invalidEntity;
+    case "invalid_reply":
+      return m.invalidReply;
+  }
+  // Out of reach or the server failed: the same message can go again.
+  if (!(err instanceof ApiError) || err.status >= 500) return undefined;
+  return errorText(err);
+}

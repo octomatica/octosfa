@@ -12,6 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { SendToChat } from "@/features/chats/send-to-chat";
 import { OutletForm } from "@/features/outlet-form";
 import { useOutlet, useOutletAssortment, useUpdateOutlet } from "@/features/queries";
 import { useT } from "@/i18n";
@@ -128,6 +129,7 @@ function OutletDetails({ projectId, outlet }: { projectId: string; outlet: Outle
           <EditIcon className="size-4" />
           {t.edit}
         </Button>
+        <SendToChat entity={{ kind: "outlet", id: outlet.id }} />
         <Button
           size="sm"
           variant="outline"

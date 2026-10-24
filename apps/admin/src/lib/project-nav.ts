@@ -3,6 +3,7 @@
 // refuses.
 import type { ComponentType } from "react";
 import {
+  ChatsIcon,
   HomeIcon,
   OutletsIcon,
   PlanIcon,
@@ -20,6 +21,7 @@ import { t } from "@/i18n";
 import {
   canManagePlan,
   canManageUsers,
+  canUseChats,
   canViewReports,
   canViewTeamWork,
   canViewVisits,
@@ -31,6 +33,7 @@ export type ProjectSectionPath =
   | "/projects/$projectId/reports"
   | "/projects/$projectId/visits"
   | "/projects/$projectId/tasks"
+  | "/projects/$projectId/chats"
   | "/projects/$projectId/rejections"
   | "/projects/$projectId/plan"
   | "/projects/$projectId/outlets"
@@ -46,6 +49,8 @@ export interface ProjectSection {
   icon: ComponentType<{ className?: string }>;
   /** Other screens of the section that are not under its path (the builder under the template). */
   also?: readonly string[];
+  /** A counter next to the label: unread messages of «Chats». */
+  badge?: number;
 }
 
 export interface ProjectSectionGroup {
@@ -55,8 +60,16 @@ export interface ProjectSectionGroup {
 
 const when = (shown: boolean, section: ProjectSection) => (shown ? [section] : []);
 
-/** Groups of the menu with the sections the user opens in the project; empty groups are left out. */
-export function projectSections(user: SessionUser, projectId: string): ProjectSectionGroup[] {
+/**
+ * Groups of the menu with the sections the user opens in the project; empty groups are left out.
+ * `chats` — the messenger answered for the user (it is on and their role takes part), with the
+ * unread count; none — no «Chats».
+ */
+export function projectSections(
+  user: SessionUser,
+  projectId: string,
+  chats?: { unread: number },
+): ProjectSectionGroup[] {
   const m = t().projectNav;
   const reports = canViewReports(user, projectId);
   const team = canViewTeamWork(user, projectId);
@@ -82,6 +95,12 @@ export function projectSections(user: SessionUser, projectId: string): ProjectSe
           icon: VisitsIcon,
         }),
         ...when(team, { to: "/projects/$projectId/tasks", label: m.tasks, icon: TasksIcon }),
+        ...when(chats !== undefined && canUseChats(user, projectId), {
+          to: "/projects/$projectId/chats",
+          label: m.chats,
+          icon: ChatsIcon,
+          badge: chats?.unread ?? 0,
+        }),
         ...when(team, {
           to: "/projects/$projectId/rejections",
           label: m.rejected,
