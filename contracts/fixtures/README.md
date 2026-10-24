@@ -11,6 +11,7 @@
 | `attributes/` | какие атрибуты точки и SKU читают условия видимости шаблона — их телефон кладёт в контекст визита ([ADR-0027](../../docs/adr/0027-visit-snapshot-and-context.md) п. 1) |
 | `reports/` | определения отчётов: проходят ли проверку `parseReportDefinition` ([ADR-0063](../../docs/adr/0063-report-definition-contract.md)); только `@sfa/config` |
 | `report-templates/` | шаблоны стандартных отчётов с привязками проекта и ожидаемые определения (`instantiateReportTemplate`); только `@sfa/config` |
+| `realtime/` | кадры WebSocket мессенджера: проходит ли кадр схему (`clientFrameSchema`/`serverFrameSchema` в `@sfa/config`) и читает ли его мобилка (`ClientFrame.fromJson`/`ServerFrame.fromJson` в `sfa_config`; [ADR-0103](../../docs/adr/0103-chat-realtime.md)) |
 | `publish/` | невалидные и валидные конфиги для проверки публикации ([ADR-0026](../../docs/adr/0026-publication-checks.md)); только `@sfa/config`: мобилка не публикует |
 
 ## `schema/*.json`
@@ -148,3 +149,18 @@
 
 - `template` — путь к шаблону от `contracts/`; `bindings` — ключи, выбранные в настройках проекта.
 - `expect` — одно из: `views` — определения целиком; `missing` — непривязанные обязательные параметры; `invalid` — пути ошибок определений.
+
+## `realtime/*.json`
+
+```json
+{
+  "name": "a new message: ids and its number only",
+  "side": "server",
+  "frame": { "type": "message.created", "chat_id": "…", "message_id": "…", "seq": 7, "author_id": "…" },
+  "expect": { "valid": true, "device_parses": true }
+}
+```
+
+- `side` — чей кадр: `client` (приложение) или `server`.
+- `valid` — проходит ли кадр JSON Schema (так проверяет сервер кадры приложения).
+- `device_parses` — читает ли его мобилка; прочитанный проходит `toJson` → `fromJson` без потерь. Лишнее поле мобилка пропускает, неизвестный `type` не читает (кадр пропускается).

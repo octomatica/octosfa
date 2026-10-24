@@ -1,0 +1,11 @@
+{
+  "name": "pong answers ping",
+  "side": "server",
+  "frame": {
+    "type": "pong"
+  },
+  "expect": {
+    "valid": true,
+    "device_parses": true
+  }
+}

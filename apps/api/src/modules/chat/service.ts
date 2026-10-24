@@ -6,6 +6,7 @@ import type { AppDatabase, Transaction } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
 import { type CurrentUser, type MembershipRole, mobileContext } from "../auth/index.ts";
 import type { AdminProjectScope, OrgStructure, ProjectSettings } from "../projects/index.ts";
+import { publish } from "./events.ts";
 import {
   type ChatListRow,
   type ChatRow,
@@ -62,7 +63,7 @@ const ok = <T>(value: T) => ({ ok: true, value }) as const;
 export type App = "mobile" | "admin";
 
 /** Who acts: the context to read under, with their role in the project. */
-interface Actor {
+export interface Actor {
   tenantId: string;
   projectId: string;
   userId: string;
@@ -391,6 +392,15 @@ export class ChatService {
     );
   }
 
+  /**
+   * Whether the user may hold the WebSocket of the project (ADR-0103): the same checks as every
+   * request — the role, the switch, the current membership.
+   */
+  realtime(user: CurrentUser, projectId: string, app: App): Promise<Result<Actor>> {
+    if (user.isPlatformAdmin) return Promise.resolve(fail("not_allowed"));
+    return this.session(user, projectId, app, async (_tx, { actor }) => ok(actor));
+  }
+
   // -------------------------------------------------------------------------------------------
   // Messages
 
@@ -459,6 +469,13 @@ export class ChatService {
           if (!inserted) throw new IdTaken();
           // One's own message is read.
           await markRead(tx, chat.id, s.actor.userId, seq);
+          await publish(tx, {
+            type: "message.created",
+            chat_id: chat.id,
+            message_id: id,
+            seq,
+            author_id: s.actor.userId,
+          });
           const row = await findMessage(tx, id);
           if (!row) throw new Error(`message ${id} vanished`);
           const members = await currentMembers(tx, chat.id);
@@ -494,6 +511,14 @@ export class ChatService {
       if (!chat || !message || message.chatId !== chat.id) return fail("not_found");
       if (message.authorId !== actor.userId) return fail("not_allowed");
       await clearMessage(tx, message.id);
+      if (message.deletedAt === null) {
+        await publish(tx, {
+          type: "message.deleted",
+          chat_id: chat.id,
+          message_id: message.id,
+          seq: message.seq,
+        });
+      }
       const row = await findMessage(tx, message.id);
       if (!row) throw new Error(`message ${message.id} vanished`);
       return ok(ChatService.messageView(org, await currentMembers(tx, chat.id), row));
@@ -508,10 +533,37 @@ export class ChatService {
     chatId: string,
     seq: number,
   ): Promise<Result<{ readSeq: number; unread: number }>> {
-    return this.session(user, projectId, app, async (tx, { actor }) => {
+    return this.session(user, projectId, app, async (tx, { actor, org }) => {
       const chat = await ChatService.visibleChat(tx, chatId, actor);
       if (!chat) return fail("not_found");
+      const before = (await membership(tx, chat.id, actor.userId))?.readSeq ?? 0;
       const readSeq = await markRead(tx, chat.id, actor.userId, seq);
+      if (readSeq > before) {
+        const event = {
+          type: "chat.read",
+          chat_id: chat.id,
+          user_id: actor.userId,
+          read_seq: readSeq,
+        } as const;
+        // «Announcements»: «read by N of M» is for the one who writes there, the Project admin;
+        // a thousand readers would wake a thousand phones for nothing.
+        await publish(
+          tx,
+          event,
+          chat.kind === "announcements"
+            ? {
+                members: false,
+                users: [
+                  actor.userId,
+                  ...org
+                    .all()
+                    .filter((p) => p.role === "project_admin")
+                    .map((p) => p.id),
+                ],
+              }
+            : { members: true },
+        );
+      }
       return ok({ readSeq, unread: await unreadCount(tx, chat.id, actor.userId, readSeq) });
     });
   }
@@ -546,7 +598,10 @@ export class ChatService {
         created = id !== undefined;
         chat = await findDirect(tx, projectId, actor.userId, other);
         if (!chat) throw new Error("direct chat vanished");
-        if (created) await joinChat(tx, projectId, chat.id, [actor.userId, other]);
+        if (created) {
+          await joinChat(tx, projectId, chat.id, [actor.userId, other]);
+          await publish(tx, { type: "chat.changed", chat_id: chat.id });
+        }
       }
       return ok({ created, chat: await this.details(tx, org, chat, actor) });
     });
@@ -575,6 +630,7 @@ export class ChatService {
       });
       if (!id) throw new Error("group not inserted");
       await joinChat(tx, projectId, id, ids);
+      await publish(tx, { type: "chat.changed", chat_id: id });
       const chat = await findChat(tx, id);
       if (!chat) throw new Error(`group ${id} vanished`);
       return ok(await this.details(tx, org, chat, actor));
@@ -605,6 +661,7 @@ export class ChatService {
       const ids = [...new Set(userIds.map((u) => u.toLowerCase()))];
       if (!ids.every((id) => mayAddToGroup(org, actor.userId, id))) return fail("invalid_member");
       await joinChat(tx, projectId, chat.id, ids);
+      await publish(tx, { type: "chat.changed", chat_id: chat.id });
       return ok(await this.details(tx, org, chat, actor));
     });
   }
@@ -628,7 +685,14 @@ export class ChatService {
       if (target !== actor.userId && !ChatService.manages(org, chat, actor)) {
         return fail("not_allowed");
       }
-      return (await leaveChat(tx, chat.id, target)) ? ok(undefined) : fail("not_found");
+      if (!(await leaveChat(tx, chat.id, target))) return fail("not_found");
+      // The one who left learns it too: their app drops the chat.
+      await publish(
+        tx,
+        { type: "chat.changed", chat_id: chat.id },
+        { members: true, users: [target] },
+      );
+      return ok(undefined);
     });
   }
 }

@@ -44,6 +44,8 @@ bash check-server.sh     # из infra/staging/
 
 Шаблон перезаписывает `X-Forwarded-For` адресом клиента: API доверяет этому заголовку (`TRUST_PROXY=true`) при подсчёте неудачных входов, и клиент не должен его подменять. До первого деплоя nginx отвечает 502 — это нормально.
 
+Мессенджер ([ADR-0103](../../docs/adr/0103-chat-realtime.md)): пути `/api/mobile/v1/realtime` и `/api/admin/v1/realtime` — WebSocket, шаблон пропускает для них `Upgrade` и держит соединение до 120 с без данных (API пингует каждые 30 с). Сервер, настроенный по шаблону до этого раздела, обновите тем же `envsubst` и `nginx -t && systemctl reload nginx`. Проверка после деплоя: `curl -si --http1.1 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H "Sec-WebSocket-Key: $(openssl rand -base64 16)" https://api.staging.sfa.octomatica.io/api/mobile/v1/realtime | head -1` — `HTTP/1.1 101 Switching Protocols`.
+
 ## 4. GitHub Environment `staging`
 
 Имена — [ADR-0010](../../docs/adr/0010-staging-shared-server.md). Переменные: `SSH_HOST`, `SSH_USER`, `API_LOCAL_PORT`, `ADMIN_LOCAL_PORT`. Секреты: `SSH_PRIVATE_KEY`, `SSH_KNOWN_HOSTS` (`ssh-keyscan <host>`; отпечаток сверьте с `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` на самом сервере, иначе можно записать ключ подменённого сервера), `POSTGRES_PASSWORD`, `SFA_OWNER_DB_PASSWORD`, `SFA_APP_DB_PASSWORD`, `SFA_PLATFORM_DB_PASSWORD`, `JWT_SECRET` (≥ 32 символов), `DB_KEY_SECRET` (`openssl rand -base64 32`, [ADR-0042](../../docs/adr/0042-db-key-copy.md); после первой выкатки не менять — копии ключей телефонов станут нечитаемыми), `PLATFORM_ADMIN_EMAIL`, `PLATFORM_ADMIN_PASSWORD`.

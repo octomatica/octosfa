@@ -5,6 +5,65 @@ info:
   version: "1"
 components:
   schemas:
+    DeviceRegistrationInput:
+      type: object
+      properties:
+        device_id:
+          type: string
+          minLength: 1
+          maxLength: 200
+        model:
+          type: string
+          minLength: 1
+          maxLength: 200
+        os_version:
+          type: string
+          minLength: 1
+          maxLength: 100
+        app_version:
+          type: string
+          minLength: 1
+          maxLength: 50
+      required:
+        - device_id
+        - model
+        - os_version
+        - app_version
+    MobileLoginRequestInput:
+      type: object
+      properties:
+        email:
+          type: string
+          minLength: 1
+          maxLength: 320
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        device:
+          $ref: "#/components/schemas/DeviceRegistrationInput"
+      required:
+        - email
+        - password
+        - device
+    MobileRefreshRequestInput:
+      type: object
+      properties:
+        refresh_token:
+          type: string
+          minLength: 1
+          maxLength: 200
+      required:
+        - refresh_token
+    DbKeyInput:
+      type: object
+      properties:
+        key:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: 256-bit key of the local database, 64 lowercase hex characters
+      required:
+        - key
     ChatEntityKindInput:
       type: string
       enum:
@@ -91,65 +150,6 @@ components:
             pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
       required:
         - user_ids
-    DeviceRegistrationInput:
-      type: object
-      properties:
-        device_id:
-          type: string
-          minLength: 1
-          maxLength: 200
-        model:
-          type: string
-          minLength: 1
-          maxLength: 200
-        os_version:
-          type: string
-          minLength: 1
-          maxLength: 100
-        app_version:
-          type: string
-          minLength: 1
-          maxLength: 50
-      required:
-        - device_id
-        - model
-        - os_version
-        - app_version
-    MobileLoginRequestInput:
-      type: object
-      properties:
-        email:
-          type: string
-          minLength: 1
-          maxLength: 320
-        password:
-          type: string
-          minLength: 1
-          maxLength: 1024
-        device:
-          $ref: "#/components/schemas/DeviceRegistrationInput"
-      required:
-        - email
-        - password
-        - device
-    MobileRefreshRequestInput:
-      type: object
-      properties:
-        refresh_token:
-          type: string
-          minLength: 1
-          maxLength: 200
-      required:
-        - refresh_token
-    DbKeyInput:
-      type: object
-      properties:
-        key:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-          description: 256-bit key of the local database, 64 lowercase hex characters
-      required:
-        - key
     SyncStreamCursorInput:
       type: object
       properties:
@@ -489,13 +489,29 @@ components:
           enum:
             - cancelled
       additionalProperties: false
-    AppUpdateRequired:
+    ErrorResponse:
       type: object
       properties:
         statusCode:
-          type: number
-          enum:
-            - 426
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+      required:
+        - statusCode
+        - error
+        - message
+      additionalProperties: false
+    AccessRevoked:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
         error:
           type: string
         message:
@@ -503,19 +519,132 @@ components:
         code:
           type: string
           enum:
-            - app_update_required
-        min_app_version:
-          type: string
+            - user_deactivated
+            - device_revoked
       required:
         - statusCode
         - error
         - message
         - code
-        - min_app_version
       additionalProperties: false
-      description: "The app is older than the minimum version (ADR-0044): keep sending
-        the outbox, start no new visits, ask to update the app between visits
-        (RFC-4)"
+      description: "The device is revoked or the upload window of a deactivated user
+        is over (ADR-0038): delete local data, unsent outbox included, and show
+        the sign-in screen"
+    MobileLoginResponse:
+      type: object
+      properties:
+        access_token:
+          type: string
+        access_expires_in:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        refresh_token:
+          type: string
+        refresh_expires_in:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        user:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+              pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+            name:
+              type: string
+            email:
+              type: string
+          required:
+            - id
+            - name
+            - email
+          additionalProperties: false
+        project:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+              pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+            name:
+              type: string
+          required:
+            - id
+            - name
+          additionalProperties: false
+      required:
+        - access_token
+        - access_expires_in
+        - refresh_token
+        - refresh_expires_in
+        - user
+        - project
+      additionalProperties: false
+    MobileTokens:
+      type: object
+      properties:
+        access_token:
+          type: string
+        access_expires_in:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        refresh_token:
+          type: string
+        refresh_expires_in:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        upload_until:
+          description: "Deactivated user (ADR-0038): until this time the access token is
+            accepted only by visit and photo upload, other routes answer 403;
+            then refresh answers 403 AccessRevoked"
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - access_token
+        - access_expires_in
+        - refresh_token
+        - refresh_expires_in
+      additionalProperties: false
+    DbKey:
+      type: object
+      properties:
+        key:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+          description: 256-bit key of the local database, 64 lowercase hex characters
+      required:
+        - key
+      additionalProperties: false
+    DbKeyRefused:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - db_key_not_found
+            - other_user
+      required:
+        - statusCode
+        - error
+        - message
+        - code
+      additionalProperties: false
+      description: "db_key_not_found (404) — there is no key to give: delete the
+        database. other_user (409) — the database holds data of another user
+        whose copy is alive: keep it, that user must sign in"
     ChatKind:
       type: string
       enum:
@@ -943,29 +1072,13 @@ components:
         - message
         - code
       additionalProperties: false
-    ErrorResponse:
+    AppUpdateRequired:
       type: object
       properties:
         statusCode:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        error:
-          type: string
-        message:
-          type: string
-      required:
-        - statusCode
-        - error
-        - message
-      additionalProperties: false
-    AccessRevoked:
-      type: object
-      properties:
-        statusCode:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
+          type: number
+          enum:
+            - 426
         error:
           type: string
         message:
@@ -973,132 +1086,19 @@ components:
         code:
           type: string
           enum:
-            - user_deactivated
-            - device_revoked
+            - app_update_required
+        min_app_version:
+          type: string
       required:
         - statusCode
         - error
         - message
         - code
+        - min_app_version
       additionalProperties: false
-      description: "The device is revoked or the upload window of a deactivated user
-        is over (ADR-0038): delete local data, unsent outbox included, and show
-        the sign-in screen"
-    MobileLoginResponse:
-      type: object
-      properties:
-        access_token:
-          type: string
-        access_expires_in:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        refresh_token:
-          type: string
-        refresh_expires_in:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        user:
-          type: object
-          properties:
-            id:
-              type: string
-              format: uuid
-              pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-            name:
-              type: string
-            email:
-              type: string
-          required:
-            - id
-            - name
-            - email
-          additionalProperties: false
-        project:
-          type: object
-          properties:
-            id:
-              type: string
-              format: uuid
-              pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-            name:
-              type: string
-          required:
-            - id
-            - name
-          additionalProperties: false
-      required:
-        - access_token
-        - access_expires_in
-        - refresh_token
-        - refresh_expires_in
-        - user
-        - project
-      additionalProperties: false
-    MobileTokens:
-      type: object
-      properties:
-        access_token:
-          type: string
-        access_expires_in:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        refresh_token:
-          type: string
-        refresh_expires_in:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        upload_until:
-          description: "Deactivated user (ADR-0038): until this time the access token is
-            accepted only by visit and photo upload, other routes answer 403;
-            then refresh answers 403 AccessRevoked"
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-      required:
-        - access_token
-        - access_expires_in
-        - refresh_token
-        - refresh_expires_in
-      additionalProperties: false
-    DbKey:
-      type: object
-      properties:
-        key:
-          type: string
-          pattern: ^[0-9a-f]{64}$
-          description: 256-bit key of the local database, 64 lowercase hex characters
-      required:
-        - key
-      additionalProperties: false
-    DbKeyRefused:
-      type: object
-      properties:
-        statusCode:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        error:
-          type: string
-        message:
-          type: string
-        code:
-          type: string
-          enum:
-            - db_key_not_found
-            - other_user
-      required:
-        - statusCode
-        - error
-        - message
-        - code
-      additionalProperties: false
-      description: "db_key_not_found (404) — there is no key to give: delete the
-        database. other_user (409) — the database holds data of another user
-        whose copy is alive: keep it, that user must sign in"
+      description: "The app is older than the minimum version (ADR-0044): keep sending
+        the outbox, start no new visits, ask to update the app between visits
+        (RFC-4)"
     SyncOutlet:
       type: object
       properties:

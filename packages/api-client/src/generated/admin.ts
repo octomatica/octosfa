@@ -7035,35 +7035,6 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** @enum {string} */
-        ChatEntityKindInput: "outlet" | "visit" | "task";
-        /** @description A card of a message: an outlet, visit or task of the project */
-        ChatEntityInput: {
-            kind: components["schemas"]["ChatEntityKindInput"];
-            /** Format: uuid */
-            id: string;
-        };
-        ChatMessageUploadInput: {
-            text: string;
-            /** Format: uuid */
-            reply_to_id?: string | null;
-            entity?: components["schemas"]["ChatEntityInput"] | null;
-        };
-        /** @description Read up to this number */
-        ChatReadRequestInput: {
-            seq: number;
-        };
-        DirectChatRequestInput: {
-            /** Format: uuid */
-            user_id: string;
-        };
-        GroupChatRequestInput: {
-            title: string;
-            member_ids: string[];
-        };
-        ChatAddMembersRequestInput: {
-            user_ids: string[];
-        };
         CreateTenantRequestInput: {
             name: string;
         };
@@ -7153,6 +7124,35 @@ export interface components {
         AdminLoginRequestInput: {
             email: string;
             password: string;
+        };
+        /** @enum {string} */
+        ChatEntityKindInput: "outlet" | "visit" | "task";
+        /** @description A card of a message: an outlet, visit or task of the project */
+        ChatEntityInput: {
+            kind: components["schemas"]["ChatEntityKindInput"];
+            /** Format: uuid */
+            id: string;
+        };
+        ChatMessageUploadInput: {
+            text: string;
+            /** Format: uuid */
+            reply_to_id?: string | null;
+            entity?: components["schemas"]["ChatEntityInput"] | null;
+        };
+        /** @description Read up to this number */
+        ChatReadRequestInput: {
+            seq: number;
+        };
+        DirectChatRequestInput: {
+            /** Format: uuid */
+            user_id: string;
+        };
+        GroupChatRequestInput: {
+            title: string;
+            member_ids: string[];
+        };
+        ChatAddMembersRequestInput: {
+            user_ids: string[];
         };
         CreateAppReleaseRequestInput: {
             version: string;
@@ -7333,141 +7333,6 @@ export interface components {
             due_date?: string;
             /** @enum {string} */
             status?: "cancelled";
-        };
-        /**
-         * @description `direct` — two people; `group` — made by a supervisor or the Project admin; `team` — a supervisor and their direct reports, kept by the server; `announcements` — every member, only the Project admin writes (ADR-0100 п. 3, 4)
-         * @enum {string}
-         */
-        ChatKind: "direct" | "group" | "team" | "announcements";
-        /** @enum {string} */
-        ChatEntityKind: "outlet" | "visit" | "task";
-        /**
-         * @description Role of a person in the project
-         * @enum {string}
-         */
-        ChatRole: "project_admin" | "supervisor" | "field_worker";
-        ChatPerson: {
-            /** Format: uuid */
-            id: string;
-            name: string | null;
-        };
-        /** @description A card of a message: an outlet, visit or task of the project */
-        ChatEntity: {
-            kind: components["schemas"]["ChatEntityKind"];
-            /** Format: uuid */
-            id: string;
-        };
-        /** @description The message a reply quotes */
-        ChatReply: {
-            /** Format: uuid */
-            id: string;
-            seq: number;
-            author: components["schemas"]["ChatPerson"];
-            text: string;
-            deleted: boolean;
-        };
-        ChatMessage: {
-            /** Format: uuid */
-            id: string;
-            /** Format: uuid */
-            chat_id: string;
-            seq: number;
-            author: components["schemas"]["ChatPerson"];
-            text: string;
-            reply_to: components["schemas"]["ChatReply"] | null;
-            entity: components["schemas"]["ChatEntity"] | null;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            deleted_at: string | null;
-            read_count: number;
-        };
-        /** @description The last message of a chat in the list */
-        ChatMessagePreview: {
-            /** Format: uuid */
-            id: string;
-            seq: number;
-            author: components["schemas"]["ChatPerson"];
-            text: string;
-            entity: components["schemas"]["ChatEntity"] | null;
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            deleted_at: string | null;
-        };
-        Chat: {
-            /** Format: uuid */
-            id: string;
-            kind: components["schemas"]["ChatKind"];
-            title: string | null;
-            peer: components["schemas"]["ChatPerson"] | null;
-            supervisor: components["schemas"]["ChatPerson"] | null;
-            last_seq: number;
-            read_seq: number;
-            unread_count: number;
-            last_message: components["schemas"]["ChatMessagePreview"] | null;
-            can_write: boolean;
-            /** Format: date-time */
-            created_at: string;
-        };
-        ChatList: {
-            chats: components["schemas"]["Chat"][];
-            unread_total: number;
-        };
-        ChatMember: {
-            /** Format: uuid */
-            id: string;
-            name: string | null;
-            role: components["schemas"]["ChatRole"] | null;
-            read_seq: number;
-            active: boolean;
-        };
-        ChatDetails: {
-            /** Format: uuid */
-            id: string;
-            kind: components["schemas"]["ChatKind"];
-            title: string | null;
-            peer: components["schemas"]["ChatPerson"] | null;
-            supervisor: components["schemas"]["ChatPerson"] | null;
-            last_seq: number;
-            read_seq: number;
-            unread_count: number;
-            last_message: components["schemas"]["ChatMessagePreview"] | null;
-            can_write: boolean;
-            /** Format: date-time */
-            created_at: string;
-            members: components["schemas"]["ChatMember"][];
-            can_manage: boolean;
-        };
-        ChatHistory: {
-            messages: components["schemas"]["ChatMessage"][];
-            has_more: boolean;
-            last_seq: number;
-            read_seq: number;
-        };
-        ChatContact: {
-            /** Format: uuid */
-            id: string;
-            name: string;
-            role: components["schemas"]["ChatRole"];
-        };
-        ChatReadResult: {
-            read_seq: number;
-            unread_count: number;
-        };
-        ChatForbidden: {
-            statusCode: number;
-            error: string;
-            message: string;
-            /** @enum {string} */
-            code?: "messenger_disabled" | "not_allowed" | "read_only";
-        };
-        ChatRejected: {
-            statusCode: number;
-            error: string;
-            message: string;
-            /** @enum {string} */
-            code: "conflict" | "invalid_reply" | "invalid_entity" | "invalid_member";
         };
         Tenant: {
             /** Format: uuid */
@@ -7815,6 +7680,141 @@ export interface components {
                     role: "project_admin" | "observer" | "supervisor" | "field_worker";
                 }[];
             };
+        };
+        /**
+         * @description `direct` — two people; `group` — made by a supervisor or the Project admin; `team` — a supervisor and their direct reports, kept by the server; `announcements` — every member, only the Project admin writes (ADR-0100 п. 3, 4)
+         * @enum {string}
+         */
+        ChatKind: "direct" | "group" | "team" | "announcements";
+        /** @enum {string} */
+        ChatEntityKind: "outlet" | "visit" | "task";
+        /**
+         * @description Role of a person in the project
+         * @enum {string}
+         */
+        ChatRole: "project_admin" | "supervisor" | "field_worker";
+        ChatPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string | null;
+        };
+        /** @description A card of a message: an outlet, visit or task of the project */
+        ChatEntity: {
+            kind: components["schemas"]["ChatEntityKind"];
+            /** Format: uuid */
+            id: string;
+        };
+        /** @description The message a reply quotes */
+        ChatReply: {
+            /** Format: uuid */
+            id: string;
+            seq: number;
+            author: components["schemas"]["ChatPerson"];
+            text: string;
+            deleted: boolean;
+        };
+        ChatMessage: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            chat_id: string;
+            seq: number;
+            author: components["schemas"]["ChatPerson"];
+            text: string;
+            reply_to: components["schemas"]["ChatReply"] | null;
+            entity: components["schemas"]["ChatEntity"] | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            deleted_at: string | null;
+            read_count: number;
+        };
+        /** @description The last message of a chat in the list */
+        ChatMessagePreview: {
+            /** Format: uuid */
+            id: string;
+            seq: number;
+            author: components["schemas"]["ChatPerson"];
+            text: string;
+            entity: components["schemas"]["ChatEntity"] | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            deleted_at: string | null;
+        };
+        Chat: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["ChatKind"];
+            title: string | null;
+            peer: components["schemas"]["ChatPerson"] | null;
+            supervisor: components["schemas"]["ChatPerson"] | null;
+            last_seq: number;
+            read_seq: number;
+            unread_count: number;
+            last_message: components["schemas"]["ChatMessagePreview"] | null;
+            can_write: boolean;
+            /** Format: date-time */
+            created_at: string;
+        };
+        ChatList: {
+            chats: components["schemas"]["Chat"][];
+            unread_total: number;
+        };
+        ChatMember: {
+            /** Format: uuid */
+            id: string;
+            name: string | null;
+            role: components["schemas"]["ChatRole"] | null;
+            read_seq: number;
+            active: boolean;
+        };
+        ChatDetails: {
+            /** Format: uuid */
+            id: string;
+            kind: components["schemas"]["ChatKind"];
+            title: string | null;
+            peer: components["schemas"]["ChatPerson"] | null;
+            supervisor: components["schemas"]["ChatPerson"] | null;
+            last_seq: number;
+            read_seq: number;
+            unread_count: number;
+            last_message: components["schemas"]["ChatMessagePreview"] | null;
+            can_write: boolean;
+            /** Format: date-time */
+            created_at: string;
+            members: components["schemas"]["ChatMember"][];
+            can_manage: boolean;
+        };
+        ChatHistory: {
+            messages: components["schemas"]["ChatMessage"][];
+            has_more: boolean;
+            last_seq: number;
+            read_seq: number;
+        };
+        ChatContact: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            role: components["schemas"]["ChatRole"];
+        };
+        ChatReadResult: {
+            read_seq: number;
+            unread_count: number;
+        };
+        ChatForbidden: {
+            statusCode: number;
+            error: string;
+            message: string;
+            /** @enum {string} */
+            code?: "messenger_disabled" | "not_allowed" | "read_only";
+        };
+        ChatRejected: {
+            statusCode: number;
+            error: string;
+            message: string;
+            /** @enum {string} */
+            code: "conflict" | "invalid_reply" | "invalid_entity" | "invalid_member";
         };
         AppRelease: {
             /** Format: uuid */

@@ -5,92 +5,6 @@ info:
   version: "1"
 components:
   schemas:
-    ChatEntityKindInput:
-      type: string
-      enum:
-        - outlet
-        - visit
-        - task
-    ChatEntityInput:
-      type: object
-      properties:
-        kind:
-          $ref: "#/components/schemas/ChatEntityKindInput"
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-      required:
-        - kind
-        - id
-      description: "A card of a message: an outlet, visit or task of the project"
-    ChatMessageUploadInput:
-      type: object
-      properties:
-        text:
-          type: string
-          maxLength: 4000
-        reply_to_id:
-          nullable: true
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        entity:
-          nullable: true
-          allOf:
-            - $ref: "#/components/schemas/ChatEntityInput"
-      required:
-        - text
-    ChatReadRequestInput:
-      type: object
-      properties:
-        seq:
-          type: integer
-          minimum: 0
-          maximum: 9007199254740991
-      required:
-        - seq
-      description: Read up to this number
-    DirectChatRequestInput:
-      type: object
-      properties:
-        user_id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-      required:
-        - user_id
-    GroupChatRequestInput:
-      type: object
-      properties:
-        title:
-          type: string
-          minLength: 1
-          maxLength: 100
-        member_ids:
-          minItems: 1
-          maxItems: 500
-          type: array
-          items:
-            type: string
-            format: uuid
-            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-      required:
-        - title
-        - member_ids
-    ChatAddMembersRequestInput:
-      type: object
-      properties:
-        user_ids:
-          minItems: 1
-          maxItems: 500
-          type: array
-          items:
-            type: string
-            format: uuid
-            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-      required:
-        - user_ids
     CreateTenantRequestInput:
       type: object
       properties:
@@ -348,6 +262,92 @@ components:
       required:
         - email
         - password
+    ChatEntityKindInput:
+      type: string
+      enum:
+        - outlet
+        - visit
+        - task
+    ChatEntityInput:
+      type: object
+      properties:
+        kind:
+          $ref: "#/components/schemas/ChatEntityKindInput"
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - kind
+        - id
+      description: "A card of a message: an outlet, visit or task of the project"
+    ChatMessageUploadInput:
+      type: object
+      properties:
+        text:
+          type: string
+          maxLength: 4000
+        reply_to_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        entity:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ChatEntityInput"
+      required:
+        - text
+    ChatReadRequestInput:
+      type: object
+      properties:
+        seq:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+        - seq
+      description: Read up to this number
+    DirectChatRequestInput:
+      type: object
+      properties:
+        user_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - user_id
+    GroupChatRequestInput:
+      type: object
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        member_ids:
+          minItems: 1
+          maxItems: 500
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - title
+        - member_ids
+    ChatAddMembersRequestInput:
+      type: object
+      properties:
+        user_ids:
+          minItems: 1
+          maxItems: 500
+          type: array
+          items:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - user_ids
     CreateAppReleaseRequestInput:
       type: object
       properties:
@@ -898,433 +898,6 @@ components:
           type: string
           enum:
             - cancelled
-      additionalProperties: false
-    ChatKind:
-      type: string
-      enum:
-        - direct
-        - group
-        - team
-        - announcements
-      description: "`direct` — two people; `group` — made by a supervisor or the
-        Project admin; `team` — a supervisor and their direct reports, kept by
-        the server; `announcements` — every member, only the Project admin
-        writes (ADR-0100 п. 3, 4)"
-    ChatEntityKind:
-      type: string
-      enum:
-        - outlet
-        - visit
-        - task
-    ChatRole:
-      type: string
-      enum:
-        - project_admin
-        - supervisor
-        - field_worker
-      description: Role of a person in the project
-    ChatPerson:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        name:
-          nullable: true
-          type: string
-      required:
-        - id
-        - name
-      additionalProperties: false
-    ChatEntity:
-      type: object
-      properties:
-        kind:
-          $ref: "#/components/schemas/ChatEntityKind"
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-      required:
-        - kind
-        - id
-      additionalProperties: false
-      description: "A card of a message: an outlet, visit or task of the project"
-    ChatReply:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        seq:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        author:
-          $ref: "#/components/schemas/ChatPerson"
-        text:
-          type: string
-        deleted:
-          type: boolean
-      required:
-        - id
-        - seq
-        - author
-        - text
-        - deleted
-      additionalProperties: false
-      description: The message a reply quotes
-    ChatMessage:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        chat_id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        seq:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        author:
-          $ref: "#/components/schemas/ChatPerson"
-        text:
-          type: string
-        reply_to:
-          nullable: true
-          allOf:
-            - $ref: "#/components/schemas/ChatReply"
-        entity:
-          nullable: true
-          allOf:
-            - $ref: "#/components/schemas/ChatEntity"
-        created_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        deleted_at:
-          nullable: true
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        read_count:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-      required:
-        - id
-        - chat_id
-        - seq
-        - author
-        - text
-        - reply_to
-        - entity
-        - created_at
-        - deleted_at
-        - read_count
-      additionalProperties: false
-    ChatMessagePreview:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        seq:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        author:
-          $ref: "#/components/schemas/ChatPerson"
-        text:
-          type: string
-        entity:
-          nullable: true
-          allOf:
-            - $ref: "#/components/schemas/ChatEntity"
-        created_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        deleted_at:
-          nullable: true
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-      required:
-        - id
-        - seq
-        - author
-        - text
-        - entity
-        - created_at
-        - deleted_at
-      additionalProperties: false
-      description: The last message of a chat in the list
-    Chat:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        kind:
-          $ref: "#/components/schemas/ChatKind"
-        title:
-          nullable: true
-          type: string
-        peer:
-          nullable: true
-          allOf:
-            - $ref: "#/components/schemas/ChatPerson"
-        supervisor:
-          nullable: true
-          allOf:
-            - $ref: "#/components/schemas/ChatPerson"
-        last_seq:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        read_seq:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        unread_count:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        last_message:
-          nullable: true
-          allOf:
-            - $ref: "#/components/schemas/ChatMessagePreview"
-        can_write:
-          type: boolean
-        created_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-      required:
-        - id
-        - kind
-        - title
-        - peer
-        - supervisor
-        - last_seq
-        - read_seq
-        - unread_count
-        - last_message
-        - can_write
-        - created_at
-      additionalProperties: false
-    ChatList:
-      type: object
-      properties:
-        chats:
-          type: array
-          items:
-            $ref: "#/components/schemas/Chat"
-        unread_total:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-      required:
-        - chats
-        - unread_total
-      additionalProperties: false
-    ChatMember:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        name:
-          nullable: true
-          type: string
-        role:
-          nullable: true
-          allOf:
-            - $ref: "#/components/schemas/ChatRole"
-        read_seq:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        active:
-          type: boolean
-      required:
-        - id
-        - name
-        - role
-        - read_seq
-        - active
-      additionalProperties: false
-    ChatDetails:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        kind:
-          $ref: "#/components/schemas/ChatKind"
-        title:
-          nullable: true
-          type: string
-        peer:
-          nullable: true
-          allOf:
-            - $ref: "#/components/schemas/ChatPerson"
-        supervisor:
-          nullable: true
-          allOf:
-            - $ref: "#/components/schemas/ChatPerson"
-        last_seq:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        read_seq:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        unread_count:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        last_message:
-          nullable: true
-          allOf:
-            - $ref: "#/components/schemas/ChatMessagePreview"
-        can_write:
-          type: boolean
-        created_at:
-          type: string
-          format: date-time
-          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
-        members:
-          type: array
-          items:
-            $ref: "#/components/schemas/ChatMember"
-        can_manage:
-          type: boolean
-      required:
-        - id
-        - kind
-        - title
-        - peer
-        - supervisor
-        - last_seq
-        - read_seq
-        - unread_count
-        - last_message
-        - can_write
-        - created_at
-        - members
-        - can_manage
-      additionalProperties: false
-    ChatHistory:
-      type: object
-      properties:
-        messages:
-          type: array
-          items:
-            $ref: "#/components/schemas/ChatMessage"
-        has_more:
-          type: boolean
-        last_seq:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        read_seq:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-      required:
-        - messages
-        - has_more
-        - last_seq
-        - read_seq
-      additionalProperties: false
-    ChatContact:
-      type: object
-      properties:
-        id:
-          type: string
-          format: uuid
-          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
-        name:
-          type: string
-        role:
-          $ref: "#/components/schemas/ChatRole"
-      required:
-        - id
-        - name
-        - role
-      additionalProperties: false
-    ChatReadResult:
-      type: object
-      properties:
-        read_seq:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        unread_count:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-      required:
-        - read_seq
-        - unread_count
-      additionalProperties: false
-    ChatForbidden:
-      type: object
-      properties:
-        statusCode:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        error:
-          type: string
-        message:
-          type: string
-        code:
-          type: string
-          enum:
-            - messenger_disabled
-            - not_allowed
-            - read_only
-      required:
-        - statusCode
-        - error
-        - message
-      additionalProperties: false
-    ChatRejected:
-      type: object
-      properties:
-        statusCode:
-          type: integer
-          minimum: -9007199254740991
-          maximum: 9007199254740991
-        error:
-          type: string
-        message:
-          type: string
-        code:
-          type: string
-          enum:
-            - conflict
-            - invalid_reply
-            - invalid_entity
-            - invalid_member
-      required:
-        - statusCode
-        - error
-        - message
-        - code
       additionalProperties: false
     Tenant:
       type: object
@@ -2438,6 +2011,433 @@ components:
         - access_token
         - access_expires_in
         - user
+      additionalProperties: false
+    ChatKind:
+      type: string
+      enum:
+        - direct
+        - group
+        - team
+        - announcements
+      description: "`direct` — two people; `group` — made by a supervisor or the
+        Project admin; `team` — a supervisor and their direct reports, kept by
+        the server; `announcements` — every member, only the Project admin
+        writes (ADR-0100 п. 3, 4)"
+    ChatEntityKind:
+      type: string
+      enum:
+        - outlet
+        - visit
+        - task
+    ChatRole:
+      type: string
+      enum:
+        - project_admin
+        - supervisor
+        - field_worker
+      description: Role of a person in the project
+    ChatPerson:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          nullable: true
+          type: string
+      required:
+        - id
+        - name
+      additionalProperties: false
+    ChatEntity:
+      type: object
+      properties:
+        kind:
+          $ref: "#/components/schemas/ChatEntityKind"
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - kind
+        - id
+      additionalProperties: false
+      description: "A card of a message: an outlet, visit or task of the project"
+    ChatReply:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        seq:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        author:
+          $ref: "#/components/schemas/ChatPerson"
+        text:
+          type: string
+        deleted:
+          type: boolean
+      required:
+        - id
+        - seq
+        - author
+        - text
+        - deleted
+      additionalProperties: false
+      description: The message a reply quotes
+    ChatMessage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        chat_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        seq:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        author:
+          $ref: "#/components/schemas/ChatPerson"
+        text:
+          type: string
+        reply_to:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ChatReply"
+        entity:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ChatEntity"
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        deleted_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        read_count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - id
+        - chat_id
+        - seq
+        - author
+        - text
+        - reply_to
+        - entity
+        - created_at
+        - deleted_at
+        - read_count
+      additionalProperties: false
+    ChatMessagePreview:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        seq:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        author:
+          $ref: "#/components/schemas/ChatPerson"
+        text:
+          type: string
+        entity:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ChatEntity"
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        deleted_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - seq
+        - author
+        - text
+        - entity
+        - created_at
+        - deleted_at
+      additionalProperties: false
+      description: The last message of a chat in the list
+    Chat:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        kind:
+          $ref: "#/components/schemas/ChatKind"
+        title:
+          nullable: true
+          type: string
+        peer:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ChatPerson"
+        supervisor:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ChatPerson"
+        last_seq:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        read_seq:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        unread_count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        last_message:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ChatMessagePreview"
+        can_write:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - id
+        - kind
+        - title
+        - peer
+        - supervisor
+        - last_seq
+        - read_seq
+        - unread_count
+        - last_message
+        - can_write
+        - created_at
+      additionalProperties: false
+    ChatList:
+      type: object
+      properties:
+        chats:
+          type: array
+          items:
+            $ref: "#/components/schemas/Chat"
+        unread_total:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - chats
+        - unread_total
+      additionalProperties: false
+    ChatMember:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          nullable: true
+          type: string
+        role:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ChatRole"
+        read_seq:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        active:
+          type: boolean
+      required:
+        - id
+        - name
+        - role
+        - read_seq
+        - active
+      additionalProperties: false
+    ChatDetails:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        kind:
+          $ref: "#/components/schemas/ChatKind"
+        title:
+          nullable: true
+          type: string
+        peer:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ChatPerson"
+        supervisor:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ChatPerson"
+        last_seq:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        read_seq:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        unread_count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        last_message:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ChatMessagePreview"
+        can_write:
+          type: boolean
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        members:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMember"
+        can_manage:
+          type: boolean
+      required:
+        - id
+        - kind
+        - title
+        - peer
+        - supervisor
+        - last_seq
+        - read_seq
+        - unread_count
+        - last_message
+        - can_write
+        - created_at
+        - members
+        - can_manage
+      additionalProperties: false
+    ChatHistory:
+      type: object
+      properties:
+        messages:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChatMessage"
+        has_more:
+          type: boolean
+        last_seq:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        read_seq:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - messages
+        - has_more
+        - last_seq
+        - read_seq
+      additionalProperties: false
+    ChatContact:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        name:
+          type: string
+        role:
+          $ref: "#/components/schemas/ChatRole"
+      required:
+        - id
+        - name
+        - role
+      additionalProperties: false
+    ChatReadResult:
+      type: object
+      properties:
+        read_seq:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        unread_count:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - read_seq
+        - unread_count
+      additionalProperties: false
+    ChatForbidden:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - messenger_disabled
+            - not_allowed
+            - read_only
+      required:
+        - statusCode
+        - error
+        - message
+      additionalProperties: false
+    ChatRejected:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - conflict
+            - invalid_reply
+            - invalid_entity
+            - invalid_member
+      required:
+        - statusCode
+        - error
+        - message
+        - code
       additionalProperties: false
     AppRelease:
       type: object

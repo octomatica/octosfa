@@ -29,6 +29,7 @@
     "@aws-sdk/s3-request-presigner": "3.1145.0",
     "@fastify/cors": "11.3.1",
     "@fastify/swagger": "9.9.2",
+    "@fastify/websocket": "11.3.4",
     "@photostructure/tz-lookup": "11.7.0",
     "@sentry/node": "10.75.3",
     "@sfa/config": "workspace:*",
@@ -44,6 +45,7 @@
     "@testcontainers/postgresql": "12.2.1",
     "@types/node": "^24.19.2",
     "@types/pg": "8.23.1",
+    "@types/ws": "8.18.1",
     "pg": "8.23.1",
     "testcontainers": "12.2.1"
   }

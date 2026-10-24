@@ -63,6 +63,14 @@ export class AccessTokens {
 
   /** The user of a valid token for `app`; undefined if expired, forged, malformed or for another app. */
   async verify(token: string, app: App): Promise<CurrentUser | undefined> {
+    return (await this.verifyUntil(token, app))?.user;
+  }
+
+  /** `verify` with the expiry of the token: a WebSocket closes then (ADR-0103). */
+  async verifyUntil(
+    token: string,
+    app: App,
+  ): Promise<{ user: CurrentUser; expiresAt: Date } | undefined> {
     try {
       const { payload } = await jwtVerify(token, this.#key, {
         algorithms: [ALG],
@@ -73,7 +81,7 @@ export class AccessTokens {
         requiredClaims: ["exp", "iat", "sub"],
       });
       const claims = Claims.parse(payload);
-      return {
+      const user: CurrentUser = {
         id: claims.sub,
         sessionId: claims.sid,
         app: claims.aud,
@@ -81,6 +89,7 @@ export class AccessTokens {
         memberships: claims.m.map((m) => ({ tenantId: m.t, projectId: m.p, role: m.r })),
         ...(claims.up === undefined ? {} : { uploadUntil: new Date(claims.up * 1000) }),
       };
+      return { user, expiresAt: new Date((payload.exp ?? 0) * 1000) };
     } catch (err) {
       if (err instanceof errors.JOSEError || err instanceof z.ZodError) return undefined;
       throw err;

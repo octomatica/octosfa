@@ -1,0 +1,14 @@
+{
+  "name": "nothing read yet is 0",
+  "side": "server",
+  "frame": {
+    "type": "chat.read",
+    "chat_id": "1c000000-0000-4000-8000-000000000001",
+    "user_id": "0c000000-0000-4000-8000-0000000000c3",
+    "read_seq": 0
+  },
+  "expect": {
+    "valid": true,
+    "device_parses": true
+  }
+}

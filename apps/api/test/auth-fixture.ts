@@ -30,7 +30,7 @@ import {
   visitOutlets,
   visitProducts,
 } from "../src/modules/catalog/index.ts";
-import { createChat } from "../src/modules/chat/index.ts";
+import { type Chat, createChat, type RealtimeOptions } from "../src/modules/chat/index.ts";
 import { configDocuments, createConfig } from "../src/modules/config/index.ts";
 import {
   createPlans,
@@ -152,6 +152,10 @@ export interface Harness {
   now(): Date;
   /** Key of the access tokens of this API: operator tokens (ADR-0077) are signed with it. */
   jwtSecret: string;
+  /** The messenger of `app`: its open WebSocket connections. */
+  chat: Chat;
+  /** Another instance of the API on the same database (the messenger across instances, ADR-0103). */
+  instance(): Promise<App>;
   close(): Promise<void>;
 }
 
@@ -188,6 +192,8 @@ export async function harness(
     outdatedDevices?: AccountAccess["outdatedDevices"];
     /** RFC-5 limits of `reports` (ADR-0065 п. 8); production values unless a test sets them. */
     reportLimits?: ReportsOptions["limits"];
+    /** Heartbeat and timeouts of the messenger WebSocket (ADR-0103); the clock is the API's. */
+    realtime?: RealtimeOptions;
   } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
@@ -316,37 +322,44 @@ export async function harness(
     now: () => now,
     ...(options.reportLimits === undefined ? {} : { limits: options.reportLimits }),
   });
-  const chat = createChat({
-    appDb,
-    auth,
-    adminScope: (user, projectId) => projects.adminScope(user, projectId),
-    org: orgStructure,
-    settings: projectSettings,
-    outlets: visitOutlets,
-    tasks: visitTasks,
-    visits: chatVisits,
-  });
-  const sink = new LogSink();
-  const app = await buildApp(
-    {
-      db: { ping: async () => {} },
-      logger: createLogger("debug", sink),
+  const newChat = () =>
+    createChat({
+      appDb,
       auth,
-      accessLog,
-      projects,
-      catalog,
-      config,
-      visits,
-      sync,
-      plans,
-      tasks,
-      reports,
-      chat,
-      releases,
-      errors: options.errors,
-    },
-    { adminOrigin: "https://admin.example.test" },
-  );
+      adminScope: (user, projectId) => projects.adminScope(user, projectId),
+      org: orgStructure,
+      settings: projectSettings,
+      outlets: visitOutlets,
+      tasks: visitTasks,
+      visits: chatVisits,
+      realtime: { now: () => now, ...options.realtime },
+    });
+  const sink = new LogSink();
+  /** The API over the same modules; each has its own `chat`, as each process has its own sockets. */
+  const build = (chat: Chat) =>
+    buildApp(
+      {
+        db: { ping: async () => {} },
+        logger: createLogger("debug", sink),
+        auth,
+        accessLog,
+        projects,
+        catalog,
+        config,
+        visits,
+        sync,
+        plans,
+        tasks,
+        reports,
+        chat,
+        releases,
+        errors: options.errors,
+      },
+      { adminOrigin: "https://admin.example.test" },
+    );
+  const chat = newChat();
+  const app = await build(chat);
+  const others: App[] = [];
   const Me = z.object({ id: z.string(), is_platform_admin: z.boolean() });
   const me = (request: Parameters<typeof currentUser>[0]) => {
     const user = currentUser(request);
@@ -388,7 +401,15 @@ export async function harness(
     },
     now: () => now,
     jwtSecret,
+    chat,
+    async instance() {
+      const other = await build(newChat());
+      await other.ready();
+      others.push(other);
+      return other;
+    },
     async close() {
+      await Promise.all(others.map((o) => o.close()));
       await app.close();
       await Promise.all([authDb.close(), appDb.close()]);
     },
