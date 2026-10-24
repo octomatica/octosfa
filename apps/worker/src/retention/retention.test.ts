@@ -1,6 +1,7 @@
 // Retention (task 7.4, S7-3, ADR-0086) against Postgres and MinIO in containers: files past their
 // term are deleted with their thumbnails, rows stay marked and the marts keep counting them; a repeat
-// after a failure deletes nothing more; another project is not touched; service rows go by Г2.
+// after a failure deletes nothing more; another project is not touched; service rows go by Г2;
+// messages and files of the messenger go by their own terms (task M.6, C-8).
 import { randomUUID } from "node:crypto";
 import { HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { createAppDatabase } from "@sfa/db";
@@ -243,6 +244,144 @@ describe("example photos of tasks", () => {
     );
     expect(row?.example_photo_deleted_at).toEqual(NOW);
     expect(BigInt(await seq(task))).toBeGreaterThan(BigInt(before));
+  });
+});
+
+describe("the messenger (task M.6, C-8)", () => {
+  /** A group of `w` with messages of the admin; files under `{project}/chat/`. */
+  async function chatWith(
+    w: World,
+    messages: { expires: string; files?: { kind: "photo" | "file"; expires: string }[] }[],
+  ) {
+    const chat = randomUUID();
+    await query(
+      db.ownerUrl,
+      `INSERT INTO chat (id, tenant_id, project_id, kind, title, created_by, last_seq, created_at)
+       VALUES ($1, $2, $3, 'group', 'Team', $4, $5, '2026-01-01 10:00+00')`,
+      [chat, w.tenant, w.project, w.admin, messages.length],
+    );
+    const out: { id: string; files: { id: string; key: string; kind: string }[] }[] = [];
+    for (const [i, m] of messages.entries()) {
+      const id = randomUUID();
+      await query(
+        db.ownerUrl,
+        `INSERT INTO chat_message (id, tenant_id, project_id, chat_id, seq, author_id, text,
+                                   entity_kind, entity_id, created_at, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 'Hello', 'outlet', $7, '2026-01-01 10:00+00', $8)`,
+        [id, w.tenant, w.project, chat, i + 1, w.admin, w.outlet, m.expires],
+      );
+      const files = [];
+      for (const [position, f] of (m.files ?? []).entries()) {
+        const fileId = randomUUID();
+        const key = `${w.project}/chat/${chat}/${fileId}.${f.kind === "photo" ? "jpg" : "pdf"}`;
+        await query(
+          db.ownerUrl,
+          `INSERT INTO chat_attachment (id, tenant_id, project_id, chat_id, message_id, position,
+                                        kind, storage_key, content_type, size_bytes, file_name,
+                                        created_at, uploaded_at, expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'image/jpeg', 10, 'a.jpg',
+                   '2026-01-01 09:00+00', '2026-01-01 09:01+00', $9)`,
+          [fileId, w.tenant, w.project, chat, id, position, f.kind, key, f.expires],
+        );
+        await put(key);
+        if (f.kind === "photo") await put(thumbKey(key));
+        files.push({ id: fileId, key, kind: f.kind });
+      }
+      out.push({ id, files });
+    }
+    return out;
+  }
+
+  const messageRow = async (id: string) =>
+    (
+      await query(
+        db.ownerUrl,
+        "SELECT text, entity_kind, deleted_at FROM chat_message WHERE id = $1",
+        [id],
+      )
+    )[0];
+  const fileRow = async (id: string) =>
+    (await query(db.ownerUrl, "SELECT deleted_at FROM chat_attachment WHERE id = $1", [id]))[0];
+
+  test("a photo past its term goes with its thumbnail; the message keeps its text (C-8)", async () => {
+    const [m] = await chatWith(a, [
+      {
+        expires: FUTURE,
+        files: [
+          { kind: "photo", expires: PAST },
+          { kind: "file", expires: PAST },
+          { kind: "photo", expires: FUTURE },
+        ],
+      },
+    ]);
+    const [other] = await chatWith(b, [
+      { expires: FUTURE, files: [{ kind: "photo", expires: FUTURE }] },
+    ]);
+    if (!m || !other) throw new Error("no message");
+    const [photo, file, kept] = m.files;
+    if (!photo || !file || !kept) throw new Error("no files");
+
+    const result = await runRetention({ db: app, files, logger, now: () => NOW });
+
+    expect(result).toMatchObject({ chatFiles: 2, messages: 0, failed: 0 });
+    expect(await stored(photo.key)).toBe(false);
+    expect(await stored(thumbKey(photo.key))).toBe(false);
+    expect(await stored(file.key)).toBe(false);
+    expect((await fileRow(photo.id))?.deleted_at).toEqual(NOW);
+    expect((await fileRow(file.id))?.deleted_at).toEqual(NOW);
+    expect(await messageRow(m.id)).toMatchObject({ text: "Hello", deleted_at: null });
+    for (const f of [kept, ...other.files]) {
+      expect(await stored(f.key)).toBe(true);
+      expect((await fileRow(f.id))?.deleted_at).toBeNull();
+    }
+    expect((await runRetention({ db: app, files, logger, now: () => NOW })).chatFiles).toBe(0);
+  });
+
+  test("a message past its term loses its text and card, its files go in the same run", async () => {
+    const [due, kept] = await chatWith(a, [
+      { expires: PAST, files: [{ kind: "photo", expires: FUTURE }] },
+      { expires: FUTURE },
+    ]);
+    const [other] = await chatWith(b, [{ expires: FUTURE }]);
+    if (!due || !kept || !other) throw new Error("no message");
+    const [photo] = due.files;
+    if (!photo) throw new Error("no file");
+
+    const result = await runRetention({ db: app, files, logger, now: () => NOW });
+
+    expect(result).toMatchObject({ messages: 1, chatFiles: 1, failed: 0 });
+    expect(await messageRow(due.id)).toEqual({ text: "", entity_kind: null, deleted_at: NOW });
+    expect((await fileRow(photo.id))?.deleted_at).toEqual(NOW);
+    expect(await stored(photo.key)).toBe(false);
+    expect(await messageRow(kept.id)).toMatchObject({ text: "Hello", deleted_at: null });
+    expect(await messageRow(other.id)).toMatchObject({ text: "Hello", deleted_at: null });
+  });
+
+  test("more messages than a batch are all cleared", async () => {
+    const many = await chatWith(
+      b,
+      Array.from({ length: 1005 }, () => ({ expires: PAST })),
+    );
+    const result = await runRetention({ db: app, files: undefined, logger, now: () => NOW });
+    expect(result.messages).toBe(1005);
+    const [left] = await query(
+      db.ownerUrl,
+      "SELECT count(*)::int AS n FROM chat_message WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL",
+      [many.map((m) => m.id)],
+    );
+    expect(left?.n).toBe(0);
+  }, 120_000);
+
+  test("without photo storage messages are cleared, files wait for it", async () => {
+    const [due] = await chatWith(a, [{ expires: PAST, files: [{ kind: "file", expires: PAST }] }]);
+    const [file] = due?.files ?? [];
+    if (!due || !file) throw new Error("no message");
+    const result = await runRetention({ db: app, files: undefined, logger, now: () => NOW });
+    expect(result).toMatchObject({ messages: 1, chatFiles: 0 });
+    expect((await fileRow(file.id))?.deleted_at).toBeNull();
+    expect(await stored(file.key)).toBe(true);
+    expect((await runRetention({ db: app, files, logger, now: () => NOW })).chatFiles).toBe(1);
+    expect(await stored(file.key)).toBe(false);
   });
 });
 

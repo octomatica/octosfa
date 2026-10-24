@@ -333,6 +333,7 @@ export async function harness(
       tasks: visitTasks,
       visits: chatVisits,
       realtime: { now: () => now, ...options.realtime },
+      now: () => now,
     });
   const sink = new LogSink();
   /** The API over the same modules; each has its own `chat`, as each process has its own sockets. */

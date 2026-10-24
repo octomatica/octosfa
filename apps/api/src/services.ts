@@ -170,6 +170,7 @@ export function createServices(
     outlets: visitOutlets,
     tasks: visitTasks,
     visits: chatVisits,
+    ...now,
   });
   // ADR-0069 п. 4: the minimum from `app_release` (sfa_platform), `MIN_APP_VERSION` its floor.
   const releases = createReleases({
