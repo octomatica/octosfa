@@ -15,7 +15,10 @@ import 'package:uuid/uuid.dart';
 import '../api/generated/export.dart';
 import '../photos/photo_processing.dart' as photos;
 import 'chat_attachments.dart';
+import 'chat_presence.dart';
 import 'chat_realtime.dart';
+
+export 'chat_presence.dart';
 
 /// A message of the user not on the server yet (ADR-0100 p. 5): kept in memory while the app runs,
 /// sent with its own id, so a repeat after a drop is the same message (no duplicates).
@@ -135,13 +138,15 @@ class Messenger {
     required this.userId,
     required this.realtime,
     this.onError,
+    ChatPresence? presence,
     this.retryEvery = const Duration(seconds: 10),
     Dio? storage,
     Directory? uploads,
     Future<Object?> Function(String source, String target)? processPhoto,
     DateTime Function()? clock,
     String Function()? newId,
-  }) : _storage = storage ?? Dio(),
+  }) : presence = presence ?? ChatPresence(),
+       _storage = storage ?? Dio(),
        _root = uploads ?? Directory('${Directory.systemTemp.path}/chat'),
        _processPhoto = processPhoto ?? photos.processPhoto,
        _clock = clock ?? DateTime.now,
@@ -170,6 +175,9 @@ class Messenger {
   final String projectId;
   final String userId;
   final ChatRealtime realtime;
+
+  /// The chat open on the screen: the app does not show its pushes (ADR-0116 p. 9).
+  final ChatPresence presence;
 
   /// Unexpected errors (Sentry in the app).
   final void Function(Object error, StackTrace stack)? onError;

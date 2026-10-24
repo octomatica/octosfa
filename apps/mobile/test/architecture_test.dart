@@ -82,6 +82,44 @@ void main() {
     ]);
   });
 
+  test('only the push adapter uses firebase_messaging (ADR-0116 p. 9)', () {
+    expect(importersOf('firebase_messaging'), ['lib/push/firebase_push.dart']);
+    expect(importersOf('firebase_core'), ['lib/push/firebase_push.dart']);
+  });
+
+  test('push on iOS: remote notifications and the aps entitlement in every '
+      'configuration of Runner (ADR-0116 p. 9)', () {
+    final plist = File('ios/Runner/Info.plist').readAsStringSync();
+    expect(plist, contains('<string>remote-notification</string>'));
+    expect(
+      File('ios/Runner/Runner.entitlements').readAsStringSync(),
+      contains('<key>aps-environment</key>'),
+    );
+    final project = File('ios/Runner.xcodeproj/project.pbxproj')
+        .readAsStringSync();
+    final apps = RegExp(
+      r'PRODUCT_BUNDLE_IDENTIFIER = io\.octomatica\.sfa(\.staging)?;',
+    ).allMatches(project).length;
+    expect(apps, 6, reason: 'Debug, Release, Profile × two flavors');
+    expect(
+      'CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;'
+          .allMatches(project)
+          .length,
+      apps,
+    );
+  });
+
+  test('push on Android: the status bar icon and the channel ids of the '
+      'contract (ADR-0118 p. 6)', () {
+    final manifest = File('android/app/src/main/AndroidManifest.xml')
+        .readAsStringSync();
+    expect(
+      manifest,
+      contains('com.google.firebase.messaging.default_notification_icon'),
+    );
+    expect(manifest, contains('android:value="messages"'));
+  });
+
   test(
     'only the maps and links adapters use url_launcher (ADR-0048, ADR-0114)',
     () {

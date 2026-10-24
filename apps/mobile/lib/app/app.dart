@@ -7,6 +7,7 @@ import '../auth/auth_repository.dart';
 import '../background/background_tasks.dart';
 import '../errors/error_reporting.dart';
 import '../l10n/language.dart';
+import '../push/push_service.dart';
 import '../reminders/end_of_day_reminder.dart';
 import '../features/login/login_bloc.dart';
 import '../features/login/login_screen.dart';
@@ -26,6 +27,7 @@ class SfaApp extends StatefulWidget {
     this.sync,
     this.background,
     this.reminder,
+    this.push,
     this.language,
   });
 
@@ -42,6 +44,10 @@ class SfaApp extends StatefulWidget {
 
   /// The reminder at the end of the day: follows the outbox while a user is signed in (ADR-0046).
   final EndOfDayReminder? reminder;
+
+  /// Push (ADR-0116): the token follows the session and the language, taps open their screen;
+  /// null without Firebase.
+  final PushService? push;
 
   /// The language of the interface (ADR-0094); null — the phone's, not kept (widget tests).
   final LanguageController? language;
@@ -84,18 +90,36 @@ class _SfaAppState extends State<SfaApp> {
 
   StreamSubscription<int>? _pending;
   final _navigator = GlobalKey<NavigatorState>();
+  AppLifecycleListener? _lifecycle;
 
   @override
   void initState() {
     super.initState();
     _language.addListener(_languageChanged);
+    final push = widget.push;
+    if (push != null) {
+      unawaited(push.start());
+      unawaited(push.createChannels(pushChannelNames(_language.strings())));
+      // A token that did not go (offline, iOS before APNs) or the phone's language changed.
+      _lifecycle = AppLifecycleListener(
+        onResume: () => unawaited(push.refresh()),
+      );
+    }
   }
 
-  /// A scheduled reminder is rewritten in the new language (ADR-0094 p. 9).
-  void _languageChanged() => unawaited(widget.reminder?.update());
+  /// A scheduled reminder is rewritten in the new language (ADR-0094 p. 9), and so are the
+  /// channels and the language of the push texts (ADR-0116 p. 3).
+  void _languageChanged() {
+    unawaited(widget.reminder?.update());
+    final push = widget.push;
+    if (push == null) return;
+    unawaited(push.createChannels(pushChannelNames(_language.strings())));
+    unawaited(push.refresh());
+  }
 
   @override
   void dispose() {
+    _lifecycle?.dispose();
     _language.removeListener(_languageChanged);
     if (widget.language == null) _language.dispose();
     unawaited(_pending?.cancel());
@@ -109,6 +133,7 @@ class _SfaAppState extends State<SfaApp> {
     if (state is SessionSignedIn) {
       _scheduler?.start();
       _followOutbox();
+      unawaited(widget.push?.signedIn(state.session));
     } else if (state is SessionSignedOut) {
       // The data is gone (ADR-0038 p. 4): no visit or «Upload» stays open over the sign-in screen.
       if (state.revoked) {
@@ -117,8 +142,12 @@ class _SfaAppState extends State<SfaApp> {
       _scheduler?.signedOut();
       unawaited(_pending?.cancel());
       _pending = null;
-      // After a wipe nothing waits: the reminder goes.
-      unawaited(widget.reminder?.update());
+      // After a wipe nothing waits: the reminder goes. The pushes on the screen go first, with
+      // every other notification of the app (P-5).
+      unawaited(() async {
+        await widget.push?.signedOut();
+        await widget.reminder?.update();
+      }());
     } else {
       _scheduler?.stop();
     }
@@ -160,7 +189,11 @@ class _SfaAppState extends State<SfaApp> {
               // Above the navigator: every screen and dialog reaches the choice.
               builder: (context, child) =>
                   LanguageScope(controller: _language, child: child!),
-              home: _SessionGate(work: widget.work, sync: _controls),
+              home: _SessionGate(
+                work: widget.work,
+                sync: _controls,
+                push: widget.push,
+              ),
             ),
           ),
         ),
@@ -170,10 +203,15 @@ class _SfaAppState extends State<SfaApp> {
 }
 
 class _SessionGate extends StatelessWidget {
-  const _SessionGate({required this.work, required this.sync});
+  const _SessionGate({
+    required this.work,
+    required this.sync,
+    required this.push,
+  });
 
   final FieldWork work;
   final SyncControls? sync;
+  final PushService? push;
 
   @override
   Widget build(BuildContext context) {
@@ -189,8 +227,13 @@ class _SessionGate extends StatelessWidget {
           session: session,
           work: work,
           sync: sync,
-          onSignOut: () =>
-              context.read<SessionBloc>().add(const SessionLoggedOut()),
+          push: push,
+          onSignOut: () async {
+            final bloc = context.read<SessionBloc>();
+            // While the session works: the token is deleted first (ADR-0116 p. 3).
+            await push?.signingOut();
+            bloc.add(const SessionLoggedOut());
+          },
         ),
       },
     );

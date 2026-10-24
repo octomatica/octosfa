@@ -84,11 +84,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabTeam => 'Team';
 
   @override
-  String get reminderTitle => 'Reminder about unsent visits';
+  String get reminderTitle => 'Notifications';
 
   @override
   String get reminderBody =>
-      'If visits are still on the phone in the evening, the app reminds you to connect to the network. It needs permission to show notifications.';
+      'The app tells you about new tasks and messages and reminds you in the evening if visits are still on the phone. It needs permission to show notifications.';
 
   @override
   String get reminderLater => 'No, thanks';
@@ -687,6 +687,25 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get reminderChannelDescription =>
       'Visits not uploaded at the end of the day';
+
+  @override
+  String get pushChannelTasks => 'Tasks';
+
+  @override
+  String get pushChannelTasksDescription => 'New tasks from the supervisor';
+
+  @override
+  String get pushChannelMessages => 'Messages';
+
+  @override
+  String get pushChannelMessagesDescription => 'Messages in chats';
+
+  @override
+  String get pushChannelAnnouncements => 'Announcements';
+
+  @override
+  String get pushChannelAnnouncementsDescription =>
+      'Messages from the office in «Announcements»';
 
   @override
   String get uploadTitle => 'Upload';

@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 
+import '../push/push_messaging.dart';
 import 'end_of_day_reminder.dart';
 
 /// [Notifications] through flutter_local_notifications, the only file that imports it
@@ -13,6 +15,9 @@ class LocalNotifications implements Notifications {
 
   static final _plugin = FlutterLocalNotificationsPlugin();
   static Future<void>? _initialized;
+
+  /// Payloads of the app's notifications the user tapped (push, ADR-0116 p. 9).
+  static final _taps = StreamController<String>.broadcast();
 
   /// Once per isolate. Permissions are asked by [requestPermission], not at start.
   static Future<void> _init() => _initialized ??= _plugin
@@ -29,6 +34,10 @@ class LocalNotifications implements Notifications {
             requestSoundPermission: false,
           ),
         ),
+        onDidReceiveNotificationResponse: (response) {
+          final payload = response.payload;
+          if (payload != null) _taps.add(payload);
+        },
       )
       .then((_) {});
 
@@ -85,5 +94,77 @@ class LocalNotifications implements Notifications {
           ?.requestNotificationsPermission();
     }
     return granted ?? false;
+  }
+}
+
+/// [PushNotices] through flutter_local_notifications (ADR-0116 p. 9): the Android channels of
+/// visible pushes and the pushes the app shows in the foreground.
+class PushLocalNotifications implements PushNotices {
+  const PushLocalNotifications();
+
+  static FlutterLocalNotificationsPlugin get _plugin =>
+      LocalNotifications._plugin;
+
+  @override
+  Future<void> createChannels(PushChannelNames channels) async {
+    await LocalNotifications._init();
+    final android = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    if (android == null) return;
+    for (final MapEntry(key: id, value: names) in channels.entries) {
+      // High: a heads-up notification, as a messenger's. The user may mute each in the system.
+      await android.createNotificationChannel(
+        AndroidNotificationChannel(
+          id,
+          names.name,
+          description: names.description,
+          importance: Importance.high,
+        ),
+      );
+    }
+  }
+
+  @override
+  Future<void> show(PushNotice notice) async {
+    await LocalNotifications._init();
+    // Android: a chat's notification is `tag` + id 0, as FCM shows it in the background, so the
+    // two replace each other (ADR-0118 p. 7). The channel keeps the name it was created with.
+    await _plugin.show(
+      id: notice.group != null && Platform.isAndroid ? 0 : notice.id,
+      title: notice.title,
+      body: notice.body,
+      payload: notice.payload,
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          notice.channel,
+          notice.channel,
+          importance: Importance.high,
+          priority: Priority.high,
+          tag: notice.group,
+        ),
+        iOS: DarwinNotificationDetails(threadIdentifier: notice.group),
+      ),
+    );
+  }
+
+  @override
+  Stream<String> get taps => LocalNotifications._taps.stream;
+
+  @override
+  Future<String?> launchPayload() async {
+    await LocalNotifications._init();
+    final details = await _plugin.getNotificationAppLaunchDetails();
+    if (details == null || !details.didNotificationLaunchApp) return null;
+    return details.notificationResponse?.payload;
+  }
+
+  @override
+  Future<void> clearAll() async {
+    await LocalNotifications._init();
+    // The system's pushes too: on Android and iOS this removes every notification of the app. The
+    // reminder is scheduled again after it (`SfaApp`).
+    await _plugin.cancelAll();
   }
 }

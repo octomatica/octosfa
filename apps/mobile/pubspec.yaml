@@ -68,6 +68,7 @@ dependencies:
   share_plus: ^13.3.1
   web_socket_channel: ^3.0.3
   file_selector: ^1.1.0
+  firebase_messaging: ^17.0.1
 
 dev_dependencies:
   flutter_test:
@@ -84,6 +85,8 @@ dev_dependencies:
   retrofit_generator: ^10.3.2
   stream_channel: ^2.1.4
   swagger_parser: ^1.45.0
+  firebase_core_platform_interface: ^8.1.1
+  firebase_messaging_platform_interface: ^4.11.1
 
 # Local database encryption (RFC-1): package:sqlite3 bundles the SQLCipher community build instead of
 # plain SQLite on every platform, including the host running `flutter test`.

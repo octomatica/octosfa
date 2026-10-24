@@ -77,6 +77,19 @@ class OsBackgroundTasks implements BackgroundTasks {
           backoffPolicyDelay: const Duration(seconds: 30),
         );
 
+  /// Android: a one-off [syncTask] with network after a push that asks for a sync (ADR-0120). A
+  /// sync of an earlier push still waiting or running is followed by this one, not replaced: what
+  /// changed after its pull comes too.
+  Future<void> schedulePushSync() => Workmanager().registerOneOffTask(
+    pushSyncTask,
+    syncTask,
+    constraints: _network,
+    // appendOrReplace in WorkManager.
+    existingWorkPolicy: ExistingWorkPolicy.update,
+    backoffPolicy: BackoffPolicy.exponential,
+    backoffPolicyDelay: const Duration(seconds: 30),
+  );
+
   @override
   Future<void> cancelPeriodicSync() =>
       Workmanager().cancelByUniqueName(syncTask);

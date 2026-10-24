@@ -150,6 +150,20 @@ void main() {
     },
   );
 
+  test('ADR-0120 Android: a push sync is a one-off sync task under its own '
+      'name, after a running one', () async {
+    await const OsBackgroundTasks(ios: false).schedulePushSync();
+    expect(platform.calls['oneOff'], {
+      'uniqueName': pushSyncTask,
+      'taskName': syncTask,
+      'network': NetworkType.connected,
+      'policy': ExistingWorkPolicy.update,
+      'backoff': BackoffPolicy.exponential,
+      'delay': const Duration(seconds: 30),
+    });
+    expect(pushSyncTask, isNot(syncTask), reason: 'the periodic task stays');
+  });
+
   test('iOS: a processing task under the id of Info.plist', () async {
     await const OsBackgroundTasks(ios: true).scheduleUpload();
     expect(platform.calls['processing'], {

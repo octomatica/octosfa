@@ -9,8 +9,9 @@
     <!-- Photos of the visit with the app's own camera; the camera plugin adds the permission. It
          also asks for the microphone, which photos do not need. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove"/>
-    <!-- The local reminder about unsent visits at the end of the day, asked once after the first
-         finished visit (ADR-0046); after a reboot the plugin schedules it again. -->
+    <!-- The local reminder about unsent visits at the end of the day and push (ADR-0116), asked once
+         after the first finished visit or the first «Chats» (ADR-0046); after a reboot the plugin
+         schedules the reminder again. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <!-- workmanager asks for foreground services for long and expedited work; the background
@@ -62,6 +63,15 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/chat_files" />
         </provider>
+        <!-- Push (ADR-0116 p. 9): the status bar icon of a push the system shows (the monochrome layer
+             of the app icon, as the reminder's) and the channel of a push without one; the server
+             always names the channel (`PushChannel`), which the app creates at start. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@mipmap/ic_launcher_monochrome" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="messages" />
         <!-- The reminder at the end of the day (ADR-0046): shows the scheduled notification and
              schedules it again after a reboot or an update of the app. -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
