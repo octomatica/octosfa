@@ -195,12 +195,18 @@ export interface MessengerSettings {
   retentionMonths: number;
   /** Months photos and files are kept, never longer than the messages. */
   mediaRetentionMonths: number;
+  /** Team chats are shown (task M.9, ADR-0111); off hides them, the messages stay. */
+  teamChats: boolean;
+  /** «Announcements» is shown, the same way. */
+  announcements: boolean;
 }
 
 const messengerColumns = {
   enabled: project.messengerEnabled,
   retentionMonths: project.chatRetentionMonths,
   mediaRetentionMonths: project.chatMediaRetentionMonths,
+  teamChats: project.chatTeamEnabled,
+  announcements: project.chatAnnouncementsEnabled,
 };
 
 /**
@@ -246,19 +252,20 @@ export async function updateMessengerSettings(
     enabled: change.enabled ?? previous.enabled,
     retentionMonths: change.retentionMonths ?? previous.retentionMonths,
     mediaRetentionMonths: change.mediaRetentionMonths ?? previous.mediaRetentionMonths,
+    teamChats: change.teamChats ?? previous.teamChats,
+    announcements: change.announcements ?? previous.announcements,
   };
   if (current.mediaRetentionMonths > current.retentionMonths) return "media_longer";
-  if (
-    current.enabled !== previous.enabled ||
-    current.retentionMonths !== previous.retentionMonths ||
-    current.mediaRetentionMonths !== previous.mediaRetentionMonths
-  ) {
+  const keys = Object.keys(current) as (keyof MessengerSettings)[];
+  if (keys.some((k) => current[k] !== previous[k])) {
     await tx
       .update(project)
       .set({
         messengerEnabled: current.enabled,
         chatRetentionMonths: current.retentionMonths,
         chatMediaRetentionMonths: current.mediaRetentionMonths,
+        chatTeamEnabled: current.teamChats,
+        chatAnnouncementsEnabled: current.announcements,
         updatedAt: sql`now()`,
       })
       .where(eq(project.id, projectId));

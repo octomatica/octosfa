@@ -9,6 +9,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { chatKeys } from "@/features/chats/queries";
 import type { AccessLogQuery } from "@/lib/access-log";
 import { useApi } from "@/lib/api-context";
 import { unwrap } from "@/lib/errors";
@@ -23,6 +24,7 @@ export const queryKeys = {
   settings: (projectId: string) => ["projects", projectId, "settings"] as const,
   cancelReasons: (projectId: string) => ["projects", projectId, "cancel-reasons"] as const,
   photoRetention: (projectId: string) => ["projects", projectId, "photo-retention"] as const,
+  messengerSettings: (projectId: string) => ["projects", projectId, "messenger-settings"] as const,
 };
 
 export function useTenants() {
@@ -723,6 +725,60 @@ export function useUpdatePhotoRetention(projectId: string) {
       ),
     onSuccess: (retention) =>
       queryClient.setQueryData(queryKeys.photoRetention(projectId), retention),
+  });
+}
+
+/**
+ * The switch, the terms and the flags of the messenger (tasks M.6, M.9, ADR-0104, ADR-0111):
+ * Platform admin and the Project admin only.
+ */
+export function useMessengerSettings(projectId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: queryKeys.messengerSettings(projectId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/messenger-settings", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+/** What new terms of the messenger would delete; nothing is saved (a shorter term is confirmed). */
+export function usePreviewMessengerSettings(projectId: string) {
+  const { client } = useApi();
+  return useMutation({
+    mutationFn: async (terms: { retention_months: number; media_retention_months: number }) =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/messenger-settings/preview", {
+          params: { path: { projectId }, query: terms },
+        }),
+      ),
+  });
+}
+
+/**
+ * Saves the messenger settings; the answer replaces the cached ones. The switch is also a field of
+ * the project settings (the menu item «Chats»), and the flags change the chat lists: both are read
+ * again.
+ */
+export function useUpdateMessengerSettings(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: components["schemas"]["UpdateMessengerSettingsRequestInput"]) =>
+      unwrap(
+        await client.PUT("/api/admin/v1/projects/{projectId}/messenger-settings", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: (settings) => {
+      queryClient.setQueryData(queryKeys.messengerSettings(projectId), settings);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.settings(projectId) });
+      void queryClient.invalidateQueries({ queryKey: chatKeys.list(projectId) });
+    },
   });
 }
 
