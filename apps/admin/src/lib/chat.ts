@@ -22,6 +22,7 @@ export type ChatContentType = Schemas["ChatContentTypeInput"];
 export const MAX_ATTACHMENTS = 10;
 export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
+export const MAX_FILE_NAME = 255;
 
 /** A photo or file chosen in the admin, uploaded by its own id before the message goes. */
 export interface LocalAttachment {
@@ -142,9 +143,11 @@ export function toAttachment(
   id = crypto.randomUUID(),
 ): { attachment: LocalAttachment } | { error: string } {
   const m = t().chats;
-  const ext = file.name.split(".").at(-1)?.toLowerCase() ?? "";
-  const content_type = BY_EXTENSION[ext];
+  const dot = file.name.lastIndexOf(".");
+  const content_type = dot > 0 ? BY_EXTENSION[file.name.slice(dot + 1).toLowerCase()] : undefined;
   if (!content_type) return { error: m.wrongType(file.name) };
+  if (file.size === 0) return { error: m.emptyFile(file.name) };
+  if (file.name.length > MAX_FILE_NAME) return { error: m.nameTooLong(MAX_FILE_NAME) };
   const kind = content_type === "image/jpeg" ? "photo" : "file";
   if (kind === "photo" && file.size > MAX_PHOTO_BYTES) return { error: m.photoTooBig(file.name) };
   if (kind === "file" && file.size > MAX_FILE_BYTES) return { error: m.fileTooBig(file.name) };
@@ -332,6 +335,8 @@ export function sendErrorText(err: unknown): string | undefined {
     case "too_large":
       return m.tooLarge;
   }
+  // A proxy in front of the API refuses a body over its limit with 413 and no code.
+  if (err instanceof ApiError && err.status === 413) return m.tooLarge;
   // Out of reach or the server failed: the same message can go again.
   if (!(err instanceof ApiError) || err.status >= 500) return undefined;
   return errorText(err);

@@ -23,6 +23,8 @@ export const chatKeys = {
   messages: (projectId: string, chatId: string) =>
     ["projects", projectId, "chat-messages", chatId] as const,
   allMessages: (projectId: string) => ["projects", projectId, "chat-messages"] as const,
+  attachment: (projectId: string, attachmentId: string) =>
+    ["projects", projectId, "chat-attachment", attachmentId] as const,
   contacts: (projectId: string) => ["projects", projectId, "chat-contacts"] as const,
 };
 
@@ -445,7 +447,7 @@ export function useAttachmentLinks(
   const { client } = useApi();
   return useQuery({
     enabled,
-    queryKey: ["projects", projectId, "chat-attachment", attachmentId],
+    queryKey: chatKeys.attachment(projectId, attachmentId),
     queryFn: async () =>
       unwrap(
         await client.GET(
@@ -453,9 +455,8 @@ export function useAttachmentLinks(
           { params: { path: { projectId, chatId, attachmentId } } },
         ),
       ),
-    // A link lives 15 minutes: read again before it expires.
+    // A link lives 15 minutes; the attachment reads it again before it expires (`useLinks`).
     staleTime: 10 * 60_000,
-    refetchInterval: 10 * 60_000,
     retry: false,
   });
 }

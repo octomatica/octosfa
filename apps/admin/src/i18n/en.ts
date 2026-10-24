@@ -1419,6 +1419,8 @@ export const en = {
     wrongType: (name: string) => `${name}: only JPEG photos and PDF, XLSX, XLS, CSV files.`,
     photoTooBig: (name: string) => `${name}: a photo up to 2 MB.`,
     fileTooBig: (name: string) => `${name}: a file up to 20 MB.`,
+    emptyFile: (name: string) => `${name} is empty.`,
+    nameTooLong: (max: number) => `A file name up to ${max} characters.`,
     tooManyAttachments: (max: number) => `Up to ${max} photos and files in a message.`,
     readOnly: "Only the Project admin writes in Announcements.",
     closed: "This conversation is closed: you are no longer in the same team.",
@@ -1459,7 +1461,7 @@ export const en = {
       invalidEntity: "The card is not available in this project.",
       invalidReply: "The message you reply to is not in this chat.",
       invalidAttachment:
-        "An attachment cannot be sent any more: remove it and attach the file again.",
+        "An attachment cannot be sent any more. Write the message again and attach the file anew.",
       tooLarge: "The file is larger than allowed.",
     },
   },

@@ -1416,6 +1416,8 @@ export const ru: Messages = {
     wrongType: (name: string) => `${name}: можно только фото JPEG и файлы PDF, XLSX, XLS, CSV.`,
     photoTooBig: (name: string) => `${name}: фото до 2 МБ.`,
     fileTooBig: (name: string) => `${name}: файл до 20 МБ.`,
+    emptyFile: (name: string) => `${name} — пустой файл.`,
+    nameTooLong: (max: number) => `Имя файла — до ${max} символов.`,
     tooManyAttachments: (max: number) => `До ${max} фото и файлов в сообщении.`,
     readOnly: "В «Объявлениях» пишет только Project admin.",
     closed: "Переписка закрыта: вы больше не в одной команде.",
@@ -1455,7 +1457,8 @@ export const ru: Messages = {
       disabled: "Мессенджер в проекте выключен.",
       invalidEntity: "Карточка недоступна в этом проекте.",
       invalidReply: "Сообщения, на которое вы отвечаете, нет в этом чате.",
-      invalidAttachment: "Вложение больше нельзя отправить: уберите его и прикрепите файл заново.",
+      invalidAttachment:
+        "Вложение больше нельзя отправить. Напишите сообщение заново и прикрепите файл ещё раз.",
       tooLarge: "Файл больше допустимого.",
     },
   },

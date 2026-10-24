@@ -7,20 +7,32 @@ import { useAttachmentLinks } from "./queries";
 
 /**
  * Working links of an attachment: those of the history while fresh, then read again by the
- * attachment's id (ADR-0106 п. 6: a link lives 15 minutes, the history is read once).
+ * attachment's id (ADR-0106 п. 6: a link lives 15 minutes, the history is read once). Half a
+ * minute before the links in use expire they are read again; until the new ones come the old
+ * ones still work.
  */
 function useLinks(projectId: string, chatId: string, a: ChatAttachment) {
   const [now, setNow] = useState(Date.now);
-  const fresh = linksFresh(a, now);
+  const historyFresh = linksFresh(a, now);
+  const again = useAttachmentLinks(projectId, chatId, a.id, !a.deleted && !historyFresh);
+  const inUse = historyFresh ? a : again.data;
+  const expiresAt = inUse?.links_expire_at;
+  const { refetch } = again;
   useEffect(() => {
-    if (!fresh || !a.links_expire_at) return;
-    const wait = Date.parse(a.links_expire_at) - Date.now() - 30_000;
-    const timer = setTimeout(() => setNow(Date.now()), Math.max(wait, 0));
+    if (!expiresAt) return;
+    const wait = Date.parse(expiresAt) - Date.now() - 30_000;
+    const timer = setTimeout(
+      () => {
+        setNow(Date.now());
+        if (!historyFresh) void refetch();
+      },
+      Math.max(wait, 0),
+    );
     return () => clearTimeout(timer);
-  }, [fresh, a.links_expire_at]);
-  const again = useAttachmentLinks(projectId, chatId, a.id, !a.deleted && !fresh);
-  if (fresh) return a;
-  return again.data && linksFresh(again.data) ? again.data : undefined;
+  }, [expiresAt, historyFresh, refetch]);
+  const working = (l: ChatAttachment | undefined) =>
+    l?.url && l.links_expire_at && Date.parse(l.links_expire_at) > now ? l : undefined;
+  return working(again.data) ?? working(a);
 }
 
 function Photo({
@@ -34,6 +46,8 @@ function Photo({
 }) {
   const t = useT().chats;
   const links = useLinks(projectId, chatId, attachment);
+  // A shown picture keeps its address: a new signed link would download the same preview again.
+  const [shown, setShown] = useState<string>();
   const box = "aspect-square w-full rounded-md bg-muted";
   if (attachment.deleted)
     return (
@@ -51,7 +65,12 @@ function Photo({
       rel="noreferrer"
       aria-label={t.openPhoto(attachment.file_name)}
     >
-      <img src={links.preview_url ?? links.url} alt="" className={cn(box, "object-cover")} />
+      <img
+        src={shown ?? links.preview_url ?? links.url}
+        alt=""
+        onLoad={(e) => setShown(e.currentTarget.getAttribute("src") ?? undefined)}
+        className={cn(box, "object-cover")}
+      />
     </a>
   );
 }
@@ -79,7 +98,6 @@ function File({
       {links?.url && (
         <a
           href={links.url}
-          download={attachment.file_name}
           aria-label={t.download(attachment.file_name)}
           title={t.download(attachment.file_name)}
           className="rounded-md p-1 hover:bg-accent hover:text-accent-foreground"
@@ -154,7 +172,7 @@ export function LocalAttachments({
               className="shrink-0 rounded-sm px-1 hover:bg-accent hover:text-accent-foreground"
               onClick={() => onRemove(a.id)}
             >
-              <RemoveIcon className="size-3.5" />
+              <RemoveIcon className="size-4" />
             </button>
           )}
         </li>

@@ -125,6 +125,12 @@ test("C-1, C-3, C-5: two people write in «Chats», the answer comes live, Annou
 
   // «Announcements»: the office writes, the supervisor only reads.
   await officeList.getByRole("button", { name: /Announcements/ }).click();
+  // C-3: the planogram goes as a PDF.
+  await office.locator('input[type="file"]').setInputFiles({
+    name: "planogram.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%%EOF\n"),
+  });
   await office.getByRole("textbox", { name: "Message" }).fill("New planogram from Monday");
   await office.getByRole("textbox", { name: "Message" }).press("Enter");
   await expect(
@@ -134,9 +140,9 @@ test("C-1, C-3, C-5: two people write in «Chats», the answer comes live, Annou
     .getByRole("region", { name: "Chats" })
     .getByRole("button", { name: /Announcements/ })
     .click();
-  await expect(
-    lead.getByRole("article", { name: "Kira Office: New planogram from Monday" }),
-  ).toBeVisible();
+  const planogram = lead.getByRole("article", { name: "Kira Office: New planogram from Monday" });
+  await expect(planogram).toBeVisible();
+  await expect(planogram.getByRole("link", { name: "Download planogram.pdf" })).toBeVisible();
   await expect(lead.getByText("Only the Project admin writes in Announcements.")).toBeVisible();
   await expect(lead.getByRole("textbox", { name: "Message" })).toHaveCount(0);
   await expect(

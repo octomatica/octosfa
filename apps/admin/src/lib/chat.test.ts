@@ -226,6 +226,15 @@ describe("attachments", () => {
       error: "big.pdf: a file up to 20 MB.",
     });
     expect("attachment" in toAttachment(file("ok.pdf", MAX_FILE_BYTES))).toBe(true);
+    // Refused by the server anyway: refused here, before the upload.
+    expect(toAttachment(file("empty.csv", 0))).toEqual({ error: "empty.csv is empty." });
+    expect(toAttachment(file(`${"a".repeat(252)}.pdf`))).toEqual({
+      error: "A file name up to 255 characters.",
+    });
+    // A name without a dot is not a type.
+    expect(toAttachment(file("pdf"))).toEqual({
+      error: "pdf: only JPEG photos and PDF, XLSX, XLS, CSV files.",
+    });
   });
 
   test("sizes, labels and links", () => {
@@ -266,8 +275,12 @@ describe("attachments", () => {
     const refused = (status: number, code: string) =>
       new ApiError(status, "no", { statusCode: status, message: "no", code });
     expect(sendErrorText(refused(422, "invalid_attachment"))).toBe(
-      "An attachment cannot be sent any more: remove it and attach the file again.",
+      "An attachment cannot be sent any more. Write the message again and attach the file anew.",
     );
     expect(sendErrorText(refused(422, "too_large"))).toBe("The file is larger than allowed.");
+    // nginx in front of the API: 413 without a code.
+    expect(sendErrorText(new ApiError(413, "Request Entity Too Large"))).toBe(
+      "The file is larger than allowed.",
+    );
   });
 });

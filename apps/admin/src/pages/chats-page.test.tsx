@@ -633,6 +633,48 @@ describe("attachments", () => {
     await u.click(screen.getByRole("button", { name: "Remove a.csv" }));
     expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
   });
+
+  test("links about to expire are read again while the chat is open; more than 10 files are refused", async () => {
+    const { fake, history } = server();
+    const soon = saved({ id: id("3a", 3), kind: "file", name: "soon.pdf" });
+    history[DIRECT]?.push(
+      message(4, DIRECT, {
+        text: "Soon",
+        attachments: [
+          { ...soon, links_expire_at: new Date(Date.now() + 31_000).toISOString() },
+        ] as ChatMessage["attachments"],
+      }),
+    );
+    fake.on(`GET ${P}/chats/${DIRECT}/attachments/${id("3a", 3)}`, () =>
+      json(200, { ...soon, url: "https://b2.example.test/renewed.pdf" }),
+    );
+    await open(fake, `${CHATS}?chat=${DIRECT}`);
+    const post = await screen.findByRole("article", { name: "Anna Field: Soon" });
+    const link = within(post).getByRole("link", { name: "Download soon.pdf" });
+    expect(link.getAttribute("href")).toBe("https://b2.example.test/soon.pdf");
+    await waitFor(
+      () =>
+        expect(
+          within(post).getByRole("link", { name: "Download soon.pdf" }).getAttribute("href"),
+        ).toBe("https://b2.example.test/renewed.pdf"),
+      { timeout: 4000 },
+    );
+
+    const u = userEvent.setup();
+    const files = Array.from(
+      { length: 11 },
+      (_, n) => new File(["x"], `f${n}.csv`, { type: "text/csv" }),
+    );
+    await u.upload(attachInput(), files);
+    const chosen = screen.getByRole("list", { name: "Attachments" });
+    expect(within(chosen).getAllByRole("listitem")).toHaveLength(10);
+    expect(screen.getByText("Up to 10 photos and files in a message.")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Attach" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    await u.click(screen.getByRole("button", { name: "Remove f0.csv" }));
+    expect(screen.queryByText("Up to 10 photos and files in a message.")).toBeNull();
+  });
 });
 
 describe("new chats, groups and members", () => {

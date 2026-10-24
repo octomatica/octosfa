@@ -101,7 +101,10 @@ export function Composer({
       <LocalAttachments
         attachments={files}
         removeLabel={t.removeAttachment}
-        onRemove={(id) => setFiles(files.filter((f) => f.id !== id))}
+        onRemove={(id) => {
+          setFiles(files.filter((f) => f.id !== id));
+          setFileErrors([]);
+        }}
       />
       <div className="flex items-end gap-2">
         <input
@@ -147,8 +150,9 @@ export function Composer({
         </Button>
       </div>
       {tooLong && <p className="text-sm text-destructive">{t.tooLong(MAX_TEXT)}</p>}
-      {fileErrors.map((error) => (
-        <p key={error} className="text-sm text-destructive">
+      {fileErrors.map((error, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: two files may be refused with the same text
+        <p key={i} className="text-sm text-destructive">
           {error}
         </p>
       ))}
