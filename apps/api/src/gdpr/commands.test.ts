@@ -632,7 +632,12 @@ describe("chats (C-9)", () => {
     );
     const data = await exported(join(out, `chat-export-${MEMBER_A}-20261023T100000Z`));
     // A direct chat has no member rows in this test: the person wrote to it.
-    expect(data.chats[1]).toMatchObject({ id: DIRECT, kind: "direct", name: "Supervisor A" });
+    expect(data.chats[1]).toMatchObject({
+      id: DIRECT,
+      kind: "direct",
+      name: "Supervisor A",
+      joined_at: null,
+    });
     expect(data.messages.slice(1)).toMatchObject([
       {
         seq: 1,
@@ -652,12 +657,129 @@ describe("chats (C-9)", () => {
     ]);
 
     // The same second again: the folder is not overwritten.
-    await expect(
-      runExportChatData(
+    const again = io();
+    expect(
+      await runExportChatData(
         ["--project", A.project, "--user", "member.a@example.test", "--out", out],
-        io().io,
+        again.io,
       ),
-    ).rejects.toThrow(/EEXIST/);
+    ).toBe(1);
+    expect(again.lines.at(-1)).toMatch(/exists already, nothing written$/);
+  });
+
+  test("a storage error removes the partial export", async () => {
+    const run = io("", {
+      files: {
+        ...files,
+        get: async () => {
+          throw new Error("storage is down");
+        },
+        close: () => {},
+      },
+    });
+    expect(
+      await runExportChatData(
+        ["--project", A.project, "--user", "member.a@example.test", "--out", out],
+        run.io,
+      ),
+    ).toBe(1);
+    expect(run.lines.at(-1)).toBe(
+      "error: storage is down; the partial export was removed, nothing written",
+    );
+    expect(await readdir(out)).toEqual([]);
+  });
+
+  test("a chat left without writing, other projects and other people's files stay out", async () => {
+    const SUPERVISOR = "0a000000-0000-4000-8000-000000000083";
+    // Member A left a group of project A without writing to it.
+    await query(
+      ownerUrl,
+      `INSERT INTO chat (id, tenant_id, project_id, kind, title, created_by)
+       VALUES ('0a000000-0000-4000-8000-000000000181', $1, $2, 'group', 'Weekend', $3)`,
+      [A.tenantId, A.project, SUPERVISOR],
+    );
+    await query(
+      ownerUrl,
+      `INSERT INTO chat_member (tenant_id, project_id, chat_id, user_id, joined_at, left_at)
+       VALUES ($1, $2, '0a000000-0000-4000-8000-000000000181', $3,
+               '2026-10-10 08:00+00', '2026-10-12 08:00+00')`,
+      [A.tenantId, A.project, MEMBER_A],
+    );
+    // A file of the supervisor in the same team chat; a message of member A in project A2.
+    await query(
+      ownerUrl,
+      `INSERT INTO chat_attachment (id, tenant_id, project_id, chat_id, message_id, position, kind,
+                                   storage_key, content_type, size_bytes, file_name, uploaded_at,
+                                   expires_at)
+       VALUES ('0a000000-0000-4000-8000-000000000167', $1, $2, $3,
+               '0a000000-0000-4000-8000-000000000164', 0, 'file', $4, 'application/pdf', 3,
+               'plan.pdf', now(), now() + interval '1 day')`,
+      [
+        A.tenantId,
+        A.project,
+        CHAT_A,
+        `${A.project}/chat/${CHAT_A}/0a000000-0000-4000-8000-000000000167.pdf`,
+      ],
+    );
+    await put(`${A.project}/chat/${CHAT_A}/0a000000-0000-4000-8000-000000000167.pdf`, "pdf");
+    await query(
+      ownerUrl,
+      `INSERT INTO project_membership (tenant_id, project_id, user_id, role)
+       VALUES ($1, $2, $3, 'field_worker')`,
+      [A.tenantId, A2, MEMBER_A],
+    );
+    await query(
+      ownerUrl,
+      `INSERT INTO chat_member (tenant_id, project_id, chat_id, user_id)
+       VALUES ($1, $2, '0a000000-0000-4000-8000-000000000171', $3)`,
+      [A.tenantId, A2, MEMBER_A],
+    );
+    await query(
+      ownerUrl,
+      `UPDATE chat SET last_seq = 2 WHERE id = '0a000000-0000-4000-8000-000000000171';
+       INSERT INTO chat_message (id, tenant_id, project_id, chat_id, seq, author_id, text, expires_at)
+       VALUES ('0a000000-0000-4000-8000-000000000175', '${A.tenantId}', '${A2}',
+               '0a000000-0000-4000-8000-000000000171', 2, '${MEMBER_A}', 'Saturday is mine',
+               now() + interval '1 year')`,
+    );
+
+    const run = io();
+    expect(
+      await runExportChatData(
+        ["--project", A.project, "--user", "member.a@example.test", "--out", out],
+        run.io,
+      ),
+    ).toBe(0);
+    const folder = join(out, `chat-export-${MEMBER_A}-20261023T100000Z`);
+    const data = await exported(folder);
+    expect(data.chats).toMatchObject([
+      { id: CHAT_A },
+      {
+        id: "0a000000-0000-4000-8000-000000000181",
+        kind: "group",
+        name: "Weekend",
+        joined_at: "2026-10-10T08:00:00.000Z",
+        left_at: "2026-10-12T08:00:00.000Z",
+        read_up_to_seq: 0,
+      },
+    ]);
+    expect(data.messages).toHaveLength(1);
+    expect(JSON.stringify(data)).not.toContain("Saturday is mine");
+    expect(JSON.stringify(data)).not.toContain("plan.pdf");
+    expect(await readdir(join(folder, "files"))).toEqual([`${PHOTO_A}.jpg`]);
+
+    // The export of project A2 has the message there and nothing of project A.
+    const a2 = io("", { now: () => new Date("2026-10-23T10:00:01Z") });
+    expect(
+      await runExportChatData(
+        ["--project", A2, "--user", "member.a@example.test", "--out", out],
+        a2.io,
+      ),
+    ).toBe(0);
+    const other = await exported(join(out, `chat-export-${MEMBER_A}-20261023T100001Z`));
+    expect(other.messages).toMatchObject([{ seq: 2, text: "Saturday is mine" }]);
+    expect(other.chats).toMatchObject([{ id: "0a000000-0000-4000-8000-000000000171" }]);
+    expect(JSON.stringify(other)).not.toContain("Done, see the photo");
   });
 
   test("a person without chat data, unknown project or account, bad arguments", async () => {

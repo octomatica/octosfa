@@ -6,7 +6,7 @@
 // to a folder.
 // They connect as the schema owner (DATABASE_URL_OWNER): the application roles cannot delete
 // visits, photos or config versions, nor change an email (ADR-0091 п. 1).
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import {
@@ -466,73 +466,86 @@ export async function runExportChatData(argv: string[], io: GdprIO): Promise<num
       .replace(/\.\d+Z$/, "Z");
     const folder = join(out, `chat-export-${account.id}-${stamp}`);
     await mkdir(out, { recursive: true });
-    // Not recursive: an export of the same second is not overwritten.
-    await mkdir(folder, { mode: 0o700 });
-    await mkdir(join(folder, "files"), { mode: 0o700 });
-
+    try {
+      // Not recursive: an export of the same second is not overwritten.
+      await mkdir(folder, { mode: 0o700 });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      io.print(`error: ${folder} exists already, nothing written`);
+      return 1;
+    }
     let included = 0;
     let gone = 0;
     let bytes = 0;
-    const messages = [];
-    for (const m of data.messages) {
-      const attachments = [];
-      for (const a of m.attachments) {
-        let status: "included" | "deleted" | "not_uploaded" | "missing" = "included";
-        let file: string | null = null;
-        if (a.deletedAt) status = "deleted";
-        else if (!a.uploadedAt) status = "not_uploaded";
-        else {
-          const body = await files.get(a.storageKey);
-          if (body === undefined) status = "missing";
+    try {
+      await mkdir(join(folder, "files"), { mode: 0o700 });
+
+      const messages = [];
+      for (const m of data.messages) {
+        const attachments = [];
+        for (const a of m.attachments) {
+          let status: "included" | "deleted" | "not_uploaded" | "missing" = "included";
+          let file: string | null = null;
+          if (a.deletedAt) status = "deleted";
+          else if (!a.uploadedAt) status = "not_uploaded";
           else {
-            file = `files/${a.id}${extension(a.storageKey)}`;
-            await writeFile(join(folder, file), body, { mode: 0o600 });
-            bytes += body.byteLength;
+            const body = await files.get(a.storageKey);
+            if (body === undefined) status = "missing";
+            else {
+              file = `files/${a.id}${extension(a.storageKey)}`;
+              await writeFile(join(folder, file), body, { mode: 0o600 });
+              bytes += body.byteLength;
+            }
           }
+          if (file) included += 1;
+          else gone += 1;
+          attachments.push({
+            kind: a.kind,
+            file_name: a.fileName,
+            content_type: a.contentType,
+            size_bytes: a.sizeBytes,
+            uploaded_at: a.uploadedAt?.toISOString() ?? null,
+            deleted_at: a.deletedAt?.toISOString() ?? null,
+            status,
+            file,
+          });
         }
-        if (file) included += 1;
-        else gone += 1;
-        attachments.push({
-          kind: a.kind,
-          file_name: a.fileName,
-          content_type: a.contentType,
-          size_bytes: a.sizeBytes,
-          uploaded_at: a.uploadedAt?.toISOString() ?? null,
-          deleted_at: a.deletedAt?.toISOString() ?? null,
-          status,
-          file,
+        messages.push({
+          id: m.id,
+          chat_id: m.chatId,
+          seq: m.seq,
+          sent_at: m.createdAt.toISOString(),
+          text: m.text,
+          reply_to_seq: m.replyToSeq,
+          card: m.entityKind ? { kind: m.entityKind, id: m.entityId } : null,
+          deleted_at: m.deletedAt?.toISOString() ?? null,
+          attachments,
         });
       }
-      messages.push({
-        id: m.id,
-        chat_id: m.chatId,
-        seq: m.seq,
-        sent_at: m.createdAt.toISOString(),
-        text: m.text,
-        reply_to_seq: m.replyToSeq,
-        card: m.entityKind ? { kind: m.entityKind, id: m.entityId } : null,
-        deleted_at: m.deletedAt?.toISOString() ?? null,
-        attachments,
+      const document = {
+        exported_at: at.toISOString(),
+        client: project.tenantName,
+        project: { id: project.id, name: project.name },
+        person: { id: account.id, name: account.name, email: account.email },
+        chats: data.chats.map((c) => ({
+          id: c.id,
+          kind: c.kind,
+          name: c.name,
+          joined_at: c.joinedAt?.toISOString() ?? null,
+          left_at: c.leftAt?.toISOString() ?? null,
+          read_up_to_seq: c.readSeq,
+        })),
+        messages,
+      };
+      await writeFile(join(folder, "chat-data.json"), `${JSON.stringify(document, null, 2)}\n`, {
+        mode: 0o600,
       });
+    } catch (err) {
+      // A half-written export holds personal data: it goes, the operator runs the command again.
+      await rm(folder, { recursive: true, force: true });
+      io.print(`error: ${(err as Error).message}; the partial export was removed, nothing written`);
+      return 1;
     }
-    const document = {
-      exported_at: at.toISOString(),
-      client: project.tenantName,
-      project: { id: project.id, name: project.name },
-      person: { id: account.id, name: account.name, email: account.email },
-      chats: data.chats.map((c) => ({
-        id: c.id,
-        kind: c.kind,
-        name: c.name,
-        joined_at: c.joinedAt.toISOString(),
-        left_at: c.leftAt?.toISOString() ?? null,
-        read_up_to_seq: c.readSeq,
-      })),
-      messages,
-    };
-    await writeFile(join(folder, "chat-data.json"), `${JSON.stringify(document, null, 2)}\n`, {
-      mode: 0o600,
-    });
     const deleted = data.messages.filter((m) => m.deletedAt).length;
     io.print(
       `  chats: ${data.chats.length}; messages: ${data.messages.length} (deleted ${deleted}); attachments: ${included} included (${bytes} bytes), ${gone} gone`,

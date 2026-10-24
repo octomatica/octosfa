@@ -49,7 +49,7 @@ gdpr anonymize-user anna@client.example --execute       # спросит email �
 Клиент просит передать сотруднику его данные из мессенджера ([ADR-0104](../adr/0104-chat-gdpr.md)). В выписке — чаты человека в проекте, **только его** сообщения (текст, время, номер ответа, карточка) и файлы его вложений; чужих сообщений нет. Команда ничего не меняет и подтверждения не спрашивает. Корневая ФС сервиса `gdpr` только для чтения, поэтому каталог для выписки подключается при запуске:
 
 ```sh
-mkdir -p -m 700 ~/octosfa-staging/gdpr-export
+mkdir -p ~/octosfa-staging/gdpr-export && chmod 700 ~/octosfa-staging/gdpr-export
 sha="$(cat current)"
 API_IMAGE="octosfa-api:$sha" ADMIN_IMAGE="octosfa-admin:$sha" docker compose -p octosfa-staging \
   --env-file .env -f "releases/$sha/compose.yaml" run --rm -u 0 -v "$HOME/octosfa-staging/gdpr-export:/export" \
@@ -61,6 +61,7 @@ API_IMAGE="octosfa-api:$sha" ADMIN_IMAGE="octosfa-admin:$sha" docker compose -p 
 - `-u 0` в rootless Docker — это `deploy` на сервере: файлы выписки принадлежат `deploy`, `sudo` не нужен.
 - Вывод: число чатов, сообщений и вложений и строка `written: /export/chat-export-<id>-<время>` — папка на сервере `~/octosfa-staging/gdpr-export/chat-export-<id>-<время>/`: `chat-data.json` и `files/`. Тексты в вывод не попадают.
 - Вложения со статусом `deleted` (срок хранения, удалено автором), `not_uploaded` или `missing` — без файла; это нормально.
+- `error: … the partial export was removed` (например, B2 недоступен) — недописанная папка уже удалена, запустите ещё раз.
 - `no chat data of this person in the project, nothing written` — человек в этом проекте не писал и не состоит в чатах.
 - Заберите папку (`scp -r`), передайте клиенту защищённым способом (архив с паролем, ссылка с ограниченным сроком) и **удалите её с сервера**: `rm -r ~/octosfa-staging/gdpr-export/chat-export-…`.
 

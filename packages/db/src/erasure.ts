@@ -404,7 +404,8 @@ export interface ChatExportChat {
    * its supervisor; «Announcements» has no name.
    */
   name: string | null;
-  joinedAt: Date;
+  /** Empty — no member row: the person wrote to the chat (a direct chat made by the other one). */
+  joinedAt: Date | null;
   leftAt: Date | null;
   /** `seq` of the last message the person has read. */
   readSeq: number;
@@ -444,10 +445,30 @@ export interface ChatExport {
 /**
  * Chat data of a person in a project (ADR-0100 п. 10, ADR-0104): the chats they are or were a
  * member of or wrote to, and the messages they wrote with their attachments, in the order of
- * chats and numbers. Messages of other people are not included. Changes nothing.
+ * chats and numbers. Messages of other people are not included. Changes nothing; one snapshot,
+ * so a message written meanwhile is either there with its chat and attachments or not at all.
  */
 export async function chatExport(
   pool: pg.Pool,
+  projectId: string,
+  userId: string,
+): Promise<ChatExport> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    const result = await chatExportIn(client, projectId, userId);
+    await client.query("COMMIT");
+    return result;
+  } catch (err) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function chatExportIn(
+  pool: pg.PoolClient,
   projectId: string,
   userId: string,
 ): Promise<ChatExport> {
@@ -458,7 +479,7 @@ export async function chatExport(
               WHEN 'team' THEN s.name
               WHEN 'direct' THEN o.name
             END AS name,
-            coalesce(m.joined_at, c.created_at) AS "joinedAt", m.left_at AS "leftAt",
+            m.joined_at AS "joinedAt", m.left_at AS "leftAt",
             coalesce(m.read_seq, 0)::int AS "readSeq"
        FROM chat c
        LEFT JOIN chat_member m ON m.chat_id = c.id AND m.user_id = $2
