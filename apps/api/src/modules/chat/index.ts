@@ -16,6 +16,7 @@ import { chatRoutes } from "./routes.ts";
 import { ChatService } from "./service.ts";
 import { messengerSettingsRoutes } from "./settings-routes.ts";
 
+export { type ExpireDemoChatFiles, expireDemoChatFiles } from "./demo-files.ts";
 export {
   CLOSE_CODES,
   type CloseReason,
