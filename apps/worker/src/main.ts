@@ -1,6 +1,7 @@
-// The worker process (RFC-3, ADR-0064, ADR-0067, ADR-0076, ADR-0086, ADR-0092): marts from
-// rpt_outbox, retention (with the photo storage — of files too), alerts and, with Valkey and the
-// photo storage configured, thumbnails of photos and exports to Excel and ZIP. Like the API, `start` loads the
+// The worker process (RFC-3, ADR-0064, ADR-0067, ADR-0076, ADR-0086, ADR-0092, ADR-0113): marts
+// from rpt_outbox, retention (with the photo storage — of files too), alerts and, with Valkey and
+// the photo storage configured, thumbnails of photos, exports to Excel and ZIP and, with a
+// provider, shelf recognition. Like the API, `start` loads the
 // configuration, connects as sfa_app and returns `undefined` after a `fatal` line when it cannot
 // start; bin/worker.ts turns that into the exit code.
 import type { Server } from "node:http";
@@ -14,6 +15,12 @@ import { startHealthServer } from "./health.ts";
 import { createLogger } from "./logger.ts";
 import { errorCode } from "./marts/outbox.ts";
 import { createMartWorker, type MartWorker } from "./marts/worker.ts";
+import { createProvider } from "./recognition/providers.ts";
+import {
+  createRecognitionQueue,
+  startRecognitionDispatcher,
+  startRecognitionWorker,
+} from "./recognition/queue.ts";
 import { startRetention } from "./retention/retention.ts";
 import { createPhotoFiles } from "./thumbs/files.ts";
 import { createThumbQueue, startThumbWorker } from "./thumbs/queue.ts";
@@ -84,18 +91,50 @@ export async function start(
   const dispatcher = exportQueue
     ? startExportDispatcher({ db, queue: exportQueue, logger })
     : undefined;
+  // Shelf recognition (ADR-0113): the dispatcher plans projects from their rows, the recognition
+  // worker calls the provider. Off without a provider or without Valkey and the photo storage.
+  const provider = createProvider(config.recognition.provider);
+  if (provider && !(jobs && files)) {
+    logger.warn("REDIS_URL or the photo storage is not set: shelf recognition is off");
+  }
+  const recognitionOn = provider !== undefined && jobs !== undefined && files !== undefined;
+  const recognitionQueue = recognitionOn ? createRecognitionQueue(jobs.redisUrl) : undefined;
+  const recognitionWorker = recognitionOn
+    ? startRecognitionWorker({
+        redisUrl: jobs.redisUrl,
+        db,
+        files,
+        provider,
+        logger,
+        errors,
+        ratePerMinute: config.recognition.ratePerMinute,
+        onBeat: worker.beat,
+      })
+    : undefined;
+  const recognitionMs = config.recognition.intervalSeconds * 1000;
+  const recognition = recognitionQueue
+    ? startRecognitionDispatcher({
+        db,
+        queue: recognitionQueue,
+        logger,
+        errors,
+        intervalMs: recognitionMs,
+      })
+    : undefined;
   if (!files) logger.warn("the photo storage is not set: retention keeps photo files");
   const retentionMs = config.retentionMinutes * 60_000;
   const retention = startRetention({ db, files, logger, errors }, retentionMs);
   const martsStaleMs = Math.max(300_000, config.pollSeconds * 3_000);
   let alerts: AlertsSchedule | undefined;
   const closeThumbs = async () => {
-    await Promise.all([dispatcher?.stop(), retention.stop(), alerts?.stop()]);
+    await Promise.all([dispatcher?.stop(), recognition?.stop(), retention.stop(), alerts?.stop()]);
     await Promise.all([
       thumbWorker?.close(),
       thumbQueue?.close(),
       exportWorker?.close(),
       exportQueue?.close(),
+      recognitionWorker?.close(),
+      recognitionQueue?.close(),
     ]);
     files?.close();
   };
@@ -128,6 +167,15 @@ export async function start(
       { name: "marts", lastBeat: worker.lastBeat, staleAfterMs: martsStaleMs },
       // A run may take long when much is due; twice the interval and half an hour more.
       { name: "retention", lastBeat: retention.lastRun, staleAfterMs: 2 * retentionMs + 1_800_000 },
+      ...(recognition
+        ? [
+            {
+              name: "recognition",
+              lastBeat: recognition.lastRun,
+              staleAfterMs: 3 * recognitionMs + 600_000,
+            },
+          ]
+        : []),
     ],
   });
   const stop = async () => {

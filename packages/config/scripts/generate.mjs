@@ -3,6 +3,7 @@
 //   - visit-answers.ts from visit-answers.schema.json (ADR-0017),
 //   - report-definition.ts from report-definition.schema.json (RFC-5, ADR-0063),
 //   - chat-realtime.ts from chat-realtime.schema.json (the messenger WebSocket, ADR-0103),
+//   - shelf-recognition.ts from shelf-recognition.schema.json (RFC-6, ADR-0113),
 //   - report-templates.ts from the standard report templates in report-templates/ (ADR-0066),
 // each with TypeScript types (json-schema-to-typescript) and the schema itself as a constant, so
 // the package builds Zod schemas without reading files (works in the browser).
@@ -42,6 +43,11 @@ const SCHEMAS = [
     constant: "reportDefinitionJsonSchema",
   },
   { file: "chat-realtime", type: "ChatRealtime", constant: "chatRealtimeJsonSchema" },
+  {
+    file: "shelf-recognition",
+    type: "ShelfRecognitionContract",
+    constant: "shelfRecognitionJsonSchema",
+  },
 ];
 
 for (const { file, type, constant } of SCHEMAS) {

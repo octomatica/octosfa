@@ -281,6 +281,13 @@
       "when": 1792791591029,
       "tag": "0039_messenger",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1792823419951,
+      "tag": "0040_shelf_recognition",
+      "breakpoints": true
     }
   ]
 }

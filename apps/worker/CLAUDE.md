@@ -1,8 +1,8 @@
 # apps/worker — @sfa/worker
 
-Фоновые задачи ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)): витрины отчётов ([RFC-5](../../docs/rfc/0005-reporting.md), [ADR-0062](../../docs/adr/0062-report-marts-and-outbox.md), [ADR-0064](../../docs/adr/0064-mart-worker.md)), превью фото на BullMQ + Valkey ([ADR-0067](../../docs/adr/0067-photo-thumbnails-and-photo-report-api.md)), выгрузки в Excel и ZIP ([ADR-0076](../../docs/adr/0076-report-exports.md)), сроки хранения ([ADR-0086](../../docs/adr/0086-photo-retention.md)), алерты ([ADR-0092](../../docs/adr/0092-alerts-in-sentry.md)).
+Фоновые задачи ([RFC-3](../../docs/rfc/0003-architecture-and-process.md)): витрины отчётов ([RFC-5](../../docs/rfc/0005-reporting.md), [ADR-0062](../../docs/adr/0062-report-marts-and-outbox.md), [ADR-0064](../../docs/adr/0064-mart-worker.md)), превью фото на BullMQ + Valkey ([ADR-0067](../../docs/adr/0067-photo-thumbnails-and-photo-report-api.md)), выгрузки в Excel и ZIP ([ADR-0076](../../docs/adr/0076-report-exports.md)), сроки хранения ([ADR-0086](../../docs/adr/0086-photo-retention.md)), алерты ([ADR-0092](../../docs/adr/0092-alerts-in-sentry.md)), распознавание полки ([ADR-0113](../../docs/adr/0113-shelf-recognition-provider-contract.md)).
 
-**Статус:** витрины из `rpt_outbox` (5.2), превью 400 px (5.6), выгрузки (5.9), сроки хранения (7.4, мессенджер — M.6), алерты (7.1).
+**Статус:** витрины из `rpt_outbox` (5.2), превью 400 px (5.6), выгрузки (5.9), сроки хранения (7.4, мессенджер — M.6), алерты (7.1), конвейер распознавания полки с тестовым провайдером (#337; витрина и отчёт — следующие задачи).
 
 ## Что внутри
 
@@ -17,6 +17,7 @@
 | `src/exports/` | выгрузки (ADR-0076): `queue.ts` — очередь `exports` (`jobId` = выгрузка), диспетчер (опрос `report_export_pending` раз в 2 с) и обработчик; `job.ts` — задача (строка `report_export`, статус, прогресс, пульс, ключ `exports/…`); `query.ts` — сохранённый API запрос под `sfa_app` курсором с `statement_timeout`; `excel.ts` — ExcelJS потоком: лист на каждый вид отчёта (имя дал API; каждый лист — свой курсор, лимит строк и прогресс — на весь файл), затем «Parameters» (имена листов, столбцов и строки параметров написал API на языке запроса; свои тексты — лист «Parameters», строка «Rows», статус визита, «N photos» — воркер пишет на языке `report_export.locale`, ADR-0094 п. 8); `zip.ts` — yazl, имена `дата_точка_вопрос_N.jpg` |
 | `src/retention/` | сроки хранения (ADR-0086): раз в `RETENTION_INTERVAL_MINUTES` и при старте по проектам — фото с истёкшим `expires_at` пачками по 200 (сначала `files.remove` оригинала и `_400`, потом `photo.deleted_at` и пересборка `fact_photo` под `projectLock`), фото-примеры задач (под блокировкой `change_seq`), строки `report_export` (30 дней после срока файла) и `visit_rejection` (12 месяцев); мессенджер (M.6, [ADR-0104](../../docs/adr/0104-messenger-retention.md)) — сообщения с истёкшим сроком пачками по 1000 (текст и карточка стираются, `deleted_at`, их файлы истекают сразу), затем фото и файлы чатов пачками по 200 (сначала объект и `_400`, потом `deleted_at`) |
 | `src/alerts/` | алерты (ADR-0092): `thresholds.ts` — пороги Г1 одним запросом на проект под `sfa_app` (`outbox_lag`, `export_stuck`, `photo_pending`, `rejected_share` от 20 загрузок); `alerts.ts` — задача сразу и раз в 5 мин: пересечённый порог — предупреждение в Sentry раз в 6 ч, пока не вернётся в норму (окно в памяти); затем check-in монитора `worker`: `ok` или `error`, если цикл витрин или сроков хранения молчит или база не читается |
+| `src/recognition/` | распознавание полки (ADR-0113): `provider.ts` — интерфейс адаптера провайдера (`recognize`, `poll`, `RecognitionProviderError`), `providers.ts` — выбор по `RECOGNITION_PROVIDER`, `fake.ts` — тестовый провайдер без сети; `plan.ts` — планировщик проекта (вопросы по правилам, ожидание фото 48 ч, лимит месяца, строки `shelf_recognition`); `job.ts` — задача (фото из хранилища, вызов или опрос, проверка ответа контрактом, сверка брендов `normalizeRecognition` из `@sfa/config`); `queue.ts` — очередь `recognition` (`jobId` = строка), воркер с лимитером вызовов в минуту и диспетчер-обход проектов |
 | `src/errors.ts`, `src/logger.ts` | Sentry (теги `job`, `tenant`, `project`, `service=worker`; `scrubEvent` вычищает email, токены и параметры упавшего запроса Drizzle из текста ошибок, #38), pino (сериализатор `err` тем же `scrubText` и без полей `params`/`detail`, #291) |
 | `test/` | Testcontainers: один Postgres на прогон, своя база на файл; `createWorld` и `add*` пишут рабочие строки владельцем, как их оставил бы API; `storage.ts` — MinIO и Valkey для тестов превью |
 
@@ -35,6 +36,7 @@
 - Файлы выгрузок не удаляет воркер: их удаляет правило жизненного цикла бакета на `exports/` (ADR-0076 п. 9).
 - Сроки хранения: сначала файлы в бакете, потом отметка `deleted_at` — сбой между шагами повторяется безопасно, отметки без удалённого файла не бывает. `fact_photo.deleted_at` копируется из `photo.deleted_at`, пересборка визита отметку не теряет. Без хранилища фото не удаляются (предупреждение при старте).
 - Удаление данных и сроки хранения — чувствительные изменения.
+- Распознавание: источник правды — строки `shelf_recognition`, а не Valkey; диспетчер ставит каждую строку `queued` на каждом обходе, BullMQ не дублирует `jobId`. Лимит списывается при постановке под замком `recognition:<project>`; запись строки — только с условием `status = 'queued'`. Ответ провайдера всегда проверяется схемой контракта и сверяется с брендами запроса — адаптер не пишет в базу и не решает, что попадёт в отчёт. Новый провайдер — адаптер и строка в `providers.ts` со своим ADR (регион ЕС, субобработчик, секреты); в лог — ни ответа провайдера, ни брендов, только идентификаторы и коды.
 - Новый долгий цикл процесса добавляется в `loops` задачи алертов (`main.ts`) со своим порогом молчания; новый порог — в `thresholds.ts`, строка в таблице ADR-0092 п. 3 и в [runbook](../../docs/runbooks/worker-failure.md). Монитор cron на бесплатном плане Sentry один — `worker`; отдельные check-in — только вместе с платным планом (ADR-0092 п. 6). Правила писем и проверка доступности — в Sentry, по [runbook](../../docs/runbooks/sentry-alerts.md).
 
 ## Переменные
@@ -48,6 +50,9 @@
 | `REDIS_URL` | Valkey очередей превью и выгрузок; без него (или без хранилища) превью и выгрузки выключены (выгрузки ждут в `queued`), витрины работают |
 | `S3_ENDPOINT`, `S3_REGION`, `S3_BUCKET_PHOTOS`, `S3_FORCE_PATH_STYLE`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | хранилище фото, как у API (ключ — секрет); бакет и ключи — все или ничего |
 | `RETENTION_INTERVAL_MINUTES` | период задачи сроков хранения, 1–1440, по умолчанию 60 |
+| `RECOGNITION_PROVIDER` | провайдер распознавания полки: `off` (по умолчанию) или `fake` (ничего не отправляет, ADR-0113 п. 8); работает только вместе с `REDIS_URL` и хранилищем |
+| `RECOGNITION_INTERVAL_SECONDS` | период обхода проектов планировщиком распознавания, 10–3600, по умолчанию 60 |
+| `RECOGNITION_RATE_PER_MINUTE` | вызовов провайдера в минуту на все воркеры, 1–6000, по умолчанию 30 |
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` | как у API; без DSN Sentry выключен |
 
 ## Команды

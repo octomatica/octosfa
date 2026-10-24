@@ -1,4 +1,5 @@
 // Environment of the worker. Like the API it names a bad variable, never its value.
+import { RECOGNITION_PROVIDERS, type RecognitionProviderName } from "./recognition/providers.ts";
 
 const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
@@ -22,6 +23,15 @@ export interface WorkerConfig {
    * deleted, service rows are.
    */
   storage: PhotoStorageConfig | undefined;
+  /**
+   * Shelf recognition (ADR-0113 п. 8): the provider, how often projects are planned and calls to
+   * the provider per minute. Needs `jobs`; provider `off` — recognition does not run.
+   */
+  recognition: {
+    provider: RecognitionProviderName;
+    intervalSeconds: number;
+    ratePerMinute: number;
+  };
   /** Minutes between runs of retention (ADR-0086: hourly, so a file goes within an hour of its term). */
   retentionMinutes: number;
   /** Unset: error reporting is off (local, tests). */
@@ -80,6 +90,12 @@ export function loadConfig(env: Record<string, string | undefined>): WorkerConfi
   const healthPort = int("HEALTH_PORT", 3001, 0, 65535);
   const pollSeconds = int("POLL_SECONDS", 5, 1, 3600);
   const retentionMinutes = int("RETENTION_INTERVAL_MINUTES", 60, 1, 1440);
+  const provider = (get("RECOGNITION_PROVIDER") ?? "off") as RecognitionProviderName;
+  if (!RECOGNITION_PROVIDERS.includes(provider)) {
+    problems.push(`RECOGNITION_PROVIDER must be one of ${RECOGNITION_PROVIDERS.join(", ")}`);
+  }
+  const recognitionInterval = int("RECOGNITION_INTERVAL_SECONDS", 60, 10, 3600);
+  const recognitionRate = int("RECOGNITION_RATE_PER_MINUTE", 30, 1, 6000);
   const logLevel = (get("LOG_LEVEL") ?? "info") as LogLevel;
   if (!LOG_LEVELS.includes(logLevel))
     problems.push(`LOG_LEVEL must be one of ${LOG_LEVELS.join(", ")}`);
@@ -125,6 +141,11 @@ export function loadConfig(env: Record<string, string | undefined>): WorkerConfi
     jobs: redisUrl && storage ? { redisUrl, storage } : undefined,
     storage,
     retentionMinutes,
+    recognition: {
+      provider,
+      intervalSeconds: recognitionInterval,
+      ratePerMinute: recognitionRate,
+    },
     sentry:
       dsn === undefined
         ? undefined
