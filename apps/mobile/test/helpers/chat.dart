@@ -90,6 +90,44 @@ class FakeChatServer implements HttpClientAdapter {
   /// Count of `PUT` of each message id that reached the server.
   final puts = <String, int>{};
 
+  /// Attachments by id: what `upload-url` was asked for, with `uploaded` once `complete` saw the
+  /// object.
+  final attachments = <String, Map<String, Object?>>{};
+
+  /// Objects in the storage by attachment id, and the reads of each.
+  final objects = <String, List<int>>{};
+  final reads = <String, int>{};
+
+  /// The storage refuses the next `PUT` (an expired link).
+  bool storageFails = false;
+
+  /// An attachment of a sent message as the history gives it: [deleted] — after the storage
+  /// period, without links.
+  Map<String, Object?> attachment(
+    String id, {
+    String kind = 'photo',
+    String contentType = 'image/jpeg',
+    String fileName = 'photo.jpg',
+    int size = 3,
+    bool deleted = false,
+    DateTime? linksExpireAt,
+  }) => {
+    'id': id,
+    'kind': kind,
+    'content_type': contentType,
+    'size_bytes': size,
+    'file_name': fileName,
+    'deleted': deleted,
+    'url': deleted ? null : 'https://storage.test/chat/$id?sig=1',
+    'preview_url': deleted || kind != 'photo'
+        ? null
+        : 'https://storage.test/chat/${id}_400?sig=1',
+    'links_expire_at': deleted
+        ? null
+        : (linksExpireAt ?? clock().add(const Duration(minutes: 15)))
+              .toIso8601String(),
+  };
+
   int count(String method, String pathEnd) => requests
       .where((r) => r.startsWith('$method ') && r.endsWith(pathEnd))
       .length;
@@ -127,6 +165,7 @@ class FakeChatServer implements HttpClientAdapter {
     String? id,
     String? replyTo,
     Map<String, Object?>? entity,
+    List<Map<String, Object?>> attachments = const [],
     DateTime? at,
   }) {
     final chat = chats[chatId]!;
@@ -139,7 +178,7 @@ class FakeChatServer implements HttpClientAdapter {
       'text': text,
       'reply_to': replyTo == null ? null : _reply(chat, replyTo),
       'entity': entity,
-      'attachments': <Object?>[],
+      'attachments': attachments,
       'created_at': (at ?? clock()).toUtc().toIso8601String(),
       'deleted_at': null,
       'read_count': 0,
@@ -242,12 +281,14 @@ class FakeChatServer implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
-    final raw = requestStream == null
-        ? ''
-        : utf8.decode(await requestStream.expand((c) => c).toList());
-    final body = raw.isEmpty ? <String, Object?>{} : jsonDecode(raw) as Map;
+    final bytes = requestStream == null
+        ? const <int>[]
+        : await requestStream.expand((c) => c).toList();
     final path = options.path;
     requests.add('${options.method} $path');
+    if (options.uri.host == 'storage.test') return _storage(options, bytes);
+    final raw = utf8.decode(bytes);
+    final body = raw.isEmpty ? <String, Object?>{} : jsonDecode(raw) as Map;
     if (offline) {
       throw DioException.connectionError(
         requestOptions: options,
@@ -307,6 +348,42 @@ class FakeChatServer implements HttpClientAdapter {
     switch (rest.sublist(2)) {
       case [] when method == 'GET':
         return _json(200, _details(chat));
+      case ['attachments', final id, 'upload-url']:
+        if (!chat.canWrite) {
+          return _json(403, {'statusCode': 403, 'code': 'read_only'});
+        }
+        final a = attachments[id] ??= {
+          'id': id,
+          'kind': body['content_type'] == 'image/jpeg' ? 'photo' : 'file',
+          'content_type': body['content_type'],
+          'size_bytes': body['size_bytes'],
+          'file_name': body['file_name'],
+          'uploaded': false,
+        };
+        if (a['uploaded'] == true) return _json(200, {'uploaded': true});
+        return _json(200, {
+          'uploaded': false,
+          'url': 'https://storage.test/chat/$id?sig=upload',
+          'headers': {'Content-Type': a['content_type']},
+          'expires_at': clock()
+              .add(const Duration(minutes: 15))
+              .toIso8601String(),
+        });
+      case ['attachments', final id, 'complete']:
+        final a = attachments[id];
+        final object = objects[id];
+        if (a == null || object == null) {
+          return _json(409, {'statusCode': 409, 'code': 'not_uploaded'});
+        }
+        if (object.length != a['size_bytes']) {
+          return _json(409, {'statusCode': 409, 'code': 'size_mismatch'});
+        }
+        a['uploaded'] = true;
+        return _json(200, _attachment(a));
+      case ['attachments', final id] when method == 'GET':
+        final a = attachments[id];
+        if (a == null) return _json(404, {'message': 'no attachment'});
+        return _json(200, _attachment(a));
       case ['messages'] when method == 'GET':
         final q = options.queryParameters;
         final limit = int.parse('${q['limit'] ?? 50}');
@@ -355,6 +432,11 @@ class FakeChatServer implements HttpClientAdapter {
               body['text']! as String,
               id: id,
               replyTo: body['reply_to_id'] as String?,
+              attachments: [
+                for (final a
+                    in (body['attachment_ids'] as List<Object?>?) ?? const [])
+                  _attachment(attachments[a]!),
+              ],
             );
         if (loseNextAnswer) {
           loseNextAnswer = false;
@@ -382,6 +464,38 @@ class FakeChatServer implements HttpClientAdapter {
         });
     }
     return _json(404, {'message': 'no route $method $path'});
+  }
+
+  Map<String, Object?> _attachment(Map<String, Object?> a) => attachment(
+    a['id']! as String,
+    kind: a['kind']! as String,
+    contentType: a['content_type']! as String,
+    fileName: a['file_name']! as String,
+    size: a['size_bytes']! as int,
+  );
+
+  ResponseBody _storage(RequestOptions options, List<int> bytes) {
+    if (offline) {
+      throw DioException.connectionError(
+        requestOptions: options,
+        reason: 'offline',
+        error: const SocketException('offline'),
+      );
+    }
+    final key = options.uri.pathSegments.last;
+    if (options.method == 'PUT') {
+      if (storageFails) {
+        storageFails = false;
+        return ResponseBody.fromString('expired', 403);
+      }
+      objects[key] = bytes;
+      return ResponseBody.fromString('', 200);
+    }
+    reads[key] = (reads[key] ?? 0) + 1;
+    final id = key.endsWith('_400') ? key.substring(0, key.length - 4) : key;
+    final object = objects[id];
+    if (object == null) return ResponseBody.fromString('no object', 404);
+    return ResponseBody.fromBytes(object, 200);
   }
 
   ResponseBody _json(int status, Object body) => ResponseBody.fromString(
@@ -492,11 +606,20 @@ Messenger fakeMessenger(
   FakeSockets sockets, {
   Duration retryEvery = const Duration(seconds: 10),
   DateTime Function()? clock,
+  Directory? uploads,
 }) {
   final dio = createDio('https://api.test')..httpClientAdapter = server;
   var n = 0;
   return Messenger(
     api: FallbackClient(dio),
+    storage: Dio()..httpClientAdapter = server,
+    uploads: uploads ?? Directory.systemTemp.createTempSync('chat_uploads'),
+    // The picture as it is: compression is photo_processing's own test.
+    processPhoto: (source, target) async {
+      File(source).copySync(target);
+      File(source).deleteSync();
+      return null;
+    },
     projectId: projectId,
     userId: userId,
     retryEvery: retryEvery,

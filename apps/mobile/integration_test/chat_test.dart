@@ -2,18 +2,31 @@
 // (integration_test/stack.sh): the messenger turned on in the project reaches the phone with the
 // pull, the field worker opens a direct chat with the project admin, a message of the office comes
 // over the WebSocket, and the phone's message gets through a lost answer exactly once and is read
-// (ADR-0109). The whole C-1, C-4 and C-5 of docs/scenarios/messenger.md are M.12.
+// (ADR-0109). Task M.11 (ADR-0114): a photo and a PDF of the phone go through the storage with
+// the message, a file and a task card of the office come and the card names the task the pull
+// brought. The whole C-1, C-4 and C-5 of docs/scenarios/messenger.md are M.12.
 //
 //   integration_test/stack.sh up
 //   fvm flutter test integration_test/chat_test.dart --dart-define-from-file=integration_test/stack.json
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image/image.dart' as img;
 import 'package:integration_test/integration_test.dart';
 import 'package:sfa/api/generated/export.dart';
+import 'package:sfa/app/field_work.dart';
+import 'package:sfa/auth/session.dart';
+import 'package:sfa/chat/chat_attachments.dart';
 import 'package:sfa/chat/chat_realtime.dart';
 import 'package:sfa/chat/messenger.dart';
 import 'package:sfa/data/field_data.dart';
+import 'package:sfa/data/visits.dart';
 import 'package:sfa/features/chat/chat_bloc.dart';
+import 'package:sfa/features/chat/chat_cards.dart';
+import 'package:sfa/features/visit/visit_context.dart' show localDate;
+import 'package:sfa/location/geolocation.dart';
+import 'package:sfa/photos/camera.dart';
 
 import 'sync_stack.dart';
 
@@ -122,4 +135,137 @@ void main() {
     await server.readChat(project, chat.id, mine.seq);
     await until(bloc, (s) => s.statusOf(mine, user).status == OwnStatus.read);
   });
+
+  test(
+    'M.11: a photo and a PDF go through the storage with the message; a '
+    'file and a task card of the office come, the card names the task',
+    () async {
+      final (user, session) = (await stack.db.loadSession())!;
+      final taskId = await server.createTask(
+        project,
+        assigneeId: user.id,
+        outletId: outletId,
+        dueDate: localDate(DateTime.now(), 'Europe/Warsaw'),
+        description: 'Chat card task (integration)',
+      );
+      await server.setMessenger(project, true);
+      await stack.sync.sync();
+
+      final dir = Directory.systemTemp.createTempSync('chat_it');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final m = messenger = Messenger(
+        api: FallbackClient(stack.apiDio),
+        projectId: project,
+        userId: user.id,
+        retryEvery: const Duration(seconds: 1),
+        storage: stack.storageDio,
+        uploads: Directory('${dir.path}/uploads'),
+        realtime: ChatRealtime(
+          uri: realtimeUri(apiBaseUrl),
+          projectId: project,
+          token: stack.auth.accessToken,
+          refreshToken: stack.auth.refresh,
+        ),
+      );
+      final ready = m.readies.first.timeout(const Duration(seconds: 20));
+      m.resume();
+      await ready;
+      final office = (await m.contacts()).firstWhere(
+        (c) => c.role == ChatRole.projectAdmin,
+      );
+      final chat = await m.openDirect(office.id);
+      final bloc = ChatBloc(m, chat.id)..add(const ChatOpened());
+      addTearDown(bloc.close);
+      await until(bloc, (s) => s.details != null);
+
+      // The phone: a shot of the shelf and a price list.
+      final shot = File('${dir.path}/shot.jpg')
+        ..writeAsBytesSync(img.encodeJpg(img.Image(width: 640, height: 480)));
+      final pdf = File('${dir.path}/prices.pdf')..writeAsBytesSync(utf8Pdf);
+      final photo = await m.preparePhoto(shot.path);
+      final file = await m.prepareFile(
+        PickedFile(path: pdf.path, name: 'prices.pdf'),
+      );
+      bloc.add(ChatSendRequested('Shelf', attachments: [photo, file]));
+      final sent = await until(
+        bloc,
+        (s) => s.pending.isEmpty && s.messages.any((x) => x.text == 'Shelf'),
+        seconds: 60,
+      );
+      final mine = sent.messages.lastWhere((x) => x.text == 'Shelf');
+      expect(mine.attachments.map((a) => a.kind), [
+        ChatAttachmentKind.photo,
+        ChatAttachmentKind.file,
+      ]);
+      final stored = (await server.messages(
+        project,
+        chat.id,
+      )).lastWhere((x) => x['text'] == 'Shelf');
+      expect(stored['attachments'], hasLength(2));
+      // The picture comes back from the storage (the preview is the original until the worker
+      // makes `_400`; there is no worker on the stand).
+      expect(
+        await m.imageBytes(chat.id, mine.attachments.first, preview: false),
+        hasLength(photo.sizeBytes),
+      );
+
+      // The office: a file and the card of the task.
+      await server.sendMessage(
+        project,
+        chat.id,
+        'Do this today',
+        entity: {'kind': 'task', 'id': taskId},
+        files: [
+          (
+            type: 'text/csv',
+            name: 'stock.csv',
+            bytes: 'sku,qty\n1,2\n'.codeUnits,
+          ),
+        ],
+      );
+      final got = await until(
+        bloc,
+        (s) => s.messages.any((x) => x.text == 'Do this today'),
+      );
+      final theirs = got.messages.lastWhere((x) => x.text == 'Do this today');
+      expect(theirs.attachments.single.fileName, 'stock.csv');
+      expect(theirs.attachments.single.url, isNotNull);
+      final work = FieldWork(
+        data: FieldData(stack.db),
+        visits: VisitStore(stack.db),
+        location: Geolocation(_NoLocation()),
+        camera: _NoCamera(),
+        photosDirectory: dir,
+      );
+      final card = await FieldChatCards(
+        session: Session(user: user, project: session),
+        work: work,
+      ).describe(theirs.entity!);
+      expect(card?.title, 'Chat card task (integration)');
+    },
+  );
+}
+
+/// A tiny PDF: the storage takes any bytes of the declared type.
+final utf8Pdf = '%PDF-1.4\n%%EOF\n'.codeUnits;
+
+class _NoCamera implements CameraSource {
+  @override
+  Future<CameraSession> open() =>
+      Future.error(const CameraUnavailableException('no_camera'));
+}
+
+class _NoLocation implements LocationPlatform {
+  @override
+  Future<bool> serviceEnabled() async => false;
+
+  @override
+  Future<LocationAccess> access() async => LocationAccess.refused;
+
+  @override
+  Future<LocationAccess> requestAccess() async => LocationAccess.refused;
+
+  @override
+  Future<LocationFix> currentPosition(Duration timeLimit) =>
+      Future.error(StateError('no location'));
 }

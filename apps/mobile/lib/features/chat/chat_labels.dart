@@ -54,6 +54,16 @@ String entityName(AppLocalizations l10n, ChatEntityKind kind) => switch (kind) {
   _ => l10n.chatEntityTask,
 };
 
+/// A message without text in the list: «Photo», «3 photos» or the name of the file.
+String attachmentsLabel(AppLocalizations l10n, List<ChatAttachment> all) {
+  final photos = all.where((a) => a.kind == ChatAttachmentKind.photo).length;
+  final file = all.where((a) => a.kind != ChatAttachmentKind.photo).firstOrNull;
+  if (file != null && photos == 0) return file.fileName;
+  if (photos == 1 && file == null) return l10n.chatPhoto;
+  if (file == null) return l10n.chatPhotos(photos);
+  return l10n.chatAttachment;
+}
+
 /// The start of the last message of a chat in the list: «You: …» for the user's own, «Name: …»
 /// in a group, a card or «Message deleted» without text.
 String previewOf(AppLocalizations l10n, Chat chat, String userId) {
@@ -64,6 +74,8 @@ String previewOf(AppLocalizations l10n, Chat chat, String userId) {
     text = l10n.chatMessageDeleted;
   } else if (last.text.trim().isNotEmpty) {
     text = last.text.replaceAll(RegExp(r'\s+'), ' ').trim();
+  } else if (last.attachments.isNotEmpty) {
+    text = attachmentsLabel(l10n, last.attachments);
   } else if (last.entity case final entity?) {
     text = entityName(l10n, entity.kind);
   } else {

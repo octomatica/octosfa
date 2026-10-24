@@ -9,6 +9,7 @@ import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/test_id.dart';
 import 'chat_labels.dart';
 import 'chat_screen.dart';
+import 'chat_tools.dart';
 import 'chat_widgets.dart';
 import 'new_chat_screen.dart';
 
@@ -19,10 +20,14 @@ class ChatsTab extends StatefulWidget {
   const ChatsTab({
     super.key,
     required this.messenger,
+    this.tools,
     DateTime Function()? clock,
   }) : clock = clock ?? DateTime.now;
 
   final Messenger messenger;
+
+  /// Attachments and cards in the chats (ADR-0114).
+  final ChatTools? tools;
   final DateTime Function() clock;
 
   @override
@@ -44,7 +49,11 @@ class _ChatsTabState extends State<ChatsTab> {
   Future<void> _open(String chatId) async {
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
-        builder: (_) => ChatScreen(messenger: widget.messenger, chatId: chatId),
+        builder: (_) => ChatScreen(
+          messenger: widget.messenger,
+          chatId: chatId,
+          tools: widget.tools,
+        ),
       ),
     );
     unawaited(widget.messenger.refreshChats());
@@ -133,6 +142,7 @@ class _ChatsTabState extends State<ChatsTab> {
       return _message(switch (failure) {
         ChatFailure.disabled => l10n.chatsDisabled,
         ChatFailure.other ||
+        ChatFailure.conflict ||
         ChatFailure.unavailable ||
         ChatFailure.notFound => l10n.chatsError,
         _ => l10n.chatsOffline,

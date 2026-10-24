@@ -82,9 +82,15 @@ void main() {
     ]);
   });
 
-  test('only the maps adapter uses url_launcher («Navigate», ADR-0048)', () {
-    expect(importersOf('url_launcher'), ['lib/map/maps_launcher.dart']);
-  });
+  test(
+    'only the maps and links adapters use url_launcher (ADR-0048, ADR-0114)',
+    () {
+      expect(importersOf('url_launcher').toSet(), {
+        'lib/map/maps_launcher.dart',
+        'lib/device/links.dart',
+      });
+    },
+  );
 
   test('flutter_map only in the tiles and the day map (ADR-0048)', () {
     expect(importersOf('flutter_map').toSet(), {
@@ -99,6 +105,10 @@ void main() {
 
   test('only the messenger\'s client uses web_socket_channel', () {
     expect(importersOf('web_socket_channel'), ['lib/chat/chat_realtime.dart']);
+  });
+
+  test('only the messenger\'s attachments use file_selector (ADR-0114)', () {
+    expect(importersOf('file_selector'), ['lib/chat/chat_attachments.dart']);
   });
 
   test('only the share adapter uses share_plus', () {

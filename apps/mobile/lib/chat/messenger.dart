@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:sfa_config/sfa_config.dart'
@@ -12,6 +13,8 @@ import 'package:sfa_config/sfa_config.dart'
 import 'package:uuid/uuid.dart';
 
 import '../api/generated/export.dart';
+import '../photos/photo_processing.dart' as photos;
+import 'chat_attachments.dart';
 import 'chat_realtime.dart';
 
 /// A message of the user not on the server yet (ADR-0100 p. 5): kept in memory while the app runs,
@@ -23,6 +26,7 @@ class PendingMessage {
     required this.text,
     required this.createdAt,
     this.replyTo,
+    this.attachments = const [],
     this.failed = false,
     this.rejected = false,
   });
@@ -31,6 +35,10 @@ class PendingMessage {
   final String chatId;
   final String text;
   final DateTime createdAt;
+
+  /// Photos and files on the phone, in their order in the message; each is uploaded before the
+  /// message goes (ADR-0106 p. 5).
+  final List<ChatUpload> attachments;
 
   /// The quoted message, as the chat shows it.
   final ChatReply? replyTo;
@@ -49,6 +57,7 @@ class PendingMessage {
         text: text,
         createdAt: createdAt,
         replyTo: replyTo,
+        attachments: attachments,
         failed: failed,
         rejected: rejected,
       );
@@ -64,6 +73,9 @@ enum ChatFailure {
 
   /// Not the user's chat (404, 403 `not_allowed`).
   notFound,
+
+  /// 409: the server has something else under this id (an attachment not uploaded yet).
+  conflict,
 
   /// The server could not answer for a while (5xx, 408, 429, an answer broken off): a message
   /// waits and goes again by itself, like without the network, but «No connection» stays off.
@@ -103,6 +115,7 @@ ChatFailure chatFailureOf(Object error) {
   return switch (response.statusCode) {
     403 when code == 'messenger_disabled' => ChatFailure.disabled,
     403 || 404 => ChatFailure.notFound,
+    409 => ChatFailure.conflict,
     408 || 429 => ChatFailure.unavailable,
     final int status when status >= 500 => ChatFailure.unavailable,
     _ => ChatFailure.other,
@@ -123,10 +136,18 @@ class Messenger {
     required this.realtime,
     this.onError,
     this.retryEvery = const Duration(seconds: 10),
+    Dio? storage,
+    Directory? uploads,
+    Future<Object?> Function(String source, String target)? processPhoto,
     DateTime Function()? clock,
     String Function()? newId,
-  }) : _clock = clock ?? DateTime.now,
+  }) : _storage = storage ?? Dio(),
+       _uploads = uploads ?? Directory('${Directory.systemTemp.path}/chat'),
+       _processPhoto = processPhoto ?? photos.processPhoto,
+       _clock = clock ?? DateTime.now,
        _newId = newId ?? const Uuid().v4 {
+    // Photos and files of a queue lost with the app before (ADR-0109 p. 4).
+    _cleared = _clearUploads();
     _subscriptions.addAll([
       realtime.events.listen(_event),
       realtime.readies.listen((_) {
@@ -154,6 +175,17 @@ class Messenger {
   final Duration retryEvery;
   final DateTime Function() _clock;
   final String Function() _newId;
+
+  /// The storage of photos and files: presigned uploads and downloads, no auth header.
+  final Dio _storage;
+
+  /// Where photos and files wait until their message is on the server.
+  final Directory _uploads;
+  final Future<Object?> Function(String source, String target) _processPhoto;
+  late final Future<void> _cleared;
+
+  /// Attachments on the server already (`complete` answered): not uploaded again on a retry.
+  final _uploaded = <String>{};
 
   final _subscriptions = <StreamSubscription<Object?>>[];
   final _chats = StreamController<ChatList>.broadcast();
@@ -228,6 +260,108 @@ class Messenger {
     await _offline.close();
     await _pending.close();
     await _sent.close();
+    // The queue goes with the messenger (ADR-0109 p. 4), and so do its files.
+    _queues.clear();
+    await _clearUploads();
+  }
+
+  Future<void> _clearUploads() async {
+    try {
+      if (_uploads.existsSync()) await _uploads.delete(recursive: true);
+    } on FileSystemException catch (e, stack) {
+      onError?.call(e, stack);
+    }
+  }
+
+  /// A camera shot or a gallery picture, compressed as a photo of a visit (ADR-0106 p. 4) into
+  /// the messenger's folder; [source] is deleted.
+  Future<ChatUpload> preparePhoto(String source) async {
+    await _cleared;
+    await _uploads.create(recursive: true);
+    final id = _newId();
+    final target = '${_uploads.path}/$id.jpg';
+    try {
+      await _processPhoto(source, target);
+    } on Object {
+      throw const ChatUploadException(ChatUploadProblem.unreadable, '');
+    }
+    final size = await File(target).length();
+    final name = 'photo-$id.jpg';
+    if (size > maxChatPhotoBytes) {
+      await File(target).delete();
+      throw ChatUploadException(ChatUploadProblem.tooLarge, name);
+    }
+    return ChatUpload(
+      id: id,
+      kind: ChatAttachmentKind.photo,
+      contentType: chatPhotoType,
+      fileName: name,
+      path: target,
+      sizeBytes: size,
+    );
+  }
+
+  /// A picked file, copied into the messenger's folder; PDF, Excel or CSV up to 20 MB.
+  Future<ChatUpload> prepareFile(PickedFile file) async {
+    await _cleared;
+    return copyChatFile(file, _uploads, _newId());
+  }
+
+  /// A photo or a file taken out of the message before it was sent.
+  Future<void> discard(ChatUpload upload) async {
+    final file = File(upload.path);
+    if (file.existsSync()) await file.delete();
+  }
+
+  /// [attachment] with links valid for a while: as it is, or read again when its links expire
+  /// within a minute (ADR-0106 p. 6).
+  Future<ChatAttachment> fresh(String chatId, ChatAttachment attachment) {
+    final expires = attachment.linksExpireAt;
+    if (attachment.url != null &&
+        expires != null &&
+        expires.isAfter(_clock().add(const Duration(minutes: 1)))) {
+      return Future.value(attachment);
+    }
+    return _call(
+      () => _api
+          .getApiMobileV1ProjectsProjectIdChatsChatIdAttachmentsAttachmentId(
+            projectId: projectId,
+            chatId: chatId,
+            attachmentId: attachment.id,
+          ),
+    );
+  }
+
+  /// The picture of [attachment]: the preview `_400` or the original. A link the storage refuses
+  /// (expired on a phone with a wrong clock) is read again once.
+  Future<Uint8List> imageBytes(
+    String chatId,
+    ChatAttachment attachment, {
+    bool preview = true,
+  }) async {
+    var current = await fresh(chatId, attachment);
+    for (var attempt = 0; ; attempt++) {
+      final url = preview ? current.previewUrl ?? current.url : current.url;
+      if (url == null) throw const ChatException(ChatFailure.notFound);
+      try {
+        final response = await _storage.get<List<int>>(
+          url,
+          options: Options(responseType: ResponseType.bytes),
+        );
+        return Uint8List.fromList(response.data ?? const []);
+      } on DioException catch (e) {
+        if (e.response == null) throw const ChatException(ChatFailure.offline);
+        if (attempt > 0) throw ChatException(chatFailureOf(e));
+        current = await _call(
+          () => _api
+              .getApiMobileV1ProjectsProjectIdChatsChatIdAttachmentsAttachmentId(
+                projectId: projectId,
+                chatId: chatId,
+                attachmentId: attachment.id,
+              ),
+        );
+      }
+    }
   }
 
   void _setOffline(bool value) {
@@ -404,14 +538,20 @@ class Messenger {
   List<PendingMessage> pending(String chatId) =>
       List.unmodifiable(_queues[chatId] ?? const <PendingMessage>[]);
 
-  /// Queues [text] for [chatId] and sends it at once («Sending»).
-  PendingMessage send(String chatId, String text, {ChatReply? replyTo}) {
+  /// Queues [text] with [attachments] for [chatId] and sends it at once («Sending»).
+  PendingMessage send(
+    String chatId,
+    String text, {
+    ChatReply? replyTo,
+    List<ChatUpload> attachments = const [],
+  }) {
     final message = PendingMessage(
       id: _newId(),
       chatId: chatId,
       text: text,
       createdAt: _clock(),
       replyTo: replyTo,
+      attachments: List.unmodifiable(attachments),
     );
     // The messenger was turned off while a chat screen stayed open.
     if (_disposed) return message;
@@ -448,6 +588,9 @@ class Messenger {
         final next = queue?.where((m) => !m.rejected).firstOrNull;
         if (queue == null || next == null) break;
         try {
+          for (final upload in next.attachments) {
+            await _upload(chatId, upload);
+          }
           final message = await _call(
             () => _api
                 .putApiMobileV1ProjectsProjectIdChatsChatIdMessagesMessageId(
@@ -457,12 +600,19 @@ class Messenger {
                   body: ChatMessageUploadInput(
                     text: next.text,
                     replyToId: next.replyTo?.id,
+                    attachmentIds: next.attachments.isEmpty
+                        ? null
+                        : [for (final a in next.attachments) a.id],
                   ),
                 ),
           );
           if (_disposed) return;
           queue.removeWhere((m) => m.id == next.id);
           if (queue.isEmpty) _queues.remove(chatId);
+          for (final upload in next.attachments) {
+            _uploaded.remove(upload.id);
+            unawaited(discard(upload));
+          }
           _sent.add(message);
           _pending.add(chatId);
           _refreshLater();
@@ -490,6 +640,68 @@ class Messenger {
       }
     } finally {
       _flushing.remove(chatId);
+    }
+  }
+
+  /// Upload-url → `PUT` to the storage → complete (ADR-0106 p. 2). Throws [ChatException]: a
+  /// failure of the network or the storage waits like the message, a refusal of the server
+  /// (too large, not the user's) only goes again by «Retry».
+  Future<void> _upload(String chatId, ChatUpload upload) async {
+    if (_uploaded.contains(upload.id)) return;
+    final file = File(upload.path);
+    if (!file.existsSync()) throw const ChatException(ChatFailure.other);
+    for (var attempt = 0; ; attempt++) {
+      final link = await _call(
+        () => _api
+            .postApiMobileV1ProjectsProjectIdChatsChatIdAttachmentsAttachmentIdUploadUrl(
+              projectId: projectId,
+              chatId: chatId,
+              attachmentId: upload.id,
+              body: ChatAttachmentUploadInput(
+                contentType: ChatContentTypeInput.fromJson(upload.contentType),
+                sizeBytes: upload.sizeBytes,
+                fileName: upload.fileName,
+              ),
+            ),
+      );
+      if (!link.uploaded) {
+        final url = link.url;
+        if (url == null) throw const ChatException(ChatFailure.unavailable);
+        try {
+          await _storage.put<void>(
+            url,
+            data: file.openRead(),
+            options: Options(
+              headers: {
+                Headers.contentLengthHeader: upload.sizeBytes,
+                ...?link.headers,
+              },
+            ),
+          );
+        } on DioException catch (e) {
+          // Any answer of the storage (an expired link too) goes again with a new link.
+          throw ChatException(
+            e.response == null ? ChatFailure.offline : ChatFailure.unavailable,
+          );
+        }
+      }
+      try {
+        await _call(
+          () => _api
+              .postApiMobileV1ProjectsProjectIdChatsChatIdAttachmentsAttachmentIdComplete(
+                projectId: projectId,
+                chatId: chatId,
+                attachmentId: upload.id,
+              ),
+        );
+        _uploaded.add(upload.id);
+        return;
+      } on ChatException catch (e) {
+        // 409 `not_uploaded` or `size_mismatch`: the object is not what the phone has — once
+        // more with a new link, then the timer.
+        if (e.failure != ChatFailure.conflict) rethrow;
+        if (attempt > 0) throw const ChatException(ChatFailure.unavailable);
+      }
     }
   }
 

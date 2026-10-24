@@ -1594,4 +1594,85 @@ class AppLocalizationsEn extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get chatAttach => 'Attach';
+
+  @override
+  String get chatAttachCamera => 'Camera';
+
+  @override
+  String get chatAttachGallery => 'Gallery';
+
+  @override
+  String get chatAttachFile => 'File: PDF, Excel, CSV';
+
+  @override
+  String chatAttachLimit(int count) {
+    return 'Up to $count photos and files in one message.';
+  }
+
+  @override
+  String get chatRemoveAttachment => 'Remove';
+
+  @override
+  String get chatPhotoTooLarge => 'The photo is larger than 2 MB.';
+
+  @override
+  String chatFileTooLarge(String name) {
+    return '«$name» is larger than 20 MB.';
+  }
+
+  @override
+  String chatFileWrongType(String name) {
+    return '«$name»: only PDF, Excel and CSV files can be sent.';
+  }
+
+  @override
+  String get chatPhotoUnreadable => 'Could not read the picture.';
+
+  @override
+  String get chatPhoto => 'Photo';
+
+  @override
+  String chatPhotos(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count photos',
+      one: '$count photo',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get chatAttachment => 'Attachment';
+
+  @override
+  String get chatExpired => 'Deleted after the storage period';
+
+  @override
+  String chatSizeKb(String size) {
+    return '$size KB';
+  }
+
+  @override
+  String chatSizeMb(String size) {
+    return '$size MB';
+  }
+
+  @override
+  String get chatFileOpenFailed =>
+      'Could not open the file. Try again when the phone is online.';
+
+  @override
+  String get chatPhotoFailed => 'The photo did not load. Tap to try again.';
+
+  @override
+  String get chatCardUnavailable => 'It is not on this phone.';
+
+  @override
+  String chatPhotoOf(int index, int total) {
+    return '$index of $total';
+  }
 }
