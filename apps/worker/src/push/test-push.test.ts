@@ -119,6 +119,27 @@ describe("send-test-push", () => {
     expect(row?.push_token).toBeNull();
   });
 
+  test("iOS in English: an alert of priority 10; settings do not stop it; a refused key is said", async () => {
+    const device = await addPushDevice(db.ownerUrl, a.supervisor, "ios-token", { tasks: false });
+    await query(
+      db.ownerUrl,
+      "UPDATE device SET push_platform = 'ios', push_locale = 'en' WHERE id = $1",
+      [device],
+    );
+    const ok = await run(["--user", await email(a.supervisor)]);
+    expect(ok).toEqual({ code: 0, lines: [`device ${device} (ios, en): sent`] });
+    expect(fake.requests[0]?.message).toMatchObject({
+      notification: { title: "Test push", body: "Notifications work on this phone." },
+      apns: { headers: { "apns-push-type": "alert", "apns-priority": "10" } },
+    });
+    fake.answer("ios-token", fcmError(403, "PERMISSION_DENIED", "SENDER_ID_MISMATCH"));
+    const refused = await run(["--user", await email(a.supervisor)]);
+    expect(refused.code).toBe(1);
+    expect(refused.lines[0]).toMatch(new RegExp(`^device ${device} \\(ios, en\\): \\w+ `));
+    const [row] = await query(db.ownerUrl, "SELECT push_token FROM device WHERE id = $1", [device]);
+    expect(row?.push_token).toBe("ios-token");
+  });
+
   test("arguments and environment", async () => {
     expect(parseArgs([])).toBe(USAGE);
     expect(parseArgs(["--user", "x"])).toBe(USAGE);

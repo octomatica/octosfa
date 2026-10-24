@@ -5,6 +5,7 @@
 // and outcome per device: never a token. bin/send-test-push.ts runs it.
 import type { SyncPush } from "@sfa/config";
 import { type AppDatabase, createAppDatabase, sql } from "@sfa/db";
+import { scrubText } from "../errors.ts";
 import type { ProjectContext } from "../marts/outbox.ts";
 import { projectContexts } from "../marts/rebuild.ts";
 import { uuids } from "../marts/refresh.ts";
@@ -28,7 +29,10 @@ export function parseArgs(argv: readonly string[]): TestPushArgs | string {
     else return `unknown argument ${arg}\n${USAGE}`;
   }
   if (!email?.includes("@")) return USAGE;
-  if (project !== undefined && !/^[0-9a-f-]{36}$/i.test(project)) {
+  if (
+    project !== undefined &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(project)
+  ) {
     return `--project must be a uuid\n${USAGE}`;
   }
   return { email, project };
@@ -179,7 +183,8 @@ export async function runSendTestPush(
     }
     return sent > 0 ? 0 : 1;
   } catch (err) {
-    out(`send-test-push failed: ${err instanceof Error ? err.message : String(err)}`);
+    // A failed query of Drizzle carries its parameters (the email): scrubbed, as in the log.
+    out(`send-test-push failed: ${scrubText(err instanceof Error ? err.message : String(err))}`);
     return 1;
   } finally {
     await db.close();
