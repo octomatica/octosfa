@@ -1,4 +1,4 @@
-// The messenger WebSocket client (task M.8, ADR-0103 п. 2, 8–10, ADR-0104 п. 2): auth first, events
+// The messenger WebSocket client (task M.8, ADR-0103 п. 2, 8–10, ADR-0108 п. 2): auth first, events
 // to the screens, keeping the token, reconnecting on 4401 and 1012 and after a failure, not on 4403.
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {

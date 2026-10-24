@@ -8,7 +8,7 @@ import { type ChatEntity, cardParam } from "@/lib/chat";
 import { useAvailableChats } from "./queries";
 
 /**
- * «Send to chat» on a task, visit or outlet (ADR-0104 п. 5): opens «Chats» with the card waiting for
+ * «Send to chat» on a task, visit or outlet (ADR-0108 п. 5): opens «Chats» with the card waiting for
  * the next message of the chat the user picks. Shown only while the messenger is open to the user.
  */
 export function SendToChat({ entity }: { entity: ChatEntity }) {

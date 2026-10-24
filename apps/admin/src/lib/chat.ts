@@ -1,4 +1,4 @@
-// The messenger screen of the admin (task M.8, ADR-0100, ADR-0102, ADR-0104): names of chats, the
+// The messenger screen of the admin (task M.8, ADR-0100, ADR-0102, ADR-0108): names of chats, the
 // list preview, read marks, day labels and the pages of the history merged by number.
 import type { components } from "@sfa/api-client";
 import { t } from "@/i18n";
@@ -16,7 +16,7 @@ export type ChatReply = Schemas["ChatReply"];
 export type ChatPerson = Schemas["ChatPerson"];
 export type ChatPreview = Schemas["ChatMessagePreview"];
 
-/** A message on its way: shown under the history until the server accepts it (ADR-0104 п. 4). */
+/** A message on its way: shown under the history until the server accepts it (ADR-0108 п. 4). */
 export interface PendingMessage {
   /** The id the client made: sending it again is the same message (ADR-0100 п. 3). */
   id: string;

@@ -1,5 +1,5 @@
 // Names, previews, times, read marks and the merge of history pages of the messenger screen
-// (task M.8, ADR-0102 п. 7, ADR-0104 п. 3, 6).
+// (task M.8, ADR-0102 п. 7, ADR-0108 п. 3, 6).
 import { describe, expect, test } from "vitest";
 import {
   type Chat,

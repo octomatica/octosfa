@@ -4,7 +4,7 @@ import { useApi } from "@/lib/api-context";
 import { ChatRealtime, type RealtimeEvent, realtimeUrl } from "@/lib/chat-realtime";
 import { type ChatSync, chatKeys, chatSync, useAvailableChats } from "./queries";
 
-/** Turns an event of the WebSocket into the REST reads it asks for (ADR-0104 п. 3). */
+/** Turns an event of the WebSocket into the REST reads it asks for (ADR-0108 п. 3). */
 export function applyEvent(sync: ChatSync, event: RealtimeEvent): Promise<void> | void {
   switch (event.type) {
     case "message.created":
@@ -19,7 +19,7 @@ export function applyEvent(sync: ChatSync, event: RealtimeEvent): Promise<void> 
 }
 
 /**
- * The messenger WebSocket of the open project (task M.8, ADR-0103, ADR-0104): connected while the
+ * The messenger WebSocket of the open project (task M.8, ADR-0103, ADR-0108): connected while the
  * user takes part in chats there and the messenger is on, whatever screen of the project is open —
  * the menu counter follows new messages too. Renders nothing.
  */

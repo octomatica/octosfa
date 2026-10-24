@@ -16,7 +16,7 @@ import { LoadState } from "./app-layout";
 const FROM = "/app/projects/$projectId/chats";
 
 /**
- * «Chats» of a project (task M.8, ADR-0100 п. 9, ADR-0104): the list and the open chat side by side,
+ * «Chats» of a project (task M.8, ADR-0100 п. 9, ADR-0108): the list and the open chat side by side,
  * «New chat» and the members of a group in place of or next to the chat. The open chat and a card
  * from «Send to chat» are in the URL (`?chat=`, `?card=`).
  */

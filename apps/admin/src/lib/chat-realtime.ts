@@ -1,4 +1,4 @@
-// The messenger WebSocket of the admin (task M.8, ADR-0103, ADR-0104): one connection per open
+// The messenger WebSocket of the admin (task M.8, ADR-0103, ADR-0108): one connection per open
 // project. Events carry only ids and numbers; the screens read the chats and messages over REST
 // (the source of truth), so a lost event or a reconnect costs one more read, never a wrong screen.
 import {

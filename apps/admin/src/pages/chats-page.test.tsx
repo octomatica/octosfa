@@ -1,4 +1,4 @@
-// «Chats» of a project (task M.8, ADR-0104) on a fake API and a fake WebSocket: the menu item with
+// «Chats» of a project (task M.8, ADR-0108) on a fake API and a fake WebSocket: the menu item with
 // unread messages, the list and the chat, sending with «Retry», reply, delete, read marks, the
 // read-only «Announcements», new chats and groups, members, «Send to chat» and realtime events
 // (scenarios C-1, C-3, C-5 without attachments).

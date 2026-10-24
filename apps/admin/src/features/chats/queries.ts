@@ -1,4 +1,4 @@
-// Server state of the messenger screen (task M.8, ADR-0102, ADR-0104): the chat list, a chat with
+// Server state of the messenger screen (task M.8, ADR-0102, ADR-0108): the chat list, a chat with
 // its members, its history page by page, contacts. REST is the source of truth: realtime events
 // only say which of these to read again (`syncChats`).
 import type { AdminClient } from "@sfa/api-client";
@@ -148,7 +148,7 @@ async function readAfter(
 }
 
 /**
- * What realtime events and reconnects ask of the screens (ADR-0104 п. 3): every event — read the
+ * What realtime events and reconnects ask of the screens (ADR-0108 п. 3): every event — read the
  * list again; a new message — the newer messages of a loaded chat; a deleted one — that message;
  * `chat.read` and `chat.changed` — the chat with its members; `ready` after a reconnect — the whole
  * loaded part of every loaded chat, deleted messages included.
