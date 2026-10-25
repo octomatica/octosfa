@@ -135,7 +135,7 @@ function PhotoInput({ value, onChange }: { value: unknown; onChange: Change }) {
   const photos = Array.isArray(value) ? value.length : 0;
   const b = useT().builder;
   return (
-    <div className="flex items-center gap-2 text-sm">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
       <Button
         type="button"
         variant="outline"

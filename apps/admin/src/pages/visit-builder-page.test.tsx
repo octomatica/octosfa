@@ -223,6 +223,10 @@ describe("Visit builder", () => {
         .getAllByRole("button", { name: /^Question / })
         .map((b) => b.getAttribute("aria-label")),
     ).toEqual(["Question Shelf ok?", "Question Reason", "Question Fridge ok?"]);
+    // A long name is cut to the column width; the full name and type stay in the tooltip.
+    expect(
+      within(blocks).getByRole("button", { name: "Question Shelf ok?" }).getAttribute("title"),
+    ).toBe("Shelf ok? · Yes / No");
     expect(field("Title").value).toBe("Visit");
     expect(field("Key").readOnly).toBe(true);
     expect(within(editor()).getByText("Published: the key cannot change.")).toBeTruthy();

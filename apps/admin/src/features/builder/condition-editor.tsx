@@ -4,7 +4,7 @@
 // model is `lib/condition-editor.ts`; every change goes straight into the draft.
 import type { Condition, Literal, Op, Template } from "@sfa/config";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { AddIcon, RemoveIcon, ReplaceIcon } from "@/components/icons";
+import { RemoveIcon, ReplaceIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { t, useT } from "@/i18n";
@@ -369,7 +369,6 @@ function GroupView({
             size="sm"
             onClick={() => change(addItem(root, path, newRow(first)))}
           >
-            <AddIcon className="size-4" />
             {b.addCondition}
           </Button>
           <Button
@@ -382,7 +381,6 @@ function GroupView({
               change(addItem(root, path, { kind: "group", mode: "any", items: [newRow(first)] }))
             }
           >
-            <AddIcon className="size-4" />
             {b.addGroup}
           </Button>
         </div>
@@ -487,7 +485,6 @@ export function ConditionEditor({
               size="sm"
               onClick={() => scope.change(addItem(root, [], newRow(first)))}
             >
-              <AddIcon className="size-4" />
               {b.addCondition}
             </Button>
           </div>
