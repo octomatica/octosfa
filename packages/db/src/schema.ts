@@ -2307,3 +2307,33 @@ export const pushOutbox = pgTable(
     ),
   ],
 );
+
+// ---------------------------------------------------------------------------------------------
+// Alerts (ADR-0092 п. 3, ADR-0123): when the alerts job of the worker last sent each crossed
+// threshold of a project. Kept in the database, not in the worker process, so a restart (every
+// deploy) does not send a crossed threshold again before its window ends.
+
+/**
+ * A crossed threshold of a project and when the alerts job last sent it to Sentry: one row per
+ * project and threshold while it stays crossed; the row of a threshold that cleared is deleted, so
+ * its next crossing is sent at once. Written by the worker as sfa_app with the project context.
+ */
+export const alertSent = pgTable(
+  "alert_sent",
+  {
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    /** Name of the threshold (`apps/worker/src/alerts/thresholds.ts`). */
+    threshold: text("threshold").notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ name: "alert_sent_pk", columns: [t.projectId, t.threshold] }),
+    foreignKey({
+      name: "alert_sent_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    check("alert_sent_threshold", sql`${t.threshold} ~ '^[a-z_]{1,64}$'`),
+  ],
+);

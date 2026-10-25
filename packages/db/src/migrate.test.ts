@@ -16,6 +16,7 @@ describe("migrations on an empty database (S0-D1)", () => {
     const tables = await publicTables(ownerUrl);
     expect(tables.map((t) => t.name).sort((x, y) => x.localeCompare(y))).toEqual(
       [
+        "alert_sent",
         "answer",
         "app_release",
         "assignment",

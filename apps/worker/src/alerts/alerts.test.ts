@@ -1,6 +1,7 @@
 // The alerts job (task 7.1, Г1, ADR-0092) against Postgres in a container: thresholds are read from
 // the database of each project, a crossed one is sent once per window and again after it, a cleared
-// one is forgotten; every run checks in, `error` when a loop is stuck or the database fails.
+// one is forgotten, the window outlives a restart (ADR-0123); every run checks in, `error` when a
+// loop is stuck or the database fails.
 import { randomUUID } from "node:crypto";
 import { createAppDatabase } from "@sfa/db";
 import pino from "pino";
@@ -56,7 +57,14 @@ afterAll(async () => {
 });
 
 beforeEach(async () => {
-  for (const table of ["rpt_outbox", "report_export", "visit_rejection", "photo", "visit"]) {
+  for (const table of [
+    "alert_sent",
+    "rpt_outbox",
+    "report_export",
+    "visit_rejection",
+    "photo",
+    "visit",
+  ]) {
     await query(db.ownerUrl, `DELETE FROM ${table}`);
   }
 });
@@ -224,6 +232,47 @@ describe("the job", () => {
       { threshold: "outbox_lag", project: a.ctx, value: 10, limit: 5 },
     ]);
     expect(sentry.warnings).toHaveLength(2);
+  });
+
+  test("a restart keeps the window: the new process does not send it again", async () => {
+    await outboxEvent(a, ago(30));
+    const sentry = recorder();
+    const started = (at: Date) =>
+      createAlerts({ db: app, logger, errors: sentry.errors, loops: [alive], now: () => at });
+    expect((await started(NOW).run()).sent).toHaveLength(1);
+
+    // A deploy restarts the worker 10 minutes later: the threshold is still crossed.
+    const later = new Date(NOW.getTime() + 10 * 60_000);
+    expect(await started(later).run()).toMatchObject({ breaches: [{}], sent: [] });
+
+    const windowEnd = new Date(NOW.getTime() + REPEAT_AFTER_MS);
+    expect((await started(windowEnd).run()).sent).toHaveLength(1);
+    expect(sentry.warnings).toHaveLength(2);
+    expect(
+      await query(db.ownerUrl, `SELECT project_id, threshold, sent_at FROM alert_sent`),
+    ).toEqual([{ project_id: a.project, threshold: "outbox_lag", sent_at: windowEnd }]);
+  });
+
+  test("two workers at once send a threshold once", async () => {
+    await outboxEvent(a, ago(30));
+    const sentry = recorder();
+    const worker = () =>
+      createAlerts({ db: app, logger, errors: sentry.errors, loops: [alive], now: () => NOW });
+    const runs = await Promise.all([worker().run(), worker().run()]);
+    expect(runs.flatMap((r) => r.sent)).toHaveLength(1);
+    expect(sentry.warnings).toHaveLength(1);
+  });
+
+  test("a cleared threshold leaves no row; others of the project keep theirs", async () => {
+    await outboxEvent(a, ago(30));
+    await runningExport(a, ago(60));
+    const alerts = createAlerts({ db: app, logger, loops: [alive], now: () => NOW });
+    expect((await alerts.run()).sent).toHaveLength(2);
+    await query(db.ownerUrl, `DELETE FROM rpt_outbox`);
+    await alerts.run();
+    expect(await query(db.ownerUrl, `SELECT threshold FROM alert_sent`)).toEqual([
+      { threshold: "export_stuck" },
+    ]);
   });
 
   test("the check-in is `error` while a loop is stuck and `ok` when it is back", async () => {

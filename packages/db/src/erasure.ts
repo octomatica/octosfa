@@ -28,6 +28,8 @@ export const BATCHED_TABLES = [
   "rpt_outbox",
   // Push events (ADR-0116 п. 12): ids only, keyed to the project.
   "push_outbox",
+  // Sent alerts of the worker (ADR-0123): threshold names and times, keyed to the project.
+  "alert_sent",
   "report_export",
   "report",
   // Messenger (ADR-0100 п. 10): attachments, then messages (replies are set null), members, chats.
