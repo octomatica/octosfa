@@ -2,7 +2,9 @@
 // (the assistant, ADR-0122 п. 4). No dependencies: the admin keeps its texts and session, the API
 // reads the files.
 export {
+  ASSISTANT_ID,
   articleForRoute,
+  COMMON_ARTICLE_IDS,
   FAQ_ID,
   frontmatterOf,
   HELP_ROLES,

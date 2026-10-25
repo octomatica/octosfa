@@ -89,18 +89,20 @@ describe("helpRoles", () => {
 describe("helpTree", () => {
   const all = [
     article({ id: "faq", roles: ["observer", "project_admin"] }),
+    article({ id: "assistant", roles: ["observer", "project_admin"], title: "AI assistant" }),
     article({ id: "observer/reports", roles: ["observer"], title: "Reports" }),
     article({ id: "project-admin/users", order: 20, title: "Users" }),
     article({ id: "project-admin/outlets", order: 10, title: "Outlets" }),
     article({ id: "platform-admin/clients", roles: ["platform_admin"] }),
   ];
 
-  test("sections in tree order, by order inside; empty sections left out; FAQ apart", () => {
+  test("sections in tree order, by order inside; empty sections left out; common articles apart", () => {
     const tree = helpTree(visibleArticles(all, new Set(["project_admin", "observer"])));
     expect(tree.sections.map((s) => [s.title, s.articles.map((a) => a.title)])).toEqual([
       ["Project admin", ["Outlets", "Users"]],
       ["Client observer", ["Reports"]],
     ]);
+    expect(tree.common.map((a) => a.id)).toEqual(["assistant"]);
     expect(tree.faq?.id).toBe("faq");
   });
 });

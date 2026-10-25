@@ -2,7 +2,8 @@
 // in containers on one network, as in environments: the image runs both the API and the mart worker
 // (apps/worker, task 5.14), so a visit sent through the API reaches the reports. The admin itself is
 // served by `webServer` of the config. The image also runs the migrations and the operator command
-// that gives accounts their passwords.
+// that gives accounts their passwords. The help assistant answers through a fake Claude API
+// (`fake-anthropic.mjs`), never the real one.
 // Image: E2E_API_IMAGE (CI builds it once); unset — built here from the working tree.
 import { spawn } from "node:child_process";
 import { createWriteStream, mkdirSync } from "node:fs";
@@ -186,6 +187,19 @@ export default async function globalSetup() {
       S3_ENDPOINT: "http://minio:9000",
       S3_FORCE_PATH_STYLE: "true",
     };
+    // The fake provider of the assistant (ADR-0122 п. 9), in the API image: it has Node.
+    const anthropic = await new GenericContainer(image)
+      .withNetwork(network)
+      .withNetworkAliases("anthropic")
+      .withCopyFilesToContainer([
+        {
+          source: fileURLToPath(new URL("./fake-anthropic.mjs", import.meta.url)),
+          target: "/app/fake-anthropic.mjs",
+        },
+      ])
+      .withCommand(["node", "/app/fake-anthropic.mjs"])
+      .withWaitStrategy(Wait.forLogMessage(/fake anthropic listening/))
+      .start();
     const api = await new GenericContainer(image)
       .withNetwork(network)
       .withEnvironment({
@@ -195,6 +209,9 @@ export default async function globalSetup() {
         ADMIN_ORIGIN: ADMIN_URL,
         LOGIN_LIMIT_PER_EMAIL: "50",
         LOGIN_LIMIT_PER_IP: "500",
+        // The SDK of the assistant reads its address from the environment.
+        ANTHROPIC_API_KEY: "e2e-fake-key",
+        ANTHROPIC_BASE_URL: "http://anthropic:8080",
         ...storage,
         LOG_LEVEL: "info",
       })
@@ -226,6 +243,7 @@ export default async function globalSetup() {
     return async () => {
       await worker.stop();
       await api.stop();
+      await anthropic.stop();
       await stopDb();
     };
   } catch (err) {

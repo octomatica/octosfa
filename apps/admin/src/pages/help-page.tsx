@@ -65,7 +65,12 @@ export function HelpPage() {
                 <ul>{s.articles.map((a) => item(a.id, a.title))}</ul>
               </section>
             ))}
-            {tree.faq && <ul>{item(tree.faq.id, t().help.faq)}</ul>}
+            {(tree.common.length > 0 || tree.faq) && (
+              <ul>
+                {tree.common.map((a) => item(a.id, a.title))}
+                {tree.faq && item(tree.faq.id, t().help.faq)}
+              </ul>
+            )}
           </nav>
           {query.trim() ? (
             <section aria-label={t().help.results} className="grid gap-3 text-sm">

@@ -128,6 +128,9 @@ describe("help page", () => {
     expect(within(tree).queryByRole("heading", { name: "Project admin" })).toBeNull();
     expect(within(tree).queryByRole("link", { name: "Outlets" })).toBeNull();
     expect(within(tree).getByRole("link", { name: "FAQ" })).toBeTruthy();
+    // The article about the assistant is for every role, an item before the FAQ.
+    await userEvent.click(within(tree).getByRole("link", { name: "AI assistant" }));
+    expect(await screen.findByRole("article", { name: "AI assistant" })).toBeTruthy();
   });
 
   test("an article of another role by its link: the first article the user may read", async () => {

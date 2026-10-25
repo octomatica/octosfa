@@ -5,7 +5,11 @@
 import { type HelpArticle, parseArticle } from "./help";
 
 const HEADS = import.meta.glob<string>(
-  ["../../../../docs/help/*/*.md", "../../../../docs/help/faq.md"],
+  [
+    "../../../../docs/help/*/*.md",
+    "../../../../docs/help/faq.md",
+    "../../../../docs/help/assistant.md",
+  ],
   { query: "?frontmatter", import: "default", eager: true },
 );
 
