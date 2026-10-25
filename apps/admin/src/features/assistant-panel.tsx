@@ -46,7 +46,7 @@ const answerComponents: Components = {
 };
 const keepHelpLinks = (url: string) => (helpLinkId(url) ? url : "");
 
-/** The panel of «Ask assistant» (В1): suggestions, the conversation, the question field. */
+/** The panel of «AI assistant» (В1): suggestions, the conversation, the question field. */
 export function AssistantPanel({
   user,
   conversation,

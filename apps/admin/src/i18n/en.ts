@@ -1512,7 +1512,7 @@ export const en = {
     },
   },
   assistant: {
-    button: "Ask assistant",
+    button: "AI assistant",
     title: "Assistant",
     intro: "I answer questions about the admin from the Help.",
     suggestions: "For this screen",

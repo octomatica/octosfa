@@ -9,7 +9,7 @@ It does not see your data: visits, outlets, reports and users stay out of it.
 
 ## Ask the assistant a question
 
-1. Select **Ask assistant** at the top of any screen. A panel opens on the right, the screen stays.
+1. Select **AI assistant** at the top of any screen. A panel opens on the right, the screen stays.
 2. Type the question, for example "How do I import outlets from Excel?", and select **Send** or
    press Enter. Shift+Enter starts a new line.
 3. The answer appears as it is written, in the language of the interface. Under it are links to the
@@ -46,4 +46,4 @@ Each person can ask 50 questions a day, and a company 3000 a month. When the lim
 panel says so and offers to search Help; the next day the assistant works again. If the assistant is
 unavailable, the panel says so too, and the rest of the admin works as usual.
 
-If there is no **Ask assistant** button, the assistant is turned off for your company.
+If there is no **AI assistant** button, the assistant is turned off for your company.

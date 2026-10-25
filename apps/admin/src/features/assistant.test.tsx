@@ -1,4 +1,4 @@
-// «Ask assistant» of the top bar (#144, task A.3, ADR-0122, scenarios A-1, A-3, A-4, A-5, A-6): the
+// «AI assistant» of the top bar (#144, task A.3, ADR-0122, scenarios A-1, A-3, A-4, A-5, A-6): the
 // button only when the assistant is on, the panel with the suggestions of the screen, the answer as
 // it streams with its links and screen buttons, the conversation across screens, the limit, the
 // failure, the rating and «New conversation», on a fake API.
@@ -84,7 +84,7 @@ async function open(path: string, who: SessionUser, setup: Setup = {}) {
 
 const panel = () => screen.getByRole("complementary", { name: "Assistant" });
 const openPanel = async () => {
-  await userEvent.click(await screen.findByRole("button", { name: "Ask assistant" }));
+  await userEvent.click(await screen.findByRole("button", { name: "AI assistant" }));
   return within(await screen.findByRole("complementary", { name: "Assistant" }));
 };
 const askIn = async (p: ReturnType<typeof within>, question: string) => {
@@ -96,11 +96,11 @@ afterEach(() => {
   act(() => setLanguagePreference("system"));
 });
 
-describe("«Ask assistant»", () => {
+describe("«AI assistant»", () => {
   test("A-6: no button when the assistant is off", async () => {
     await open("/tenants", platformAdmin(), { enabled: false });
     expect(await screen.findByRole("button", { name: "Help for this screen" })).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Ask assistant" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "AI assistant" })).toBeNull();
   });
 
   test("A-1: a suggestion of the screen, the answer with its article and the screen button", async () => {
@@ -299,7 +299,7 @@ describe("«Ask assistant»", () => {
         memberships: [{ tenant_id: IDS.tenant, project_id: IDS.project, role: "observer" }],
       }),
     );
-    await userEvent.click(await screen.findByRole("button", { name: "Спросить помощника" }));
+    await userEvent.click(await screen.findByRole("button", { name: "AI помощник" }));
     const p = within(await screen.findByRole("complementary", { name: "Помощник" }));
     expect(p.getByRole("textbox", { name: "Ваш вопрос" })).toBeTruthy();
     expect(
