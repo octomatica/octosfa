@@ -1,14 +1,15 @@
 // The alerts job (task 7.1, Г1, ADR-0092): every 5 minutes it checks the thresholds of every
 // project and checks in to the worker's cron monitor in Sentry. A crossed threshold is sent once
 // per window while it lasts; one that cleared is forgotten, so its next crossing is sent at once.
+// The window is kept in `alert_sent` (ADR-0122): a restart of the worker does not reset it.
 // The check-in is `ok` when the loops of the process are alive, `error` when one is stuck; a
 // stopped worker sends nothing and Sentry reports the missed check-in.
-import type { AppDatabase } from "@sfa/db";
+import { type AppDatabase, sql } from "@sfa/db";
 import type { Logger } from "pino";
 import type { AlertReporter } from "../errors.ts";
-import { errorCode } from "../marts/outbox.ts";
+import { errorCode, type ProjectContext } from "../marts/outbox.ts";
 import { projectContexts } from "../marts/rebuild.ts";
-import { type Breach, projectBreaches } from "./thresholds.ts";
+import { type Breach, projectBreaches, type ThresholdName } from "./thresholds.ts";
 
 /** Г1: the job runs every 5 minutes. */
 export const ALERTS_INTERVAL_MS = 5 * 60_000;
@@ -48,12 +49,37 @@ export interface Alerts {
   run(): Promise<AlertsRun>;
 }
 
-const key = (b: Breach) => `${b.threshold}:${b.project.projectId}`;
+/**
+ * Of the thresholds of `project` crossed at `at`, those to send now: crossed for the first time or
+ * last sent a window ago; their time becomes `at`. Rows of thresholds no longer crossed are deleted.
+ * One statement decides and records, so two workers do not both send a threshold.
+ */
+async function due(
+  db: AppDatabase,
+  project: ProjectContext,
+  crossed: ThresholdName[],
+  at: Date,
+): Promise<Set<string>> {
+  // Names are `[a-z_]` (ThresholdName): safe inside an array literal.
+  const names = sql`${`{${crossed.join(",")}}`}::text[]`;
+  const time = sql`${at.toISOString()}::timestamptz`;
+  return db.withContext(project, async (tx) => {
+    await tx.execute(sql`
+      DELETE FROM alert_sent
+       WHERE project_id = ${project.projectId} AND NOT (threshold = ANY(${names}))`);
+    if (crossed.length === 0) return new Set<string>();
+    const rows = await tx.execute<{ threshold: string }>(sql`
+      INSERT INTO alert_sent (tenant_id, project_id, threshold, sent_at)
+      SELECT ${project.tenantId}, ${project.projectId}, name, ${time} FROM unnest(${names}) AS name
+      ON CONFLICT (project_id, threshold) DO UPDATE SET sent_at = excluded.sent_at
+       WHERE alert_sent.sent_at <= excluded.sent_at - make_interval(secs => ${REPEAT_AFTER_MS / 1000})
+      RETURNING threshold`);
+    return new Set(rows.rows.map((r) => r.threshold));
+  });
+}
 
 export function createAlerts(deps: AlertsDeps): Alerts {
   const now = deps.now ?? (() => new Date());
-  /** Crossed thresholds and when each was last sent: what the window is counted from. */
-  const sentAt = new Map<string, number>();
   return {
     async run() {
       const at = now();
@@ -61,7 +87,16 @@ export function createAlerts(deps: AlertsDeps): Alerts {
       try {
         for (const project of await projectContexts(deps.db)) {
           try {
-            result.breaches.push(...(await projectBreaches(deps.db, project, at)));
+            const breaches = await projectBreaches(deps.db, project, at);
+            result.breaches.push(...breaches);
+            // An unreadable project keeps its rows: the window goes on when it is readable again.
+            const send = await due(
+              deps.db,
+              project,
+              breaches.map((b) => b.threshold),
+              at,
+            );
+            result.sent.push(...breaches.filter((b) => send.has(b.threshold)));
           } catch (err) {
             result.failed += 1;
             deps.logger.error(
@@ -74,16 +109,7 @@ export function createAlerts(deps: AlertsDeps): Alerts {
         result.failed += 1;
         deps.logger.error({ code: errorCode(err) }, "alerts: projects not listed");
       }
-      const crossed = new Set(result.breaches.map(key));
-      for (const k of [...sentAt.keys()]) {
-        // Cleared (or unreadable this time — then it is sent again on the next crossing).
-        if (!crossed.has(k)) sentAt.delete(k);
-      }
-      for (const breach of result.breaches) {
-        const last = sentAt.get(key(breach));
-        if (last !== undefined && at.getTime() - last < REPEAT_AFTER_MS) continue;
-        sentAt.set(key(breach), at.getTime());
-        result.sent.push(breach);
+      for (const breach of result.sent) {
         deps.logger.warn(
           {
             threshold: breach.threshold,
