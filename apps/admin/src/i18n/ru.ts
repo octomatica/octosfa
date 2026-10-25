@@ -1508,7 +1508,7 @@ export const ru: Messages = {
     },
   },
   assistant: {
-    button: "Спросить помощника",
+    button: "AI помощник",
     title: "Помощник",
     intro: "Отвечаю на вопросы о работе в админке по Справке.",
     suggestions: "Для этого экрана",

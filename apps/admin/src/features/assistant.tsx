@@ -35,7 +35,7 @@ function useAssistantStatus(projectId: string | undefined, route: string) {
 }
 
 /**
- * «Ask assistant» of the top bar (issue 144, В1): a panel on the right over the screen. Going to
+ * «AI assistant» of the top bar (issue 144, В1): a panel on the right over the screen. Going to
  * another screen keeps it open and the conversation goes on; it lives until «New conversation» or a
  * reload (В2). No key of the provider on the server — no button (A-6).
  */

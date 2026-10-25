@@ -1,4 +1,4 @@
-// Acceptance of task A.3 (docs/scenarios/assistant.md, ADR-0122): «Ask assistant» of the top bar
+// Acceptance of task A.3 (docs/scenarios/assistant.md, ADR-0122): «AI assistant» of the top bar
 // against the API with the fake Claude API of the run (fake-anthropic.mjs). A-1: the answer in
 // Russian with the link to the article and the button to the screen, an invented address removed;
 // A-3: a follow-up question goes with the conversation, which survives another screen; A-4: the
@@ -29,7 +29,7 @@ test.describe("in Russian", () => {
     await page.waitForURL((url) => url.pathname !== "/login");
     await page.goto(`/projects/${retail}/outlets`);
 
-    await page.getByRole("button", { name: "Спросить помощника" }).click();
+    await page.getByRole("button", { name: "AI помощник" }).click();
     const panel = page.getByRole("complementary", { name: "Помощник" });
     // The suggestions are the headings of the article of the screen.
     const suggestions = panel.getByRole("region", { name: "Для этого экрана" });
@@ -63,7 +63,7 @@ test("A-3: the follow-up question and another screen", async ({ page }) => {
   const retail = await retailOf(USERS.projectAdmin);
   await signIn(page, USERS.projectAdmin);
   await page.goto(`/projects/${retail}/outlets`);
-  await page.getByRole("button", { name: "Ask assistant" }).click();
+  await page.getByRole("button", { name: "AI assistant" }).click();
   const panel = page.getByRole("complementary", { name: "Assistant" });
   await ask(page, panel, "Your question", "How do I import outlets from Excel?");
   await expect(panel.getByRole("button", { name: "Helpful", exact: true })).toHaveCount(1);
@@ -86,7 +86,7 @@ test("A-3: the follow-up question and another screen", async ({ page }) => {
 
 test("A-4: the observer gets no article and no screen of the Project admin", async ({ page }) => {
   await signIn(page, USERS.observer);
-  await page.getByRole("button", { name: "Ask assistant" }).click();
+  await page.getByRole("button", { name: "AI assistant" }).click();
   const panel = page.getByRole("complementary", { name: "Assistant" });
   await ask(page, panel, "Your question", "How do I change the visit template?");
   const answer = panel.getByRole("list", { name: "Conversation" });
