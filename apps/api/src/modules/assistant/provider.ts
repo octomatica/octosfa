@@ -73,6 +73,9 @@ export function claudeProvider(options: ClaudeOptions): AssistantProvider {
     apiKey: options.apiKey,
     timeout: PROVIDER_TIMEOUT_MS,
     maxRetries: options.maxRetries ?? PROVIDER_RETRIES,
+    // The SDK logs pieces of answers and, at `ANTHROPIC_LOG=debug`, whole requests: not ours to log
+    // (ADR-0122 п. 6).
+    logLevel: "off",
     ...(options.baseURL ? { baseURL: options.baseURL } : {}),
   });
   return {

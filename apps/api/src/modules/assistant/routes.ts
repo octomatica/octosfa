@@ -13,6 +13,13 @@ export const MAX_HISTORY = 10;
 export const MAX_QUESTION_CHARS = 1_000;
 /** An earlier answer, as long as the longest one the model can write. */
 const MAX_TURN_CHARS = 20_000;
+/** All earlier turns together, about 4 thousand tokens: the client drops the oldest beyond it. */
+export const MAX_HISTORY_CHARS = 16_000;
+/** An id of a help article, as the model links it (`help:<id>`). */
+const ArticleId = z
+  .string()
+  .max(200)
+  .regex(/^[a-z0-9][a-z0-9/-]*$/);
 
 const ProjectId = z.uuid().meta({
   description: "The project of the current screen: the client of its limit and the roles there",
@@ -56,10 +63,13 @@ const AssistantAnswerRequest = z
           turns.every((t, i) => t.role === (i % 2 === 0 ? "user" : "assistant")),
         { error: () => messages().assistant.historyOrder },
       )
+      .refine((turns) => turns.reduce((n, t) => n + t.text.length, 0) <= MAX_HISTORY_CHARS, {
+        error: () => messages().assistant.historyLength,
+      })
       .default([])
       .meta({
         description:
-          "Earlier turns of the conversation, oldest first: a question of the user, then the answer, and so on",
+          "Earlier turns of the conversation, oldest first: a question of the user, then the answer, and so on; at most 16000 characters together",
       }),
     project_id: ProjectId.optional(),
     route: Route.optional(),
@@ -113,7 +123,7 @@ const AssistantFeedbackRequest = z
   .strictObject({
     rating: z.enum(["up", "down"]),
     articles: z
-      .array(z.string().max(200))
+      .array(ArticleId)
       .max(MAX_HISTORY)
       .meta({ description: "`articles` of the `done` event of the answer rated" }),
   })
@@ -176,6 +186,10 @@ export function adminRoutes(service: AssistantService, auth: Auth): FastifyPlugi
         const user = currentUser(request);
         const locale = currentLocale();
         const abort = new AbortController();
+        // The client closed the panel or the tab: stop the answer and the request to the model.
+        reply.raw.on("close", () => {
+          if (!reply.raw.writableFinished) abort.abort();
+        });
         const start = await service.ask(
           {
             user,
@@ -191,7 +205,7 @@ export function adminRoutes(service: AssistantService, auth: Auth): FastifyPlugi
               {
                 event: "assistant.answered",
                 user_id: user.id,
-                tenant_id: start.ok ? start.tenantId : undefined,
+                tenant_id: summary.tenantId,
                 locale,
                 model: summary.model,
                 outcome: summary.outcome,
@@ -220,10 +234,6 @@ export function adminRoutes(service: AssistantService, auth: Auth): FastifyPlugi
             scope: start.scope,
           });
         }
-        // The client closed the panel or the tab: stop the answer and the request to the model.
-        reply.raw.on("close", () => {
-          if (!reply.raw.writableFinished) abort.abort();
-        });
         const events = start.events;
         const body = Readable.from(
           (async function* () {

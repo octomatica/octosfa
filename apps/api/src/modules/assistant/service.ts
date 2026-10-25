@@ -17,6 +17,7 @@ import { LinkFilter } from "./links.ts";
 import {
   type AnswerEnd,
   type AssistantProvider,
+  PROVIDER_TIMEOUT_MS,
   ProviderError,
   type Turn,
   type Usage,
@@ -39,6 +40,7 @@ export type AssistantEvent =
 
 /** What the log gets of an answer (ADR-0122 п. 6): numbers and ids, never the text. */
 export interface AnswerSummary {
+  tenantId: string | undefined;
   model: string;
   outcome: AnswerEnd | "unavailable" | "key_refused" | "aborted";
   usage: Usage | undefined;
@@ -62,7 +64,7 @@ export interface Question {
 export type Start =
   | { ok: false; reason: "not_found" }
   | { ok: false; reason: "limit"; scope: LimitScope }
-  | { ok: true; tenantId: string | undefined; events: AsyncGenerator<AssistantEvent> };
+  | { ok: true; events: AsyncGenerator<AssistantEvent> };
 
 export interface AssistantDeps {
   /** Unset — no key: the assistant is off (ADR-0122 п. 8). */
@@ -73,6 +75,11 @@ export interface AssistantDeps {
   /** The key is refused, or an answer failed on our side: an alert in Sentry. */
   onError?: ((err: unknown) => void) | undefined;
   now: () => Date;
+  /**
+   * Longest wait for the next event of the provider: the timeout of the SDK ends with the headers
+   * of the answer, this one covers the stream (ADR-0122 п. 11).
+   */
+  idleMs?: number | undefined;
 }
 
 interface Where {
@@ -129,30 +136,46 @@ export class AssistantService {
     if (!provider) return { ok: false, reason: "not_found" };
     const where = await this.where(q.user, q.projectId);
     if (!where) return { ok: false, reason: "not_found" };
+    // The help is read before the stream starts: a broken one is a 500 of the request, not a cut
+    // answer.
+    const library = this.#deps.library();
+    const prefix = this.#prefix(q.locale);
     const limit = this.#limiter.take(q.user.id, where.tenantId);
     if (limit) return { ok: false, reason: "limit", scope: limit };
     return {
       ok: true,
-      tenantId: where.tenantId,
-      events: this.#answer(provider, q, where.roles, log),
+      events: this.#answer(provider, library, prefix, q, where, log),
     };
   }
 
   async *#answer(
     provider: AssistantProvider,
+    library: HelpLibrary,
+    prefix: string,
     q: Question,
-    roles: Set<HelpRole>,
+    { tenantId, roles }: Where,
     log: (summary: AnswerSummary) => void,
   ): AsyncGenerator<AssistantEvent> {
-    const library = this.#deps.library();
     const visible = visibleArticles(library.articles(q.locale), roles);
     const readable = new Set(visible.map((a) => a.id));
     const links = new LinkFilter((id) => readable.has(id));
     const controller = new AbortController();
     const abort = () => controller.abort();
     q.signal?.addEventListener("abort", abort, { once: true });
+    if (q.signal?.aborted) controller.abort();
+    // The provider went silent mid-answer: the request stops and the user is told.
+    let silent = false;
+    let idle: NodeJS.Timeout | undefined;
+    const wait = () => {
+      clearTimeout(idle);
+      idle = setTimeout(() => {
+        silent = true;
+        controller.abort();
+      }, this.#deps.idleMs ?? PROVIDER_TIMEOUT_MS);
+    };
     const started = this.#deps.now().getTime();
     const summary: AnswerSummary = {
+      tenantId,
       model: provider.model,
       outcome: "aborted",
       usage: undefined,
@@ -160,12 +183,14 @@ export class AssistantService {
       articles: [],
     };
     try {
+      wait();
       for await (const event of provider.answer({
-        prefix: this.#prefix(q.locale),
+        prefix,
         context: context(q, roles, visible),
         turns: [...q.history, { role: "user", text: q.question }],
         signal: controller.signal,
       })) {
+        wait();
         if (event.type === "text") {
           const text = links.push(event.text);
           if (text !== "") yield { type: "delta", text };
@@ -192,10 +217,15 @@ export class AssistantService {
         return;
       }
       // The stream ended without the end of the message (or the client went away).
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted && !silent) return;
       summary.outcome = "unavailable";
       yield { type: "error", code: "unavailable" };
     } catch (err) {
+      if (silent) {
+        summary.outcome = "unavailable";
+        yield { type: "error", code: "unavailable" };
+        return;
+      }
       if (controller.signal.aborted) return;
       summary.outcome =
         err instanceof ProviderError && err.kind === "key" ? "key_refused" : "unavailable";
@@ -204,6 +234,7 @@ export class AssistantService {
       yield { type: "error", code: "unavailable" };
     } finally {
       // The client went away mid-answer: the generator is closed, the request to the model too.
+      clearTimeout(idle);
       q.signal?.removeEventListener("abort", abort);
       controller.abort();
       summary.durationMs = this.#deps.now().getTime() - started;

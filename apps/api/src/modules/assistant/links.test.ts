@@ -38,16 +38,53 @@ describe("LinkFilter", () => {
     ["an address in brackets", "[Setup](<https://example.com/a b>)"],
     ["a title", '[Setup](https://example.com "Setup")'],
     ["an image", "![Setup](https://example.com/x.png)"],
+    ["a single-quoted title", "[Setup](https://example.com 'Setup')"],
+    ["a title in parentheses", "[Setup](https://example.com (Setup))"],
+    ["parentheses in the address", "[Setup](https://example.com/a(b)c)"],
   ])("%s leaves only its text", (_, link) => {
     const r = run(`Open ${link} here.`);
     expect(r.text).not.toContain("(");
     expect(r.text).toContain("Setup");
+    expect(r.text).toMatch(/^Open !?Setup here\.$/);
     expect(r.linked).toEqual([]);
   });
 
-  test("text that is not a link goes out as written", () => {
-    expect(run("A [note] and [x] y, then a ] alone.").text).toBe(
-      "A [note] and [x] y, then a ] alone.",
+  // Each of these renders as a link to another site in CommonMark (react-markdown): out of the
+  // filter none has a bracket or `<` left unescaped, so none is a link any more.
+  test.each([
+    ["nested brackets", "[a [b]](https://evil.com)", "\\[a \\[b\\]\\](https://evil.com)"],
+    ["an escaped bracket", "[a\\]b](https://evil.com)", "\\[a\\\\\\]b\\](https://evil.com)"],
+    ["a line in the label", "[a\nb](https://evil.com)", "\\[a\nb\\](https://evil.com)"],
+    ["an autolink", "<https://evil.com>", "\\<https://evil.com>"],
+    [
+      "a reference link",
+      "[x][r]\n\n[r]: https://evil.com",
+      "\\[x\\]\\[r\\]\n\n\\[r\\]: https://evil.com",
+    ],
+    [
+      "a shortcut reference",
+      "[x]\n\n[x]: https://evil.com",
+      "\\[x\\]\n\n\\[x\\]: https://evil.com",
+    ],
+    ["a backslash before a bracket", "\\[a\\](https://evil.com)", "\\\\a\\\\"],
+  ])("%s is text", (_, answer, text) => {
+    expect(run(answer).text).toBe(text);
+    // The same, a character at a time.
+    expect(run(...answer).text).toBe(text);
+  });
+
+  test("a label past the hold limit is text, its brackets escaped", () => {
+    const label = "a".repeat(HOLD_LIMIT + 10);
+    expect(run(`[${label}`, "](https://evil.com)").text).toBe(`\\[${label}\\](https://evil.com)`);
+  });
+
+  test("text in a link that stays is escaped too", () => {
+    expect(run("[a [b <c>](help:faq)").text).toBe("[a \\[b \\<c>](help:faq)");
+  });
+
+  test("text that is not a link keeps its words, brackets escaped", () => {
+    expect(run("A [note] and a ] alone, 2 < 3.").text).toBe(
+      "A \\[note\\] and a \\] alone, 2 \\< 3.",
     );
   });
 
@@ -55,14 +92,16 @@ describe("LinkFilter", () => {
     const filter = new LinkFilter(() => true);
     expect(filter.push("[")).toBe("");
     const long = "a".repeat(HOLD_LIMIT);
-    expect(filter.push(long)).toBe(`[${long}`);
+    expect(filter.push(long)).toBe(`\\[${long}`);
   });
 
   test("an unclosed link at the end of the answer goes out as text", () => {
-    expect(run("Read [Outlets](help:project-admin").text).toBe("Read [Outlets](help:project-admin");
+    expect(run("Read [Outlets](help:project-admin").text).toBe(
+      "Read \\[Outlets\\](help:project-admin",
+    );
   });
 
-  test("brackets across a line are text", () => {
-    expect(run("[a\nb](help:faq)").text).toBe("[a\nb](help:faq)");
+  test("a link in the label of a link is not one", () => {
+    expect(run("[a](help:faq)](https://evil.com)").text).toBe("[a](help:faq)\\](https://evil.com)");
   });
 });

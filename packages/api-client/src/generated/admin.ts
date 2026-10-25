@@ -7830,7 +7830,7 @@ export interface components {
         AssistantAnswerRequestInput: {
             question: string;
             /**
-             * @description Earlier turns of the conversation, oldest first: a question of the user, then the answer, and so on
+             * @description Earlier turns of the conversation, oldest first: a question of the user, then the answer, and so on; at most 16000 characters together
              * @default []
              */
             history: components["schemas"]["AssistantTurnInput"][];

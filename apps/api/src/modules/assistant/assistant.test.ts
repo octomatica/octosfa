@@ -69,6 +69,7 @@ beforeAll(async () => {
   h = await harness(LOGIN, {
     assistant: model,
     assistantLimits: { userDaily: 3, clientMonthly: 5 },
+    assistantIdleMs: 300,
     errors,
   });
   off = await harness(LOGIN);
@@ -232,6 +233,13 @@ describe("POST /assistant/answer", () => {
       "too long",
       Array.from({ length: 12 }, (_, i) => ({ role: i % 2 ? "assistant" : "user", text: "x" })),
     ],
+    [
+      "longer than 16000 characters together",
+      [
+        { role: "user", text: "x".repeat(1_000) },
+        { role: "assistant", text: "x".repeat(15_001) },
+      ],
+    ],
   ])("history %s: 400", async (_, history) => {
     const res = await ask(tokens.admin, { question: "q?", history });
     expect(res.statusCode).toBe(400);
@@ -249,12 +257,15 @@ describe("POST /assistant/answer", () => {
     model.script = () => [
       {
         type: "text",
-        text: "See [Builder](help:project-admin/visit-builder), [1C](https://1c.example/), [here](/projects/x/builder) and [Reports](help:observer/reports).",
+        text: "See [Builder](help:project-admin/visit-builder), [1C](https://1c.example/), [here](/projects/x/builder), <https://1c.example/>, [x][r] and [Reports](help:observer/reports).\n\n[r]: https://1c.example/",
       },
       { type: "end", end: "complete", usage: USAGE },
     ];
     const res = await ask(tokens.observer, { question: "How do I change the template?" });
-    expect(text(res.body)).toBe("See Builder, 1C, here and [Reports](help:observer/reports).");
+    // Any other Markdown that could link (an autolink, a reference) goes out escaped: text.
+    expect(text(res.body)).toBe(
+      "See Builder, 1C, here, \\<https://1c.example/>, \\[x\\]\\[r\\] and [Reports](help:observer/reports).\n\n\\[r\\]: https://1c.example/",
+    );
     expect(events(res.body).at(-1)).toEqual({
       type: "done",
       articles: [{ id: "observer/reports", title: "Reports" }],
@@ -308,7 +319,7 @@ describe("POST /assistant/answer", () => {
     const res = await ask(tokens.admin, { question: "q?" });
     expect(events(res.body)).toEqual([
       { type: "delta", text: "Long " },
-      { type: "delta", text: "[part" },
+      { type: "delta", text: "\\[part" },
       { type: "done", articles: [], screens: [], truncated: true },
     ]);
   });
@@ -339,11 +350,28 @@ describe("POST /assistant/answer", () => {
     expect(reported).toEqual([]);
   });
 
-  test("the key is refused: error unavailable and an alert in Sentry", async () => {
+  test("the key is refused: error unavailable and an alert in Sentry, without the question", async () => {
     model.script = () => [new ProviderError("key", "assistant provider refused the API key (401)")];
-    const res = await ask(tokens.admin, { question: "q?" });
+    const res = await ask(tokens.admin, { question: SECRET_QUESTION });
     expect(events(res.body)).toEqual([{ type: "error", code: "unavailable" }]);
     expect(reported.map((r) => r.job)).toEqual(["assistant.answer"]);
+    expect(String(reported[0]?.err)).not.toContain("kowalski");
+  });
+
+  test("the provider goes silent mid-answer: the request stops, error unavailable, only logged", async () => {
+    model.script = () => [{ type: "text", text: "Par" }];
+    model.hang = true;
+    const before = h.sink.raw.length;
+    const res = await ask(tokens.admin, { question: "q?" });
+    expect(events(res.body)).toEqual([
+      { type: "delta", text: "Par" },
+      { type: "error", code: "unavailable" },
+    ]);
+    expect(model.aborted).toBe(true);
+    expect(reported).toEqual([]);
+    expect(h.sink.lines.slice(before).find((l) => l.event === "assistant.answered")).toMatchObject({
+      outcome: "unavailable",
+    });
   });
 
   test("a bug of ours: error unavailable and an alert", async () => {
@@ -499,5 +527,13 @@ describe("POST /assistant/feedback", () => {
       payload: { rating: "meh", articles: [] },
     });
     expect(bad.statusCode).toBe(400);
+    // Only ids of articles reach the log (A-7), never free text.
+    const text = await h.app.inject({
+      method: "POST",
+      url: `${ADMIN}/assistant/feedback`,
+      headers: { authorization: `Bearer ${tokens.observer}` },
+      payload: { rating: "up", articles: ["jan.kowalski@example.test"] },
+    });
+    expect(text.statusCode).toBe(400);
   });
 });

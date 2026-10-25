@@ -536,7 +536,7 @@ components:
         history:
           default: []
           description: "Earlier turns of the conversation, oldest first: a question of the
-            user, then the answer, and so on"
+            user, then the answer, and so on; at most 16000 characters together"
           maxItems: 10
           type: array
           items:
@@ -569,6 +569,7 @@ components:
           items:
             type: string
             maxLength: 200
+            pattern: ^[a-z0-9][a-z0-9/-]*$
           description: "`articles` of the `done` event of the answer rated"
       required:
         - rating

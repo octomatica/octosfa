@@ -31,6 +31,8 @@ export interface AssistantOptions {
   /** A refused key or a failure of an answer on our side: Sentry. */
   onError?: ((err: unknown) => void) | undefined;
   now?: (() => Date) | undefined;
+  /** Tests: a shorter wait for the next event of the provider. */
+  idleMs?: number | undefined;
 }
 
 export interface Assistant {
@@ -51,6 +53,7 @@ export function createAssistant(options: AssistantOptions): Assistant {
     adminScope: options.adminScope,
     onError: options.onError,
     now: options.now ?? (() => new Date()),
+    idleMs: options.idleMs,
   });
   return { adminRoutes: adminRoutes(service, options.auth) };
 }

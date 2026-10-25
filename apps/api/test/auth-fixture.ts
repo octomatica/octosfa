@@ -203,6 +203,8 @@ export async function harness(
     assistant?: AssistantProvider;
     /** Its limits; production values unless a test sets them. */
     assistantLimits?: AssistantLimits;
+    /** The wait for the next event of the model (ADR-0122 п. 11). */
+    assistantIdleMs?: number;
   } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
@@ -350,6 +352,7 @@ export async function harness(
     adminScope: (user, projectId) => projects.adminScope(user, projectId),
     provider: options.assistant,
     limits: options.assistantLimits ?? { userDaily: 50, clientMonthly: 3000 },
+    idleMs: options.assistantIdleMs,
     onError: (err) => options.errors?.captureJobError(err, { job: "assistant.answer" }),
     now: () => now,
   });

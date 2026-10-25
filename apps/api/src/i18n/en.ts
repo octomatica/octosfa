@@ -311,6 +311,7 @@ export const en = {
   },
   assistant: {
     historyOrder: "Turns must alternate: a question, then its answer",
+    historyLength: "The conversation is too long: start a new one",
     limitUser: "The limit of questions for today is used up. The answer may be in the Help",
     limitClient:
       "The limit of questions of your company for this month is used up. The answer may be in the Help",
