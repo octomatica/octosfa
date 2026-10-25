@@ -109,12 +109,13 @@ jobs:
         # Streamed, not grouped: a grouped task prints nothing until it finishes, so a hung test
         # would leave no trace in the log.
         run: pnpm turbo run lint typecheck test --affected --log-order=stream
-      # The admin help (docs/help/, ADR-0084) is built into the admin and checked by its tests, but
-      # turbo finds no package in docs/: without this step a PR of articles alone would test nothing.
-      # When the admin was affected anyway, its test task is a cache hit here.
-      - name: Admin help articles (format, coverage of the routes)
+      # The admin help (docs/help/, ADR-0084) is built into the admin and checked by its tests, and the
+      # API puts it into the requests of the assistant (ADR-0122 п. 4), but turbo finds no package in
+      # docs/: without this step a PR of articles alone would test nothing. When the admin or the API
+      # was affected anyway, its test task is a cache hit here.
+      - name: Admin help articles (format, coverage of the routes, the assistant)
         if: needs.changes.outputs.help == 'true'
-        run: pnpm turbo run test --filter=@sfa/admin --log-order=stream
+        run: pnpm turbo run test --filter=@sfa/admin --filter=@sfa/api --log-order=stream
       # The history generator of the load test (infra/loadtest/history.sql, ADR-0093) is run by the
       # tests of the API and the worker; turbo finds no package in infra/.
       - name: Load-test history generator

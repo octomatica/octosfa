@@ -3,6 +3,7 @@ import type { AppDatabase } from "@sfa/db";
 import { pino } from "pino";
 import { type App, buildApp, SURFACES, type Surface } from "./app.ts";
 import { createAccessLog } from "./modules/access-log/index.ts";
+import { createAssistant } from "./modules/assistant/index.ts";
 import { type AuthDatabase, createAuth } from "./modules/auth/index.ts";
 import {
   configCatalog,
@@ -158,6 +159,12 @@ export function offlineModules() {
       auth,
       accounts: auth.accounts,
       projects: projectNameDirectory,
+    }),
+    // No key: the routes are there, the provider is never called.
+    assistant: createAssistant({
+      auth,
+      adminScope: (user, projectId) => projects.adminScope(user, projectId),
+      limits: { userDaily: 1, clientMonthly: 1 },
     }),
   };
 }

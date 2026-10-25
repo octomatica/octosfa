@@ -15,9 +15,11 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs tsconfig.base
 COPY apps/admin/package.json apps/admin/
 COPY packages/api-client/package.json packages/api-client/
 COPY packages/config/package.json packages/config/
+COPY packages/help/package.json packages/help/
 RUN pnpm install --frozen-lockfile --filter "@sfa/admin..."
 COPY packages/api-client packages/api-client
 COPY packages/config packages/config
+COPY packages/help packages/help
 COPY apps/admin apps/admin
 # Help articles go into the bundle (ADR-0084).
 COPY docs/help docs/help

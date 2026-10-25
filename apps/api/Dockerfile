@@ -13,6 +13,7 @@ COPY apps/api/package.json apps/api/
 COPY apps/worker/package.json apps/worker/
 COPY packages/config/package.json packages/config/
 COPY packages/db/package.json packages/db/
+COPY packages/help/package.json packages/help/
 # Production dependencies of @sfa/api, @sfa/worker and their workspace packages only.
 RUN pnpm install --frozen-lockfile --prod --filter "@sfa/api..." --filter "@sfa/worker..."
 
@@ -26,6 +27,9 @@ COPY packages/config/src packages/config/src
 COPY packages/db/src packages/db/src
 COPY packages/db/drizzle packages/db/drizzle
 COPY packages/db/scripts/migrate.ts packages/db/scripts/
+COPY packages/help/src packages/help/src
+# The help articles: the knowledge of the assistant of the admin (ADR-0122 п. 4).
+COPY docs/help docs/help
 RUN find apps packages -name "*.test.ts" -delete
 
 FROM node:24.22.0-alpine3.24

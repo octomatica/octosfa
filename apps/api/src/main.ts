@@ -31,12 +31,14 @@ export async function start(
 
   const logger = createLogger(config.logLevel, destination);
   const errors = config.sentry ? createErrorReporter(config.sentry) : undefined;
-  const services = createServices(config, logger);
+  const services = createServices(config, logger, { errors });
   const { auth, plans, accessLog } = services;
   if (!config.photoStorage) logger.warn("photo storage is not configured: photo routes answer 503");
   if (!config.dbKeySecret) {
     logger.warn("DB_KEY_SECRET is not set: database key copy routes answer 503");
   }
+  if (!config.assistant.apiKey)
+    logger.info("ANTHROPIC_API_KEY is not set: the help assistant is off");
   const app = await buildApp(
     { ...services, logger, errors },
     {

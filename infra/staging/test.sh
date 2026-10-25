@@ -206,6 +206,16 @@ if FCM_SERVICE_ACCOUNT_JSON="{\"private_key\": \"$fcm_secret\"}" bash "$ROOT/inf
 fi
 grep -q "FCM_SERVICE_ACCOUNT_JSON must be the JSON key" "$WORK/err" || fail "make-env.sh does not explain the bad FCM key"
 grep -qF "$fcm_secret" "$WORK/err" && fail "make-env.sh printed the FCM key"
+# The help assistant (ADR-0122): the Claude key and its settings are optional; empty when unset.
+for name in ANTHROPIC_API_KEY ASSISTANT_MODEL ASSISTANT_USER_DAILY_LIMIT ASSISTANT_CLIENT_MONTHLY_LIMIT; do
+  grep -qx "$name=''" "$DEPLOY_DIR/.env" || fail "env file: $name not empty when unset"
+done
+claude_key="sk-ant-api03-$(rnd)_$(rnd)"
+ANTHROPIC_API_KEY="$claude_key" ASSISTANT_MODEL=claude-haiku-5-5 ASSISTANT_USER_DAILY_LIMIT=20 \
+  bash "$ROOT/infra/staging/make-env.sh" >"$WORK/claude.env" || fail "make-env.sh refused a Claude key"
+grep -qx "ANTHROPIC_API_KEY='$claude_key'" "$WORK/claude.env" || fail "make-env.sh did not write the Claude key"
+grep -qx "ASSISTANT_MODEL='claude-haiku-5-5'" "$WORK/claude.env" || fail "make-env.sh did not write ASSISTANT_MODEL"
+grep -qx "ASSISTANT_USER_DAILY_LIMIT='20'" "$WORK/claude.env" || fail "make-env.sh did not write the limit"
 # bad_env <expected message> [-u NAME] VAR=value…: refused, explained, the values not printed.
 bad_env() {
   local message="$1" arg
@@ -228,6 +238,9 @@ bad_env "B2_REGION must be a region like eu-central-003" B2_REGION="Region$(rnd)
 bad_env "B2_BUCKET_PHOTOS must be a bucket name" B2_BUCKET_PHOTOS="Bucket_$(rnd)"
 bad_env "S3_FORCE_PATH_STYLE must be true or false" S3_FORCE_PATH_STYLE="yes$(rnd)"
 bad_env "MIN_APP_VERSION must be a version like 1.4.0" MIN_APP_VERSION="v1.$(rnd)"
+bad_env "ANTHROPIC_API_KEY must be an API key" ANTHROPIC_API_KEY="sk-$(rnd)'quote"
+bad_env "ASSISTANT_MODEL must be a model id" ASSISTANT_MODEL="Claude $(rnd)"
+bad_env "ASSISTANT_CLIENT_MONTHLY_LIMIT must be a whole number from 1" ASSISTANT_CLIENT_MONTHLY_LIMIT=0
 # The minimum app version (ADR-0044) is optional: empty when the Environment has none.
 env -u MIN_APP_VERSION bash "$ROOT/infra/staging/make-env.sh" | grep -qx "MIN_APP_VERSION=''" ||
   fail "make-env.sh does not write an empty MIN_APP_VERSION"
@@ -335,15 +348,17 @@ step "S0-S4: verify (127.0.0.1 ports, API roles, env file)"
 deploy good verify || fail "verify failed"
 
 step "S0-S4: verify catches a port outside 127.0.0.1 and a role with BYPASSRLS"
-# It also carries the photo storage key (only the API and the worker may have it) and DB_KEY_SECRET
-# (only the API).
+# It also carries the photo storage key (only the API and the worker may have it), DB_KEY_SECRET and
+# the Claude key (only the API).
 docker run -d --rm --name "$PROJECT-stray" --label "com.docker.compose.project=$PROJECT" \
   --label com.docker.compose.service=stray -e S3_SECRET_ACCESS_KEY=stray -e DB_KEY_SECRET=stray \
+  -e ANTHROPIC_API_KEY=stray \
   -p "0.0.0.0:$STRAY_PORT:8080" "$ADMIN_SRC" >/dev/null
 if deploy good verify; then fail "verify missed a port on 0.0.0.0"; fi
 grep -q "publishes 0.0.0.0:$STRAY_PORT" "$LOG" || fail "verify does not name the published port"
 grep -q "stray container has the photo storage key" "$LOG" || fail "verify missed the photo key outside the API"
 grep -q "stray container has DB_KEY_SECRET" "$LOG" || fail "verify missed DB_KEY_SECRET outside the API"
+grep -q "stray container has ANTHROPIC_API_KEY" "$LOG" || fail "verify missed ANTHROPIC_API_KEY outside the API"
 docker rm -f "$PROJECT-stray" >/dev/null
 pg() { docker exec "$PROJECT-postgres-1" psql -q -U postgres -d sfa -c "$1"; }
 pg "ALTER ROLE sfa_app BYPASSRLS"

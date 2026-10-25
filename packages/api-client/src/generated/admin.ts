@@ -7429,6 +7429,217 @@ export interface paths {
         };
         trace?: never;
     };
+    "/api/admin/v1/assistant": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the help assistant is on, and the suggestions of the screen (ADR-0122) */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description The project of the current screen: the client of its limit and the roles there */
+                    project_id?: string;
+                    /** @description The route of the current screen as in the admin router (`/projects/$projectId/outlets`) */
+                    route?: string;
+                };
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AssistantStatus"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/assistant/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask the help assistant: the answer streams as Server-Sent Events (ADR-0122 п. 1); the question is not stored */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AssistantAnswerRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Events of the answer: `delta`…, then `done` or `error` */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": components["schemas"]["AssistantEvent"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                429: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AssistantRefusal"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/assistant/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rate an answer 👍/👎 (ADR-0122 п. 6): only the rating and the articles of the answer go to the log */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["AssistantFeedbackRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Noted */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": null;
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -7610,6 +7821,32 @@ export interface components {
             play_store_url?: string | null;
             /** Format: uri */
             app_store_url?: string | null;
+        };
+        AssistantTurnInput: {
+            /** @enum {string} */
+            role: "user" | "assistant";
+            text: string;
+        };
+        AssistantAnswerRequestInput: {
+            question: string;
+            /**
+             * @description Earlier turns of the conversation, oldest first: a question of the user, then the answer, and so on; at most 16000 characters together
+             * @default []
+             */
+            history: components["schemas"]["AssistantTurnInput"][];
+            /**
+             * Format: uuid
+             * @description The project of the current screen: the client of its limit and the roles there
+             */
+            project_id?: string;
+            /** @description The route of the current screen as in the admin router (`/projects/$projectId/outlets`) */
+            route?: string;
+        };
+        AssistantFeedbackRequestInput: {
+            /** @enum {string} */
+            rating: "up" | "down";
+            /** @description `articles` of the `done` event of the answer rated */
+            articles: string[];
         };
         /** @description A new outlet: external_code and name are required; a field left out is empty. timezone left out — by the coordinates, else the project's. */
         CreateOutletRequestInput: {
@@ -8396,6 +8633,50 @@ export interface components {
             id: string;
             name: string;
             email: string;
+        };
+        AssistantStatus: {
+            /** @description `false` — no button: the environment has no key of the provider (ADR-0122 п. 8) */
+            enabled: boolean;
+            /** @description Questions to offer on the screen: the headings of its help article for the roles of the user, at most 3 */
+            suggestions: string[];
+        };
+        /** @description An event of the stream of `text/event-stream`: each comes as one `data:` line with this JSON */
+        AssistantEvent: {
+            /** @enum {string} */
+            type: "delta";
+            text: string;
+        } | {
+            /** @enum {string} */
+            type: "done";
+            /** @description Articles the answer links, in order */
+            articles: {
+                id: string;
+                title: string;
+            }[];
+            /** @description Buttons to screens of these articles open to the user: `path` is an address of the admin */
+            screens: {
+                path: string;
+                title: string;
+            }[];
+            /** @description The answer reached its length limit: ask to narrow the question */
+            truncated: boolean;
+        } | {
+            /** @enum {string} */
+            type: "error";
+            /** @enum {string} */
+            code: "unavailable" | "refused";
+        };
+        AssistantRefusal: {
+            statusCode: number;
+            error: string;
+            message: string;
+            /** @enum {string} */
+            code: "assistant_limit";
+            /**
+             * @description `user` — the questions of the user today; `client` — of the client this month
+             * @enum {string}
+             */
+            scope: "user" | "client";
         };
         FieldWorker: {
             /** Format: uuid */

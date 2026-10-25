@@ -8,6 +8,11 @@ import type { ErrorReporter } from "../src/errors.ts";
 import { createLogger } from "../src/logger.ts";
 import { type AccessLog, createAccessLog } from "../src/modules/access-log/index.ts";
 import {
+  type AssistantLimits,
+  type AssistantProvider,
+  createAssistant,
+} from "../src/modules/assistant/index.ts";
+import {
   type AccountAccess,
   type Auth,
   type AuthDatabase,
@@ -194,6 +199,12 @@ export async function harness(
     reportLimits?: ReportsOptions["limits"];
     /** Heartbeat and timeouts of the messenger WebSocket (ADR-0103); the clock is the API's. */
     realtime?: RealtimeOptions;
+    /** The model of the help assistant (ADR-0122); unset — the assistant is off. */
+    assistant?: AssistantProvider;
+    /** Its limits; production values unless a test sets them. */
+    assistantLimits?: AssistantLimits;
+    /** The wait for the next event of the model (ADR-0122 п. 11). */
+    assistantIdleMs?: number;
   } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
@@ -336,6 +347,15 @@ export async function harness(
       storage: options.storage,
       now: () => now,
     });
+  const assistant = createAssistant({
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    provider: options.assistant,
+    limits: options.assistantLimits ?? { userDaily: 50, clientMonthly: 3000 },
+    idleMs: options.assistantIdleMs,
+    onError: (err) => options.errors?.captureJobError(err, { job: "assistant.answer" }),
+    now: () => now,
+  });
   const sink = new LogSink();
   /** The API over the same modules; each has its own `chat`, as each process has its own sockets. */
   const build = (chat: Chat) =>
@@ -355,6 +375,7 @@ export async function harness(
         reports,
         chat,
         releases,
+        assistant,
         errors: options.errors,
       },
       { adminOrigin: "https://admin.example.test" },
