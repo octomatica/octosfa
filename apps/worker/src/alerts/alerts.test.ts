@@ -1,6 +1,6 @@
 // The alerts job (task 7.1, Г1, ADR-0092) against Postgres in a container: thresholds are read from
 // the database of each project, a crossed one is sent once per window and again after it, a cleared
-// one is forgotten, the window outlives a restart (ADR-0122); every run checks in, `error` when a
+// one is forgotten, the window outlives a restart (ADR-0123); every run checks in, `error` when a
 // loop is stuck or the database fails.
 import { randomUUID } from "node:crypto";
 import { createAppDatabase } from "@sfa/db";

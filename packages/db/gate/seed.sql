@@ -206,7 +206,7 @@ INSERT INTO "user_sync_state" (id, tenant_id, project_id, user_id, last_pull_at)
   ('0a000000-0000-4000-8000-000000000095', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000012', '0a000000-0000-4000-8000-000000000013', '2026-10-16 08:30+00'),
   ('0b000000-0000-4000-8000-000000000085', '0b000000-0000-4000-8000-000000000001', '0b000000-0000-4000-8000-000000000002', '0b000000-0000-4000-8000-000000000003', '2026-10-16 09:30+00');
 
--- ADR-0122: a crossed threshold sent by the alerts job in project A, project A2 (same tenant) and
+-- ADR-0123: a crossed threshold sent by the alerts job in project A, project A2 (same tenant) and
 -- project B.
 INSERT INTO "alert_sent" (tenant_id, project_id, threshold, sent_at) VALUES
   ('0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000002', 'photo_pending', '2026-10-16 09:00+00'),

@@ -2309,7 +2309,7 @@ export const pushOutbox = pgTable(
 );
 
 // ---------------------------------------------------------------------------------------------
-// Alerts (ADR-0092 п. 3, ADR-0122): when the alerts job of the worker last sent each crossed
+// Alerts (ADR-0092 п. 3, ADR-0123): when the alerts job of the worker last sent each crossed
 // threshold of a project. Kept in the database, not in the worker process, so a restart (every
 // deploy) does not send a crossed threshold again before its window ends.
 

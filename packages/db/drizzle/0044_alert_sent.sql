@@ -1,4 +1,4 @@
--- ADR-0122 (ADR-0092 п. 3): `alert_sent` — when the alerts job of the worker last sent each crossed
+-- ADR-0123 (ADR-0092 п. 3): `alert_sent` — when the alerts job of the worker last sent each crossed
 -- threshold of a project, so a worker restart does not send it again before its 6-hour window ends.
 -- A new table: no data is changed. Rolling back is dropping the table; the worker of the previous
 -- release does not read it.

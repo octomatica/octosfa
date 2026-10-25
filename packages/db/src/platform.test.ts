@@ -60,7 +60,7 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     report: ["SELECT", "INSERT", "UPDATE"],
     // Task P.2 (ADR-0116 п. 4): writers enqueue push events, the worker reads and deletes them.
     push_outbox: ["SELECT", "INSERT", "DELETE"],
-    // ADR-0122: the alerts job of the worker keeps when it sent each crossed threshold.
+    // ADR-0123: the alerts job of the worker keeps when it sent each crossed threshold.
     alert_sent: ["SELECT", "INSERT", "DELETE"],
     "rpt.dim_outlet": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.dim_product": ["SELECT", "INSERT", "UPDATE", "DELETE"],
@@ -181,7 +181,7 @@ const EXPECTED_COLUMNS: Record<
         "user_id",
       ],
     },
-    // ADR-0122: a crossed threshold sent again moves only its time.
+    // ADR-0123: a crossed threshold sent again moves only its time.
     alert_sent: { UPDATE: ["sent_at"] },
     // ADR-0076 п. 1: the worker writes the state and the file, the API the first download; never
     // who asked, what or the query.

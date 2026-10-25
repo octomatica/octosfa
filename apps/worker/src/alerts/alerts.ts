@@ -1,7 +1,7 @@
 // The alerts job (task 7.1, Г1, ADR-0092): every 5 minutes it checks the thresholds of every
 // project and checks in to the worker's cron monitor in Sentry. A crossed threshold is sent once
 // per window while it lasts; one that cleared is forgotten, so its next crossing is sent at once.
-// The window is kept in `alert_sent` (ADR-0122): a restart of the worker does not reset it.
+// The window is kept in `alert_sent` (ADR-0123): a restart of the worker does not reset it.
 // The check-in is `ok` when the loops of the process are alive, `error` when one is stuck; a
 // stopped worker sends nothing and Sentry reports the missed check-in.
 import { type AppDatabase, sql } from "@sfa/db";
