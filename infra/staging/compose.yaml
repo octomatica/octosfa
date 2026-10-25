@@ -158,6 +158,12 @@ services:
       TRUST_PROXY: "true"
       # Oldest app version served pull and config (ADR-0044); empty — no minimum.
       MIN_APP_VERSION: ${MIN_APP_VERSION:-}
+      # The help assistant (ADR-0122): the key of the Claude API, only here; empty — it is off.
+      # The model and the limits: empty — the defaults of the API.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      ASSISTANT_MODEL: ${ASSISTANT_MODEL:-}
+      ASSISTANT_USER_DAILY_LIMIT: ${ASSISTANT_USER_DAILY_LIMIT:-}
+      ASSISTANT_CLIENT_MONTHLY_LIMIT: ${ASSISTANT_CLIENT_MONTHLY_LIMIT:-}
       HOST: 0.0.0.0
       PORT: "3000"
     ports:

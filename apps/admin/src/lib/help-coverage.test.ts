@@ -1,5 +1,8 @@
 // «An article together with the feature» (ADR-0084 п. 5): every route of the admin has an article
-// for every role it is open to. A new route fails here until it gets its roles and an article.
+// for every role it is open to. A new route fails here until it gets its roles (`ROUTE_ROLES` of
+// `@sfa/help`, also read by the assistant of the API, ADR-0122 п. 5) and an article.
+
+import { NOT_SCREENS, ROUTE_ROLES } from "@sfa/help";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, test } from "vitest";
 import { createAppRouter } from "../router";
@@ -8,42 +11,6 @@ import { articleForRoute, type HelpRole, linkedArticle, visibleArticles } from "
 import { HELP_ARTICLES, HELP_ARTICLES_RU } from "./help-texts";
 
 const ALL: HelpRole[] = ["platform_admin", "project_admin", "supervisor", "observer"];
-const PROJECT_TEAM: HelpRole[] = ["platform_admin", "project_admin", "supervisor"];
-const PROJECT_SETUP: HelpRole[] = ["platform_admin", "project_admin"];
-
-/**
- * Who each route is open to (`lib/access.ts`, the links of `projects-table.tsx`). Not screens:
- * `/login`, `/` (a redirect) and `/help` itself.
- */
-const ROUTE_ROLES: Record<string, HelpRole[]> = {
-  "/tenants": ["platform_admin"],
-  "/tenants/$tenantId": ["platform_admin"],
-  "/access-log": ["platform_admin"],
-  "/app-versions": ["platform_admin", "project_admin", "observer"],
-  "/projects": ["project_admin", "supervisor", "observer"],
-  "/projects/$projectId": ALL,
-  "/projects/$projectId/outlets": PROJECT_SETUP,
-  "/projects/$projectId/outlets/new": PROJECT_SETUP,
-  "/projects/$projectId/outlets/$outletId": PROJECT_SETUP,
-  "/projects/$projectId/products": PROJECT_SETUP,
-  "/projects/$projectId/product-lists": PROJECT_SETUP,
-  "/projects/$projectId/settings": PROJECT_SETUP,
-  "/projects/$projectId/plan": PROJECT_SETUP,
-  "/projects/$projectId/users": PROJECT_SETUP,
-  "/projects/$projectId/users/$userId": PROJECT_SETUP,
-  "/projects/$projectId/tasks": PROJECT_TEAM,
-  "/projects/$projectId/tasks/new": PROJECT_TEAM,
-  "/projects/$projectId/tasks/$taskId": PROJECT_TEAM,
-  "/projects/$projectId/chats": ["project_admin", "supervisor"],
-  "/projects/$projectId/template": PROJECT_TEAM,
-  "/projects/$projectId/builder": PROJECT_SETUP,
-  "/projects/$projectId/visits": ALL,
-  "/projects/$projectId/visits/$visitId": ALL,
-  "/projects/$projectId/rejections": PROJECT_TEAM,
-  "/projects/$projectId/reports": ALL,
-  "/projects/$projectId/reports/$reportId": ALL,
-};
-const NOT_SCREENS = ["/login", "/", "/help"];
 
 const routes = Object.keys(
   createAppRouter({ api: fakeApi(new FakeServer()), queryClient: new QueryClient() }).routesByPath,

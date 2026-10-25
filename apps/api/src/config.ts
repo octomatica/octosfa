@@ -118,6 +118,22 @@ const EnvSchema = z.object({
       .refine(isAppVersion, "must be a version like 1.4.0 or 1.4.0+12")
       .default(NO_MINIMUM_APP_VERSION),
   ),
+  /**
+   * Key of the Claude API for the help assistant (ADR-0122). Secret of the environment: never
+   * printed. Unset — the assistant is off (no button in the admin).
+   */
+  ANTHROPIC_API_KEY: z.preprocess(unsetIfEmpty, z.string().optional()),
+  /** The model of the assistant; another one only after the check questions (ADR-0122 п. 9). */
+  ASSISTANT_MODEL: z.preprocess(unsetIfEmpty, z.string().default("claude-opus-5-5")),
+  /** Questions to the assistant per user per day, per client per month (ADR-0122 п. 8). */
+  ASSISTANT_USER_DAILY_LIMIT: z.preprocess(
+    unsetIfEmpty,
+    z.coerce.number().int().min(1).default(50),
+  ),
+  ASSISTANT_CLIENT_MONTHLY_LIMIT: z.preprocess(
+    unsetIfEmpty,
+    z.coerce.number().int().min(1).default(3000),
+  ),
 });
 
 /** Variables that configure the photo storage together: all of them or none. */
@@ -145,6 +161,14 @@ export interface AppConfig {
   photoStorage: PhotoStorageConfig | undefined;
   /** Oldest app version served pull and config (ADR-0044); `0.0.0` — no minimum. */
   minAppVersion: string;
+  assistant: AssistantConfig;
+}
+
+export interface AssistantConfig {
+  /** Unset — the assistant is off. Secret: never printed. */
+  apiKey: string | undefined;
+  model: string;
+  limits: { userDaily: number; clientMonthly: number };
 }
 
 export interface PhotoStorageConfig {
@@ -221,5 +245,13 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
           }
         : undefined,
     minAppVersion: e.MIN_APP_VERSION,
+    assistant: {
+      apiKey: e.ANTHROPIC_API_KEY,
+      model: e.ASSISTANT_MODEL,
+      limits: {
+        userDaily: e.ASSISTANT_USER_DAILY_LIMIT,
+        clientMonthly: e.ASSISTANT_CLIENT_MONTHLY_LIMIT,
+      },
+    },
   };
 }

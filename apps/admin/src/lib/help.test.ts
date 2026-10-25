@@ -1,20 +1,15 @@
 import { describe, expect, test } from "vitest";
 import { IDS, user } from "../testing/fake-api";
 import {
-  articleForRoute,
   type HelpArticle,
   helpRoles,
   helpTree,
-  linkedArticle,
-  parseArticle,
   plainText,
   searchArticles,
   visibleArticles,
 } from "./help";
 import { englishFiles, HELP_INDEX } from "./help-content";
 import { HELP_ARTICLES, HELP_ARTICLES_RU } from "./help-texts";
-
-const front = (lines: string, body = "Text.") => `---\n${lines}\n---\n\n${body}\n`;
 
 function article(overrides: Partial<HelpArticle> & Pick<HelpArticle, "id">): HelpArticle {
   return {
@@ -46,57 +41,7 @@ describe("the articles of docs/help", () => {
   });
 });
 
-describe("parseArticle", () => {
-  test("reads the frontmatter and the body", () => {
-    const a = parseArticle(
-      "project-admin/outlets",
-      front(
-        "title: Outlets\nroles: [platform_admin, project_admin]\nroutes: [/projects/$projectId/outlets]\norder: 10",
-        "## Import\n\nSome text.",
-      ),
-    );
-    expect(a).toEqual({
-      id: "project-admin/outlets",
-      section: "project-admin",
-      title: "Outlets",
-      roles: ["platform_admin", "project_admin"],
-      routes: ["/projects/$projectId/outlets"],
-      order: 10,
-      body: "## Import\n\nSome text.",
-    });
-  });
-
-  test("routes and order are optional; the FAQ has no section; CRLF is fine", () => {
-    const a = parseArticle("faq", "---\r\ntitle: FAQ\r\nroles: [observer]\r\n---\r\nQ?");
-    expect(a).toMatchObject({ section: undefined, routes: [], order: 0, body: "Q?" });
-  });
-
-  test.each([
-    ["no frontmatter", "Just text", /no frontmatter/],
-    ["no title", front("roles: [observer]"), /no title/],
-    ["no roles", front("title: A"), /no roles/],
-    ["empty roles", front("title: A\nroles: []"), /no roles/],
-    ["unknown role", front("title: A\nroles: [field_worker]"), /unknown role "field_worker"/],
-    ["unknown key", front("title: A\nroles: [observer]\nroute: /x"), /unknown key "route"/],
-    ["key twice", front("title: A\ntitle: B\nroles: [observer]"), /"title" twice/],
-    ["not a list", front("title: A\nroles: observer"), /"roles" is not a \[list\]/],
-    ["not a line", front("title: A\nroles: [observer]\n- x"), /not a "key: value" line/],
-    ["route not a path", front("title: A\nroles: [observer]\nroutes: [visits]"), /not a path/],
-    ["bad order", front("title: A\nroles: [observer]\norder: first"), /not a whole number/],
-  ])("%s: an error naming the file", (_, raw, why) => {
-    expect(() => parseArticle("observer/a", raw)).toThrow(why);
-    expect(() => parseArticle("observer/a", raw)).toThrow("docs/help/observer/a.md");
-  });
-
-  test.each(["field-worker/a", "a", "observer/deep/a"])(
-    "%s is not a place for an article",
-    (id) => {
-      expect(() => parseArticle(id, front("title: A\nroles: [observer]"))).toThrow(
-        /section folder|nested/,
-      );
-    },
-  );
-
+describe("the articles parse", () => {
   test("every article of docs/help parses", () => {
     expect(HELP_ARTICLES.length).toBeGreaterThan(0);
     expect(HELP_ARTICLES.map((a) => a.id)).toContain("faq");
@@ -141,7 +86,7 @@ describe("helpRoles", () => {
   });
 });
 
-describe("visibleArticles and helpTree", () => {
+describe("helpTree", () => {
   const all = [
     article({ id: "faq", roles: ["observer", "project_admin"] }),
     article({ id: "observer/reports", roles: ["observer"], title: "Reports" }),
@@ -150,13 +95,6 @@ describe("visibleArticles and helpTree", () => {
     article({ id: "platform-admin/clients", roles: ["platform_admin"] }),
   ];
 
-  test("an observer does not see the articles of a Project admin", () => {
-    expect(visibleArticles(all, new Set(["observer"])).map((a) => a.id)).toEqual([
-      "observer/reports",
-      "faq",
-    ]);
-  });
-
   test("sections in tree order, by order inside; empty sections left out; FAQ apart", () => {
     const tree = helpTree(visibleArticles(all, new Set(["project_admin", "observer"])));
     expect(tree.sections.map((s) => [s.title, s.articles.map((a) => a.title)])).toEqual([
@@ -164,32 +102,6 @@ describe("visibleArticles and helpTree", () => {
       ["Client observer", ["Reports"]],
     ]);
     expect(tree.faq?.id).toBe("faq");
-  });
-
-  test("the same order: by title", () => {
-    const same = [
-      article({ id: "project-admin/b", title: "B" }),
-      article({ id: "project-admin/a", title: "A" }),
-    ];
-    expect(visibleArticles(same, new Set(["project_admin"])).map((a) => a.title)).toEqual([
-      "A",
-      "B",
-    ]);
-  });
-});
-
-describe("articleForRoute", () => {
-  const visible = [
-    article({ id: "project-admin/outlets", routes: ["/projects/$projectId/outlets"] }),
-    article({ id: "project-admin/more", routes: ["/projects/$projectId/outlets"] }),
-  ];
-  test("the first article naming the route", () => {
-    expect(articleForRoute(visible, "/projects/$projectId/outlets")?.id).toBe(
-      "project-admin/outlets",
-    );
-  });
-  test("none for a route without articles", () => {
-    expect(articleForRoute(visible, "/projects/$projectId/visits")).toBeUndefined();
   });
 });
 
@@ -248,21 +160,5 @@ describe("plainText", () => {
     expect(plainText("# A\n\n```sh\ncode\n```\n![pic](x.png) [B](c.md) `d` > e")).toBe(
       "A code pic B d e",
     );
-  });
-});
-
-describe("linkedArticle", () => {
-  test.each([
-    ["project-admin/outlets", "../faq.md", "faq"],
-    ["project-admin/outlets", "users.md#import", "project-admin/users"],
-    ["project-admin/outlets", "./users.md", "project-admin/users"],
-    ["faq", "project-admin/outlets.md", "project-admin/outlets"],
-    ["faq", "https://example.com/a.md", undefined],
-    ["faq", "/help", undefined],
-    ["faq", "#signing-in", undefined],
-    ["faq", "mailto:a@example.com", undefined],
-    ["faq", "picture.png", undefined],
-  ])("%s → %s: %s", (from, href, id) => {
-    expect(linkedArticle(from, href)).toBe(id);
   });
 });

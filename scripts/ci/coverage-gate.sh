@@ -9,6 +9,7 @@ packages=(
   "packages/config:95"
   "apps/mobile/packages/sfa_config:95"
   "packages/db:80"
+  "packages/help:80"
   "packages/api-client:80"
   "apps/api:80"
   "apps/worker:80"

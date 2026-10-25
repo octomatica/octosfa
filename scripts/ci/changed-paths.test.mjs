@@ -70,12 +70,23 @@ test("the load-test stand triggers ts: the API and worker tests run its history.
   });
 });
 
-test("an article of the admin help triggers ts and staging: it is built into the admin", () => {
+test("an article of the admin help triggers ts, e2e and staging: it is in the admin and the API", () => {
   assert.deepEqual(filters(["docs/help/project-admin/outlets.md"]), {
     ...none,
     ts: "true",
+    e2e: "true",
     staging: "true",
     help: "true",
+  });
+});
+
+test("@sfa/help is in the API image and the admin: it triggers the jobs that run them", () => {
+  assert.deepEqual(filters(["packages/help/src/article.ts"]), {
+    ...none,
+    ts: "true",
+    e2e: "true",
+    mobile_it: "true",
+    staging: "true",
   });
 });
 

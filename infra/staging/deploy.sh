@@ -210,7 +210,7 @@ cmd_up() {
     [ -z "$current" ] || printf '%s\n' "$current" >"$DEPLOY_DIR/previous"
     printf '%s\n' "$release" >"$DEPLOY_DIR/current"
   fi
-  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform and worker as sfa_app (no superuser, no BYPASSRLS), photo key only at API and worker, FCM key only at worker, env file 600"
+  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform and worker as sfa_app (no superuser, no BYPASSRLS), photo key only at API and worker, FCM key only at worker, Claude key only at API, env file 600"
 
   create_platform_admin "$release"
   log "release $release is running"
@@ -300,6 +300,11 @@ verify_release() {
       cut -d= -f1 | grep -x FCM_SERVICE_ACCOUNT_JSON >/dev/null; then
       problems+=("${service:-$container} container has FCM_SERVICE_ACCOUNT_JSON")
     fi
+    # The key of the Claude API (ADR-0122): only the API asks the model.
+    if docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' "$container" |
+      cut -d= -f1 | grep -x ANTHROPIC_API_KEY >/dev/null; then
+      problems+=("${service:-$container} container has ANTHROPIC_API_KEY")
+    fi
   done < <(docker ps --filter "label=com.docker.compose.project=$PROJECT" \
     --format '{{.Names}} {{.Label "com.docker.compose.service"}}')
 
@@ -314,7 +319,7 @@ cmd_verify() {
   release="$(cat "$DEPLOY_DIR/current" 2>/dev/null || true)"
   [ -n "$release" ] || die "no release is running"
   verify_release "$release" || exit 1
-  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform and worker as sfa_app (no superuser, no BYPASSRLS), photo key only at API and worker, FCM key only at worker, env file 600"
+  log "verify: ports only on 127.0.0.1, API as sfa_app/sfa_platform and worker as sfa_app (no superuser, no BYPASSRLS), photo key only at API and worker, FCM key only at worker, Claude key only at API, env file 600"
 }
 
 case "${1-}" in

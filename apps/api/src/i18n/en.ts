@@ -309,6 +309,12 @@ export const en = {
       prevMonth: "previous month",
     },
   },
+  assistant: {
+    historyOrder: "Turns must alternate: a question, then its answer",
+    limitUser: "The limit of questions for today is used up. The answer may be in the Help",
+    limitClient:
+      "The limit of questions of your company for this month is used up. The answer may be in the Help",
+  },
   accessLog: {
     tooManyRows: (max: number) => `More than ${max} rows: narrow the period or choose a client`,
   },

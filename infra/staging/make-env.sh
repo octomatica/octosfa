@@ -98,6 +98,20 @@ if [ -n "${FCM_SERVICE_ACCOUNT_JSON-}" ]; then
     problems+=("FCM_SERVICE_ACCOUNT_JSON must be the JSON key of a service account (project_id, client_email, private_key)")
   fi
 fi
+# Optional (ADR-0122): the key of the Claude API, only for the API; empty — the help assistant is off.
+# Keys are one word of printable characters; a quote would break the env file.
+if [ -n "${ANTHROPIC_API_KEY-}" ] && ! [[ "$ANTHROPIC_API_KEY" =~ ^[A-Za-z0-9_-]+$ ]]; then
+  problems+=("ANTHROPIC_API_KEY must be an API key: letters, digits, - and _")
+fi
+# Optional settings of the assistant (ADR-0122 п. 2, 8): empty — the defaults of the API.
+if [ -n "${ASSISTANT_MODEL-}" ] && ! [[ "$ASSISTANT_MODEL" =~ ^[a-z0-9.-]+$ ]]; then
+  problems+=("ASSISTANT_MODEL must be a model id like claude-opus-5-5")
+fi
+for name in ASSISTANT_USER_DAILY_LIMIT ASSISTANT_CLIENT_MONTHLY_LIMIT; do
+  if [ -n "${!name-}" ] && ! [[ "${!name}" =~ ^[1-9][0-9]{0,6}$ ]]; then
+    problems+=("$name must be a whole number from 1")
+  fi
+done
 # Optional (ADR-0044): the oldest app version the API serves pull and config to; empty — no minimum.
 if [ -n "${MIN_APP_VERSION-}" ] && ! [[ "$MIN_APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\+[0-9]+)?$ ]]; then
   problems+=("MIN_APP_VERSION must be a version like 1.4.0 or 1.4.0+12")
@@ -126,3 +140,7 @@ line S3_ACCESS_KEY_ID "$B2_KEY_ID"
 line S3_SECRET_ACCESS_KEY "$B2_APPLICATION_KEY"
 line MIN_APP_VERSION "${MIN_APP_VERSION-}"
 line FCM_SERVICE_ACCOUNT_JSON "$fcm_json"
+line ANTHROPIC_API_KEY "${ANTHROPIC_API_KEY-}"
+line ASSISTANT_MODEL "${ASSISTANT_MODEL-}"
+line ASSISTANT_USER_DAILY_LIMIT "${ASSISTANT_USER_DAILY_LIMIT-}"
+line ASSISTANT_CLIENT_MONTHLY_LIMIT "${ASSISTANT_CLIENT_MONTHLY_LIMIT-}"

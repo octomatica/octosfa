@@ -33,6 +33,7 @@ demo/                      демо-набор: точки (CSV, XLSX) и шаб
 packages/config/           @sfa/config: Zod-схемы, вычислитель условий, валидатор ответов
 packages/db/               @sfa/db: Drizzle-схема, миграции, RLS-политики
 packages/api-client/       @sfa/api-client: сгенерированный TS-клиент для админки
+packages/help/             @sfa/help: статьи справки (frontmatter, роли, маршруты админки) для админки и ИИ-помощника API
 apps/api/                  @sfa/api: Fastify, модульный монолит
 apps/worker/               @sfa/worker: витрины из rpt_outbox, превью фото и выгрузки (BullMQ), сроки хранения, алерты
 apps/admin/                @sfa/admin: React-админка и отчёты

@@ -67,6 +67,14 @@ docker compose --env-file .env -f infra/compose.yaml logs -f postgres   # лог
 |---|---|---|
 | `FCM_SERVICE_ACCOUNT_JSON` | секрет, необязателен | JSON ключа сервисного аккаунта Firebase с ролью «Firebase Cloud Messaging API Admin» (как скачан, многострочный) → `FCM_SERVICE_ACCOUNT_JSON` только у воркера; без него — предупреждение в деплое, push выключен. `make-env.sh` проверяет поля и пишет JSON одной строкой; `verify` — что ключ есть только у воркера |
 
+**ИИ-помощник в Environment `staging`** (A.2, [ADR-0122](../docs/adr/0122-help-assistant.md)):
+
+| Имя | Вид | Что |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | секрет, необязателен | ключ Claude API (Anthropic Console организации) → `ANTHROPIC_API_KEY` только у API; без него — предупреждение в деплое, помощник выключен (`GET /assistant` — `enabled: false`). `make-env.sh` проверяет вид ключа (буквы, цифры, `-`, `_`); `verify` — что ключ есть только у API. Смена — [staging-secrets.md](../docs/runbooks/staging-secrets.md) |
+| `ASSISTANT_MODEL` | переменная, необязательна | модель помощника; пусто — `claude-opus-5-5`. Менять только после прогона проверочных вопросов (ADR-0122 п. 9) |
+| `ASSISTANT_USER_DAILY_LIMIT`, `ASSISTANT_CLIENT_MONTHLY_LIMIT` | переменные, необязательны | лимиты вопросов: пользователь в сутки, клиент в месяц; пусто — 50 и 3000 (ADR-0122 п. 8) |
+
 **Хранилище фото в Environment `staging`** (1.13, дополняют имена ADR-0010):
 
 | Имя | Вид | Что |

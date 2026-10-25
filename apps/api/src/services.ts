@@ -5,7 +5,9 @@ import { type AppDatabase, createAppDatabase } from "@sfa/db";
 import type { FastifyBaseLogger } from "fastify";
 import type { AppDeps } from "./app.ts";
 import type { AppConfig } from "./config.ts";
+import type { ErrorReporter } from "./errors.ts";
 import { type AccessLog, createAccessLog } from "./modules/access-log/index.ts";
+import { createAssistant } from "./modules/assistant/index.ts";
 import { type AuthDatabase, createAuth, openAuthDatabase } from "./modules/auth/index.ts";
 import {
   configCatalog,
@@ -52,6 +54,8 @@ export interface ServiceOptions {
    * unless a tool limits it to its own.
    */
   liveProjects?: ((projects: LiveProject[]) => LiveProject[]) | undefined;
+  /** Sentry of the server: a refused key of the assistant is an alert (ADR-0122 п. 11). */
+  errors?: ErrorReporter | undefined;
 }
 
 type LiveProject = { id: string; tenantId: string; timezone: string };
@@ -182,6 +186,16 @@ export function createServices(
     minAppVersion: config.minAppVersion,
     onVersionsError: (err) => logger.warn({ err }, "app versions not read: the last known stay"),
   });
+  const assistant = createAssistant({
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    claude: config.assistant.apiKey
+      ? { apiKey: config.assistant.apiKey, model: config.assistant.model }
+      : undefined,
+    limits: config.assistant.limits,
+    onError: (err) => options.errors?.captureJobError(err, { job: "assistant.answer" }),
+    ...now,
+  });
   const sync = createSync({
     appDb: db,
     auth,
@@ -214,6 +228,7 @@ export function createServices(
     reports,
     chat,
     releases,
+    assistant,
     async close() {
       await Promise.all([db.close(), authDb.close()]);
     },

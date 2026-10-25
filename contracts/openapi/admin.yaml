@@ -511,6 +511,69 @@ components:
           maxLength: 500
           format: uri
       additionalProperties: false
+    AssistantTurnInput:
+      type: object
+      properties:
+        role:
+          type: string
+          enum:
+            - user
+            - assistant
+        text:
+          type: string
+          minLength: 1
+          maxLength: 20000
+      required:
+        - role
+        - text
+    AssistantAnswerRequestInput:
+      type: object
+      properties:
+        question:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        history:
+          default: []
+          description: "Earlier turns of the conversation, oldest first: a question of the
+            user, then the answer, and so on"
+          maxItems: 10
+          type: array
+          items:
+            $ref: "#/components/schemas/AssistantTurnInput"
+        project_id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          description: "The project of the current screen: the client of its limit and the
+            roles there"
+        route:
+          type: string
+          maxLength: 200
+          description: The route of the current screen as in the admin router
+            (`/projects/$projectId/outlets`)
+      required:
+        - question
+      additionalProperties: false
+    AssistantFeedbackRequestInput:
+      type: object
+      properties:
+        rating:
+          type: string
+          enum:
+            - up
+            - down
+        articles:
+          maxItems: 10
+          type: array
+          items:
+            type: string
+            maxLength: 200
+          description: "`articles` of the `done` event of the answer rated"
+      required:
+        - rating
+        - articles
+      additionalProperties: false
     CreateOutletRequestInput:
       type: object
       properties:
@@ -2980,6 +3043,132 @@ components:
         - id
         - name
         - email
+      additionalProperties: false
+    AssistantStatus:
+      type: object
+      properties:
+        enabled:
+          type: boolean
+          description: "`false` — no button: the environment has no key of the provider
+            (ADR-0122 п. 8)"
+        suggestions:
+          type: array
+          items:
+            type: string
+          description: "Questions to offer on the screen: the headings of its help article
+            for the roles of the user, at most 3"
+      required:
+        - enabled
+        - suggestions
+      additionalProperties: false
+    AssistantEvent:
+      oneOf:
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - delta
+            text:
+              type: string
+          required:
+            - type
+            - text
+          additionalProperties: false
+          description: The next piece of the answer, Markdown; links to articles as
+            `help:<id>`
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - done
+            articles:
+              type: array
+              items:
+                type: object
+                properties:
+                  id:
+                    type: string
+                  title:
+                    type: string
+                required:
+                  - id
+                  - title
+                additionalProperties: false
+              description: Articles the answer links, in order
+            screens:
+              type: array
+              items:
+                type: object
+                properties:
+                  path:
+                    type: string
+                  title:
+                    type: string
+                required:
+                  - path
+                  - title
+                additionalProperties: false
+              description: "Buttons to screens of these articles open to the user: `path` is
+                an address of the admin"
+            truncated:
+              type: boolean
+              description: "The answer reached its length limit: ask to narrow the question"
+          required:
+            - type
+            - articles
+            - screens
+            - truncated
+          additionalProperties: false
+          description: The answer is complete
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - error
+            code:
+              type: string
+              enum:
+                - unavailable
+                - refused
+          required:
+            - type
+            - code
+          additionalProperties: false
+          description: "The answer stopped: the provider is unavailable or declined; the
+            text so far stays"
+      description: "An event of the stream of `text/event-stream`: each comes as one
+        `data:` line with this JSON"
+    AssistantRefusal:
+      type: object
+      properties:
+        statusCode:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        error:
+          type: string
+        message:
+          type: string
+        code:
+          type: string
+          enum:
+            - assistant_limit
+        scope:
+          type: string
+          enum:
+            - user
+            - client
+          description: "`user` — the questions of the user today; `client` — of the client
+            this month"
+      required:
+        - statusCode
+        - error
+        - message
+        - code
+        - scope
       additionalProperties: false
     FieldWorker:
       type: object
@@ -10478,3 +10667,129 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/assistant:
+    get:
+      summary: Whether the help assistant is on, and the suggestions of the screen
+        (ADR-0122)
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: query
+          name: project_id
+          required: false
+          description: "The project of the current screen: the client of its limit and the
+            roles there"
+        - schema:
+            type: string
+            maxLength: 200
+          in: query
+          name: route
+          required: false
+          description: The route of the current screen as in the admin router
+            (`/projects/$projectId/outlets`)
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantStatus"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/assistant/answer:
+    post:
+      summary: "Ask the help assistant: the answer streams as Server-Sent Events
+        (ADR-0122 п. 1); the question is not stored"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantAnswerRequestInput"
+      responses:
+        "200":
+          description: "Events of the answer: `delta`…, then `done` or `error`"
+          content:
+            text/event-stream:
+              schema:
+                $ref: "#/components/schemas/AssistantEvent"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AssistantRefusal"
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"
+  /api/admin/v1/assistant/feedback:
+    post:
+      summary: "Rate an answer 👍/👎 (ADR-0122 п. 6): only the rating and the articles
+        of the answer go to the log"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AssistantFeedbackRequestInput"
+      responses:
+        "204":
+          description: Noted
+          content:
+            application/json:
+              schema:
+                type: string
+                nullable: true
+                enum:
+                  - null
+                description: Noted
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+      parameters:
+        - $ref: "#/components/parameters/AcceptLanguage"

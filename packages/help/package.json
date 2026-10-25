@@ -1,0 +1,16 @@
+{
+  "name": "@sfa/help",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Admin help articles: frontmatter, roles, the routes of the admin and who they are open to",
+  "type": "module",
+  "scripts": {
+    "format": "biome format --write .",
+    "lint": "biome check .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --coverage"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

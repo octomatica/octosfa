@@ -22,6 +22,7 @@ import type { ErrorReporter } from "./errors.ts";
 import { healthRoutes } from "./health.ts";
 import { bindLocale, messages, validatorCompiler } from "./i18n/index.ts";
 import type { AccessLog } from "./modules/access-log/index.ts";
+import type { Assistant } from "./modules/assistant/index.ts";
 import type { Auth } from "./modules/auth/index.ts";
 import type { Catalog } from "./modules/catalog/index.ts";
 import { type Chat, MAX_FRAME_BYTES } from "./modules/chat/index.ts";
@@ -74,6 +75,8 @@ export interface AppDeps {
    * version of every mobile response.
    */
   releases: Releases;
+  /** The help assistant of the admin (ADR-0122). */
+  assistant: Assistant;
   /** Sentry (task 0.11); unset — server errors are only logged. */
   errors?: ErrorReporter | undefined;
 }
@@ -301,6 +304,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       await admin.register(deps.chat.adminRoutes);
       await admin.register(deps.accessLog.adminRoutes);
       await admin.register(deps.releases.adminRoutes);
+      await admin.register(deps.assistant.adminRoutes);
     },
     { prefix: SURFACES.admin.prefix },
   );

@@ -37,7 +37,35 @@ describe("loadConfig", () => {
       sentry: undefined,
       photoStorage: undefined,
       minAppVersion: "0.0.0",
+      assistant: {
+        apiKey: undefined,
+        model: "claude-opus-5-5",
+        limits: { userDaily: 50, clientMonthly: 3000 },
+      },
     });
+  });
+
+  test("the help assistant (ADR-0122): the key, the model and the limits", () => {
+    expect(
+      loadConfig({
+        ...valid,
+        ANTHROPIC_API_KEY: SECRET,
+        ASSISTANT_MODEL: "claude-haiku-5-5",
+        ASSISTANT_USER_DAILY_LIMIT: "20",
+        ASSISTANT_CLIENT_MONTHLY_LIMIT: "",
+      }).assistant,
+    ).toEqual({
+      apiKey: SECRET,
+      model: "claude-haiku-5-5",
+      limits: { userDaily: 20, clientMonthly: 3000 },
+    });
+    const problems = problemsOf({
+      ...valid,
+      ANTHROPIC_API_KEY: SECRET,
+      ASSISTANT_USER_DAILY_LIMIT: "0",
+    });
+    expect(problems).toEqual([expect.stringMatching(/^ASSISTANT_USER_DAILY_LIMIT /)]);
+    expect(problems.join()).not.toContain(SECRET);
   });
 
   test("MIN_APP_VERSION: a version with an optional build number (ADR-0044)", () => {

@@ -10,8 +10,9 @@
 # (ADR-0075); a push to main runs them by `mobile_it`.
 # `mobile_release` gates the quick checks of the release path (task 7.9, ADR-0095): actionlint over every
 # workflow, shellcheck of apps/mobile/tool/, the app's CHANGELOG.md against its pubspec.yaml.
-# `help` — the admin help articles (docs/help/, ADR-0084) changed: the `ts` job tests the admin even
-# if turbo finds no package changed (it sees none in docs/).
+# `help` — the admin help articles (docs/help/, ADR-0084) changed: the `ts` job tests the admin and the
+# API (the knowledge of the assistant, ADR-0122 п. 4) even if turbo finds no package changed (it sees
+# none in docs/); `e2e` runs too, the articles are in both images.
 # `loadtest` — the load-test stand (infra/loadtest/, ADR-0093): its history.sql is run by the tests of
 # the API and the worker, which turbo does not see as affected; the `ts` job runs them.
 # `staging` gates the staging deploy scripts job: infra/staging, the images and what they contain
@@ -39,11 +40,11 @@ match() {
 common='^(\.github/workflows/ci\.yml|scripts/ci/|scripts/coverage-changed-lines|contracts/|\.nvmrc$)'
 ts_re="$common|^(demo/|docs/help/|infra/loadtest/|apps/(admin|api|worker)/|packages/|scripts/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|turbo\.json$|tsconfig\.base\.json$|biome\.json$|\.claude/)"
 dart_re="$common|^(demo/|apps/mobile/)"
-e2e_re="$common|^(apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
-mobile_it_re="$common|^(apps/(mobile|api)/|packages/(db|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
+e2e_re="$common|^(docs/help/|apps/(admin|api|worker)/|packages/(db|api-client|config|help)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
+mobile_it_re="$common|^(apps/(mobile|api)/|packages/(db|config|help)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|\.dockerignore$)"
 mobile_flows_re="$common|^apps/mobile/"
 mobile_release_re='^(\.github/(workflows/|actionlint\.yaml$)|scripts/release/|scripts/ci/install-actionlint\.sh$|apps/mobile/(tool/|pubspec\.yaml$|CHANGELOG\.md$))'
-staging_re="$common|^(infra/staging/|docs/help/|infra/postgres/|\.github/workflows/deploy-staging\.yml$|apps/(admin|api|worker)/|packages/(db|api-client|config)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
+staging_re="$common|^(infra/staging/|docs/help/|infra/postgres/|\.github/workflows/deploy-staging\.yml$|apps/(admin|api|worker)/|packages/(db|api-client|config|help)/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.pnpmfile\.cjs$|tsconfig\.base\.json$|\.dockerignore$)"
 db_re='^(\.github/workflows/ci\.yml|\.nvmrc$|pnpm-lock\.yaml$|packages/db/|infra/postgres/)'
 
 echo "ts=$(match "$ts_re")"
