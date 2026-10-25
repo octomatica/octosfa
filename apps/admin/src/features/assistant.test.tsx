@@ -189,6 +189,48 @@ describe("«Ask assistant»", () => {
     expect(results.getByRole("link", { name: "Clients and projects" })).toBeTruthy();
   });
 
+  test("an answer cannot carry HTML, pictures or other links", async () => {
+    await open("/tenants", platformAdmin(), {
+      answer: () =>
+        sse(
+          {
+            type: "delta",
+            text: '<img src=x onerror="alert(1)"> ![pic](help:faq) <https://evil.example> [x](javascript:alert(1)) [FAQ](help:faq)',
+          },
+          { type: "done", articles: [], screens: [], truncated: false },
+        ),
+    });
+    const p = await openPanel();
+    await askIn(p, "Q");
+    const conversation = await p.findByRole("list", { name: "Conversation" });
+    await within(conversation).findByRole("button", { name: "Helpful" });
+    expect(conversation.querySelector("img")).toBeNull();
+    expect(
+      within(conversation)
+        .getAllByRole("link")
+        .map((a) => a.getAttribute("href")),
+    ).toEqual(["/help?article=faq"]);
+    expect(within(conversation).getByText(/onerror/)).toBeTruthy();
+  });
+
+  test("the limit of the company this month", async () => {
+    await open("/tenants", platformAdmin(), {
+      answer: () =>
+        json(429, {
+          statusCode: 429,
+          error: "Too Many Requests",
+          message: "limit",
+          code: "assistant_limit",
+          scope: "client",
+        }),
+    });
+    const p = await openPanel();
+    await askIn(p, "Q");
+    expect((await p.findByRole("alert")).textContent).toBe(
+      "The limit of questions of your company for this month is used up. The answer may be in Help.",
+    );
+  });
+
   test("A-6: the provider fails after some text: the text stays, «unavailable»", async () => {
     await open("/tenants", platformAdmin(), {
       answer: () =>

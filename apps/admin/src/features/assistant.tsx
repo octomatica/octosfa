@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { AssistantIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
+import { useLanguage } from "@/i18n/locale";
 import { useApi } from "@/lib/api-context";
 import { Conversation } from "@/lib/assistant";
 import type { SessionUser } from "@/lib/session";
@@ -16,8 +17,10 @@ const AssistantPanel = lazy(() =>
 /** Whether the assistant is on, and the suggestions of the screen (ADR-0122 п. 8). */
 function useAssistantStatus(projectId: string | undefined, route: string) {
   const { client } = useApi();
+  const { locale } = useLanguage();
   return useQuery({
-    queryKey: ["assistant", projectId ?? null, route] as const,
+    // The suggestions are in the language of the interface.
+    queryKey: ["assistant", projectId ?? null, route, locale] as const,
     queryFn: async () => {
       const { data } = await client.GET("/api/admin/v1/assistant", {
         params: { query: { ...(projectId ? { project_id: projectId } : {}), route } },

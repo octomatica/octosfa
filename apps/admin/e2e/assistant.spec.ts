@@ -47,7 +47,7 @@ test.describe("in Russian", () => {
     await expect(answer.getByRole("link", { name: "сайте" })).toHaveCount(0);
     const articles = answer.getByRole("navigation", { name: "Статьи справки" });
     await expect(articles.getByRole("link", { name: "Точки" })).toBeVisible();
-    await expect(answer.getByRole("button", { name: "Полезно" })).toBeVisible();
+    await expect(answer.getByRole("button", { name: "Полезно", exact: true })).toBeVisible();
 
     // The link opens the article in Help, the panel stays; the button goes back to the screen.
     await articles.getByRole("link", { name: "Точки" }).click();
@@ -66,7 +66,7 @@ test("A-3: the follow-up question and another screen", async ({ page }) => {
   await page.getByRole("button", { name: "Ask assistant" }).click();
   const panel = page.getByRole("complementary", { name: "Assistant" });
   await ask(page, panel, "Your question", "How do I import outlets from Excel?");
-  await expect(panel.getByRole("button", { name: "Helpful" })).toHaveCount(1);
+  await expect(panel.getByRole("button", { name: "Helpful", exact: true })).toHaveCount(1);
 
   // Another screen: the panel and the conversation stay.
   await goToSection(page, "Visits");
@@ -91,7 +91,7 @@ test("A-4: the observer gets no article and no screen of the Project admin", asy
   await ask(page, panel, "Your question", "How do I change the visit template?");
   const answer = panel.getByRole("list", { name: "Conversation" });
   await expect(answer.getByText("Your role cannot do this", { exact: false })).toBeVisible();
-  await expect(answer.getByRole("button", { name: "Helpful" })).toBeVisible();
+  await expect(answer.getByRole("button", { name: "Helpful", exact: true })).toBeVisible();
   // The link to the article of the Project admin is removed, its text stays.
   await expect(answer.getByText("See Visit template.", { exact: false })).toBeVisible();
   await expect(answer.getByRole("link")).toHaveCount(0);

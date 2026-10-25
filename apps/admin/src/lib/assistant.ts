@@ -214,7 +214,8 @@ export class Conversation {
     this.update(id, { rating });
     try {
       await this.client.POST("/api/admin/v1/assistant/feedback", {
-        body: { rating, articles: exchange.articles.map((a) => a.id) },
+        // The API takes at most 10 articles (as many as turns of a conversation).
+        body: { rating, articles: exchange.articles.slice(0, MAX_HISTORY_TURNS).map((a) => a.id) },
       });
     } catch {
       // A rating is a hint for the help writers, not worth an error on the screen.

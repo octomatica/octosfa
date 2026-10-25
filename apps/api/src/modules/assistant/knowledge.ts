@@ -33,9 +33,10 @@ export interface HelpLibrary {
  * article throws, naming its file.
  */
 export function readHelp(dir: string = HELP_DIR): HelpLibrary {
+  // A common article must be there in English; its Russian pair may be missing, as in a section.
   const root = new Set(readdirSync(dir));
-  const files = COMMON_ARTICLE_IDS.flatMap((id) => [`${id}.md`, `${id}.ru.md`]).filter((f) =>
-    root.has(f),
+  const files = COMMON_ARTICLE_IDS.flatMap((id) => [`${id}.md`, `${id}.ru.md`]).filter(
+    (f) => !f.endsWith(".ru.md") || root.has(f),
   );
   for (const section of HELP_SECTION_DIRS)
     for (const name of readdirSync(join(dir, section)).sort())

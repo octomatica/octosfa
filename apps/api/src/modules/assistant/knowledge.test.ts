@@ -53,9 +53,15 @@ describe("readHelp", () => {
     const dir = folder({
       "faq.md": article("FAQ"),
       "faq.ru.md": article("Вопросы"),
+      "assistant.md": article("Assistant"),
       "observer/a.md": "no frontmatter",
     });
     expect(() => readHelp(dir)).toThrow("docs/help/observer/a.md");
+  });
+
+  test("a missing common article throws", () => {
+    const dir = folder({ "faq.md": article("FAQ"), "observer/a.md": article("A") });
+    expect(() => readHelp(dir)).toThrow("assistant.md");
   });
 });
 

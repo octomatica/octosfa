@@ -281,6 +281,18 @@ describe("Conversation", () => {
     expect(await feedback[0]?.json()).toEqual({ rating: "down", articles: ["faq"] });
   });
 
+  test("a rating sends at most 10 articles, as the API takes", async () => {
+    const articles = Array.from({ length: 12 }, (_, i) => ({ id: `a${i}`, title: `A${i}` }));
+    const server = new FakeServer()
+      .on(`POST ${API}/answer`, () => stream(sse(done({ articles }))))
+      .on(`POST ${API}/feedback`, () => new Response(null, { status: 204 }));
+    const c = await conversation(server);
+    await c.ask("Q", {});
+    await c.rate(c.get()[0]?.id ?? 0, "up");
+    const body = await server.requests.find((r) => r.url.endsWith("/feedback"))?.json();
+    expect(body.articles).toHaveLength(10);
+  });
+
   test("a failed rating is kept on the screen; an answer still coming is not rated", async () => {
     const server = new FakeServer().on(`POST ${API}/answer`, () => stream(sse(done())));
     server.on(`POST ${API}/feedback`, () => {
