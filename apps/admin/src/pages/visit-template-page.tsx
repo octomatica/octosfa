@@ -119,13 +119,19 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
             <form className="grid gap-4" onSubmit={(e) => void upload(e)} noValidate>
               <div className="grid gap-2">
                 <Label htmlFor="template-file">{m.file}</Label>
-                <Input
-                  id="template-file"
-                  ref={fileInput}
-                  type="file"
-                  accept="application/json,.json"
-                  onChange={() => setOutcome(undefined)}
-                />
+                <div className="flex gap-2">
+                  <Input
+                    id="template-file"
+                    ref={fileInput}
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={() => setOutcome(undefined)}
+                  />
+                  <Button type="submit" variant="outline" disabled={busy}>
+                    <ImportIcon className="size-4" />
+                    {m.upload}
+                  </Button>
+                </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button asChild variant="outline">
@@ -133,10 +139,6 @@ function DraftCard({ projectId, hasCurrent }: { projectId: string; hasCurrent: b
                     <BuilderIcon className="size-4" />
                     {m.openBuilder}
                   </Link>
-                </Button>
-                <Button type="submit" variant="outline" disabled={busy}>
-                  <ImportIcon className="size-4" />
-                  {m.upload}
                 </Button>
                 <Button
                   type="button"

@@ -17,7 +17,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import type { Template } from "@sfa/config";
-import { AddIcon, DeleteIcon, DragIcon, RemoveIcon } from "@/components/icons";
+import { DeleteIcon, DragIcon, RemoveIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import {
@@ -407,7 +407,6 @@ function OptionsEditor({ question }: { question: QuestionNode }) {
           size="sm"
           onClick={() => edit((d) => addOption(d, question.id, published).doc)}
         >
-          <AddIcon className="size-4" />
           {b.addOption}
         </Button>
       </div>

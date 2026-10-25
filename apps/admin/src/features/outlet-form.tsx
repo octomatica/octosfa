@@ -1,7 +1,7 @@
 import type { components } from "@sfa/api-client";
 import type * as React from "react";
 import { type FormEvent, useMemo, useState } from "react";
-import { AddIcon, RemoveIcon } from "@/components/icons";
+import { RemoveIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -195,7 +195,6 @@ export function OutletForm({
               setNextRow((n) => n + 1);
             }}
           >
-            <AddIcon className="size-4" />
             {t.addAttribute}
           </Button>
           <p className="text-xs text-muted-foreground">{t.emptyRemoves}</p>
