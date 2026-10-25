@@ -7,12 +7,20 @@ import { type HelpArticle, parseArticle } from "./help";
 import { englishFiles, fileOf, idOf } from "./help-content";
 
 const FILES = import.meta.glob<string>(
-  ["../../../../docs/help/*/*.md", "../../../../docs/help/faq.md"],
+  [
+    "../../../../docs/help/*/*.md",
+    "../../../../docs/help/faq.md",
+    "../../../../docs/help/assistant.md",
+  ],
   { query: "?raw", import: "default", eager: true },
 );
 
 const RU_FILES = import.meta.glob<string>(
-  ["../../../../docs/help/*/*.ru.md", "../../../../docs/help/faq.ru.md"],
+  [
+    "../../../../docs/help/*/*.ru.md",
+    "../../../../docs/help/faq.ru.md",
+    "../../../../docs/help/assistant.ru.md",
+  ],
   { query: "?raw", import: "default", eager: true },
 );
 

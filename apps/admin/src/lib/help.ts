@@ -45,13 +45,17 @@ export function helpRoles(user: SessionUser | undefined, projectId?: string): Se
   return sharedHelpRoles(user.is_platform_admin, memberships, projectId);
 }
 
-/** The tree of the help page: sections with articles, empty ones left out, the FAQ apart. */
+/**
+ * The tree of the help page: sections with articles, empty ones left out; the common articles (the
+ * assistant) and the FAQ apart, the FAQ last.
+ */
 export function helpTree(visible: readonly HelpArticle[]) {
   return {
     sections: HELP_SECTIONS.map((s) => ({
       ...s,
       articles: visible.filter((a) => a.section === s.dir),
     })).filter((s) => s.articles.length > 0),
+    common: visible.filter((a) => a.section === undefined && a.id !== FAQ_ID),
     faq: visible.find((a) => a.id === FAQ_ID),
   };
 }

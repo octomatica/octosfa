@@ -12,7 +12,7 @@ export const HELP_ROLES: readonly HelpRole[] = [
   "observer",
 ];
 
-/** Folders of `docs/help/` in the order of the tree; the FAQ is its own item. */
+/** Folders of `docs/help/` in the order of the tree; the common articles are items of their own. */
 export const HELP_SECTION_DIRS = [
   "platform-admin",
   "project-admin",
@@ -24,10 +24,16 @@ export type HelpSectionDir = (typeof HELP_SECTION_DIRS)[number];
 
 export const FAQ_ID = "faq";
 
+/** The article about the assistant of the admin (#144), for every role. */
+export const ASSISTANT_ID = "assistant";
+
+/** Articles of `docs/help/` outside the sections, for every role: items of the tree after them. */
+export const COMMON_ARTICLE_IDS: readonly string[] = [ASSISTANT_ID, FAQ_ID];
+
 export interface HelpArticle {
-  /** Path in `docs/help/` without `.md`: `project-admin/outlets`, `faq`. */
+  /** Path in `docs/help/` without `.md`: `project-admin/outlets`, `faq`, `assistant`. */
   id: string;
-  /** Folder of the section; `undefined` — the FAQ. */
+  /** Folder of the section; `undefined` — a common article (the FAQ, the assistant). */
   section: string | undefined;
   title: string;
   roles: HelpRole[];
@@ -97,10 +103,10 @@ export function parseArticle(id: string, raw: string, file = `${id}.md`): HelpAr
   const section = slash === -1 ? undefined : id.slice(0, slash);
   if (
     section === undefined
-      ? id !== FAQ_ID
+      ? !COMMON_ARTICLE_IDS.includes(id)
       : !(HELP_SECTION_DIRS as readonly string[]).includes(section)
   )
-    fail("not in a section folder and not the FAQ");
+    fail("not in a section folder and not a common article");
   if (section !== undefined && id.indexOf("/", slash + 1) !== -1) fail("nested folder");
 
   return {
@@ -142,7 +148,7 @@ export function helpRoles(
   return roles;
 }
 
-/** Articles for these roles, in the order of the tree: sections, then the FAQ. */
+/** Articles for these roles, in the order of the tree: sections, then the common articles. */
 export function visibleArticles(
   articles: readonly HelpArticle[],
   roles: ReadonlySet<HelpRole>,

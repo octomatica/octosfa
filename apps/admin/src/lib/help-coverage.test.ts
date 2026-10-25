@@ -2,7 +2,7 @@
 // for every role it is open to. A new route fails here until it gets its roles (`ROUTE_ROLES` of
 // `@sfa/help`, also read by the assistant of the API, ADR-0122 п. 5) and an article.
 
-import { NOT_SCREENS, ROUTE_ROLES } from "@sfa/help";
+import { COMMON_ARTICLE_IDS, NOT_SCREENS, ROUTE_ROLES } from "@sfa/help";
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, test } from "vitest";
 import { createAppRouter } from "../router";
@@ -63,9 +63,11 @@ describe("help coverage", () => {
       }
   });
 
-  test("the FAQ is there for every role", () => {
+  test("the common articles (the FAQ, the assistant) are there for every role", () => {
     for (const role of ALL)
-      expect(visibleArticles(HELP_ARTICLES, new Set([role])).map((a) => a.id)).toContain("faq");
+      expect(visibleArticles(HELP_ARTICLES, new Set([role])).map((a) => a.id)).toEqual(
+        expect.arrayContaining([...COMMON_ARTICLE_IDS]),
+      );
   });
 
   // ADR-0094 п. 10: «an article together with the feature» means both languages.

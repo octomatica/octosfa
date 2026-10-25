@@ -11,9 +11,10 @@
 | `supervisor/*.md` | раздел «Supervisor» |
 | `observer/*.md` | раздел «Client observer» |
 | `faq.md` | FAQ — отдельный пункт дерева |
+| `assistant.md` | «ИИ-помощник» ([#144](https://github.com/champion-automatica/octosfa/issues/144)) — отдельный пункт дерева перед FAQ, для всех ролей |
 | `*.ru.md` | русская версия статьи рядом с английской: `outlets.ru.md`, `faq.ru.md` |
 
-Других папок и вложенных папок нет: статья вне раздела ломает тесты админки.
+Других папок и вложенных папок нет. Общие статьи в корне перечислены в `COMMON_ARTICLE_IDS` пакета `@sfa/help`; новую общую статью добавляют туда и в `import.meta.glob` файлов `apps/admin/src/lib/help-content.ts` и `help-texts.ts`. Другие файлы в корне не читаются: ни админка, ни помощник их не видят.
 
 ## Формат статьи
 

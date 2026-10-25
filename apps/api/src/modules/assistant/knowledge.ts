@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  COMMON_ARTICLE_IDS,
   HELP_ROLES,
   HELP_SECTION_DIRS,
   type HelpArticle,
@@ -26,12 +27,17 @@ export interface HelpLibrary {
 }
 
 /**
- * The articles of a `docs/help/` folder: `<section>/<name>.md` and `faq.md` in English, their
- * `.ru.md` pairs in Russian (an article without its pair stays English, as in the admin). `README.md`
- * describes the format and is not an article. A broken article throws, naming its file.
+ * The articles of a `docs/help/` folder: `<section>/<name>.md` and the common ones (`faq.md`,
+ * `assistant.md`) in English, their `.ru.md` pairs in Russian (an article without its pair stays
+ * English, as in the admin). `README.md` describes the format and is not an article. A broken
+ * article throws, naming its file.
  */
 export function readHelp(dir: string = HELP_DIR): HelpLibrary {
-  const files: string[] = ["faq.md", "faq.ru.md"];
+  // A common article must be there in English; its Russian pair may be missing, as in a section.
+  const root = new Set(readdirSync(dir));
+  const files = COMMON_ARTICLE_IDS.flatMap((id) => [`${id}.md`, `${id}.ru.md`]).filter(
+    (f) => !f.endsWith(".ru.md") || root.has(f),
+  );
   for (const section of HELP_SECTION_DIRS)
     for (const name of readdirSync(join(dir, section)).sort())
       if (name.endsWith(".md")) files.push(`${section}/${name}`);

@@ -16,15 +16,16 @@ describe("readHelp", () => {
     expect(en.length).toBeGreaterThan(20);
     expect(ru.map((a) => a.id)).toEqual(en.map((a) => a.id));
     expect(en.map((a) => a.id)).toContain("faq");
+    expect(en.map((a) => a.id)).toContain("assistant");
     expect(en.map((a) => a.id)).toContain("project-admin/outlets");
     expect(library.article("ru", "project-admin/outlets")?.title).toBe("Точки");
     expect(library.article("en", "project-admin/outlets")?.title).toBe("Outlets");
     expect(library.article("en", "nowhere")).toBeUndefined();
   });
 
-  test("the order of the tree: sections, then the FAQ", () => {
+  test("the order of the tree: sections, then the common articles, the FAQ last", () => {
     const ids = library.articles("en").map((a) => a.id);
-    expect(ids.at(-1)).toBe("faq");
+    expect(ids.slice(-2)).toEqual(["assistant", "faq"]);
     expect(ids[0]?.startsWith("platform-admin/")).toBe(true);
   });
 
@@ -42,18 +43,25 @@ describe("readHelp", () => {
       "faq.ru.md": article("Вопросы"),
       "observer/a.md": article("A"),
       "observer/notes.txt": "not an article",
+      "assistant.md": article("Assistant"),
     });
     const own = readHelp(dir);
-    expect(own.articles("ru").map((a) => a.title)).toEqual(["A", "Вопросы"]);
+    expect(own.articles("ru").map((a) => a.title)).toEqual(["A", "Assistant", "Вопросы"]);
   });
 
   test("a broken article throws, naming its file", () => {
     const dir = folder({
       "faq.md": article("FAQ"),
       "faq.ru.md": article("Вопросы"),
+      "assistant.md": article("Assistant"),
       "observer/a.md": "no frontmatter",
     });
     expect(() => readHelp(dir)).toThrow("docs/help/observer/a.md");
+  });
+
+  test("a missing common article throws", () => {
+    const dir = folder({ "faq.md": article("FAQ"), "observer/a.md": article("A") });
+    expect(() => readHelp(dir)).toThrow("assistant.md");
   });
 });
 

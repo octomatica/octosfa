@@ -48,6 +48,10 @@ describe("parseArticle", () => {
     expect(a).toMatchObject({ section: undefined, routes: [], order: 0, body: "Q?" });
   });
 
+  test("the assistant is a common article too, with no section", () => {
+    expect(parseArticle("assistant", front("title: A\nroles: [observer]")).section).toBeUndefined();
+  });
+
   test("an empty list item is dropped", () => {
     expect(parseArticle("faq", front("title: A\nroles: [observer, ]")).roles).toEqual(["observer"]);
   });

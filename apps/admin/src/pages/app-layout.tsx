@@ -8,6 +8,7 @@ import {
   HelpIcon,
   ProjectsIcon,
 } from "@/components/icons";
+import { AssistantButton } from "@/features/assistant";
 import { ChatRealtimeConnection } from "@/features/chats/realtime";
 import { ExportsMenu } from "@/features/exports";
 import { ScreenHelp } from "@/features/help-panel";
@@ -18,8 +19,9 @@ import { canUseChats, canViewAppVersions, canViewReports } from "@/lib/access";
 import { useApi } from "@/lib/api-context";
 
 /**
- * Frame of the signed-in screens: navigation, help (task 7.11), the user, sign-out; on the screens of
- * a project — its side menu (issue 322), except the wide visit builder, which needs the whole window.
+ * Frame of the signed-in screens: navigation, help (task 7.11), the assistant (issue 144), the user,
+ * sign-out; on the screens of a project — its side menu (issue 322), except the wide visit builder,
+ * which needs the whole window.
  */
 export function AppLayout() {
   const api = useApi();
@@ -73,6 +75,7 @@ export function AppLayout() {
             {projectId && user && canViewReports(user, projectId) && (
               <ExportsMenu projectId={projectId} />
             )}
+            {user && <AssistantButton key={user.id} user={user} />}
             <ScreenHelp user={user} />
             <Link to="/help" className="flex items-center gap-1.5 [&.active]:font-semibold">
               <HelpIcon className="size-4" />
