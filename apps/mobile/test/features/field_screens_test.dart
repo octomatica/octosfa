@@ -693,7 +693,7 @@ void main() {
       await seedField(db);
       await addVisit('v-wait', VisitStatus.completed);
       await show(tester);
-      final until = DateTime.utc(2026, 10, 25, 10);
+      final until = DateTime.now().toUtc().add(const Duration(days: 2));
       status.add(SyncStatus(pendingVisits: 1, uploadUntil: until));
       await tester.pumpAndSettle();
       expect(find.textContaining('Upload possible until'), findsOneWidget);
