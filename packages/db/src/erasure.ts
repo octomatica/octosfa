@@ -583,6 +583,21 @@ export async function locationExport(
   return rows;
 }
 
+/**
+ * Points of the location log of an account that arrived after its anonymization (ADR-0124 п. 11):
+ * an access token of its phone stays valid up to 15 minutes after the revocation, and a batch begun
+ * before the anonymization commits after it. Deletes them; only for an anonymized account.
+ */
+export async function deleteLatePoints(pool: pg.Pool, userId: string): Promise<number> {
+  const result = await pool.query(
+    `DELETE FROM location_point
+      WHERE id IN (${ACCOUNT_POINTS})
+        AND EXISTS (SELECT 1 FROM "user" u WHERE u.id = $1 AND u.email ~ $2)`,
+    [userId, ANONYMIZED_EMAIL.source],
+  );
+  return result.rowCount ?? 0;
+}
+
 export type AnonymizeResult =
   | { outcome: "anonymized"; number: number; name: string }
   | { outcome: "already" | "platform_admin" | "not_found" };

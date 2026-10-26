@@ -45,6 +45,7 @@ gdpr anonymize-user anna@client.example --execute       # спросит email �
 - Platform admin команда не обезличивает. Повтор с новым адресом `former-employee-N@anonymized.invalid` отвечает «anonymized already».
 - Сообщения человека в чатах остаются и показываются от «Former employee N» (`chat messages kept` в отчёте). Если клиент просит ещё и выписку переписки — сделайте её **до** обезличивания (ниже): потом старый email человека не находится.
 - Точки журнала координат человека удаляются во всех проектах, в той же транзакции (`location points to delete` в отчёте): без человека они клиенту не нужны, а по ним его легко узнать. Нужна выписка координат — сделайте её **до** обезличивания.
+- Телефон человека может прислать точки ещё до 15 минут после обезличивания (пока живёт его токен доступа). Через 15 минут повторите команду по новому адресу: `gdpr anonymize-user former-employee-N@anonymized.invalid` покажет `location points arrived later: K`, тогда добавьте `--execute` — точки удалятся без подтверждения (поручение уже есть). Ответ `anonymized already, nothing changed` — поздних точек нет.
 
 ### Выписка переписки сотрудника
 
@@ -83,7 +84,7 @@ API_IMAGE="octosfa-api:$sha" ADMIN_IMAGE="octosfa-admin:$sha" docker compose -p 
 - Проект можно указать и названиями: `--tenant "Client" --project "Merch 2026"`.
 - Вывод: число точек, время первой и последней и строка `written: /export/location-export-<id>-<время>.csv` — файл на сервере `~/octosfa-staging/gdpr-export/`. Координаты в вывод не попадают.
 - Столбцы CSV: `measured_at` (время замера в UTC, исправленное на сдвиг часов телефона), `source` (`visit_start`, `visit_finish`, `photo`, `task_photo`, `day_map`), `lat`, `lon`, `accuracy_m`, `visit_id` (у точек визита), `received_at` (когда сервер принял), `clock_skew_ms` (на сколько часы телефона спешили, минус — отставали).
-- `no location points of this person in the project, nothing written` — точек нет: журнал не включали, срок истёк или человек уже обезличен.
+- `no location points of this person in the project, nothing written` — точек нет: журнал не включали или срок истёк. Обезличенного человека по старому email команда не найдёт (`error: no account with this email…`).
 - Заберите файл (`scp`), передайте клиенту защищённым способом и **удалите его с сервера**: `rm ~/octosfa-staging/gdpr-export/location-export-…`.
 
 ### Удалить данные проекта

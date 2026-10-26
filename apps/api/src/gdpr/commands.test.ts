@@ -938,6 +938,30 @@ describe("location log (G-8)", () => {
     expect(after.lines.at(-1)).toBe(
       "no location points of this person in the project, nothing written",
     );
+
+    // A batch that arrives after the anonymization: the repeat by the new address deletes it.
+    await query(
+      ownerUrl,
+      `INSERT INTO location_point (id, tenant_id, project_id, user_id, source, lat, lon, accuracy_m,
+                                   measured_at, clock_skew_ms)
+       VALUES ('0a000000-0000-4000-8000-00000000019a', $1, $2, $3, 'day_map', 52.23, 21.01, 5,
+               '2026-10-16 10:00+00', 0)`,
+      [A.tenantId, A.project, MEMBER_A],
+    );
+    const late = io();
+    expect(await runAnonymizeUser(["former-employee-1@anonymized.invalid"], late.io)).toBe(0);
+    expect(late.lines).toEqual([
+      "Former employee 1 is anonymized already; location points arrived later: 1; to delete them run again with --execute",
+    ]);
+    expect(await points(MEMBER_A)).toBe(1);
+    const repeat = io();
+    expect(
+      await runAnonymizeUser(["former-employee-1@anonymized.invalid", "--execute"], repeat.io),
+    ).toBe(0);
+    expect(repeat.lines).toEqual([
+      "Former employee 1 is anonymized already; deleted 1 location point(s) that arrived later",
+    ]);
+    expect(await points(MEMBER_A)).toBe(0);
   });
 
   test("refuses an unknown project or email and bad arguments", async () => {

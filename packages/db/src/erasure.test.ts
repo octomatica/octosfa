@@ -10,6 +10,7 @@ import {
   BATCHED_TABLES,
   chatExport,
   createOwnerPool,
+  deleteLatePoints,
   eraseProject,
   eraseTenant,
   FINAL_ONLY_TABLES,
@@ -349,6 +350,20 @@ describe("location log (task L.4, G-8)", () => {
       expect(await findAccount(pool, `former-employee-1@${ANONYMIZED_DOMAIN}`)).toMatchObject({
         locationPoints: 0,
       });
+
+      // A batch of the phone that arrives after the anonymization (its access token lives up to
+      // 15 minutes): the repeat deletes it; an account not anonymized is not touched.
+      await ownerQuery(
+        ownerUrl,
+        `INSERT INTO location_point (id, tenant_id, project_id, user_id, source, lat, lon, accuracy_m,
+                                     measured_at, clock_skew_ms)
+         VALUES ('0a000000-0000-4000-8000-00000000019a', $1, $2, $3, 'day_map', 52.23, 21.01, 5,
+                 '2026-10-16 10:00+00', 0)`,
+        [A.tenant, A.project, A.user],
+      );
+      expect(await deleteLatePoints(pool, B.user)).toBe(0);
+      expect(await deleteLatePoints(pool, A.user)).toBe(1);
+      expect(await points()).toHaveLength(2);
     } finally {
       await pool.end();
     }

@@ -543,6 +543,18 @@ describe("location log (task L.4, G-7)", () => {
     await term(b, 90);
   });
 
+  test("with the log switched off the points still go by their term", async () => {
+    await query(db.ownerUrl, "DELETE FROM location_point");
+    await query(db.ownerUrl, "UPDATE project SET location_log_enabled = false WHERE id = $1", [
+      a.project,
+    ]);
+    await point(a, "2026-08-01 12:00+00");
+    const kept = await point(a, "2026-10-20 12:00+00");
+    const result = await runRetention({ db: app, files: undefined, logger, now: () => NOW });
+    expect(result).toMatchObject({ locationPoints: 1, failed: 0 });
+    expect(await left(a)).toEqual([kept]);
+  });
+
   test("more points than a batch are all deleted", async () => {
     await query(db.ownerUrl, "DELETE FROM location_point");
     await term(a, 7);

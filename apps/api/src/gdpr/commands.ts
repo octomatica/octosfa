@@ -16,6 +16,7 @@ import {
   archiveTenant,
   chatExport,
   createOwnerPool,
+  deleteLatePoints,
   eraseProject,
   eraseTenant,
   findAccount,
@@ -344,7 +345,20 @@ export async function runAnonymizeUser(argv: string[], io: GdprIO): Promise<numb
       return 1;
     }
     if (account.email.endsWith(`@${ANONYMIZED_DOMAIN}`)) {
-      io.print(`${account.name} is anonymized already, nothing changed`);
+      // Points sent by the phone in the minutes after the anonymization (ADR-0124 п. 11): the
+      // repeat by the new address deletes them, the person's deletion is ordered already.
+      if (account.locationPoints === 0) {
+        io.print(`${account.name} is anonymized already, nothing changed`);
+      } else if (!parsed.values.execute) {
+        io.print(
+          `${account.name} is anonymized already; location points arrived later: ${account.locationPoints}; to delete them run again with --execute`,
+        );
+      } else {
+        const deleted = await deleteLatePoints(pool, account.id);
+        io.print(
+          `${account.name} is anonymized already; deleted ${deleted} location point(s) that arrived later`,
+        );
+      }
       return 0;
     }
     if (account.isPlatformAdmin) {
