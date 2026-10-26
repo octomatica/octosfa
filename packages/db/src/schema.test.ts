@@ -17,6 +17,7 @@ import {
   configVersion,
   dbKeyCopy,
   device,
+  locationPoint,
   outlet,
   outletAssortment,
   outletAttribute,
@@ -175,5 +176,14 @@ test("messenger tables reference accounts and a chat of their own project", () =
     "created_by -> user.id",
     "tenant_id,project_id,chat_id -> chat.tenant_id,project_id,id",
     "tenant_id,project_id,chat_id,message_id -> chat_message.tenant_id,project_id,chat_id,id",
+  ]);
+});
+
+// ADR-0124 п. 8: a point belongs to an account (not the membership) and to its project; the visit
+// has no key — the start point may come before the visit.
+test("location log points reference the account and the project", () => {
+  expect(references(locationPoint)).toEqual([
+    "tenant_id,project_id -> project.tenant_id,id",
+    "user_id -> user.id",
   ]);
 });
