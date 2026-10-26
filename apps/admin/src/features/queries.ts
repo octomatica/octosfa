@@ -25,6 +25,9 @@ export const queryKeys = {
   cancelReasons: (projectId: string) => ["projects", projectId, "cancel-reasons"] as const,
   photoRetention: (projectId: string) => ["projects", projectId, "photo-retention"] as const,
   messengerSettings: (projectId: string) => ["projects", projectId, "messenger-settings"] as const,
+  locationSettings: (projectId: string) => ["projects", projectId, "location-settings"] as const,
+  locationDay: (projectId: string, userId: string, date: string) =>
+    ["projects", projectId, "location-points", userId, date] as const,
 };
 
 export function useTenants() {
@@ -395,10 +398,11 @@ const visitKeys = {
 };
 
 /** Pages of the visit list; the next page continues from the cursor of the previous one. */
-export function useVisits(projectId: string, q: VisitQuery) {
+export function useVisits(projectId: string, q: VisitQuery, enabled = true) {
   const { client } = useApi();
   return useInfiniteQuery({
     queryKey: visitKeys.list(projectId, q),
+    enabled,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) =>
       unwrap(
@@ -779,6 +783,63 @@ export function useUpdateMessengerSettings(projectId: string) {
       void queryClient.invalidateQueries({ queryKey: queryKeys.settings(projectId) });
       void queryClient.invalidateQueries({ queryKey: chatKeys.list(projectId) });
     },
+  });
+}
+
+/** The switch and the term of the location log (task L.6, ADR-0124 п. 9); admins only. */
+export function useLocationSettings(projectId: string, enabled = true) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: queryKeys.locationSettings(projectId),
+    enabled,
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/location-settings", {
+          params: { path: { projectId } },
+        }),
+      ),
+  });
+}
+
+/**
+ * Saves the location log settings; the answer replaces the cached ones. The switch is also a field
+ * of the project (the menu item «Day map»): the project is read again, and the day map with it.
+ */
+export function useUpdateLocationSettings(projectId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: components["schemas"]["UpdateLocationSettingsRequestInput"]) =>
+      unwrap(
+        await client.PATCH("/api/admin/v1/projects/{projectId}/location-settings", {
+          params: { path: { projectId } },
+          body,
+        }),
+      ),
+    onSuccess: (settings) => {
+      queryClient.setQueryData(queryKeys.locationSettings(projectId), settings);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId), exact: true });
+      void queryClient.invalidateQueries({ queryKey: ["projects", projectId, "location-points"] });
+    },
+  });
+}
+
+/**
+ * «Day map»: points of a staff member on a day of the project (ADR-0124 п. 12); `enabled` — a person
+ * and a day are chosen. A refusal is not retried: 403 and 404 do not change by asking again.
+ */
+export function useLocationDay(projectId: string, userId: string, date: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: queryKeys.locationDay(projectId, userId, date),
+    enabled: userId !== "" && date !== "",
+    retry: false,
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/location-points", {
+          params: { path: { projectId }, query: { user_id: userId, date } },
+        }),
+      ),
   });
 }
 

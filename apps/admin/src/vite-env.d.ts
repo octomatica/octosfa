@@ -9,4 +9,6 @@ interface ImportMetaEnv {
   readonly VITE_SENTRY_ENVIRONMENT?: string;
   /** Version of the build (commit sha). */
   readonly VITE_SENTRY_RELEASE?: string;
+  /** `none` — «Day map» without tiles (e2e); unset — Stadia Maps (ADR-0124 п. 13). */
+  readonly VITE_MAP_TILES?: string;
 }

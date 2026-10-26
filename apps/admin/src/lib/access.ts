@@ -199,3 +199,18 @@ export function canManageReportSettings(user: SessionUser, projectId: string): b
 export function canUseChats(user: SessionUser, projectId: string): boolean {
   return hasRole(user, projectId, ["project_admin", "supervisor"]);
 }
+
+/**
+ * Who opens «Day map» (task L.6, ADR-0124 п. 12, В3): the Project admin — the whole project, a
+ * supervisor — their subtree, while the location log of the project is on (В6). The observer and
+ * Platform admin do not; the API refuses them anyway.
+ */
+export function canViewDayMap(
+  user: SessionUser,
+  project: { id: string; location_log_enabled: boolean } | undefined,
+): boolean {
+  return (
+    project?.location_log_enabled === true &&
+    hasRole(user, project.id, ["project_admin", "supervisor"])
+  );
+}

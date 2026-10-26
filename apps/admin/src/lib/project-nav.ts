@@ -4,6 +4,7 @@
 import type { ComponentType } from "react";
 import {
   ChatsIcon,
+  DayMapIcon,
   HomeIcon,
   OutletsIcon,
   PlanIcon,
@@ -35,6 +36,7 @@ export type ProjectSectionPath =
   | "/projects/$projectId/tasks"
   | "/projects/$projectId/chats"
   | "/projects/$projectId/rejections"
+  | "/projects/$projectId/day-map"
   | "/projects/$projectId/plan"
   | "/projects/$projectId/outlets"
   | "/projects/$projectId/products"
@@ -63,12 +65,14 @@ const when = (shown: boolean, section: ProjectSection) => (shown ? [section] : [
 /**
  * Groups of the menu with the sections the user opens in the project; empty groups are left out.
  * `chats` — the messenger answered for the user (it is on and their role takes part), with the
- * unread count; none — no «Chats».
+ * unread count; none — no «Chats». `dayMap` — the location log of the project is on and the user's
+ * role sees it (`canViewDayMap`).
  */
 export function projectSections(
   user: SessionUser,
   projectId: string,
   chats?: { unread: number },
+  dayMap = false,
 ): ProjectSectionGroup[] {
   const m = t().projectNav;
   const reports = canViewReports(user, projectId);
@@ -105,6 +109,11 @@ export function projectSections(
           to: "/projects/$projectId/rejections",
           label: m.rejected,
           icon: RejectedIcon,
+        }),
+        ...when(dayMap, {
+          to: "/projects/$projectId/day-map",
+          label: m.dayMap,
+          icon: DayMapIcon,
         }),
       ],
     },

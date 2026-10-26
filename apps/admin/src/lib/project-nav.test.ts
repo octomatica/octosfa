@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { setLanguagePreference } from "@/i18n/locale";
 import { IDS, platformAdmin, projectAdmin, user } from "@/testing/fake-api";
-import type { Role } from "./access";
+import { canViewDayMap, type Role } from "./access";
 import { isSectionActive, projectSections } from "./project-nav";
 
 const menu = (u: ReturnType<typeof user>) =>
@@ -69,6 +69,32 @@ describe("the side menu of a project by role (issue 322)", () => {
     } finally {
       setLanguagePreference("system");
     }
+  });
+});
+
+describe("«Day map» (L.6, В3, В6)", () => {
+  const on = { id: IDS.project, location_log_enabled: true };
+  const off = { id: IDS.project, location_log_enabled: false };
+  const field = (u: ReturnType<typeof user>, project: typeof on) =>
+    projectSections(u, IDS.project, undefined, canViewDayMap(u, project))
+      .find((g) => g.label === "Field work")
+      ?.sections.map((s) => s.label);
+
+  test("the Project admin and a supervisor see it while the log is on, after the rejected uploads", () => {
+    expect(field(projectAdmin(), on)).toEqual(["Visits", "Tasks", "Rejected uploads", "Day map"]);
+    expect(field(member("supervisor"), on)).toEqual([
+      "Visits",
+      "Tasks",
+      "Rejected uploads",
+      "Day map",
+    ]);
+    expect(field(projectAdmin(), off)).toEqual(["Visits", "Tasks", "Rejected uploads"]);
+    expect(canViewDayMap(projectAdmin(), undefined)).toBe(false);
+  });
+
+  test("the observer and Platform admin never see it", () => {
+    expect(canViewDayMap(member("observer"), on)).toBe(false);
+    expect(canViewDayMap(platformAdmin(), on)).toBe(false);
   });
 });
 

@@ -53,3 +53,37 @@
     @apply bg-background text-foreground antialiased;
   }
 }
+
+/* «Day map» (task L.6): Leaflet's own controls and the accuracy circle in the colors of the theme. */
+.day-map.leaflet-container {
+  background: var(--muted);
+  font: inherit;
+}
+.day-map .leaflet-bar a {
+  background: var(--card);
+  color: var(--foreground);
+  border-color: var(--border);
+}
+.day-map .leaflet-bar a:hover,
+.day-map .leaflet-bar a:focus {
+  background: var(--accent);
+}
+.day-map .leaflet-control-attribution {
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 0.75rem;
+}
+.day-map .leaflet-control-attribution a {
+  color: var(--link);
+}
+.day-map .leaflet-marker-icon:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 9999px;
+}
+.day-map-accuracy {
+  stroke: var(--link);
+  stroke-width: 1.5;
+  fill: var(--link);
+  fill-opacity: 0.12;
+}

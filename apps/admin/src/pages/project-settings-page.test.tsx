@@ -35,6 +35,7 @@ const REASONS = `${API}/projects/${IDS.project}/cancel-reasons`;
 const REPORT_SETTINGS = `${API}/projects/${IDS.project}/report-settings`;
 const RETENTION = `${API}/projects/${IDS.project}/photo-retention`;
 const MESSENGER = `${API}/projects/${IDS.project}/messenger-settings`;
+const LOCATION = `${API}/projects/${IDS.project}/location-settings`;
 
 type Param = {
   key: string | null;
@@ -96,7 +97,13 @@ function server(initial = false) {
     team_chats_enabled: true,
     announcements_enabled: true,
   };
+  let location = { enabled: false, retention_days: 90 };
   const fake = new FakeServer()
+    .on(`GET ${LOCATION}`, () => json(200, location))
+    .on(`PATCH ${LOCATION}`, async (request) => {
+      location = { ...location, ...((await request.json()) as object) };
+      return json(200, location);
+    })
     .on(`GET ${MESSENGER}`, () => json(200, messenger))
     .on(`GET ${MESSENGER}/preview`, (request) => {
       const q = new URL(request.url).searchParams;
@@ -669,5 +676,92 @@ describe("messenger (M.9)", () => {
     await userEvent.click(within(form).getByRole("switch", { name: "On" }));
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
     expect(await within(form).findByRole("alert")).toBeTruthy();
+  });
+});
+
+describe("location log (L.6, В1, В2, В6)", () => {
+  const locationPatches = (fake: FakeServer) =>
+    Promise.all(
+      fake.requests
+        .filter((r) => r.method === "PATCH" && new URL(r.url).pathname === LOCATION)
+        .map((r) => r.clone().json()),
+    );
+
+  test("off by default; turning on warns about informing the staff and is saved with Save", async () => {
+    const fake = server();
+    await open(fake);
+    const form = await screen.findByRole("form", { name: "Location log" });
+    const toggle = within(form).getByRole("switch", { name: "On" }) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    expect(within(form).getByText(/phones stop saving points/)).toBeTruthy();
+    expect(within(form).queryByRole("note")).toBeNull();
+    expect((within(form).getByLabelText("Keep points, days") as HTMLInputElement).value).toBe("90");
+
+    await userEvent.click(toggle);
+    expect(within(form).getByRole("note").textContent).toMatch(/tell the field workers/);
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(async () =>
+      expect(await locationPatches(fake)).toEqual([{ enabled: true, retention_days: 90 }]),
+    );
+    await waitFor(() => expect(within(form).getByText("Saved")).toBeTruthy());
+    // Saved on: the project is read again for the menu item «Day map».
+    expect(fake.calls().filter((c) => c === `GET ${API}/projects/${IDS.project}`).length).toBe(2);
+  });
+
+  test("a shorter term asks to confirm, Cancel keeps it; a longer one is saved at once", async () => {
+    const fake = server();
+    await open(fake);
+    const form = await screen.findByRole("form", { name: "Location log" });
+    const days = within(form).getByLabelText("Keep points, days");
+    await userEvent.clear(days);
+    await userEvent.type(days, "30");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    const dialog = await screen.findByRole("alertdialog", {
+      name: "Shorten location log retention",
+    });
+    expect(dialog.textContent).toMatch(
+      /more than 30 days ago will be deleted within an hour\. Deleted points cannot be restored/,
+    );
+    await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(await locationPatches(fake)).toEqual([]);
+
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await userEvent.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Shorten retention",
+      }),
+    );
+    await waitFor(async () =>
+      expect(await locationPatches(fake)).toEqual([{ enabled: false, retention_days: 30 }]),
+    );
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+
+    await userEvent.clear(days);
+    await userEvent.type(days, "120");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    await waitFor(async () => expect((await locationPatches(fake)).length).toBe(2));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  });
+
+  test("a term out of 7–365 cannot be saved", async () => {
+    await open(server());
+    const form = await screen.findByRole("form", { name: "Location log" });
+    const days = within(form).getByLabelText("Keep points, days");
+    await userEvent.clear(days);
+    await userEvent.type(days, "6");
+    expect(within(form).getByText("From 7 to 365 days")).toBeTruthy();
+    expect(within(form).getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+    await userEvent.clear(days);
+    await userEvent.type(days, "366");
+    expect(within(form).getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(true);
+  });
+
+  test("a refused save is shown", async () => {
+    const fake = server().on(`PATCH ${LOCATION}`, () => refused(403, "Forbidden"));
+    await open(fake);
+    const form = await screen.findByRole("form", { name: "Location log" });
+    await userEvent.click(within(form).getByRole("switch", { name: "On" }));
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    expect((await within(form).findByRole("alert")).textContent).toMatch(/Forbidden/);
   });
 });

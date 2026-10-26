@@ -91,3 +91,18 @@ working offline. Change the fields and select **Save**: they are saved together.
 A **shorter** term asks to confirm, with the number of messages and files and the day of their
 deletion, as for photos: nothing is deleted earlier than 14 days from now. Select **Shorten
 retention** to confirm. Deleted messages and files cannot be restored.
+
+## Location log
+
+The app saves the coordinates it gets anyway — the start and finish of a visit, a photo, opening the
+map — and the admin shows them on **Day map**. It never asks for the location in the background and
+draws no track. Change the fields and select **Save**.
+
+- **On** — off by default in every project. Before turning it on, tell the field workers: coordinates
+  are their personal data, and the employer has to inform them. After their next sync the app shows
+  them an explanation once. Turned off, phones stop saving points after their next sync, points
+  waiting on the phones are not accepted, points already received are kept until their term and
+  **Day map** is hidden.
+- **Keep points, days** — from 7 to 365, 90 by default, counted from the measurement. A longer term
+  applies at once. A **shorter** term asks to confirm: older points are deleted within an hour.
+  Select **Shorten retention** to confirm. Deleted points cannot be restored.

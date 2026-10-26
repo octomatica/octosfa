@@ -80,5 +80,5 @@ Issues: L.2 [#399](https://github.com/champion-automatica/octosfa/issues/399), L
 ## Что нужно от владельца
 
 - ~~Ответы на В1–В6 и согласие с макетом~~ — получены 2026-10-26.
-- Домен админки staging в кабинете Stadia Maps (авторизация по домену, без ключа) — к задаче L.6.
+- Домен админки staging (`staging.sfa.octomatica.io`) в кабинете Stadia Maps (Manage Properties → Authentication Configuration; авторизация по домену, без ключа) — к задаче L.6: без него на staging «Карта дня» показывает точки без подложки.
 - Приёмка на staging по сценариям G-1–G-8.

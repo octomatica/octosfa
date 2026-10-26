@@ -16,6 +16,7 @@ import {
 import { useT } from "./i18n";
 import { type Area, listPath, redirectFor } from "./lib/access";
 import type { Api } from "./lib/api";
+import { isDay } from "./lib/day-map";
 import { parseReportSearch } from "./lib/reports";
 import { AccessLogPage } from "./pages/access-log-page";
 import { AppLayout } from "./pages/app-layout";
@@ -298,6 +299,21 @@ const visitRoute = createRoute({
 });
 
 /**
+ * «Day map» (task L.6, ADR-0124 п. 12): the Project admin and a supervisor while the location log is
+ * on; the API checks access. `?user=` and `?date=` — the staff member and the day of the project.
+ * Loaded on demand with Leaflet.
+ */
+const dayMapRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/projects/$projectId/day-map",
+  validateSearch: (search: Record<string, unknown>): { user?: string; date?: string } => ({
+    ...(typeof search.user === "string" ? { user: search.user } : {}),
+    ...(isDay(search.date) ? { date: search.date } : {}),
+  }),
+  component: lazyRouteComponent(() => import("./pages/day-map-page"), "DayMapPage"),
+});
+
+/**
  * Reports of a project (task 5.7): Platform admin, Project admin, a supervisor — of their team; the
  * API checks access. Loaded on demand with AG Grid and ECharts.
  */
@@ -356,6 +372,7 @@ const routeTree = rootRoute.addChildren([
     visitsRoute,
     visitRoute,
     visitRejectionsRoute,
+    dayMapRoute,
     reportsRoute,
     reportRoute,
     helpRoute,
