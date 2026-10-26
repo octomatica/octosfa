@@ -43,6 +43,7 @@ export function DayMapPage({ tiles = MAP_TILES }: { tiles?: MapTiles | undefined
   const date = search.date ?? (project ? todayIn(project.timezone) : "");
   const day = useLocationDay(projectId, userId, date);
   // Visits around the day name the outlet of a point: the outlet's date can differ from the project's.
+  // The first page (50) covers a day ±1 of one person; a point beyond it just has no outlet.
   const visits = useVisits(
     projectId,
     {

@@ -82,6 +82,8 @@ describe("point map", () => {
 
     rerender(<PointMap rows={ROWS} selected="p2" onSelect={onSelect} tiles={undefined} />);
     expect(marks()[1]?.querySelector("span")?.className).toMatch(/outline-foreground/);
+    expect(marks()[1]?.getAttribute("aria-pressed")).toBe("true");
+    expect(marks()[0]?.getAttribute("aria-pressed")).toBe("false");
     expect(marks()[0]?.querySelector("span")?.className).not.toMatch(/outline-foreground/);
     expect(paths(container)).toHaveLength(1);
     expect(paths(container)[0]?.getAttribute("class")).toMatch(/day-map-accuracy/);

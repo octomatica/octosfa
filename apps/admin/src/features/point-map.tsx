@@ -55,6 +55,8 @@ export function PointMap({
   const pick = useRef(onSelect);
   pick.current = onSelect;
   const hovered = useRef<string | undefined>(undefined);
+  /** The points the view was fitted to: names arriving later or another language keep the zoom. */
+  const fitted = useRef<string | undefined>(undefined);
   const chosen = useRef(selected);
   chosen.current = selected;
   const { resolved } = useTheme();
@@ -112,6 +114,7 @@ export function PointMap({
     if (!target || !group) return;
     group.clearLayers();
     markers.current.clear();
+    hovered.current = undefined;
     for (const row of rows) {
       const icon = document.createElement("span");
       icon.className = MARK[row.kind];
@@ -125,7 +128,10 @@ export function PointMap({
       })
         .on("click", () => pick.current(row.id))
         .on("keypress", (e) => {
-          if (e.originalEvent.key === "Enter" || e.originalEvent.key === " ") pick.current(row.id);
+          if (e.originalEvent.key !== "Enter" && e.originalEvent.key !== " ") return;
+          // Space on a button does not scroll the page.
+          e.originalEvent.preventDefault();
+          pick.current(row.id);
         })
         .on("mouseover", () => {
           hovered.current = row.id;
@@ -140,14 +146,10 @@ export function PointMap({
       marker.getElement()?.setAttribute("aria-label", label);
       markers.current.set(row.id, { marker, icon, row });
     }
-    const first = rows[0];
-    if (rows.length === 1 && first) target.setView([first.lat, first.lon], MAX_FIT_ZOOM);
-    else if (first) {
-      target.fitBounds(L.latLngBounds(rows.map((r) => [r.lat, r.lon])), {
-        padding: [40, 40],
-        maxZoom: MAX_FIT_ZOOM,
-      });
-    } else target.setView(...NO_POINTS);
+    // Same points with new names or in another language: the user's view stays.
+    const points = rows.map((r) => r.id).join();
+    if (points !== fitted.current) fit(target, rows);
+    fitted.current = points;
     drawCircles(circles.current, [chosen.current, hovered.current], markers.current);
   }, [rows, m]);
 
@@ -158,6 +160,7 @@ export function PointMap({
       const on = id === selected;
       icon.className = on ? `${MARK[row.kind]} ${SELECTED}` : MARK[row.kind];
       marker.setZIndexOffset(on ? 1000 : 0);
+      marker.getElement()?.setAttribute("aria-pressed", String(on));
       if (on) {
         const target = map.current;
         const at = L.latLng(row.lat, row.lon);
@@ -198,4 +201,16 @@ function drawCircles(group: L.LayerGroup | undefined, ids: (string | undefined)[
       interactive: false,
     }).addTo(group);
   }
+}
+
+/** The view over all points of the day; none — Central Europe. */
+function fit(target: L.Map, rows: readonly PointRow[]) {
+  const first = rows[0];
+  if (rows.length === 1 && first) target.setView([first.lat, first.lon], MAX_FIT_ZOOM);
+  else if (first) {
+    target.fitBounds(L.latLngBounds(rows.map((r) => [r.lat, r.lon])), {
+      padding: [40, 40],
+      maxZoom: MAX_FIT_ZOOM,
+    });
+  } else target.setView(...NO_POINTS);
 }

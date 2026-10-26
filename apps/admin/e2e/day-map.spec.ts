@@ -50,7 +50,7 @@ async function seed(): Promise<Geo> {
     [TEAM, "Team Walker", "field_worker", SUPERVISOR],
     [OTHER, "Other Walker", "field_worker", null],
   ] as const) {
-    const created = await call<{ id: string; password: string | null }>(
+    const created = await call<{ user: { id: string }; password: string | null }>(
       `${ADMIN_API}/projects/${project}/users`,
       {
         method: "POST",
@@ -59,12 +59,15 @@ async function seed(): Promise<Geo> {
       },
     );
     passwords[email] = created.password ?? "";
-    ids[email] = created.id;
+    ids[email] = created.user.id;
   }
   return { project, passwords, ids };
 }
 
-/** Yesterday in UTC, `YYYY-MM-DD`: points of a whole past day, inside the term and not ahead. */
+/**
+ * Yesterday in UTC, `YYYY-MM-DD`: a past day inside the term. The points are 06:12–07:24 UTC, the
+ * same day in Warsaw, so the day of the project matches even right after midnight.
+ */
 const yesterday = () => new Date(Date.now() - 24 * 3600 * 1000).toISOString().slice(0, 10);
 
 /** The team worker's phone sends a morning of points: the map, a visit with a photo. */
@@ -138,8 +141,8 @@ test("G-1, G-5, G-6: «Day map» shows the points of a day, by the team, while t
 
   await goToSection(page, "Day map");
   await expect(page.getByRole("heading", { name: "Day map: Geo Field" })).toBeVisible();
-  await page.getByLabel("Staff member").selectOption({ label: "Team Walker" });
-  await page.getByLabel("Day").fill(day);
+  await page.getByLabel("Staff member", { exact: true }).selectOption({ label: "Team Walker" });
+  await page.getByLabel("Day", { exact: true }).fill(day);
   const list = page.getByRole("region", { name: "Points of the day" });
   await expect(list.getByText(/^4 points · /)).toBeVisible();
   await expect(list.getByRole("button")).toHaveCount(4);
@@ -164,7 +167,7 @@ test("G-1, G-5, G-6: «Day map» shows the points of a day, by the team, while t
   await signIn(page, SUPERVISOR, geo.passwords[SUPERVISOR]);
   await page.getByRole("link", { name: "Geo Field", exact: true }).click();
   await goToSection(page, "Day map");
-  const staff = page.getByLabel("Staff member");
+  const staff = page.getByLabel("Staff member", { exact: true });
   await expect(staff.locator("option", { hasText: "Team Walker" })).toHaveCount(1);
   await expect(staff.locator("option", { hasText: "Other Walker" })).toHaveCount(0);
   await page.goto(`/projects/${geo.project}/day-map?user=${geo.ids[OTHER]}&date=${day}`);
