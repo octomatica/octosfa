@@ -9,6 +9,8 @@ The section of a version is the release note testers get with the build. CI warn
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-10-26
+
 ### Added
 
 - Number fields and multiline text have a bar above the keyboard with ↑/↓ to the previous or next field and «Done», on iPhone and Android alike: prices down a SKU list can be entered without touching the list.
