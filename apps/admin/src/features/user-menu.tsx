@@ -1,7 +1,10 @@
 // The user menu of the header (task 7.10, RFC-4): who is signed in, the theme System / Light / Dark,
-// the language System / English / Русский (ADR-0094 п. 2), «Sign out».
+// the language System / English / Русский (ADR-0094 п. 2), «What OctoSFA can do» (issue 398),
+// «Sign out».
+
+import { Link } from "@tanstack/react-router";
 import { useEffect, useId, useRef, useState } from "react";
-import { ChevronDownIcon, SignOutIcon, UserIcon } from "@/components/icons";
+import { ChevronDownIcon, ShowcaseIcon, SignOutIcon, UserIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { useT } from "@/i18n";
 import { LANGUAGE_PREFERENCES, setLanguagePreference, useLanguage } from "@/i18n/locale";
@@ -65,6 +68,12 @@ export function UserMenu({ email, onSignOut }: { email: string; onSignOut: () =>
             value={language}
             onChange={setLanguagePreference}
           />
+          <Button asChild variant="ghost" size="sm" className="justify-start">
+            <Link to="/features" onClick={() => setOpen(false)}>
+              <ShowcaseIcon className="size-4" />
+              {t.showcase}
+            </Link>
+          </Button>
           <Button variant="outline" size="sm" onClick={onSignOut}>
             <SignOutIcon className="size-4" />
             {t.signOut}

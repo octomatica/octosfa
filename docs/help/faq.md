@@ -37,7 +37,8 @@ the top bar opens all articles for your role, with search.
 
 Open the menu with your email at the top right and choose **System**, **Light** or **Dark** under
 **Theme**. **System** follows the setting of your computer. The choice is kept in this browser.
-**Sign out** is in the same menu.
+**What OctoSFA can do** (a page about the features of the system) and **Sign out** are in the same
+menu.
 
 ### How do I switch the language to Russian?
 
