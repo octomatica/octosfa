@@ -45,6 +45,9 @@ export interface DemoLocationSummary {
   accepted: number;
   duplicates: number;
   skipped: number;
+  /** First and last day with points; `null` — no completed visits in the window. */
+  first_day: string | null;
+  last_day: string | null;
 }
 
 /** The log is off in the project, or a named field worker is not in it. */
@@ -163,6 +166,19 @@ export function visitPoints(seed: string, userId: string, visits: readonly Visit
   return points;
 }
 
+/**
+ * Local dates whose visits get points: `days` back from yesterday, never today (the phone sends
+ * today's own points), never older than the term of the project less a day of time zones; at least yesterday.
+ */
+export function demoWindow(
+  today: string,
+  days: number,
+  retentionDays: number,
+): { from: string; to: string } {
+  const back = Math.max(1, Math.min(days, retentionDays - 1));
+  return { from: addDays(today, -back), to: addDays(today, -1) };
+}
+
 export async function seedDemoLocation(
   deps: DemoLocationDeps,
   options: DemoLocationOptions,
@@ -217,10 +233,11 @@ export async function seedDemoLocation(
     );
   }
 
-  // Older points than the term the server skips anyway; a day of margin for the time zones.
-  const days = Math.min(options.days, settings.retention_days - 1);
-  const today = localDate(deps.now(), "UTC");
-  const from = addDays(today, -days);
+  const { from, to } = demoWindow(
+    localDate(deps.now(), "UTC"),
+    options.days,
+    settings.retention_days,
+  );
   const summary: DemoLocationSummary = {
     workers: 0,
     visits: 0,
@@ -228,6 +245,8 @@ export async function seedDemoLocation(
     accepted: 0,
     duplicates: 0,
     skipped: 0,
+    first_day: null,
+    last_day: null,
   };
   for (const worker of workers) {
     const visits: Visit[] = [];
@@ -237,7 +256,7 @@ export async function seedDemoLocation(
         user_id: worker.id,
         status: "completed",
         from,
-        to: addDays(today, 1),
+        to,
         limit: "200",
         ...(cursor ? { cursor } : {}),
       });
@@ -269,7 +288,12 @@ export async function seedDemoLocation(
       summary.duplicates += answer.duplicates;
       summary.skipped += answer.skipped;
     }
-    deps.log(`${worker.email}: ${points.length} points of ${from}…${today}`);
+    const dates = visits.map((v) => v.local_date).sort();
+    const first = dates[0] as string;
+    const last = dates[dates.length - 1] as string;
+    if (summary.first_day === null || first < summary.first_day) summary.first_day = first;
+    if (summary.last_day === null || last > summary.last_day) summary.last_day = last;
+    deps.log(`${worker.email}: ${points.length} points of ${first}…${last}`);
   }
   return summary;
 }

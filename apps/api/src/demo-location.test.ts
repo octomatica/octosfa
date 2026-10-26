@@ -8,6 +8,7 @@ import { SURFACES } from "./app.ts";
 import {
   type DemoLocationDeps,
   DemoLocationError,
+  demoWindow,
   seedDemoLocation,
   visitPoints,
 } from "./demo-location.ts";
@@ -75,6 +76,8 @@ describe("demo location points", () => {
       accepted: 10,
       duplicates: 0,
       skipped: 0,
+      first_day: "2026-10-15",
+      last_day: "2026-10-16",
     });
     const res = await h.app.inject({
       method: "GET",
@@ -109,9 +112,22 @@ describe("demo location points", () => {
     expect(again).toMatchObject({ points: 10, accepted: 0, duplicates: 10 });
   });
 
-  test("days before the window give no points", async () => {
-    const none = await seedDemoLocation(deps, { ...OPTIONS, days: 0, seed: "other" });
-    expect(none).toMatchObject({ workers: 0, points: 0 });
+  test("the window ends yesterday: one day back sends only yesterday's visit", async () => {
+    const yesterday = await seedDemoLocation(deps, { ...OPTIONS, days: 1 });
+    expect(yesterday).toMatchObject({
+      points: 5,
+      duplicates: 5,
+      first_day: "2026-10-16",
+      last_day: "2026-10-16",
+    });
+  });
+});
+
+describe("demo window", () => {
+  test("from days back to yesterday, within the term less a day, at least yesterday", () => {
+    expect(demoWindow("2026-10-17", 14, 90)).toEqual({ from: "2026-10-03", to: "2026-10-16" });
+    expect(demoWindow("2026-10-17", 14, 7)).toEqual({ from: "2026-10-11", to: "2026-10-16" });
+    expect(demoWindow("2026-10-17", 0, 90)).toEqual({ from: "2026-10-16", to: "2026-10-16" });
   });
 });
 

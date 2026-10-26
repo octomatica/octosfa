@@ -31,7 +31,7 @@ async function main(): Promise<number> {
   }
   const { project, tenant, admin, worker, seed } = values;
   const days = Number(values.days);
-  if (!project || !admin || !Number.isInteger(days) || days < 0 || days > 364) {
+  if (!project || !admin || !Number.isInteger(days) || days < 1 || days > 364) {
     console.log(USAGE);
     return 1;
   }
