@@ -1,11 +1,12 @@
 # Runbook: запросы GDPR от клиента
 
-Мы — обработчик, клиент — контроллер (RFC-0). Запросы выполняем только по письменному поручению клиента, а не по просьбе сотрудника напрямую: сотрудника отсылаем к его работодателю. Все команды необратимы. Решения — [ADR-0091](../adr/0091-gdpr-erasure-commands.md), [ADR-0096](../adr/0096-delete-client-data.md) (клиент целиком) и [ADR-0107](../adr/0107-chat-gdpr.md) (чаты мессенджера), объём — [В4](../scenarios/slice-7.md#q4).
+Мы — обработчик, клиент — контроллер (RFC-0). Запросы выполняем только по письменному поручению клиента, а не по просьбе сотрудника напрямую: сотрудника отсылаем к его работодателю. Все команды необратимы. Решения — [ADR-0091](../adr/0091-gdpr-erasure-commands.md), [ADR-0096](../adr/0096-delete-client-data.md) (клиент целиком) и [ADR-0107](../adr/0107-chat-gdpr.md) (чаты мессенджера), [ADR-0124](../adr/0124-lazy-location-log.md) п. 11 (журнал координат), объём — [В4](../scenarios/slice-7.md#q4).
 
 | Запрос клиента | Команда | Что остаётся |
 | --- | --- | --- |
-| «Удалите данные сотрудника» | `anonymize-user <email>` | визиты, ответы, фото, задачи и сообщения в чатах под именем «Former employee N» — это данные клиента (сообщения — до срока хранения переписки) |
+| «Удалите данные сотрудника» | `anonymize-user <email>` | визиты, ответы, фото, задачи и сообщения в чатах под именем «Former employee N» — это данные клиента (сообщения — до срока хранения переписки); точки журнала координат удаляются |
 | «Отправьте сотруднику его переписку» (доступ к данным) | `export-chat-data --project <id> --user <email> --out <папка>` | ничего не меняет; папка с выпиской на сервере — удалить после передачи |
+| «Отправьте сотруднику его координаты» (доступ к данным) | `export-location-data --project <id> --user <email> --out <папка>` | ничего не меняет; CSV на сервере — удалить после передачи |
 | «Договор закончился, удалите наши данные» по проекту | `delete-project-data --tenant <клиент> --project <проект>` | только строки журнала доступа Platform admin (id, время, маршрут — без данных сотрудников, хранятся 24 месяца) |
 | «Договор закончился, удалите все наши данные» по клиенту | `delete-client-data --tenant <клиент>` | то же |
 
@@ -30,12 +31,12 @@ gdpr() {  # gdpr <скрипт> <аргументы…>; вывод сохран
 }
 ```
 
-Локально (корневой `.env`, `pnpm infra:up`): `DATABASE_URL_OWNER=… pnpm --filter @sfa/api gdpr:delete-project-data …`, `gdpr:delete-client-data …`, `gdpr:anonymize-user …` и `gdpr:export-chat-data …`.
+Локально (корневой `.env`, `pnpm infra:up`): `DATABASE_URL_OWNER=… pnpm --filter @sfa/api gdpr:delete-project-data …`, `gdpr:delete-client-data …`, `gdpr:anonymize-user …`, `gdpr:export-chat-data …` и `gdpr:export-location-data …`.
 
 ### Обезличить сотрудника
 
 ```sh
-gdpr anonymize-user anna@client.example                 # отчёт: членства, устройства, сессии, визиты; ничего не меняет
+gdpr anonymize-user anna@client.example                 # отчёт: членства, устройства, сессии, визиты, точки журнала; ничего не меняет
 gdpr anonymize-user anna@client.example --execute       # спросит email — введите его ещё раз
 ```
 
@@ -43,6 +44,7 @@ gdpr anonymize-user anna@client.example --execute       # спросит email �
 - Если человек состоит в проектах **нескольких клиентов**, команда откажет. Нужно согласие каждого клиента, затем `--all-clients`.
 - Platform admin команда не обезличивает. Повтор с новым адресом `former-employee-N@anonymized.invalid` отвечает «anonymized already».
 - Сообщения человека в чатах остаются и показываются от «Former employee N» (`chat messages kept` в отчёте). Если клиент просит ещё и выписку переписки — сделайте её **до** обезличивания (ниже): потом старый email человека не находится.
+- Точки журнала координат человека удаляются во всех проектах, в той же транзакции (`location points to delete` в отчёте): без человека они клиенту не нужны, а по ним его легко узнать. Нужна выписка координат — сделайте её **до** обезличивания.
 
 ### Выписка переписки сотрудника
 
@@ -64,6 +66,25 @@ API_IMAGE="octosfa-api:$sha" ADMIN_IMAGE="octosfa-admin:$sha" docker compose -p 
 - `error: … the partial export was removed` (например, B2 недоступен) — недописанная папка уже удалена, запустите ещё раз.
 - `no chat data of this person in the project, nothing written` — человек в этом проекте не писал и не состоит в чатах.
 - Заберите папку (`scp -r`), передайте клиенту защищённым способом (архив с паролем, ссылка с ограниченным сроком) и **удалите её с сервера**: `rm -r ~/octosfa-staging/gdpr-export/chat-export-…`.
+
+### Выписка журнала координат сотрудника
+
+Клиент просит передать сотруднику его координаты из журнала ([ADR-0124](../adr/0124-lazy-location-log.md) п. 11). В выписке — все точки человека в проекте, которые ещё хранятся (срок проекта, по умолчанию 90 дней), и при выключенном журнале тоже. Команда ничего не меняет и подтверждения не спрашивает. Каталог — тот же, что для выписки переписки:
+
+```sh
+mkdir -p ~/octosfa-staging/gdpr-export && chmod 700 ~/octosfa-staging/gdpr-export
+sha="$(cat current)"
+API_IMAGE="octosfa-api:$sha" ADMIN_IMAGE="octosfa-admin:$sha" docker compose -p octosfa-staging \
+  --env-file .env -f "releases/$sha/compose.yaml" run --rm -u 0 -v "$HOME/octosfa-staging/gdpr-export:/export" \
+  gdpr node apps/api/scripts/export-location-data.ts --project <id проекта> --user anna@client.example --out /export \
+  | tee -a "gdpr-$(date -u +%Y%m%d).log"
+```
+
+- Проект можно указать и названиями: `--tenant "Client" --project "Merch 2026"`.
+- Вывод: число точек, время первой и последней и строка `written: /export/location-export-<id>-<время>.csv` — файл на сервере `~/octosfa-staging/gdpr-export/`. Координаты в вывод не попадают.
+- Столбцы CSV: `measured_at` (время замера в UTC, исправленное на сдвиг часов телефона), `source` (`visit_start`, `visit_finish`, `photo`, `task_photo`, `day_map`), `lat`, `lon`, `accuracy_m`, `visit_id` (у точек визита), `received_at` (когда сервер принял), `clock_skew_ms` (на сколько часы телефона спешили, минус — отставали).
+- `no location points of this person in the project, nothing written` — точек нет: журнал не включали, срок истёк или человек уже обезличен.
+- Заберите файл (`scp`), передайте клиенту защищённым способом и **удалите его с сервера**: `rm ~/octosfa-staging/gdpr-export/location-export-…`.
 
 ### Удалить данные проекта
 
@@ -92,7 +113,7 @@ gdpr delete-client-data --tenant "Client" --execute    # спросит назв
 
 ## 3. После запуска
 
-1. Приложите весь вывод (файл `gdpr-YYYYMMDD.log`, строка `receipt:`) к записи о запросе. Удалите лог с сервера, когда приложили: в отчёте `anonymize-user` и `export-chat-data` есть имя. Папку выписки переписки удалите после передачи клиенту.
+1. Приложите весь вывод (файл `gdpr-YYYYMMDD.log`, строка `receipt:`) к записи о запросе. Удалите лог с сервера, когда приложили: в отчёте `anonymize-user`, `export-chat-data` и `export-location-data` есть имя. Папку выписки переписки и CSV координат удалите после передачи клиенту.
 2. Ответьте клиенту письменно: что сделано и когда (из `receipt:`). Добавьте:
    - файлы в B2 удаляются физически в течение суток (правило бакета «Keep only the last version»);
    - выгрузки Excel/ZIP, которые сотрудники клиента уже скачали, и тексты, введённые вручную (описания задач, названия точек, названия групп и тексты сообщений в чатах), остаются у клиента и в его данных — команда их не правит; сообщения чатов удалятся по сроку хранения переписки проекта;

@@ -1,6 +1,7 @@
 // Retention (task 7.4, RFC-0 «Масштаб», RFC-5 «Хранение», ADR-0086): photo files past `expires_at`
 // and service rows past their term; messages and files of the messenger past theirs (task M.6,
-// ADR-0100 п. 7, ADR-0104); push tokens no app saved for 60 days (ADR-0116 п. 3). The rows of
+// ADR-0100 п. 7, ADR-0104); push tokens no app saved for 60 days (ADR-0116 п. 3); points of the
+// location log past the term of their project (task L.4, ADR-0124 п. 10). The rows of
 // photos stay with `deleted_at`, so visits and reports keep their counts. Runs per project as
 // sfa_app with its context, like the marts (ADR-0064), and only from the database: a repeat after
 // a crash finds exactly what is still due.
@@ -17,6 +18,8 @@ import { thumbKey } from "../thumbs/image.ts";
 export const PHOTO_BATCH = 200;
 /** Messages cleared per transaction (ADR-0104 п. 4). */
 export const MESSAGE_BATCH = 1000;
+/** Points of the location log deleted per transaction (ADR-0124 п. 10). */
+export const LOCATION_BATCH = 5000;
 /** Г2: a row of `report_export` stays 30 days after its file expired. */
 export const EXPORT_ROW_DAYS = 30;
 /** Г2: rejected visit uploads are kept 12 months. */
@@ -44,6 +47,8 @@ export interface RetentionResult {
   chatFiles: number;
   /** Push tokens of devices that stopped saving them. */
   pushTokens: number;
+  /** Points of the location log older than the term of their project. */
+  locationPoints: number;
   /** Projects where something failed: the next run tries them again. */
   failed: number;
 }
@@ -59,6 +64,7 @@ export async function runRetention(deps: RetentionDeps): Promise<RetentionResult
     messages: 0,
     chatFiles: 0,
     pushTokens: 0,
+    locationPoints: 0,
     failed: 0,
   };
   // Tokens live on `device`, outside any project: one call for all (migration 0043).
@@ -81,6 +87,7 @@ export async function runRetention(deps: RetentionDeps): Promise<RetentionResult
       const rows = await deleteServiceRows(deps.db, project, now);
       total.exports += rows.exports;
       total.rejections += rows.rejections;
+      total.locationPoints += await deleteLocationPoints(deps.db, project, now);
     } catch (err) {
       total.failed += 1;
       deps.logger.error(
@@ -271,6 +278,36 @@ async function deleteServiceRows(
          AND received_at < ${at} - make_interval(months => ${REJECTION_MONTHS})`);
     return { exports: exports.rowCount ?? 0, rejections: rejections.rowCount ?? 0 };
   });
+}
+
+/**
+ * Points of the location log measured longer ago than `location_retention_days` of the project
+ * (ADR-0124 п. 10), by the index `(project_id, measured_at)`. The term is read in each batch: a
+ * term shortened meanwhile applies at once, a longer one does not bring deleted points back. With
+ * the log switched off the points still go by their term. Visits keep their own coordinates.
+ */
+async function deleteLocationPoints(
+  db: AppDatabase,
+  project: ProjectContext,
+  now: Date,
+): Promise<number> {
+  let deleted = 0;
+  for (;;) {
+    const count = await db.withContext(project, async (tx) => {
+      const result = await tx.execute(sql`
+        DELETE FROM location_point
+         WHERE id IN (
+           SELECT l.id FROM location_point l, project p
+            WHERE p.id = ${project.projectId} AND l.project_id = p.id
+              AND l.measured_at < ${now.toISOString()}::timestamptz
+                                  - make_interval(days => p.location_retention_days)
+            ORDER BY l.measured_at
+            LIMIT ${LOCATION_BATCH})`);
+      return result.rowCount ?? 0;
+    });
+    deleted += count;
+    if (count < LOCATION_BATCH) return deleted;
+  }
 }
 
 export interface RetentionSchedule {

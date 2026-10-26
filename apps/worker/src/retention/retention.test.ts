@@ -2,7 +2,8 @@
 // term are deleted with their thumbnails, rows stay marked and the marts keep counting them; a repeat
 // after a failure deletes nothing more; another project is not touched; service rows go by Г2;
 // messages and files of the messenger go by their own terms (task M.6, C-8); push tokens after 60
-// days without a save (task P.3).
+// days without a save (task P.3); points of the location log past the term of their project (task
+// L.4, G-7).
 import { randomUUID } from "node:crypto";
 import { HeadObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { createAppDatabase } from "@sfa/db";
@@ -22,7 +23,7 @@ import { type Minio, startMinio } from "../../test/storage.ts";
 import { processBatch } from "../marts/outbox.ts";
 import { createPhotoFiles, type PhotoFiles } from "../thumbs/files.ts";
 import { thumbKey } from "../thumbs/image.ts";
-import { runRetention, startRetention } from "./retention.ts";
+import { LOCATION_BATCH, runRetention, startRetention } from "./retention.ts";
 
 let db: TestDatabase;
 let app: ReturnType<typeof createAppDatabase>;
@@ -481,6 +482,83 @@ describe("push tokens (ADR-0116 п. 3)", () => {
         ?.push_token;
     expect(await token(old?.id)).toBeNull();
     expect(await token(fresh?.id)).toMatch(/^token-/);
+  });
+});
+
+describe("location log (task L.4, G-7)", () => {
+  const point = (w: World, measuredAt: string, visitId: string | null = null) =>
+    query<{ id: string }>(
+      db.ownerUrl,
+      `INSERT INTO location_point (id, tenant_id, project_id, user_id, source, lat, lon, accuracy_m,
+                                   measured_at, clock_skew_ms, visit_id)
+       VALUES ($1, $2, $3, $4, 'day_map', 52.23, 21.01, 10, $5, 0, $6) RETURNING id`,
+      [randomUUID(), w.tenant, w.project, w.worker, measuredAt, visitId],
+    ).then((rows) => rows[0]?.id as string);
+  const left = async (w: World) =>
+    (
+      await query<{ id: string }>(
+        db.ownerUrl,
+        "SELECT id FROM location_point WHERE project_id = $1 ORDER BY measured_at",
+        [w.project],
+      )
+    ).map((r) => r.id);
+  const term = (w: World, days: number) =>
+    query(db.ownerUrl, "UPDATE project SET location_retention_days = $2 WHERE id = $1", [
+      w.project,
+      days,
+    ]);
+
+  test("a point older than the term goes, a younger one and the visit stay; shortening applies", async () => {
+    await query(db.ownerUrl, "DELETE FROM location_point");
+    const visit = await addVisit(db.ownerUrl, a, { date: "2026-08-02", photos: [] });
+    // 90 days by default: NOW minus 91 days goes, minus 89 days stays.
+    await point(a, "2026-08-02 12:00+00", visit.id);
+    const recent = await point(a, "2026-08-04 12:00+00");
+    const month = await point(a, "2026-10-05 12:00+00");
+    // Project B keeps 365 days: its point of the same age stays.
+    await term(b, 365);
+    const other = await point(b, "2026-08-02 12:00+00");
+
+    const first = await runRetention({ db: app, files: undefined, logger, now: () => NOW });
+    expect(first).toMatchObject({ locationPoints: 1, failed: 0 });
+    expect(await left(a)).toEqual([recent, month]);
+    expect(await left(b)).toEqual([other]);
+    // The visit of the deleted point is not touched.
+    expect(await query(db.ownerUrl, "SELECT id FROM visit WHERE id = $1", [visit.id])).toHaveLength(
+      1,
+    );
+
+    // Shortened to 30 days: the next run deletes what is older than 30 days.
+    await term(a, 30);
+    const second = await runRetention({ db: app, files: undefined, logger, now: () => NOW });
+    expect(second).toMatchObject({ locationPoints: 1, failed: 0 });
+    expect(await left(a)).toEqual([month]);
+    // Extended again: nothing comes back, nothing more goes.
+    await term(a, 365);
+    expect(await runRetention({ db: app, files: undefined, logger, now: () => NOW })).toMatchObject(
+      { locationPoints: 0 },
+    );
+    expect(await left(a)).toEqual([month]);
+    await term(a, 90);
+    await term(b, 90);
+  });
+
+  test("more points than a batch are all deleted", async () => {
+    await query(db.ownerUrl, "DELETE FROM location_point");
+    await term(a, 7);
+    await query(
+      db.ownerUrl,
+      `INSERT INTO location_point (id, tenant_id, project_id, user_id, source, lat, lon, accuracy_m,
+                                   measured_at, clock_skew_ms)
+       SELECT gen_random_uuid(), $1, $2, $3, 'photo', 52.23, 21.01, 5,
+              timestamptz '2026-10-01 00:00+00' + n * interval '1 second', 0
+         FROM generate_series(1, $4::int) AS n`,
+      [a.tenant, a.project, a.worker, LOCATION_BATCH + 10],
+    );
+    const result = await runRetention({ db: app, files: undefined, logger, now: () => NOW });
+    expect(result).toMatchObject({ locationPoints: LOCATION_BATCH + 10, failed: 0 });
+    expect(await left(a)).toEqual([]);
+    await term(a, 90);
   });
 });
 

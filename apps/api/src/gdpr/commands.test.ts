@@ -1,6 +1,7 @@
 // GDPR commands (task 7.5, ADR-0091), scenario S7-4 against MinIO and the database of
 // packages/db/gate/seed.sql: project A of client A is deleted; project A2 of the same client and
-// project B of client B keep their rows and files. Chats (task M.7, ADR-0107): scenario C-9.
+// project B of client B keep their rows and files. Chats (task M.7, ADR-0107): scenario C-9. The
+// location log (task L.4, ADR-0124 п. 11): scenario G-8.
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,6 +17,7 @@ import {
   runDeleteClientData,
   runDeleteProjectData,
   runExportChatData,
+  runExportLocationData,
   storageFromEnv,
 } from "./commands.ts";
 import { createProjectFiles, type ProjectFiles } from "./storage.ts";
@@ -423,7 +425,7 @@ describe("anonymize-user", () => {
     expect(report.lines).toEqual([
       `account ${MEMBER_A}: Member A`,
       "  member of Gate project (client Gate tenant A) as field_worker",
-      "  devices to revoke: 1; sessions to revoke: 1; visits kept: 2; chat messages kept: 1",
+      "  devices to revoke: 1; sessions to revoke: 1; visits kept: 2; chat messages kept: 1; location points to delete: 2",
       "report only, nothing changed; to anonymize irreversibly run again with --execute",
     ]);
     expect(await name(MEMBER_A)).toBe("Member A");
@@ -858,5 +860,113 @@ describe("chats (C-9)", () => {
     expect(left).toEqual({ chats: 0, members: 0, messages: 0, files: 0 });
     expect(await exists(chatPhotoA)).toBe(false);
     expect(await exists(chatPhotoB)).toBe(true);
+  });
+});
+
+describe("location log (G-8)", () => {
+  let out: string;
+  beforeEach(async () => {
+    out = await mkdtemp(join(tmpdir(), "location-export-"));
+    return () => rm(out, { recursive: true, force: true });
+  });
+
+  const points = async (user: string) =>
+    (
+      await query<{ n: number }>(
+        ownerUrl,
+        "SELECT count(*)::int AS n FROM location_point WHERE user_id = $1",
+        [user],
+      )
+    )[0]?.n;
+
+  test("exports the points of the person as CSV, then anonymization deletes them", async () => {
+    const run = io();
+    expect(
+      await runExportLocationData(
+        [
+          "--tenant",
+          A.tenant,
+          "--project",
+          "Gate project",
+          "--user",
+          "member.a@example.test",
+          "--out",
+          out,
+        ],
+        run.io,
+      ),
+    ).toBe(0);
+    const file = join(out, `location-export-${MEMBER_A}-20261023T100000Z.csv`);
+    expect(run.lines).toEqual([
+      `project Gate project (${A.project}) of client Gate tenant A`,
+      `account ${MEMBER_A}: Member A`,
+      "  points: 2, measured from 2026-10-16T08:00:00.000Z to 2026-10-16T08:40:00.000Z",
+      `written: ${file}`,
+    ]);
+    // Coordinates are never printed: the output goes to the log of the request.
+    expect(run.lines.join("\n")).not.toContain("52.2");
+    const csv = (await readFile(file, "utf8")).split("\n");
+    expect(csv[0]).toBe("measured_at,source,lat,lon,accuracy_m,visit_id,received_at,clock_skew_ms");
+    expect(csv[1]).toMatch(
+      /^2026-10-16T08:00:00\.000Z,visit_start,52\.2297,21\.0122,8\.5,0a000000-0000-4000-8000-000000000025,\S+Z,1200$/,
+    );
+    expect(csv[2]).toMatch(/^2026-10-16T08:40:00\.000Z,day_map,52\.2301,21\.015,15,,\S+Z,1200$/);
+    expect(csv.slice(3)).toEqual([""]);
+
+    // The same second again: the file is not overwritten.
+    const again = io();
+    expect(
+      await runExportLocationData(
+        ["--project", A.project, "--user", "member.a@example.test", "--out", out],
+        again.io,
+      ),
+    ).toBe(1);
+    expect(again.lines.at(-1)).toBe(`error: ${file} exists already, nothing written`);
+
+    const anon = io("member.a@example.test");
+    expect(await runAnonymizeUser(["member.a@example.test", "--execute"], anon.io)).toBe(0);
+    expect(await points(MEMBER_A)).toBe(0);
+    // Points of other people stay.
+    expect(await points(MEMBER_B)).toBe(1);
+    const after = io();
+    expect(
+      await runExportLocationData(
+        ["--project", A.project, "--user", "former-employee-1@anonymized.invalid", "--out", out],
+        after.io,
+      ),
+    ).toBe(0);
+    expect(after.lines.at(-1)).toBe(
+      "no location points of this person in the project, nothing written",
+    );
+  });
+
+  test("refuses an unknown project or email and bad arguments", async () => {
+    const usage = io();
+    expect(await runExportLocationData(["--project", "Gate project"], usage.io)).toBe(1);
+    expect(usage.lines[0]).toMatch(/^usage: export-location-data/);
+    expect(await runExportLocationData(["--bogus"], usage.io)).toBe(1);
+    const project = io();
+    expect(
+      await runExportLocationData(
+        ["--project", "0a000000-0000-4000-8000-0000000000ff", "--user", "a@b.c", "--out", out],
+        project.io,
+      ),
+    ).toBe(1);
+    expect(project.lines).toEqual(["error: no such project, nothing written"]);
+    const email = io();
+    expect(
+      await runExportLocationData(
+        ["--project", A.project, "--user", "nobody@example.test", "--out", out],
+        email.io,
+      ),
+    ).toBe(1);
+    const noDb = io("", { env: {} });
+    expect(
+      await runExportLocationData(
+        ["--project", A.project, "--user", "a@b.c", "--out", out],
+        noDb.io,
+      ),
+    ).toBe(1);
+    expect(await readdir(out)).toEqual([]);
   });
 });

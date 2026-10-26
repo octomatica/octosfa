@@ -18,6 +18,7 @@
     "gdpr:delete-client-data": "node --env-file-if-exists=../../.env scripts/delete-client-data.ts",
     "gdpr:anonymize-user": "node --env-file-if-exists=../../.env scripts/anonymize-user.ts",
     "gdpr:export-chat-data": "node --env-file-if-exists=../../.env scripts/export-chat-data.ts",
+    "gdpr:export-location-data": "node --env-file-if-exists=../../.env scripts/export-location-data.ts",
     "demo:generate": "node scripts/generate-demo-data.ts",
     "demo:visits": "node --env-file-if-exists=../../.env scripts/seed-demo-visits.ts",
     "demo:chats": "node --env-file-if-exists=../../.env scripts/seed-demo-chats.ts",

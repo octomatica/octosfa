@@ -17,6 +17,7 @@ import {
   findProjects,
   findTenant,
   KEPT_TABLES,
+  locationExport,
   projectInventory,
   tenantAccountsToAnonymize,
 } from "./erasure.ts";
@@ -310,6 +311,80 @@ describe("anonymizeAccount", () => {
       expect(await anonymizeAccount(pool, "00000000-0000-4000-8000-000000000000")).toEqual({
         outcome: "not_found",
       });
+    } finally {
+      await pool.end();
+    }
+  });
+});
+
+describe("location log (task L.4, G-8)", () => {
+  const points = async () =>
+    (await ownerQuery<{ id: string }>(ownerUrl, "SELECT id FROM location_point ORDER BY id")).map(
+      (r) => r.id,
+    );
+
+  test("anonymization deletes the points of the person in every project, others stay", async () => {
+    // A point of member A in project A2, where they are not a member (any more).
+    await ownerQuery(
+      ownerUrl,
+      `INSERT INTO location_point (id, tenant_id, project_id, user_id, source, lat, lon, accuracy_m,
+                                   measured_at, clock_skew_ms)
+       VALUES ('0a000000-0000-4000-8000-000000000199', $1, $2, $3, 'photo', 50.06, 19.94, 5,
+               '2026-10-15 09:00+00', 0)`,
+      [A2.tenant, A2.project, A.user],
+    );
+    const pool = createOwnerPool(ownerUrl);
+    try {
+      expect(await findAccount(pool, "member.a@example.test")).toMatchObject({
+        locationPoints: 3,
+      });
+      expect(await findAccount(pool, "member.b@example.test")).toMatchObject({
+        locationPoints: 1,
+      });
+      await anonymizeAccount(pool, A.user);
+      expect(await points()).toEqual([
+        "0a000000-0000-4000-8000-000000000193",
+        "0b000000-0000-4000-8000-000000000191",
+      ]);
+      expect(await findAccount(pool, `former-employee-1@${ANONYMIZED_DOMAIN}`)).toMatchObject({
+        locationPoints: 0,
+      });
+    } finally {
+      await pool.end();
+    }
+  });
+
+  test("the export has the points of the person in the project only, by time", async () => {
+    const pool = createOwnerPool(ownerUrl);
+    try {
+      expect(await locationExport(pool, A.project, A.user)).toEqual([
+        {
+          id: "0a000000-0000-4000-8000-000000000191",
+          measuredAt: new Date("2026-10-16T08:00:00Z"),
+          source: "visit_start",
+          lat: 52.2297,
+          lon: 21.0122,
+          accuracyM: 8.5,
+          clockSkewMs: 1200,
+          visitId: "0a000000-0000-4000-8000-000000000025",
+          receivedAt: expect.any(Date),
+        },
+        {
+          id: "0a000000-0000-4000-8000-000000000192",
+          measuredAt: new Date("2026-10-16T08:40:00Z"),
+          source: "day_map",
+          lat: 52.2301,
+          lon: 21.015,
+          accuracyM: 15,
+          clockSkewMs: 1200,
+          visitId: null,
+          receivedAt: expect.any(Date),
+        },
+      ]);
+      expect(await locationExport(pool, A2.project, A.user)).toEqual([]);
+      expect(await locationExport(pool, B.project, A.user)).toEqual([]);
+      // Nothing changed.
+      expect(await points()).toHaveLength(4);
     } finally {
       await pool.end();
     }
