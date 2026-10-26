@@ -30,6 +30,7 @@ describe("migrations on an empty database (S0-D1)", () => {
         "config_version",
         "db_key_copy",
         "device",
+        "location_point",
         "outlet",
         "outlet_assortment",
         "outlet_attribute",

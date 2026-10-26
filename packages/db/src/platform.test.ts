@@ -62,6 +62,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     push_outbox: ["SELECT", "INSERT", "DELETE"],
     // ADR-0123: the alerts job of the worker keeps when it sent each crossed threshold.
     alert_sent: ["SELECT", "INSERT", "DELETE"],
+    // Task L.2 (ADR-0124 п. 8): the API inserts and reads points, retention deletes; never changed.
+    location_point: ["SELECT", "INSERT", "DELETE"],
     "rpt.dim_outlet": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.dim_product": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.dim_user": ["SELECT", "INSERT", "UPDATE", "DELETE"],
