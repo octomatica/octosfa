@@ -24,6 +24,7 @@ const DEFAULT_SETTINGS = {
   sync_reminder_time: "19:00",
   price_hint: false,
   messenger_enabled: false,
+  location_log_enabled: false,
   cancel_reasons: [
     { key: "no_access", name: "No access", active: true },
     { key: "outlet_closed", name: "Outlet closed", active: true },

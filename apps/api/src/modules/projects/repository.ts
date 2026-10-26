@@ -37,6 +37,8 @@ export interface ProjectRow {
   photoRetentionMonths: number;
   /** «Hide staff names from the client» (ADR-0074 п. 5). */
   hideStaffNames: boolean;
+  /** «Журнал координат» (ADR-0124 п. 9): the admin shows «Карта дня» only while it is on (В6). */
+  locationLogEnabled: boolean;
   createdAt: Date;
 }
 
@@ -49,6 +51,7 @@ const projectColumns = {
   language: project.language,
   photoRetentionMonths: project.photoRetentionMonths,
   hideStaffNames: project.hideStaffNames,
+  locationLogEnabled: project.locationLogEnabled,
   createdAt: project.createdAt,
 };
 

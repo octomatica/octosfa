@@ -308,6 +308,10 @@ export const ru: Messages = {
     limitClient:
       "Лимит вопросов вашей компании на этот месяц исчерпан. Ответ можно найти в Справке",
   },
+  location: {
+    disabled: "Журнал координат в этом проекте выключен",
+    settingsForbidden: "Журналом координат управляют только Platform admin и Project admin",
+  },
   accessLog: {
     tooManyRows: (max) => `Больше ${rows(max)}: сузьте период или выберите клиента`,
   },

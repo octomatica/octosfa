@@ -127,6 +127,7 @@ Map<String, Object?> pullSettings({
   ],
   'price_hint': priceHint,
   'messenger_enabled': false,
+  'location_log_enabled': false,
 };
 
 Map<String, Object?> pullBody({

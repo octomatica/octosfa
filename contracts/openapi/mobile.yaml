@@ -272,6 +272,47 @@ components:
           type: boolean
       required:
         - streams
+    LocationPointUploadInput:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+        source:
+          type: string
+          maxLength: 50
+        lat:
+          type: number
+        lon:
+          type: number
+        accuracy_m:
+          type: number
+        measured_at:
+          type: string
+          description: RFC 3339 with an offset, e.g. 2026-10-17T10:31:00+02:00
+        visit_id:
+          nullable: true
+          type: string
+          format: uuid
+          pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+      required:
+        - id
+        - source
+        - lat
+        - lon
+        - accuracy_m
+        - measured_at
+    LocationPointsUploadInput:
+      type: object
+      properties:
+        points:
+          maxItems: 500
+          type: array
+          items:
+            $ref: "#/components/schemas/LocationPointUploadInput"
+      required:
+        - points
     PhotoUploadCompleteInput:
       type: object
       properties:
@@ -1915,6 +1956,8 @@ components:
           type: boolean
         messenger_enabled:
           type: boolean
+        location_log_enabled:
+          type: boolean
       required:
         - mark_rest_on_shelf
         - edit_window_hours
@@ -1922,6 +1965,7 @@ components:
         - cancel_reasons
         - price_hint
         - messenger_enabled
+        - location_log_enabled
       additionalProperties: false
     SyncPulledStreams:
       type: object
@@ -1979,6 +2023,26 @@ components:
         - config_version
         - settings
         - streams
+      additionalProperties: false
+    LocationPointsAccepted:
+      type: object
+      properties:
+        accepted:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        duplicates:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+        skipped:
+          type: integer
+          minimum: -9007199254740991
+          maximum: 9007199254740991
+      required:
+        - accepted
+        - duplicates
+        - skipped
       additionalProperties: false
     PhotoRejected:
       type: object
@@ -4178,6 +4242,61 @@ paths:
               schema:
                 $ref: "#/components/schemas/ChatForbidden"
         "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/mobile/v1/projects/{projectId}/location-points:
+    post:
+      summary: Points of the location log of the signed-in staff member, up to 500
+        (ADR-0124 п. 6); repeating a batch is safe
+      description: "200 — the phone deletes the whole batch: each point is accepted, a
+        duplicate or skipped. The log turned off in the project — 200 with every
+        point skipped. A body not in the schema — 400, repeating it does not
+        help."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LocationPointsUploadInput"
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - schema:
+            type: string
+            pattern: ^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$
+          in: header
+          name: x-device-time
+          required: true
+          description: Device clock when the request is sent, RFC 3339 with an offset,
+            e.g. 2026-10-17T10:31:00+02:00 (ADR-0017)
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LocationPointsAccepted"
+        "400":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
           description: Default Response
           content:
             application/json:

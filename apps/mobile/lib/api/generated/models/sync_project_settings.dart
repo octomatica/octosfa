@@ -17,6 +17,7 @@ class SyncProjectSettings {
     required this.cancelReasons,
     required this.priceHint,
     required this.messengerEnabled,
+    required this.locationLogEnabled,
   });
 
   factory SyncProjectSettings.fromJson(Map<String, Object?> json) =>
@@ -34,6 +35,8 @@ class SyncProjectSettings {
   final bool priceHint;
   @JsonKey(name: 'messenger_enabled')
   final bool messengerEnabled;
+  @JsonKey(name: 'location_log_enabled')
+  final bool locationLogEnabled;
 
   Map<String, Object?> toJson() => _$SyncProjectSettingsToJson(this);
 }

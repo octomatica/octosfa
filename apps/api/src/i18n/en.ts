@@ -316,6 +316,10 @@ export const en = {
     limitClient:
       "The limit of questions of your company for this month is used up. The answer may be in the Help",
   },
+  location: {
+    disabled: "The location log is off in this project",
+    settingsForbidden: "Only Platform admin and the Project admin manage the location log",
+  },
   accessLog: {
     tooManyRows: (max: number) => `More than ${max} rows: narrow the period or choose a client`,
   },

@@ -19,6 +19,7 @@ import {
 } from "./modules/catalog/index.ts";
 import { createChat } from "./modules/chat/index.ts";
 import { configDocuments, createConfig } from "./modules/config/index.ts";
+import { createLocation } from "./modules/location/index.ts";
 import { createPlans, planTemplates, syncPlans, visitPlans } from "./modules/plans/index.ts";
 import {
   createProjects,
@@ -152,6 +153,13 @@ export function offlineModules() {
       tasks: visitTasks,
       visits: chatVisits,
       storage: undefined,
+    }),
+    location: createLocation({
+      appDb,
+      auth,
+      adminScope: (user, projectId) => projects.adminScope(user, projectId),
+      org: orgStructure,
+      settings: projectSettings,
     }),
     // Mobile responses tell `MIN_APP_VERSION` alone: the table cannot be read here.
     releases: createReleases({

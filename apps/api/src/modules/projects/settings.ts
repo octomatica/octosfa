@@ -120,6 +120,8 @@ export interface CancelReasonEntry {
 export interface MobileSettings extends DeviceSettings {
   /** IANA time zone of the project: its «yesterday» is the first day of stream `plans`. */
   timezone: string;
+  /** «Журнал координат» (ADR-0124 п. 2, 9): the phone keeps the locations it measures. */
+  locationLogEnabled: boolean;
   /** Every reason of the project, deactivated ones included, by name ignoring case. */
   cancelReasons: CancelReasonEntry[];
 }
@@ -137,6 +139,7 @@ export async function mobileSettings(
       syncReminderTime: project.syncReminderTime,
       priceHint: project.priceHint,
       messengerEnabled: project.messengerEnabled,
+      locationLogEnabled: project.locationLogEnabled,
     })
     .from(project)
     .where(eq(project.id, projectId));
@@ -280,6 +283,63 @@ async function syncAllChats(tx: Transaction, projectId: string): Promise<void> {
   await lockOrg(tx, projectId);
   const members = await listMembers(tx, projectId);
   await chatRoster.sync(tx, projectId, members, { complete: true });
+}
+
+/** The location log of the project (ADR-0124 п. 9); `undefined` — no such project in the context. */
+export interface LocationLogSettings {
+  /** «Журнал координат»: phones keep points and the API stores them; off by default (В1). */
+  enabled: boolean;
+  /** Days a point is kept after its measurement, 7–365 (В2). */
+  retentionDays: number;
+}
+
+/** A change of the location log settings: a field left out (or `undefined`) keeps its value. */
+export type LocationLogSettingsChange = {
+  [K in keyof LocationLogSettings]?: LocationLogSettings[K] | undefined;
+};
+
+const locationLogColumns = {
+  enabled: project.locationLogEnabled,
+  retentionDays: project.locationRetentionDays,
+};
+
+/**
+ * `share` holds the row until commit: points written from it are not stored after a concurrent
+ * switch-off commits, which waits (ADR-0124 п. 6, В6).
+ */
+export async function locationLogSettings(
+  tx: Transaction,
+  projectId: string,
+  options: { share?: boolean } = {},
+): Promise<LocationLogSettings | undefined> {
+  const query = tx.select(locationLogColumns).from(project).where(eq(project.id, projectId));
+  const [row] = options.share ? await query.for("share") : await query;
+  return row;
+}
+
+/**
+ * Changes the location log settings (task L.3) and returns all of them; `undefined` — no such
+ * project in the context. An empty change writes nothing. A shorter term needs nothing here: the
+ * retention job of the worker deletes by the term it reads (ADR-0124 п. 10).
+ */
+export async function updateLocationLogSettings(
+  tx: Transaction,
+  projectId: string,
+  change: LocationLogSettingsChange,
+): Promise<LocationLogSettings | undefined> {
+  if (change.enabled === undefined && change.retentionDays === undefined) {
+    return locationLogSettings(tx, projectId);
+  }
+  const [row] = await tx
+    .update(project)
+    .set({
+      locationLogEnabled: change.enabled,
+      locationRetentionDays: change.retentionDays,
+      updatedAt: sql`now()`,
+    })
+    .where(eq(project.id, projectId))
+    .returning(locationLogColumns);
+  return row;
 }
 
 /**
