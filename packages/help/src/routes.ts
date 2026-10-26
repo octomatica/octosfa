@@ -34,6 +34,7 @@ export const ROUTE_ROLES: Readonly<Record<string, readonly HelpRole[]>> = {
   "/projects/$projectId/visits": ALL,
   "/projects/$projectId/visits/$visitId": ALL,
   "/projects/$projectId/rejections": PROJECT_TEAM,
+  "/projects/$projectId/day-map": ["project_admin", "supervisor"],
   "/projects/$projectId/reports": ALL,
   "/projects/$projectId/reports/$reportId": ALL,
 };

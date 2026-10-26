@@ -38,6 +38,7 @@ export {
   ListChecks as ProductListsIcon,
   LogOut as SignOutIcon,
   MapPinCheck as VisitsIcon,
+  MapPinned as DayMapIcon,
   Megaphone as AnnouncementsIcon,
   MessageCircle as ChatsIcon,
   Package as ProductsIcon,

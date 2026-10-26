@@ -31,7 +31,8 @@ export default defineConfig({
   webServer: {
     // The production build, pointed at the API of the run (cross-origin, as in environments).
     command: `pnpm build && pnpm preview --port ${ADMIN_PORT}`,
-    env: { VITE_API_BASE_URL: API_URL },
+    // No map tiles: «Day map» makes no request to Stadia Maps from CI (ADR-0124 п. 13).
+    env: { VITE_API_BASE_URL: API_URL, VITE_MAP_TILES: "none" },
     url: ADMIN_URL,
     reuseExistingServer: false,
     timeout: 120_000,
