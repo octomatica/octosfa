@@ -109,7 +109,7 @@ void main() {
     expect(await db.select(db.outbox).get(), isEmpty);
     expect(await db.select(db.visits).get(), isEmpty);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.read<int>('user_version'), 9);
+    expect(version.read<int>('user_version'), 10);
     await db.close();
   });
 
@@ -167,7 +167,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 9);
+    expect(version.read<int>('user_version'), 10);
     // The snapshot goes with its visit.
     await migrated.deleteVisits((v) => v.id.equals('v1'));
     expect(await migrated.select(migrated.visitProducts).get(), isEmpty);
@@ -212,7 +212,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 9);
+    expect(version.read<int>('user_version'), 10);
     await migrated.close();
   });
 
@@ -267,7 +267,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 9);
+    expect(version.read<int>('user_version'), 10);
     await migrated.close();
   });
 
@@ -348,7 +348,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 9);
+    expect(version.read<int>('user_version'), 10);
     await migrated.close();
   });
 
@@ -384,7 +384,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 9);
+    expect(version.read<int>('user_version'), 10);
     await migrated.close();
   });
 
@@ -452,7 +452,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 9);
+    expect(version.read<int>('user_version'), 10);
     await migrated.close();
   });
 
@@ -491,7 +491,7 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 9);
+    expect(version.read<int>('user_version'), 10);
     await migrated.close();
   });
 
@@ -527,8 +527,71 @@ void main() {
     final version = await migrated
         .customSelect('PRAGMA user_version')
         .getSingle();
-    expect(version.read<int>('user_version'), 9);
+    expect(version.read<int>('user_version'), 10);
     await migrated.close();
+  });
+
+  test('migrates a database of schema 9 (5.13): visits stay, the location log '
+      'table appears (ADR-0124 p. 5)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    await db.close();
+    final old = raw.sqlite3.open(file.path);
+    old.execute("PRAGMA key = \"x'$keyA'\"");
+    old.execute('DROP TABLE location_points');
+    old.execute('PRAGMA user_version = 9');
+    old.close();
+
+    final migrated = await AppDatabase.open(file, keyA);
+    expect(await migrated.loadSession(), isNotNull);
+    await migrated
+        .into(migrated.locationPoints)
+        .insert(
+          LocationPointsCompanion.insert(
+            id: 'pt1',
+            userId: 'u1',
+            projectId: 'p1',
+            source: 'day_map',
+            latitude: 52.23,
+            longitude: 21.01,
+            accuracyM: 8,
+            measuredAt: DateTime.utc(2026, 10, 26, 9),
+          ),
+        );
+    expect(await migrated.select(migrated.locationPoints).get(), hasLength(1));
+    final version = await migrated
+        .customSelect('PRAGMA user_version')
+        .getSingle();
+    expect(version.read<int>('user_version'), 10);
+    await migrated.close();
+  });
+
+  test('another user signing in keeps the unsent location points of the '
+      'previous one; a wipe deletes them (ADR-0124 p. 5)', () async {
+    final db = await AppDatabase.open(file, keyA);
+    await db.saveSession(user, project);
+    await db
+        .into(db.locationPoints)
+        .insert(
+          LocationPointsCompanion.insert(
+            id: 'pt1',
+            userId: user.id,
+            projectId: project.id,
+            source: 'visit_start',
+            latitude: 52.23,
+            longitude: 21.01,
+            accuracyM: 8,
+            measuredAt: DateTime.utc(2026, 10, 26, 9),
+          ),
+        );
+    await db.saveSession(
+      const UserRow(id: 'u2', name: 'Other', email: 'other@example.test'),
+      project,
+    );
+    expect(await db.select(db.locationPoints).get(), hasLength(1));
+    await db.wipe();
+    expect(await db.select(db.locationPoints).get(), isEmpty);
+    await db.close();
   });
 
   test('a wipe deletes the example photos of tasks set on the phone', () async {

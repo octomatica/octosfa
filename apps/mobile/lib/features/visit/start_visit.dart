@@ -78,16 +78,20 @@ class SkuNotReady implements Exception {
   String toString() => 'SkuNotReady';
 }
 
-/// The start of a visit as the worker tapped it (RFC-4 «Начало визита»): the time of the tap, the
-/// position if there is one, and where it is against the outlet's geofence.
+/// The start of a visit as the worker tapped it (RFC-4 «Начало визита»): the id of the visit to
+/// create, the time of the tap, the position if there is one, and where it is against the outlet's
+/// geofence.
 class VisitStart {
   const VisitStart(
+    this.visitId,
     this.startedAt,
     this.point,
     this.geofence, {
     this.warn = false,
   });
 
+  /// Known before the visit exists: the location log records the start with it (ADR-0124 p. 2).
+  final String visitId;
   final DateTime startedAt;
   final GeoPoint? point;
 
@@ -111,9 +115,12 @@ Future<VisitStart> locateStart(
   OutletRow outlet,
   Template template,
 ) async {
+  final visitId = work.newId();
   final startedAt = work.clock();
   final required = gpsRequired(template);
   final location = await work.location.current(
+    source: LocationSource.visitStart,
+    visitId: visitId,
     timeout: required ? null : optionalFixTimeout,
   );
   final point = location is LocationFix ? location.point : null;
@@ -126,6 +133,7 @@ Future<VisitStart> locateStart(
     outletRadiusM: outlet.geofenceRadiusM,
   );
   return VisitStart(
+    visitId,
     startedAt,
     point,
     zone,
@@ -150,7 +158,7 @@ Future<String> startVisit(
   VisitStart? start,
 }) async {
   start ??= await locateStart(work, outlet, template);
-  final id = work.newId();
+  final id = start.visitId;
   await work.visits.createDraft(
     id: id,
     userId: session.user.id,

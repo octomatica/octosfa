@@ -7,11 +7,13 @@ import '../../auth/session.dart';
 import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../home/sign_out.dart';
+import 'location_screen.dart';
 import 'notifications_section.dart';
 import 'tech_info_screen.dart';
 
 /// «Settings» from the gear of the main screen (RFC-4 «Карта экранов»): who is signed in and in
-/// which project, «Language» (ADR-0094 p. 2), «Notifications» (ADR-0119), the app version,
+/// which project, «Language» (ADR-0094 p. 2), «Notifications» (ADR-0119), «Location» while the
+/// project has the location log on (ADR-0124 p. 14), the app version,
 /// «Technical information» for support and «Sign out» (ADR-0060).
 class SettingsScreen extends StatelessWidget {
   const SettingsScreen({
@@ -69,6 +71,7 @@ class SettingsScreen extends StatelessWidget {
               ),
               const Divider(),
             ],
+            LocationSettingsRow(work: work, userId: session.user.id),
             if (about != null) ...[
               FutureBuilder(
                 future: about.device.read(),

@@ -17,6 +17,7 @@ import 'package:sfa/device/about_app.dart';
 import 'package:sfa/device/share.dart';
 import 'package:sfa/device/storage.dart';
 import 'package:sfa/location/geolocation.dart';
+import 'package:sfa/location/location_log.dart';
 import 'package:sfa/map/map_tiles.dart';
 import 'package:sfa/map/maps_launcher.dart';
 import 'package:sfa/photos/camera.dart';
@@ -52,6 +53,9 @@ class FakeLocation implements LocationPlatform {
   int requests = 0;
   int reads = 0;
 
+  /// Taps on «Open phone settings».
+  int settingsOpened = 0;
+
   /// How long the last read was allowed to wait.
   Duration? timeLimit;
 
@@ -66,6 +70,9 @@ class FakeLocation implements LocationPlatform {
     requests++;
     return granted = afterRequest ?? granted;
   }
+
+  @override
+  Future<void> openSettings() async => settingsOpened++;
 
   @override
   Future<LocationFix> currentPosition(Duration timeLimit) {
@@ -221,12 +228,20 @@ FieldWork fieldWork(
   NotificationSettings? notifications,
 }) {
   var n = 0;
+  var points = 0;
   return FieldWork(
     data: FieldData(db, appVersion: appVersion),
     visits: visits ?? VisitStore(db, clock: clock),
     location: Geolocation(
       location ?? FakeLocation(),
       timeout: const Duration(seconds: 10),
+      log: LocationLog(
+        db,
+        clock: clock,
+        newId: () =>
+            '00000000-0000-4000-8000-1${(++points).toString().padLeft(11, '0')}',
+        onError: onError,
+      ),
     ),
     camera: camera ?? FakeCamera(dir),
     gallery: gallery ?? FakeGallery(dir),

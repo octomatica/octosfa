@@ -17,7 +17,7 @@ class _Throwing extends FakeLocation {
 
 void main() {
   Future<LocationResult> current(FakeLocation platform) =>
-      Geolocation(platform).current();
+      Geolocation(platform).current(source: LocationSource.dayMap);
 
   test('a fix gives the point, its accuracy and the time of the fix', () async {
     final result = await current(FakeLocation());
@@ -31,9 +31,12 @@ void main() {
 
   test('waits 10 s by default, or as long as the caller asks (Г3)', () async {
     final platform = FakeLocation();
-    await Geolocation(platform).current();
+    await Geolocation(platform).current(source: LocationSource.dayMap);
     expect(platform.timeLimit, const Duration(seconds: 10));
-    await Geolocation(platform).current(timeout: const Duration(seconds: 3));
+    await Geolocation(platform).current(
+      source: LocationSource.dayMap,
+      timeout: const Duration(seconds: 3),
+    );
     expect(platform.timeLimit, const Duration(seconds: 3));
   });
 
@@ -86,7 +89,7 @@ void main() {
       final result = await Geolocation(
         FakeLocation(fix: null),
         timeout: const Duration(milliseconds: 50),
-      ).current();
+      ).current(source: LocationSource.dayMap);
 
       expect((result as LocationUnavailable).reason, LocationFailure.timeout);
       expect(watch.elapsed, lessThan(const Duration(seconds: 2)));

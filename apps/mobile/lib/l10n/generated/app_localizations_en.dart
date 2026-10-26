@@ -1732,4 +1732,81 @@ class AppLocalizationsEn extends AppLocalizations {
   String chatPhotoOf(int index, int total) {
     return '$index of $total';
   }
+
+  @override
+  String get locationTitle => 'Location';
+
+  @override
+  String get locationRowHint => 'What the company saves and when';
+
+  @override
+  String get locationNoticeTitle => 'Your company saves where you worked';
+
+  @override
+  String get locationNoticeIntro =>
+      'The app keeps your location only at the moments it gets it anyway:';
+
+  @override
+  String get locationMomentVisit => 'starting and finishing a visit';
+
+  @override
+  String get locationMomentPhoto => 'taking a photo with the camera';
+
+  @override
+  String get locationMomentMap => 'opening the day map';
+
+  @override
+  String get locationNoticeBackground =>
+      'In the background and when the app is closed, your location is not used. Your supervisor and the project office see the points.';
+
+  @override
+  String get locationNoticeOk => 'Got it';
+
+  @override
+  String get locationNoticeSettingsHint =>
+      'You can always find this in Settings → Location';
+
+  @override
+  String get locationLogOn => 'Location log is on';
+
+  @override
+  String get locationExplanation =>
+      'The company saves your location when you start and finish a visit, take a photo or open the day map. In the background and when the app is closed, your location is not used.';
+
+  @override
+  String get locationWhoSees =>
+      'Your supervisor and the project office see the points. The company keeps them for a limited time.';
+
+  @override
+  String get locationAccess => 'Location access';
+
+  @override
+  String get locationAccessGranted => 'While using the app';
+
+  @override
+  String get locationAccessNotGranted => 'Not allowed yet';
+
+  @override
+  String get locationAccessRefused => 'Not allowed';
+
+  @override
+  String get locationUnsent => 'Waiting to be sent';
+
+  @override
+  String locationPoints(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count points',
+      one: '1 point',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get locationOpenSettings => 'Open phone settings';
+
+  @override
+  String get locationFootnote =>
+      'Without location access, visits go on as usual, just without coordinates. Only the project office can turn the log on or off.';
 }

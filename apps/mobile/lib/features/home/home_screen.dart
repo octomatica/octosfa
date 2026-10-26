@@ -22,6 +22,7 @@ import '../update/update_available_banner.dart';
 import '../upload/upload_screen.dart';
 import 'my_day_tab.dart';
 import 'outlets_tab.dart';
+import '../settings/location_screen.dart';
 import '../settings/settings_screen.dart';
 import 'sign_out.dart';
 
@@ -76,6 +77,11 @@ class _HomeScreenState extends State<HomeScreen> {
   StreamSubscription<bool>? _messengerSwitch;
   late final AppLifecycleListener _lifecycle;
 
+  /// The project switch of the location log: its notice once after it is turned on (ADR-0124
+  /// p. 14).
+  StreamSubscription<bool>? _locationSwitch;
+  bool _noticeShown = false;
+
   /// The first answer of the messenger switch came: a tapped chat waits for it.
   final _messengerKnown = Completer<void>();
   StreamSubscription<PushTarget>? _taps;
@@ -94,6 +100,9 @@ class _HomeScreenState extends State<HomeScreen> {
     } else {
       _messengerKnown.complete();
     }
+    _locationSwitch = widget.work.data.watchLocationLogEnabled().listen(
+      (enabled) => unawaited(_locationLogChanged(enabled)),
+    );
     final push = widget.push;
     if (push != null) {
       _taps = push.targets.listen((_) => _takeTap());
@@ -126,12 +135,36 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  /// The log on and its notice not closed since: show it once over whatever is open. The log off:
+  /// the next turning on shows it again.
+  Future<void> _locationLogChanged(bool enabled) async {
+    final data = widget.work.data;
+    if (!enabled) {
+      await data.setLocationNoticeSeen(false);
+      return;
+    }
+    if (_noticeShown || await data.locationNoticeSeen() || !mounted) return;
+    _noticeShown = true;
+    try {
+      await Navigator.of(context, rootNavigator: true).push(
+        MaterialPageRoute<void>(
+          fullscreenDialog: true,
+          builder: (_) => const LocationNoticeScreen(),
+        ),
+      );
+      await data.setLocationNoticeSeen(true);
+    } finally {
+      _noticeShown = false;
+    }
+  }
+
   @override
   void dispose() {
     _lifecycle.dispose();
     unawaited(_taps?.cancel());
     unawaited(_supervision?.cancel());
     unawaited(_messengerSwitch?.cancel());
+    unawaited(_locationSwitch?.cancel());
     unawaited(_messenger?.dispose());
     super.dispose();
   }

@@ -2883,6 +2883,132 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{index} of {total}'**
   String chatPhotoOf(int index, int total);
+
+  /// No description provided for @locationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get locationTitle;
+
+  /// No description provided for @locationRowHint.
+  ///
+  /// In en, this message translates to:
+  /// **'What the company saves and when'**
+  String get locationRowHint;
+
+  /// No description provided for @locationNoticeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your company saves where you worked'**
+  String get locationNoticeTitle;
+
+  /// No description provided for @locationNoticeIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'The app keeps your location only at the moments it gets it anyway:'**
+  String get locationNoticeIntro;
+
+  /// No description provided for @locationMomentVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'starting and finishing a visit'**
+  String get locationMomentVisit;
+
+  /// No description provided for @locationMomentPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'taking a photo with the camera'**
+  String get locationMomentPhoto;
+
+  /// No description provided for @locationMomentMap.
+  ///
+  /// In en, this message translates to:
+  /// **'opening the day map'**
+  String get locationMomentMap;
+
+  /// No description provided for @locationNoticeBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'In the background and when the app is closed, your location is not used. Your supervisor and the project office see the points.'**
+  String get locationNoticeBackground;
+
+  /// No description provided for @locationNoticeOk.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get locationNoticeOk;
+
+  /// No description provided for @locationNoticeSettingsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'You can always find this in Settings → Location'**
+  String get locationNoticeSettingsHint;
+
+  /// No description provided for @locationLogOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Location log is on'**
+  String get locationLogOn;
+
+  /// No description provided for @locationExplanation.
+  ///
+  /// In en, this message translates to:
+  /// **'The company saves your location when you start and finish a visit, take a photo or open the day map. In the background and when the app is closed, your location is not used.'**
+  String get locationExplanation;
+
+  /// No description provided for @locationWhoSees.
+  ///
+  /// In en, this message translates to:
+  /// **'Your supervisor and the project office see the points. The company keeps them for a limited time.'**
+  String get locationWhoSees;
+
+  /// No description provided for @locationAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Location access'**
+  String get locationAccess;
+
+  /// No description provided for @locationAccessGranted.
+  ///
+  /// In en, this message translates to:
+  /// **'While using the app'**
+  String get locationAccessGranted;
+
+  /// No description provided for @locationAccessNotGranted.
+  ///
+  /// In en, this message translates to:
+  /// **'Not allowed yet'**
+  String get locationAccessNotGranted;
+
+  /// No description provided for @locationAccessRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Not allowed'**
+  String get locationAccessRefused;
+
+  /// No description provided for @locationUnsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to be sent'**
+  String get locationUnsent;
+
+  /// No description provided for @locationPoints.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 point} other{{count} points}}'**
+  String locationPoints(int count);
+
+  /// No description provided for @locationOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open phone settings'**
+  String get locationOpenSettings;
+
+  /// No description provided for @locationFootnote.
+  ///
+  /// In en, this message translates to:
+  /// **'Without location access, visits go on as usual, just without coordinates. Only the project office can turn the log on or off.'**
+  String get locationFootnote;
 }
 
 class _AppLocalizationsDelegate

@@ -68,6 +68,7 @@ class DatabaseKeyException implements Exception {
     Photos,
     Outbox,
     SyncState,
+    LocationPoints,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -121,10 +122,11 @@ class AppDatabase extends _$AppDatabase {
   /// rejection (3.13, ADR-0046). 6: cancel, correction and duration of a visit, photos the server
   /// awaits (3.11, ADR-0047 p. 4). 7: tasks, their results in a visit and task photos (4.10,
   /// ADR-0058 p. 7). 8: the supervisor's team, own outlets, whose plan, tasks set and changed on
-  /// the phone (4.11, ADR-0059 p. 2). 9: last prices (5.13, ADR-0072). Only additions: schema 7
+  /// the phone (4.11, ADR-0059 p. 2). 9: last prices (5.13, ADR-0072). 10: the location log (L.5,
+  /// ADR-0124 p. 5). Only additions: schema 7
   /// makes `photos.question_key` nullable, which SQLite does only by copying the table.
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -200,6 +202,7 @@ class AppDatabase extends _$AppDatabase {
         }
       }
       if (from < 9) await m.createTable(lastPrices);
+      if (from < 10) await m.createTable(locationPoints);
     },
     beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
   );

@@ -17,6 +17,7 @@ import 'package:sfa_config/sfa_config.dart'
 import '../api/generated/export.dart';
 import '../auth/auth_errors.dart';
 import '../data/db/database.dart';
+import '../location/location_log.dart' show trimLocationPoints;
 import '../security/key_backup.dart';
 import 'app_version.dart';
 import 'backoff.dart';
@@ -36,6 +37,9 @@ const lastPricesStream = 'last_prices';
 /// The SKU streams: applied only after the config of the same answer (ADR-0031 p. 1).
 const skuStreams = [productsStream, productListsStream, outletAssortmentStream];
 
+/// Points of the location log in one `POST /location-points` (ADR-0124 p. 6).
+const locationBatch = 500;
+
 /// Re-uploads after `409 not_uploaded` / `size_mismatch` before a photo is rejected (ADR-0018).
 const maxPhotoReuploads = 5;
 
@@ -47,7 +51,8 @@ const visitRetention = Duration(days: 7);
 const taskRetention = Duration(days: 1);
 
 /// One sync session at a time (RFC-1 «Сессия синхронизации»): pull → tasks set and changed on the
-/// phone → visits → photos → example photos of tasks set here → example photos to download.
+/// phone → visits → location points → photos → example photos of tasks set here → example photos
+/// to download.
 ///
 /// - Every phase can stop and the next session continues: a pull page is applied in one
 ///   transaction with its cursor, an outbox entry is deleted only after the server confirmed it.
@@ -168,6 +173,8 @@ class SyncService {
       // (ADR-0058, ADR-0059 p. 4).
       if (tasks) ok = await _sendTasks(user, project, request.manual) && ok;
       ok = await _sendVisits(user, project, request.manual) && ok;
+      // After the visits, before the photos; its failure does not hold the photos (ADR-0124 p. 6).
+      ok = await _sendLocationPoints(user, project, request.manual) && ok;
       ok = await _sendPhotos(user, project, request.manual) && ok;
       if (tasks) {
         ok = await _sendTaskPhotos(user, project, request.manual) && ok;
@@ -207,8 +214,9 @@ class SyncService {
   Future<bool> _uploadOnly() async =>
       await _state(SyncState.uploadUntil) != null;
 
-  /// Nothing is left for a background task to send (ADR-0022 p. 2): the outbox of the signed-in
-  /// user is empty, nobody is signed in, or access to the project is denied.
+  /// Nothing is left for a background task to send (ADR-0022 p. 2): the outbox and the location
+  /// points of the signed-in user are empty (ADR-0124 p. 6), nobody is signed in, or access to the
+  /// project is denied.
   Future<bool> uploadSettled() async {
     final row = await _db.customSelect('''
 SELECT
@@ -217,7 +225,10 @@ SELECT
      LEFT JOIN photos p ON o.kind = 'photo' AND p.id = o.entity_id
      JOIN visits v ON v.id = CASE o.kind WHEN 'visit' THEN o.entity_id ELSE p.visit_id END
      WHERE o.kind IN ('visit', 'photo') AND v.user_id = (SELECT id FROM users))
-  + $_pendingTasksQuery AS pending,
+  + $_pendingTasksQuery
+  + (SELECT count(*) FROM location_points
+       WHERE user_id = (SELECT id FROM users) AND project_id = (SELECT id FROM projects))
+  AS pending,
   (SELECT value FROM sync_state WHERE key = 'sync.no_access') AS no_access
 ''').getSingle();
     return row.read<int>('users') == 0 ||
@@ -1084,6 +1095,94 @@ SELECT
     },
   );
 
+  // --- Location points ----------------------------------------------------------------------
+
+  /// Sends the location points of [user] in [project] in batches of [locationBatch], oldest first
+  /// (ADR-0124 p. 6). Any answer 200 deletes the batch: the server counts each point accepted, a
+  /// duplicate or skipped. 400 deletes it too, reported without coordinates: a repeat does not
+  /// help. No answer, 5xx, 429 and others wait for the phase's own retry time, which automatic
+  /// sessions keep and a manual one does not; 401 and 403 end the session, as with visits.
+  Future<bool> _sendLocationPoints(
+    String user,
+    String project,
+    bool manual,
+  ) async {
+    if (!manual) {
+      final next = DateTime.tryParse(
+        await _state(SyncState.locationNextAttempt) ?? '',
+      );
+      if (next != null && next.isAfter(_clock().toUtc())) return true;
+    }
+    try {
+      while (true) {
+        final batch =
+            await (_db.select(_db.locationPoints)
+                  ..where(
+                    (p) => p.userId.equals(user) & p.projectId.equals(project),
+                  )
+                  ..orderBy([
+                    (p) => OrderingTerm.asc(p.measuredAt),
+                    (p) => OrderingTerm.asc(p.id),
+                  ])
+                  ..limit(locationBatch))
+                .get();
+        if (batch.isEmpty) break;
+        try {
+          await _client.postApiMobileV1ProjectsProjectIdLocationPoints(
+            projectId: project,
+            xDeviceTime: _deviceTime(),
+            body: LocationPointsUploadInput(
+              points: [for (final p in batch) _pointBody(p)],
+            ),
+          );
+        } on DioException catch (e) {
+          final status = _failureOf(e);
+          if (status != 400) {
+            await _locationRetryLater();
+            return false;
+          }
+          _onError?.call(
+            LocationBatchRefused(batch.length),
+            StackTrace.current,
+          );
+        }
+        await (_db.delete(
+          _db.locationPoints,
+        )..where((p) => p.id.isIn([for (final p in batch) p.id]))).go();
+      }
+    } on _Stop {
+      rethrow;
+    } catch (error, stack) {
+      _onError?.call(error, stack);
+      await _locationRetryLater();
+      return false;
+    }
+    await _setState(SyncState.locationAttempts, null);
+    await _setState(SyncState.locationNextAttempt, null);
+    return true;
+  }
+
+  static LocationPointUploadInput _pointBody(LocationPointRow p) =>
+      LocationPointUploadInput(
+        id: p.id,
+        source: p.source,
+        lat: p.latitude,
+        lon: p.longitude,
+        accuracyM: p.accuracyM,
+        measuredAt: p.measuredAt.toUtc().toIso8601String(),
+        visitId: p.visitId,
+      );
+
+  Future<void> _locationRetryLater() async {
+    final attempts =
+        (int.tryParse(await _state(SyncState.locationAttempts) ?? '') ?? 0) + 1;
+    await _setState(SyncState.locationAttempts, '$attempts');
+    await _setState(
+      SyncState.locationNextAttempt,
+      _clock().toUtc().add(_backoff.after(attempts)).toIso8601String(),
+    );
+  }
+
   // --- Photos -------------------------------------------------------------------------------
 
   /// Uploads photos of accepted visits (ADR-0018, ADR-0020).
@@ -1722,9 +1821,10 @@ SELECT
   /// [rejectedRetention] ago (ADR-0021 p. 6); visits rejected more than [rejectedRetention] ago
   /// (ADR-0046, Г8). Their files go with them. Planned visits before yesterday: the server no
   /// longer changes them (ADR-0041 p. 1). Last prices out of [lastPriceDays]: no visit hints them
-  /// (ADR-0072).
+  /// (ADR-0072). Location points out of their limits (ADR-0124 p. 5).
   Future<void> _cleanup() async {
     final now = _clock();
+    await trimLocationPoints(_db, now);
     final today = now.toLocal();
     final yesterday = DateTime(today.year, today.month, today.day - 1);
     await (_db.delete(
@@ -1939,6 +2039,17 @@ class _Request {
 
   _Request merge(_Request other) =>
       _Request(upOnly: upOnly && other.upOnly, manual: manual || other.manual);
+}
+
+/// The server refused a batch of location points as not in the schema (400): the batch is dropped
+/// and reported, without coordinates (ADR-0124 p. 6).
+class LocationBatchRefused implements Exception {
+  const LocationBatchRefused(this.points);
+
+  final int points;
+
+  @override
+  String toString() => 'LocationBatchRefused: $points points dropped after 400';
 }
 
 /// Ends the session: no point sending more (ADR-0021 p. 2).

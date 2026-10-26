@@ -400,7 +400,14 @@ class FieldData {
       (await _settings())['mark_rest_on_shelf'] == true;
 
   /// The project switch «Messenger» from the last pull (ADR-0100 p. 8): the «Chats» tab follows it.
-  Stream<bool> watchMessengerEnabled() =>
+  Stream<bool> watchMessengerEnabled() => _watchSetting('messenger_enabled');
+
+  /// The project switch «Location log» from the last pull (ADR-0124 p. 9): the notice and the
+  /// «Location» row of the settings follow it.
+  Stream<bool> watchLocationLogEnabled() =>
+      _watchSetting('location_log_enabled');
+
+  Stream<bool> _watchSetting(String name) =>
       (_db.select(_db.syncState)
             ..where((s) => s.key.equals(SyncState.settings)))
           .watchSingleOrNull()
@@ -409,12 +416,45 @@ class FieldData {
             if (json == null) return false;
             try {
               final settings = jsonDecode(json);
-              return settings is Map && settings['messenger_enabled'] == true;
+              return settings is Map && settings[name] == true;
             } on FormatException {
               return false;
             }
           })
           .distinct();
+
+  /// The worker closed the notice about the location log since it was last turned on (ADR-0124
+  /// p. 14).
+  Future<bool> locationNoticeSeen() async =>
+      await _state(SyncState.locationNoticeSeen) != null;
+
+  /// [seen]: «Got it» on the notice; false: the log is off, the next turning on shows it again.
+  Future<void> setLocationNoticeSeen(bool seen) async {
+    if (seen) {
+      await _db
+          .into(_db.syncState)
+          .insertOnConflictUpdate(
+            SyncStateCompanion.insert(
+              key: SyncState.locationNoticeSeen,
+              value: const Value('true'),
+            ),
+          );
+    } else {
+      await (_db.delete(
+        _db.syncState,
+      )..where((s) => s.key.equals(SyncState.locationNoticeSeen))).go();
+    }
+  }
+
+  /// Location points of [userId] waiting for the server, as the settings show them.
+  Stream<int> watchUnsentLocationPoints(String userId) {
+    final count = _db.locationPoints.id.count();
+    return (_db.selectOnly(_db.locationPoints)
+          ..addColumns([count])
+          ..where(_db.locationPoints.userId.equals(userId)))
+        .map((row) => row.read(count) ?? 0)
+        .watchSingle();
+  }
 
   /// The project flag «last price as a hint» from the last pull (ADR-0068 p. 4).
   Future<bool> priceHint() async => (await _settings())['price_hint'] == true;

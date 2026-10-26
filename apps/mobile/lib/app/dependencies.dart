@@ -25,6 +25,7 @@ import '../data/field_data.dart';
 import '../data/team.dart';
 import '../data/visits.dart';
 import '../location/geolocation.dart';
+import '../location/location_log.dart';
 import '../map/map_tiles.dart';
 import '../features/visit/visit_context.dart' show loadTimeZones;
 import '../photos/camera.dart';
@@ -135,7 +136,10 @@ class AppDependencies {
       data: FieldData(database, appVersion: appVersion),
       visits: VisitStore(database),
       team: TeamData(database),
-      location: Geolocation(location ?? const GeolocatorPlatformLocation()),
+      location: Geolocation(
+        location ?? const GeolocatorPlatformLocation(),
+        log: LocationLog(database, onError: onSyncError),
+      ),
       camera: camera ?? const PluginCameraSource(),
       gallery: gallery ?? const PluginGallerySource(),
       photosDirectory: Directory('${directory.path}/photos'),

@@ -3,10 +3,13 @@ import 'dart:async';
 import 'package:geolocator/geolocator.dart';
 
 import '../data/visits.dart';
+import 'location_log.dart';
+
+export 'location_log.dart' show LocationSource;
 
 // The only entry to `geolocator` in the app (MVP plan, #53): every coordinate the app takes goes
-// through [Geolocation], so a later location log (#53) has one place to hook into. An
-// architecture test keeps other files from importing the plugin.
+// through [Geolocation], and the location log (ADR-0124) records there. Architecture tests keep
+// other files from importing the plugin and from calling [Geolocation.current] elsewhere.
 
 /// Answer of [Geolocation.current].
 sealed class LocationResult {
@@ -64,20 +67,55 @@ abstract interface class LocationPlatform {
 
   /// The current position; throws [TimeoutException] after [timeLimit].
   Future<LocationFix> currentPosition(Duration timeLimit);
+
+  /// Opens the app's page of the phone's settings.
+  Future<void> openSettings();
 }
 
-/// Current position of the phone with its accuracy and time, or why there is none.
+/// Current position of the phone with its accuracy and time, or why there is none. Every fix goes
+/// to the location [log] with its [LocationSource] (ADR-0124 p. 2); the caller does not know it.
 class Geolocation {
-  Geolocation(this._platform, {this.timeout = const Duration(seconds: 10)});
+  Geolocation(
+    this._platform, {
+    this.timeout = const Duration(seconds: 10),
+    this.log,
+  });
 
   final LocationPlatform _platform;
 
   /// How long GPS may take (RFC-4: 10 s); the permission dialog does not count.
   final Duration timeout;
 
-  /// The position, waiting for GPS up to [timeout] (by default this wrapper's own, 10 s).
-  Future<LocationResult> current({Duration? timeout}) async {
-    final limit = timeout ?? this.timeout;
+  /// The lazy location log; null — nothing is recorded (tests of others).
+  final LocationLog? log;
+
+  /// The position, waiting for GPS up to [timeout] (by default this wrapper's own, 10 s). A fix is
+  /// recorded in the [log] for [source] and [visitId]; a failure is not.
+  Future<LocationResult> current({
+    required LocationSource source,
+    String? visitId,
+    Duration? timeout,
+  }) async {
+    final result = await _current(timeout ?? this.timeout);
+    if (result is LocationFix) {
+      await log?.record(result.point, source, visitId: visitId);
+    }
+    return result;
+  }
+
+  /// Location access of the app now, without asking (the settings of the app).
+  Future<LocationAccess> access() async {
+    try {
+      return await _platform.access();
+    } on Exception {
+      return LocationAccess.notGranted;
+    }
+  }
+
+  /// Opens the app's page of the phone's settings, where location access is changed.
+  Future<void> openSettings() => _platform.openSettings();
+
+  Future<LocationResult> _current(Duration limit) async {
     try {
       if (!await _platform.serviceEnabled()) {
         return const LocationUnavailable(LocationFailure.disabled);
@@ -130,6 +168,9 @@ class GeolocatorPlatformLocation implements LocationPlatform {
       p.timestamp,
     );
   }
+
+  @override
+  Future<void> openSettings() => Geolocator.openAppSettings();
 
   static LocationAccess _access(LocationPermission p) => switch (p) {
     LocationPermission.whileInUse ||

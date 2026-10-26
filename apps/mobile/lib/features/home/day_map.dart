@@ -76,7 +76,9 @@ class _DayMapState extends State<DayMap> {
   Future<void> _locate({bool center = false}) async {
     if (_locating) return;
     setState(() => _locating = true);
-    final result = await widget.work.location.current();
+    final result = await widget.work.location.current(
+      source: LocationSource.dayMap,
+    );
     if (!mounted) return;
     setState(() {
       _locating = false;

@@ -446,4 +446,7 @@ class _NoLocation implements LocationPlatform {
   @override
   Future<LocationFix> currentPosition(Duration timeLimit) =>
       Future.error(StateError('no location'));
+
+  @override
+  Future<void> openSettings() async {}
 }
