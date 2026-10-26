@@ -36,6 +36,9 @@ import {
   editWindowHours,
   hasCancelReason,
   hideStaffNames,
+  type LocationLogSettings,
+  type LocationLogSettingsChange,
+  locationLogSettings,
   type MessengerSettings,
   type MessengerSettingsChange,
   type MobileSettings,
@@ -47,6 +50,7 @@ import {
   setHideStaffNames,
   setPhotoRetentionMonths,
   setReportParams,
+  updateLocationLogSettings,
   updateMessengerSettings,
 } from "./settings.ts";
 import { UsersService } from "./users.ts";
@@ -61,6 +65,8 @@ export type { AdminProjectScope, AdminRole } from "./service.ts";
 export type {
   CancelReasonEntry,
   DeviceSettings,
+  LocationLogSettings,
+  LocationLogSettingsChange,
   MessengerSettings,
   MessengerSettingsChange,
   MobileSettings,
@@ -206,6 +212,21 @@ export interface ProjectSettings {
   ): Promise<
     { previous: MessengerSettings; current: MessengerSettings } | "media_longer" | undefined
   >;
+  /**
+   * The switch and the term of the location log (ADR-0124 п. 9); read by `location`, with `share`
+   * when points are stored.
+   */
+  locationLog(
+    tx: AppTransaction,
+    projectId: string,
+    options?: { share?: boolean },
+  ): Promise<LocationLogSettings | undefined>;
+  /** Changes them and returns them; written by `location` (task L.3). */
+  setLocationLog(
+    tx: AppTransaction,
+    projectId: string,
+    change: LocationLogSettingsChange,
+  ): Promise<LocationLogSettings | undefined>;
 }
 
 export const projectSettings: ProjectSettings = {
@@ -223,6 +244,8 @@ export const projectSettings: ProjectSettings = {
   setHideStaffNames,
   messenger: messengerSettings,
   setMessenger: updateMessengerSettings,
+  locationLog: locationLogSettings,
+  setLocationLog: updateLocationLogSettings,
 };
 
 /**

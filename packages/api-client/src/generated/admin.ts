@@ -7001,6 +7001,225 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/location-points": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * «Day map»: points of the location log of a staff member on a day of the project (Project admin, supervisor — their subtree)
+         * @description No lines between them: a point is where the app measured anyway, not a track. Up to 2000 points. The log off — 403 `location_log_disabled`; the observer and Platform admin — 403 (В3); a person out of the subtree or not a member — 404.
+         */
+        get: {
+            parameters: {
+                query: {
+                    user_id: string;
+                    date: string;
+                };
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LocationDay"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LocationForbidden"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/location-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The switch and the term of the location log (Platform admin, Project admin) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LocationSettings"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the switch or the term of the location log; a field left out keeps its value (Platform admin, Project admin)
+         * @description Phones learn the switch from their next pull. Turned off, the server stores no more points, those stored stay until their term and «Day map» is hidden (В6). A shorter term deletes at the next run of the retention job; a longer one brings nothing back.
+         */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateLocationSettingsRequestInput"];
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["LocationSettings"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/api/admin/v1/access-log": {
         parameters: {
             query?: never;
@@ -7927,6 +8146,11 @@ export interface components {
         ConfigDraftRevisionInput: {
             revision: number;
         };
+        UpdateLocationSettingsRequestInput: {
+            enabled?: boolean;
+            /** @description Days a point is kept after its measurement */
+            retention_days?: number;
+        };
         /** @description weekdays null — a one-off visit on valid_from (required then). valid_from left out — today of the project. The rule assigns the outlet to the field worker. */
         CreatePlanRuleRequestInput: {
             /** Format: uuid */
@@ -8013,6 +8237,7 @@ export interface components {
             language: string;
             photo_retention_months: number;
             hide_staff_names: boolean;
+            location_log_enabled: boolean;
             /** Format: date-time */
             created_at: string;
         };
@@ -8883,6 +9108,39 @@ export interface components {
             error: string;
             message: string;
             issues: components["schemas"]["PublishIssue"][];
+        };
+        LocationForbidden: {
+            statusCode: number;
+            error: string;
+            message: string;
+            /** @enum {string} */
+            code?: "location_log_disabled";
+        };
+        LocationPoint: {
+            /** Format: uuid */
+            id: string;
+            source: string;
+            lat: number;
+            lon: number;
+            accuracy_m: number;
+            /** Format: date-time */
+            measured_at: string;
+            /** Format: uuid */
+            visit_id: string | null;
+        };
+        LocationDay: {
+            /** Format: uuid */
+            user_id: string;
+            /** Format: date */
+            date: string;
+            timezone: string;
+            points: components["schemas"]["LocationPoint"][];
+            truncated: boolean;
+        };
+        LocationSettings: {
+            enabled: boolean;
+            /** @description Days a point is kept after its measurement */
+            retention_days: number;
         };
         PlanPerson: {
             /** Format: uuid */

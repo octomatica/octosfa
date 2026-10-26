@@ -27,6 +27,7 @@ import type { Auth } from "./modules/auth/index.ts";
 import type { Catalog } from "./modules/catalog/index.ts";
 import { type Chat, MAX_FRAME_BYTES } from "./modules/chat/index.ts";
 import type { Config } from "./modules/config/index.ts";
+import type { Location } from "./modules/location/index.ts";
 import type { Plans } from "./modules/plans/index.ts";
 import type { Projects } from "./modules/projects/index.ts";
 import { LATEST_APP_VERSION_HEADER, type Releases } from "./modules/releases/index.ts";
@@ -70,6 +71,8 @@ export interface AppDeps {
   reports: Reports;
   /** The messenger (ADR-0100): the same routes in both apps. */
   chat: Chat;
+  /** The location log (ADR-0124): the batch of points, «Day map» and its settings. */
+  location: Location;
   /**
    * Releases of the mobile app (ADR-0069): the section «App versions» and the minimum and latest
    * version of every mobile response.
@@ -275,6 +278,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       await mobile.register(deps.visits.mobileRoutes);
       await mobile.register(deps.tasks.mobileRoutes);
       await mobile.register(deps.chat.mobileRoutes);
+      await mobile.register(deps.location.mobileRoutes);
     },
     { prefix: SURFACES.mobile.prefix },
   );
@@ -302,6 +306,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       await admin.register(deps.tasks.adminRoutes);
       await admin.register(deps.reports.adminRoutes);
       await admin.register(deps.chat.adminRoutes);
+      await admin.register(deps.location.adminRoutes);
       await admin.register(deps.accessLog.adminRoutes);
       await admin.register(deps.releases.adminRoutes);
       await admin.register(deps.assistant.adminRoutes);

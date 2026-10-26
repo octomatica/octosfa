@@ -16,6 +16,7 @@ SyncProjectSettings _$SyncProjectSettingsFromJson(Map<String, dynamic> json) =>
           .toList(),
       priceHint: json['price_hint'] as bool,
       messengerEnabled: json['messenger_enabled'] as bool,
+      locationLogEnabled: json['location_log_enabled'] as bool,
     );
 
 Map<String, dynamic> _$SyncProjectSettingsToJson(
@@ -27,4 +28,5 @@ Map<String, dynamic> _$SyncProjectSettingsToJson(
   'cancel_reasons': instance.cancelReasons,
   'price_hint': instance.priceHint,
   'messenger_enabled': instance.messengerEnabled,
+  'location_log_enabled': instance.locationLogEnabled,
 };

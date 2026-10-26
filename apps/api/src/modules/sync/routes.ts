@@ -399,6 +399,12 @@ const SyncProjectSettings = z
      * the chat routes, never pulled. Off by default.
      */
     messenger_enabled: z.boolean(),
+    /**
+     * «Location log» of the project (ADR-0124 п. 2, 9): keep the locations the app measures anyway
+     * and send them with `POST …/location-points`. Off — record nothing; the server does not store
+     * points queued before. Off by default.
+     */
+    location_log_enabled: z.boolean(),
   })
   .meta({ id: "SyncProjectSettings" });
 
@@ -619,6 +625,7 @@ export function mobileRoutes(
             cancel_reasons: settings.cancelReasons,
             price_hint: settings.priceHint,
             messenger_enabled: settings.messengerEnabled,
+            location_log_enabled: settings.locationLogEnabled,
           },
           ...(teamStatus && { team_status: teamStatusRecord(teamStatus) }),
           streams: {

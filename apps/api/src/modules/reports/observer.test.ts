@@ -250,6 +250,10 @@ describe("every admin route refuses the observer unless ADR-0074 opens it", () =
   const READ_QUERY: Record<string, Record<string, string>> = {
     "/api/admin/v1/projects/{projectId}/plan": { date: "2026-10-15" },
     "/api/admin/v1/projects/{projectId}/photo-retention/preview": { months: "6" },
+    "/api/admin/v1/projects/{projectId}/location-points": {
+      user_id: USERS.fieldWorker.id,
+      date: "2026-10-15",
+    },
     "/api/admin/v1/projects/{projectId}/messenger-settings/preview": {
       retention_months: "12",
       media_retention_months: "3",

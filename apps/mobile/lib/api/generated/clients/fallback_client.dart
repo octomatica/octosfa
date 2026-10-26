@@ -23,6 +23,8 @@ import '../models/delete_api_mobile_v1_me_push_token_response_enum1.dart';
 import '../models/delete_api_mobile_v1_projects_project_id_chats_chat_id_members_user_id_response_enum4.dart';
 import '../models/direct_chat_request_input.dart';
 import '../models/group_chat_request_input.dart';
+import '../models/location_points_accepted.dart';
+import '../models/location_points_upload_input.dart';
 import '../models/mobile_login_request_input.dart';
 import '../models/mobile_login_response.dart';
 import '../models/mobile_refresh_request_input.dart';
@@ -375,5 +377,18 @@ abstract class FallbackClient {
     @Path('projectId') required String projectId,
     @Path('chatId') required String chatId,
     @Path('userId') required String userId,
+  });
+
+  /// Points of the location log of the signed-in staff member, up to 500 (ADR-0124 п. 6); repeating a batch is safe.
+  ///
+  /// 200 — the phone deletes the whole batch: each point is accepted, a duplicate or skipped. The log turned off in the project — 200 with every point skipped. A body not in the schema — 400, repeating it does not help.
+  ///
+  /// [xDeviceTime] - Device clock when the request is sent, RFC 3339 with an offset, e.g. 2026-10-17T10:31:00+02:00 (ADR-0017).
+  @POST('/api/mobile/v1/projects/{projectId}/location-points')
+  Future<LocationPointsAccepted>
+  postApiMobileV1ProjectsProjectIdLocationPoints({
+    @Path('projectId') required String projectId,
+    @Header('x-device-time') required String xDeviceTime,
+    @Body() required LocationPointsUploadInput body,
   });
 }

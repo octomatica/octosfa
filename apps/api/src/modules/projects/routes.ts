@@ -76,6 +76,11 @@ const Project = z
      * staff filters; changed in the settings «Reports».
      */
     hide_staff_names: z.boolean(),
+    /**
+     * «Location log» (ADR-0124 п. 9, В6): the admin shows «Day map» only while it is on; changed in
+     * `…/location-settings`.
+     */
+    location_log_enabled: z.boolean(),
     created_at: z.iso.datetime(),
   })
   .meta({ id: "Project" });
@@ -188,6 +193,7 @@ const projectBody = (p: ProjectRow) => ({
   language: p.language,
   photo_retention_months: p.photoRetentionMonths,
   hide_staff_names: p.hideStaffNames,
+  location_log_enabled: p.locationLogEnabled,
   created_at: p.createdAt.toISOString(),
 });
 
