@@ -130,6 +130,13 @@ export const project = pgTable(
      */
     chatTeamEnabled: boolean("chat_team_enabled").notNull().default(true),
     chatAnnouncementsEnabled: boolean("chat_announcements_enabled").notNull().default(true),
+    /**
+     * «Журнал координат» (ADR-0124 п. 9, В1): off in a new project; off — devices stop recording,
+     * the server stores no points and the admin screen is hidden; stored points stay until their term.
+     */
+    locationLogEnabled: boolean("location_log_enabled").notNull().default(false),
+    /** Days journal points are kept by their measurement time (ADR-0124 п. 10, В2): 7–365. */
+    locationRetentionDays: integer("location_retention_days").notNull().default(90),
     ...timestamps,
   },
   (t) => [
@@ -145,6 +152,7 @@ export const project = pgTable(
       "project_chat_media_retention_range",
       sql`${t.chatMediaRetentionMonths} BETWEEN 1 AND ${t.chatRetentionMonths}`,
     ),
+    check("project_location_retention_range", sql`${t.locationRetentionDays} BETWEEN 7 AND 365`),
   ],
 );
 
@@ -2335,5 +2343,66 @@ export const alertSent = pgTable(
       foreignColumns: [project.tenantId, project.id],
     }),
     check("alert_sent_threshold", sql`${t.threshold} ~ '^[a-z_]{1,64}$'`),
+  ],
+);
+
+// ---------------------------------------------------------------------------------------------
+// Lazy location log (ADR-0124 п. 3, 8): a point each time the app already asked for the location.
+// Not synchronized: points go up only.
+
+/** Where in the app a point was measured (ADR-0124 п. 2); an unknown value is skipped by the API. */
+export const LOCATION_SOURCES = [
+  "visit_start",
+  "visit_finish",
+  "photo",
+  "task_photo",
+  "day_map",
+] as const;
+
+/**
+ * A point of the location log. The id is generated on the device (repeats are ignored). The user
+ * is a key on the account, not the membership: points outlive the membership and are deleted by
+ * their term or by `anonymize-user`. `visit_id` has no key: the start point may come before the visit.
+ */
+export const locationPoint = pgTable(
+  "location_point",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id),
+    source: text("source").notNull(),
+    lat: doublePrecision("lat").notNull(),
+    lon: doublePrecision("lon").notNull(),
+    /** Accuracy reported by the device, metres. */
+    accuracyM: real("accuracy_m").notNull(),
+    /** Device clock at the measurement, corrected by `clock_skew_ms` (ADR-0124 п. 7). */
+    measuredAt: timestamp("measured_at", { withTimezone: true }).notNull(),
+    /** Device clock minus server clock of the request that brought the point (RFC-1 «Время»). */
+    clockSkewMs: bigint("clock_skew_ms", { mode: "number" }).notNull(),
+    visitId: uuid("visit_id"),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "location_point_project_fk",
+      columns: [t.tenantId, t.projectId],
+      foreignColumns: [project.tenantId, project.id],
+    }),
+    // «Карта дня»: points of one staff member for a day.
+    index("location_point_user_idx").on(t.projectId, t.userId, t.measuredAt),
+    // The retention job deletes by the term of the project.
+    index("location_point_measured_idx").on(t.projectId, t.measuredAt),
+    check(
+      "location_point_source",
+      sql`${t.source} IN ('visit_start', 'visit_finish', 'photo', 'task_photo', 'day_map')`,
+    ),
+    check(
+      "location_point_coordinates_range",
+      sql`${t.lat} BETWEEN -90 AND 90 AND ${t.lon} BETWEEN -180 AND 180`,
+    ),
+    check("location_point_accuracy", sql`${t.accuracyM} >= 0`),
   ],
 );

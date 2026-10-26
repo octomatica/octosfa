@@ -213,6 +213,14 @@ INSERT INTO "alert_sent" (tenant_id, project_id, threshold, sent_at) VALUES
   ('0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000012', 'outbox_lag', '2026-10-16 09:05+00'),
   ('0b000000-0000-4000-8000-000000000001', '0b000000-0000-4000-8000-000000000002', 'export_stuck', '2026-10-16 09:10+00');
 
+-- Task L.2 (ADR-0124 п. 8): points of the location log in project A (one of a visit, one of the
+-- day map), project A2 (same tenant) and project B.
+INSERT INTO "location_point" (id, tenant_id, project_id, user_id, source, lat, lon, accuracy_m, measured_at, clock_skew_ms, visit_id) VALUES
+  ('0a000000-0000-4000-8000-000000000191', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000002', '0a000000-0000-4000-8000-000000000003', 'visit_start', 52.2297, 21.0122, 8.5, '2026-10-16 08:00+00', 1200, '0a000000-0000-4000-8000-000000000025'),
+  ('0a000000-0000-4000-8000-000000000192', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000002', '0a000000-0000-4000-8000-000000000003', 'day_map', 52.2301, 21.0150, 15, '2026-10-16 08:40+00', 1200, NULL),
+  ('0a000000-0000-4000-8000-000000000193', '0a000000-0000-4000-8000-000000000001', '0a000000-0000-4000-8000-000000000012', '0a000000-0000-4000-8000-000000000013', 'photo', 50.0647, 19.9450, 5, '2026-10-16 09:00+00', -300, NULL),
+  ('0b000000-0000-4000-8000-000000000191', '0b000000-0000-4000-8000-000000000001', '0b000000-0000-4000-8000-000000000002', '0b000000-0000-4000-8000-000000000003', 'visit_finish', 54.3520, 18.6466, 12, '2026-10-16 09:30+00', 0, NULL);
+
 -- Slice 5 (task 5.1, ADR-0062): an event of each project in the queue, a standard report, and rows
 -- of every mart in project A, project A2 (same tenant) and project B, as the worker would write
 -- them for the visits, plans and tasks above (task 5.2).

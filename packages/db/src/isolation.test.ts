@@ -137,6 +137,11 @@ test("messenger tables are project-level", () => {
   );
 });
 
+// G-6 (SQL part, ADR-0124): points of the location log of another project are invisible.
+test("location log table is project-level", () => {
+  expect(projectTables.map((t) => t.name)).toEqual(expect.arrayContaining(["location_point"]));
+});
+
 // S1-11 (SQL part), S1-D1: two projects of one tenant (A and A2) see only their own rows.
 describe.each(projectTables)("$name (project-level)", ({ name }) => {
   const table = sql.raw(quoteTable(name));

@@ -316,6 +316,13 @@
       "when": 1792919784142,
       "tag": "0044_alert_sent",
       "breakpoints": true
+    },
+    {
+      "idx": 45,
+      "version": "7",
+      "when": 1793011025080,
+      "tag": "0045_location_log",
+      "breakpoints": true
     }
   ]
 }

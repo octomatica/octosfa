@@ -30,6 +30,8 @@ export const BATCHED_TABLES = [
   "push_outbox",
   // Sent alerts of the worker (ADR-0123): threshold names and times, keyed to the project.
   "alert_sent",
+  // Location log (ADR-0124 п. 11): points of staff, keyed to the project and the account.
+  "location_point",
   "report_export",
   "report",
   // Messenger (ADR-0100 п. 10): attachments, then messages (replies are set null), members, chats.
