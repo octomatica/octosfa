@@ -575,7 +575,12 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
       // The position is taken next to the processing: the EXIF one is removed, and RFC-1 keeps
       // the coordinates in the photo's metadata. A gallery picture was taken elsewhere: it keeps
       // its EXIF time and no position (RFC-4 «Фото»).
-      final located = camera ? _work.location.current() : null;
+      final located = camera
+          ? _work.location.current(
+              source: LocationSource.photo,
+              visitId: visitId,
+            )
+          : null;
       final exifTime = await _work.processPhoto(event.shotPath, path);
       await _work.visits.attachPhoto(
         id: id,
@@ -628,7 +633,10 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     final path = _work.photoPath(id);
     try {
       final now = _work.clock();
-      final located = _work.location.current();
+      final located = _work.location.current(
+        source: LocationSource.taskPhoto,
+        visitId: visitId,
+      );
       await _work.processPhoto(event.shotPath, path);
       await _work.visits.attachTaskPhoto(
         id: id,
@@ -707,7 +715,12 @@ class VisitBloc extends Bloc<VisitEvent, VisitState> {
     emit(state.copyWith(stage: VisitStage.finishing));
     final finishedAt = _work.clock();
     // A correction keeps the finish of the visit at the outlet (ADR-0047 p. 2).
-    final location = state.isCorrection ? null : await _work.location.current();
+    final location = state.isCorrection
+        ? null
+        : await _work.location.current(
+            source: LocationSource.visitFinish,
+            visitId: visitId,
+          );
     try {
       final dropped = await _work.visits.complete(
         visitId,

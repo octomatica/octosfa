@@ -492,6 +492,32 @@ class Outbox extends Table {
   ];
 }
 
+/// The location log (ADR-0124 p. 5): positions the location wrapper got while the project has the
+/// log on, until the server confirmed them. The table is its own queue: no outbox entries. [userId]
+/// and [projectId] are those of the signed-in user at the fix: only they send it (as visits,
+/// ADR-0021 p. 8).
+@DataClassName('LocationPointRow')
+class LocationPoints extends Table {
+  TextColumn get id => text()();
+  TextColumn get userId => text()();
+  TextColumn get projectId => text()();
+
+  /// `visit_start`, `visit_finish`, `photo`, `task_photo` or `day_map` (ADR-0124 p. 2).
+  TextColumn get source => text()();
+  RealColumn get latitude => real()();
+  RealColumn get longitude => real()();
+  RealColumn get accuracyM => real()();
+
+  /// The device clock when the wrapper got the fix, not the time of the fix itself (p. 7).
+  DateTimeColumn get measuredAt => dateTime()();
+
+  /// The visit of a start, finish or photo point; it may never reach the server (a start given up).
+  TextColumn get visitId => text().nullable()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 /// Sync bookkeeping, one row per key (RFC-1 `sync_state`).
 @DataClassName('SyncStateRow')
 class SyncState extends Table {
@@ -539,6 +565,19 @@ class SyncState extends Table {
   /// `team_status` of the last pull, JSON; absent — not a supervisor (ADR-0056 p. 5, ADR-0059
   /// p. 1).
   static const teamStatus = 'sync.team_status';
+
+  /// The last point the location log recorded, JSON `{lat, lon, at}`: the next one near it in
+  /// time and place is skipped (ADR-0124 p. 4). Kept after the point is sent.
+  static const locationLast = 'location.last';
+
+  /// Failed sends of location points in a row and when automatic sessions try again: one retry
+  /// time for the whole phase (ADR-0124 p. 6).
+  static const locationAttempts = 'location.attempts';
+  static const locationNextAttempt = 'location.next_attempt_at';
+
+  /// The worker closed the notice about the location log with «Got it» (ADR-0124 p. 14); cleared
+  /// when the log is seen off, so that turning it on again shows the notice again.
+  static const locationNoticeSeen = 'location.notice_seen';
 
   /// The minimum app version the API told last (`X-Min-App-Version`, ADR-0044).
   static const minAppVersion = 'app.min_version';

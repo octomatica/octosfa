@@ -10946,6 +10946,572 @@ class SyncStateCompanion extends UpdateCompanion<SyncStateRow> {
   }
 }
 
+class $LocationPointsTable extends LocationPoints
+    with TableInfo<$LocationPointsTable, LocationPointRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LocationPointsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _projectIdMeta = const VerificationMeta(
+    'projectId',
+  );
+  @override
+  late final GeneratedColumn<String> projectId = GeneratedColumn<String>(
+    'project_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sourceMeta = const VerificationMeta('source');
+  @override
+  late final GeneratedColumn<String> source = GeneratedColumn<String>(
+    'source',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _latitudeMeta = const VerificationMeta(
+    'latitude',
+  );
+  @override
+  late final GeneratedColumn<double> latitude = GeneratedColumn<double>(
+    'latitude',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _longitudeMeta = const VerificationMeta(
+    'longitude',
+  );
+  @override
+  late final GeneratedColumn<double> longitude = GeneratedColumn<double>(
+    'longitude',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _accuracyMMeta = const VerificationMeta(
+    'accuracyM',
+  );
+  @override
+  late final GeneratedColumn<double> accuracyM = GeneratedColumn<double>(
+    'accuracy_m',
+    aliasedName,
+    false,
+    type: DriftSqlType.double,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _measuredAtMeta = const VerificationMeta(
+    'measuredAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> measuredAt = GeneratedColumn<DateTime>(
+    'measured_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _visitIdMeta = const VerificationMeta(
+    'visitId',
+  );
+  @override
+  late final GeneratedColumn<String> visitId = GeneratedColumn<String>(
+    'visit_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    userId,
+    projectId,
+    source,
+    latitude,
+    longitude,
+    accuracyM,
+    measuredAt,
+    visitId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'location_points';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LocationPointRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('project_id')) {
+      context.handle(
+        _projectIdMeta,
+        projectId.isAcceptableOrUnknown(data['project_id']!, _projectIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_projectIdMeta);
+    }
+    if (data.containsKey('source')) {
+      context.handle(
+        _sourceMeta,
+        source.isAcceptableOrUnknown(data['source']!, _sourceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sourceMeta);
+    }
+    if (data.containsKey('latitude')) {
+      context.handle(
+        _latitudeMeta,
+        latitude.isAcceptableOrUnknown(data['latitude']!, _latitudeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_latitudeMeta);
+    }
+    if (data.containsKey('longitude')) {
+      context.handle(
+        _longitudeMeta,
+        longitude.isAcceptableOrUnknown(data['longitude']!, _longitudeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_longitudeMeta);
+    }
+    if (data.containsKey('accuracy_m')) {
+      context.handle(
+        _accuracyMMeta,
+        accuracyM.isAcceptableOrUnknown(data['accuracy_m']!, _accuracyMMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_accuracyMMeta);
+    }
+    if (data.containsKey('measured_at')) {
+      context.handle(
+        _measuredAtMeta,
+        measuredAt.isAcceptableOrUnknown(data['measured_at']!, _measuredAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_measuredAtMeta);
+    }
+    if (data.containsKey('visit_id')) {
+      context.handle(
+        _visitIdMeta,
+        visitId.isAcceptableOrUnknown(data['visit_id']!, _visitIdMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  LocationPointRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LocationPointRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      projectId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}project_id'],
+      )!,
+      source: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}source'],
+      )!,
+      latitude: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}latitude'],
+      )!,
+      longitude: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}longitude'],
+      )!,
+      accuracyM: attachedDatabase.typeMapping.read(
+        DriftSqlType.double,
+        data['${effectivePrefix}accuracy_m'],
+      )!,
+      measuredAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}measured_at'],
+      )!,
+      visitId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}visit_id'],
+      ),
+    );
+  }
+
+  @override
+  $LocationPointsTable createAlias(String alias) {
+    return $LocationPointsTable(attachedDatabase, alias);
+  }
+}
+
+class LocationPointRow extends DataClass
+    implements Insertable<LocationPointRow> {
+  final String id;
+  final String userId;
+  final String projectId;
+
+  /// `visit_start`, `visit_finish`, `photo`, `task_photo` or `day_map` (ADR-0124 p. 2).
+  final String source;
+  final double latitude;
+  final double longitude;
+  final double accuracyM;
+
+  /// The device clock when the wrapper got the fix, not the time of the fix itself (p. 7).
+  final DateTime measuredAt;
+
+  /// The visit of a start, finish or photo point; it may never reach the server (a start given up).
+  final String? visitId;
+  const LocationPointRow({
+    required this.id,
+    required this.userId,
+    required this.projectId,
+    required this.source,
+    required this.latitude,
+    required this.longitude,
+    required this.accuracyM,
+    required this.measuredAt,
+    this.visitId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['user_id'] = Variable<String>(userId);
+    map['project_id'] = Variable<String>(projectId);
+    map['source'] = Variable<String>(source);
+    map['latitude'] = Variable<double>(latitude);
+    map['longitude'] = Variable<double>(longitude);
+    map['accuracy_m'] = Variable<double>(accuracyM);
+    map['measured_at'] = Variable<DateTime>(measuredAt);
+    if (!nullToAbsent || visitId != null) {
+      map['visit_id'] = Variable<String>(visitId);
+    }
+    return map;
+  }
+
+  LocationPointsCompanion toCompanion(bool nullToAbsent) {
+    return LocationPointsCompanion(
+      id: Value(id),
+      userId: Value(userId),
+      projectId: Value(projectId),
+      source: Value(source),
+      latitude: Value(latitude),
+      longitude: Value(longitude),
+      accuracyM: Value(accuracyM),
+      measuredAt: Value(measuredAt),
+      visitId: visitId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(visitId),
+    );
+  }
+
+  factory LocationPointRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LocationPointRow(
+      id: serializer.fromJson<String>(json['id']),
+      userId: serializer.fromJson<String>(json['userId']),
+      projectId: serializer.fromJson<String>(json['projectId']),
+      source: serializer.fromJson<String>(json['source']),
+      latitude: serializer.fromJson<double>(json['latitude']),
+      longitude: serializer.fromJson<double>(json['longitude']),
+      accuracyM: serializer.fromJson<double>(json['accuracyM']),
+      measuredAt: serializer.fromJson<DateTime>(json['measuredAt']),
+      visitId: serializer.fromJson<String?>(json['visitId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'userId': serializer.toJson<String>(userId),
+      'projectId': serializer.toJson<String>(projectId),
+      'source': serializer.toJson<String>(source),
+      'latitude': serializer.toJson<double>(latitude),
+      'longitude': serializer.toJson<double>(longitude),
+      'accuracyM': serializer.toJson<double>(accuracyM),
+      'measuredAt': serializer.toJson<DateTime>(measuredAt),
+      'visitId': serializer.toJson<String?>(visitId),
+    };
+  }
+
+  LocationPointRow copyWith({
+    String? id,
+    String? userId,
+    String? projectId,
+    String? source,
+    double? latitude,
+    double? longitude,
+    double? accuracyM,
+    DateTime? measuredAt,
+    Value<String?> visitId = const Value.absent(),
+  }) => LocationPointRow(
+    id: id ?? this.id,
+    userId: userId ?? this.userId,
+    projectId: projectId ?? this.projectId,
+    source: source ?? this.source,
+    latitude: latitude ?? this.latitude,
+    longitude: longitude ?? this.longitude,
+    accuracyM: accuracyM ?? this.accuracyM,
+    measuredAt: measuredAt ?? this.measuredAt,
+    visitId: visitId.present ? visitId.value : this.visitId,
+  );
+  LocationPointRow copyWithCompanion(LocationPointsCompanion data) {
+    return LocationPointRow(
+      id: data.id.present ? data.id.value : this.id,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      projectId: data.projectId.present ? data.projectId.value : this.projectId,
+      source: data.source.present ? data.source.value : this.source,
+      latitude: data.latitude.present ? data.latitude.value : this.latitude,
+      longitude: data.longitude.present ? data.longitude.value : this.longitude,
+      accuracyM: data.accuracyM.present ? data.accuracyM.value : this.accuracyM,
+      measuredAt: data.measuredAt.present
+          ? data.measuredAt.value
+          : this.measuredAt,
+      visitId: data.visitId.present ? data.visitId.value : this.visitId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocationPointRow(')
+          ..write('id: $id, ')
+          ..write('userId: $userId, ')
+          ..write('projectId: $projectId, ')
+          ..write('source: $source, ')
+          ..write('latitude: $latitude, ')
+          ..write('longitude: $longitude, ')
+          ..write('accuracyM: $accuracyM, ')
+          ..write('measuredAt: $measuredAt, ')
+          ..write('visitId: $visitId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    userId,
+    projectId,
+    source,
+    latitude,
+    longitude,
+    accuracyM,
+    measuredAt,
+    visitId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LocationPointRow &&
+          other.id == this.id &&
+          other.userId == this.userId &&
+          other.projectId == this.projectId &&
+          other.source == this.source &&
+          other.latitude == this.latitude &&
+          other.longitude == this.longitude &&
+          other.accuracyM == this.accuracyM &&
+          other.measuredAt == this.measuredAt &&
+          other.visitId == this.visitId);
+}
+
+class LocationPointsCompanion extends UpdateCompanion<LocationPointRow> {
+  final Value<String> id;
+  final Value<String> userId;
+  final Value<String> projectId;
+  final Value<String> source;
+  final Value<double> latitude;
+  final Value<double> longitude;
+  final Value<double> accuracyM;
+  final Value<DateTime> measuredAt;
+  final Value<String?> visitId;
+  final Value<int> rowid;
+  const LocationPointsCompanion({
+    this.id = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.projectId = const Value.absent(),
+    this.source = const Value.absent(),
+    this.latitude = const Value.absent(),
+    this.longitude = const Value.absent(),
+    this.accuracyM = const Value.absent(),
+    this.measuredAt = const Value.absent(),
+    this.visitId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LocationPointsCompanion.insert({
+    required String id,
+    required String userId,
+    required String projectId,
+    required String source,
+    required double latitude,
+    required double longitude,
+    required double accuracyM,
+    required DateTime measuredAt,
+    this.visitId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       userId = Value(userId),
+       projectId = Value(projectId),
+       source = Value(source),
+       latitude = Value(latitude),
+       longitude = Value(longitude),
+       accuracyM = Value(accuracyM),
+       measuredAt = Value(measuredAt);
+  static Insertable<LocationPointRow> custom({
+    Expression<String>? id,
+    Expression<String>? userId,
+    Expression<String>? projectId,
+    Expression<String>? source,
+    Expression<double>? latitude,
+    Expression<double>? longitude,
+    Expression<double>? accuracyM,
+    Expression<DateTime>? measuredAt,
+    Expression<String>? visitId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (userId != null) 'user_id': userId,
+      if (projectId != null) 'project_id': projectId,
+      if (source != null) 'source': source,
+      if (latitude != null) 'latitude': latitude,
+      if (longitude != null) 'longitude': longitude,
+      if (accuracyM != null) 'accuracy_m': accuracyM,
+      if (measuredAt != null) 'measured_at': measuredAt,
+      if (visitId != null) 'visit_id': visitId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LocationPointsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? userId,
+    Value<String>? projectId,
+    Value<String>? source,
+    Value<double>? latitude,
+    Value<double>? longitude,
+    Value<double>? accuracyM,
+    Value<DateTime>? measuredAt,
+    Value<String?>? visitId,
+    Value<int>? rowid,
+  }) {
+    return LocationPointsCompanion(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      projectId: projectId ?? this.projectId,
+      source: source ?? this.source,
+      latitude: latitude ?? this.latitude,
+      longitude: longitude ?? this.longitude,
+      accuracyM: accuracyM ?? this.accuracyM,
+      measuredAt: measuredAt ?? this.measuredAt,
+      visitId: visitId ?? this.visitId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (projectId.present) {
+      map['project_id'] = Variable<String>(projectId.value);
+    }
+    if (source.present) {
+      map['source'] = Variable<String>(source.value);
+    }
+    if (latitude.present) {
+      map['latitude'] = Variable<double>(latitude.value);
+    }
+    if (longitude.present) {
+      map['longitude'] = Variable<double>(longitude.value);
+    }
+    if (accuracyM.present) {
+      map['accuracy_m'] = Variable<double>(accuracyM.value);
+    }
+    if (measuredAt.present) {
+      map['measured_at'] = Variable<DateTime>(measuredAt.value);
+    }
+    if (visitId.present) {
+      map['visit_id'] = Variable<String>(visitId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LocationPointsCompanion(')
+          ..write('id: $id, ')
+          ..write('userId: $userId, ')
+          ..write('projectId: $projectId, ')
+          ..write('source: $source, ')
+          ..write('latitude: $latitude, ')
+          ..write('longitude: $longitude, ')
+          ..write('accuracyM: $accuracyM, ')
+          ..write('measuredAt: $measuredAt, ')
+          ..write('visitId: $visitId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -10971,6 +11537,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $PhotosTable photos = $PhotosTable(this);
   late final $OutboxTable outbox = $OutboxTable(this);
   late final $SyncStateTable syncState = $SyncStateTable(this);
+  late final $LocationPointsTable locationPoints = $LocationPointsTable(this);
   late final Index outletAssortmentListOutlet = Index(
     'outlet_assortment_list_outlet',
     'CREATE INDEX outlet_assortment_list_outlet ON outlet_assortment (list_id, outlet_id)',
@@ -11004,6 +11571,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     photos,
     outbox,
     syncState,
+    locationPoints,
     outletAssortmentListOutlet,
     visitPlansDate,
   ];
@@ -17337,6 +17905,299 @@ typedef $$SyncStateTableProcessedTableManager =
       SyncStateRow,
       PrefetchHooks Function()
     >;
+typedef $$LocationPointsTableCreateCompanionBuilder =
+    LocationPointsCompanion Function({
+      required String id,
+      required String userId,
+      required String projectId,
+      required String source,
+      required double latitude,
+      required double longitude,
+      required double accuracyM,
+      required DateTime measuredAt,
+      Value<String?> visitId,
+      Value<int> rowid,
+    });
+typedef $$LocationPointsTableUpdateCompanionBuilder =
+    LocationPointsCompanion Function({
+      Value<String> id,
+      Value<String> userId,
+      Value<String> projectId,
+      Value<String> source,
+      Value<double> latitude,
+      Value<double> longitude,
+      Value<double> accuracyM,
+      Value<DateTime> measuredAt,
+      Value<String?> visitId,
+      Value<int> rowid,
+    });
+
+class $$LocationPointsTableFilterComposer
+    extends Composer<_$AppDatabase, $LocationPointsTable> {
+  $$LocationPointsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get projectId => $composableBuilder(
+    column: $table.projectId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get latitude => $composableBuilder(
+    column: $table.latitude,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get longitude => $composableBuilder(
+    column: $table.longitude,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<double> get accuracyM => $composableBuilder(
+    column: $table.accuracyM,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get measuredAt => $composableBuilder(
+    column: $table.measuredAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get visitId => $composableBuilder(
+    column: $table.visitId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$LocationPointsTableOrderingComposer
+    extends Composer<_$AppDatabase, $LocationPointsTable> {
+  $$LocationPointsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get projectId => $composableBuilder(
+    column: $table.projectId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get source => $composableBuilder(
+    column: $table.source,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get latitude => $composableBuilder(
+    column: $table.latitude,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get longitude => $composableBuilder(
+    column: $table.longitude,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<double> get accuracyM => $composableBuilder(
+    column: $table.accuracyM,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get measuredAt => $composableBuilder(
+    column: $table.measuredAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get visitId => $composableBuilder(
+    column: $table.visitId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$LocationPointsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LocationPointsTable> {
+  $$LocationPointsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<String> get projectId =>
+      $composableBuilder(column: $table.projectId, builder: (column) => column);
+
+  GeneratedColumn<String> get source =>
+      $composableBuilder(column: $table.source, builder: (column) => column);
+
+  GeneratedColumn<double> get latitude =>
+      $composableBuilder(column: $table.latitude, builder: (column) => column);
+
+  GeneratedColumn<double> get longitude =>
+      $composableBuilder(column: $table.longitude, builder: (column) => column);
+
+  GeneratedColumn<double> get accuracyM =>
+      $composableBuilder(column: $table.accuracyM, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get measuredAt => $composableBuilder(
+    column: $table.measuredAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get visitId =>
+      $composableBuilder(column: $table.visitId, builder: (column) => column);
+}
+
+class $$LocationPointsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LocationPointsTable,
+          LocationPointRow,
+          $$LocationPointsTableFilterComposer,
+          $$LocationPointsTableOrderingComposer,
+          $$LocationPointsTableAnnotationComposer,
+          $$LocationPointsTableCreateCompanionBuilder,
+          $$LocationPointsTableUpdateCompanionBuilder,
+          (
+            LocationPointRow,
+            BaseReferences<
+              _$AppDatabase,
+              $LocationPointsTable,
+              LocationPointRow
+            >,
+          ),
+          LocationPointRow,
+          PrefetchHooks Function()
+        > {
+  $$LocationPointsTableTableManager(
+    _$AppDatabase db,
+    $LocationPointsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LocationPointsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LocationPointsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LocationPointsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> userId = const Value.absent(),
+                Value<String> projectId = const Value.absent(),
+                Value<String> source = const Value.absent(),
+                Value<double> latitude = const Value.absent(),
+                Value<double> longitude = const Value.absent(),
+                Value<double> accuracyM = const Value.absent(),
+                Value<DateTime> measuredAt = const Value.absent(),
+                Value<String?> visitId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocationPointsCompanion(
+                id: id,
+                userId: userId,
+                projectId: projectId,
+                source: source,
+                latitude: latitude,
+                longitude: longitude,
+                accuracyM: accuracyM,
+                measuredAt: measuredAt,
+                visitId: visitId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String userId,
+                required String projectId,
+                required String source,
+                required double latitude,
+                required double longitude,
+                required double accuracyM,
+                required DateTime measuredAt,
+                Value<String?> visitId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LocationPointsCompanion.insert(
+                id: id,
+                userId: userId,
+                projectId: projectId,
+                source: source,
+                latitude: latitude,
+                longitude: longitude,
+                accuracyM: accuracyM,
+                measuredAt: measuredAt,
+                visitId: visitId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LocationPointsTable, LocationPointRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $LocationPointsTable,
+                    LocationPointRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$LocationPointsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LocationPointsTable,
+      LocationPointRow,
+      $$LocationPointsTableFilterComposer,
+      $$LocationPointsTableOrderingComposer,
+      $$LocationPointsTableAnnotationComposer,
+      $$LocationPointsTableCreateCompanionBuilder,
+      $$LocationPointsTableUpdateCompanionBuilder,
+      (
+        LocationPointRow,
+        BaseReferences<_$AppDatabase, $LocationPointsTable, LocationPointRow>,
+      ),
+      LocationPointRow,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -17381,4 +18242,6 @@ class $AppDatabaseManager {
       $$OutboxTableTableManager(_db, _db.outbox);
   $$SyncStateTableTableManager get syncState =>
       $$SyncStateTableTableManager(_db, _db.syncState);
+  $$LocationPointsTableTableManager get locationPoints =>
+      $$LocationPointsTableTableManager(_db, _db.locationPoints);
 }

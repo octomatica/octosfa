@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show OrderingTerm, Value;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/app/field_work.dart';
 import 'package:sfa/auth/session.dart';
@@ -340,6 +342,42 @@ void main() {
     final bloc = await open(id);
 
     expect(bloc.state.stage, VisitStage.missing);
+    await bloc.close();
+  });
+
+  test('the location log records the photos and the finish with the visit, '
+      'thinned (L.5, ADR-0124 p. 2, 4)', () async {
+    await db
+        .into(db.syncState)
+        .insertOnConflictUpdate(
+          SyncStateCompanion.insert(
+            key: SyncState.settings,
+            value: Value(jsonEncode({'location_log_enabled': true})),
+          ),
+        );
+    final id = await start();
+    final bloc = await open(id);
+    location.fix = const GeoPoint(52.25, 21.03, 4);
+    await fillIn(bloc);
+    location.fix = const GeoPoint(52.24, 21.02, 5);
+    bloc.add(const FinishRequested());
+    await until(bloc, (s) => s.stage == VisitStage.confirming);
+    bloc.add(const FinishConfirmed());
+    await until(bloc, (s) => s.stage == VisitStage.finished);
+    await pumpEventQueue();
+
+    final points = await (db.select(
+      db.locationPoints,
+    )..orderBy([(p) => OrderingTerm.asc(p.id)])).get();
+    // Two photos at one place in the same minute: one point.
+    expect(
+      [for (final p in points) (p.source, p.visitId, p.latitude)],
+      [
+        ('visit_start', id, 52.23),
+        ('photo', id, 52.25),
+        ('visit_finish', id, 52.24),
+      ],
+    );
     await bloc.close();
   });
 

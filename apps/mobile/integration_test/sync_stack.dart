@@ -543,6 +543,28 @@ class Server {
     );
   }
 
+  /// Turns the location log of the project on or off (admin API, ADR-0124 p. 9).
+  Future<void> setLocationLog(String projectId, bool on) async {
+    await _dio.patch<Map<String, dynamic>>(
+      '/api/admin/v1/projects/$projectId/location-settings',
+      data: {'enabled': on},
+    );
+  }
+
+  /// Location points of [userId] on [date] (`YYYY-MM-DD` of the project) as «Day map» reads them
+  /// (admin API, ADR-0124 p. 12).
+  Future<List<Map<String, dynamic>>> locationPoints(
+    String projectId,
+    String userId,
+    String date,
+  ) async {
+    final day = (await _get(
+      '/api/admin/v1/projects/$projectId/location-points',
+      {'user_id': userId, 'date': date},
+    )).data!;
+    return (day['points'] as List).cast<Map<String, dynamic>>();
+  }
+
   /// The project admin writes [text] in chat [chatId] (admin API, ADR-0102 p. 5), with a card of
   /// [entity] and [files] uploaded through the API first (ADR-0106 p. 3); returns its id.
   Future<String> sendMessage(

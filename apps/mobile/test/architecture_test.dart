@@ -15,6 +15,36 @@ void main() {
     expect(importersOf('geolocator'), ['lib/location/geolocation.dart']);
   });
 
+  test('positions are taken only where ADR-0124 p. 1 lists them, each with '
+      'its source: a new call changes the ADR first (L.5)', () {
+    final calls = <String>[];
+    final current = RegExp(r'\.current\(\s*source:\s*LocationSource\.(\w+)');
+    final any = RegExp(r'location\.current\(');
+    for (final f in Directory(
+      'lib',
+    ).listSync(recursive: true).whereType<File>()) {
+      if (!f.path.endsWith('.dart')) continue;
+      final path = f.path.replaceAll(r'\', '/');
+      final text = f.readAsStringSync();
+      for (final m in current.allMatches(text)) {
+        calls.add('$path ${m[1]}');
+      }
+      // Every call names a source: none is hidden behind a variable.
+      expect(
+        any.allMatches(text).length,
+        current.allMatches(text).length,
+        reason: path,
+      );
+    }
+    expect(calls..sort(), [
+      'lib/features/home/day_map.dart dayMap',
+      'lib/features/visit/start_visit.dart visitStart',
+      'lib/features/visit/visit_bloc.dart photo',
+      'lib/features/visit/visit_bloc.dart taskPhoto',
+      'lib/features/visit/visit_bloc.dart visitFinish',
+    ]);
+  });
+
   test('only the camera adapter uses the camera plugin', () {
     expect(importersOf('camera'), ['lib/photos/camera.dart']);
   });

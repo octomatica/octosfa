@@ -1148,5 +1148,33 @@
         "type": "int"
       }
     }
-  }
+  },
+  "locationTitle": "Location",
+  "locationRowHint": "What the company saves and when",
+  "locationNoticeTitle": "Your company saves where you worked",
+  "locationNoticeIntro": "The app keeps your location only at the moments it gets it anyway:",
+  "locationMomentVisit": "starting and finishing a visit",
+  "locationMomentPhoto": "taking a photo with the camera",
+  "locationMomentMap": "opening the day map",
+  "locationNoticeBackground": "In the background and when the app is closed, your location is not used. Your supervisor and the project office see the points.",
+  "locationNoticeOk": "Got it",
+  "locationNoticeSettingsHint": "You can always find this in Settings → Location",
+  "locationLogOn": "Location log is on",
+  "locationExplanation": "The company saves your location when you start and finish a visit, take a photo or open the day map. In the background and when the app is closed, your location is not used.",
+  "locationWhoSees": "Your supervisor and the project office see the points. The company keeps them for a limited time.",
+  "locationAccess": "Location access",
+  "locationAccessGranted": "While using the app",
+  "locationAccessNotGranted": "Not allowed yet",
+  "locationAccessRefused": "Not allowed",
+  "locationUnsent": "Waiting to be sent",
+  "locationPoints": "{count, plural, =1{1 point} other{{count} points}}",
+  "@locationPoints": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "locationOpenSettings": "Open phone settings",
+  "locationFootnote": "Without location access, visits go on as usual, just without coordinates. Only the project office can turn the log on or off."
 }

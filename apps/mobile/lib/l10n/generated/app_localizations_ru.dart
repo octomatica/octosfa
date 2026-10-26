@@ -1750,4 +1750,83 @@ class AppLocalizationsRu extends AppLocalizations {
   String chatPhotoOf(int index, int total) {
     return '$index из $total';
   }
+
+  @override
+  String get locationTitle => 'Геолокация';
+
+  @override
+  String get locationRowHint => 'Что и когда сохраняет компания';
+
+  @override
+  String get locationNoticeTitle => 'Компания сохраняет, где вы работали';
+
+  @override
+  String get locationNoticeIntro =>
+      'Приложение запоминает местоположение только в те моменты, когда оно и так его получает:';
+
+  @override
+  String get locationMomentVisit => 'начало и завершение визита';
+
+  @override
+  String get locationMomentPhoto => 'фото с камеры';
+
+  @override
+  String get locationMomentMap => 'открытие карты дня';
+
+  @override
+  String get locationNoticeBackground =>
+      'В фоне и когда приложение закрыто, местоположение не используется. Точки видят ваш супервайзер и офис проекта.';
+
+  @override
+  String get locationNoticeOk => 'Понятно';
+
+  @override
+  String get locationNoticeSettingsHint =>
+      'Это пояснение всегда есть в Настройках → Геолокация';
+
+  @override
+  String get locationLogOn => 'Журнал координат включён';
+
+  @override
+  String get locationExplanation =>
+      'Компания сохраняет местоположение, когда вы начинаете и завершаете визит, снимаете фото или открываете карту дня. В фоне и когда приложение закрыто, местоположение не используется.';
+
+  @override
+  String get locationWhoSees =>
+      'Точки видят ваш супервайзер и офис проекта. Компания хранит их ограниченный срок.';
+
+  @override
+  String get locationAccess => 'Доступ к геолокации';
+
+  @override
+  String get locationAccessGranted => 'При использовании';
+
+  @override
+  String get locationAccessNotGranted => 'Ещё не разрешён';
+
+  @override
+  String get locationAccessRefused => 'Не разрешён';
+
+  @override
+  String get locationUnsent => 'Ждут отправки';
+
+  @override
+  String locationPoints(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count точки',
+      many: '$count точек',
+      few: '$count точки',
+      one: '$count точка',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get locationOpenSettings => 'Открыть настройки телефона';
+
+  @override
+  String get locationFootnote =>
+      'Без доступа к геолокации визиты проходят как обычно, просто без координат. Включить или выключить журнал может только офис проекта.';
 }

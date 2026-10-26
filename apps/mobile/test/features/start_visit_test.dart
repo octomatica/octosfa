@@ -379,6 +379,27 @@ void main() {
         );
     expect(await work.data.markRestOnShelf(), isTrue);
   });
+
+  test('the location log records the start with the id of the visit it '
+      'creates (L.5, ADR-0124 p. 2)', () async {
+    await db
+        .into(db.syncState)
+        .insertOnConflictUpdate(
+          SyncStateCompanion.insert(
+            key: SyncState.settings,
+            value: Value(jsonEncode({'location_log_enabled': true})),
+          ),
+        );
+
+    final id = await start(outletB, template: 'audit');
+
+    final [point] = await db.select(db.locationPoints).get();
+    expect((point.source, point.visitId), ('visit_start', id));
+    expect(
+      (point.latitude, point.longitude, point.accuracyM),
+      (52.23, 21.01, 8),
+    );
+  });
 }
 
 Future<void> setOutlet(

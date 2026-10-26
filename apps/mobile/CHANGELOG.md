@@ -9,6 +9,10 @@ The section of a version is the release note testers get with the build. CI warn
 
 ## [Unreleased]
 
+### Added
+
+- When the company turns on the location log for the project, the app explains once what it saves: your location at the start and finish of a visit, with a camera photo and when the day map opens, never in the background. The same explanation, the location access and the points waiting to be sent are in Settings → Location.
+
 ## [1.4.0] - 2026-10-26
 
 ### Added
