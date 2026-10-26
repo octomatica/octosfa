@@ -44,6 +44,21 @@
 
 <a id="g-gdpr"></a>**G-8. GDPR.** **Дано** у сотрудника есть точки. **Когда** выполняются `export-location-data`, затем `anonymize-user`. **Тогда** выписка — CSV его точек; после обезличивания его точек нет; `delete-project-data` не оставляет строк журнала.
 
+## Покрытие сценариев тестами
+
+Каждый сценарий проверяется автоматически на уровне, где живёт его правило ([ADR-0126](../adr/0126-location-log-acceptance.md) п. 6); настоящий телефон, подложку карты и работу воркера на staging владелец проверяет по [demo/README.md](../../demo/README.md#журнал-координат-приёмка-g-1g-8), начиная с демо-точек `seed-demo-location`.
+
+| Сценарий | БД, API | Воркер, GDPR | Админка | Мобилка |
+| --- | --- | --- | --- | --- |
+| G-1 сбор | `location.test.ts` «the Project admin gets the points of the day by time of measurement»; `demo-location.test.ts` (точки демо-визитов по времени, со ссылкой на визит) | — | `day-map-page.test.tsx` «points of a person on a day… (G-1)»; `point-map.test.tsx` «no lines between them»; e2e `day-map.spec.ts` «G-1, G-5, G-6» | `location_log_test` (точка с источником и визитом), `architecture_test` «positions are taken only where ADR-0124 p. 1 lists them»; интеграционный `location_test` «G-1–G-3» |
+| G-2 ничего лишнего | — | — | — | `location_log_test` «thinning (p. 4, G-2)» (пять открытий карты — одна точка); `architecture_test` (geolocator только в обёртке, вызовы только в перечисленных местах) |
+| G-3 без сети | `location.test.ts` «a repeated batch and a UUID twice in a batch are duplicates (G-3)»; `location-log.test.ts` (повтор id не меняет точку) | — | — | `location_sync_test` (пачки по 500, порядок фаз, «failures (ADR-0124 p. 6)» — нет сети, точки остаются); интеграционный `location_test` (повтор без дублей) |
+| G-4 время замера | `location.test.ts` «stores the points of the token's user, corrected by the skew (G-4)» | — | `day-map-page.test.tsx` (время и точность в списке) | — (время исправляет сервер по `X-Device-Time`) |
+| G-5 выключение | `location.test.ts` «the log off: 200 with every point skipped… (G-5)», «the log off hides the day; the points stay (В6)» | `retention.test.ts` «with the log switched off the points still go by their term» | `day-map-page.test.tsx` «the menu item is hidden while the log is off», «the log off: the screen says so… (G-5)»; e2e `day-map.spec.ts` | `location_log_test` «the log off in the project… nothing is recorded» |
+| G-6 права и изоляция | `location.test.ts` «a supervisor sees their subtree only (G-6)», «another project 403… (G-6)», «the points of another client stay in their project»; `location-log.test.ts` «access of sfa_app (G-6, ADR-0124 п. 8)»; `isolation.test.ts`; `observer.test.ts` | — | `day-map-page.test.tsx` «a supervisor: … refused (G-6)»; e2e `day-map.spec.ts` | `location_sync_test` «only the points of the signed-in user in their project are sent» |
+| G-7 срок хранения | `location-log.test.ts` (новый проект — 90 дней) | `retention.test.ts` «a point older than the term goes, a younger one and the visit stay; shortening applies», «more points than a batch are all deleted» | `project-settings-page.test.tsx` «location log (L.6, В1, В2, В6)» (срок 7–365, подтверждение сокращения) | — (срок проекта — на сервере; очередь телефона живёт 14 дней, `location_log_test` «limits of the queue (p. 5)») |
+| G-8 GDPR | `erasure.test.ts` «location log (task L.4, G-8)» (обезличивание во всех проектах, выписка) | `commands.test.ts` «location log (G-8)» (CSV, затем обезличивание, поздние точки), «delete-project-data» (`location points to delete`) | — | `database_test` (точки другого пользователя при смене входа) |
+
 ## Задачи
 
 Issues: L.2 [#399](https://github.com/champion-automatica/octosfa/issues/399), L.3 [#400](https://github.com/champion-automatica/octosfa/issues/400), L.4 [#401](https://github.com/champion-automatica/octosfa/issues/401), L.5 [#402](https://github.com/champion-automatica/octosfa/issues/402), L.6 [#403](https://github.com/champion-automatica/octosfa/issues/403), L.7 [#404](https://github.com/champion-automatica/octosfa/issues/404).
@@ -74,11 +89,12 @@ Issues: L.2 [#399](https://github.com/champion-automatica/octosfa/issues/399), L
 - Тесты: компонентные (без линий, список и подсветка, без ключа тайлов), e2e — точки сотрудника за день, супервайзер не видит чужих. Сценарии [G-1](#g-collect), [G-5](#g-off), [G-6](#g-access). Чувствительное изменение: нет.
 
 ### L.7 Приёмка: демо-данные, staging
-- Команда демо-точек для staging, шаги G-1–G-8 в `demo/README.md`, таблица покрытия сценариев тестами в этом файле.
+- Команда демо-точек `seed-demo-location` ([ADR-0126](../adr/0126-location-log-acceptance.md)), шаги G-1–G-8 в [demo/README.md](../../demo/README.md#журнал-координат-приёмка-g-1g-8), [таблица покрытия](#покрытие-сценариев-тестами) сценариев тестами в этом файле.
 - Чувствительное изменение: нет.
 
 ## Что нужно от владельца
 
 - ~~Ответы на В1–В6 и согласие с макетом~~ — получены 2026-10-26.
 - Домен админки staging (`staging.sfa.octomatica.io`) в кабинете Stadia Maps (Manage Properties → Authentication Configuration; авторизация по домену, без ключа) — к задаче L.6: без него на staging «Карта дня» показывает точки без подложки.
+- Тестовая сборка мобилки новее `1.4.0` с L.5 (`apps/mobile/tool/release.sh`) — к приёмке.
 - Приёмка на staging по сценариям G-1–G-8.
