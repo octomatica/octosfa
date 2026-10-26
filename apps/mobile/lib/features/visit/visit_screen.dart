@@ -17,6 +17,7 @@ import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/block_header.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
+import '../../ui/widgets/keyboard_scope.dart';
 import '../../ui/widgets/test_id.dart';
 import '../upload/reasons.dart';
 import 'answer_errors.dart';
@@ -172,124 +173,127 @@ class _VisitScreenState extends State<VisitScreen> {
         state.stage == VisitStage.finishing ||
         state.stage == VisitStage.cancelling ||
         state.stage == VisitStage.finished;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(outlet?.name ?? context.l10n.visitTitle),
-        actions: [
-          // A correction is finished again, not cancelled (ADR-0040 p. 2).
-          if (state.stage == VisitStage.open && !state.isCorrection)
-            TestId(
-              'visit.menu',
-              child: PopupMenuButton<void>(
-                key: const Key('visit.menu'),
-                itemBuilder: (_) => [
-                  PopupMenuItem<void>(
-                    key: const Key('visit.cancel'),
-                    onTap: () => _cancel(context, state.cancelReasons),
-                    // The item itself must stay a PopupMenuEntry: its content carries the id.
-                    child: TestId(
-                      'visit.cancel',
-                      child: Text(context.l10n.visitCancel),
+    return KeyboardScope(
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(outlet?.name ?? context.l10n.visitTitle),
+          actions: [
+            // A correction is finished again, not cancelled (ADR-0040 p. 2).
+            if (state.stage == VisitStage.open && !state.isCorrection)
+              TestId(
+                'visit.menu',
+                child: PopupMenuButton<void>(
+                  key: const Key('visit.menu'),
+                  itemBuilder: (_) => [
+                    PopupMenuItem<void>(
+                      key: const Key('visit.cancel'),
+                      onTap: () => _cancel(context, state.cancelReasons),
+                      // The item itself must stay a PopupMenuEntry: its content carries the id.
+                      child: TestId(
+                        'visit.cancel',
+                        child: Text(context.l10n.visitCancel),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-      body: TestId(
-        'visit.blocks',
-        child: ListView(
-          key: const Key('visit.blocks'),
-          padding: const EdgeInsets.all(SfaSpacing.l),
-          children: [
-            if (outlet?.address != null)
-              Text(
-                outlet!.address!,
-                style: Theme.of(context).textTheme.bodyMedium,
-              ),
-            if (viewing) ...[
-              _Closed(visit: visit, reasons: state.cancelReasons),
-              const SizedBox(height: SfaSpacing.s),
-              _EditWindow(state: state, work: work),
-            ] else
-              _Elapsed(visit: visit, work: work),
-            if (state.isCorrection && !viewing)
-              Padding(
-                padding: const EdgeInsets.only(top: SfaSpacing.xs),
-                child: Text(
-                  context.l10n.visitCorrecting,
-                  key: const Key('visit.correcting'),
-                  style: Theme.of(context).textTheme.bodyMedium,
+                  ],
                 ),
               ),
-            if (content.visit.startLatitude == null)
-              Padding(
-                padding: const EdgeInsets.only(top: SfaSpacing.xs),
-                child: Text(
-                  context.l10n.visitNoLocation,
-                  key: const Key('visit.no_location'),
-                  style: Theme.of(context).textTheme.bodyMedium,
-                ),
-              ),
-            const SizedBox(height: SfaSpacing.l),
-            // Tasks of supervisors for the outlet: a block on top, in any template (Г10).
-            if (content.tasks.isNotEmpty) ...[
-              TasksBlock(
-                work: work,
-                tasks: content.tasks,
-                editable: state.isEditable,
-                processing: state.processing,
-              ),
-              const SizedBox(height: SfaSpacing.s),
-            ],
-            for (final (i, block) in template.blocks.indexed)
-              // A block hidden by conditions is not in the visit (RFC-2 «Семантика», 4).
-              if (progress[block.key]!.visible)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: SfaSpacing.s),
-                  child: TestId(
-                    'block.${block.key}',
-                    child: BlockHeader(
-                      key: Key('block.${block.key}'),
-                      title: block.title,
-                      progress: progress[block.key]!,
-                      hasGaps: gapBlocks.contains(block.key),
-                      onTap: () => openBlock(context, work, i),
-                    ),
-                  ),
-                ),
           ],
         ),
-      ),
-      bottomNavigationBar: viewing
-          ? (canEdit
-                ? BottomActionBar(
-                    child: FilledButton.tonal(
-                      key: const Key('visit.edit'),
-                      onPressed: () => _edit(context, state),
-                      child: Text(context.l10n.visitEdit),
+        body: TestId(
+          'visit.blocks',
+          child: ListView(
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            key: const Key('visit.blocks'),
+            padding: const EdgeInsets.all(SfaSpacing.l),
+            children: [
+              if (outlet?.address != null)
+                Text(
+                  outlet!.address!,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+              if (viewing) ...[
+                _Closed(visit: visit, reasons: state.cancelReasons),
+                const SizedBox(height: SfaSpacing.s),
+                _EditWindow(state: state, work: work),
+              ] else
+                _Elapsed(visit: visit, work: work),
+              if (state.isCorrection && !viewing)
+                Padding(
+                  padding: const EdgeInsets.only(top: SfaSpacing.xs),
+                  child: Text(
+                    context.l10n.visitCorrecting,
+                    key: const Key('visit.correcting'),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ),
+              if (content.visit.startLatitude == null)
+                Padding(
+                  padding: const EdgeInsets.only(top: SfaSpacing.xs),
+                  child: Text(
+                    context.l10n.visitNoLocation,
+                    key: const Key('visit.no_location'),
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ),
+              const SizedBox(height: SfaSpacing.l),
+              // Tasks of supervisors for the outlet: a block on top, in any template (Г10).
+              if (content.tasks.isNotEmpty) ...[
+                TasksBlock(
+                  work: work,
+                  tasks: content.tasks,
+                  editable: state.isEditable,
+                  processing: state.processing,
+                ),
+                const SizedBox(height: SfaSpacing.s),
+              ],
+              for (final (i, block) in template.blocks.indexed)
+                // A block hidden by conditions is not in the visit (RFC-2 «Семантика», 4).
+                if (progress[block.key]!.visible)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: SfaSpacing.s),
+                    child: TestId(
+                      'block.${block.key}',
+                      child: BlockHeader(
+                        key: Key('block.${block.key}'),
+                        title: block.title,
+                        progress: progress[block.key]!,
+                        hasGaps: gapBlocks.contains(block.key),
+                        onTap: () => openBlock(context, work, i),
+                      ),
                     ),
-                  )
-                : null)
-          : BottomActionBar(
-              child: TestId(
-                'visit.finish',
-                child: FilledButton(
-                  key: const Key('visit.finish'),
-                  onPressed: busy || state.isProcessing
-                      ? null
-                      : () => context.read<VisitBloc>().add(
-                          const FinishRequested(),
-                        ),
-                  child: Text(switch (state.stage) {
-                    VisitStage.finishing => context.l10n.visitFinishing,
-                    VisitStage.cancelling => context.l10n.visitCancelling,
-                    _ => context.l10n.visitFinish,
-                  }),
+                  ),
+            ],
+          ),
+        ),
+        bottomNavigationBar: viewing
+            ? (canEdit
+                  ? BottomActionBar(
+                      child: FilledButton.tonal(
+                        key: const Key('visit.edit'),
+                        onPressed: () => _edit(context, state),
+                        child: Text(context.l10n.visitEdit),
+                      ),
+                    )
+                  : null)
+            : BottomActionBar(
+                child: TestId(
+                  'visit.finish',
+                  child: FilledButton(
+                    key: const Key('visit.finish'),
+                    onPressed: busy || state.isProcessing
+                        ? null
+                        : () => context.read<VisitBloc>().add(
+                            const FinishRequested(),
+                          ),
+                    child: Text(switch (state.stage) {
+                      VisitStage.finishing => context.l10n.visitFinishing,
+                      VisitStage.cancelling => context.l10n.visitCancelling,
+                      _ => context.l10n.visitFinish,
+                    }),
+                  ),
                 ),
               ),
-            ),
+      ),
     );
   }
 
@@ -417,6 +421,7 @@ Future<void> _showGaps(
     child: TestId(
       'visit.gaps',
       child: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         key: const Key('visit.gaps'),
         shrinkWrap: true,
         children: [
@@ -682,6 +687,7 @@ class _CancelSheetState extends State<_CancelSheet> {
           SfaSpacing.l + MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           child: Column(
             key: const Key('cancel.sheet'),
             mainAxisSize: MainAxisSize.min,
@@ -715,6 +721,7 @@ class _CancelSheetState extends State<_CancelSheet> {
                 ),
                 TextField(
                   key: const Key('cancel.comment'),
+                  onTapOutside: dismissKeyboardOnTapOutside,
                   controller: _comment,
                   maxLength: 1000,
                   minLines: 1,

@@ -6,6 +6,7 @@ import '../../api/generated/export.dart';
 import '../../chat/messenger.dart';
 import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
+import '../../ui/widgets/keyboard_scope.dart';
 import '../../ui/widgets/test_id.dart';
 import 'chat_labels.dart';
 import 'chat_screen.dart';
@@ -93,6 +94,7 @@ class _ChatsTabState extends State<ChatsTab> {
               Expanded(
                 child: TextField(
                   key: const Key('chats.search'),
+                  onTapOutside: dismissKeyboardOnTapOutside,
                   controller: _search,
                   textInputAction: TextInputAction.search,
                   decoration: InputDecoration(
@@ -158,6 +160,7 @@ class _ChatsTabState extends State<ChatsTab> {
     }
     final now = widget.clock();
     return ListView.separated(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       key: const Key('chats.list'),
       physics: const AlwaysScrollableScrollPhysics(),
       itemCount: chats.length,

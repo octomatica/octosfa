@@ -10,9 +10,10 @@ import '../../chat/chat_attachments.dart';
 import '../../chat/messenger.dart';
 import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
+import '../../ui/widgets/keyboard_scope.dart';
 import '../../ui/widgets/test_id.dart';
-import 'chat_bloc.dart';
 import '../visit/camera_screen.dart';
+import 'chat_bloc.dart';
 import 'chat_cards.dart';
 import 'chat_labels.dart';
 import 'chat_media.dart';
@@ -475,48 +476,54 @@ class _ChatViewState extends State<_ChatView> {
               preparing: _preparing,
               onRemove: _remove,
             ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (widget.tools != null)
+          // Send and attach keep the keyboard: a tap on them is not «outside».
+          TextFieldTapRegion(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (widget.tools != null)
+                  TestId(
+                    'chat.attach',
+                    child: IconButton(
+                      key: const Key('chat.attach'),
+                      tooltip: l10n.chatAttach,
+                      icon: const Icon(Icons.attach_file),
+                      onPressed: _attach,
+                    ),
+                  ),
+                Expanded(
+                  child: TestId(
+                    'chat.input',
+                    child: TextField(
+                      key: const Key('chat.input'),
+                      onTapOutside: dismissKeyboardOnTapOutside,
+                      controller: _input,
+                      focusNode: _focus,
+                      minLines: 1,
+                      maxLines: 5,
+                      textCapitalization: TextCapitalization.sentences,
+                      keyboardType: TextInputType.multiline,
+                      inputFormatters: [
+                        LengthLimitingTextInputFormatter(chatMessageMaxLength),
+                      ],
+                      decoration: InputDecoration(
+                        hintText: l10n.chatMessageHint,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: SfaSpacing.xs),
                 TestId(
-                  'chat.attach',
-                  child: IconButton(
-                    key: const Key('chat.attach'),
-                    tooltip: l10n.chatAttach,
-                    icon: const Icon(Icons.attach_file),
-                    onPressed: _attach,
+                  'chat.send',
+                  child: IconButton.filled(
+                    key: const Key('chat.send'),
+                    tooltip: l10n.chatSend,
+                    icon: const Icon(Icons.send),
+                    onPressed: _preparing > 0 ? null : _send,
                   ),
                 ),
-              Expanded(
-                child: TestId(
-                  'chat.input',
-                  child: TextField(
-                    key: const Key('chat.input'),
-                    controller: _input,
-                    focusNode: _focus,
-                    minLines: 1,
-                    maxLines: 5,
-                    textCapitalization: TextCapitalization.sentences,
-                    keyboardType: TextInputType.multiline,
-                    inputFormatters: [
-                      LengthLimitingTextInputFormatter(chatMessageMaxLength),
-                    ],
-                    decoration: InputDecoration(hintText: l10n.chatMessageHint),
-                  ),
-                ),
-              ),
-              const SizedBox(width: SfaSpacing.xs),
-              TestId(
-                'chat.send',
-                child: IconButton.filled(
-                  key: const Key('chat.send'),
-                  tooltip: l10n.chatSend,
-                  icon: const Icon(Icons.send),
-                  onPressed: _preparing > 0 ? null : _send,
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -666,6 +673,7 @@ class _Timeline extends StatelessWidget {
         return false;
       },
       child: ListView.builder(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         key: const Key('chat.messages'),
         reverse: true,
         padding: const EdgeInsets.symmetric(

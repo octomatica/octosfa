@@ -1438,6 +1438,18 @@ abstract class AppLocalizations {
   /// **'Done'**
   String get done;
 
+  /// No description provided for @fieldPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous field'**
+  String get fieldPrevious;
+
+  /// No description provided for @fieldNext.
+  ///
+  /// In en, this message translates to:
+  /// **'Next field'**
+  String get fieldNext;
+
   /// No description provided for @choiceSelected.
   ///
   /// In en, this message translates to:

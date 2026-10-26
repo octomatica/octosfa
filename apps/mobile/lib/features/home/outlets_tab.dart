@@ -7,6 +7,7 @@ import '../../data/db/database.dart';
 import '../../data/field_data.dart';
 import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
+import '../../ui/widgets/keyboard_scope.dart';
 import '../../ui/widgets/task_badge.dart';
 import '../../ui/widgets/test_id.dart';
 import '../team/task_form_screen.dart';
@@ -86,12 +87,14 @@ class _OutletsTabState extends State<OutletsTab> {
     return RefreshIndicator.adaptive(
       onRefresh: widget.onRefresh,
       child: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         key: const Key('outlets.list'),
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(SfaSpacing.l),
         children: [
           TextField(
             key: const Key('outlets.search'),
+            onTapOutside: dismissKeyboardOnTapOutside,
             decoration: InputDecoration(
               prefixIcon: const Icon(Icons.search),
               hintText: context.l10n.outletsSearch,

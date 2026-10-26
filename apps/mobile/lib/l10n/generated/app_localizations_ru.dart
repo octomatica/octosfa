@@ -867,6 +867,12 @@ class AppLocalizationsRu extends AppLocalizations {
   String get done => 'Готово';
 
   @override
+  String get fieldPrevious => 'Предыдущее поле';
+
+  @override
+  String get fieldNext => 'Следующее поле';
+
+  @override
   String choiceSelected(int count) {
     return 'Выбрано: $count';
   }

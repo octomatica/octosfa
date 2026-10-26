@@ -7,6 +7,7 @@ import '../../l10n/language.dart';
 import '../../session/session_bloc.dart';
 import '../../ui/octopus/octopus_view.dart';
 import '../../ui/tokens/tokens.dart';
+import '../../ui/widgets/keyboard_scope.dart';
 import '../../ui/widgets/status_message.dart';
 import '../../ui/widgets/test_id.dart';
 import 'login_bloc.dart';
@@ -102,6 +103,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       children: [
                         Expanded(
                           child: SingleChildScrollView(
+                            keyboardDismissBehavior:
+                                ScrollViewKeyboardDismissBehavior.onDrag,
                             padding: const EdgeInsets.all(SfaSpacing.l),
                             child: AutofillGroup(
                               child: Column(
@@ -122,6 +125,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     'login.email',
                                     child: TextField(
                                       key: const Key('login.email'),
+                                      onTapOutside: dismissKeyboardOnTapOutside,
                                       controller: _email,
                                       enabled: !submitting,
                                       keyboardType: TextInputType.emailAddress,
@@ -141,6 +145,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                     'login.password',
                                     child: TextField(
                                       key: const Key('login.password'),
+                                      onTapOutside: dismissKeyboardOnTapOutside,
                                       controller: _password,
                                       enabled: !submitting,
                                       obscureText: true,

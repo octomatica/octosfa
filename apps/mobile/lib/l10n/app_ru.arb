@@ -223,6 +223,8 @@
   "blockProgress": "{done} из {total} обязательных",
   "blockHasGaps": "{progress} · есть пропуски",
   "done": "Готово",
+  "fieldPrevious": "Предыдущее поле",
+  "fieldNext": "Следующее поле",
   "choiceSelected": "Выбрано: {count}",
   "choiceChoose": "Выберите",
   "search": "Поиск",

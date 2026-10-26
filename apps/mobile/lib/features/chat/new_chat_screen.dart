@@ -4,6 +4,7 @@ import '../../api/generated/export.dart';
 import '../../chat/messenger.dart';
 import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
+import '../../ui/widgets/keyboard_scope.dart';
 import 'chat_labels.dart';
 import 'chat_widgets.dart';
 
@@ -56,6 +57,7 @@ class _NewChatScreenState extends State<NewChatScreen> {
               padding: const EdgeInsets.all(SfaSpacing.l),
               child: TextField(
                 key: const Key('contacts.search'),
+                onTapOutside: dismissKeyboardOnTapOutside,
                 decoration: InputDecoration(
                   hintText: l10n.chatsSearch,
                   prefixIcon: const Icon(Icons.search),
@@ -132,6 +134,7 @@ class ContactList extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return ListView.builder(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       shrinkWrap: true,
       itemCount: contacts.length,
       itemBuilder: (context, i) {
