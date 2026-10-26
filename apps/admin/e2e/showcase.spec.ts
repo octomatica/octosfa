@@ -12,7 +12,10 @@ test("the showcase of a guest at / and of the signed in from the user menu", asy
     "Coming soon",
   );
   // The anchors of the header lead down the page.
-  await page.getByRole("navigation", { name: "Sections" }).getByRole("link", { name: "How it works" }).click();
+  await page
+    .getByRole("navigation", { name: "Sections" })
+    .getByRole("link", { name: "How it works" })
+    .click();
   await expect(page).toHaveURL(/#how$/);
   await expect(page.getByRole("heading", { name: /four steps/ })).toBeInViewport();
 
