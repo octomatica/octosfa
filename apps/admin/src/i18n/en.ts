@@ -43,6 +43,7 @@ export const en = {
     // Language names are written in their own language, so anyone finds theirs.
     languages: { system: "System", en: "English", ru: "Русский" },
     signOut: "Sign out",
+    showcase: "What OctoSFA can do",
   },
   login: {
     title: "Sign in with your email and password",
@@ -54,6 +55,128 @@ export const en = {
       "This account cannot sign in to the admin app. Field staff use the OctoSFA mobile app.",
     failed: "Sign-in failed, try again",
     octopusHint: "Move the cursor near the octopus · click to send a swarm of digits",
+  },
+  showcase: {
+    product: "OctoSFA",
+    pageTitle: "OctoSFA: field merchandising that works offline",
+    sections: "Sections",
+    navFeatures: "Features",
+    navHow: "How it works",
+    navRoles: "Who it is for",
+    signIn: "Sign in",
+    openAdmin: "Open the admin",
+    badge: "Works where there is no signal",
+    title: "Field merchandising",
+    titleAccent: "without paper and without a network",
+    lead: "Field staff visit outlets offline all day. The office sets up projects and the structure of a visit without programmers. Clients see reports on their own data, and only on their own.",
+    seeFeatures: "What the system can do",
+    ticker: [
+      "Offline all day",
+      "Visit builder",
+      "Shelf photos",
+      "Supervisor tasks",
+      "Assortment per outlet",
+      "Visit plan",
+      "Reports and Excel",
+      "Team chats",
+      "Android and iOS",
+    ],
+    featuresKicker: "Features",
+    featuresTitle: "Everything a field team needs, in one system",
+    features: {
+      offline: {
+        title: "Offline the whole working day",
+        text: "Visits, answers and photos are saved on the phone and go to the server as soon as there is a connection. Nothing is lost.",
+      },
+      builder: {
+        title: "Visit builder",
+        text: "Blocks, questions, show conditions and required answers are put together in the admin. A new project starts without a programmer.",
+      },
+      photos: {
+        title: "Shelf photo reports",
+        text: "Photos of the shelf right in the visit, a photo feed in the admin, storage in the EU with a retention period per project.",
+      },
+      tasks: {
+        title: "Supervisor tasks",
+        text: "A task for a specific outlet lands in the field worker's visit; the result with photos comes back to the admin.",
+      },
+      assortment: {
+        title: "Assortment per outlet",
+        text: "Product lists and assortment matrices: each outlet gets its own SKU list, and the visit asks only about it.",
+      },
+      plan: {
+        title: "Visit plan",
+        text: "Who visits which outlet and on which days. Outlets and staff are imported from Excel or CSV.",
+      },
+      reports: {
+        title: "Reports and dashboard",
+        text: "Plan completion, OOS and photos on the project dashboard; reports on answers and on cancelled visits. Export to Excel.",
+      },
+      chats: {
+        title: "Team chats",
+        text: "Conversations of the project team and an announcement channel from the office, in the app and in the admin.",
+      },
+      recognition: {
+        title: "Shelf recognition",
+        text: "AI counts facings on the shelf photos of a visit and shows the share of shelf of your brands and competitors' brands, next to the photo and in a report.",
+      },
+      help: {
+        title: "Help and an AI assistant",
+        text: "Built-in help for every screen and an assistant that answers questions about the admin. English and Russian, light and dark theme.",
+      },
+    },
+    soon: "Coming soon",
+    syncKicker: "Sync",
+    syncTitle: "Lost the signal in the store basement? Work goes on",
+    syncText:
+      "Every action goes into a queue on the phone. When the network is back, the queue goes to the server by itself, in order and without duplicates.",
+    phone: "Phone",
+    server: "Server",
+    howKicker: "How it works",
+    howTitle: "From the client contract to the report in four steps",
+    steps: {
+      project: {
+        title: "Client and project",
+        text: "Set up the client, the project, outlets and staff. Outlets can be loaded from Excel.",
+      },
+      visit: {
+        title: "Visit structure",
+        text: "Build the visit in the builder: questions, photos, assortment, conditions.",
+      },
+      field: {
+        title: "Visits in the field",
+        text: "Merchandisers work through the plan in the app, with or without a connection.",
+      },
+      report: {
+        title: "Reports for the client",
+        text: "The client signs in and sees the results for their own outlets.",
+      },
+    },
+    rolesTitle: "Everyone gets their own workspace",
+    roles: {
+      field: {
+        title: "Merchandiser",
+        text: "Day plan, step-by-step visit, photos, tasks. Android 10+ and iOS 18+.",
+      },
+      supervisor: {
+        title: "Supervisor",
+        text: "Tasks for outlets, control of their completion, team chats.",
+      },
+      admin: {
+        title: "Project admin",
+        text: "Outlets, staff, assortment, visit builder, project settings.",
+      },
+      client: {
+        title: "Client",
+        text: "Reports and photos of their own projects, with no access to anyone else's data.",
+      },
+    },
+    ctaTitle: "Already working with us?",
+    ctaText: "Sign in to manage projects and see reports.",
+    ctaTitleSignedIn: "Back to work",
+    ctaTextSignedIn: "Your projects and reports are in the admin.",
+    language: "Language",
+    footer: "OctoSFA · octomatica.io",
   },
   notFound: { title: "Page not found", home: "Go to the start page" },
   roles: {

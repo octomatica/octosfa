@@ -38,8 +38,11 @@ export const ROUTE_ROLES: Readonly<Record<string, readonly HelpRole[]>> = {
   "/projects/$projectId/reports/$reportId": ALL,
 };
 
-/** Routes of the router that are not screens: sign-in, the redirect of `/`, the help itself. */
-export const NOT_SCREENS: readonly string[] = ["/login", "/", "/help"];
+/**
+ * Routes of the router that are not screens: sign-in, `/` (the showcase of a guest, the redirect of
+ * the signed in), the showcase itself (issue 398) and the help itself.
+ */
+export const NOT_SCREENS: readonly string[] = ["/login", "/", "/features", "/help"];
 
 /**
  * The address of a screen for a user with these roles: its route with the parameters filled in.
