@@ -372,11 +372,21 @@ export interface AccountRow {
   activeSessions: number;
   visits: number;
   chatMessages: number;
+  /** Points of the location log in all projects, deleted by anonymization (ADR-0124 п. 11). */
+  locationPoints: number;
 }
+
+/**
+ * Points of the location log of an account in every project, project by project: the index
+ * `(project_id, user_id, measured_at)` serves each lookup, and a former member is found too.
+ */
+const ACCOUNT_POINTS = `SELECT l.id FROM project p
+  CROSS JOIN LATERAL (SELECT id FROM location_point x
+                       WHERE x.project_id = p.id AND x.user_id = $1) l`;
 
 /** The account with this email (ignoring case) and what anonymizing it touches; changes nothing. */
 export async function findAccount(pool: pg.Pool, email: string): Promise<AccountRow | undefined> {
-  const { rows } = await pool.query<Omit<AccountRow, "memberships">>(
+  const { rows } = await pool.query<Omit<AccountRow, "memberships" | "locationPoints">>(
     `SELECT u.id, u.email, u.name, u.is_platform_admin AS "isPlatformAdmin",
             u.deactivated_at AS "deactivatedAt",
             (SELECT count(*)::int FROM device d WHERE d.user_id = u.id AND d.revoked_at IS NULL)
@@ -388,8 +398,13 @@ export async function findAccount(pool: pg.Pool, email: string): Promise<Account
        FROM "user" u WHERE lower(u.email) = lower($1)`,
     [email],
   );
-  const account = rows[0];
-  if (!account) return undefined;
+  const found = rows[0];
+  if (!found) return undefined;
+  const points = await pool.query<{ n: number }>(
+    `SELECT count(*)::int AS n FROM (${ACCOUNT_POINTS}) a`,
+    [found.id],
+  );
+  const account = { ...found, locationPoints: points.rows[0]?.n ?? 0 };
   const memberships = await pool.query<AccountRow["memberships"][number]>(
     `SELECT t.name AS tenant, p.name AS project, m.role::text AS role
        FROM project_membership m
@@ -533,6 +548,56 @@ async function chatExportIn(
   };
 }
 
+export interface LocationExportPoint {
+  id: string;
+  /** Time of the measurement, corrected by the clock skew of the device (ADR-0124 п. 6). */
+  measuredAt: Date;
+  source: string;
+  lat: number;
+  lon: number;
+  accuracyM: number;
+  /** Device minus server, ms, at the upload. */
+  clockSkewMs: number;
+  visitId: string | null;
+  receivedAt: Date;
+}
+
+/**
+ * Points of the location log of a person in a project (ADR-0124 п. 11), by the time of the
+ * measurement: all that retention has kept. Changes nothing.
+ */
+export async function locationExport(
+  pool: pg.Pool,
+  projectId: string,
+  userId: string,
+): Promise<LocationExportPoint[]> {
+  const { rows } = await pool.query<LocationExportPoint>(
+    `SELECT id, measured_at AS "measuredAt", source, lat, lon, accuracy_m AS "accuracyM",
+            clock_skew_ms::float8 AS "clockSkewMs", visit_id AS "visitId",
+            received_at AS "receivedAt"
+       FROM location_point
+      WHERE project_id = $1 AND user_id = $2
+      ORDER BY measured_at, id`,
+    [projectId, userId],
+  );
+  return rows;
+}
+
+/**
+ * Points of the location log of an account that arrived after its anonymization (ADR-0124 п. 11):
+ * an access token of its phone stays valid up to 15 minutes after the revocation, and a batch begun
+ * before the anonymization commits after it. Deletes them; only for an anonymized account.
+ */
+export async function deleteLatePoints(pool: pg.Pool, userId: string): Promise<number> {
+  const result = await pool.query(
+    `DELETE FROM location_point
+      WHERE id IN (${ACCOUNT_POINTS})
+        AND EXISTS (SELECT 1 FROM "user" u WHERE u.id = $1 AND u.email ~ $2)`,
+    [userId, ANONYMIZED_EMAIL.source],
+  );
+  return result.rowCount ?? 0;
+}
+
 export type AnonymizeResult =
   | { outcome: "anonymized"; number: number; name: string }
   | { outcome: "already" | "platform_admin" | "not_found" };
@@ -543,7 +608,9 @@ export type AnonymizeResult =
  * deactivated, every device and session revoked, copies of database keys deleted; marts rebuild
  * the name (`rpt_enqueue_account_changed`). Visits, answers and photos stay: they are the client's
  * data for its reports. Chat messages stay too (ADR-0100 п. 10): chats show the author's name from
- * the account, so they show «Former employee N» with nothing else to change.
+ * the account, so they show «Former employee N» with nothing else to change. Points of the location
+ * log are deleted, not kept (ADR-0124 п. 11): without the person the client has no use for them,
+ * and they would point back to the person.
  */
 export async function anonymizeAccount(pool: pg.Pool, userId: string): Promise<AnonymizeResult> {
   const client = await pool.connect();
@@ -602,6 +669,7 @@ async function anonymizeIn(client: pg.PoolClient, userId: string): Promise<Anony
     [userId],
   );
   await client.query(`DELETE FROM db_key_copy WHERE user_id = $1`, [userId]);
+  await client.query(`DELETE FROM location_point WHERE id IN (${ACCOUNT_POINTS})`, [userId]);
   await client.query(`SELECT rpt_enqueue_account_changed($1)`, [userId]);
   return { outcome: "anonymized", number, name };
 }

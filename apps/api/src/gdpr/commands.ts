@@ -3,7 +3,7 @@
 // docs/runbooks/gdpr-requests.md. All print a report and change nothing by default; `--execute`
 // asks to type the project or client name (or the email) before anything irreversible.
 // `export-chat-data` (ADR-0100 п. 10, ADR-0107) changes nothing: it writes a person's chat data
-// to a folder.
+// to a folder; `export-location-data` (task L.4, ADR-0124 п. 11) — their location log to a CSV.
 // They connect as the schema owner (DATABASE_URL_OWNER): the application roles cannot delete
 // visits, photos or config versions, nor change an email (ADR-0091 п. 1).
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -16,11 +16,13 @@ import {
   archiveTenant,
   chatExport,
   createOwnerPool,
+  deleteLatePoints,
   eraseProject,
   eraseTenant,
   findAccount,
   findProjects,
   findTenant,
+  locationExport,
   type ProjectRow,
   projectInventory,
   tenantAccountsToAnonymize,
@@ -307,7 +309,7 @@ export async function runDeleteClientData(argv: string[], io: GdprIO): Promise<n
 
 /**
  * `anonymize-user <email> [--execute] [--all-clients]` (ADR-0091 п. 5, В4): the person becomes
- * «Former employee N»; visits and photos stay. An account with memberships of several clients needs
+ * «Former employee N»; visits and photos stay, points of the location log go (ADR-0124 п. 11). An account with memberships of several clients needs
  * `--all-clients` (each of them is a controller of its data). Exit code: 0 — report printed,
  * anonymized or already anonymized; 1 — nothing done.
  */
@@ -343,7 +345,20 @@ export async function runAnonymizeUser(argv: string[], io: GdprIO): Promise<numb
       return 1;
     }
     if (account.email.endsWith(`@${ANONYMIZED_DOMAIN}`)) {
-      io.print(`${account.name} is anonymized already, nothing changed`);
+      // Points sent by the phone in the minutes after the anonymization (ADR-0124 п. 11): the
+      // repeat by the new address deletes them, the person's deletion is ordered already.
+      if (account.locationPoints === 0) {
+        io.print(`${account.name} is anonymized already, nothing changed`);
+      } else if (!parsed.values.execute) {
+        io.print(
+          `${account.name} is anonymized already; location points arrived later: ${account.locationPoints}; to delete them run again with --execute`,
+        );
+      } else {
+        const deleted = await deleteLatePoints(pool, account.id);
+        io.print(
+          `${account.name} is anonymized already; deleted ${deleted} location point(s) that arrived later`,
+        );
+      }
       return 0;
     }
     if (account.isPlatformAdmin) {
@@ -355,7 +370,7 @@ export async function runAnonymizeUser(argv: string[], io: GdprIO): Promise<numb
       io.print(`  member of ${m.project} (client ${m.tenant}) as ${m.role}`);
     }
     io.print(
-      `  devices to revoke: ${account.activeDevices}; sessions to revoke: ${account.activeSessions}; visits kept: ${account.visits}; chat messages kept: ${account.chatMessages}`,
+      `  devices to revoke: ${account.activeDevices}; sessions to revoke: ${account.activeSessions}; visits kept: ${account.visits}; chat messages kept: ${account.chatMessages}; location points to delete: ${account.locationPoints}`,
     );
     const clients = new Set(account.memberships.map((m) => m.tenant));
     if (!parsed.values.execute) {
@@ -555,5 +570,122 @@ export async function runExportChatData(argv: string[], io: GdprIO): Promise<num
   } finally {
     await pool.end();
     files.close();
+  }
+}
+
+/** Columns of the CSV of `export-location-data`; every value is a number, a time, an id or a word. */
+const LOCATION_COLUMNS = [
+  "measured_at",
+  "source",
+  "lat",
+  "lon",
+  "accuracy_m",
+  "visit_id",
+  "received_at",
+  "clock_skew_ms",
+] as const;
+
+/**
+ * `export-location-data --project <id> --user <email> --out <folder>`, or `--tenant <client>
+ * --project <project>` (task L.4, ADR-0124 п. 11): the points of the location log of the person in
+ * the project — all that retention has kept — go to `<folder>/location-export-<user id>-<time>.csv`
+ * by the time of the measurement (UTC, corrected by the clock skew of the phone). Coordinates are
+ * never printed: the output goes to the log of the request. Exit code: 0 — written, or nothing to
+ * write; 1 — nothing done.
+ */
+export async function runExportLocationData(argv: string[], io: GdprIO): Promise<number> {
+  let values: {
+    tenant?: string | undefined;
+    project?: string | undefined;
+    user?: string | undefined;
+    out?: string | undefined;
+  };
+  try {
+    ({ values } = parseArgs({
+      args: argv,
+      options: {
+        tenant: { type: "string" },
+        project: { type: "string" },
+        user: { type: "string" },
+        out: { type: "string" },
+      },
+    }));
+  } catch (err) {
+    io.print(`error: ${(err as Error).message}`);
+    return 1;
+  }
+  const ref = values.project?.trim();
+  const email = values.user?.trim();
+  const out = values.out?.trim();
+  const byId = ref !== undefined && UUID.test(ref);
+  if (!ref || !email || !out || (!byId && !values.tenant?.trim())) {
+    io.print(
+      "usage: export-location-data --project <id> --user <email> --out <folder> | --tenant <client> --project <project> --user <email> --out <folder>",
+    );
+    return 1;
+  }
+  const url = ownerUrl(io);
+  if (!url) return 1;
+  const pool = createOwnerPool(url);
+  try {
+    const project = (
+      await findProjects(pool, { tenant: values.tenant?.trim() ?? "", project: ref })
+    )[0];
+    if (!project) {
+      io.print("error: no such project, nothing written");
+      return 1;
+    }
+    const account = await findAccount(pool, email);
+    if (!account) {
+      io.print(
+        "error: no account with this email (anonymized already, or a typo), nothing written",
+      );
+      return 1;
+    }
+    io.print(`project ${project.name} (${project.id}) of client ${project.tenantName}`);
+    io.print(`account ${account.id}: ${account.name}`);
+    const points = await locationExport(pool, project.id, account.id);
+    if (points.length === 0) {
+      io.print("no location points of this person in the project, nothing written");
+      return 0;
+    }
+
+    const at = (io.now ?? (() => new Date()))();
+    const stamp = at
+      .toISOString()
+      .replace(/[-:]/g, "")
+      .replace(/\.\d+Z$/, "Z");
+    const file = join(out, `location-export-${account.id}-${stamp}.csv`);
+    const lines = [LOCATION_COLUMNS.join(",")];
+    for (const p of points) {
+      lines.push(
+        [
+          p.measuredAt.toISOString(),
+          p.source,
+          p.lat,
+          p.lon,
+          p.accuracyM,
+          p.visitId ?? "",
+          p.receivedAt.toISOString(),
+          p.clockSkewMs,
+        ].join(","),
+      );
+    }
+    await mkdir(out, { recursive: true });
+    try {
+      // `wx`: an export of the same second is not overwritten.
+      await writeFile(file, `${lines.join("\n")}\n`, { mode: 0o600, flag: "wx" });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+      io.print(`error: ${file} exists already, nothing written`);
+      return 1;
+    }
+    const first = points[0]?.measuredAt.toISOString();
+    const last = points.at(-1)?.measuredAt.toISOString();
+    io.print(`  points: ${points.length}, measured from ${first} to ${last}`);
+    io.print(`written: ${file}`);
+    return 0;
+  } finally {
+    await pool.end();
   }
 }
