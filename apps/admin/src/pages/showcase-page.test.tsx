@@ -21,7 +21,8 @@ async function signedIn() {
   const body = sessionBody(projectAdmin());
   const fake = new FakeServer()
     .on("POST /api/admin/v1/auth/login", () => json(200, body))
-    .on("GET /api/admin/v1/projects", () => json(200, []));
+    .on("GET /api/admin/v1/projects", () => json(200, []))
+    .on("POST /api/admin/v1/auth/logout", () => new Response(null, { status: 204 }));
   const api = fakeApi(fake);
   await api.signIn(body.user.email, "pw");
   return api;
@@ -48,7 +49,8 @@ describe("showcase", () => {
       expect(within(features).getByRole("heading", { name })).toBeTruthy();
     // Shelf recognition is not built yet (RFC-6): the card says so.
     expect(
-      within(features).getByRole("heading", { name: /Shelf recognition/ }).textContent,
+      within(features).getByRole("heading", { name: "Shelf recognition" }).parentElement
+        ?.textContent,
     ).toContain("Coming soon");
 
     const signIn = screen.getAllByRole("link", { name: "Sign in" });
@@ -61,11 +63,11 @@ describe("showcase", () => {
   test("the language switch re-renders the page and keeps the choice", async () => {
     open("/", fakeApi(new FakeServer()));
     const switcher = within(await screen.findByRole("group", { name: "Language" }));
-    expect(switcher.getByRole("button", { name: "English" }).getAttribute("aria-pressed")).toBe(
+    expect(switcher.getByRole("button", { name: /English/ }).getAttribute("aria-pressed")).toBe(
       "true",
     );
 
-    await userEvent.click(switcher.getByRole("button", { name: "Русский" }));
+    await userEvent.click(switcher.getByRole("button", { name: /Русский/ }));
     expect(screen.getByRole("heading", { level: 1, name: /Полевой мерчандайзинг/ })).toBeTruthy();
     expect(screen.getAllByRole("link", { name: "Войти" }).length).toBe(3);
     expect(localStorage.getItem(LANGUAGE_KEY)).toBe("ru");
@@ -90,6 +92,17 @@ describe("showcase", () => {
     ]);
     await userEvent.click(links[0] as HTMLElement);
     expect(history.location.pathname).toBe("/projects");
+  });
+
+  test("signing out elsewhere turns the page of the signed in into the guest one", async () => {
+    const api = await signedIn();
+    open("/features", api);
+    await screen.findByRole("heading", { level: 2, name: "Back to work" });
+    await act(() => api.signOut());
+    expect(
+      await screen.findByRole("heading", { level: 2, name: "Already working with us?" }),
+    ).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: "Sign in" }).length).toBe(3);
   });
 
   test("blocks are visible without IntersectionObserver, and each section waits for it", async () => {

@@ -8,9 +8,9 @@ import { USERS } from "./env";
 test("the showcase of a guest at / and of the signed in from the user menu", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1, name: /Field merchandising/ })).toBeVisible();
-  await expect(page.getByRole("heading", { name: /Shelf recognition/ })).toContainText(
-    "Coming soon",
-  );
+  await expect(
+    page.getByRole("heading", { name: "Shelf recognition" }).locator(".."),
+  ).toContainText("Coming soon");
   // The anchors of the header lead down the page.
   await page
     .getByRole("navigation", { name: "Sections" })

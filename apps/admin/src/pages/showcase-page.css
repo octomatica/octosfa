@@ -76,6 +76,10 @@
 .showcase-ticker {
   animation: showcase-ticker 40s linear infinite;
 }
+/* Moving text stops under the pointer (WCAG 2.2.2). */
+.showcase-ticker:hover {
+  animation-play-state: paused;
+}
 .showcase-pulse {
   animation: showcase-pulse 1.6s ease-in-out infinite;
 }
@@ -102,6 +106,6 @@
   .showcase-packet {
     animation: none;
     opacity: 1;
-    left: calc(var(--i, 0) * 40% + 10%);
+    left: calc(var(--i, 0) * 35% + 5%);
   }
 }

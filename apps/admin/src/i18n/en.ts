@@ -110,7 +110,7 @@ export const en = {
       },
       reports: {
         title: "Reports and dashboard",
-        text: "Visit plan completion, answers, photos and refusals on the project dashboard. Export to Excel.",
+        text: "Plan completion, OOS and photos on the project dashboard; reports on answers and on cancelled visits. Export to Excel.",
       },
       chats: {
         title: "Team chats",

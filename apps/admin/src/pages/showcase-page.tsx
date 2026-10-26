@@ -118,12 +118,12 @@ export function ShowcasePage() {
     >
       <RecognitionIcon className="size-8 text-link" />
       <div className="grid gap-2">
-        <h3 className="flex flex-wrap items-center gap-2 font-semibold text-xl">
-          {t.features.recognition.title}
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="font-semibold text-xl">{t.features.recognition.title}</h3>
           <span className="rounded-full bg-primary px-2 py-0.5 font-medium text-primary-foreground text-xs">
             {t.soon}
           </span>
-        </h3>
+        </div>
         <p className="text-muted-foreground leading-relaxed">{t.features.recognition.text}</p>
       </div>
     </div>
@@ -164,8 +164,8 @@ export function ShowcasePage() {
                     : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <span aria-hidden="true">{l}</span>
-                <span className="sr-only">{all.userMenu.languages[l]}</span>
+                {l}
+                <span className="sr-only"> {all.userMenu.languages[l]}</span>
               </button>
             ))}
           </fieldset>
@@ -175,166 +175,170 @@ export function ShowcasePage() {
         </nav>
       </header>
 
-      <Reveal className="mx-auto flex max-w-6xl flex-wrap items-center gap-12 px-6 pt-12 pb-14 md:pt-20">
-        <div className="grid min-w-0 flex-[1_1_480px] gap-6">
-          <p
-            className="showcase-reveal flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-muted-foreground text-sm"
-            style={order(0)}
-          >
-            <span className="showcase-pulse size-2 rounded-full bg-success" />
-            {t.badge}
-          </p>
-          <h1
-            className="showcase-reveal showcase-h1 font-extrabold tracking-tight"
-            style={order(1)}
-          >
-            {t.title}
-            <br />
-            <span className="text-link">{t.titleAccent}</span>
-            <span className="showcase-caret text-link" aria-hidden="true">
-              _
-            </span>
-          </h1>
-          <p
-            className="showcase-reveal max-w-xl text-xl text-muted-foreground leading-relaxed"
-            style={order(2)}
-          >
-            {t.lead}
-          </p>
-          <div className="showcase-reveal flex flex-wrap gap-3" style={order(3)}>
-            <Button asChild className="h-11 px-6 text-base">
-              <Link to={enter as "/"}>{enterLabel}</Link>
-            </Button>
-            <Button asChild variant="outline" className="h-11 px-6 text-base">
-              <a href="#features">{t.seeFeatures}</a>
-            </Button>
-          </div>
-        </div>
-        <div
-          className="showcase-reveal relative aspect-square w-full min-w-0 max-w-md flex-[1_1_320px] overflow-hidden rounded-3xl border bg-card"
-          style={order(4)}
-        >
-          <OctopusBackdrop />
-        </div>
-      </Reveal>
-
-      <div aria-hidden="true" className="overflow-hidden whitespace-nowrap border-y py-4">
-        <div className="showcase-ticker inline-flex gap-12 pl-12 text-muted-foreground">
-          {[...t.ticker, ...t.ticker].map((item, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: the list repeats itself for the loop
-            <span key={i} className="flex items-center gap-12">
-              {item}
-              <span className="text-link">●</span>
-            </span>
-          ))}
-        </div>
-      </div>
-
-      <Reveal id="features" className="mx-auto grid max-w-6xl gap-10 px-6 pt-20 pb-10">
-        <div className="grid max-w-2xl gap-3">
-          <p className="font-semibold text-link text-sm uppercase tracking-widest">
-            {t.featuresKicker}
-          </p>
-          <h2 className="showcase-h2 font-bold tracking-tight">{t.featuresTitle}</h2>
-        </div>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map(({ key, icon: Icon }, i) => (
-            <div
-              key={key}
-              className="showcase-reveal grid content-start gap-3 rounded-2xl border bg-card p-6 transition-[border-color,translate] hover:-translate-y-1 hover:border-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0"
-              style={order(i % 3)}
+      <main>
+        <Reveal className="mx-auto flex max-w-6xl flex-wrap items-center gap-12 px-6 pt-12 pb-14 md:pt-20">
+          <div className="grid min-w-0 flex-[1_1_480px] gap-6">
+            <p
+              className="showcase-reveal flex w-fit items-center gap-2 rounded-full border px-3 py-1 text-muted-foreground text-sm"
+              style={order(0)}
             >
-              <Icon className="size-7 text-link" />
-              <h3 className="font-semibold text-xl">{t.features[key].title}</h3>
-              <p className="text-muted-foreground leading-relaxed">{t.features[key].text}</p>
-            </div>
-          ))}
-          {RecognitionCard}
-        </div>
-      </Reveal>
-
-      <Reveal className="mx-auto max-w-6xl px-6 py-10">
-        <div className="flex flex-wrap items-center gap-10 rounded-3xl border bg-card p-8 md:p-10">
-          <div className="showcase-reveal grid min-w-0 flex-[1_1_340px] gap-3" style={order(0)}>
-            <p className="font-semibold text-sm text-success uppercase tracking-widest">
-              {t.syncKicker}
+              <span className="showcase-pulse size-2 rounded-full bg-success" />
+              {t.badge}
             </p>
-            <h2 className="font-bold text-2xl tracking-tight">{t.syncTitle}</h2>
-            <p className="text-xl text-muted-foreground leading-relaxed">{t.syncText}</p>
+            <h1
+              className="showcase-reveal showcase-h1 font-extrabold tracking-tight"
+              style={order(1)}
+            >
+              {t.title}
+              <br />
+              <span className="text-link">{t.titleAccent}</span>
+              <span className="showcase-caret text-link" aria-hidden="true">
+                _
+              </span>
+            </h1>
+            <p
+              className="showcase-reveal max-w-xl text-xl text-muted-foreground leading-relaxed"
+              style={order(2)}
+            >
+              {t.lead}
+            </p>
+            <div className="showcase-reveal flex flex-wrap gap-3" style={order(3)}>
+              <Button asChild className="h-11 px-6 text-base">
+                <Link to={enter as "/"}>{enterLabel}</Link>
+              </Button>
+              <Button asChild variant="outline" className="h-11 px-6 text-base">
+                <a href="#features">{t.seeFeatures}</a>
+              </Button>
+            </div>
           </div>
           <div
-            className="showcase-reveal flex min-w-0 flex-[1_1_340px] items-center gap-3"
-            style={order(1)}
+            className="showcase-reveal relative aspect-square w-full min-w-0 max-w-md flex-[1_1_320px] overflow-hidden rounded-3xl border bg-card"
+            style={order(4)}
           >
-            <SyncEnd icon={PhoneIcon} label={t.phone} active />
-            <div aria-hidden="true" className="relative h-0.5 min-w-24 flex-1 bg-border">
-              {["bg-chart-1", "bg-chart-2", "bg-chart-3"].map((color, i) => (
-                <span
-                  key={color}
-                  className={cn("showcase-packet absolute -top-1.5 size-3.5 rounded", color)}
-                  style={order(i)}
-                />
-              ))}
-            </div>
-            <SyncEnd icon={ServerIcon} label={t.server} />
+            <OctopusBackdrop />
           </div>
-        </div>
-      </Reveal>
+        </Reveal>
 
-      <Reveal id="how" className="mx-auto grid max-w-6xl gap-9 px-6 pt-16 pb-10">
-        <div className="grid gap-3">
-          <p className="font-semibold text-link text-sm uppercase tracking-widest">{t.howKicker}</p>
-          <h2 className="showcase-h2 font-bold tracking-tight">{t.howTitle}</h2>
-        </div>
-        <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {STEPS.map((step, i) => (
-            <li
-              key={step}
-              className="showcase-reveal grid content-start gap-2 border-primary border-t-2 pt-5"
-              style={order(i)}
-            >
-              <span
-                aria-hidden="true"
-                className="showcase-h2 font-extrabold text-muted-foreground/40"
-              >
-                {String(i + 1).padStart(2, "0")}
+        <div aria-hidden="true" className="overflow-hidden whitespace-nowrap border-y py-4">
+          <div className="showcase-ticker inline-flex gap-12 pl-12 text-muted-foreground">
+            {[...t.ticker, ...t.ticker].map((item, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: the list repeats itself for the loop
+              <span key={i} className="flex items-center gap-12">
+                {item}
+                <span className="text-link">●</span>
               </span>
-              <h3 className="font-semibold text-xl">{t.steps[step].title}</h3>
-              <p className="text-muted-foreground leading-relaxed">{t.steps[step].text}</p>
-            </li>
-          ))}
-        </ol>
-      </Reveal>
-
-      <Reveal id="roles" className="mx-auto grid max-w-6xl gap-8 px-6 py-16">
-        <h2 className="showcase-h2 font-bold tracking-tight">{t.rolesTitle}</h2>
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {ROLES.map((role, i) => (
-            <div
-              key={role}
-              className="showcase-reveal grid content-start gap-2 rounded-2xl border p-6"
-              style={order(i)}
-            >
-              <h3 className="font-semibold text-xl">{t.roles[role].title}</h3>
-              <p className="text-muted-foreground leading-relaxed">{t.roles[role].text}</p>
-            </div>
-          ))}
-        </div>
-      </Reveal>
-
-      <Reveal className="mx-auto max-w-6xl px-6 pt-6 pb-24">
-        <div className="showcase-reveal flex flex-wrap items-center justify-between gap-6 rounded-3xl bg-primary p-10 text-primary-foreground md:p-14">
-          <div className="grid min-w-0 flex-[1_1_380px] gap-2">
-            <h2 className="showcase-h2 font-bold tracking-tight">
-              {user ? t.ctaTitleSignedIn : t.ctaTitle}
-            </h2>
-            <p className="text-xl opacity-90">{user ? t.ctaTextSignedIn : t.ctaText}</p>
+            ))}
           </div>
-          <Button asChild variant="outline" className="h-12 px-7 text-base text-foreground">
-            <Link to={enter as "/"}>{enterLabel}</Link>
-          </Button>
         </div>
-      </Reveal>
+
+        <Reveal id="features" className="mx-auto grid max-w-6xl gap-10 px-6 pt-20 pb-10">
+          <div className="grid max-w-2xl gap-3">
+            <p className="font-semibold text-link text-sm uppercase tracking-widest">
+              {t.featuresKicker}
+            </p>
+            <h2 className="showcase-h2 font-bold tracking-tight">{t.featuresTitle}</h2>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {FEATURES.map(({ key, icon: Icon }, i) => (
+              <div
+                key={key}
+                className="showcase-reveal grid content-start gap-3 rounded-2xl border bg-card p-6 transition-[border-color,translate] hover:-translate-y-1 hover:border-primary motion-reduce:transition-none motion-reduce:hover:translate-y-0"
+                style={order(i % 3)}
+              >
+                <Icon className="size-7 text-link" />
+                <h3 className="font-semibold text-xl">{t.features[key].title}</h3>
+                <p className="text-muted-foreground leading-relaxed">{t.features[key].text}</p>
+              </div>
+            ))}
+            {RecognitionCard}
+          </div>
+        </Reveal>
+
+        <Reveal className="mx-auto max-w-6xl px-6 py-10">
+          <div className="flex flex-wrap items-center gap-10 rounded-3xl border bg-card p-8 md:p-10">
+            <div className="showcase-reveal grid min-w-0 flex-[1_1_340px] gap-3" style={order(0)}>
+              <p className="font-semibold text-sm text-success uppercase tracking-widest">
+                {t.syncKicker}
+              </p>
+              <h2 className="font-bold text-2xl tracking-tight">{t.syncTitle}</h2>
+              <p className="text-xl text-muted-foreground leading-relaxed">{t.syncText}</p>
+            </div>
+            <div
+              className="showcase-reveal flex min-w-0 flex-[1_1_340px] items-center gap-3"
+              style={order(1)}
+            >
+              <SyncEnd icon={PhoneIcon} label={t.phone} active />
+              <div aria-hidden="true" className="relative h-0.5 min-w-24 flex-1 bg-border">
+                {["bg-chart-1", "bg-chart-2", "bg-chart-3"].map((color, i) => (
+                  <span
+                    key={color}
+                    className={cn("showcase-packet absolute -top-1.5 size-3.5 rounded", color)}
+                    style={order(i)}
+                  />
+                ))}
+              </div>
+              <SyncEnd icon={ServerIcon} label={t.server} />
+            </div>
+          </div>
+        </Reveal>
+
+        <Reveal id="how" className="mx-auto grid max-w-6xl gap-9 px-6 pt-16 pb-10">
+          <div className="grid gap-3">
+            <p className="font-semibold text-link text-sm uppercase tracking-widest">
+              {t.howKicker}
+            </p>
+            <h2 className="showcase-h2 font-bold tracking-tight">{t.howTitle}</h2>
+          </div>
+          <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map((step, i) => (
+              <li
+                key={step}
+                className="showcase-reveal grid content-start gap-2 border-primary border-t-2 pt-5"
+                style={order(i)}
+              >
+                <span
+                  aria-hidden="true"
+                  className="showcase-h2 font-extrabold text-muted-foreground/40"
+                >
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                <h3 className="font-semibold text-xl">{t.steps[step].title}</h3>
+                <p className="text-muted-foreground leading-relaxed">{t.steps[step].text}</p>
+              </li>
+            ))}
+          </ol>
+        </Reveal>
+
+        <Reveal id="roles" className="mx-auto grid max-w-6xl gap-8 px-6 py-16">
+          <h2 className="showcase-h2 font-bold tracking-tight">{t.rolesTitle}</h2>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {ROLES.map((role, i) => (
+              <div
+                key={role}
+                className="showcase-reveal grid content-start gap-2 rounded-2xl border p-6"
+                style={order(i)}
+              >
+                <h3 className="font-semibold text-xl">{t.roles[role].title}</h3>
+                <p className="text-muted-foreground leading-relaxed">{t.roles[role].text}</p>
+              </div>
+            ))}
+          </div>
+        </Reveal>
+
+        <Reveal className="mx-auto max-w-6xl px-6 pt-6 pb-24">
+          <div className="showcase-reveal flex flex-wrap items-center justify-between gap-6 rounded-3xl bg-primary p-10 text-primary-foreground md:p-14">
+            <div className="grid min-w-0 flex-[1_1_380px] gap-2">
+              <h2 className="showcase-h2 font-bold tracking-tight">
+                {user ? t.ctaTitleSignedIn : t.ctaTitle}
+              </h2>
+              <p className="text-xl opacity-90">{user ? t.ctaTextSignedIn : t.ctaText}</p>
+            </div>
+            <Button asChild variant="outline" className="h-12 px-7 text-base text-foreground">
+              <Link to={enter as "/"}>{enterLabel}</Link>
+            </Button>
+          </div>
+        </Reveal>
+      </main>
 
       <footer className="border-t p-6 text-center text-muted-foreground text-sm">{t.footer}</footer>
     </div>
