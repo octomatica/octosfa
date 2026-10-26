@@ -152,7 +152,10 @@ class _HomeScreenState extends State<HomeScreen> {
           builder: (_) => const LocationNoticeScreen(),
         ),
       );
-      await data.setLocationNoticeSeen(true);
+      // Turned off while the notice was open: the next turning on shows it again.
+      if (await data.watchLocationLogEnabled().first) {
+        await data.setLocationNoticeSeen(true);
+      }
     } finally {
       _noticeShown = false;
     }

@@ -446,12 +446,16 @@ class FieldData {
     }
   }
 
-  /// Location points of [userId] waiting for the server, as the settings show them.
-  Stream<int> watchUnsentLocationPoints(String userId) {
+  /// Location points of [userId] in [projectId] waiting for the server, as the settings show
+  /// them: those the sync sends.
+  Stream<int> watchUnsentLocationPoints(String userId, String projectId) {
     final count = _db.locationPoints.id.count();
     return (_db.selectOnly(_db.locationPoints)
           ..addColumns([count])
-          ..where(_db.locationPoints.userId.equals(userId)))
+          ..where(
+            _db.locationPoints.userId.equals(userId) &
+                _db.locationPoints.projectId.equals(projectId),
+          ))
         .map((row) => row.read(count) ?? 0)
         .watchSingle();
   }

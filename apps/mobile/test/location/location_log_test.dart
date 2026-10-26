@@ -105,8 +105,17 @@ void main() {
     expect(errors, isEmpty);
   });
 
-  test('a fix without accuracy is not recorded: the API needs it', () async {
+  test('a fix without accuracy or with a value JSON cannot carry is not '
+      'recorded: the API needs it', () async {
     await log.record(const GeoPoint(52.23, 21.01), LocationSource.dayMap);
+    await log.record(
+      const GeoPoint(52.23, 21.01, double.nan),
+      LocationSource.visitStart,
+    );
+    await log.record(
+      const GeoPoint(double.infinity, 21.01, 8),
+      LocationSource.visitStart,
+    );
 
     expect(await points(), isEmpty);
   });

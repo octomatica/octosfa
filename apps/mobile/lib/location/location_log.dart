@@ -58,7 +58,13 @@ class LocationLog {
     String? visitId,
   }) async {
     final accuracy = point.accuracyM;
-    if (accuracy == null) return;
+    // A value JSON cannot carry would stop every batch it is in.
+    if (accuracy == null ||
+        !accuracy.isFinite ||
+        !point.latitude.isFinite ||
+        !point.longitude.isFinite) {
+      return;
+    }
     try {
       await _db.transaction(() async {
         final session = await _db.loadSession();
@@ -146,9 +152,11 @@ Future<void> trimLocationPoints(AppDatabase db, DateTime now) async {
         ),
       ))
       .go();
-  await db.customStatement(
+  await db.customUpdate(
     'DELETE FROM location_points WHERE id NOT IN '
     '(SELECT id FROM location_points ORDER BY measured_at DESC, id DESC LIMIT ?)',
-    [maxLocationPoints],
+    variables: [Variable.withInt(maxLocationPoints)],
+    updates: {points},
+    updateKind: UpdateKind.delete,
   );
 }

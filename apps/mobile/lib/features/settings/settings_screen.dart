@@ -71,7 +71,7 @@ class SettingsScreen extends StatelessWidget {
               ),
               const Divider(),
             ],
-            LocationSettingsRow(work: work, userId: session.user.id),
+            LocationSettingsRow(work: work, session: session),
             if (about != null) ...[
               FutureBuilder(
                 future: about.device.read(),

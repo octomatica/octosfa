@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../app/field_work.dart';
+import '../../auth/session.dart';
 import '../../l10n/language.dart';
 import '../../location/geolocation.dart';
 import '../../ui/tokens/tokens.dart';
@@ -94,11 +95,11 @@ class LocationSettingsScreen extends StatefulWidget {
   const LocationSettingsScreen({
     super.key,
     required this.work,
-    required this.userId,
+    required this.session,
   });
 
   final FieldWork work;
-  final String userId;
+  final Session session;
 
   @override
   State<LocationSettingsScreen> createState() => _LocationSettingsScreenState();
@@ -107,7 +108,8 @@ class LocationSettingsScreen extends StatefulWidget {
 class _LocationSettingsScreenState extends State<LocationSettingsScreen>
     with WidgetsBindingObserver {
   late final Stream<int> _unsent = widget.work.data.watchUnsentLocationPoints(
-    widget.userId,
+    widget.session.user.id,
+    widget.session.project.id,
   );
 
   /// Null until the plugin answered.
@@ -213,11 +215,11 @@ class LocationSettingsRow extends StatefulWidget {
   const LocationSettingsRow({
     super.key,
     required this.work,
-    required this.userId,
+    required this.session,
   });
 
   final FieldWork work;
-  final String userId;
+  final Session session;
 
   @override
   State<LocationSettingsRow> createState() => _LocationSettingsRowState();
@@ -243,7 +245,7 @@ class _LocationSettingsRowState extends State<LocationSettingsRow> {
                 MaterialPageRoute<void>(
                   builder: (_) => LocationSettingsScreen(
                     work: widget.work,
-                    userId: widget.userId,
+                    session: widget.session,
                   ),
                 ),
               ),

@@ -252,6 +252,78 @@ void main() {
     });
   });
 
+  test(
+    'a failure of the phase does not hold the photos (ADR-0124 p. 6)',
+    () async {
+      final photos = await h.addVisit(v1, photos: 1);
+      h.api.routes[visitPath(v1)] = (_, _) =>
+          FakeReply(201, {'missing_photo_ids': photos});
+      h.api.routes[uploadUrlPath(photos.single)] = (_, _) => FakeReply(200, {
+        'uploaded': false,
+        'url': 'https://storage.test/bucket/key.jpg?X-Amz-Signature=s',
+        'headers': {'content-type': 'image/jpeg', 'content-length': '100'},
+        'expires_at': '2026-10-16T09:15:00Z',
+      });
+      h.api.routes[completePath(photos.single)] = (_, _) => FakeReply(200, {
+        'photo_id': photos.single,
+        'uploaded_at': '2026-10-16T09:01:00Z',
+        'expires_at': '2027-10-16T09:01:00Z',
+      });
+      h.api.routes[pointsPath] = (_, _) => const FakeReply(503);
+      await addPoints(1);
+
+      await h.sync.sync();
+
+      expect(await left(), hasLength(1));
+      expect((await h.photo(photos.single)).status, PhotoStatus.uploaded);
+      expect(h.errors, isEmpty);
+    },
+  );
+
+  test(
+    'a failure on the second batch: the first is gone, the rest waits',
+    () async {
+      await addPoints(700);
+      var calls = 0;
+      h.api.routes[pointsPath] = (_, _) => ++calls == 1
+          ? const FakeReply(200, {
+              'accepted': 500,
+              'duplicates': 0,
+              'skipped': 0,
+            })
+          : const FakeReply(500);
+
+      await h.sync.sync();
+
+      final rest = await left();
+      expect(rest, hasLength(200));
+      expect(rest.first, 'p-0500');
+      expect(await h.state(SyncState.locationAttempts), '1');
+    },
+  );
+
+  test(
+    '401 with the refresh rejected: the session stops, the points stay',
+    () async {
+      await addPoints(1);
+      h.api.routes[refreshPath] = (_, _) => const FakeReply(401, {
+        'statusCode': 401,
+        'error': 'Unauthorized',
+        'message': 'expired',
+      });
+      h.api.routes[pointsPath] = (_, _) => const FakeReply(401, {
+        'statusCode': 401,
+        'error': 'Unauthorized',
+        'message': 'expired',
+      });
+
+      await h.sync.sync(upOnly: true);
+
+      expect(await left(), hasLength(1));
+      expect(await h.state(SyncState.locationAttempts), isNull);
+    },
+  );
+
   test('a background task is not done while points wait (ADR-0022)', () async {
     expect(await h.sync.uploadSettled(), isTrue);
     await addPoints(1, user: otherUser, prefix: 'other');
