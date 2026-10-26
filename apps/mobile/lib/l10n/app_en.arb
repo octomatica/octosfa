@@ -533,6 +533,8 @@
     }
   },
   "done": "Done",
+  "fieldPrevious": "Previous field",
+  "fieldNext": "Next field",
   "choiceSelected": "{count} selected",
   "@choiceSelected": {
     "placeholders": {

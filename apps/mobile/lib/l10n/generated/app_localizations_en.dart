@@ -864,6 +864,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get done => 'Done';
 
   @override
+  String get fieldPrevious => 'Previous field';
+
+  @override
+  String get fieldNext => 'Next field';
+
+  @override
   String choiceSelected(int count) {
     return '$count selected';
   }

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/language.dart';
 import '../tokens/tokens.dart';
+import 'keyboard_scope.dart';
 
 /// One option of a choice: its stable key and its label.
 typedef ChoiceOption = ({String key, String label});
@@ -171,6 +172,7 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
                 padding: const EdgeInsets.symmetric(horizontal: SfaSpacing.l),
                 child: TextField(
                   key: const Key('choice.search'),
+                  onTapOutside: dismissKeyboardOnTapOutside,
                   decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search),
                     hintText: context.l10n.search,
@@ -182,6 +184,8 @@ class _ChoiceSheetState extends State<_ChoiceSheet> {
               const SizedBox(height: SfaSpacing.s),
               Flexible(
                 child: ListView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
                   shrinkWrap: true,
                   children: [
                     for (final o in shown)

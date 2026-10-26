@@ -15,8 +15,9 @@ import '../../l10n/language.dart';
 import '../../photos/gallery.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
-import '../../ui/widgets/photo_slot.dart';
 import '../../ui/widgets/date_fields.dart' show isoDay;
+import '../../ui/widgets/keyboard_scope.dart';
+import '../../ui/widgets/photo_slot.dart';
 import '../../ui/widgets/test_id.dart';
 import 'answer_errors.dart';
 import 'answer_field.dart';
@@ -100,6 +101,7 @@ class BlockScreen extends StatelessWidget {
         );
       } else {
         body = ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
           padding: const EdgeInsets.all(SfaSpacing.l),
           children: [
             for (final q in block.questions)
@@ -152,11 +154,13 @@ class BlockScreen extends StatelessWidget {
           ],
         );
       }
-      return Scaffold(
-        appBar: AppBar(title: Text(block.title)),
-        body: body,
-        bottomNavigationBar: BottomActionBar(
-          child: NextBlockButton(work: work, next: next),
+      return KeyboardScope(
+        child: Scaffold(
+          appBar: AppBar(title: Text(block.title)),
+          body: body,
+          bottomNavigationBar: BottomActionBar(
+            child: NextBlockButton(work: work, next: next),
+          ),
         ),
       );
     },

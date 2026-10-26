@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'keyboard_scope.dart';
+
 /// Answer to a `text` question (RFC-4 «Поля по типам вопросов»): one line, or a field that grows
 /// up to 5 lines when [multiline]. With [maxLength] it counts the characters but does not cut the
 /// text: the validator says what is too long; [enforceMaxLength] stops typing at it instead, for
@@ -71,6 +73,16 @@ class _TextAnswerFieldState extends State<TextAnswerField> {
         ? TextInputType.multiline
         : TextInputType.text,
     textCapitalization: TextCapitalization.sentences,
+    // Return of a multiline text starts a new line: it is closed with «Готово» of the keyboard bar.
+    textInputAction: widget.multiline
+        ? TextInputAction.newline
+        : (KeyboardScope.hasNext(context)
+              ? TextInputAction.next
+              : TextInputAction.done),
+    onEditingComplete: widget.multiline
+        ? null
+        : () => KeyboardScope.next(context),
+    onTapOutside: dismissKeyboardOnTapOutside,
     maxLength: widget.maxLength,
     maxLengthEnforcement: widget.enforceMaxLength
         ? MaxLengthEnforcement.enforced

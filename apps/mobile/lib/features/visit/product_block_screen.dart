@@ -12,6 +12,7 @@ import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
 import '../../ui/widgets/date_fields.dart' show isoDay;
+import '../../ui/widgets/keyboard_scope.dart';
 import '../../ui/widgets/number_field.dart' show decimalSeparator;
 import 'answer_errors.dart';
 import 'answer_field.dart';
@@ -214,55 +215,57 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
       final shown = _blockShown(state);
       final date = state.context.date ?? isoDay(widget.work.clock());
       final markQuestion = state.markRest ? markRestQuestion(block) : null;
-      return Scaffold(
-        appBar: AppBar(
-          title: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(block.title),
-              _Counter(block: block, total: items.length),
-            ],
+      return KeyboardScope(
+        child: Scaffold(
+          appBar: AppBar(
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(block.title),
+                _Counter(block: block, total: items.length),
+              ],
+            ),
+            bottom: shown && items.isNotEmpty
+                ? _Filters(
+                    items: items,
+                    filters: _filters,
+                    search: _search,
+                    onChanged: _setFilters,
+                  )
+                : null,
           ),
-          bottom: shown && items.isNotEmpty
-              ? _Filters(
-                  items: items,
-                  filters: _filters,
-                  search: _search,
-                  onChanged: _setFilters,
+          body: !shown
+              ? BlockNotice(
+                  key: const Key('block.hidden'),
+                  text: context.l10n.blockNotApplicable,
                 )
-              : null,
-        ),
-        body: !shown
-            ? BlockNotice(
-                key: const Key('block.hidden'),
-                text: context.l10n.blockNotApplicable,
-              )
-            : items.isEmpty
-            ? BlockNotice(
-                key: const Key('block.empty'),
-                text: context.l10n.skuNoProducts,
-              )
-            : _list(context, block, rows, state.currency, date),
-        bottomNavigationBar: BottomActionBar(
-          child: Row(
-            children: [
-              if (shown && markQuestion != null && state.isEditable) ...[
-                Expanded(
-                  child: OutlinedButton(
-                    key: const Key('block.mark_rest'),
-                    onPressed: () => _markRest(context, block, markQuestion),
-                    child: Text(
-                      context.l10n.skuMarkRest,
-                      textAlign: TextAlign.center,
+              : items.isEmpty
+              ? BlockNotice(
+                  key: const Key('block.empty'),
+                  text: context.l10n.skuNoProducts,
+                )
+              : _list(context, block, rows, state.currency, date),
+          bottomNavigationBar: BottomActionBar(
+            child: Row(
+              children: [
+                if (shown && markQuestion != null && state.isEditable) ...[
+                  Expanded(
+                    child: OutlinedButton(
+                      key: const Key('block.mark_rest'),
+                      onPressed: () => _markRest(context, block, markQuestion),
+                      child: Text(
+                        context.l10n.skuMarkRest,
+                        textAlign: TextAlign.center,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: SfaSpacing.s),
+                ],
+                Expanded(
+                  child: NextBlockButton(work: widget.work, next: _next(state)),
                 ),
-                const SizedBox(width: SfaSpacing.s),
               ],
-              Expanded(
-                child: NextBlockButton(work: widget.work, next: _next(state)),
-              ),
-            ],
+            ),
           ),
         ),
       );
@@ -315,6 +318,7 @@ class _ProductBlockScreenState extends State<ProductBlockScreen> {
       groups.last.$2.add(item);
     }
     return CustomScrollView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       key: const Key('rows'),
       controller: _scroll,
       slivers: [
@@ -497,6 +501,7 @@ class _Filters extends StatelessWidget implements PreferredSizeWidget {
             height: SfaSize.button,
             child: TextField(
               key: const Key('rows.search'),
+              onTapOutside: dismissKeyboardOnTapOutside,
               controller: search,
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(

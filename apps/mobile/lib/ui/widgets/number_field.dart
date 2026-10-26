@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../../l10n/language.dart';
 import '../tokens/tokens.dart';
+import 'keyboard_scope.dart';
 
 /// The decimal separator of the language chosen in the app, or with «System» of the phone's region
 /// (`,` in Poland, `.` in the UK; ADR-0094 p. 9). The fields accept both: some keyboards offer only
@@ -257,6 +258,7 @@ class _DecimalFieldState extends State<_DecimalField> {
       ),
     ],
     textAlign: TextAlign.end,
+    onTapOutside: dismissKeyboardOnTapOutside,
     style: Theme.of(context).textTheme.bodyLarge,
     decoration: InputDecoration(
       border: const OutlineInputBorder(),

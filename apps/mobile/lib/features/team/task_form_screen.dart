@@ -11,6 +11,7 @@ import '../../data/team.dart';
 import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/date_fields.dart';
+import '../../ui/widgets/keyboard_scope.dart';
 import '../../ui/widgets/photo_slot.dart' show EmptyPhotoSlot;
 import '../visit/camera_screen.dart';
 import 'task_form_bloc.dart';
@@ -152,132 +153,137 @@ class _TaskFormScreenState extends State<TaskFormScreen> {
         return PopScope(
           // The example photo is written with the task: no leaving halfway.
           canPop: state.status != TaskFormStatus.saving,
-          child: Scaffold(
-            appBar: AppBar(
-              title: Text(
-                edited == null ? l10n.taskFormNew : l10n.taskFormChange,
-              ),
-            ),
-            bottomNavigationBar: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.all(SfaSpacing.l),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (state.errors.contains(TaskFormError.save))
-                      _Error(l10n.taskFormSaveFailed, c),
-                    FilledButton(
-                      key: const Key('task_form.save'),
-                      onPressed:
-                          state.status == TaskFormStatus.editing &&
-                              !state.processing
-                          ? () => bloc.add(const TaskFormSubmitted())
-                          : null,
-                      child: Text(
-                        edited == null ? l10n.taskFormSet : l10n.save,
-                      ),
-                    ),
-                  ],
+          child: KeyboardScope(
+            child: Scaffold(
+              appBar: AppBar(
+                title: Text(
+                  edited == null ? l10n.taskFormNew : l10n.taskFormChange,
                 ),
               ),
-            ),
-            body: ListView(
-              key: const Key('task_form.list'),
-              padding: const EdgeInsets.all(SfaSpacing.l),
-              children: [
-                Text(l10n.taskFormWho, style: text.titleSmall),
-                if (edited != null)
-                  Text(widget.people.first.$2, style: text.bodyLarge)
-                else
-                  DropdownButtonFormField<String>(
-                    key: const Key('task_form.assignee'),
-                    initialValue: state.assigneeId,
-                    isExpanded: true,
-                    hint: Text(l10n.taskFormChooseWho),
-                    items: [
-                      for (final (id, name) in widget.people)
-                        DropdownMenuItem(value: id, child: Text(name)),
+              bottomNavigationBar: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(SfaSpacing.l),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (state.errors.contains(TaskFormError.save))
+                        _Error(l10n.taskFormSaveFailed, c),
+                      FilledButton(
+                        key: const Key('task_form.save'),
+                        onPressed:
+                            state.status == TaskFormStatus.editing &&
+                                !state.processing
+                            ? () => bloc.add(const TaskFormSubmitted())
+                            : null,
+                        child: Text(
+                          edited == null ? l10n.taskFormSet : l10n.save,
+                        ),
+                      ),
                     ],
-                    onChanged: (id) {
-                      if (id != null) bloc.add(TaskAssigneeChosen(id));
+                  ),
+                ),
+              ),
+              body: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                key: const Key('task_form.list'),
+                padding: const EdgeInsets.all(SfaSpacing.l),
+                children: [
+                  Text(l10n.taskFormWho, style: text.titleSmall),
+                  if (edited != null)
+                    Text(widget.people.first.$2, style: text.bodyLarge)
+                  else
+                    DropdownButtonFormField<String>(
+                      key: const Key('task_form.assignee'),
+                      initialValue: state.assigneeId,
+                      isExpanded: true,
+                      hint: Text(l10n.taskFormChooseWho),
+                      items: [
+                        for (final (id, name) in widget.people)
+                          DropdownMenuItem(value: id, child: Text(name)),
+                      ],
+                      onChanged: (id) {
+                        if (id != null) bloc.add(TaskAssigneeChosen(id));
+                      },
+                    ),
+                  if (state.errors.contains(TaskFormError.assignee))
+                    _Error(l10n.taskFormWhoError, c),
+                  const SizedBox(height: SfaSpacing.l),
+                  Text(l10n.taskFormOutlet, style: text.titleSmall),
+                  FutureBuilder<OutletRow?>(
+                    future: state.outletId == null
+                        ? Future.value()
+                        : widget.work.data.outlet(state.outletId!),
+                    builder: (context, outlet) => ListTile(
+                      key: const Key('task_form.outlet'),
+                      contentPadding: EdgeInsets.zero,
+                      minTileHeight: SfaSize.listRow,
+                      title: Text(
+                        outlet.data?.name ??
+                            (state.outletId == null
+                                ? l10n.taskFormChooseOutlet
+                                : l10n.taskOutletUnknown),
+                      ),
+                      subtitle: outlet.data?.address == null
+                          ? null
+                          : Text(outlet.data!.address!),
+                      trailing: edited == null
+                          ? const Icon(Icons.chevron_right)
+                          : null,
+                      onTap: edited == null
+                          ? () => _chooseOutlet(state.assigneeId)
+                          : null,
+                    ),
+                  ),
+                  if (state.errors.contains(TaskFormError.outlet))
+                    _Error(l10n.taskFormOutletError, c),
+                  const SizedBox(height: SfaSpacing.l),
+                  Text(l10n.taskFormDue, style: text.titleSmall),
+                  DateField(
+                    value: state.dueDate,
+                    first: today,
+                    last: DateTime(today.year, today.month + 3, today.day),
+                    initial: today,
+                    onChanged: (day) {
+                      if (day != null) bloc.add(TaskDueChosen(day));
                     },
                   ),
-                if (state.errors.contains(TaskFormError.assignee))
-                  _Error(l10n.taskFormWhoError, c),
-                const SizedBox(height: SfaSpacing.l),
-                Text(l10n.taskFormOutlet, style: text.titleSmall),
-                FutureBuilder<OutletRow?>(
-                  future: state.outletId == null
-                      ? Future.value()
-                      : widget.work.data.outlet(state.outletId!),
-                  builder: (context, outlet) => ListTile(
-                    key: const Key('task_form.outlet'),
-                    contentPadding: EdgeInsets.zero,
-                    minTileHeight: SfaSize.listRow,
-                    title: Text(
-                      outlet.data?.name ??
-                          (state.outletId == null
-                              ? l10n.taskFormChooseOutlet
-                              : l10n.taskOutletUnknown),
+                  const SizedBox(height: SfaSpacing.l),
+                  TextField(
+                    key: const Key('task_form.text'),
+                    onTapOutside: dismissKeyboardOnTapOutside,
+                    controller: _text,
+                    minLines: 3,
+                    maxLines: 8,
+                    maxLength: maxTaskDescription,
+                    textCapitalization: TextCapitalization.sentences,
+                    decoration: InputDecoration(
+                      labelText: l10n.taskFormWhat,
+                      alignLabelWithHint: true,
                     ),
-                    subtitle: outlet.data?.address == null
-                        ? null
-                        : Text(outlet.data!.address!),
-                    trailing: edited == null
-                        ? const Icon(Icons.chevron_right)
-                        : null,
-                    onTap: edited == null
-                        ? () => _chooseOutlet(state.assigneeId)
+                    onChanged: (v) => bloc.add(TaskTextChanged(v)),
+                  ),
+                  if (state.errors.contains(TaskFormError.text))
+                    _Error(l10n.taskFormWhatError, c),
+                  SwitchListTile.adaptive(
+                    key: const Key('task_form.photo_required'),
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(l10n.taskPhotoRequired),
+                    subtitle: Text(l10n.taskFormPhotoHint),
+                    value: state.photoRequired,
+                    onChanged: edited == null
+                        ? (v) => bloc.add(TaskPhotoRequiredChanged(v))
                         : null,
                   ),
-                ),
-                if (state.errors.contains(TaskFormError.outlet))
-                  _Error(l10n.taskFormOutletError, c),
-                const SizedBox(height: SfaSpacing.l),
-                Text(l10n.taskFormDue, style: text.titleSmall),
-                DateField(
-                  value: state.dueDate,
-                  first: today,
-                  last: DateTime(today.year, today.month + 3, today.day),
-                  initial: today,
-                  onChanged: (day) {
-                    if (day != null) bloc.add(TaskDueChosen(day));
-                  },
-                ),
-                const SizedBox(height: SfaSpacing.l),
-                TextField(
-                  key: const Key('task_form.text'),
-                  controller: _text,
-                  minLines: 3,
-                  maxLines: 8,
-                  maxLength: maxTaskDescription,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    labelText: l10n.taskFormWhat,
-                    alignLabelWithHint: true,
-                  ),
-                  onChanged: (v) => bloc.add(TaskTextChanged(v)),
-                ),
-                if (state.errors.contains(TaskFormError.text))
-                  _Error(l10n.taskFormWhatError, c),
-                SwitchListTile.adaptive(
-                  key: const Key('task_form.photo_required'),
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(l10n.taskPhotoRequired),
-                  subtitle: Text(l10n.taskFormPhotoHint),
-                  value: state.photoRequired,
-                  onChanged: edited == null
-                      ? (v) => bloc.add(TaskPhotoRequiredChanged(v))
-                      : null,
-                ),
-                if (edited == null) ...[
-                  const SizedBox(height: SfaSpacing.s),
-                  Text(l10n.taskFormExample, style: text.titleSmall),
-                  const SizedBox(height: SfaSpacing.s),
-                  _example(context, state),
+                  if (edited == null) ...[
+                    const SizedBox(height: SfaSpacing.s),
+                    Text(l10n.taskFormExample, style: text.titleSmall),
+                    const SizedBox(height: SfaSpacing.s),
+                    _example(context, state),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         );
@@ -396,6 +402,7 @@ class _OutletPickerState extends State<_OutletPicker> {
               padding: const EdgeInsets.symmetric(horizontal: SfaSpacing.l),
               child: TextField(
                 key: const Key('task_form.outlet.search'),
+                onTapOutside: dismissKeyboardOnTapOutside,
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
                   hintText: context.l10n.outletsSearch,
@@ -405,6 +412,8 @@ class _OutletPickerState extends State<_OutletPicker> {
             ),
             Expanded(
               child: ListView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
                 children: [
                   for (final o in shown)
                     ListTile(

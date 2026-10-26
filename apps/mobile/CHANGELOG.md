@@ -9,6 +9,16 @@ The section of a version is the release note testers get with the build. CI warn
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-10-26
+
+### Added
+
+- Number fields and multiline text have a bar above the keyboard with ↑/↓ to the previous or next field and «Done», on iPhone and Android alike: prices down a SKU list can be entered without touching the list.
+
+### Changed
+
+- The keyboard closes with a tap outside the field and when the list is scrolled. Return in a single-line field moves to the next field.
+
 ## [1.3.0] - 2026-10-24
 
 ### Added
