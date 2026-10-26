@@ -1,6 +1,13 @@
 // ADR-0124 п. 6, 7 (task L.3): which points of a batch are stored and which are skipped alone.
 import { describe, expect, test } from "vitest";
-import { type Bounds, correctedTime, type PointInput, skipReason } from "./rules.ts";
+import {
+  type Bounds,
+  correctedTime,
+  MAX_ACCURACY_M,
+  type PointInput,
+  skipReason,
+  storedAccuracy,
+} from "./rules.ts";
 
 const DEVICE = new Date("2026-10-15T10:00:00Z");
 /** The phone is 20 minutes behind the server (G-4). */
@@ -44,6 +51,12 @@ describe("skipReason", () => {
     expect(skipReason({ ...POINT, accuracyM: Number.NaN }, BOUNDS)).toBe("accuracy");
   });
 
+  test("an accuracy worse than 1000 km is skipped: `real` of the column would refuse 1e300", () => {
+    expect(skipReason({ ...POINT, accuracyM: MAX_ACCURACY_M }, BOUNDS)).toBeUndefined();
+    expect(skipReason({ ...POINT, accuracyM: MAX_ACCURACY_M + 1 }, BOUNDS)).toBe("accuracy");
+    expect(skipReason({ ...POINT, accuracyM: 1e300 }, BOUNDS)).toBe("accuracy");
+  });
+
   test("later than the device clock of the request by more than 10 minutes is skipped", () => {
     const at = (ms: number) => ({ ...POINT, measuredAt: new Date(DEVICE.getTime() + ms) });
     expect(skipReason(at(10 * 60_000), BOUNDS)).toBeUndefined();
@@ -64,4 +77,11 @@ test("the measurement moves by the skew of the device", () => {
   expect(correctedTime(POINT.measuredAt, BOUNDS.clockSkewMs).toISOString()).toBe(
     "2026-10-15T09:50:00.000Z",
   );
+});
+
+test("a sub-millimetre accuracy is stored as 0, the rest as it is", () => {
+  expect(storedAccuracy(1e-50)).toBe(0);
+  expect(storedAccuracy(0.0009)).toBe(0);
+  expect(storedAccuracy(0.001)).toBe(0.001);
+  expect(storedAccuracy(14.5)).toBe(14.5);
 });

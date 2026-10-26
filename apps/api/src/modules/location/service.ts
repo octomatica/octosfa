@@ -13,7 +13,13 @@ import type {
   ProjectSettings,
 } from "../projects/index.ts";
 import { type DayPoint, dayPoints, insertPoints, type NewPoint } from "./repository.ts";
-import { correctedTime, type PointInput, type SkipReason, skipReason } from "./rules.ts";
+import {
+  correctedTime,
+  type PointInput,
+  type SkipReason,
+  skipReason,
+  storedAccuracy,
+} from "./rules.ts";
 
 /** Points in one request from the phone (ADR-0124 п. 6). */
 export const MAX_BATCH = 500;
@@ -106,6 +112,7 @@ export class LocationService {
           kept.push({
             ...p,
             ...ctx,
+            accuracyM: storedAccuracy(p.accuracyM),
             measuredAt: correctedTime(p.measuredAt, clockSkewMs),
             clockSkewMs,
           });

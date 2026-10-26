@@ -247,22 +247,30 @@ describe("POST /projects/{projectId}/location-points", () => {
       point(21, { source: "nearby" }),
       point(22, { lat: 91 }),
       point(23, { accuracy_m: -1 }),
+      point(26, { accuracy_m: 1e300 }),
+      point(27, { accuracy_m: 1e-50 }),
       // Later than the device clock of the request by more than 10 minutes.
       point(24, { measured_at: "2026-10-15T09:50:01+02:00" }),
       // Past the term of 90 days on the server clock.
       point(25, { measured_at: "2026-07-17T09:00:00+02:00" }),
     ]);
     expect(res.statusCode, res.body).toBe(200);
-    expect(res.json()).toEqual({ accepted: 1, duplicates: 0, skipped: 5 });
+    expect(res.json()).toEqual({ accepted: 2, duplicates: 0, skipped: 6 });
     expect((await stored()).map((r) => r.id)).toContain(id(20));
+    const [tiny] = await query<{ accuracy_m: number }>(
+      h.db.ownerUrl,
+      "SELECT accuracy_m FROM location_point WHERE id = $1",
+      [id(27)],
+    );
+    expect(tiny?.accuracy_m).toBe(0);
     expect((await stored()).map((r) => r.id)).not.toContain(id(21));
     const log = h.sink.lines.find(
-      (e) => e.msg === "location.points" && (e as { skipped?: number }).skipped === 5,
+      (e) => e.msg === "location.points" && (e as { skipped?: number }).skipped === 6,
     );
     expect(log).toMatchObject({
       user_id: W,
       clock_skew_ms: SKEW_MS,
-      skip_reasons: { source: 1, coordinates: 1, accuracy: 1, future: 1, expired: 1 },
+      skip_reasons: { source: 1, coordinates: 1, accuracy: 2, future: 1, expired: 1 },
     });
     expect(JSON.stringify(log)).not.toContain("52.2297");
   });
@@ -337,6 +345,7 @@ describe("GET /projects/{projectId}/location-points", () => {
       id(10),
       id(12),
       id(20),
+      id(27),
       id(11),
       id(61),
     ]);
@@ -359,7 +368,7 @@ describe("GET /projects/{projectId}/location-points", () => {
   test("a supervisor sees their subtree only (G-6)", async () => {
     const own = await day(tokens.supervisor, W);
     expect(own.statusCode).toBe(200);
-    expect(own.json().points).toHaveLength(6);
+    expect(own.json().points).toHaveLength(7);
     expect((await day(tokens.supervisor, S)).json().points).toEqual([]);
     expect((await day(tokens.supervisor, OTHER)).statusCode).toBe(404);
   });
@@ -379,6 +388,54 @@ describe("GET /projects/{projectId}/location-points", () => {
     expect(res.json()).toMatchObject({ code: "location_log_disabled" });
     expect((await send([point(70)])).json()).toEqual({ accepted: 0, duplicates: 0, skipped: 1 });
     await setEnabled(true);
-    expect((await day(tokens.projectAdmin, W)).json().points).toHaveLength(6);
+    expect((await day(tokens.projectAdmin, W)).json().points).toHaveLength(7);
+  });
+});
+
+describe("limits and the deactivated staff member", () => {
+  test("more than 2000 points of a day are cut, `truncated` says so", async () => {
+    await query(
+      h.db.ownerUrl,
+      `INSERT INTO location_point
+         (id, tenant_id, project_id, user_id, source, lat, lon, accuracy_m, measured_at, clock_skew_ms)
+       SELECT gen_random_uuid(), $1, $2, $3, 'day_map', 52, 21, 10,
+              '2026-10-20T08:00:00Z'::timestamptz + n * interval '1 second', 0
+         FROM generate_series(1, 2001) AS n`,
+      [IDS.tenant, P, W],
+    );
+    const res = await day(tokens.projectAdmin, W, "2026-10-20");
+    expect(res.json().points).toHaveLength(2000);
+    expect(res.json().truncated).toBe(true);
+  });
+
+  test("the upload-only token of a deactivated staff member sends points (ADR-0038)", async () => {
+    const login = await h.app.inject({
+      method: "POST",
+      url: `${MOBILE}/auth/login`,
+      payload: {
+        email: USERS.fieldWorker.email,
+        password: PASSWORD,
+        device: {
+          device_id: "loc-install-2",
+          model: "Pixel",
+          os_version: "Android 15",
+          app_version: "0.1.0",
+        },
+      },
+    });
+    expect(login.statusCode).toBe(200);
+    expect(await h.accounts.deactivate(W)).toMatchObject({ found: true, changed: true });
+    const limited = await h.app.inject({
+      method: "POST",
+      url: `${MOBILE}/auth/refresh`,
+      payload: { refresh_token: login.json().refresh_token },
+    });
+    expect(limited.json().upload_until).toEqual(expect.any(String));
+    const token = limited.json().access_token;
+    expect((await send([point(80)], { token })).json()).toEqual({
+      accepted: 1,
+      duplicates: 0,
+      skipped: 0,
+    });
   });
 });

@@ -7,6 +7,15 @@ import { LOCATION_SOURCES } from "@sfa/db";
 /** A measurement later than the device clock of its request by more than this is skipped. */
 export const FUTURE_TOLERANCE_MS = 10 * 60_000;
 
+/**
+ * An accuracy worse than this is no location: skipped. It also keeps the value inside `real` of
+ * the column, whose range a JSON number can leave (1e300 would fail the whole insert).
+ */
+export const MAX_ACCURACY_M = 1_000_000;
+
+/** A finer accuracy is stored as 0: below `real` precision of Postgres a value is refused. */
+export const MIN_ACCURACY_M = 0.001;
+
 /** A point as the phone sends it, the times already parsed. */
 export interface PointInput {
   id: string;
@@ -37,7 +46,7 @@ const SOURCES: readonly string[] = LOCATION_SOURCES;
 export function skipReason(point: PointInput, bounds: Bounds): SkipReason | undefined {
   if (!SOURCES.includes(point.source)) return "source";
   if (!(Math.abs(point.lat) <= 90 && Math.abs(point.lon) <= 180)) return "coordinates";
-  if (!(point.accuracyM >= 0)) return "accuracy";
+  if (!(point.accuracyM >= 0 && point.accuracyM <= MAX_ACCURACY_M)) return "accuracy";
   if (point.measuredAt.getTime() > bounds.deviceTime.getTime() + FUTURE_TOLERANCE_MS) {
     return "future";
   }
@@ -48,3 +57,7 @@ export function skipReason(point: PointInput, bounds: Bounds): SkipReason | unde
 /** The measurement on the server clock (ADR-0124 п. 7). */
 export const correctedTime = (measuredAt: Date, clockSkewMs: number): Date =>
   new Date(measuredAt.getTime() - clockSkewMs);
+
+/** The accuracy to store: sub-millimetre values (`real` refuses the tiniest) become 0. */
+export const storedAccuracy = (accuracyM: number): number =>
+  accuracyM < MIN_ACCURACY_M ? 0 : accuracyM;
