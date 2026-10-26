@@ -1,0 +1,107 @@
+/* Motion of the showcase (issue 398, ADR-0125): blocks rise into view, the ticker runs, packets of
+   the outbox fly from the phone to the server. With «reduce motion» in the OS everything stands
+   still and is shown at once. */
+
+/* Display headings of the showcase only (ADR-0125 п. 6): a marketing page needs type larger than the
+   24 px top of the admin's scale (RFC-4); everything else on the page keeps that scale. */
+.showcase-h1 {
+  font-size: clamp(2.25rem, 6vw, 4rem);
+  line-height: 1.05;
+}
+.showcase-h2 {
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  line-height: 1.1;
+}
+
+@keyframes showcase-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes showcase-ticker {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes showcase-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes showcase-packet {
+  0% {
+    left: 0;
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    left: calc(100% - 14px);
+    opacity: 0;
+  }
+}
+
+@keyframes showcase-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+/* Hidden until its section comes into view; `data-shown` is set once and stays. */
+.showcase-reveal {
+  opacity: 0;
+}
+[data-shown] .showcase-reveal {
+  animation: showcase-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--i, 0) * 80ms);
+}
+
+.showcase-ticker {
+  animation: showcase-ticker 40s linear infinite;
+}
+.showcase-pulse {
+  animation: showcase-pulse 1.6s ease-in-out infinite;
+}
+.showcase-packet {
+  animation: showcase-packet 2.8s ease-in-out infinite;
+  animation-delay: calc(var(--i, 0) * 0.9s);
+  opacity: 0;
+}
+.showcase-caret {
+  animation: showcase-caret 1s steps(1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .showcase-reveal,
+  [data-shown] .showcase-reveal {
+    opacity: 1;
+    animation: none;
+  }
+  .showcase-ticker,
+  .showcase-pulse,
+  .showcase-caret {
+    animation: none;
+  }
+  .showcase-packet {
+    animation: none;
+    opacity: 1;
+    left: calc(var(--i, 0) * 40% + 10%);
+  }
+}

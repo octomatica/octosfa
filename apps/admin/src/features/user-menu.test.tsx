@@ -1,5 +1,12 @@
 // The user menu: the e-mail, the theme switch System / Light / Dark and the language switch
-// System / English / Русский that are kept, «Sign out».
+// System / English / Русский that are kept, «What OctoSFA can do», «Sign out».
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -13,13 +20,26 @@ beforeEach(() => {
   setLanguagePreference("system");
 });
 
+/** The menu in a router of two screens: `/` with the menu and `/features`. */
+async function renderMenu(onSignOut: () => void = () => {}) {
+  const root = createRootRoute({
+    component: () => <UserMenu email="admin@example.test" onSignOut={onSignOut} />,
+  });
+  const features = createRoute({ getParentRoute: () => root, path: "/features" });
+  const history = createMemoryHistory({ initialEntries: ["/"] });
+  const router = createRouter({ routeTree: root.addChildren([features]), history });
+  render(<RouterProvider router={router} />);
+  await screen.findByRole("button", { name: /^User menu/ });
+  return history;
+}
+
 const theme = (name: string) =>
   within(screen.getByRole("group", { name: "Theme" })).getByRole<HTMLInputElement>("radio", {
     name,
   });
 
 test("switches the theme and keeps the choice", async () => {
-  render(<UserMenu email="admin@example.test" onSignOut={() => {}} />);
+  await renderMenu();
   await userEvent.click(screen.getByRole("button", { name: "User menu, admin@example.test" }));
   expect(theme("System").checked).toBe(true);
 
@@ -37,7 +57,7 @@ test("switches the theme and keeps the choice", async () => {
 });
 
 test("switches the language at once and keeps the choice (R-2)", async () => {
-  render(<UserMenu email="admin@example.test" onSignOut={() => {}} />);
+  await renderMenu();
   await userEvent.click(screen.getByRole("button", { name: "User menu, admin@example.test" }));
   const language = within(screen.getByRole("group", { name: "Language" }));
   expect(language.getByRole<HTMLInputElement>("radio", { name: "System" }).checked).toBe(true);
@@ -58,7 +78,7 @@ test("switches the language at once and keeps the choice (R-2)", async () => {
 
 test("signs out and closes on Escape or a click outside", async () => {
   const onSignOut = vi.fn();
-  render(<UserMenu email="admin@example.test" onSignOut={onSignOut} />);
+  await renderMenu(onSignOut);
   const toggle = screen.getByRole("button", { name: /^User menu/ });
 
   await userEvent.click(toggle);
@@ -73,4 +93,12 @@ test("signs out and closes on Escape or a click outside", async () => {
   expect(screen.getByRole("region", { name: "User menu" })).toBeTruthy();
   await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
   expect(onSignOut).toHaveBeenCalledOnce();
+});
+
+test("leads to the showcase and closes (issue 398)", async () => {
+  const history = await renderMenu();
+  await userEvent.click(screen.getByRole("button", { name: /^User menu/ }));
+  await userEvent.click(screen.getByRole("link", { name: "What OctoSFA can do" }));
+  expect(history.location.pathname).toBe("/features");
+  expect(screen.queryByRole("region", { name: "User menu" })).toBeNull();
 });

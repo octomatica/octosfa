@@ -83,13 +83,25 @@ const appRoute = createRoute({
   component: AppLayout,
 });
 
+/** What OctoSFA can do (issue 398, ADR-0125): loaded on demand, the admin does not carry it. */
+const ShowcasePage = lazyRouteComponent(() => import("./pages/showcase-page"), "ShowcasePage");
+
+/** `/`: the showcase for a guest; the signed in go on to their list of projects, as before. */
 const indexRoute = createRoute({
-  getParentRoute: () => appRoute,
+  getParentRoute: () => rootRoute,
   path: "/",
   beforeLoad: ({ context }) => {
     const user = context.api.session.get()?.user;
     if (user) throw redirect({ to: listPath(user) as "/", replace: true });
   },
+  component: ShowcasePage,
+});
+
+/** The same showcase for everyone, signed in or not: «What OctoSFA can do» of the user menu. */
+const showcaseRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/features",
+  component: ShowcasePage,
 });
 
 const tenantsRoute = createRoute({
@@ -317,8 +329,9 @@ const helpRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
+  indexRoute,
+  showcaseRoute,
   appRoute.addChildren([
-    indexRoute,
     tenantsRoute,
     accessLogRoute,
     appVersionsRoute,

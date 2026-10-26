@@ -52,7 +52,7 @@ async function signedIn(fake: FakeServer, body = sessionBody(platformAdmin())) {
 }
 
 describe("guards", () => {
-  test.each(["/tenants", "/projects", `/tenants/${IDS.tenant}`, "/"])(
+  test.each(["/tenants", "/projects", `/tenants/${IDS.tenant}`])(
     "signed out at %s: the sign-in screen",
     async (path) => {
       const history = await open(path, fakeApi(server()));
