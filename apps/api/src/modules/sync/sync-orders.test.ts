@@ -24,13 +24,16 @@ const id = (kind: number, n: number) =>
 const SKU = { juice: id(1, 1), water: id(1, 2) };
 const GROUP = { drinks: id(2, 1), juices: id(2, 2) };
 const PRICE_LIST = { base: id(3, 1), vip: id(3, 2) };
-const WAREHOUSE = { main: id(4, 1) };
+const WAREHOUSE = { main: id(4, 1), second: id(4, 2) };
 const COUNTERPARTY = { chain: id(5, 1) };
 const CONTRACT = { a1: id(6, 1), a2: id(6, 2), other: id(6, 3) };
 const PROMO = { now: id(7, 1), ended: id(7, 2) };
 const ORDER = { recent: id(8, 1), old: id(8, 2), supervisor: id(8, 3) };
 /** An outlet of project A not assigned to the field worker. */
 const OTHER_OUTLET = id(9, 1);
+/** An outlet in the field worker's scope through the plan alone. */
+const PLAN_OUTLET = id(9, 2);
+const PLAN_RULE = id(9, 3);
 /** Outlets assigned to the field worker for the paging of shared numbers. */
 const MANY = PAGE_SIZE + 100;
 
@@ -102,8 +105,8 @@ async function seed(db: TestDatabase) {
   await sql(
     db,
     `INSERT INTO warehouse (id, tenant_id, project_id, external_code, name)
-     VALUES ($1, $2, $3, 'W-1', 'Main')`,
-    [WAREHOUSE.main, T, P],
+     VALUES ($1, $3, $4, 'W-1', 'Main'), ($2, $3, $4, 'W-2', 'Second')`,
+    [WAREHOUSE.main, WAREHOUSE.second, T, P],
   );
   await sql(
     db,
@@ -167,7 +170,11 @@ async function seed(db: TestDatabase) {
   // Orders: one recent with a line and a final line, one older than 90 days, one of the supervisor.
   await order(db, ORDER.recent, 1, USERS.fieldWorker.id, "2026-11-05T10:00:00Z");
   await order(db, ORDER.old, 2, USERS.fieldWorker.id, "2026-08-01T10:00:00Z");
-  await order(db, ORDER.supervisor, 3, USERS.supervisor.id, "2026-11-06T10:00:00Z");
+  // Later than the worker's, with another contract and warehouse: not the worker's «last».
+  await order(db, ORDER.supervisor, 3, USERS.supervisor.id, "2026-11-06T10:00:00Z", {
+    contract: CONTRACT.a2,
+    warehouse: WAREHOUSE.second,
+  });
   await sql(db, "UPDATE project SET order_last_number = 3 WHERE id = $1", [P]);
   await sql(
     db,
@@ -181,7 +188,17 @@ async function seed(db: TestDatabase) {
   ]);
 }
 
-async function order(db: TestDatabase, orderId: string, n: number, user: string, at: string) {
+async function order(
+  db: TestDatabase,
+  orderId: string,
+  n: number,
+  user: string,
+  at: string,
+  of: { contract: string; warehouse: string } = {
+    contract: CONTRACT.a1,
+    warehouse: WAREHOUSE.main,
+  },
+) {
   await sql(
     db,
     `INSERT INTO sales_order (id, tenant_id, project_id, number, user_id, outlet_id, visit_id,
@@ -192,7 +209,7 @@ async function order(db: TestDatabase, orderId: string, n: number, user: string,
                               created_on_device_at, accepted_at)
      VALUES ($1, $2, $3, $4, $5, $6, NULL, $7, $8, $9, '2026-11-12', 'shipment', $10, false, 5,
              'Ring twice', 'PLN', 1, 3, 285, 25.91, 3.75, 300, true, 'h', $11::timestamptz - interval '1 hour', $11)`,
-    [orderId, T, P, n, user, OUTLET.a, CONTRACT.a1, WAREHOUSE.main, PRICE_LIST.base, PROMO.now, at],
+    [orderId, T, P, n, user, OUTLET.a, of.contract, of.warehouse, PRICE_LIST.base, PROMO.now, at],
   );
   await sql(
     db,
@@ -405,6 +422,7 @@ describe("streams of a user who orders", () => {
     ]);
     expect(streams.warehouses?.records).toEqual([
       { id: WAREHOUSE.main, name: "Main", active: true },
+      { id: WAREHOUSE.second, name: "Second", active: true },
     ]);
     expect(streams.stock?.records).toEqual([
       {
@@ -537,6 +555,70 @@ describe("streams of a user who orders", () => {
     expect(streams.orders?.scope_changed).toBe(false);
     const all = await pullAll("outlet_order_data");
     expect(all.records.map((r) => r.outlet_id).sort()).toEqual([OUTLET.a, OTHER_OUTLET].sort());
+    cursors.outlet_order_data = all.cursor;
+  });
+
+  test("a deactivated promo link, day off or contract brings the outlet again", async () => {
+    await sql(h.db, "UPDATE promo_outlet SET active = false WHERE promo_id = $1", [PROMO.now]);
+    const promo = await pull({ outlet_order_data: cursors.outlet_order_data ?? null });
+    const [afterPromo] = (promo.streams.outlet_order_data?.records ?? []) as (typeof outletA)[];
+    expect(afterPromo).toMatchObject({ outlet_id: OUTLET.a, promos: [] });
+    await sql(h.db, "UPDATE outlet_closed_day SET active = false WHERE day = '2026-11-15'");
+    const day = await pull({
+      outlet_order_data: promo.streams.outlet_order_data?.next_cursor ?? null,
+    });
+    const [afterDay] = (day.streams.outlet_order_data?.records ?? []) as (typeof outletA)[];
+    expect(afterDay).toMatchObject({ outlet_id: OUTLET.a, closed_days: ["2026-11-10"] });
+    await sql(h.db, "UPDATE contract SET active = false WHERE id = $1", [CONTRACT.a1]);
+    const contracts = await pull({
+      outlet_order_data: day.streams.outlet_order_data?.next_cursor ?? null,
+    });
+    const [afterContract] = (contracts.streams.outlet_order_data?.records ??
+      []) as (typeof outletA)[];
+    expect(afterContract?.contracts.map((c) => [c.id, c.active])).toEqual([
+      [CONTRACT.a2, false],
+      [CONTRACT.a1, false],
+    ]);
+    // The worker's last order still names its contract and warehouse, not the supervisor's.
+    expect(afterContract).toMatchObject({
+      last_contract_id: CONTRACT.a1,
+      last_warehouse_id: WAREHOUSE.main,
+    });
+    cursors.outlet_order_data = contracts.streams.outlet_order_data?.next_cursor ?? null;
+  });
+
+  test("an outlet of the user's plan alone is in the scope too", async () => {
+    await sql(
+      h.db,
+      `INSERT INTO outlet (id, tenant_id, project_id, external_code, name, timezone)
+       VALUES ($1, $2, $3, 'O-3', 'Planned outlet', 'Europe/Warsaw')`,
+      [PLAN_OUTLET, T, P],
+    );
+    await sql(
+      h.db,
+      `INSERT INTO contract (tenant_id, project_id, external_code, name, outlet_id,
+                             counterparty_id, price_list_id)
+       VALUES ($1, $2, 'K-P', 'Planned', $3, $4, $5)`,
+      [T, P, PLAN_OUTLET, COUNTERPARTY.chain, PRICE_LIST.base],
+    );
+    await sql(
+      h.db,
+      `INSERT INTO visit_plan_rule (id, tenant_id, project_id, user_id, outlet_id, weekdays, valid_from)
+       VALUES ($1, $2, $3, $4, $5, '{1,2,3,4,5,6,7}', '2026-10-01')`,
+      [PLAN_RULE, T, P, USERS.fieldWorker.id, PLAN_OUTLET],
+    );
+    await sql(
+      h.db,
+      `INSERT INTO visit_plan (tenant_id, project_id, user_id, outlet_id, plan_date, rule_id)
+       VALUES ($1, $2, $3, $4, '2026-11-11', $5)`,
+      [T, P, USERS.fieldWorker.id, PLAN_OUTLET, PLAN_RULE],
+    );
+    const { streams } = await pull({ outlet_order_data: cursors.outlet_order_data ?? null });
+    expect(streams.outlet_order_data?.scope_changed).toBe(true);
+    const all = await pullAll("outlet_order_data");
+    expect(all.records.map((r) => r.outlet_id).sort()).toEqual(
+      [OUTLET.a, OTHER_OUTLET, PLAN_OUTLET].sort(),
+    );
   });
 
   test("turning orders off changes the scope and leaves the streams empty", async () => {
@@ -547,6 +629,20 @@ describe("streams of a user who orders", () => {
     const again = await pull(fromStart());
     for (const stream of ORDER_STREAMS) expect(again.streams[stream]?.records).toEqual([]);
     await setOrders(true);
+  });
+
+  test("taking the right to order away changes the scope and empties the streams", async () => {
+    const { streams: before } = await pull(fromStart());
+    const live = Object.fromEntries(
+      ORDER_STREAMS.map((s) => [s, before[s]?.next_cursor ?? null]),
+    ) as Cursors;
+    await setCanOrder(USERS.fieldWorker.id, false);
+    const { settings, streams } = await pull(live);
+    expect(settings.orders.enabled).toBe(false);
+    for (const stream of ORDER_STREAMS) expect(streams[stream]?.scope_changed).toBe(true);
+    const again = await pull(fromStart());
+    for (const stream of ORDER_STREAMS) expect(again.streams[stream]?.records).toEqual([]);
+    await setCanOrder(USERS.fieldWorker.id, true);
   });
 });
 
@@ -577,17 +673,17 @@ describe("one number shared by many outlets (ADR-0131 п. 5)", () => {
       [T, P, COUNTERPARTY.chain, PRICE_LIST.base, MANY],
     );
     const first = await pullAll("outlet_order_data");
-    expect(first.records).toHaveLength(MANY + 2);
+    expect(first.records).toHaveLength(MANY + 3);
     const cursor = first.cursor;
     // One update gives every outlet of the counterparty the same number.
     await sql(h.db, "UPDATE counterparty SET name = 'Chain JSC' WHERE id = $1", [
       COUNTERPARTY.chain,
     ]);
     const next = await pullAll("outlet_order_data", cursor);
-    expect(next.pages.map((p) => p.records.length)).toEqual([PAGE_SIZE, MANY + 2 - PAGE_SIZE]);
+    expect(next.pages.map((p) => p.records.length)).toEqual([PAGE_SIZE, MANY + 3 - PAGE_SIZE]);
     expect(next.pages.every((p) => !p.scope_changed)).toBe(true);
     const ids = next.records.map((r) => r.outlet_id);
-    expect(new Set(ids).size).toBe(MANY + 2);
+    expect(new Set(ids).size).toBe(MANY + 3);
     const names = next.records.flatMap((r) =>
       (r.contracts as { counterparty_name: string }[]).map((c) => c.counterparty_name),
     );
@@ -650,7 +746,7 @@ describe("O-13: isolation", () => {
     for (const stream of ORDER_STREAMS) expect(streams[stream]?.records).toEqual([]);
   });
 
-  test("RLS alone hides the rows of another project", async () => {
+  test("the context of another project alone hides the rows, whatever the arguments", async () => {
     const appDb = createAppDatabase(h.db.appUrl);
     try {
       const asB = { tenantId: B.tenant, projectId: B.project, userId: B.worker.id };
@@ -671,7 +767,8 @@ describe("O-13: isolation", () => {
         orders: await syncOrders.orders(
           tx,
           USERS.fieldWorker.id,
-          new Date("2026-01-01T00:00:00Z"),
+          // The clock of the stand: project A's orders are inside this window.
+          new Date("2026-11-11T08:00:00Z"),
           0,
           10,
         ),

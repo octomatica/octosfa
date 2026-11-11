@@ -744,7 +744,7 @@ const SyncOrderSettings = z
     delivery_type_enabled: z.boolean(),
     /** Spec `promoActionsEnabled`: a promo of the outlet instead of the yes/no participation. */
     promo_enabled: z.boolean(),
-    /** VAT rate of the project, %, decimal string; a rate of the SKU wins. `null` while orders are off. */
+    /** VAT rate of the project, %, decimal string; a rate of the SKU wins. `null` — not set (orders cannot be on then). */
     vat_rate: DECIMAL.nullable(),
   })
   .meta({ id: "SyncOrderSettings" });

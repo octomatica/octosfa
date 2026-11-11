@@ -190,7 +190,10 @@ export interface KeyedAfter {
 
 const project = sql`sfa_current_project_id()`;
 
-/** `col IN (ids)` with uuid casts; the caller never passes an empty list. */
+/**
+ * Ids as a list of uuid literals; the caller never passes an empty list. The outlets themselves
+ * belong to `catalog`: their ids come from it, the table is not read here.
+ */
 const uuidList = (ids: readonly string[]) =>
   sql.join(
     ids.map((id) => sql`${id}::uuid`),
@@ -346,10 +349,9 @@ async function outletOrderDataPage(
       : sql`(s.seq, o.id) > (${after.seq}::bigint, ${after.id}::uuid)`;
   const page = await tx.execute<{ id: string; seq: string }>(sql`
     SELECT o.id, s.seq
-      FROM outlet o
+      FROM unnest(ARRAY[${uuidList(outletIds)}]) AS o(id)
       CROSS JOIN LATERAL (SELECT ${seq} AS seq) s
-     WHERE o.project_id = ${project} AND o.id IN (${uuidList(outletIds)})
-       AND s.seq > 0 AND ${position}
+     WHERE s.seq > 0 AND ${position}
      ORDER BY s.seq, o.id
      LIMIT ${limit}`);
   if (page.rows.length === 0) return [];
