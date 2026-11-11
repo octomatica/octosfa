@@ -81,6 +81,18 @@ export function offlineModules() {
   const projects = createProjects({ appDb, platformDb, auth, files: importFiles });
   const lookup = projectLookup(appDb, platformDb);
   const accessLog = createAccessLog({ appDb, platformDb, auth });
+  const orders = createOrders({
+    appDb,
+    auth,
+    adminScope: (user, projectId) => projects.adminScope(user, projectId),
+    catalog: orderCatalog,
+    settings: projectSettings,
+    outlets: visitOutlets,
+    plans: syncPlans,
+    configs: configDocuments,
+    accessLog,
+    org: orgStructure,
+  });
   return {
     auth,
     accessLog,
@@ -138,6 +150,7 @@ export function offlineModules() {
     }),
     reports: createReports({
       appDb,
+      orders: orders.exports,
       auth,
       adminScope: (user, projectId) => projects.adminScope(user, projectId),
       org: orgStructure,
@@ -165,18 +178,7 @@ export function offlineModules() {
       org: orgStructure,
       settings: projectSettings,
     }),
-    orders: createOrders({
-      appDb,
-      auth,
-      adminScope: (user, projectId) => projects.adminScope(user, projectId),
-      catalog: orderCatalog,
-      settings: projectSettings,
-      outlets: visitOutlets,
-      plans: syncPlans,
-      configs: configDocuments,
-      accessLog,
-      org: orgStructure,
-    }),
+    orders,
     // Mobile responses tell `MIN_APP_VERSION` alone: the table cannot be read here.
     releases: createReleases({
       db: platformDb,

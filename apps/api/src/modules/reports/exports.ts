@@ -19,6 +19,7 @@ import {
 import type { FastifyBaseLogger } from "fastify";
 import { currentLocale, messages } from "../../i18n/index.ts";
 import type { CurrentUser } from "../auth/index.ts";
+import type { OrderExports, OrderFilter } from "../orders/index.ts";
 import type { PhotoStorage } from "../visits/index.ts";
 import { localDate } from "./dates.ts";
 import { filterIds, filterLines, safeFileName, sheetNames } from "./export-text.ts";
@@ -42,12 +43,14 @@ export const EXPORT_MAX_ACTIVE = 3;
 /** A link shorter than this is not given: the export is about to end (ADR-0076 п. 8). */
 export const EXPORT_LINK_MIN_SECONDS = 60;
 
-export type ExportKind = "excel" | "zip";
+export type ExportKind = "excel" | "zip" | "orders";
 export type ExportStatus = "queued" | "running" | "done" | "failed";
 
 export type ExportRequest =
   | { kind: "excel"; reportId: string; screen: ScreenFilters }
-  | { kind: "zip"; filter: PhotoFilter };
+  | { kind: "zip"; filter: PhotoFilter }
+  /** The orders of the admin list by its filters (task O.10, ADR-0136); `orders` prepares it. */
+  | { kind: "orders"; filter: OrderFilter };
 
 export interface ExportEntry {
   id: string;
@@ -95,6 +98,8 @@ export interface ExportsDeps {
   service: Pick<ReportsService, "allowed" | "compileExport" | "photoScope">;
   appDb: AppDatabase;
   storage: PhotoStorage | undefined;
+  /** The order list of `orders` (task O.10): its rights, filters and frozen queries. */
+  orders: OrderExports;
   now: () => Date;
 }
 
@@ -108,7 +113,7 @@ export function frozenQuery(query: SQL): { text: string; params: unknown[] } {
 
 const fail = (reason: ExportFailure, message?: string) => ({ ok: false, reason, message }) as const;
 
-const EXTENSION: Record<ExportKind, string> = { excel: "xlsx", zip: "zip" };
+const EXTENSION: Record<ExportKind, string> = { excel: "xlsx", zip: "zip", orders: "xlsx" };
 
 type Row = typeof reportExport.$inferSelect;
 
@@ -159,7 +164,9 @@ export class ReportExports {
     const prepared =
       request.kind === "excel"
         ? await this.prepareExcel(user, projectId, request)
-        : await this.prepareZip(user, projectId, request.filter);
+        : request.kind === "zip"
+          ? await this.prepareZip(user, projectId, request.filter)
+          : await this.prepareOrders(user, projectId, request.filter);
     if (!prepared.ok) return prepared;
     const { tenantId, title, params, job, total } = prepared.value;
     const now = this.deps.now();
@@ -377,6 +384,50 @@ export class ReportExports {
           ...(request.screen.filters === undefined ? {} : { filters: request.screen.filters }),
         },
         job,
+        total: null,
+      },
+    };
+  }
+
+  /**
+   * The orders of the admin list (task O.10, ADR-0136 п. 5): `orders` checks the rights and freezes
+   * the queries of its sheets; the lines of who and when are the same as a report's.
+   */
+  private async prepareOrders(
+    user: CurrentUser,
+    projectId: string,
+    filter: OrderFilter,
+  ): Promise<ExportResult<Prepared>> {
+    // `from` after `to` is refused by the schema of the route (`orders.exports.filter.valid`).
+    const plan = await this.deps.orders.prepare(user, projectId, filter, EXCEL_MAX_ROWS);
+    if (!plan.ok) {
+      if (plan.reason === "hidden_filter") {
+        return fail("invalid", `body/user_id: ${messages().common.namesHidden}`);
+      }
+      return fail(plan.reason === "forbidden" ? "forbidden" : "not_found");
+    }
+    const { tenantId, title, params, sheets, maxRows, timezone, parameters } = plan.value;
+    const { exporter } = await this.names(tenantId, projectId, user, []);
+    const m = messages().reportTexts.export;
+    const now = this.deps.now();
+    return {
+      ok: true,
+      value: {
+        tenantId,
+        title,
+        params,
+        job: {
+          kind: "excel",
+          sheets,
+          maxRows,
+          timezone,
+          parameters: [
+            ...parameters,
+            [m.timeZone, timezone],
+            [m.exportedBy, exporter],
+            [m.exportedAt, localTime(now, timezone)],
+          ],
+        },
         total: null,
       },
     };

@@ -110,6 +110,14 @@ export function canViewVisits(user: SessionUser, projectId: string): boolean {
 }
 
 /**
+ * Who opens «Orders» (task O.10, ADR-0136 п. 7): Platform admin, the Project admin, a supervisor
+ * (their subtree) and the client observer (read only) — whether orders are on or not.
+ */
+export function canViewOrders(user: SessionUser, projectId: string): boolean {
+  return canViewVisits(user, projectId);
+}
+
+/**
  * Who sees the agency's own work — tasks, refused uploads, the visit template (tasks 1.4, 4.5,
  * 4.9): Platform admin, the Project admin and a supervisor; not the client observer (В1).
  */

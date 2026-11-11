@@ -5452,7 +5452,7 @@ export interface paths {
         put?: never;
         /**
          * Export a report to Excel or photos to a ZIP archive, in the background
-         * @description Excel: every view of a stored report with the screen's filters, a sheet each in the order of the screen (the photo feed has none), up to 1,000,000 rows in all (RFC-5). ZIP: photos of the photo report's filters, up to 2000 — more is 422 export_too_many_photos, none is 422 export_no_photos. At most 3 exports of the user in the project are queued or running at once — another is 429 export_too_many_active. A refused definition — 400; a report whose question is not chosen — 409 report_not_configured. Without photo storage — 503. Poll `GET …/exports/{exportId}` for progress. Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the client observer — the reports for the client, as they see them: without hidden fields and, in a ZIP, without photos of tasks, ADR-0074). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.
+         * @description Excel: every view of a stored report with the screen's filters, a sheet each in the order of the screen (the photo feed has none), up to 1,000,000 rows in all (RFC-5). ZIP: photos of the photo report's filters, up to 2000 — more is 422 export_too_many_photos, none is 422 export_no_photos. Orders: the orders of the admin list by its filters (sheets «Orders» and «Lines»), who sees them as in the list (task O.10). At most 3 exports of the user in the project are queued or running at once — another is 429 export_too_many_active. A refused definition — 400; a report whose question is not chosen — 409 report_not_configured. Without photo storage — 503. Poll `GET …/exports/{exportId}` for progress. Who may run the project's reports (Platform admin, the Project admin, a supervisor — their subtree; the client observer — the reports for the client, as they see them: without hidden fields and, in a ZIP, without photos of tasks, ADR-0074). Only the user who created an export sees it: another user's, project's or client's export is 404, and so is one older than 7 days.
          */
         post: {
             parameters: {
@@ -8780,6 +8780,168 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Accepted orders of a project, newest first, a page at a time (task O.10)
+         * @description Platform admin and the Project admin — every order of the project; a supervisor — the orders of their current subtree (another one is 404); the client observer — every order, read only, with «Staff member» for names when the project hides them (then `user_id` is 400). A project the user does not see — 404.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    from?: string;
+                    /** @description Day of acceptance in the project's time zone, inclusive; not before `from` */
+                    to?: string;
+                    outlet?: string;
+                    user_id?: string;
+                    /** @description Hand-over to the connector; `none` — orders without one (connector «None») */
+                    transfer_status?: "pending" | "sent" | "failed" | "none";
+                    cursor?: string;
+                    limit?: number;
+                };
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderListPage"];
+                    };
+                };
+                /** @description Default Response */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/admin/v1/projects/{projectId}/orders/{orderId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The card of an order: header, lines, final lines, sums, «prices changed» and the transfer (task O.10)
+         * @description Platform admin and the Project admin — every order of the project; a supervisor — the orders of their current subtree (another one is 404); the client observer — every order, read only, with «Staff member» for names when the project hides them (then `user_id` is 400). A project the user does not see — 404.
+         */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                    orderId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OrderCard"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/access-log": {
         parameters: {
             query?: never;
@@ -10739,6 +10901,114 @@ export interface components {
             /** @description Days a point is kept after its measurement */
             retention_days: number;
         };
+        OrderRef: {
+            /** Format: uuid */
+            id: string;
+            external_code: string;
+            name: string;
+        };
+        OrderPerson: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+        };
+        OrderTransfer: {
+            /** @enum {string|null} */
+            status: "pending" | "sent" | "failed" | null;
+            attempts: number;
+            error: string | null;
+            /** Format: date-time */
+            transferred_at: string | null;
+            /** Format: date-time */
+            next_at: string | null;
+        };
+        OrderSummary: {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            /** Format: date-time */
+            accepted_at: string;
+            /** Format: date */
+            delivery_date: string;
+            author: components["schemas"]["OrderPerson"];
+            outlet: components["schemas"]["OrderRef"];
+            line_count: number;
+            total_quantity: number;
+            total_sum: string;
+            total_vat: string;
+            currency: string;
+            device_total_sum: string | null;
+            prices_changed: boolean;
+            transfer: components["schemas"]["OrderTransfer"];
+        };
+        OrderListPage: {
+            orders: components["schemas"]["OrderSummary"][];
+            next_cursor: string | null;
+        };
+        OrderLine: {
+            position: number;
+            product: components["schemas"]["OrderRef"];
+            quantity: number;
+            price_list: components["schemas"]["OrderRef"];
+            discount_percent: string | null;
+            unit_price: string;
+            discounted_unit_price: string;
+            line_sum: string;
+            vat_rate: string;
+            vat: string;
+            weight_kg: string;
+        };
+        OrderFinalLine: {
+            position: number;
+            product: components["schemas"]["OrderRef"];
+            quantity: number;
+            discount_percent: string | null;
+            unit_price: string;
+            line_sum: string;
+            vat: string;
+            weight_kg: string;
+        };
+        OrderCard: {
+            /** Format: uuid */
+            id: string;
+            number: number;
+            /** Format: date-time */
+            accepted_at: string;
+            /** Format: date */
+            delivery_date: string;
+            author: components["schemas"]["OrderPerson"];
+            outlet: components["schemas"]["OrderRef"];
+            line_count: number;
+            total_quantity: number;
+            total_sum: string;
+            total_vat: string;
+            currency: string;
+            device_total_sum: string | null;
+            prices_changed: boolean;
+            transfer: components["schemas"]["OrderTransfer"];
+            /** @enum {string} */
+            status: "accepted";
+            /** Format: date-time */
+            created_on_device_at: string;
+            /** Format: uuid */
+            visit_id: string | null;
+            contract: components["schemas"]["OrderRef"];
+            counterparty: components["schemas"]["OrderRef"] | null;
+            warehouse: components["schemas"]["OrderRef"];
+            price_list: components["schemas"]["OrderRef"];
+            /** @enum {string|null} */
+            delivery_method: "shipment" | "pickup" | null;
+            promo: components["schemas"]["OrderRef"] | null;
+            promo_participation: boolean;
+            discount_percent: string | null;
+            comment: string | null;
+            total_weight_kg: string;
+            lines: components["schemas"]["OrderLine"][];
+            final_lines: components["schemas"]["OrderFinalLine"][];
+            /** Format: date-time */
+            final_lines_at: string | null;
+            can_retry: boolean;
+        };
         WebhookSecretInfo: {
             prefix: string;
             /** Format: date-time */
@@ -11408,12 +11678,30 @@ export interface components {
             question_key?: string;
             /** Format: uuid */
             product_id?: string;
+        } | {
+            /** @enum {string} */
+            kind: "orders";
+            /** Format: date */
+            from?: string;
+            /**
+             * Format: date
+             * @description Day of acceptance in the project's time zone, inclusive; not before `from`
+             */
+            to?: string;
+            outlet?: string;
+            /** Format: uuid */
+            user_id?: string;
+            /**
+             * @description Hand-over to the connector; `none` — orders without one (connector «None»)
+             * @enum {string}
+             */
+            transfer_status?: "pending" | "sent" | "failed" | "none";
         };
         ReportExport: {
             /** Format: uuid */
             id: string;
             /** @enum {string} */
-            kind: "excel" | "zip";
+            kind: "excel" | "zip" | "orders";
             /** @enum {string} */
             status: "queued" | "running" | "done" | "failed";
             title: string;

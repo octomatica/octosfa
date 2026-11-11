@@ -1,10 +1,10 @@
 // Server state of «Orders» in the admin (task O.9, RFC-7 «Админка», ADR-0135): the order settings
 // of the project, its API key and the directories of orders — lists and imports (ADR-0130).
 import type { components } from "@sfa/api-client";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useApi } from "@/lib/api-context";
 import { unwrap } from "@/lib/errors";
-import type { OrderDirectory } from "@/lib/orders";
+import type { OrderDirectory, OrderQuery } from "@/lib/orders";
 
 export const orderKeys = {
   settings: (projectId: string) => ["projects", projectId, "order-settings"] as const,
@@ -13,6 +13,11 @@ export const orderKeys = {
   directories: (projectId: string) => ["projects", projectId, "order-directories"] as const,
   list: (projectId: string, name: string, params: object = {}) =>
     ["projects", projectId, "order-directories", name, params] as const,
+  orders: (projectId: string) => ["projects", projectId, "orders"] as const,
+  orderList: (projectId: string, q: OrderQuery) =>
+    ["projects", projectId, "orders", "list", q] as const,
+  order: (projectId: string, orderId: string) =>
+    ["projects", projectId, "orders", orderId] as const,
 };
 
 export type OrderSettings = components["schemas"]["OrderSettings"];
@@ -346,5 +351,76 @@ export function useClosedDays(projectId: string, q: ListQuery & { from?: string 
           },
         }),
       ),
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Orders of the project (task O.10, ADR-0136): the list, the card and «Retry transfer».
+
+/** Rows of a page of the order list. */
+export const ORDERS_PAGE_SIZE = 50;
+
+export type OrderSummary = components["schemas"]["OrderSummary"];
+export type OrderCard = components["schemas"]["OrderCard"];
+
+/** The filters as the API takes them, for the list and its export (the file matches the list). */
+export function orderFilter(q: OrderQuery) {
+  return {
+    ...(q.from ? { from: q.from } : {}),
+    ...(q.to ? { to: q.to } : {}),
+    ...(q.outlet.trim() ? { outlet: q.outlet.trim() } : {}),
+    ...(q.userId ? { user_id: q.userId } : {}),
+    ...(q.transfer ? { transfer_status: q.transfer } : {}),
+  };
+}
+
+/** Pages of the orders by the filters, newest accepted first. */
+export function useOrders(projectId: string, q: OrderQuery) {
+  const { client } = useApi();
+  return useInfiniteQuery({
+    queryKey: orderKeys.orderList(projectId, q),
+    initialPageParam: undefined as string | undefined,
+    queryFn: async ({ pageParam }) =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/orders", {
+          params: {
+            path: { projectId },
+            query: {
+              ...orderFilter(q),
+              ...(pageParam ? { cursor: pageParam } : {}),
+              limit: ORDERS_PAGE_SIZE,
+            },
+          },
+        }),
+      ),
+    getNextPageParam: (last) => last.next_cursor ?? undefined,
+  });
+}
+
+export function useOrder(projectId: string, orderId: string) {
+  const { client } = useApi();
+  return useQuery({
+    queryKey: orderKeys.order(projectId, orderId),
+    queryFn: async () =>
+      unwrap(
+        await client.GET("/api/admin/v1/projects/{projectId}/orders/{orderId}", {
+          params: { path: { projectId, orderId } },
+        }),
+      ),
+  });
+}
+
+/** «Retry transfer» (ADR-0134 п. 8): a new series of attempts; the card and the list reload. */
+export function useRetryTransfer(projectId: string, orderId: string) {
+  const { client } = useApi();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await client.POST("/api/admin/v1/projects/{projectId}/orders/{orderId}/retry-transfer", {
+          params: { path: { projectId, orderId } },
+        }),
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: orderKeys.orders(projectId) }),
   });
 }

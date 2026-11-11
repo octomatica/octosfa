@@ -438,20 +438,25 @@ describe("access log (O-3)", () => {
     expect((await send(key, "counterparties", [])).statusCode).toBe(400);
     expect((await send(key, "counterparties", [{ external_code: "C-3" }])).statusCode).toBe(400);
     expect((await send(key, "counterparties", [], OTHER)).statusCode).toBe(401);
-    const rows = await query<{
-      user_id: string | null;
-      api_key_prefix: string;
-      tenant_id: string;
-      project_id: string;
-      method: string;
-      route: string;
-      status: number | null;
-    }>(
-      h.db.ownerUrl,
-      `SELECT user_id, api_key_prefix, tenant_id, project_id, method, route, status
+    // The status is set by the global onResponse of the access log after the response is sent
+    // (`accessLog`), so `inject` may resolve before it is written: wait until every row has it.
+    const read = () =>
+      query<{
+        user_id: string | null;
+        api_key_prefix: string;
+        tenant_id: string;
+        project_id: string;
+        method: string;
+        route: string;
+        status: number | null;
+      }>(
+        h.db.ownerUrl,
+        `SELECT user_id, api_key_prefix, tenant_id, project_id, method, route, status
          FROM platform_access_log WHERE api_key_id = $1 ORDER BY at, status`,
-      [id],
-    );
+        [id],
+      );
+    await expect.poll(async () => (await read()).filter((r) => r.status !== null).length).toBe(4);
+    const rows = await read();
     const row = {
       user_id: null,
       api_key_prefix: key.slice(0, 12),

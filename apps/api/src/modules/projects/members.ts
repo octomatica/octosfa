@@ -7,6 +7,7 @@ import {
   isNotNull,
   isNull,
   projectMembership,
+  type SQL,
   sql,
   type Transaction,
   user,
@@ -45,6 +46,11 @@ const memberColumns = {
   deactivatedAt: user.deactivatedAt,
   createdAt: projectMembership.createdAt,
 };
+
+/** The name of a member of the context project by an SQL expression of the user id (see `OrgStructure`). */
+export const memberNameSql = (userId: SQL): SQL =>
+  sql`(SELECT u.name FROM ${projectMembership} pm JOIN ${user} u ON u.id = pm.user_id
+        WHERE pm.project_id = sfa_current_project_id() AND pm.user_id = ${userId})`;
 
 /** Members of the project, by name. */
 export function listMembers(

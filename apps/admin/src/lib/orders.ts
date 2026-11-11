@@ -218,3 +218,58 @@ export function webhookUrlError(value: string): string | undefined {
 export function webhookUrlRefusal(message: string): string | undefined {
   return /^body\/webhook_url\s+(.*)$/s.exec(message)?.[1];
 }
+
+// ---------------------------------------------------------------------------------------------
+// Orders of the project (task O.10, RFC-7 «Админка», ADR-0136): the filters of the list and how
+// sums, quantities and the transfer read.
+
+/** Filters of the order list as typed; empty — not set. The export to Excel takes the same. */
+export interface OrderQuery {
+  /** Day of acceptance in the project's time zone, `YYYY-MM-DD`. */
+  from: string;
+  to: string;
+  /** Part of the outlet's code or name. */
+  outlet: string;
+  userId: string;
+  transfer: "" | "pending" | "sent" | "failed" | "none";
+}
+
+export const EMPTY_ORDER_QUERY: OrderQuery = {
+  from: "",
+  to: "",
+  outlet: "",
+  userId: "",
+  transfer: "",
+};
+
+type Transfer = components["schemas"]["OrderTransfer"];
+
+/** «1 234,50 PLN»: a decimal string of the API in the order's currency, 2 places. */
+export function moneyText(value: string, currency: string): string {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return value;
+  try {
+    return new Intl.NumberFormat(intlLocale(), {
+      style: "currency",
+      currency,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(n);
+  } catch {
+    // Not an ISO 4217 code the browser knows: the number and the code.
+    return `${numberText(value)} ${currency}`;
+  }
+}
+
+/** A decimal string as a number of the language, up to 3 places: «1,5», «22». */
+export function numberText(value: string): string {
+  const n = Number(value);
+  return Number.isFinite(n)
+    ? new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 3 }).format(n)
+    : value;
+}
+
+/** «Sent», «Failed», «No connector» — the transfer status of an order in words. */
+export function transferText(transfer: Transfer): string {
+  return t().orders.transferStatus[transfer.status ?? "none"];
+}
