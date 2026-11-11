@@ -365,6 +365,64 @@ describe("the card", () => {
     expect((await get(`orders/${id(7, 99)}`)).statusCode).toBe(404);
   });
 
+  test("an order of another project or another tenant by our projectId is 404", async () => {
+    const OTHER_TENANT = id(8, 1);
+    const OTHER_TENANT_PROJECT = id(8, 2);
+    await owner("INSERT INTO tenant (id, name) VALUES ($1, 'Foreign')", [OTHER_TENANT]);
+    await owner(
+      `INSERT INTO project (id, tenant_id, name, timezone)
+       VALUES ($1, $2, 'Foreign Sales', 'Europe/Warsaw')`,
+      [OTHER_TENANT_PROJECT, OTHER_TENANT],
+    );
+    const foreign: string[] = [];
+    for (const [n, tenant, project] of [
+      [1, T, IDS.otherProject],
+      [2, OTHER_TENANT, OTHER_TENANT_PROJECT],
+    ] as const) {
+      const [outlet, priceList, warehouse, counterparty, contract, order] = [1, 2, 3, 4, 5, 6].map(
+        (k) => id(9, n * 16 + k),
+      );
+      await owner(
+        `INSERT INTO outlet (id, tenant_id, project_id, external_code, name, timezone)
+         VALUES ($1, $2, $3, 'F-1', 'Foreign shop', 'Europe/Warsaw')`,
+        [outlet, tenant, project],
+      );
+      for (const [table, rowId] of [
+        ["price_list", priceList],
+        ["warehouse", warehouse],
+        ["counterparty", counterparty],
+      ] as const) {
+        await owner(
+          `INSERT INTO ${table} (id, tenant_id, project_id, external_code, name)
+           VALUES ($1, $2, $3, 'F', 'Foreign')`,
+          [rowId, tenant, project],
+        );
+      }
+      await owner(
+        `INSERT INTO contract (id, tenant_id, project_id, external_code, name, outlet_id,
+                               counterparty_id, price_list_id, active)
+         VALUES ($1, $2, $3, 'F-K', 'Foreign contract', $4, $5, $6, true)`,
+        [contract, tenant, project, outlet, counterparty, priceList],
+      );
+      await owner(
+        `INSERT INTO sales_order (id, tenant_id, project_id, number, user_id, outlet_id, contract_id,
+           warehouse_id, price_list_id, delivery_date, currency, line_count, total_quantity,
+           total_sum, total_vat, total_weight_kg, prices_changed, content_hash,
+           created_on_device_at, accepted_at)
+         VALUES ($1, $2, $3, 1, $4, $5, $6, $7, $8, '2026-11-14', 'PLN', 1, 1, 1, 0, 0, false, 'h',
+           '2026-11-10T08:00:00Z', '2026-11-10T08:00:00Z')`,
+        [order, tenant, project, USERS.twoProjects.id, outlet, contract, warehouse, priceList],
+      );
+      foreign.push(order as string);
+    }
+    for (const order of foreign) {
+      expect((await get(`orders/${order}`)).statusCode).toBe(404);
+      expect((await get(`orders/${order}`, tokens.platformAdmin)).statusCode).toBe(404);
+      const retry = await post(`orders/${order}/retry-transfer`, tokens.projectAdmin, {});
+      expect(retry.statusCode).toBe(404);
+    }
+  });
+
   test("the observer reads the card, with hidden names when the project hides them", async () => {
     await setHidden(true);
     try {
@@ -426,6 +484,18 @@ describe("export to Excel", () => {
     const at = (field: string) => orders.columns.findIndex((c) => c.field === field);
     const first = (await runAsWorker(orders.query))[1] as Record<string, unknown>;
     expect(first[`c${at("order.user")}`]).toBe("noPassword");
+    // The stored queries hold ids only: names are read when the worker runs them (ADR-0136 п. 5).
+    const stored = JSON.stringify(job.sheets);
+    for (const name of ["noPassword", "fieldWorker", "supervisor"])
+      expect(stored).not.toContain(name);
+    // A member renamed after the export was created is named as they are now.
+    await owner(`UPDATE "user" SET name = 'Renamed' WHERE id = $1`, [W2]);
+    try {
+      const again = (await runAsWorker(orders.query))[1] as Record<string, unknown>;
+      expect(again[`c${at("order.user")}`]).toBe("Renamed");
+    } finally {
+      await owner(`UPDATE "user" SET name = 'noPassword' WHERE id = $1`, [W2]);
+    }
     expect(first[`c${at("outlet.name")}`]).toBe("Kiosk Two");
     expect(first[`c${at("order.counterparty")}`]).toBe("Chain LLC");
     // As the card shows it now (the retry above made it pending).

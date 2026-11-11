@@ -40,4 +40,4 @@ a new series of attempts. The connector is set in [project settings](project-set
 
 **Excel** prepares a file with the orders of the current filters in the background: the sheet
 «Orders» (one row per order), «Lines» (one row per line) and «Parameters». When it is ready, download
-it from the window or from **Exports** in the header. Up to 1,000,000 rows per sheet.
+it from the window or from **Exports** in the header. Up to 1,000,000 rows per file.

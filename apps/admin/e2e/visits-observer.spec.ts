@@ -103,8 +103,10 @@ test("S5-1, S5-9: the observer signs in to the home page, reads client reports, 
   await expect(page.getByRole("heading", { name: "Acme Retail" })).toBeVisible();
   await expect(page.getByRole("region", { name: "This month" })).toBeVisible();
   const sections = projectMenu(page);
-  await expect(sections.getByRole("link")).toHaveCount(3);
+  // Home, Reports, Visits and Orders (O.10, ADR-0136 п. 7: read only for the client).
+  await expect(sections.getByRole("link")).toHaveCount(4);
   await expect(sections.getByRole("link", { name: "Visits" })).toBeVisible();
+  await expect(sections.getByRole("link", { name: "Orders" })).toBeVisible();
   await expect(sections.getByRole("link", { name: "Tasks" })).toHaveCount(0);
 
   await goToSection(page, "Reports");

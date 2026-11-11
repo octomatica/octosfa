@@ -823,7 +823,6 @@ export const en = {
     promoParticipation: "Takes part in a promo",
     discount: "Order discount",
     comment: "Comment",
-    fromVisit: "From a visit",
     yes: "Yes",
     no: "No",
     totals: "Totals",

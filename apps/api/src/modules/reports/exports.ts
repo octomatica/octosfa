@@ -398,9 +398,7 @@ export class ReportExports {
     projectId: string,
     filter: OrderFilter,
   ): Promise<ExportResult<Prepared>> {
-    if (filter.from !== undefined && filter.to !== undefined && filter.from > filter.to) {
-      return fail("invalid", `body/to: ${messages().common.beforeFrom}`);
-    }
+    // `from` after `to` is refused by the schema of the route (`orders.exports.filter.valid`).
     const plan = await this.deps.orders.prepare(user, projectId, filter, EXCEL_MAX_ROWS);
     if (!plan.ok) {
       if (plan.reason === "hidden_filter") {

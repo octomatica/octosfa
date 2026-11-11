@@ -218,7 +218,7 @@ export interface OrdersAdminDeps {
   appDb: AppDatabase;
   adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
   /** A supervisor's subtree and the names of the members (`orgStructure` of `projects`). */
-  org: Pick<OrgStructure, "subtree" | "members">;
+  org: Pick<OrgStructure, "subtree" | "members" | "memberNameSql">;
   /** Time zone and «Hide staff names from the client» (`projectSettings` of `projects`). */
   settings: Pick<ProjectSettings, "timezone" | "hideStaffNames">;
   /** Outlets and SKU of the orders (`orderCatalog` of `catalog`). */
@@ -609,7 +609,8 @@ export class OrdersAdmin implements OrderExports {
   /**
    * The export of the list's filters to Excel (ADR-0136 п. 5): sheet «Orders» — a row per order,
    * as the list; sheet «Lines» — a row per line of those orders. The worker runs the queries as
-   * they are frozen here, so names of people and the observer's hidden names are in them already.
+   * they are frozen here: they hold ids, and names of people are read when the worker runs them
+   * (`memberNameSql`); the observer's hidden names are a constant.
    */
   async prepare(
     user: CurrentUser,
@@ -621,23 +622,20 @@ export class OrdersAdmin implements OrderExports {
     if (!scoped.ok) return scoped;
     const ctx = scoped.value;
     if (ctx.hideNames && filter.userId !== undefined) return fail("hidden_filter");
-    const { names, person } = await this.deps.appDb.withContext(
-      ctx,
-      async (tx) => {
-        const lookup = await this.people(tx, ctx);
-        const members = ctx.hideNames ? [] : await this.deps.org.members(tx, ctx.projectId);
-        return {
-          names: Object.fromEntries(members.map((m) => [m.id, m.name])),
-          person: filter.userId === undefined ? undefined : lookup(filter.userId),
-        };
-      },
-      { accessMode: "read only" },
-    );
+    // Only the employee of the filter is named now, for the sheet «Parameters» (as the reports do).
+    const person =
+      filter.userId === undefined
+        ? undefined
+        : await this.deps.appDb.withContext(
+            ctx,
+            async (tx) => (await this.people(tx, ctx))(filter.userId as string),
+            { accessMode: "read only" },
+          );
     const m = messages().orders.export;
     const where = conditions(ctx, filter, this.deps.catalog);
     const author = ctx.hideNames
       ? sql`${hiddenStaffName()}::text`
-      : sql`coalesce(${JSON.stringify(names)}::jsonb ->> o.user_id::text, ${messages().visits.formerMember}::text)`;
+      : sql`coalesce(${this.deps.org.memberNameSql(sql`o.user_id`)}, ${messages().visits.formerMember}::text)`;
     const outlet = this.deps.catalog.outletColumns(sql`o.outlet_id`);
     const yesNo = { true: m.yes, false: m.no };
     const transferOptions: Record<string, string> = {
@@ -646,8 +644,8 @@ export class OrdersAdmin implements OrderExports {
       failed: m.transfer.failed,
     };
     const methods: Record<string, string> = { shipment: m.shipment, pickup: m.pickup };
-    const ref = (table: string, id: string) =>
-      sql.raw(`(SELECT r.name FROM ${table} r WHERE r.id = ${id})`);
+    const ref = (table: string, column: string, alias = "o") =>
+      sql`(SELECT r.name FROM ${sql.identifier(table)} r WHERE r.id = ${sql.identifier(alias)}.${sql.identifier(column)})`;
     const ordersColumns: [ExportColumn, SQL][] = [
       [{ field: "order.number", label: m.number, type: "integer" }, sql`o.number`],
       [{ field: "order.accepted_at", label: m.acceptedAt, type: "datetime" }, sql`o.accepted_at`],
@@ -660,7 +658,7 @@ export class OrdersAdmin implements OrderExports {
       [{ field: "outlet.name", label: m.outlet, type: "text" }, outlet.name],
       [
         { field: "order.contract", label: m.contract, type: "text" },
-        ref("contract", "o.contract_id"),
+        ref("contract", "contract_id"),
       ],
       [
         { field: "order.counterparty", label: m.counterparty, type: "text" },
@@ -668,17 +666,17 @@ export class OrdersAdmin implements OrderExports {
       ],
       [
         { field: "order.warehouse", label: m.warehouse, type: "text" },
-        ref("warehouse", "o.warehouse_id"),
+        ref("warehouse", "warehouse_id"),
       ],
       [
         { field: "order.price_list", label: m.priceList, type: "text" },
-        ref("price_list", "o.price_list_id"),
+        ref("price_list", "price_list_id"),
       ],
       [
         { field: "order.delivery_method", label: m.deliveryMethod, type: "text", options: methods },
         sql`o.delivery_method::text`,
       ],
-      [{ field: "order.promo", label: m.promo, type: "text" }, ref("promo", "o.promo_id")],
+      [{ field: "order.promo", label: m.promo, type: "text" }, ref("promo", "promo_id")],
       [
         {
           field: "order.promo_participation",
@@ -738,7 +736,7 @@ export class OrdersAdmin implements OrderExports {
       [{ field: "line.quantity", label: m.quantity, type: "integer" }, sql`l.quantity`],
       [
         { field: "line.price_list", label: m.priceList, type: "text" },
-        ref("price_list", "l.price_list_id"),
+        ref("price_list", "price_list_id", "l"),
       ],
       [
         { field: "line.discount_percent", label: m.discount, type: "number" },

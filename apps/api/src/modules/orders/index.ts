@@ -84,7 +84,7 @@ export interface OrdersOptions {
    * Subtree of a supervisor for «Повторить передачу» and the order list, names of the staff
    * (`orgStructure` of `projects`).
    */
-  org: Pick<OrgStructure, "subtree" | "members">;
+  org: Pick<OrgStructure, "subtree" | "members" | "memberNameSql">;
   /** `CONNECTOR_SECRET_KEY` (ADR-0134 п. 2); undefined — webhook secrets cannot be issued (503). */
   connectorKeys?: ConnectorSecretKeys | undefined;
   /** Clock of «today» of the project (tests move it). */

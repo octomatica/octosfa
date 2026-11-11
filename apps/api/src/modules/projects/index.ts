@@ -1,12 +1,12 @@
 // Module `projects`: tenants and projects (task 0.10, ADR-0001, ADR-0003).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
-import type { AppDatabase, Transaction as AppTransaction } from "@sfa/db";
+import type { AppDatabase, Transaction as AppTransaction, SQL } from "@sfa/db";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { APP_ROLES, type Auth, type CurrentUser, type MembershipRole } from "../auth/index.ts";
 import { type ProjectAccess, projectAccess } from "./access.ts";
 import { type CancelReason, listCancelReasons } from "./cancel-reasons.ts";
-import { getMember, listMembers, type MemberRow } from "./members.ts";
+import { getMember, listMembers, type MemberRow, memberNameSql } from "./members.ts";
 import { subtree } from "./org.ts";
 import {
   findProject,
@@ -107,6 +107,12 @@ export interface OrgStructure {
   member(tx: AppTransaction, projectId: string, userId: string): Promise<OrgMember | undefined>;
   /** Every member of the project, by name (names of task authors and assignees, ADR-0054). */
   members(tx: AppTransaction, projectId: string): Promise<OrgMember[]>;
+  /**
+   * The name of `userId` (an SQL expression) as a member of the context project, `NULL` if not a
+   * member: a fragment of a query that runs later, as sfa_app with the project's context (the
+   * order export of the worker, ADR-0136 п. 5), so the query holds ids only, not names.
+   */
+  memberNameSql(userId: SQL): SQL;
 }
 
 /** A member of a project as other modules see it: no email. */
@@ -133,6 +139,7 @@ export const orgStructure: OrgStructure = {
     return m && orgMember(m);
   },
   members: async (tx, projectId) => (await listMembers(tx, projectId)).map(orgMember),
+  memberNameSql,
 };
 
 /**

@@ -819,7 +819,6 @@ export const ru: Messages = {
     promoParticipation: "Участвует в акции",
     discount: "Скидка на заказ",
     comment: "Комментарий",
-    fromVisit: "Из визита",
     yes: "Да",
     no: "Нет",
     totals: "Итоги",
