@@ -85,6 +85,8 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     // Task O.5 (ADR-0133 п. 1): API keys are issued and revoked, never deleted; revocation and the
     // last use are column grants.
     project_api_key: ["SELECT", "INSERT"],
+    // Task O.8 (ADR-0134 п. 1): the connector of a project is set and changed, never deleted.
+    order_connector: ["SELECT", "INSERT"],
     "rpt.dim_outlet": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.dim_product": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.dim_user": ["SELECT", "INSERT", "UPDATE", "DELETE"],
@@ -217,9 +219,24 @@ const EXPECTED_COLUMNS: Record<
         "status",
         "transfer_attempts",
         "transfer_error",
+        "transfer_next_at",
         "transfer_status",
         "transferred_at",
         "updated_at",
+      ],
+    },
+    // ADR-0134 п. 1: the kind, the address and the secret; never the project.
+    order_connector: {
+      UPDATE: [
+        "kind",
+        "secret_ciphertext",
+        "secret_created_at",
+        "secret_key_id",
+        "secret_nonce",
+        "secret_prefix",
+        "updated_at",
+        "updated_by",
+        "webhook_url",
       ],
     },
     // ADR-0123: a crossed threshold sent again moves only its time.

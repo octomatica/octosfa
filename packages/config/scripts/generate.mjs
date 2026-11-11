@@ -4,6 +4,7 @@
 //   - report-definition.ts from report-definition.schema.json (RFC-5, ADR-0063),
 //   - chat-realtime.ts from chat-realtime.schema.json (the messenger WebSocket, ADR-0103),
 //   - push.ts from push.schema.json (the data of a push notification, ADR-0118),
+//   - order-webhook.ts from order-webhook.schema.json (the body of the webhook connector, ADR-0134),
 //   - report-templates.ts from the standard report templates in report-templates/ (ADR-0066),
 // each with TypeScript types (json-schema-to-typescript) and the schema itself as a constant, so
 // the package builds Zod schemas without reading files (works in the browser).
@@ -44,6 +45,7 @@ const SCHEMAS = [
   },
   { file: "chat-realtime", type: "ChatRealtime", constant: "chatRealtimeJsonSchema" },
   { file: "push", type: "Push", constant: "pushJsonSchema" },
+  { file: "order-webhook", type: "OrderWebhook", constant: "orderWebhookJsonSchema" },
 ];
 
 for (const { file, type, constant } of SCHEMAS) {

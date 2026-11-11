@@ -189,6 +189,12 @@ describe("#38: names, tags, refresh tokens and query parameters", () => {
     expect(scrubText(`Authorization: Bearer ${key}`)).not.toContain(key);
   });
 
+  test("the webhook secret of a project is cut out of free text (ADR-0134 п. 2)", () => {
+    const secret = `whsec_${"Ab-_9".repeat(8)}xyz`;
+    expect(secret).toHaveLength(49);
+    expect(scrubText(`secret ${secret} refused`)).toBe(`secret ${FILTERED} refused`);
+  });
+
   test("the parameters of a failed Drizzle query are cut, the query stays", () => {
     const message =
       'Failed query: insert into "users" ("email", "name", "password_hash") values ($1, $2, $3)\n' +

@@ -1,4 +1,5 @@
 // Environment of the worker. Like the API it names a bad variable, never its value.
+import { ConnectorKeyError, type ConnectorSecretKeys, parseConnectorKey } from "@sfa/db";
 import { type FcmServiceAccount, parseServiceAccount } from "./push/fcm.ts";
 
 const LOG_LEVELS = ["fatal", "error", "warn", "info", "debug", "trace", "silent"] as const;
@@ -30,6 +31,17 @@ export interface WorkerConfig {
    * or no Valkey: push is off, events in push_outbox are deleted unsent. Secret: never printed.
    */
   fcm: FcmServiceAccount | undefined;
+  /**
+   * Keys of the sealed webhook secrets (ADR-0134 п. 2), `CONNECTOR_SECRET_KEY` and, while the key
+   * is being changed, `CONNECTOR_SECRET_KEY_PREVIOUS`. Unset, or no Valkey: orders are not sent,
+   * they wait as `pending`. Secret: never printed.
+   */
+  connectorKeys: ConnectorSecretKeys | undefined;
+  /**
+   * `CONNECTOR_ALLOW_PRIVATE_ADDRESSES=true`: the webhook may call loopback and private addresses
+   * (local work and tests only; ADR-0134 п. 6). Default false.
+   */
+  connectorAllowPrivate: boolean;
   /** Minutes between runs of retention (ADR-0086: hourly, so a file goes within an hour of its term). */
   retentionMinutes: number;
   /** Unset: error reporting is off (local, tests). */
@@ -116,6 +128,24 @@ export function loadConfig(env: Record<string, string | undefined>): WorkerConfi
   const fcmJson = get("FCM_SERVICE_ACCOUNT_JSON");
   const fcm = fcmJson === undefined ? undefined : parseServiceAccount(fcmJson);
   if (typeof fcm === "string") problems.push(fcm);
+  const key = (name: string) => {
+    try {
+      return parseConnectorKey(get(name), name);
+    } catch (err) {
+      if (!(err instanceof ConnectorKeyError)) throw err;
+      problems.push(err.message);
+      return undefined;
+    }
+  };
+  const connectorKey = key("CONNECTOR_SECRET_KEY");
+  const connectorPrevious = key("CONNECTOR_SECRET_KEY_PREVIOUS");
+  if (connectorPrevious && !connectorKey && get("CONNECTOR_SECRET_KEY") === undefined) {
+    problems.push("CONNECTOR_SECRET_KEY_PREVIOUS is set without CONNECTOR_SECRET_KEY");
+  }
+  const allowPrivate = get("CONNECTOR_ALLOW_PRIVATE_ADDRESSES") ?? "false";
+  if (allowPrivate !== "true" && allowPrivate !== "false") {
+    problems.push("CONNECTOR_ALLOW_PRIVATE_ADDRESSES must be true or false");
+  }
   if (problems.length > 0) throw new ConfigError(problems);
   const storage: PhotoStorageConfig | undefined =
     storageSet.length === STORAGE_VARIABLES.length
@@ -137,6 +167,10 @@ export function loadConfig(env: Record<string, string | undefined>): WorkerConfi
     storage,
     redisUrl,
     fcm: fcm as FcmServiceAccount | undefined,
+    connectorKeys: connectorKey
+      ? { current: connectorKey, previous: connectorPrevious }
+      : undefined,
+    connectorAllowPrivate: allowPrivate === "true",
     retentionMinutes,
     sentry:
       dsn === undefined

@@ -170,6 +170,11 @@ test("API key table is project-level", () => {
   expect(projectTables.map((t) => t.name)).toEqual(expect.arrayContaining(["project_api_key"]));
 });
 
+// O-13 (SQL part, ADR-0134): the connector and the webhook secret of another project are invisible.
+test("order connector table is project-level", () => {
+  expect(projectTables.map((t) => t.name)).toEqual(expect.arrayContaining(["order_connector"]));
+});
+
 // S1-11 (SQL part), S1-D1: two projects of one tenant (A and A2) see only their own rows.
 describe.each(projectTables)("$name (project-level)", ({ name }) => {
   const table = sql.raw(quoteTable(name));

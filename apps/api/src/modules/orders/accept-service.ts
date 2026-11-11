@@ -2,7 +2,8 @@
 // `PUT /projects/{projectId}/orders/{uuid}`, idempotent by the UUID and the hash of the body. One
 // transaction of the sfa_app pool with the project context; `lockChangeSeq` first, so acceptances
 // of a project and the imports of its directories go one after the other and a repeat of the same
-// order waits for the first and finds it.
+// order waits for the first and finds it. With the webhook connector the order is `pending` and due
+// for the worker in the same transaction (task O.8, ADR-0134 п. 3).
 import { zonedDate } from "@sfa/config";
 import {
   type AppDatabase,
@@ -38,6 +39,7 @@ import {
   type PricedOrder,
   priceKey,
 } from "./accept.ts";
+import { transferOnAccept } from "./order-connector.ts";
 import { findOrder, type SyncOrderRow } from "./sync.ts";
 
 export interface OrderAcceptDeps {
@@ -111,6 +113,8 @@ export class OrderAcceptService {
           return { ok: false, reason: "rejected", code: checked.code, errors: checked.errors };
         }
         const number = await this.deps.settings.nextOrderNumber(tx, projectId);
+        // The hand-over is scheduled in the same transaction (ADR-0132 п. 8, ADR-0134 п. 3): with
+        // the webhook the order is `pending` and due now, the worker picks it up from the table.
         await insertOrder(
           tx,
           { id, tenantId: ctx.tenantId, projectId, userId: ctx.userId },
@@ -119,6 +123,7 @@ export class OrderAcceptService {
             hash,
             acceptedAt: now,
             order: checked.order,
+            transfer: await transferOnAccept(tx),
           },
         );
         const order = await findOrder(tx, id);
@@ -298,7 +303,13 @@ function isDate(text: string): boolean {
 async function insertOrder(
   tx: Transaction,
   ids: { id: string; tenantId: string; projectId: string; userId: string },
-  data: { number: number; hash: string; acceptedAt: Date; order: PricedOrder },
+  data: {
+    number: number;
+    hash: string;
+    acceptedAt: Date;
+    order: PricedOrder;
+    transfer: Awaited<ReturnType<typeof transferOnAccept>>;
+  },
 ): Promise<void> {
   const { order } = data;
   const inserted = await tx
@@ -329,6 +340,7 @@ async function insertOrder(
       createdOnDeviceAt: order.createdOnDeviceAt,
       // The clock of «today» of the checks; stream `orders` counts its 90 days from it.
       acceptedAt: data.acceptedAt,
+      ...data.transfer,
     })
     .onConflictDoNothing({ target: salesOrder.id })
     .returning({ id: salesOrder.id });

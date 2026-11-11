@@ -118,7 +118,10 @@ jobs:
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
           FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CONNECTOR_SECRET_KEY: ${{ secrets.CONNECTOR_SECRET_KEY }}
         run: |
+          [ -n "$CONNECTOR_SECRET_KEY" ] ||
+            echo "::warning::CONNECTOR_SECRET_KEY is not set: orders are not sent to webhooks, webhook secrets cannot be issued"
           [ -n "$FCM_SERVICE_ACCOUNT_JSON" ] ||
             echo "::warning::FCM_SERVICE_ACCOUNT_JSON is not set: push notifications are off"
           [ -n "$ANTHROPIC_API_KEY" ] ||
@@ -157,6 +160,10 @@ jobs:
           FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
           # Optional (ADR-0122): the key of the help assistant, only for the API; empty — it is off.
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # Optional (ADR-0134 п. 2): the key of the webhook secrets of orders (API and worker) and,
+          # only while it is changed, the previous one (worker); empty — webhooks are off.
+          CONNECTOR_SECRET_KEY: ${{ secrets.CONNECTOR_SECRET_KEY }}
+          CONNECTOR_SECRET_KEY_PREVIOUS: ${{ secrets.CONNECTOR_SECRET_KEY_PREVIOUS }}
           # Not a secret (ADR-0044): an Environment variable, empty — no minimum.
           MIN_APP_VERSION: ${{ vars.MIN_APP_VERSION }}
           # Not secrets (ADR-0122 п. 2, 8): Environment variables, empty — the defaults of the API.
@@ -273,6 +280,8 @@ jobs:
           B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
           FCM_SERVICE_ACCOUNT_JSON: ${{ secrets.FCM_SERVICE_ACCOUNT_JSON }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CONNECTOR_SECRET_KEY: ${{ secrets.CONNECTOR_SECRET_KEY }}
+          CONNECTOR_SECRET_KEY_PREVIOUS: ${{ secrets.CONNECTOR_SECRET_KEY_PREVIOUS }}
         run: |
           [ -f "$LOG" ] || { echo "no deploy log"; exit 0; }
           # The FCM key spans lines: look for the line of the env file and the first line of the
@@ -285,7 +294,7 @@ jobs:
           infra/staging/scan-log.sh "$LOG" POSTGRES_PASSWORD SFA_OWNER_DB_PASSWORD SFA_APP_DB_PASSWORD \
             SFA_PLATFORM_DB_PASSWORD JWT_SECRET DB_KEY_SECRET PLATFORM_ADMIN_EMAIL PLATFORM_ADMIN_PASSWORD \
             SENTRY_DSN_API SENTRY_DSN_ADMIN SENTRY_AUTH_TOKEN B2_KEY_ID B2_APPLICATION_KEY \
-            FCM_JSON_LINE FCM_KEY_LINE ANTHROPIC_API_KEY
+            FCM_JSON_LINE FCM_KEY_LINE ANTHROPIC_API_KEY CONNECTOR_SECRET_KEY CONNECTOR_SECRET_KEY_PREVIOUS
 
       - name: Remove the key and the env file from the runner
         if: always()

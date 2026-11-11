@@ -37,6 +37,12 @@ export type {
   ServerFrame,
 } from "./generated/chat-realtime.ts";
 export type {
+  OrderWebhook,
+  WebhookOrder,
+  WebhookOrderLine,
+  WebhookRef,
+} from "./generated/order-webhook.ts";
+export type {
   ChatAnnouncementPush,
   ChatMessagePush,
   Push,
@@ -71,6 +77,7 @@ export type {
 } from "./generated/report-definition.ts";
 export * from "./generated/visit-answers.ts";
 export * from "./generated/visit-config.ts";
+export { orderWebhookSchema } from "./order-webhook.ts";
 export {
   applyContractRules,
   type ContractInput,

@@ -51,6 +51,8 @@ export const BATCHED_TABLES = [
   "visit_plan_rule",
   // API keys of connectors (ADR-0133): nothing points to them, the access log keeps its own copy.
   "project_api_key",
+  // Connector of the orders (ADR-0134): its address and encrypted secret, nothing points to it.
+  "order_connector",
   // Orders (ADR-0128 п. 7): lines, then orders, then the directories they point to; groups point
   // to their parents with SET NULL, so a batch may take a parent first.
   "sales_order_final_line",

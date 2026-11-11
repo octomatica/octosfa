@@ -56,6 +56,18 @@ if [ -n "${DB_KEY_SECRET-}" ] && ! { [[ "$DB_KEY_SECRET" =~ ^[A-Za-z0-9+/]{43}=$
   [ "$(base64 -d <<<"$DB_KEY_SECRET" 2>/dev/null | wc -c)" -eq 32 ]; }; then
   problems+=("DB_KEY_SECRET must be 32 bytes in base64 (openssl rand -base64 32)")
 fi
+# Keys of the webhook secrets of orders (ADR-0134 п. 2): optional, 32 random bytes in base64; the
+# previous one only while the key is changed, and only with a current one.
+for name in CONNECTOR_SECRET_KEY CONNECTOR_SECRET_KEY_PREVIOUS; do
+  value="${!name-}"
+  if [ -n "$value" ] && ! { [[ "$value" =~ ^[A-Za-z0-9+/]{43}=$ ]] &&
+    [ "$(base64 -d <<<"$value" 2>/dev/null | wc -c)" -eq 32 ]; }; then
+    problems+=("$name must be 32 bytes in base64 (openssl rand -base64 32)")
+  fi
+done
+if [ -n "${CONNECTOR_SECRET_KEY_PREVIOUS-}" ] && [ -z "${CONNECTOR_SECRET_KEY-}" ]; then
+  problems+=("CONNECTOR_SECRET_KEY_PREVIOUS is set without CONNECTOR_SECRET_KEY")
+fi
 if [ -n "${SENTRY_DSN_API-}" ] && ! [[ "$SENTRY_DSN_API" =~ ^https://[^/@]+@[^/]+/[0-9]+$ ]]; then
   problems+=("SENTRY_DSN_API must be a Sentry DSN like https://<key>@<host>/<project>")
 fi
@@ -140,6 +152,8 @@ line S3_ACCESS_KEY_ID "$B2_KEY_ID"
 line S3_SECRET_ACCESS_KEY "$B2_APPLICATION_KEY"
 line MIN_APP_VERSION "${MIN_APP_VERSION-}"
 line FCM_SERVICE_ACCOUNT_JSON "$fcm_json"
+line CONNECTOR_SECRET_KEY "${CONNECTOR_SECRET_KEY-}"
+line CONNECTOR_SECRET_KEY_PREVIOUS "${CONNECTOR_SECRET_KEY_PREVIOUS-}"
 line ANTHROPIC_API_KEY "${ANTHROPIC_API_KEY-}"
 line ASSISTANT_MODEL "${ASSISTANT_MODEL-}"
 line ASSISTANT_USER_DAILY_LIMIT "${ASSISTANT_USER_DAILY_LIMIT-}"

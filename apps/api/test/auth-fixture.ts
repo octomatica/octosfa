@@ -1,7 +1,7 @@
 // A migrated database with one user per role, the API built on it with a movable clock, and a
 // log sink (integration tests of `auth` and `projects`).
 import { randomBytes } from "node:crypto";
-import { createAppDatabase } from "@sfa/db";
+import { type ConnectorSecretKeys, createAppDatabase } from "@sfa/db";
 import { z } from "zod";
 import { type App, buildApp, SURFACES } from "../src/app.ts";
 import type { ErrorReporter } from "../src/errors.ts";
@@ -78,6 +78,8 @@ import { LogSink } from "./log-sink.ts";
 import { testSecret } from "./secrets.ts";
 
 export const PASSWORD = testSecret("pw");
+/** Key of webhook secrets of the test API (ADR-0134); the worker would hold the same. */
+export const CONNECTOR_TEST_KEYS: ConnectorSecretKeys = { current: randomBytes(32) };
 
 export const IDS = {
   tenant: "0a000000-0000-4000-8000-000000000001",
@@ -210,6 +212,8 @@ export async function harness(
     assistantIdleMs?: number;
     /** Requests per API key of a connector (ADR-0133 п. 6); 60 a minute unless a test sets it. */
     connectorLimits?: ConnectorLimits;
+    /** Key of webhook secrets (ADR-0134); a fixed test key unless set, `null` — not configured. */
+    connectorKeys?: ConnectorSecretKeys | null;
   } = {},
 ): Promise<Harness> {
   const db = await migratedDatabase();
@@ -381,6 +385,9 @@ export async function harness(
     configs: configDocuments,
     accessLog,
     connectorLimits: options.connectorLimits,
+    org: orgStructure,
+    connectorKeys:
+      options.connectorKeys === null ? undefined : (options.connectorKeys ?? CONNECTOR_TEST_KEYS),
     now: () => now,
   });
   const sink = new LogSink();

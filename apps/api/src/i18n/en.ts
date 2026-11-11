@@ -323,6 +323,15 @@ export const en = {
     settingsForbidden: "Only Platform admin and the Project admin manage the location log",
   },
   orders: {
+    connectorForbidden: "Only Platform admin and the Project admin set the connector of orders",
+    connectorKeyMissing:
+      "Webhook secrets are not configured on this server (CONNECTOR_SECRET_KEY): ask the operator",
+    webhookUrlRequired: "The webhook connector needs an https:// address",
+    webhookUrlInvalid: "An https:// address of at most 2000 characters",
+    retryForbidden:
+      "Only Platform admin, the Project admin and supervisors retry the transfer of orders",
+    connectorNotConfigured:
+      "The connector of the project is «None»: there is nowhere to send the order",
     apiKeyForbidden: "Only Platform admin and the Project admin manage the API key of a project",
     apiKeyNotFound: "The project has no API key",
     connectorUnauthorized: "A valid API key of the project is required",
