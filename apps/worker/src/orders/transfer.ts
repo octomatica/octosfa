@@ -4,8 +4,9 @@
 //   1. claims the order in a short transaction: only if it is still due at exactly the time the
 //      dispatcher saw (`due_us`), it moves `transfer_next_at` to the end of a lease and counts the
 //      attempt — a second worker, a stale job or a «Повторить» meanwhile make the claim miss;
-//   2. reads the connector, the sealed secret and the body in the same transaction, then sends
-//      outside of any transaction;
+//   2. reads the connector, the sealed secret and the body in a second transaction, then sends
+//      outside of any transaction; an error of ours from here on is a failed attempt too
+//      (`INTERNAL_ERROR`), so a bug cannot keep an order claimed for ever;
 //   3. writes the outcome only if the lease is still its own: 2xx — `sent`; otherwise `failed`
 //      with the text of the error and the next attempt by `RETRY_DELAYS_MINUTES` (until about
 //      24 hours after the first attempt, then no next attempt). A process that dies mid-attempt
@@ -19,7 +20,7 @@ import {
   sql,
   type Transaction,
 } from "@sfa/db";
-import type { ConnectorKind, OrderConnector } from "./connector.ts";
+import type { ConnectorKind, OrderConnector, SendOutcome } from "./connector.ts";
 import { orderBody } from "./payload.ts";
 import { ERROR_MAX_LENGTH } from "./webhook.ts";
 
@@ -66,13 +67,35 @@ export type TransferOutcome =
   /** Sent or failed, but a «Повторить» took the order meanwhile: its result is not written. */
   | { outcome: "superseded"; attempt: number; sent: boolean }
   /** The secret does not open with the keys of the environment (counted as a failed attempt). */
-  | { outcome: "unreadable"; attempt: number; retry: boolean };
+  | { outcome: "unreadable"; attempt: number; retry: boolean }
+  /**
+   * A bug of ours after the claim (the body, the connector): counted as a failed attempt with a
+   * general text, so the order is not claimed for ever; the error goes to the log and Sentry.
+   */
+  | { outcome: "crashed"; attempt: number; retry: boolean; error: unknown };
+
+/** `transfer_error` of an attempt that broke on our side: the details stay in the log. */
+export const INTERNAL_ERROR =
+  "Internal error of the sender: the attempt is counted and retried by the schedule";
+
+/** `transfer_error` once unfinished attempts used the schedule up. */
+export const ATTEMPTS_USED_UP = "The attempts of the schedule are used up without an answer";
 
 const us = sql`(extract(epoch FROM transfer_next_at) * 1000000)::bigint`;
+
+type Prepared =
+  | { off: true }
+  | {
+      off: false;
+      url: string;
+      sealed: NonNullable<ConnectorSettings["sealed"]>;
+      body: NonNullable<Awaited<ReturnType<typeof orderBody>>>;
+    };
 
 export async function runTransfer(deps: TransferDeps, job: TransferJob): Promise<TransferOutcome> {
   const ctx = { tenantId: job.tenantId, projectId: job.projectId };
   const lease = deps.leaseSeconds ?? LEASE_SECONDS;
+  // The claim commits on its own: whatever breaks later, the attempt is counted.
   const claim = await deps.db.withContext(ctx, async (tx) => {
     const claimed = await tx.execute<{ attempt: number; lease_us: string }>(sql`
       UPDATE sales_order
@@ -81,36 +104,50 @@ export async function runTransfer(deps: TransferDeps, job: TransferJob): Promise
        WHERE id = ${job.orderId} AND project_id = sfa_current_project_id()
          AND transfer_next_at <= now() AND ${us} = ${job.dueUs}::bigint
       RETURNING transfer_attempts AS attempt, ${us}::text AS lease_us`);
-    const row = claimed.rows[0];
-    if (!row) return undefined;
-    const settings = await connectorSettings(tx);
-    if (settings.kind !== "webhook" || !settings.url || !settings.sealed) {
-      await tx.execute(sql`
-        UPDATE sales_order SET transfer_status = 'failed', transfer_next_at = NULL,
-               transfer_error = 'The connector of the project is «None»: orders are not sent'
-         WHERE id = ${job.orderId}`);
-      return { off: true as const };
-    }
-    const body = await orderBody(tx, job.orderId, new Date());
-    if (!body) throw new Error(`order ${job.orderId} vanished in its context`);
-    return {
-      off: false as const,
-      attempt: row.attempt,
-      leaseUs: row.lease_us,
-      settings: { ...settings, url: settings.url, sealed: settings.sealed },
-      body,
-    };
+    return claimed.rows[0];
   });
   if (!claim) return { outcome: "skipped" };
-  if (claim.off) return { outcome: "off" };
-  const { attempt, leaseUs } = claim;
+  const attempt = claim.attempt;
+  const leaseUs = claim.lease_us;
   const retry = attempt < MAX_ATTEMPTS;
+  const crashed = async (error: unknown): Promise<TransferOutcome> => {
+    await record(deps, job, leaseUs, attempt, { ok: false, error: INTERNAL_ERROR });
+    return { outcome: "crashed", attempt, retry, error };
+  };
+
+  // Leases of attempts that never finished (a process died) are claimed again: past the schedule
+  // the order stops here instead of being claimed for ever.
+  if (attempt > MAX_ATTEMPTS) {
+    await record(deps, job, leaseUs, attempt, { ok: false, error: ATTEMPTS_USED_UP });
+    return { outcome: "failed", attempt, error: ATTEMPTS_USED_UP, retry: false };
+  }
+  let prepared: Prepared;
+  try {
+    prepared = await deps.db.withContext(ctx, async (tx): Promise<Prepared> => {
+      const settings = await connectorSettings(tx);
+      if (settings.kind !== "webhook" || !settings.url || !settings.sealed) return { off: true };
+      const body = await orderBody(tx, job.orderId, new Date());
+      if (!body) throw new Error(`order ${job.orderId} vanished in its context`);
+      return { off: false, url: settings.url, sealed: settings.sealed, body };
+    });
+  } catch (err) {
+    return crashed(err);
+  }
+  if (prepared.off) {
+    await deps.db.withContext(ctx, (tx) =>
+      tx.execute(sql`
+        UPDATE sales_order SET transfer_status = 'failed', transfer_next_at = NULL,
+               transfer_error = 'The connector of the project is «None»: orders are not sent'
+         WHERE id = ${job.orderId} AND ${us} = ${leaseUs}::bigint`),
+    );
+    return { outcome: "off" };
+  }
 
   let secret: string;
   try {
-    secret = openSecret(deps.keys, ctx, claim.settings.sealed);
+    secret = openSecret(deps.keys, ctx, prepared.sealed);
   } catch (err) {
-    if (!(err instanceof SecretUnreadable)) throw err;
+    if (!(err instanceof SecretUnreadable)) return crashed(err);
     await record(deps, job, leaseUs, attempt, {
       ok: false,
       error:
@@ -118,8 +155,13 @@ export async function runTransfer(deps: TransferDeps, job: TransferJob): Promise
     });
     return { outcome: "unreadable", attempt, retry };
   }
-  const connector = deps.connector({ kind: "webhook", url: claim.settings.url, secret });
-  const sent = await connector.send({ body: claim.body, attempt });
+  let sent: SendOutcome;
+  try {
+    const connector = deps.connector({ kind: "webhook", url: prepared.url, secret });
+    sent = await connector.send({ body: prepared.body, attempt });
+  } catch (err) {
+    return crashed(err);
+  }
   const written = await record(deps, job, leaseUs, attempt, sent);
   if (!written) return { outcome: "superseded", attempt, sent: sent.ok };
   return sent.ok

@@ -101,7 +101,7 @@ describe("sales_order_transfer_due", () => {
       async (tx) =>
         (
           await tx.execute<{ tenant_id: string; project_id: string; id: string; due_us: string }>(
-            sql`SELECT * FROM sales_order_transfer_due(10)`,
+            sql`SELECT * FROM sales_order_transfer_due(10, 10)`,
           )
         ).rows,
     );
@@ -131,7 +131,7 @@ describe("sales_order_transfer_due", () => {
 
   test("only sfa_app may call it", async () => {
     const call = platform.transaction((tx) =>
-      tx.execute(sql`SELECT * FROM sales_order_transfer_due(1)`),
+      tx.execute(sql`SELECT * FROM sales_order_transfer_due(1, 1)`),
     );
     expect(await rejectionCode(call)).toBe("42501");
   });

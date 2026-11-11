@@ -3,7 +3,7 @@
 // isolation of projects, and the queue end to end with Valkey.
 import { createHmac, randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import type { AddressInfo } from "node:net";
+import { type AddressInfo, createServer as createNetServer } from "node:net";
 import { orderWebhookSchema } from "@sfa/config";
 import { createAppDatabase, sealSecret, sql } from "@sfa/db";
 import pino from "pino";
@@ -22,6 +22,8 @@ import { noneConnector } from "./connector.ts";
 import { createTransferQueue, startTransferDispatcher, startTransferWorker } from "./queue.ts";
 import { resealSecrets, runReseal } from "./reseal.ts";
 import {
+  ATTEMPTS_USED_UP,
+  INTERNAL_ERROR,
   MAX_ATTEMPTS,
   RETRY_DELAYS_MINUTES,
   runTransfer,
@@ -269,6 +271,103 @@ describe("O-10: statuses and retries", () => {
     });
   });
 
+  test("30 s is for the whole request: a receiver that trickles bytes is cut, a 2xx is not read", async () => {
+    // Raw sockets: the status line comes a byte every 20 ms, so the socket is never idle.
+    const trickle = createNetServer((socket) => {
+      socket.on("error", () => {});
+      const head = Buffer.from("HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok");
+      let i = 0;
+      const timer = setInterval(() => {
+        if (socket.destroyed || i >= head.length) return clearInterval(timer);
+        socket.write(head.subarray(i, ++i));
+      }, 20);
+      socket.on("close", () => clearInterval(timer));
+    });
+    await new Promise<void>((resolve) => trickle.listen(0, "127.0.0.1", resolve));
+    const trickleUrl = `http://127.0.0.1:${(trickle.address() as AddressInfo).port}/hook`;
+    const fast = (url: string) =>
+      deps({
+        connector: (s) =>
+          createWebhookConnector({ url, secret: s.secret, allowPrivate: true, timeoutMs: 300 }),
+      });
+    try {
+      const id = await newOrder();
+      const started = Date.now();
+      expect(await runTransfer(fast(trickleUrl), await dueJob(w, id))).toMatchObject({
+        outcome: "failed",
+        error: "Timeout after 0 s",
+      });
+      expect(Date.now() - started).toBeLessThan(2000);
+    } finally {
+      await new Promise((resolve) => trickle.close(resolve));
+    }
+    // Headers at once, then a body that never ends: a 2xx is sent by its status, a 500 by its
+    // status and the start of its text.
+    const id = await newOrder();
+    script = [
+      (res) => {
+        res.writeHead(200, { "content-type": "text/plain" });
+        res.write("accepted");
+      },
+    ];
+    expect(await runTransfer(fast(receiverUrl), await dueJob(w, id))).toMatchObject({
+      outcome: "sent",
+    });
+    // «sent», not «Timeout»: decided by the status before the 300 ms deadline.
+    const other = await newOrder();
+    script = [
+      (res) => {
+        res.writeHead(500, { "content-type": "text/plain" });
+        res.write("busy");
+      },
+    ];
+    const started500 = Date.now();
+    expect(await runTransfer(fast(receiverUrl), await dueJob(w, other))).toMatchObject({
+      outcome: "failed",
+      error: "HTTP 500: busy",
+    });
+    expect(Date.now() - started500).toBeLessThan(2000);
+  });
+
+  test("a bug of ours after the claim is a failed attempt, not an order claimed for ever", async () => {
+    const id = await newOrder();
+    const broken = deps({
+      connector: () => ({
+        kind: "webhook",
+        send: () => Promise.reject(new Error("webhook body does not match its contract")),
+      }),
+    });
+    expect(await runTransfer(broken, await dueJob(w, id))).toMatchObject({
+      outcome: "crashed",
+      attempt: 1,
+      retry: true,
+    });
+    expect(await transferOf(id)).toMatchObject({
+      transfer_status: "failed",
+      transfer_attempts: 1,
+      transfer_error: INTERNAL_ERROR,
+      next_in_s: RETRY_DELAYS_MINUTES[0] * 60,
+    });
+    // Leases of attempts that never wrote a result are claimed again: past the schedule — stop.
+    await query(
+      db.ownerUrl,
+      `UPDATE sales_order SET transfer_status = 'pending', transfer_error = NULL, transfer_attempts = $2
+        WHERE id = $1`,
+      [id, MAX_ATTEMPTS],
+    );
+    expect(await runTransfer(broken, await dueJob(w, id))).toMatchObject({
+      outcome: "failed",
+      retry: false,
+      error: ATTEMPTS_USED_UP,
+    });
+    expect(await transferOf(id)).toMatchObject({
+      transfer_status: "failed",
+      transfer_attempts: MAX_ATTEMPTS + 1,
+      transfer_error: ATTEMPTS_USED_UP,
+      next_in_s: null,
+    });
+  });
+
   test("a long answer is cut so the text fits the order", async () => {
     const id = await newOrder();
     script = [(res) => res.writeHead(400).end("x".repeat(5000))];
@@ -447,6 +546,13 @@ describe("guarded address", () => {
       expect(isSpecialAddress(a)).toBe(true);
     }
     expect(isSpecialAddress("::ffff:127.0.0.1")).toBe(true);
+    // As `new URL` writes them, 6to4 and NAT64 with IPv4 inside.
+    expect(isSpecialAddress(new URL("http://[::ffff:127.0.0.1]/").hostname.slice(1, -1))).toBe(
+      true,
+    );
+    for (const a of ["::ffff:7f00:1", "2002:7f00:1::", "2002:a00:1::1", "64:ff9b:1::a00:1"]) {
+      expect(isSpecialAddress(a)).toBe(true);
+    }
     expect(isSpecialAddress("not an ip")).toBe(true);
     expect(isSpecialAddress("93.184.215.14")).toBe(false);
     expect(isSpecialAddress("2a00:1450:4001::1")).toBe(false);
@@ -472,6 +578,18 @@ describe("guarded address", () => {
       outcome: "failed",
       error: "Address not allowed: localhost resolves to a special address",
     });
+    const mapped = deps({
+      connector: (s) =>
+        createWebhookConnector({
+          url: s.url.replace("127.0.0.1", "[::ffff:7f00:1]"),
+          secret: s.secret,
+          allowPrivate: false,
+        }),
+    });
+    expect(await runTransfer(mapped, await dueJob(w, id))).toMatchObject({
+      outcome: "failed",
+      error: "Address not allowed: ::ffff:7f00:1 is a private or special address",
+    });
     const bad = deps({
       connector: (s) =>
         createWebhookConnector({ url: "ftp://x.example", secret: s.secret, allowPrivate: false }),
@@ -480,6 +598,50 @@ describe("guarded address", () => {
       error: "The webhook address must be http(s)",
     });
     expect(received).toEqual([]);
+  });
+});
+
+describe("dispatcher", () => {
+  test("a project with a long queue takes at most its share; the others are queued too", async () => {
+    await query(db.ownerUrl, `UPDATE sales_order SET transfer_next_at = NULL`);
+    const many = [await newOrder(), await newOrder(), await newOrder()];
+    const lone = await newOrder(other, otherDirs);
+    await query(
+      db.ownerUrl,
+      `UPDATE sales_order SET transfer_status = 'pending', transfer_next_at = now() - interval '1 minute'
+        WHERE id = ANY($1)`,
+      [many],
+    );
+    await query(
+      db.ownerUrl,
+      `UPDATE sales_order SET transfer_status = 'pending', transfer_next_at = now() WHERE id = $1`,
+      [lone],
+    );
+    const added: TransferJob[] = [];
+    let busy = new Map<string, number>();
+    const queue = {
+      add: async (jobs: readonly TransferJob[]) => {
+        added.push(...jobs);
+      },
+      inFlight: async () => busy,
+    };
+    const logger = pino({ level: "silent" });
+    const dispatcher = startTransferDispatcher({ db: app, queue, logger, pollMs: 60_000 });
+    try {
+      await dispatcher.stop();
+      added.length = 0;
+      expect(await dispatcher.dispatch()).toBe(3);
+      const perProject = () => added.map((j) => (j.projectId === w.project ? "many" : j.orderId));
+      expect(perProject()).toEqual(["many", "many", lone]);
+      // Jobs of the project still in the queue count against its share.
+      added.length = 0;
+      busy = new Map([[w.project, 1]]);
+      expect(await dispatcher.dispatch()).toBe(2);
+      expect(perProject()).toEqual(["many", lone]);
+    } finally {
+      await dispatcher.stop();
+      await query(db.ownerUrl, `UPDATE sales_order SET transfer_next_at = NULL`);
+    }
   });
 });
 
@@ -514,6 +676,46 @@ describe("queue with Valkey", () => {
       await dispatcher.stop();
       await worker.close();
       await queue.close();
+    }
+  }, 60_000);
+
+  test("an unreadable secret: one Sentry event per project and window, every attempt logged", async () => {
+    await query(db.ownerUrl, `UPDATE sales_order SET transfer_next_at = NULL`);
+    const ids = [await newOrder(), await newOrder()];
+    await query(
+      db.ownerUrl,
+      `UPDATE sales_order SET transfer_status = 'pending', transfer_next_at = now() WHERE id = ANY($1)`,
+      [ids],
+    );
+    const events: unknown[] = [];
+    const errors = {
+      captureJobError: (err: unknown) => void events.push(err),
+      close: async () => {},
+    };
+    const logger = pino({ level: "silent" });
+    const queue = createTransferQueue(valkey.url);
+    expect(await queue.inFlight()).toEqual(new Map());
+    const worker = startTransferWorker({
+      ...deps({ keys: { current: randomBytes(32) } }),
+      redisUrl: valkey.url,
+      logger,
+      errors,
+    });
+    await worker.ready();
+    const dispatcher = startTransferDispatcher({ db: app, queue, logger, pollMs: 50 });
+    try {
+      const failed = async () =>
+        (await Promise.all(ids.map(transferOf))).every((t) => t.transfer_status === "failed");
+      for (let i = 0; i < 100 && !(await failed()); i++) {
+        await new Promise((r) => setTimeout(r, 50));
+      }
+      expect(await failed()).toBe(true);
+      expect(events).toHaveLength(1);
+    } finally {
+      await dispatcher.stop();
+      await worker.close();
+      await queue.close();
+      await query(db.ownerUrl, `UPDATE sales_order SET transfer_next_at = NULL`);
     }
   }, 60_000);
 });

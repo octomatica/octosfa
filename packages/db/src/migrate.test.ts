@@ -169,7 +169,8 @@ describe("schema owner (ADR-0007)", () => {
     } finally {
       await container.stop();
     }
-  });
+    // Its own container: starting and stopping it takes most of the time on a busy runner.
+  }, 120_000);
 });
 
 describe("scramSha256Verifier", () => {

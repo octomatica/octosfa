@@ -77,19 +77,25 @@ $$;--> statement-breakpoint
 -- due, in microseconds since the epoch (the worker claims an attempt by exactly this value). Like
 -- report_export_pending (0034): ids only, the worker reads the order with the context of its
 -- project. EXECUTE only for sfa_app.
-CREATE FUNCTION sales_order_transfer_due(max_orders integer)
+CREATE FUNCTION sales_order_transfer_due(max_orders integer, per_project integer)
   RETURNS TABLE (tenant_id uuid, project_id uuid, id uuid, due_us bigint)
   LANGUAGE sql
   STABLE
   SECURITY DEFINER
   SET search_path = public, pg_temp
   AS $$
-    SELECT o.tenant_id, o.project_id, o.id,
-           (extract(epoch FROM o.transfer_next_at) * 1000000)::bigint
-      FROM sales_order o
-     WHERE o.transfer_next_at IS NOT NULL AND o.transfer_next_at <= now()
-     ORDER BY o.transfer_next_at, o.id
+    -- At most `per_project` earliest due orders of each project: a project with a long queue and
+    -- a slow receiver does not hold back the others.
+    SELECT d.tenant_id, d.project_id, d.id, d.due_us
+      FROM (SELECT o.tenant_id, o.project_id, o.id, o.transfer_next_at,
+                   (extract(epoch FROM o.transfer_next_at) * 1000000)::bigint AS due_us,
+                   row_number() OVER (PARTITION BY o.project_id
+                                      ORDER BY o.transfer_next_at, o.id) AS place
+              FROM sales_order o
+             WHERE o.transfer_next_at IS NOT NULL AND o.transfer_next_at <= now()) d
+     WHERE d.place <= per_project
+     ORDER BY d.transfer_next_at, d.id
      LIMIT max_orders
   $$;--> statement-breakpoint
-REVOKE EXECUTE ON FUNCTION sales_order_transfer_due(integer) FROM PUBLIC;--> statement-breakpoint
-GRANT EXECUTE ON FUNCTION sales_order_transfer_due(integer) TO sfa_app;
+REVOKE EXECUTE ON FUNCTION sales_order_transfer_due(integer, integer) FROM PUBLIC;--> statement-breakpoint
+GRANT EXECUTE ON FUNCTION sales_order_transfer_due(integer, integer) TO sfa_app;

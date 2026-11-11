@@ -1,7 +1,8 @@
 // Connector «Вебхук» (task O.8, RFC-7 «Коннекторы», ADR-0134 п. 5, 6): `POST` of the JSON of the
 // order to the address of the project, signed with HMAC-SHA256 of the body; any 2xx — delivered.
 // The address is chosen by the client, so the request is guarded (ADR-0134 п. 6): only http(s),
-// no redirects, 30 s, and — unless `allowPrivate` (local work, tests) — no loopback, private,
+// no redirects, 30 s for the whole request (not only a silent socket: a receiver that trickles
+// bytes is cut too; a 2xx is decided by its status, a body is not waited for), and — unless `allowPrivate` (local work, tests) — no loopback, private,
 // link-local or other special address, checked on the address the connection really uses (the
 // `lookup` of the request), so a name that resolves elsewhere a second later cannot slip through.
 import { createHmac } from "node:crypto";
@@ -16,6 +17,8 @@ export const WEBHOOK_TIMEOUT_MS = 30_000;
 /** Text of an error kept on the order (`transfer_error`) and shown in the admin. */
 export const ERROR_MAX_LENGTH = 500;
 const BODY_SNIPPET = 200;
+/** Bytes of a non-2xx answer read at most: enough for the snippet in any UTF-8. */
+const SNIPPET_BYTES = 4096;
 
 export const SIGNATURE_HEADER = "x-sfa-signature";
 
@@ -47,8 +50,10 @@ for (const [net, prefix] of [
   ["::", 128],
   ["::1", 128],
   ["64:ff9b::", 96],
+  ["64:ff9b:1::", 48],
   ["100::", 64],
   ["2001:db8::", 32],
+  ["2002::", 16],
   ["fc00::", 7],
   ["fe80::", 10],
   ["ff00::", 8],
@@ -56,7 +61,10 @@ for (const [net, prefix] of [
   blocked.addSubnet(net, prefix, "ipv6");
 }
 
-/** Loopback, private, link-local, shared, documentation, multicast or reserved. */
+/**
+ * Loopback, private, link-local, shared, documentation, multicast or reserved; IPv4 inside IPv6
+ * (mapped, NAT64, 6to4) is refused whole rather than unpacked.
+ */
 export function isSpecialAddress(address: string): boolean {
   const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(address);
   if (mapped?.[1]) return blocked.check(mapped[1], "ipv4");
@@ -131,13 +139,19 @@ async function post(options: WebhookOptions, order: OutgoingOrder): Promise<Send
   const send = url.protocol === "https:" ? httpsRequest : httpRequest;
   return new Promise<SendOutcome>((resolve) => {
     let settled = false;
+    let deadline: NodeJS.Timeout | undefined;
     const done = (outcome: SendOutcome) => {
       if (settled) return;
       settled = true;
+      clearTimeout(deadline);
+      // The answer is decided: nothing more is read, the connection is not reused.
+      req.destroy();
       resolve(
         outcome.ok ? outcome : { ok: false, error: clip(outcome.error, ERROR_MAX_LENGTH - 1) },
       );
     };
+    /** Set once the status of a non-2xx answer is known: its text is what is read until then. */
+    let finish: (() => void) | undefined;
     const req = send(
       url,
       {
@@ -152,36 +166,41 @@ async function post(options: WebhookOptions, order: OutgoingOrder): Promise<Send
           [SIGNATURE_HEADER]: signature(options.secret, body),
         },
         ...(options.allowPrivate ? {} : { lookup: guardedLookup }),
-        timeout: timeoutMs,
+        // A new connection, closed after the answer: no socket of one receiver is kept.
+        agent: false,
       },
       (res) => {
         const status = res.statusCode ?? 0;
         if (status >= 200 && status < 300) {
-          res.resume();
-          res.on("end", () => done({ ok: true }));
-          res.on("error", () => done({ ok: true }));
+          done({ ok: true });
           return;
         }
         const chunks: Buffer[] = [];
         let size = 0;
-        res.on("data", (chunk: Buffer) => {
-          if (size < 4096) chunks.push(chunk);
-          size += chunk.length;
-        });
-        const finish = () => {
-          const text = oneLine(Buffer.concat(chunks).toString("utf8"));
+        finish = () => {
+          const text = oneLine(
+            Buffer.concat(chunks)
+              .toString("utf8")
+              .slice(0, BODY_SNIPPET * 2),
+          );
           const what =
             status >= 300 && status < 400 ? `Redirect ${status} is not followed` : `HTTP ${status}`;
           done({ ok: false, error: text ? `${what}: ${clip(text, BODY_SNIPPET)}` : what });
         };
-        res.on("end", finish);
-        res.on("error", finish);
+        res.on("data", (chunk: Buffer) => {
+          chunks.push(chunk);
+          size += chunk.length;
+          if (size >= SNIPPET_BYTES) finish?.();
+        });
+        res.on("end", () => finish?.());
+        res.on("error", () => finish?.());
       },
     );
-    req.on("timeout", () => {
-      req.destroy();
-      done({ ok: false, error: `Timeout after ${Math.round(timeoutMs / 1000)} s` });
-    });
+    deadline = setTimeout(() => {
+      // A non-2xx whose body trickles: its status is the answer. Otherwise — no answer in time.
+      if (finish) finish();
+      else done({ ok: false, error: `Timeout after ${Math.round(timeoutMs / 1000)} s` });
+    }, timeoutMs);
     req.on("error", (err: NodeJS.ErrnoException) => {
       if (err instanceof AddressRefused) {
         done({ ok: false, error: `Address not allowed: ${err.message}` });
