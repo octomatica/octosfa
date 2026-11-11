@@ -28,6 +28,7 @@ import type { Catalog } from "./modules/catalog/index.ts";
 import { type Chat, MAX_FRAME_BYTES } from "./modules/chat/index.ts";
 import type { Config } from "./modules/config/index.ts";
 import type { Location } from "./modules/location/index.ts";
+import type { Orders } from "./modules/orders/index.ts";
 import type { Plans } from "./modules/plans/index.ts";
 import type { Projects } from "./modules/projects/index.ts";
 import { LATEST_APP_VERSION_HEADER, type Releases } from "./modules/releases/index.ts";
@@ -73,6 +74,8 @@ export interface AppDeps {
   chat: Chat;
   /** The location log (ADR-0124): the batch of points, «Day map» and its settings. */
   location: Location;
+  /** Field orders (RFC-7): the directories of orders in the admin (ADR-0130). */
+  orders: Orders;
   /**
    * Releases of the mobile app (ADR-0069): the section «App versions» and the minimum and latest
    * version of every mobile response.
@@ -307,6 +310,7 @@ export async function buildApp(deps: AppDeps, options: AppOptions = {}): Promise
       await admin.register(deps.reports.adminRoutes);
       await admin.register(deps.chat.adminRoutes);
       await admin.register(deps.location.adminRoutes);
+      await admin.register(deps.orders.adminRoutes);
       await admin.register(deps.accessLog.adminRoutes);
       await admin.register(deps.releases.adminRoutes);
       await admin.register(deps.assistant.adminRoutes);

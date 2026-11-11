@@ -1,0 +1,105 @@
+// What the directories of field orders (`orders`, task O.4, ADR-0130) need from the catalog, inside
+// their transaction of the sfa_app pool with the project context: SKU and outlets by code for the
+// import files, and pages of SKU or outlets among the ids of a directory for the admin lists.
+import { and, asc, inArray, or, outlet, product, type SQL, sql, type Transaction } from "@sfa/db";
+
+/** A SKU or an outlet as a directory of orders names it. */
+export interface CatalogRef {
+  id: string;
+  externalCode: string;
+  name: string;
+}
+
+export interface RefPageQuery {
+  /** Part of the code or the name, any case. */
+  search?: string | undefined;
+  offset: number;
+  limit: number;
+}
+
+const CHUNK = 500;
+
+type Source = typeof product | typeof outlet;
+
+async function byCode(
+  tx: Transaction,
+  table: Source,
+  codes: readonly string[],
+): Promise<Map<string, CatalogRef>> {
+  const unique = [...new Set(codes)];
+  const found = new Map<string, CatalogRef>();
+  for (let i = 0; i < unique.length; i += CHUNK) {
+    const rows = await tx
+      .select({ id: table.id, externalCode: table.externalCode, name: table.name })
+      .from(table)
+      .where(inArray(table.externalCode, unique.slice(i, i + CHUNK)));
+    for (const row of rows) found.set(row.externalCode, row);
+  }
+  return found;
+}
+
+const like = (search: string) => `%${search.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+
+/**
+ * Up to `limit` of the rows of `table` among `ids`, by code, with the total; deactivated ones
+ * included. The ids go as one array parameter: a price list holds thousands of SKU.
+ */
+async function pageOf(
+  tx: Transaction,
+  table: Source,
+  ids: readonly string[],
+  query: RefPageQuery,
+): Promise<{ total: number; rows: CatalogRef[] }> {
+  if (ids.length === 0) return { total: 0, rows: [] };
+  const conditions: SQL[] = [sql`${table.id} = ANY(${sql.param([...new Set(ids)])}::uuid[])`];
+  const search = query.search?.trim();
+  if (search) {
+    const pattern = like(search);
+    const match = or(
+      sql`${table.externalCode} ILIKE ${pattern}`,
+      sql`${table.name} ILIKE ${pattern}`,
+    );
+    if (match) conditions.push(match);
+  }
+  const where = and(...conditions);
+  const rows = await tx
+    .select({ id: table.id, externalCode: table.externalCode, name: table.name })
+    .from(table)
+    .where(where)
+    .orderBy(asc(table.externalCode), asc(table.id))
+    .offset(query.offset)
+    .limit(query.limit);
+  const [count] = await tx.select({ total: sql<number>`count(*)::int` }).from(table).where(where);
+  return { total: count?.total ?? 0, rows };
+}
+
+export const productsByCode = (tx: Transaction, codes: readonly string[]) =>
+  byCode(tx, product, codes);
+export const outletsByCode = (tx: Transaction, codes: readonly string[]) =>
+  byCode(tx, outlet, codes);
+export const productRefPage = (tx: Transaction, ids: readonly string[], query: RefPageQuery) =>
+  pageOf(tx, product, ids, query);
+export const outletRefPage = (tx: Transaction, ids: readonly string[], query: RefPageQuery) =>
+  pageOf(tx, outlet, ids, query);
+
+async function describe(
+  tx: Transaction,
+  table: Source,
+  ids: readonly string[],
+): Promise<Map<string, CatalogRef>> {
+  const unique = [...new Set(ids)];
+  const found = new Map<string, CatalogRef>();
+  for (let i = 0; i < unique.length; i += CHUNK) {
+    const rows = await tx
+      .select({ id: table.id, externalCode: table.externalCode, name: table.name })
+      .from(table)
+      .where(inArray(table.id, unique.slice(i, i + CHUNK)));
+    for (const row of rows) found.set(row.id, row);
+  }
+  return found;
+}
+
+export const describeProductRefs = (tx: Transaction, ids: readonly string[]) =>
+  describe(tx, product, ids);
+export const describeOutletRefs = (tx: Transaction, ids: readonly string[]) =>
+  describe(tx, outlet, ids);

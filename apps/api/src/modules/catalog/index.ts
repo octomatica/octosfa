@@ -9,6 +9,16 @@ import type { Auth } from "../auth/index.ts";
 import type { ProjectLookup } from "../projects/index.ts";
 import { type CatalogAccess, catalogAccess } from "./access.ts";
 import {
+  type CatalogRef,
+  describeOutletRefs,
+  describeProductRefs,
+  outletRefPage,
+  outletsByCode,
+  productRefPage,
+  productsByCode,
+  type RefPageQuery,
+} from "./order-catalog.ts";
+import {
   assignPlanOutlets,
   type PlanOutlet,
   planOutletsByCode,
@@ -55,6 +65,7 @@ import { describeProducts, existingProducts, type ProductSummary } from "./visit
 export type { CatalogAccess, CatalogAccessDecision } from "./access.ts";
 export { importFiles } from "./import-files.ts";
 export { MATRIX_COLUMNS, STATIC_LIST_COLUMNS } from "./list-rows.ts";
+export type { CatalogRef, RefPageQuery } from "./order-catalog.ts";
 export { OUTLET_COLUMNS } from "./outlet-rows.ts";
 export type { PlanOutlet } from "./plan-outlets.ts";
 export { PRODUCT_COLUMNS } from "./product-rows.ts";
@@ -287,4 +298,40 @@ export const planOutlets: PlanOutlets = {
   byCode: planOutletsByCode,
   byId: planOutletsById,
   assign: assignPlanOutlets,
+};
+
+/**
+ * SKU and outlets for the directories of field orders (`orders`, task O.4, ADR-0130), inside the
+ * caller's transaction with project context; deactivated ones included everywhere.
+ */
+export interface OrderCatalog {
+  /** SKU of the project by code. */
+  productsByCode(tx: Transaction, codes: readonly string[]): Promise<Map<string, CatalogRef>>;
+  /** Outlets of the project by code. */
+  outletsByCode(tx: Transaction, codes: readonly string[]): Promise<Map<string, CatalogRef>>;
+  /** SKU of the project among `ids` by id. */
+  describeProducts(tx: Transaction, ids: readonly string[]): Promise<Map<string, CatalogRef>>;
+  /** Outlets of the project among `ids` by id. */
+  describeOutlets(tx: Transaction, ids: readonly string[]): Promise<Map<string, CatalogRef>>;
+  /** A page of the SKU among `ids` by code, searched by code or name, with the total. */
+  productPage(
+    tx: Transaction,
+    ids: readonly string[],
+    query: RefPageQuery,
+  ): Promise<{ total: number; rows: CatalogRef[] }>;
+  /** A page of the outlets among `ids` by code, searched by code or name, with the total. */
+  outletPage(
+    tx: Transaction,
+    ids: readonly string[],
+    query: RefPageQuery,
+  ): Promise<{ total: number; rows: CatalogRef[] }>;
+}
+
+export const orderCatalog: OrderCatalog = {
+  productsByCode,
+  outletsByCode,
+  describeProducts: describeProductRefs,
+  describeOutlets: describeOutletRefs,
+  productPage: productRefPage,
+  outletPage: outletRefPage,
 };

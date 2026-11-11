@@ -1,0 +1,37 @@
+// Module `orders`: field orders (RFC-7, ADR-0127). Task O.4: the directories of orders — import
+// files and the lists of the admin (ADR-0130).
+// This file is the public service of the module: other modules import only from here, never its
+// internal files or tables (checked by src/modules/boundaries.test.ts).
+import type { AppDatabase } from "@sfa/db";
+import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
+import type { Auth, CurrentUser } from "../auth/index.ts";
+import type { OrderCatalog } from "../catalog/index.ts";
+import type { AdminProjectScope } from "../projects/index.ts";
+import { adminRoutes } from "./routes.ts";
+import { DirectoryService } from "./service.ts";
+
+export { DIRECTORY_COLUMNS, ORDER_DIRECTORIES, type OrderDirectory } from "./rows.ts";
+
+export interface OrdersOptions {
+  /** sfa_app pool: everything runs with the tenant and project of the request. */
+  appDb: AppDatabase;
+  auth: Auth;
+  /** The tenant and the user's role in a project of the admin app (`adminScope` of `projects`). */
+  adminScope(user: CurrentUser, projectId: string): Promise<AdminProjectScope | undefined>;
+  /** SKU and outlets by code and id (`orderCatalog` of `catalog`). */
+  catalog: OrderCatalog;
+}
+
+export interface Orders {
+  /** `/projects/{projectId}/order-directories…` under the admin prefix. */
+  adminRoutes: FastifyPluginAsyncZod;
+}
+
+export function createOrders(options: OrdersOptions): Orders {
+  const service = new DirectoryService({
+    appDb: options.appDb,
+    adminScope: options.adminScope,
+    catalog: options.catalog,
+  });
+  return { adminRoutes: adminRoutes(service, options.auth) };
+}
