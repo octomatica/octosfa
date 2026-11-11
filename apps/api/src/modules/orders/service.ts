@@ -13,6 +13,8 @@ import {
   type Table,
 } from "../catalog/index.ts";
 import type { AdminProjectScope, AdminRole } from "../projects/index.ts";
+import { type ApiKeyInfo, issueKey, liveKey, revokeKey } from "./api-keys.ts";
+import type { ConnectorKey } from "./connector.ts";
 import { type ImportSummary, importDirectory, type ProjectContext } from "./import.ts";
 import { type OrderDirectory, parseDirectory } from "./rows.ts";
 
@@ -85,5 +87,71 @@ export class DirectoryService {
       importDirectory(tx, project.value, this.deps.catalog, directory, parsed, header),
     );
     return { ok: true, value };
+  }
+
+  /** The live API key of a project (ADR-0132 п. 3); `null` — none. */
+  async apiKey(user: CurrentUser, projectId: string): Promise<Result<ApiKeyInfo | null>> {
+    const project = await this.project(user, projectId);
+    if (!project.ok) return project;
+    const value = await this.deps.appDb.withContext(project.value, liveKey);
+    return { ok: true, value: value ?? null };
+  }
+
+  /** Issues a new key, revoking the live one; the key is in the result only. */
+  async issueApiKey(
+    user: CurrentUser,
+    projectId: string,
+  ): Promise<Result<{ key: string; info: ApiKeyInfo; revoked: string | undefined }>> {
+    const project = await this.project(user, projectId);
+    if (!project.ok) return project;
+    const value = await this.deps.appDb.withContext(project.value, (tx) =>
+      issueKey(tx, project.value, user.id),
+    );
+    return { ok: true, value };
+  }
+
+  /** Revokes the live key: its id; none — `not_found`. */
+  async revokeApiKey(user: CurrentUser, projectId: string): Promise<Result<string>> {
+    const project = await this.project(user, projectId);
+    if (!project.ok) return project;
+    const id = await this.deps.appDb.withContext(project.value, revokeKey);
+    return id === undefined ? { ok: false, reason: "not_found" } : { ok: true, value: id };
+  }
+
+  /**
+   * A batch of a connector (ADR-0132 п. 4) through the same parsing and import as a file. A table
+   * without a required column — `invalid_file` with the message of the file.
+   */
+  async importBatch(
+    key: ConnectorKey,
+    directory: OrderDirectory,
+    table: Table,
+  ): Promise<Result<ImportSummary>> {
+    const ctx = { tenantId: key.tenantId, projectId: key.projectId };
+    let parsed: ReturnType<typeof parseDirectory>;
+    try {
+      parsed = parseDirectory(directory, table);
+    } catch (err) {
+      if (err instanceof FileError) {
+        await this.journal(key);
+        return { ok: false, reason: "invalid_file", message: err.message };
+      }
+      throw err;
+    }
+    const value = await this.deps.appDb.withContext(ctx, (tx) =>
+      importDirectory(tx, ctx, this.deps.catalog, directory, parsed, (column) => column),
+    );
+    return { ok: true, value };
+  }
+
+  /**
+   * A refused request of a connector touches no data, but is in the access log all the same: an
+   * empty transaction under the project of the key writes its row (ADR-0132 п. 5).
+   */
+  async journal(key: ConnectorKey): Promise<void> {
+    await this.deps.appDb.withContext(
+      { tenantId: key.tenantId, projectId: key.projectId },
+      async () => undefined,
+    );
   }
 }

@@ -46,10 +46,17 @@ export function accessLogQuery(f: AccessLogFilters): AccessLogQuery {
 /** A period that ends before it starts finds nothing: the screen says so instead of asking. */
 export const periodIsValid = (f: AccessLogFilters) => !f.from || !f.to || f.from <= f.to;
 
-/** «GET /api/admin/v1/projects/:projectId/visits» without the API prefix. */
+/** «GET /api/admin/v1/projects/:projectId/visits» without the admin API prefix. */
 export function operationText(e: Pick<AccessLogEntry, "method" | "route">): string {
   return `${e.method} ${e.route.replace(/^\/api\/admin\/v1/, "")}`;
 }
+
+/**
+ * Who accessed: the Platform admin, or the API key of a project for a connector's request
+ * (ADR-0132 п. 5).
+ */
+export const actorText = (e: AccessLogEntry) =>
+  e.user ? (e.user.name ?? e.user.id) : t().accessLog.apiKey(e.api_key?.prefix ?? "");
 
 /** Name of what was accessed; a client or project whose data is deleted shows its id. */
 export const tenantText = (e: AccessLogEntry) =>

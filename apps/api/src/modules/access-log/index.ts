@@ -9,11 +9,12 @@ import type { PlatformDatabase } from "@sfa/db/platform";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import type { FastifyPluginAsyncZod } from "fastify-type-provider-zod";
 import { type Auth, requestUser } from "../auth/index.ts";
-import { createRecorder } from "./recorder.ts";
+import { type ApiKeyActor, createRecorder } from "./recorder.ts";
 import { deleteExpired, listAdmins, listEntries, setStatus } from "./repository.ts";
 import { type AccessLogRetentionDeps, startAccessLogRetention } from "./retention.ts";
 import { adminRoutes } from "./routes.ts";
 
+export type { ApiKeyActor } from "./recorder.ts";
 export type { AccessLogRetentionDeps } from "./retention.ts";
 export { CSV_MAX_ROWS, PAGE_SIZE } from "./routes.ts";
 
@@ -32,6 +33,11 @@ export interface AccessLog {
   appDb: AppDatabase;
   /** Global preHandler (callback style) of the app: the scope of the request for `appDb`. */
   bindRequest(request: FastifyRequest, reply: FastifyReply, done: () => void): void;
+  /**
+   * The request came with the API key of a project (ADR-0132 п. 5): the journal gets a row of the
+   * key for each client context the request works under, as for a Platform admin.
+   */
+  actAsApiKey(request: FastifyRequest, key: ApiKeyActor): void;
   /** Global onResponse of the app: the status of the response on the request's rows. */
   recordStatus(request: FastifyRequest, reply: FastifyReply): Promise<void>;
   /** `/access-log…` under the admin prefix, Platform admin only. */
@@ -52,6 +58,7 @@ export function createAccessLog(options: AccessLogOptions): AccessLog {
   return {
     appDb: recorder.db,
     bindRequest: recorder.bind,
+    actAsApiKey: recorder.actAsApiKey,
     async recordStatus(request, reply) {
       const key = recorder.touchedKey(request);
       if (!key) return;
