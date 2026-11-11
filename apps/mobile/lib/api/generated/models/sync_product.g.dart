@@ -13,6 +13,8 @@ SyncProduct _$SyncProductFromJson(Map<String, dynamic> json) => SyncProduct(
   brand: json['brand'] as String?,
   category: json['category'] as String?,
   attributes: Map<String, String>.from(json['attributes'] as Map),
+  weightKg: json['weight_kg'] as String,
+  vatRate: json['vat_rate'] as String?,
   active: json['active'] as bool,
 );
 
@@ -24,5 +26,7 @@ Map<String, dynamic> _$SyncProductToJson(SyncProduct instance) =>
       'brand': instance.brand,
       'category': instance.category,
       'attributes': instance.attributes,
+      'weight_kg': instance.weightKg,
+      'vat_rate': instance.vatRate,
       'active': instance.active,
     };

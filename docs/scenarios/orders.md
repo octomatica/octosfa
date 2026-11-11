@@ -77,7 +77,7 @@ RFC-7, исходная спека и ADR-0127 — PR [#413](https://github.com/
 - Тесты: чужой и отозванный ключ, пачка с ошибками строк, журнал. Сценарии [O-3](#o-api), [O-13](#o-isolation). Чувствительное изменение: **да** (аутентификация).
 
 ### O.6 Синхронизация: потоки заказов
-- Потоки `product_groups`, `price_lists`, `prices`, `warehouses`, `stock`, `outlet_order_data`, `orders` в `sync/pull` (RFC-7 «Синхронизация вниз»), область и `scope_changed` по `orders_enabled` и `can_order`, настройки заказов в `settings`, последний договор и склад сотрудника по точке; `mobile.yaml`, Dart-клиент.
+- Потоки `product_groups`, `price_lists`, `prices`, `warehouses`, `stock`, `outlet_order_data`, `orders` в `sync/pull` (RFC-7 «Синхронизация вниз»), область и `scope_changed` по `orders_enabled` и `can_order`, настройки заказов в `settings`, последний договор и склад сотрудника по точке; `mobile.yaml`, Dart-клиент. Решения — [ADR-0131](../adr/0131-order-sync-streams.md): вес и НДС SKU в `products`, публичное название в `outlets`, `settings.orders`.
 - Тесты: области и `scope_changed`, пустые потоки при выключенных заказах, страницы, совместимость `mobile.yaml`. Сценарии [O-1](#o-toggle), [O-13](#o-isolation). Чувствительное изменение: **да** (протокол синхронизации, мобильный контракт).
 
 ### O.7 API: приём заказа

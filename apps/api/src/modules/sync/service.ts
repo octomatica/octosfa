@@ -1,5 +1,6 @@
 // Mobile pull and config download (RFC-1 «Синхронизация вниз», ADR-0019, ADR-0031, ADR-0041); the
-// supervisor's scope, stream `team` and `team_status` (ADR-0056); stream `last_prices` (ADR-0068).
+// supervisor's scope, stream `team` and `team_status` (ADR-0056); stream `last_prices` (ADR-0068);
+// the order streams and settings (task O.6, ADR-0131).
 // Results are plain values; routes.ts turns them into HTTP responses.
 import { createHash } from "node:crypto";
 import { type AppDatabase, LAST_PRICE_DAYS, type Transaction } from "@sfa/db";
@@ -16,6 +17,16 @@ import type {
   VisitOutlets,
 } from "../catalog/index.ts";
 import type { ConfigDocuments } from "../config/index.ts";
+import type {
+  KeyedAfter,
+  SyncNamedRow,
+  SyncOrderRow,
+  SyncOrders,
+  SyncOutletOrderDataRow,
+  SyncPriceRow,
+  SyncProductGroupRow,
+  SyncStockRow,
+} from "../orders/index.ts";
 import type { SyncPlanRow, SyncPlans } from "../plans/index.ts";
 import type {
   MobileSettings,
@@ -38,14 +49,23 @@ export const PAGE_SIZE = 500;
  * `scope_changed` and devices download the stream once again.
  */
 export const STREAM_VERSIONS = {
-  outlets: 1,
-  products: 1,
+  // 2: `public_name` (ADR-0131 п. 1).
+  outlets: 2,
+  // 2: `weight_kg`, `vat_rate` (ADR-0131 п. 1).
+  products: 2,
   product_lists: 1,
   outlet_assortment: 1,
   plans: 1,
   tasks: 1,
   team: 1,
   last_prices: 1,
+  product_groups: 1,
+  price_lists: 1,
+  prices: 1,
+  warehouses: 1,
+  stock: 1,
+  outlet_order_data: 1,
+  orders: 1,
 } as const;
 
 /** Stream `outlets` (ADR-0019); kept by name for the tests of slice 1. */
@@ -122,6 +142,13 @@ export interface PullResult {
     tasks?: StreamPage<SyncTaskRow>;
     team?: StreamPage<SyncTeamRow>;
     last_prices?: StreamPage<SyncLastPriceRow>;
+    product_groups?: StreamPage<SyncProductGroupRow>;
+    price_lists?: StreamPage<SyncNamedRow>;
+    prices?: StreamPage<SyncPriceRow>;
+    warehouses?: StreamPage<SyncNamedRow>;
+    stock?: StreamPage<SyncStockRow>;
+    outlet_order_data?: StreamPage<SyncOutletOrderDataRow>;
+    orders?: StreamPage<SyncOrderRow>;
   };
 }
 
@@ -141,6 +168,7 @@ export interface SyncServiceDeps {
   outletNames: Pick<VisitOutlets, "describe">;
   settings: Pick<ProjectSettings, "mobileSettings">;
   lastPrices: SyncLastPrices;
+  orders: SyncOrders;
   /** Clock of the plan window and of `team_status`; tests move it. */
   now: () => Date;
 }
@@ -235,6 +263,16 @@ export function lastPricesFrom(today: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
+/**
+ * Fingerprint of an order stream (ADR-0131 п. 2): its name and whether orders are on for the user
+ * — turning them on or off either way gives `scope_changed`; `outlets` — also the `outlets`
+ * fingerprint of the user themself (stream `outlet_order_data`).
+ */
+export const ordersScope = (stream: string, enabled: boolean, outlets?: number) =>
+  fingerprint(
+    enabled && outlets !== undefined ? `${stream}:true:${outlets}` : `${stream}:${enabled}`,
+  );
+
 /** Fingerprint of stream `product_lists`: the sorted ids of the needed lists. */
 export const listsScope = (listIds: readonly string[]) =>
   fingerprint([...listIds].sort().join(","));
@@ -268,6 +306,41 @@ async function streamPage<R extends { changeSeq: number }>(
   return {
     records,
     nextCursor: encodeCursor({ v: version, seq: last ? last.changeSeq : after, scope }),
+    hasMore: rows.length > PAGE_SIZE,
+    scopeChanged: false,
+  };
+}
+
+/**
+ * The page of a stream ordered by `(changeSeq, id)` after `cursorText` (ADR-0131 п. 5): as
+ * {@link streamPage}, but the cursor also keeps the id of the last record, so records that share a
+ * number are never split between pages.
+ */
+async function keyedStreamPage<R extends { changeSeq: number }>(
+  version: number,
+  scope: number,
+  cursorText: string | null | undefined,
+  idOf: (record: R) => string,
+  fetch: (after: KeyedAfter, limit: number) => Promise<R[]>,
+): Promise<StreamPage<R>> {
+  let after: KeyedAfter = { seq: 0, id: undefined };
+  if (cursorText != null) {
+    const cursor = decodeCursor(cursorText);
+    if (!cursor || cursor.v !== version || cursor.scope !== scope) return SCOPE_CHANGED;
+    after = { seq: cursor.seq, id: cursor.id };
+  }
+  const rows = await fetch(after, PAGE_SIZE + 1);
+  const records = rows.slice(0, PAGE_SIZE);
+  const last = records.at(-1);
+  const position = last ? { seq: last.changeSeq, id: idOf(last) } : after;
+  return {
+    records,
+    nextCursor: encodeCursor({
+      v: version,
+      seq: position.seq,
+      scope,
+      ...(position.id !== undefined && { id: position.id }),
+    }),
     hasMore: rows.length > PAGE_SIZE,
     scopeChanged: false,
   };
@@ -334,7 +407,7 @@ export class SyncService {
     request: PullRequest,
   ): Promise<PullResult> {
     const { outlets, products, configs, plans, org } = this.deps;
-    const settings = await this.deps.settings.mobileSettings(tx, projectId);
+    const settings = await this.deps.settings.mobileSettings(tx, projectId, ctx.userId);
     if (!settings) throw new Error(`project ${projectId} not visible in its context`);
     const result: PullResult = {
       configVersion: await configs.currentVersion(tx, projectId),
@@ -481,6 +554,12 @@ export class SyncService {
             : [],
       );
     }
+    await this.orderStreams(tx, ctx.userId, settings.orders.enabled, wanted, result.streams, {
+      outletScope: ownOutletScopeOnce,
+      outletIds: async () => outlets.ids(tx, await ownScope()),
+      from,
+      now,
+    });
     if (wanted.team) {
       result.streams.team = await streamPage(
         STREAM_VERSIONS.team,
@@ -494,6 +573,74 @@ export class SyncService {
       result.teamStatus = await this.teamStatus(tx, teamIds, settings.timezone, inactive, now);
     }
     return result;
+  }
+
+  /**
+   * The order streams asked for (RFC-7 «Синхронизация вниз», ADR-0131): empty while orders are off
+   * for the user — the project's switch or «Может создавать заказы»; whole project for the
+   * directories, the user's own outlets for `outlet_order_data`, their 90 days for `orders`.
+   */
+  private async orderStreams(
+    tx: Transaction,
+    userId: string,
+    enabled: boolean,
+    wanted: PullRequest["streams"],
+    streams: PullResult["streams"],
+    scope: {
+      outletScope: () => Promise<number>;
+      outletIds: () => Promise<string[]>;
+      /** First day of promos and days off: the project's «yesterday», as stream `plans`. */
+      from: string;
+      now: Date;
+    },
+  ): Promise<void> {
+    const orders = this.deps.orders;
+    const project = async <R extends { changeSeq: number }>(
+      name: "product_groups" | "price_lists" | "prices" | "warehouses" | "stock",
+      fetch: (tx: Transaction, after: number, limit: number) => Promise<R[]>,
+    ): Promise<StreamPage<R> | undefined> => {
+      const request = wanted[name];
+      if (!request) return undefined;
+      return streamPage(
+        STREAM_VERSIONS[name],
+        ordersScope(name, enabled),
+        request.cursor,
+        async (after, limit) => (enabled ? fetch(tx, after, limit) : []),
+      );
+    };
+    const groups = await project("product_groups", orders.productGroups);
+    if (groups) streams.product_groups = groups;
+    const priceLists = await project("price_lists", orders.priceLists);
+    if (priceLists) streams.price_lists = priceLists;
+    const prices = await project("prices", orders.prices);
+    if (prices) streams.prices = prices;
+    const warehouses = await project("warehouses", orders.warehouses);
+    if (warehouses) streams.warehouses = warehouses;
+    const stock = await project("stock", orders.stock);
+    if (stock) streams.stock = stock;
+    if (wanted.outlet_order_data) {
+      // RFC-7: the user's own outlets — an order is made only there, as a visit.
+      const outletScope = enabled ? await scope.outletScope() : undefined;
+      streams.outlet_order_data = await keyedStreamPage(
+        STREAM_VERSIONS.outlet_order_data,
+        ordersScope("outlet_order_data", enabled, outletScope),
+        wanted.outlet_order_data.cursor,
+        (r) => r.outletId,
+        async (after, limit) =>
+          enabled
+            ? orders.outletOrderData(tx, userId, await scope.outletIds(), scope.from, after, limit)
+            : [],
+      );
+    }
+    if (wanted.orders) {
+      const now = scope.now;
+      streams.orders = await streamPage(
+        STREAM_VERSIONS.orders,
+        ordersScope("orders", enabled),
+        wanted.orders.cursor,
+        async (after, limit) => (enabled ? orders.orders(tx, userId, now, after, limit) : []),
+      );
+    }
   }
 
   /** `team_status` (ADR-0056 п. 5): today of each team member, by the order of the team. */

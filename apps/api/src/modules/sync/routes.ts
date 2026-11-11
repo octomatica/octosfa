@@ -10,6 +10,14 @@ import type {
   SyncProductListRow,
   SyncProductRow,
 } from "../catalog/index.ts";
+import type {
+  SyncNamedRow,
+  SyncOrderRow,
+  SyncOutletOrderDataRow,
+  SyncPriceRow,
+  SyncProductGroupRow,
+  SyncStockRow,
+} from "../orders/index.ts";
 import type { SyncPlanRow } from "../plans/index.ts";
 import type { SyncLastPriceRow } from "../reports/index.ts";
 import type { SyncTaskRow } from "../tasks/index.ts";
@@ -58,6 +66,17 @@ const SyncPullRequest = z
         team: StreamCursor.nullish(),
         /** Last prices of the user's outlets (ADR-0068) while the project's `price_hint` is on. */
         last_prices: StreamCursor.nullish(),
+        /**
+         * Order streams (RFC-7 «Синхронизация вниз», ADR-0131): empty while `settings.orders.enabled`
+         * is false. Ask for all of them together.
+         */
+        product_groups: StreamCursor.nullish(),
+        price_lists: StreamCursor.nullish(),
+        prices: StreamCursor.nullish(),
+        warehouses: StreamCursor.nullish(),
+        stock: StreamCursor.nullish(),
+        outlet_order_data: StreamCursor.nullish(),
+        orders: StreamCursor.nullish(),
       })
       .meta({ id: "SyncPullStreams" }),
     /**
@@ -75,6 +94,8 @@ const SyncOutlet = z
     id: z.uuid(),
     external_code: z.string(),
     name: z.string(),
+    /** Name for customers (RFC-7 «Данные»): the order PDF; `null` — use `name`. */
+    public_name: z.string().nullable(),
     address: z.string().nullable(),
     city: z.string().nullable(),
     region: z.string().nullable(),
@@ -114,7 +135,7 @@ const streamPageSchema = <T extends z.ZodType>(records: T, id: string, scope: st
 const SyncOutletsPage = streamPageSchema(
   SyncOutlet,
   "SyncOutletsPage",
-  "true — the cursor no longer fits (assignments changed, the plan or, for a supervisor, the team; or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local outlets that did not come (ADR-0019 п. 4, ADR-0056 п. 3).",
+  "true — the cursor no longer fits (assignments changed, the plan or, for a supervisor, the team; or the stream format, e.g. version 2 added `public_name`): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local outlets that did not come (ADR-0019 п. 4, ADR-0056 п. 3).",
 );
 
 const SyncProduct = z
@@ -126,6 +147,10 @@ const SyncProduct = z
     category: z.string().nullable(),
     /** Values of the extra fields by attribute key (ADR-0026 п. 2). */
     attributes: z.record(z.string(), z.string()),
+    /** Weight of one unit, kg, decimal string (`0.5`, `0.000`): order weight; 0 — not known. */
+    weight_kg: z.string(),
+    /** VAT rate of the SKU, %, decimal string; `null` — `settings.orders.vat_rate` (ADR-0127 п. 5). */
+    vat_rate: z.string().nullable(),
     /** false — deactivated: drop it from lists and assortment on the device (ADR-0030 п. 3). */
     active: z.boolean(),
   })
@@ -134,7 +159,7 @@ const SyncProduct = z
 const SyncProductsPage = streamPageSchema(
   SyncProduct,
   "SyncProductsPage",
-  "true — the cursor no longer fits (the stream format changed): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local SKU that did not come (ADR-0019 п. 4).",
+  "true — the cursor no longer fits (the stream format changed, e.g. version 2 added `weight_kg` and `vat_rate`): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local SKU that did not come (ADR-0019 п. 4).",
 );
 
 const SyncProductList = z
@@ -280,6 +305,334 @@ const lastPriceRecord = (r: SyncLastPriceRow) => ({
   active: r.active,
 });
 
+const DAY = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+/** Decimal string as stored (`120.5000`): money, VAT rates, discounts, weight (ADR-0128 п. 3). */
+const DECIMAL = z.string().regex(/^\d+(\.\d+)?$/);
+
+/** What turning orders on or off and the stream format do to an order stream (ADR-0131 п. 2). */
+const ORDERS_SCOPE =
+  "true — the cursor no longer fits (orders were turned on or off for the user: the project's switch or «Может создавать заказы»; or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local records that did not come. While `settings.orders.enabled` is false the stream is always empty.";
+
+const SyncProductGroup = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    /** `null` — a root group. */
+    parent_id: z.uuid().nullable(),
+    /** Order among siblings; `null` — after the numbered ones, by name (spec §5.2). */
+    sort_index: z.number().int().nullable(),
+    /** false — deactivated: drop it, its children are reattached by their own records. */
+    active: z.boolean(),
+    /** SKU of the group, the whole set — replace the stored one. A SKU can be in several groups. */
+    product_ids: z.array(z.uuid()),
+  })
+  .meta({ id: "SyncProductGroup" });
+
+const SyncProductGroupsPage = streamPageSchema(
+  SyncProductGroup,
+  "SyncProductGroupsPage",
+  ORDERS_SCOPE,
+);
+
+const SyncPriceList = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    /** false — deactivated: offer it no more; its prices come deactivated too. */
+    active: z.boolean(),
+  })
+  .meta({ id: "SyncPriceList" });
+
+const SyncPriceListsPage = streamPageSchema(SyncPriceList, "SyncPriceListsPage", ORDERS_SCOPE);
+
+const SyncPrice = z
+  .object({
+    id: z.uuid(),
+    price_list_id: z.uuid(),
+    product_id: z.uuid(),
+    /** Unit price with VAT, decimal string; the currency is the config's `currency`. */
+    price: DECIMAL,
+    /** false — no price any more: the SKU is unavailable under this price list. */
+    active: z.boolean(),
+  })
+  .meta({ id: "SyncPrice" });
+
+const SyncPricesPage = streamPageSchema(SyncPrice, "SyncPricesPage", ORDERS_SCOPE);
+
+const SyncWarehouse = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    active: z.boolean(),
+  })
+  .meta({ id: "SyncWarehouse" });
+
+const SyncWarehousesPage = streamPageSchema(SyncWarehouse, "SyncWarehousesPage", ORDERS_SCOPE);
+
+const SyncStock = z
+  .object({
+    id: z.uuid(),
+    warehouse_id: z.uuid(),
+    product_id: z.uuid(),
+    /** Whole units, ≥ 0. */
+    quantity: z.number().int().min(0),
+    /** Server time of the import that last changed it. */
+    updated_at: z.iso.datetime(),
+    /** false — no stock record any more at this warehouse. */
+    active: z.boolean(),
+  })
+  .meta({ id: "SyncStock" });
+
+const SyncStockPage = streamPageSchema(SyncStock, "SyncStockPage", ORDERS_SCOPE);
+
+const SyncContractPriceRule = z
+  .object({
+    /** Exactly one of `product_id` and `group_id`; a SKU rule beats a group rule (spec §8). */
+    product_id: z.uuid().nullable(),
+    group_id: z.uuid().nullable(),
+    price_list_id: z.uuid(),
+  })
+  .meta({ id: "SyncContractPriceRule" });
+
+const SyncContract = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    /** false — hidden from the picker; a draft that chose it treats it as gone (spec §7.3). */
+    active: z.boolean(),
+    counterparty_id: z.uuid(),
+    counterparty_name: z.string(),
+    /** Default price list. */
+    price_list_id: z.uuid(),
+    /** Default warehouse; `null` — none. */
+    warehouse_id: z.uuid().nullable(),
+    /** Individual prices of the contract (spec §2), active ones. */
+    price_rules: z.array(SyncContractPriceRule),
+  })
+  .meta({ id: "SyncContract" });
+
+const SyncPromo = z
+  .object({
+    id: z.uuid(),
+    name: z.string(),
+    /** `YYYY-MM-DD`, both inclusive. */
+    starts_on: DAY,
+    ends_on: DAY,
+  })
+  .meta({ id: "SyncPromo" });
+
+const SyncOutletOrderData = z
+  .object({
+    outlet_id: z.uuid(),
+    /**
+     * Contracts of the outlet by name ignoring case, deactivated ones included: the first active
+     * one is the automatic choice (spec §7.3).
+     */
+    contracts: z.array(SyncContract),
+    /** Promos of the outlet that end yesterday of the project or later, by start date and name. */
+    promos: z.array(SyncPromo),
+    /** Days off of the outlet from yesterday of the project on, ascending: not a delivery date. */
+    closed_days: z.array(DAY),
+    /** Contract of the user's last order in this outlet, for prefill (spec §7.1); `null` — none. */
+    last_contract_id: z.uuid().nullable(),
+    /** Warehouse of that order; `null` — none. */
+    last_warehouse_id: z.uuid().nullable(),
+  })
+  .meta({ id: "SyncOutletOrderData" });
+
+const SyncOutletOrderDataPage = streamPageSchema(
+  SyncOutletOrderData,
+  "SyncOutletOrderDataPage",
+  "true — the cursor no longer fits (orders were turned on or off for the user, the user's own outlets changed, or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local order data of outlets that did not come. A record is the whole order data of its outlet: replace what is stored for it. An outlet without contracts, promos, days off and orders has no record. While `settings.orders.enabled` is false the stream is always empty (ADR-0131 п. 4).",
+);
+
+const SyncOrderLine = z
+  .object({
+    product_id: z.uuid(),
+    quantity: z.number().int().min(1),
+    price_list_id: z.uuid(),
+    /** Line discount, %; `null` — none. */
+    discount_percent: DECIMAL.nullable(),
+    /** Catalog price with VAT at acceptance. */
+    unit_price: DECIMAL,
+    /** Unit price after both discounts, rounded to the currency. */
+    discounted_unit_price: DECIMAL,
+    line_sum: DECIMAL,
+    vat_rate: DECIMAL,
+    vat: DECIMAL,
+    weight_kg: DECIMAL,
+  })
+  .meta({ id: "SyncOrderLine" });
+
+const SyncOrderFinalLine = z
+  .object({
+    product_id: z.uuid(),
+    /** 0 — confirmed as not shipped. */
+    quantity: z.number().int().min(0),
+    discount_percent: DECIMAL.nullable(),
+    /** Unit price, discounts already applied (spec B5). */
+    unit_price: DECIMAL,
+    line_sum: DECIMAL,
+    vat: DECIMAL,
+    weight_kg: DECIMAL,
+  })
+  .meta({ id: "SyncOrderFinalLine" });
+
+const SyncOrder = z
+  .object({
+    /** The UUID the device sent the order with. */
+    id: z.uuid(),
+    /** Number of the order in the project. */
+    number: z.number().int().min(1),
+    outlet_id: z.uuid(),
+    /** The visit the order was made from; `null` — none. */
+    visit_id: z.uuid().nullable(),
+    contract_id: z.uuid(),
+    warehouse_id: z.uuid(),
+    price_list_id: z.uuid(),
+    delivery_date: DAY,
+    /** `null` — delivery methods are off in the project. */
+    delivery_method: z.enum(["shipment", "pickup"]).nullable(),
+    promo_id: z.uuid().nullable(),
+    /** Yes/no «participates in a promotion» when promos are off (spec §12.1). */
+    promo_participation: z.boolean(),
+    discount_percent: DECIMAL.nullable(),
+    comment: z.string().nullable(),
+    /** ISO 4217 code of the order's sums. */
+    currency: z.string(),
+    line_count: z.number().int(),
+    total_quantity: z.number().int(),
+    /** Sums computed by the server: show these, not the device's (spec §11.6). */
+    total_sum: DECIMAL,
+    total_vat: DECIMAL,
+    total_weight_kg: DECIMAL,
+    /** The total the device sent, for reference; `null` — not sent. */
+    device_total_sum: DECIMAL.nullable(),
+    /** «Цены изменились»: the server total differs from the device's. */
+    prices_changed: z.boolean(),
+    created_on_device_at: z.iso.datetime(),
+    accepted_at: z.iso.datetime(),
+    /** `accepted`; statuses of the accounting system come later as new values (RFC-7). */
+    status: z.string(),
+    /** When the accounting system last returned the final lines; `null` — not yet. */
+    final_lines_at: z.iso.datetime().nullable(),
+    /** Lines as sent, in their order, with the server's prices. */
+    lines: z.array(SyncOrderLine),
+    /** «Итоговые позиции» from the accounting system; empty until it returns them. */
+    final_lines: z.array(SyncOrderFinalLine),
+  })
+  .meta({ id: "SyncOrder" });
+
+const SyncOrdersPage = streamPageSchema(
+  SyncOrder,
+  "SyncOrdersPage",
+  "true — the cursor no longer fits (orders were turned on or off for the user, or the stream format): `records` is empty; drop the cursor, pull the stream from the beginning and, after its last page, delete the local sent orders that did not come. Orders of the user accepted in the last 90 days; a record replaces the stored order (it changes when final lines arrive). Delete local orders accepted more than 90 days ago yourself: the stream does not remove them (ADR-0131 п. 6).",
+);
+
+const productGroupRecord = (r: SyncProductGroupRow) => ({
+  id: r.id,
+  name: r.name,
+  parent_id: r.parentId,
+  sort_index: r.sortIndex,
+  active: r.active,
+  product_ids: r.productIds,
+});
+
+const namedRecord = (r: SyncNamedRow) => ({ id: r.id, name: r.name, active: r.active });
+
+const priceRecord = (r: SyncPriceRow) => ({
+  id: r.id,
+  price_list_id: r.priceListId,
+  product_id: r.productId,
+  price: r.price,
+  active: r.active,
+});
+
+const stockRecord = (r: SyncStockRow) => ({
+  id: r.id,
+  warehouse_id: r.warehouseId,
+  product_id: r.productId,
+  quantity: r.quantity,
+  updated_at: r.updatedAt.toISOString(),
+  active: r.active,
+});
+
+const outletOrderDataRecord = (r: SyncOutletOrderDataRow) => ({
+  outlet_id: r.outletId,
+  contracts: r.contracts.map((c) => ({
+    id: c.id,
+    name: c.name,
+    active: c.active,
+    counterparty_id: c.counterpartyId,
+    counterparty_name: c.counterpartyName,
+    price_list_id: c.priceListId,
+    warehouse_id: c.warehouseId,
+    price_rules: c.priceRules.map((rule) => ({
+      product_id: rule.productId,
+      group_id: rule.groupId,
+      price_list_id: rule.priceListId,
+    })),
+  })),
+  promos: r.promos.map((p) => ({
+    id: p.id,
+    name: p.name,
+    starts_on: p.startsOn,
+    ends_on: p.endsOn,
+  })),
+  closed_days: r.closedDays,
+  last_contract_id: r.lastContractId,
+  last_warehouse_id: r.lastWarehouseId,
+});
+
+const orderRecord = (o: SyncOrderRow) => ({
+  id: o.id,
+  number: o.number,
+  outlet_id: o.outletId,
+  visit_id: o.visitId,
+  contract_id: o.contractId,
+  warehouse_id: o.warehouseId,
+  price_list_id: o.priceListId,
+  delivery_date: o.deliveryDate,
+  delivery_method: o.deliveryMethod,
+  promo_id: o.promoId,
+  promo_participation: o.promoParticipation,
+  discount_percent: o.discountPercent,
+  comment: o.comment,
+  currency: o.currency,
+  line_count: o.lineCount,
+  total_quantity: o.totalQuantity,
+  total_sum: o.totalSum,
+  total_vat: o.totalVat,
+  total_weight_kg: o.totalWeightKg,
+  device_total_sum: o.deviceTotalSum,
+  prices_changed: o.pricesChanged,
+  created_on_device_at: o.createdOnDeviceAt.toISOString(),
+  accepted_at: o.acceptedAt.toISOString(),
+  status: o.status,
+  final_lines_at: o.finalLinesAt?.toISOString() ?? null,
+  lines: o.lines.map((l) => ({
+    product_id: l.productId,
+    quantity: l.quantity,
+    price_list_id: l.priceListId,
+    discount_percent: l.discountPercent,
+    unit_price: l.unitPrice,
+    discounted_unit_price: l.discountedUnitPrice,
+    line_sum: l.lineSum,
+    vat_rate: l.vatRate,
+    vat: l.vat,
+    weight_kg: l.weightKg,
+  })),
+  final_lines: o.finalLines.map((l) => ({
+    product_id: l.productId,
+    quantity: l.quantity,
+    discount_percent: l.discountPercent,
+    unit_price: l.unitPrice,
+    line_sum: l.lineSum,
+    vat: l.vat,
+    weight_kg: l.weightKg,
+  })),
+});
+
 const SyncTeamMember = z
   .object({
     id: z.uuid(),
@@ -373,6 +726,29 @@ const SyncCancelReason = z
   })
   .meta({ id: "SyncCancelReason" });
 
+const SyncOrderSettings = z
+  .object({
+    /**
+     * true — the user creates orders: the project has orders on and the user is a field worker
+     * with «Может создавать заказы» (ADR-0127 п. 3). false — no tab «Заказы», no «Создать заказ»;
+     * the order streams are empty. Drafts already made stay and are still sent: the server decides.
+     */
+    enabled: z.boolean(),
+    /** Spec `allowPriceTypeEdit`: the user picks the price list of the order and of lines. */
+    allow_price_list_edit: z.boolean(),
+    /** Spec `allowStockEdit`: the user picks the warehouse. */
+    allow_warehouse_edit: z.boolean(),
+    /** Spec `discountEdit`: order and line discounts. */
+    discount_edit: z.boolean(),
+    /** Spec `deliveryTypeEnabled`: the delivery method is asked and required. */
+    delivery_type_enabled: z.boolean(),
+    /** Spec `promoActionsEnabled`: a promo of the outlet instead of the yes/no participation. */
+    promo_enabled: z.boolean(),
+    /** VAT rate of the project, %, decimal string; a rate of the SKU wins. `null` while orders are off. */
+    vat_rate: DECIMAL.nullable(),
+  })
+  .meta({ id: "SyncOrderSettings" });
+
 const SyncProjectSettings = z
   .object({
     /** «Mark the rest: on shelf» on the visit screen (RFC-4 «Быстрые действия»); off by default. */
@@ -405,6 +781,10 @@ const SyncProjectSettings = z
      * points queued before. Off by default.
      */
     location_log_enabled: z.boolean(),
+    /** IANA time zone of the project: «today» of orders (ADR-0127 п. 6), the plan window. */
+    timezone: z.string(),
+    /** «Заказы» for this user (RFC-7 «Настройки проекта»), applied at the moment of use. */
+    orders: SyncOrderSettings,
   })
   .meta({ id: "SyncProjectSettings" });
 
@@ -433,6 +813,13 @@ const SyncPullResponse = z
         tasks: SyncTasksPage.nullish(),
         team: SyncTeamPage.nullish(),
         last_prices: SyncLastPricesPage.nullish(),
+        product_groups: SyncProductGroupsPage.nullish(),
+        price_lists: SyncPriceListsPage.nullish(),
+        prices: SyncPricesPage.nullish(),
+        warehouses: SyncWarehousesPage.nullish(),
+        stock: SyncStockPage.nullish(),
+        outlet_order_data: SyncOutletOrderDataPage.nullish(),
+        orders: SyncOrdersPage.nullish(),
       })
       .meta({ id: "SyncPulledStreams" }),
   })
@@ -483,6 +870,7 @@ const outletRecord = (r: SyncOutletRow) => ({
   id: r.id,
   external_code: r.externalCode,
   name: r.name,
+  public_name: r.publicName,
   address: r.address,
   city: r.city,
   region: r.region,
@@ -504,6 +892,8 @@ const productRecord = (r: SyncProductRow) => ({
   brand: r.brand,
   category: r.category,
   attributes: r.attributes,
+  weight_kg: r.weightKg,
+  vat_rate: r.vatRate,
   active: r.active,
 });
 
@@ -626,6 +1016,16 @@ export function mobileRoutes(
             price_hint: settings.priceHint,
             messenger_enabled: settings.messengerEnabled,
             location_log_enabled: settings.locationLogEnabled,
+            timezone: settings.timezone,
+            orders: {
+              enabled: settings.orders.enabled,
+              allow_price_list_edit: settings.orders.allowPriceListEdit,
+              allow_warehouse_edit: settings.orders.allowWarehouseEdit,
+              discount_edit: settings.orders.discountEdit,
+              delivery_type_enabled: settings.orders.deliveryTypeEnabled,
+              promo_enabled: settings.orders.promoEnabled,
+              vat_rate: settings.orders.vatRate,
+            },
           },
           ...(teamStatus && { team_status: teamStatusRecord(teamStatus) }),
           streams: {
@@ -643,6 +1043,17 @@ export function mobileRoutes(
             ...(streams.last_prices && {
               last_prices: page(streams.last_prices, lastPriceRecord),
             }),
+            ...(streams.product_groups && {
+              product_groups: page(streams.product_groups, productGroupRecord),
+            }),
+            ...(streams.price_lists && { price_lists: page(streams.price_lists, namedRecord) }),
+            ...(streams.prices && { prices: page(streams.prices, priceRecord) }),
+            ...(streams.warehouses && { warehouses: page(streams.warehouses, namedRecord) }),
+            ...(streams.stock && { stock: page(streams.stock, stockRecord) }),
+            ...(streams.outlet_order_data && {
+              outlet_order_data: page(streams.outlet_order_data, outletOrderDataRecord),
+            }),
+            ...(streams.orders && { orders: page(streams.orders, orderRecord) }),
           },
         };
       },

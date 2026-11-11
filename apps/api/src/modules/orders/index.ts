@@ -1,5 +1,6 @@
 // Module `orders`: field orders (RFC-7, ADR-0127). Task O.4: the directories of orders — import
-// files and the lists of the admin (ADR-0130).
+// files and the lists of the admin (ADR-0130). Task O.6: the order streams of the mobile pull
+// (`syncOrders`, ADR-0131).
 // This file is the public service of the module: other modules import only from here, never its
 // internal files or tables (checked by src/modules/boundaries.test.ts).
 import type { AppDatabase } from "@sfa/db";
@@ -11,6 +12,24 @@ import { adminRoutes } from "./routes.ts";
 import { DirectoryService } from "./service.ts";
 
 export { DIRECTORY_COLUMNS, ORDER_DIRECTORIES, type OrderDirectory } from "./rows.ts";
+export {
+  type KeyedAfter,
+  ORDER_SYNC_DAYS,
+  ordersSince,
+  type SyncContract,
+  type SyncContractPriceRule,
+  type SyncNamedRow,
+  type SyncOrderFinalLine,
+  type SyncOrderLine,
+  type SyncOrderRow,
+  type SyncOrders,
+  type SyncOutletOrderDataRow,
+  type SyncPriceRow,
+  type SyncProductGroupRow,
+  type SyncPromo,
+  type SyncStockRow,
+  syncOrders,
+} from "./sync.ts";
 
 export interface OrdersOptions {
   /** sfa_app pool: everything runs with the tenant and project of the request. */

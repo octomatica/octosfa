@@ -19,6 +19,13 @@ class SyncPullStreamsInput {
     required this.tasks,
     required this.team,
     required this.lastPrices,
+    required this.productGroups,
+    required this.priceLists,
+    required this.prices,
+    required this.warehouses,
+    required this.stock,
+    required this.outletOrderData,
+    required this.orders,
   });
 
   factory SyncPullStreamsInput.fromJson(Map<String, Object?> json) =>
@@ -35,6 +42,16 @@ class SyncPullStreamsInput {
   final SyncStreamCursorInput? team;
   @JsonKey(name: 'last_prices')
   final SyncStreamCursorInput? lastPrices;
+  @JsonKey(name: 'product_groups')
+  final SyncStreamCursorInput? productGroups;
+  @JsonKey(name: 'price_lists')
+  final SyncStreamCursorInput? priceLists;
+  final SyncStreamCursorInput? prices;
+  final SyncStreamCursorInput? warehouses;
+  final SyncStreamCursorInput? stock;
+  @JsonKey(name: 'outlet_order_data')
+  final SyncStreamCursorInput? outletOrderData;
+  final SyncStreamCursorInput? orders;
 
   Map<String, Object?> toJson() => _$SyncPullStreamsInputToJson(this);
 }

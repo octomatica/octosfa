@@ -41,6 +41,35 @@ SyncPullStreamsInput _$SyncPullStreamsInputFromJson(
       : SyncStreamCursorInput.fromJson(
           json['last_prices'] as Map<String, dynamic>,
         ),
+  productGroups: json['product_groups'] == null
+      ? null
+      : SyncStreamCursorInput.fromJson(
+          json['product_groups'] as Map<String, dynamic>,
+        ),
+  priceLists: json['price_lists'] == null
+      ? null
+      : SyncStreamCursorInput.fromJson(
+          json['price_lists'] as Map<String, dynamic>,
+        ),
+  prices: json['prices'] == null
+      ? null
+      : SyncStreamCursorInput.fromJson(json['prices'] as Map<String, dynamic>),
+  warehouses: json['warehouses'] == null
+      ? null
+      : SyncStreamCursorInput.fromJson(
+          json['warehouses'] as Map<String, dynamic>,
+        ),
+  stock: json['stock'] == null
+      ? null
+      : SyncStreamCursorInput.fromJson(json['stock'] as Map<String, dynamic>),
+  outletOrderData: json['outlet_order_data'] == null
+      ? null
+      : SyncStreamCursorInput.fromJson(
+          json['outlet_order_data'] as Map<String, dynamic>,
+        ),
+  orders: json['orders'] == null
+      ? null
+      : SyncStreamCursorInput.fromJson(json['orders'] as Map<String, dynamic>),
 );
 
 Map<String, dynamic> _$SyncPullStreamsInputToJson(
@@ -54,4 +83,11 @@ Map<String, dynamic> _$SyncPullStreamsInputToJson(
   'tasks': instance.tasks,
   'team': instance.team,
   'last_prices': instance.lastPrices,
+  'product_groups': instance.productGroups,
+  'price_lists': instance.priceLists,
+  'prices': instance.prices,
+  'warehouses': instance.warehouses,
+  'stock': instance.stock,
+  'outlet_order_data': instance.outletOrderData,
+  'orders': instance.orders,
 };
