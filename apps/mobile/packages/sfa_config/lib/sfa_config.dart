@@ -13,6 +13,7 @@ export 'src/conditions.dart' hide isNoAnswer;
 export 'src/generated/chat_realtime.g.dart';
 export 'src/generated/push.g.dart';
 export 'src/geofence.dart';
+export 'src/orders.dart';
 export 'src/progress.dart';
 export 'src/generated/visit_answers.g.dart';
 export 'src/generated/visit_config.g.dart';

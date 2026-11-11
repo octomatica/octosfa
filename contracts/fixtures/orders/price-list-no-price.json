@@ -1,0 +1,14 @@
+{
+  "name": "spec §20 no. 8: no price under the resolved price list gives none",
+  "check": "price_list",
+  "input": {
+    "product": "X",
+    "groups": [],
+    "base": "B",
+    "rules": [],
+    "priced_in": ["P"]
+  },
+  "expect": {
+    "price_list": null
+  }
+}

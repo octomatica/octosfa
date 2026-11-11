@@ -1,0 +1,33 @@
+{
+  "name": "a currency without minor units rounds to whole units",
+  "check": "totals",
+  "input": {
+    "currency": "JPY",
+    "vat_rate": "10",
+    "order_discount": null,
+    "lines": [
+      {
+        "quantity": 3,
+        "price": "1000",
+        "discount": "7.5",
+        "vat_rate": null,
+        "weight_kg": "0"
+      }
+    ]
+  },
+  "expect": {
+    "lines": [
+      {
+        "discounted_unit": "925",
+        "sum": "2775",
+        "vat": "252",
+        "weight_kg": "0"
+      }
+    ],
+    "line_count": 1,
+    "total_quantity": 3,
+    "total_sum": "2775",
+    "total_vat": "252",
+    "total_weight_kg": "0"
+  }
+}

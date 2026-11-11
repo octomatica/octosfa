@@ -1,0 +1,33 @@
+{
+  "name": "a currency with three digits",
+  "check": "totals",
+  "input": {
+    "currency": "KWD",
+    "vat_rate": "5",
+    "order_discount": "0.5",
+    "lines": [
+      {
+        "quantity": 2,
+        "price": "1.2345",
+        "discount": null,
+        "vat_rate": null,
+        "weight_kg": "0"
+      }
+    ]
+  },
+  "expect": {
+    "lines": [
+      {
+        "discounted_unit": "1.228",
+        "sum": "2.456",
+        "vat": "0.117",
+        "weight_kg": "0"
+      }
+    ],
+    "line_count": 1,
+    "total_quantity": 2,
+    "total_sum": "2.456",
+    "total_vat": "0.117",
+    "total_weight_kg": "0"
+  }
+}
