@@ -184,10 +184,10 @@ function ConnectorSection({ projectId }: { projectId: string }) {
 }
 
 /** A refusal of the API as the admin should read it: 503 — the server has no secret key. */
+const isUnavailable = (err: unknown) => err instanceof ApiError && err.status === 503;
+
 const connectorErrorText = (err: unknown) =>
-  err instanceof ApiError && err.status === 503
-    ? t().orderSettings.secretsUnavailable
-    : errorText(err);
+  isUnavailable(err) ? t().orderSettings.secretsUnavailable : errorText(err);
 
 function ConnectorForm({ projectId, saved }: { projectId: string; saved: OrderConnector }) {
   const update = useSetOrderConnector(projectId);
@@ -205,6 +205,13 @@ function ConnectorForm({ projectId, saved }: { projectId: string; saved: OrderCo
     update.error instanceof ApiError ? webhookUrlRefusal(update.error.message) : undefined;
   const shownUrlError = (touched ? urlError : undefined) ?? refusal;
   const secret = saved.webhook_secret;
+  const secretsWarning = webhook && !saved.secrets_available;
+  /** Done with a secret shown once: it and the outcome of the call that brought it are gone. */
+  const done = () => {
+    setShown(undefined);
+    update.reset();
+    issue.reset();
+  };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -268,9 +275,7 @@ function ConnectorForm({ projectId, saved }: { projectId: string; saved: OrderCo
             </p>
           </div>
         )}
-        {webhook && !saved.secrets_available && (
-          <p className="text-warning">{o.secretsUnavailable}</p>
-        )}
+        {secretsWarning && <p className="text-warning">{o.secretsUnavailable}</p>}
         <div className="flex flex-wrap items-center gap-3">
           <Button type="submit" size="sm" disabled={!changed || update.isPending}>
             {update.isPending ? texts.common.saving : texts.common.save}
@@ -279,11 +284,13 @@ function ConnectorForm({ projectId, saved }: { projectId: string; saved: OrderCo
             <span className="text-muted-foreground">{o.connectorSaved}</span>
           )}
         </div>
-        {update.error && refusal === undefined && (
-          <p role="alert" className="text-destructive">
-            {connectorErrorText(update.error)}
-          </p>
-        )}
+        {update.error &&
+          refusal === undefined &&
+          !(secretsWarning && isUnavailable(update.error)) && (
+            <p role="alert" className="text-destructive">
+              {connectorErrorText(update.error)}
+            </p>
+          )}
       </form>
       {saved.connector === "webhook" && (
         <div className="grid gap-2">
@@ -307,7 +314,7 @@ function ConnectorForm({ projectId, saved }: { projectId: string; saved: OrderCo
               label={o.webhookSecret}
               value={shown}
               note={o.secretShownOnce}
-              onDone={() => setShown(undefined)}
+              onDone={done}
             />
           )}
           {!shown && (
@@ -443,7 +450,10 @@ function ApiKeySection({ projectId }: { projectId: string }) {
           label={o.apiKey}
           value={shown}
           note={o.keyShownOnce}
-          onDone={() => setShown(undefined)}
+          onDone={() => {
+            setShown(undefined);
+            issue.reset();
+          }}
         />
       )}
       {state.data && !shown && (

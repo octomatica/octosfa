@@ -213,7 +213,7 @@ export default async function globalSetup() {
         ANTHROPIC_API_KEY: "e2e-fake-key",
         ANTHROPIC_BASE_URL: "http://anthropic:8080",
         // Webhook secrets of the order connector (O.8, ADR-0134): 32 bytes, e2e only.
-        CONNECTOR_SECRET_KEY: "ZTJlLW9ubHktY29ubmVjdG9yLXNlY3JldC1rZXktMzI=",
+        CONNECTOR_SECRET_KEY: Buffer.from("e2e-only-connector-secret-key-32").toString("base64"),
         ...storage,
         LOG_LEVEL: "info",
       })

@@ -131,6 +131,7 @@ async function open(fake: FakeServer) {
   const history = createMemoryHistory({ initialEntries: [`/projects/${IDS.project}/settings`] });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<App api={api} queryClient={queryClient} history={history} />);
+  return queryClient;
 }
 
 const patches = (fake: FakeServer) =>
@@ -271,17 +272,23 @@ describe("connector (task O.8, ADR-0134)", () => {
     expect(screen.queryByText("Webhook secret")).toBeNull();
   });
 
-  test("a server without secrets: a warning, 503 in plain words, no «Replace secret»", async () => {
-    await open(server(null, { ...NONE, secrets_available: false }));
+  test("a server without secrets: the warning stays the only text of a 503", async () => {
+    const fake = server(null, { ...NONE, secrets_available: false });
+    await open(fake);
     const form = await screen.findByRole("form", { name: "Connector" });
     await userEvent.click(within(form).getByRole("radio", { name: /Webhook/ }));
     const warning = /Webhook secrets are not set up on this server/;
     expect(within(form).getByText(warning)).toBeTruthy();
     await userEvent.type(within(form).getByLabelText("Webhook address"), "https://erp.example.com");
     await userEvent.click(within(form).getByRole("button", { name: "Save" }));
-    expect((await within(form).findByRole("alert")).textContent).toMatch(warning);
-    // An edit takes the refusal away.
-    await userEvent.type(within(form).getByLabelText("Webhook address"), "/x");
+    // The 503 says what the warning above already says: no second copy of it.
+    await waitFor(async () => expect(await connectorPuts(fake)).toHaveLength(1));
+    await waitFor(() =>
+      expect(within(form).getByRole("button", { name: "Save" }).hasAttribute("disabled")).toBe(
+        false,
+      ),
+    );
+    expect(within(form).getAllByText(warning)).toHaveLength(1);
     expect(within(form).queryByRole("alert")).toBeNull();
   });
 
@@ -289,12 +296,13 @@ describe("connector (task O.8, ADR-0134)", () => {
     const fake = server(null, {
       connector: "webhook",
       webhook_url: "https://erp.example.com/orders",
-      webhook_secret: null,
+      // Issued while the server had its key; the key was taken away since.
+      webhook_secret: { prefix: "whsec_BBBBBB", created_at: "2026-11-11T10:00:00.000Z" },
       secrets_available: false,
     });
     fake.on(`PUT ${CONNECTOR}`, () => refused(400, "body/webhook_url The address is refused"));
     await open(fake);
-    expect(await screen.findByText(/No secret yet/)).toBeTruthy();
+    expect(await screen.findByText("whsec_BBBBBB…")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Replace secret" }).hasAttribute("disabled")).toBe(
       true,
     );
@@ -322,6 +330,49 @@ describe("connector (task O.8, ADR-0134)", () => {
     expect((await within(region).findByRole("alert")).textContent).toMatch(
       /Webhook secrets are not set up on this server/,
     );
+  });
+
+  test("no secret and no key in the query cache: only in the panel shown once", async () => {
+    const queryClient = await open(server());
+    const form = await screen.findByRole("form", { name: "Connector" });
+    await userEvent.click(within(form).getByRole("radio", { name: /Webhook/ }));
+    await userEvent.type(within(form).getByLabelText("Webhook address"), "https://erp.example.com");
+    await userEvent.click(within(form).getByRole("button", { name: "Save" }));
+    let shown = await screen.findByRole("status", { name: "New webhook secret" });
+    const cached = () =>
+      JSON.stringify(
+        queryClient
+          .getQueryCache()
+          .getAll()
+          .map((q) => q.state.data),
+      );
+    expect(cached()).not.toContain(SECRET);
+    expect(
+      queryClient.getQueryData(["projects", IDS.project, "order-connector"]),
+    ).not.toHaveProperty("secret");
+    await userEvent.click(within(shown).getByRole("button", { name: "Done" }));
+    // «Done» forgets the call that brought the secret, «Saved» with it.
+    expect(within(form).queryByText("Saved")).toBeNull();
+
+    await userEvent.click(screen.getByRole("button", { name: "Replace secret" }));
+    await userEvent.click(screen.getByRole("button", { name: "Yes, replace secret" }));
+    shown = await screen.findByRole("status", { name: "New webhook secret" });
+    expect(cached()).not.toContain(SECRET_2);
+    expect(queryClient.getQueryData(["projects", IDS.project, "order-connector"])).toMatchObject({
+      webhook_secret: { prefix: "whsec_CCCCCC" },
+    });
+    await userEvent.click(within(shown).getByRole("button", { name: "Done" }));
+
+    await userEvent.click(screen.getByRole("button", { name: "Issue API key" }));
+    shown = await screen.findByRole("status", { name: "New API key" });
+    expect(cached()).not.toContain(NEW_KEY);
+    expect(queryClient.getQueryData(["projects", IDS.project, "api-key"])).toEqual({
+      api_key: {
+        prefix: "sfa_AAAAAAAA",
+        created_at: "2026-11-11T10:00:00.000Z",
+        last_used_at: null,
+      },
+    });
   });
 
   test("the connector cannot be read: the error, the rest of «Orders» works", async () => {
