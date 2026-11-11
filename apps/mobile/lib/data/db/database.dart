@@ -239,6 +239,17 @@ class AppDatabase extends _$AppDatabase {
     ]) {
       await m.createTable(table);
     }
+    // `createTable` makes only the table; `createAll` of a new database also makes its indexes.
+    // A table of an older schema step above may already have its index: made only if missing.
+    final indexes = {
+      for (final row in await customSelect(
+        "SELECT name FROM sqlite_master WHERE type = 'index'",
+      ).get())
+        row.read<String>('name'),
+    };
+    for (final index in [pricesProduct, stockWarehouse, ordersVisit]) {
+      if (!indexes.contains(index.entityName)) await m.createIndex(index);
+    }
     await _addMissing(m, products, [products.weightKg, products.vatRate]);
     await _addMissing(m, outlets, [outlets.publicName]);
     for (final stream in ['products', 'outlets']) {

@@ -19,10 +19,10 @@ import '../../ui/widgets/block_header.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
 import '../../ui/widgets/keyboard_scope.dart';
 import '../../ui/widgets/test_id.dart';
+import '../orders/order_entry.dart';
 import '../upload/reasons.dart';
 import 'answer_errors.dart';
 import 'block_screen.dart';
-import '../orders/order_entry.dart';
 import 'tasks_block.dart';
 import 'visit_bloc.dart';
 

@@ -1249,5 +1249,13 @@
   "orderDetailsIncomplete": "Order details are not filled in",
   "orderSaveFailed": "Failed to save changes",
   "orderDateNotFuture": "Delivery date must be in the future",
+  "orderDateClosed": "The outlet is closed on this day",
+  "@orderDateClosed": {
+    "description": "Under a stored delivery date that became a closed day of the outlet (spec §7.4)."
+  },
+  "orderOutletGone": "Outlet is no longer on this phone",
+  "@orderOutletGone": {
+    "description": "Title of a draft whose outlet is no longer in the user's list."
+  },
   "orderDiscountInvalid": "Enter a discount from 0 to 99 in steps of 0.5%"
 }

@@ -1956,5 +1956,11 @@ class AppLocalizationsRu extends AppLocalizations {
   String get orderDateNotFuture => 'Дата доставки должна быть в будущем';
 
   @override
+  String get orderDateClosed => 'В этот день точка не работает';
+
+  @override
+  String get orderOutletGone => 'Точки больше нет на телефоне';
+
+  @override
   String get orderDiscountInvalid => 'Укажите скидку от 0 до 99 с шагом 0,5%';
 }

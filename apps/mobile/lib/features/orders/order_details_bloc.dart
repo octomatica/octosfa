@@ -149,10 +149,16 @@ class OrderDetailsState {
   final int toProducts;
 
   /// The outlet has no active contract: no order can be made (spec §7.3).
-  bool get noContracts => data.activeContracts.isEmpty;
+  bool get noContracts =>
+      stage == DetailsStage.ready && data.activeContracts.isEmpty;
 
-  /// The fields can be changed: the data is there and the outlet has a contract.
+  /// Every field can be changed: the data is there and the outlet has a contract.
   bool get editable => stage == DetailsStage.ready && !noContracts;
+
+  /// The fields that do not need the outlet data can be changed: also while it is not on the
+  /// phone, when only the contract, the delivery date and the promotion cannot (spec R-STORE-1).
+  bool get freeEditable =>
+      draft != null && (editable || stage == DetailsStage.outletUnavailable);
 
   SyncContract? get contract =>
       data.activeContracts.where((c) => c.id == draft?.contractId).firstOrNull;
@@ -165,11 +171,17 @@ class OrderDetailsState {
 
   ({String earliest, String latest}) get window => deliveryWindow(today);
 
-  /// The stored delivery date is now in the past: «Details» highlights it (spec §6.3).
-  bool get dateNotFuture {
+  /// The stored delivery date is now in the past or became a closed day of the outlet: «Details»
+  /// highlights it (spec §6.3), the draft cannot be sent.
+  DeliveryDateIssue? get dateIssue {
     final date = draft?.deliveryDate;
-    return date != null &&
-        checkDeliveryDate(date, today, const []) == DeliveryDateIssue.notFuture;
+    if (date == null) return null;
+    return switch (checkDeliveryDate(date, today, data.closedDays)) {
+      final issue? &&
+          (DeliveryDateIssue.notFuture || DeliveryDateIssue.closed) =>
+        issue,
+      _ => null,
+    };
   }
 
   /// Promotions to choose from (spec §7: those running today).
@@ -239,11 +251,17 @@ class OrderDetailsBloc extends Bloc<OrderDetailsEvent, OrderDetailsState> {
   }) : _clock = clock ?? DateTime.now,
        super(const OrderDetailsState()) {
     on<DetailsOpened>(_opened);
-    on<_SourcesChanged>((_, emit) => _reload(emit));
+    // One reload at a time: two reading the same draft would both apply the rules, and the
+    // later would undo what the earlier stored (the prefill of spec §7.1 among it).
+    on<_SourcesChanged>((_, emit) {
+      final next = _reloads.then((_) => emit.isDone ? null : _reload(emit));
+      _reloads = next.catchError((Object _) {});
+      return next;
+    });
     on<ContractPicked>(_contractPicked);
     on<WarehousePicked>((e, emit) async {
       if (state.settings.allowWarehouseEdit) {
-        await _save(
+        await _saveFree(
           emit,
           OrderDraftsCompanion(warehouseId: Value(e.warehouseId)),
         );
@@ -252,7 +270,7 @@ class OrderDetailsBloc extends Bloc<OrderDetailsEvent, OrderDetailsState> {
     on<PriceListPicked>((e, emit) async {
       // Lines keep their own price lists (spec §7.5).
       if (state.settings.allowPriceListEdit) {
-        await _save(
+        await _saveFree(
           emit,
           OrderDraftsCompanion(priceListId: Value(e.priceListId)),
         );
@@ -263,7 +281,7 @@ class OrderDetailsBloc extends Bloc<OrderDetailsEvent, OrderDetailsState> {
           _save(emit, OrderDraftsCompanion(deliveryDate: Value(e.date))),
     );
     on<DeliveryMethodPicked>(
-      (e, emit) => _save(
+      (e, emit) => _saveFree(
         emit,
         OrderDraftsCompanion(deliveryMethod: Value(e.method.name)),
       ),
@@ -280,7 +298,7 @@ class OrderDetailsBloc extends Bloc<OrderDetailsEvent, OrderDetailsState> {
     );
     on<CommentTyped>((e, emit) {
       final text = trimComment(e.text);
-      return _save(emit, OrderDraftsCompanion(comment: Value(text)));
+      return _saveFree(emit, OrderDraftsCompanion(comment: Value(text)));
     });
     on<ToProductsTapped>((_, emit) {
       emit(
@@ -316,7 +334,7 @@ class OrderDetailsBloc extends Bloc<OrderDetailsEvent, OrderDetailsState> {
     } on Object {
       emit(state.copyWith(saveFailed: state.saveFailed + 1));
     }
-    await _reload(emit, prefill: true);
+    await _reload(emit);
     await _sources?.cancel();
     _sources = _orders.watchDetailsSources().skip(1).listen((_) {
       if (!isClosed) add(const _SourcesChanged());
@@ -336,12 +354,16 @@ class OrderDetailsBloc extends Bloc<OrderDetailsEvent, OrderDetailsState> {
         : localDate(now, settings.timezone);
   }
 
-  /// Reads everything again; with the data on the phone, prefills (on opening) and applies the
+  /// The empty fields were prefilled (spec §7.1): once, as soon as the data is on the phone — also
+  /// when the screen was opened before the first sync of the order streams finished.
+  bool _prefilled = false;
+
+  /// The reload running, if any.
+  Future<void> _reloads = Future.value();
+
+  /// Reads everything again; with the data on the phone, prefills (the first time) and applies the
   /// contract rules, storing what they change (spec §7.1–§7.3).
-  Future<void> _reload(
-    Emitter<OrderDetailsState> emit, {
-    bool prefill = false,
-  }) async {
+  Future<void> _reload(Emitter<OrderDetailsState> emit) async {
     final settings = await _orders.settings();
     final outlet = await _outlet(outletId);
     var draft = await _orders.draft(userId, outletId);
@@ -357,6 +379,8 @@ class OrderDetailsBloc extends Bloc<OrderDetailsEvent, OrderDetailsState> {
         : DetailsStage.ready;
     var gone = state.contractGone;
     if (draft != null && stage == DetailsStage.ready) {
+      final prefill = !_prefilled;
+      _prefilled = true;
       final changes = _rules(draft, settings, data, catalog, prefill: prefill);
       if (changes != null) {
         if (changes.$2 == ContractNotice.contractGone) gone++;
@@ -506,15 +530,28 @@ class OrderDetailsBloc extends Bloc<OrderDetailsEvent, OrderDetailsState> {
       return;
     }
     emit(state.copyWith(discountInvalid: false));
-    await _save(emit, OrderDraftsCompanion(discount: Value(parsed.value)));
+    await _saveFree(emit, OrderDraftsCompanion(discount: Value(parsed.value)));
   }
 
-  /// Stores [changes] and reads the draft back; a failure keeps the stored value (spec §7).
+  /// Stores [changes] of a field that needs the outlet data.
   Future<void> _save(
     Emitter<OrderDetailsState> emit,
     OrderDraftsCompanion changes,
-  ) async {
-    if (state.draft == null || !state.editable) return;
+  ) => _store(emit, changes, allowed: state.editable);
+
+  /// Stores [changes] of a field that does not need the outlet data (spec R-STORE-1).
+  Future<void> _saveFree(
+    Emitter<OrderDetailsState> emit,
+    OrderDraftsCompanion changes,
+  ) => _store(emit, changes, allowed: state.freeEditable);
+
+  /// Stores [changes] and reads the draft back; a failure keeps the stored value (spec §7).
+  Future<void> _store(
+    Emitter<OrderDetailsState> emit,
+    OrderDraftsCompanion changes, {
+    required bool allowed,
+  }) async {
+    if (state.draft == null || !allowed) return;
     try {
       await _orders.updateDraft(userId, outletId, changes);
     } on Object {

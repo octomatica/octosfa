@@ -193,9 +193,12 @@ bool draftSendable(
     unavailableLines == 0 &&
     checkDeliveryDate(draft.deliveryDate!, today, closedDays) == null;
 
+/// Longest comment of an order: `OrderUploadInput.comment.maxLength` of `contracts/openapi/mobile.yaml`.
+const orderCommentMaxLength = 10000;
+
 /// The button of an outlet's order in its card and in a visit (RFC-4 «Заказы» «Вход»).
 class OrderEntry {
-  const OrderEntry({this.draft, this.lines = 0, this.total});
+  const OrderEntry({this.draft, this.lines = 0, this.total, this.currency});
 
   /// The draft of the outlet; null — «Create order».
   final OrderDraftRow? draft;
@@ -203,23 +206,34 @@ class OrderEntry {
   /// Lines of the draft with a price (spec R-DATA-7: unavailable ones are not counted).
   final int lines;
 
-  /// Sum of the draft in the currency of the project; null — not known (no config yet).
+  /// Sum of the draft in [currency]; null — not known (no config yet).
   final String? total;
+
+  /// Currency of the project, that of the current config (RFC-7 «Настройки проекта»); the
+  /// stream follows the config, so a config of the first sync shows the sum.
+  final String? currency;
 
   @override
   bool operator ==(Object other) =>
       other is OrderEntry &&
       other.draft == draft &&
       other.lines == lines &&
-      other.total == total;
+      other.total == total &&
+      other.currency == currency;
 
   @override
-  int get hashCode => Object.hash(draft, lines, total);
+  int get hashCode => Object.hash(draft, lines, total, currency);
 }
 
 /// A draft in the «Orders» tab: the draft, its outlet and what it adds up to.
 class DraftSummary {
-  const DraftSummary(this.draft, this.outlet, this.lines, this.total);
+  const DraftSummary(
+    this.draft,
+    this.outlet,
+    this.lines,
+    this.total,
+    this.currency,
+  );
 
   final OrderDraftRow draft;
 
@@ -227,6 +241,9 @@ class DraftSummary {
   final OutletRow? outlet;
   final int lines;
   final String? total;
+
+  /// Currency of the project (see [OrderEntry.currency]).
+  final String? currency;
 }
 
 /// An accepted order: its number and sum (stream `orders`).
@@ -496,13 +513,19 @@ class OrderData {
         final data = await outletData(outletId);
         return data.activeContracts.isEmpty ? null : const OrderEntry();
       }
+      final currency = await _currency(projectId);
       final (count, total) = await _sum(
         await lines(userId, outletId),
         draft,
         settings,
-        await _currency(projectId),
+        currency,
       );
-      return OrderEntry(draft: draft, lines: count, total: total);
+      return OrderEntry(
+        draft: draft,
+        lines: count,
+        total: total,
+        currency: currency,
+      );
     },
   ).distinct();
 
@@ -535,7 +558,7 @@ class OrderData {
                   settings,
                   currency,
                 );
-                return DraftSummary(d, outlet, count, total);
+                return DraftSummary(d, outlet, count, total, currency);
               }(),
           ];
         },

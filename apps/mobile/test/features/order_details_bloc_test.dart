@@ -6,6 +6,7 @@ import 'package:sfa/data/db/database.dart';
 import 'package:sfa/data/field_data.dart';
 import 'package:sfa/data/orders.dart';
 import 'package:sfa/features/orders/order_details_bloc.dart';
+import 'package:sfa_config/sfa_config.dart' show DeliveryDateIssue;
 
 import '../helpers/fake_api.dart' show projectId, userId;
 import '../helpers/field_harness.dart';
@@ -173,7 +174,7 @@ void main() {
     final bloc = await open();
     bloc.add(const DeliveryDatePicked('2026-11-12'));
     var state = await settled(bloc);
-    expect(state.dateNotFuture, isFalse);
+    expect(state.dateIssue, isNull);
     await db
         .into(db.orderDraftLines)
         .insert(
@@ -194,7 +195,7 @@ void main() {
     now = DateTime.utc(2026, 11, 13, 9);
     await bloc.close();
     final later = await open();
-    expect(later.state.dateNotFuture, isTrue);
+    expect(later.state.dateIssue, DeliveryDateIssue.notFuture);
     expect(later.state.complete, isTrue);
     expect(later.state.sendable, isFalse);
     await later.close();
@@ -372,6 +373,97 @@ void main() {
     );
     bloc = await open();
     expect(bloc.state.stage, DetailsStage.outletUnavailable);
+    await bloc.close();
+  });
+
+  test('No. 1: opened before the first sync of the order streams, the draft '
+      'is prefilled once the data comes', () async {
+    // Price type locked: without §7.1 the rules would take the first active contract (C1).
+    await seedOrders(
+      db,
+      outlets: {outletA: twoContracts()},
+      catalogReady: false,
+    );
+    final bloc = await open();
+    expect(bloc.state.stage, DetailsStage.catalogUnavailable);
+    expect(bloc.state.draft!.contractId, isNull);
+
+    await seedOrders(db, outlets: {outletA: twoContracts()});
+    final state = await settled(bloc);
+    expect(state.stage, DetailsStage.ready);
+    expect(state.draft!.contractId, contractC2);
+    expect(state.draft!.priceListId, listWholesale);
+    expect(state.draft!.warehouseId, warehouseW2);
+    await bloc.close();
+  });
+
+  test('R-STORE-1: without the outlet data the comment, the discount and the '
+      'way of delivery can be changed, the contract, the date and the '
+      'promotion cannot', () async {
+    await seedOrders(
+      db,
+      orders: orderSettingsJson(discountEdit: true, deliveryTypeEnabled: true),
+      outlets: {outletA: twoContracts()},
+      outletDataReady: false,
+    );
+    final bloc = await open();
+    expect(bloc.state.stage, DetailsStage.outletUnavailable);
+    expect(bloc.state.editable, isFalse);
+    expect(bloc.state.freeEditable, isTrue);
+    expect(bloc.state.noContracts, isFalse);
+
+    bloc
+      ..add(const CommentTyped(' call first '))
+      ..add(const DiscountTyped('5'))
+      ..add(const DeliveryMethodPicked(DeliveryMethod.pickup))
+      ..add(const ContractPicked(contractC1))
+      ..add(const DeliveryDatePicked('2026-11-20'));
+    final state = await settled(bloc);
+    expect(state.draft!.comment, 'call first');
+    expect(state.draft!.discount, '5');
+    expect(state.draft!.deliveryMethod, DeliveryMethod.pickup.name);
+    expect(state.draft!.contractId, isNull);
+    expect(state.draft!.deliveryDate, isNull);
+    await bloc.close();
+  });
+
+  test('No. 4: a stored delivery date that became a closed day of the outlet '
+      'is highlighted', () async {
+    await seedOrders(db, outlets: {outletA: twoContracts()});
+    final bloc = await open();
+    bloc.add(const DeliveryDatePicked('2026-11-13'));
+    var state = await settled(bloc);
+    expect(state.draft!.deliveryDate, '2026-11-13');
+    expect(state.dateIssue, isNull);
+
+    await putOutletData(
+      db,
+      outletA,
+      twoContracts(closedDays: const ['2026-11-13']),
+    );
+    state = await settled(bloc);
+    expect(state.dateIssue, DeliveryDateIssue.closed);
+    expect(state.sendable, isFalse);
+    await bloc.close();
+  });
+
+  test('spec §7: a failed write keeps the stored value and counts a '
+      '«Failed to save changes»', () async {
+    await seedOrders(db, outlets: {outletA: twoContracts()});
+    final failing = FailingOrders(db, FieldData(db), clock: () => now);
+    orders = failing;
+    final bloc = await open();
+    await settled(bloc);
+    final before = bloc.state.draft!;
+    expect(bloc.state.saveFailed, 0);
+    failing.failing = true;
+
+    bloc.add(const CommentTyped('hello'));
+    final state = await settled(bloc);
+    expect(state.saveFailed, 1);
+    expect(state.draft!.comment, before.comment);
+    final stored = await db.select(db.orderDrafts).getSingle();
+    expect(stored.comment, isNull);
     await bloc.close();
   });
 

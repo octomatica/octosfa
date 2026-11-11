@@ -24,18 +24,6 @@ class OrdersTab extends StatefulWidget {
 class _OrdersTabState extends State<OrdersTab> {
   late final Stream<List<DraftSummary>>? _drafts = widget.work.orders
       ?.watchDrafts(widget.session.user.id, widget.session.project.id);
-  String? _currency;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(() async {
-      final config = await widget.work.data.currentConfig(
-        widget.session.project.id,
-      );
-      if (mounted) setState(() => _currency = config?.config.currency);
-    }());
-  }
 
   @override
   Widget build(BuildContext context) => StreamBuilder<List<DraftSummary>>(
@@ -54,12 +42,7 @@ class _OrdersTabState extends State<OrdersTab> {
           if (drafts.isEmpty)
             Text(l10n.ordersEmpty, key: const Key('orders.empty')),
           for (final d in drafts)
-            _DraftCard(
-              session: widget.session,
-              work: widget.work,
-              summary: d,
-              currency: _currency,
-            ),
+            _DraftCard(session: widget.session, work: widget.work, summary: d),
         ],
       );
     },
@@ -71,24 +54,23 @@ class _DraftCard extends StatelessWidget {
     required this.session,
     required this.work,
     required this.summary,
-    required this.currency,
   });
 
   final Session session;
   final FieldWork work;
   final DraftSummary summary;
-  final String? currency;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final outlet = summary.outlet;
     final total = summary.total;
+    final currency = summary.currency;
     return Card(
       key: Key('orders.draft.${summary.draft.outletId}'),
       margin: const EdgeInsets.only(bottom: SfaSpacing.s),
       child: ListTile(
-        title: Text(outlet?.name ?? summary.draft.outletId),
+        title: Text(outlet?.name ?? l10n.orderOutletGone),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -105,7 +87,7 @@ class _DraftCard extends StatelessWidget {
               Text(
                 l10n.orderEntrySummary(
                   summary.lines,
-                  formatOrderMoney(context, total, currency!),
+                  formatOrderMoney(context, total, currency),
                 ),
               ),
           ],

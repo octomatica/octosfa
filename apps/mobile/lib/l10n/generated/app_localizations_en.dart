@@ -1933,6 +1933,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get orderDateNotFuture => 'Delivery date must be in the future';
 
   @override
+  String get orderDateClosed => 'The outlet is closed on this day';
+
+  @override
+  String get orderOutletGone => 'Outlet is no longer on this phone';
+
+  @override
   String get orderDiscountInvalid =>
       'Enter a discount from 0 to 99 in steps of 0.5%';
 }

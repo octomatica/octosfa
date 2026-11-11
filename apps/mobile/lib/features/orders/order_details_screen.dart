@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:sfa_config/sfa_config.dart' show DeliveryDateIssue;
 
 import '../../data/db/database.dart';
+import '../../data/orders.dart' show orderCommentMaxLength;
 import '../../l10n/language.dart';
 import '../../ui/tokens/tokens.dart';
 import '../../ui/widgets/bottom_action_bar.dart';
@@ -77,13 +79,14 @@ class OrderDetailsScreen extends StatelessWidget {
                 key: const Key('order.catalog_unavailable'),
                 text: l10n.orderCatalogUnavailable,
               ),
-              DetailsStage.outletUnavailable => _Unavailable(
-                key: const Key('order.outlet_unavailable'),
-                text: l10n.orderOutletUnavailable,
-              ),
+              // Without the outlet data only the contract, the date and the promotion wait
+              // (spec R-STORE-1): the rest of the form stays.
+              DetailsStage.outletUnavailable ||
               DetailsStage.ready => _Form(state: state),
             },
-            bottomNavigationBar: state.stage == DetailsStage.ready
+            bottomNavigationBar:
+                state.stage == DetailsStage.ready ||
+                    state.stage == DetailsStage.outletUnavailable
                 ? BottomActionBar(
                     child: TestId(
                       'order.to_products',
@@ -155,6 +158,7 @@ class _FormState extends State<_Form> {
     final text = Theme.of(context).textTheme;
     final outlet = state.outlet;
     final editable = state.editable && draft != null;
+    final free = state.freeEditable && draft != null;
     final contract = state.contract;
     final active = state.data.activeContracts;
     return ListView(
@@ -162,6 +166,15 @@ class _FormState extends State<_Form> {
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.all(SfaSpacing.l),
       children: [
+        if (state.stage == DetailsStage.outletUnavailable)
+          Padding(
+            padding: const EdgeInsets.only(bottom: SfaSpacing.m),
+            child: StatusMessage(
+              key: const Key('order.outlet_unavailable'),
+              status: SfaStatus.warning,
+              text: l10n.orderOutletUnavailable,
+            ),
+          ),
         if (state.noContracts)
           Padding(
             padding: const EdgeInsets.only(bottom: SfaSpacing.m),
@@ -205,7 +218,7 @@ class _FormState extends State<_Form> {
               label: l10n.orderWarehouse,
               value: state.warehouse?.name,
               locked: !settings.allowWarehouseEdit,
-              onTap: editable && settings.allowWarehouseEdit
+              onTap: free && settings.allowWarehouseEdit
                   ? () async {
                       final id = await _pick(context, l10n.orderWarehouse, [
                         for (final w in state.catalog.warehouses)
@@ -220,7 +233,7 @@ class _FormState extends State<_Form> {
               label: l10n.orderPriceList,
               value: state.priceList?.name,
               locked: !settings.allowPriceListEdit,
-              onTap: editable && settings.allowPriceListEdit
+              onTap: free && settings.allowPriceListEdit
                   ? () async {
                       final id = await _pick(context, l10n.orderPriceList, [
                         for (final p in state.catalog.priceLists)
@@ -248,7 +261,7 @@ class _FormState extends State<_Form> {
                 ],
                 emptySelectionAllowed: true,
                 selected: {?DeliveryMethod.of(draft?.deliveryMethod)},
-                onSelectionChanged: editable
+                onSelectionChanged: free
                     ? (picked) {
                         if (picked.isNotEmpty) {
                           _bloc.add(DeliveryMethodPicked(picked.single));
@@ -266,7 +279,7 @@ class _FormState extends State<_Form> {
               TextField(
                 key: const Key('order.discount'),
                 controller: _discount,
-                enabled: editable,
+                enabled: free,
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,
                 ),
@@ -314,10 +327,10 @@ class _FormState extends State<_Form> {
             TextField(
               key: const Key('order.comment'),
               controller: _comment,
-              enabled: editable,
+              enabled: free,
               minLines: 1,
               maxLines: 5,
-              maxLength: 10000,
+              maxLength: orderCommentMaxLength,
               onTapOutside: dismissKeyboardOnTapOutside,
               decoration: InputDecoration(labelText: l10n.orderComment),
               onChanged: (v) => _bloc.add(CommentTyped(v)),
@@ -450,7 +463,8 @@ class _DeliveryDate extends StatelessWidget {
     final shown = date == null
         ? l10n.orderNotChosen
         : MaterialLocalizations.of(context).formatMediumDate(_day(date));
-    final error = state.dateNotFuture;
+    final issue = state.dateIssue;
+    final error = issue != null;
     final colors = SfaColors.of(context);
     return ListTile(
       key: const Key('order.delivery_date'),
@@ -461,7 +475,13 @@ class _DeliveryDate extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(shown),
-          if (error)
+          if (issue == DeliveryDateIssue.closed)
+            Text(
+              l10n.orderDateClosed,
+              key: const Key('order.date_closed'),
+              style: TextStyle(color: colors.error),
+            )
+          else if (error)
             Text(
               l10n.orderDateNotFuture,
               key: const Key('order.date_not_future'),

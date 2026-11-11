@@ -3220,6 +3220,18 @@ abstract class AppLocalizations {
   /// **'Delivery date must be in the future'**
   String get orderDateNotFuture;
 
+  /// Under a stored delivery date that became a closed day of the outlet (spec §7.4).
+  ///
+  /// In en, this message translates to:
+  /// **'The outlet is closed on this day'**
+  String get orderDateClosed;
+
+  /// Title of a draft whose outlet is no longer in the user's list.
+  ///
+  /// In en, this message translates to:
+  /// **'Outlet is no longer on this phone'**
+  String get orderOutletGone;
+
   /// No description provided for @orderDiscountInvalid.
   ///
   /// In en, this message translates to:

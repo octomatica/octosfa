@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:sfa/data/db/database.dart';
+import 'package:sfa/data/orders.dart';
 
 // Order data of tests (RFC-7, ADR-0131): JSON records of the order streams and the same data put
 // straight into the database, as a finished sync leaves it.
@@ -224,3 +226,20 @@ Map<String, Object?> orderJson(
   ],
   'final_lines': <Object?>[],
 };
+
+/// Orders whose writes of a draft fail, as a full disk does.
+class FailingOrders extends OrderData {
+  FailingOrders(super.db, super.field, {super.clock});
+
+  /// Writes fail from now on; off — they are stored (the prefill on opening, say).
+  bool failing = false;
+
+  @override
+  Future<void> updateDraft(
+    String userId,
+    String outletId,
+    OrderDraftsCompanion changes,
+  ) => failing
+      ? Future.error(const FileSystemException('disk full'))
+      : super.updateDraft(userId, outletId, changes);
+}

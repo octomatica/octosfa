@@ -4,10 +4,14 @@ import 'dart:io';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sfa/app/field_work.dart';
 import 'package:sfa/auth/session.dart';
 import 'package:sfa/data/db/database.dart';
+import 'package:sfa/data/field_data.dart';
+import 'package:sfa/features/orders/order_details_bloc.dart';
+import 'package:sfa/features/orders/order_details_screen.dart';
 import 'package:sfa/features/home/home_screen.dart';
 import 'package:sfa/features/orders/order_entry.dart';
 import 'package:sfa/l10n/language.dart';
@@ -309,7 +313,84 @@ void main() {
     await openOutletCard(tester);
     await tapKey(tester, 'order.entry');
     expect(find.text('Store data is not available right now'), findsOneWidget);
-    expect(find.byKey(const Key('order.to_products')), findsNothing);
+    // R-STORE-1: the contract cannot be picked, the comment can be typed.
+    await tester.tap(find.byKey(const Key('order.contract')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('order.comment')),
+      200,
+      scrollable: find.descendant(
+        of: find.byKey(const Key('order.details')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(
+      tester.widget<TextField>(find.byKey(const Key('order.comment'))).enabled,
+      isTrue,
+    );
+    expect(find.byKey(const Key('order.to_products')), findsOneWidget);
+  });
+
+  testScreens('spec §7: a write that fails says «Failed to save changes»', (
+    tester,
+  ) async {
+    await seedOrders(db, outlets: withContract);
+    final failing = FailingOrders(db, FieldData(db), clock: () => now)
+      ..failing = true;
+    await show(
+      tester,
+      home: BlocProvider(
+        create: (_) => OrderDetailsBloc(
+          orders: failing,
+          outlet: work.data.outlet,
+          userId: userId,
+          projectId: projectId,
+          outletId: outletA,
+          newId: work.newId,
+          clock: () => now,
+        )..add(const DetailsOpened()),
+        child: const OrderDetailsScreen(),
+      ),
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('order.comment')),
+      200,
+      scrollable: find.descendant(
+        of: find.byKey(const Key('order.details')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.enterText(find.byKey(const Key('order.comment')), 'hello');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('order.save_failed')), findsOneWidget);
+    expect(find.text('Failed to save changes'), findsOneWidget);
+    final stored = await tester.runAsync(
+      () => db.select(db.orderDrafts).getSingle(),
+    );
+    expect(stored!.comment, isNull);
+  });
+
+  testScreens('«Orders»: a draft whose outlet is no longer on the phone is '
+      'titled without its id', (tester) async {
+    const gone = 'a1000000-0000-4000-8000-00000000dead';
+    await seedOrders(db, outlets: withContract);
+    await db
+        .into(db.orderDrafts)
+        .insert(
+          OrderDraftsCompanion.insert(
+            userId: userId,
+            outletId: gone,
+            id: 'draft-gone',
+            projectId: projectId,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    await show(tester);
+    await tapKey(tester, 'tab.orders');
+    expect(find.text('Outlet is no longer on this phone'), findsOneWidget);
+    expect(find.text(gone), findsNothing);
   });
 
   testScreens('Russian: the texts of «Details» come from the catalogue', (

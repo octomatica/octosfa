@@ -90,7 +90,7 @@ class _OrderEntryButtonState extends State<OrderEntryButton> {
       final l10n = context.l10n;
       final draft = entry.draft;
       final total = entry.total;
-      final currency = _currencyCode;
+      final currency = entry.currency;
       void open() => unawaited(
         openOrder(
           context,
@@ -134,20 +134,6 @@ class _OrderEntryButtonState extends State<OrderEntryButton> {
       );
     },
   );
-
-  /// Currency of the project: that of the current config (RFC-7 «Настройки проекта»).
-  String? _currencyCode;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_loadCurrency());
-  }
-
-  Future<void> _loadCurrency() async {
-    final config = await widget.work.data.currentConfig(widget.projectId);
-    if (mounted) setState(() => _currencyCode = config?.config.currency);
-  }
 }
 
 /// The «Order» card on the overview of a visit in progress (RFC-4 «Заказы» «Вход»): the order

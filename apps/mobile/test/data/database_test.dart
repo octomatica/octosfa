@@ -611,6 +611,24 @@ void main() {
 
     final migrated = await AppDatabase.open(file, keyA);
     expect(await migrated.loadSession(), isNotNull);
+    // The same indexes as a database made new (drift's `createTable` makes none).
+    Future<List<String>> indexes(AppDatabase db) async => [
+      for (final row
+          in await db
+              .customSelect(
+                "SELECT name FROM sqlite_master WHERE type = 'index' "
+                "AND name NOT LIKE 'sqlite_autoindex%' ORDER BY name",
+              )
+              .get())
+        row.read<String>('name'),
+    ];
+    final fresh = await AppDatabase.open(File('${dir.path}/fresh.db'), keyB);
+    expect(await indexes(migrated), await indexes(fresh));
+    expect(
+      await indexes(migrated),
+      containsAll(['prices_product', 'stock_warehouse', 'orders_visit']),
+    );
+    await fresh.close();
     final product = await migrated.select(migrated.products).getSingle();
     expect((product.weightKg, product.vatRate), ('0', null));
     final state = {
