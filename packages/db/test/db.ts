@@ -15,6 +15,13 @@ import {
 
 export { withDatabase };
 
+/**
+ * Timeout of a test that applies the whole set of migrations to a fresh database (or two sets, as
+ * the gate does): each new migration adds to it, and on a loaded CI runner the 30 s of
+ * `testTimeout` ran out (O.5). The same as `hookTimeout`, for these tests only.
+ */
+export const MIGRATIONS_TIMEOUT = 120_000;
+
 export const seedFile = fileURLToPath(new URL("../gate/seed.sql", import.meta.url));
 
 /** Ids from gate/seed.sql. */

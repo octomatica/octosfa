@@ -84,6 +84,8 @@ export const ru: Messages = {
     noOutletWithCode: "Нет точки с этим кодом",
     notOutletAttribute: "Не атрибут точек этого проекта",
     outletOrAttributes: "Заполните либо код точки, либо атрибуты точки, но не то и другое",
+    notWeight: "Вес в кг: число от 0, не больше 3 знаков после запятой",
+    notVatRate: "Ставка НДС в %: число от 0 до 100 (не включая), не больше 2 знаков после запятой",
   },
   plans: {
     forbidden: "Планом визитов управляют только администратор платформы и администратор проекта",
@@ -313,6 +315,12 @@ export const ru: Messages = {
     settingsForbidden: "Журналом координат управляют только Platform admin и Project admin",
   },
   orders: {
+    apiKeyForbidden: "Ключом API проекта управляют только Platform admin и Project admin",
+    apiKeyNotFound: "У проекта нет ключа API",
+    connectorUnauthorized: "Нужен действующий ключ API проекта",
+    connectorRateLimited: (seconds) =>
+      `Слишком много запросов с этим ключом API: повторите через ${seconds} с`,
+    connectorUnknownField: (path, directory) => `${path} — не столбец справочника ${directory}`,
     forbidden: "Справочниками заказов управляют только Platform admin и Project admin",
     codeRequired: "Код обязателен",
     nameRequired: "Название обязательно",
@@ -336,6 +344,7 @@ export const ru: Messages = {
     outletChanged: "Точку договора менять нельзя: для новой точки дайте договору новый код",
   },
   accessLog: {
+    apiKey: (prefix: string) => `Ключ API ${prefix}…`,
     tooManyRows: (max) => `Больше ${rows(max)}: сузьте период или выберите клиента`,
   },
 };

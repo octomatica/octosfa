@@ -7302,6 +7302,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/admin/v1/projects/{projectId}/api-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The live API key of the connector of a project, without the key (Platform admin, Project admin; ADR-0133) */
+        get: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ProjectApiKeyState"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        /** Issue the API key of a project; the live key is revoked. The key is in this response only (ADR-0133) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["IssuedProjectApiKey"];
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        /** Revoke the API key of a project; none — 404 (ADR-0133) */
+        delete: {
+            parameters: {
+                query?: never;
+                header?: {
+                    /** @description Language of `message` in refusals and of the texts of import and publication errors: `ru…` — Russian, anything else — English (ADR-0094) */
+                    "Accept-Language"?: components["parameters"]["AcceptLanguage"];
+                };
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Revoked */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": null;
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ErrorResponse"];
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/admin/v1/projects/{projectId}/order-directories/product-groups": {
         parameters: {
             query?: never;
@@ -9026,6 +9198,7 @@ export interface components {
         CreateOutletRequestInput: {
             external_code: string;
             name: string;
+            public_name?: string | null;
             address?: string | null;
             city?: string | null;
             region?: string | null;
@@ -9044,6 +9217,7 @@ export interface components {
         UpdateOutletRequestInput: {
             external_code?: string;
             name?: string;
+            public_name?: string | null;
             address?: string | null;
             city?: string | null;
             region?: string | null;
@@ -9058,7 +9232,7 @@ export interface components {
             };
             active?: boolean;
         };
-        /** @description Known columns (the header row; case and spaces ignored): external_code, name, address, city, region, chain, channel, latitude, longitude, geofence_radius_m, timezone, active. Any other column is an outlet attribute named by its header. */
+        /** @description Known columns (the header row; case and spaces ignored): external_code, name, public_name, address, city, region, chain, channel, latitude, longitude, geofence_radius_m, timezone, active. Any other column is an outlet attribute named by its header. */
         ImportOutletsRequestInput: {
             /** @enum {string} */
             format: "csv" | "xlsx";
@@ -9072,7 +9246,7 @@ export interface components {
         UnassignRequestInput: {
             outlet_ids: string[];
         };
-        /** @description Known columns (the header row; case and spaces ignored): external_code, name, brand, category, active. Any other column is a SKU attribute named by its header. */
+        /** @description Known columns (the header row; case and spaces ignored): external_code, name, brand, category, weight_kg, vat_rate, active. Any other column is a SKU attribute named by its header. */
         ImportProductsRequestInput: {
             /** @enum {string} */
             format: "csv" | "xlsx";
@@ -9791,7 +9965,13 @@ export interface components {
                 id: string;
                 name: string | null;
                 email: string | null;
-            };
+            } | null;
+            api_key: {
+                /** Format: uuid */
+                id: string;
+                /** @description First characters of the key, e.g. `sfa_AbCd1234` */
+                prefix: string;
+            } | null;
             tenant: {
                 /** Format: uuid */
                 id: string;
@@ -9874,6 +10054,7 @@ export interface components {
             id: string;
             external_code: string;
             name: string;
+            public_name: string | null;
             address: string | null;
             city: string | null;
             region: string | null;
@@ -9917,6 +10098,10 @@ export interface components {
             name: string;
             brand: string | null;
             category: string | null;
+            /** @description Weight of one unit, kg: a decimal string without trailing zeros (0 — unknown). */
+            weight_kg: string;
+            /** @description VAT rate, %, a decimal string; null — the VAT rate of the project. */
+            vat_rate: string | null;
             attributes: {
                 [key: string]: string;
             };
@@ -10102,6 +10287,24 @@ export interface components {
             enabled: boolean;
             /** @description Days a point is kept after its measurement */
             retention_days: number;
+        };
+        ProjectApiKey: {
+            prefix: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used_at: string | null;
+        };
+        ProjectApiKeyState: {
+            api_key: components["schemas"]["ProjectApiKey"] | null;
+        };
+        IssuedProjectApiKey: {
+            prefix: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            last_used_at: string | null;
+            key: string;
         };
         OrderImportRowError: {
             row: number;

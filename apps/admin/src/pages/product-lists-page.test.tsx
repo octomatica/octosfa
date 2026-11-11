@@ -56,6 +56,8 @@ const product = (code: string) => ({
   name: `Product ${code}`,
   brand: null,
   category: null,
+  weight_kg: "0",
+  vat_rate: null,
   attributes: {},
   active: true,
 });

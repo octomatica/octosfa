@@ -584,6 +584,10 @@ components:
         name:
           type: string
           maxLength: 500
+        public_name:
+          nullable: true
+          type: string
+          maxLength: 500
         address:
           nullable: true
           type: string
@@ -644,6 +648,10 @@ components:
           type: string
           maxLength: 500
         name:
+          type: string
+          maxLength: 500
+        public_name:
+          nullable: true
           type: string
           maxLength: 500
         address:
@@ -714,9 +722,9 @@ components:
         - format
         - content_base64
       description: "Known columns (the header row; case and spaces ignored):
-        external_code, name, address, city, region, chain, channel, latitude,
-        longitude, geofence_radius_m, timezone, active. Any other column is an
-        outlet attribute named by its header."
+        external_code, name, public_name, address, city, region, chain, channel,
+        latitude, longitude, geofence_radius_m, timezone, active. Any other
+        column is an outlet attribute named by its header."
     AssignRequestInput:
       type: object
       properties:
@@ -764,8 +772,8 @@ components:
         - format
         - content_base64
       description: "Known columns (the header row; case and spaces ignored):
-        external_code, name, brand, category, active. Any other column is a SKU
-        attribute named by its header."
+        external_code, name, brand, category, weight_kg, vat_rate, active. Any
+        other column is a SKU attribute named by its header."
     ProductListKindInput:
       type: string
       enum:
@@ -2989,6 +2997,7 @@ components:
           format: date-time
           pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
         user:
+          nullable: true
           type: object
           properties:
             id:
@@ -3005,6 +3014,21 @@ components:
             - id
             - name
             - email
+          additionalProperties: false
+        api_key:
+          nullable: true
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+              pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+            prefix:
+              type: string
+              description: First characters of the key, e.g. `sfa_AbCd1234`
+          required:
+            - id
+            - prefix
           additionalProperties: false
         tenant:
           type: object
@@ -3052,6 +3076,7 @@ components:
         - id
         - at
         - user
+        - api_key
         - tenant
         - project
         - method
@@ -3241,6 +3266,9 @@ components:
           type: string
         name:
           type: string
+        public_name:
+          nullable: true
+          type: string
         address:
           nullable: true
           type: string
@@ -3283,6 +3311,7 @@ components:
         - id
         - external_code
         - name
+        - public_name
         - address
         - city
         - region
@@ -3397,6 +3426,14 @@ components:
         category:
           nullable: true
           type: string
+        weight_kg:
+          type: string
+          description: "Weight of one unit, kg: a decimal string without trailing zeros (0
+            — unknown)."
+        vat_rate:
+          nullable: true
+          description: VAT rate, %, a decimal string; null — the VAT rate of the project.
+          type: string
         attributes:
           type: object
           additionalProperties:
@@ -3409,6 +3446,8 @@ components:
         - name
         - brand
         - category
+        - weight_kg
+        - vat_rate
         - attributes
         - active
       additionalProperties: false
@@ -3990,6 +4029,57 @@ components:
       required:
         - enabled
         - retention_days
+      additionalProperties: false
+    ProjectApiKey:
+      type: object
+      properties:
+        prefix:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        last_used_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+      required:
+        - prefix
+        - created_at
+        - last_used_at
+      additionalProperties: false
+    ProjectApiKeyState:
+      type: object
+      properties:
+        api_key:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/ProjectApiKey"
+      required:
+        - api_key
+      additionalProperties: false
+    IssuedProjectApiKey:
+      type: object
+      properties:
+        prefix:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        last_used_at:
+          nullable: true
+          type: string
+          format: date-time
+          pattern: ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$
+        key:
+          type: string
+      required:
+        - prefix
+        - created_at
+        - last_used_at
+        - key
       additionalProperties: false
     OrderImportRowError:
       type: object
@@ -11207,6 +11297,121 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/admin/v1/projects/{projectId}/api-key:
+    get:
+      summary: The live API key of the connector of a project, without the key
+        (Platform admin, Project admin; ADR-0133)
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "200":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProjectApiKeyState"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      summary: Issue the API key of a project; the live key is revoked. The key is in
+        this response only (ADR-0133)
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "201":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IssuedProjectApiKey"
+        "401":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Default Response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      summary: Revoke the API key of a project; none — 404 (ADR-0133)
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+            pattern: ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$
+          in: path
+          name: projectId
+          required: true
+        - $ref: "#/components/parameters/AcceptLanguage"
+      responses:
+        "204":
+          description: Revoked
+          content:
+            application/json:
+              schema:
+                type: string
+                nullable: true
+                enum:
+                  - null
+                description: Revoked
         "401":
           description: Default Response
           content:

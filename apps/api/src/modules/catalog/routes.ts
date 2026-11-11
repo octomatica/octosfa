@@ -47,6 +47,8 @@ const Outlet = z
     id: z.uuid(),
     external_code: z.string(),
     name: z.string(),
+    /** Name for customers (RFC-7): shown next to the name in orders; null — none. */
+    public_name: z.string().nullable(),
     address: z.string().nullable(),
     city: z.string().nullable(),
     region: z.string().nullable(),
@@ -71,6 +73,7 @@ const optionalText = text.nullable().optional();
 /** Fields of the outlet form (task 3.5); the same limits as the columns of an outlet file. */
 const outletFields = {
   name: text,
+  public_name: optionalText,
   address: optionalText,
   city: optionalText,
   region: optionalText,
@@ -182,6 +185,7 @@ export const outletBody = (o: OutletPage["outlets"][number]) => ({
   id: o.id,
   external_code: o.externalCode,
   name: o.name,
+  public_name: o.publicName,
   address: o.address,
   city: o.city,
   region: o.region,

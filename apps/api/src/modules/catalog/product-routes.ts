@@ -6,7 +6,7 @@ import { z } from "zod";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import { MATRIX_COLUMNS, STATIC_LIST_COLUMNS } from "./list-rows.ts";
 import type { ListEntry, StoredList, StoredProduct } from "./product-repository.ts";
-import { PRODUCT_COLUMNS } from "./product-rows.ts";
+import { canonicalDecimal, PRODUCT_COLUMNS } from "./product-rows.ts";
 import type { ProductService } from "./product-service.ts";
 import {
   decodeFile,
@@ -29,6 +29,12 @@ const Product = z
     name: z.string(),
     brand: z.string().nullable(),
     category: z.string().nullable(),
+    weight_kg: z.string().meta({
+      description: "Weight of one unit, kg: a decimal string without trailing zeros (0 — unknown).",
+    }),
+    vat_rate: z.string().nullable().meta({
+      description: "VAT rate, %, a decimal string; null — the VAT rate of the project.",
+    }),
     /** Extra columns of the import by attribute key. */
     attributes: z.record(z.string(), z.string()),
     active: z.boolean(),
@@ -154,6 +160,8 @@ const productBody = (p: StoredProduct) => ({
   name: p.name,
   brand: p.brand,
   category: p.category,
+  weight_kg: canonicalDecimal(p.weightKg),
+  vat_rate: p.vatRate === null ? null : canonicalDecimal(p.vatRate),
   attributes: p.attributes,
   active: p.active,
 });

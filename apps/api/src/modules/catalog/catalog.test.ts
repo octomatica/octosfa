@@ -95,6 +95,7 @@ interface OutletBody {
   id: string;
   external_code: string;
   name: string;
+  public_name: string | null;
   address: string | null;
   timezone: string;
   attributes: Record<string, string>;
@@ -229,6 +230,23 @@ describe("S1-3: import of outlets", () => {
     expect((await byCode("E-4")).active).toBe(false);
     res = await importFile(csv(["external_code,name,active", "E-4,Also good,yes"]));
     expect((await byCode("E-4")).active).toBe(true);
+  });
+
+  test("public name: written, kept by a file without the column, cleared by an empty cell", async () => {
+    let res = await importFile(csv(["external_code,name,public_name", "E-4,Also good,Shop No. 4"]));
+    expect(res.json()).toMatchObject({ updated: 1 });
+    expect((await byCode("E-4")).public_name).toBe("Shop No. 4");
+    // The same value again: nothing is written, the devices get nothing new.
+    const before = (await changeSeqs())["E-4"];
+    res = await importFile(csv(["external_code,name,public_name", "E-4,Also good,Shop No. 4"]));
+    expect(res.json()).toMatchObject({ unchanged: 1 });
+    expect((await changeSeqs())["E-4"]).toBe(before);
+    res = await importFile(csv(["external_code,name", "E-4,Also good"]));
+    expect(res.json()).toMatchObject({ unchanged: 1 });
+    expect((await byCode("E-4")).public_name).toBe("Shop No. 4");
+    res = await importFile(csv(["external_code,name,public_name", "E-4,Also good,"]));
+    expect(res.json()).toMatchObject({ updated: 1 });
+    expect((await byCode("E-4")).public_name).toBeNull();
   });
 
   test("a file without the `timezone` column keeps the stored zone (ADR-0003: the file wins)", async () => {

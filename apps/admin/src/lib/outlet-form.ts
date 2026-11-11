@@ -13,7 +13,14 @@ type UpdateOutletRequest = components["schemas"]["UpdateOutletRequestInput"];
 export const OUTLET_TEXT_MAX_LENGTH = 500;
 export const RADIUS_MAX_M = 100_000;
 
-export const TEXT_FIELDS = ["address", "city", "region", "chain", "channel"] as const;
+export const TEXT_FIELDS = [
+  "public_name",
+  "address",
+  "city",
+  "region",
+  "chain",
+  "channel",
+] as const;
 
 export interface AttributeRow {
   /** Stable React key of the row. */
@@ -26,6 +33,7 @@ export interface AttributeRow {
 export interface OutletFormValues {
   external_code: string;
   name: string;
+  public_name: string;
   address: string;
   city: string;
   region: string;
@@ -50,6 +58,7 @@ export function formValues(outlet?: Outlet): OutletFormValues {
   return {
     external_code: outlet?.external_code ?? "",
     name: outlet?.name ?? "",
+    public_name: text(outlet?.public_name ?? null),
     address: text(outlet?.address ?? null),
     city: text(outlet?.city ?? null),
     region: text(outlet?.region ?? null),
@@ -175,6 +184,7 @@ function fields(v: OutletFormValues) {
   return {
     external_code: v.external_code.trim(),
     name: v.name.trim(),
+    public_name: orNull(v.public_name),
     address: orNull(v.address),
     city: orNull(v.city),
     region: orNull(v.region),

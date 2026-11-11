@@ -3,12 +3,20 @@ import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import pg from "pg";
 import { describe, expect, test } from "vitest";
 import { asOwner, CREATE_OWNER_SQL, OWNER_ROLE, withDatabase } from "../test/constants.ts";
-import { asRole, createDatabase, ownerQuery, pgCode, publicTables } from "../test/db.ts";
+import {
+  asRole,
+  createDatabase,
+  MIGRATIONS_TIMEOUT,
+  ownerQuery,
+  pgCode,
+  publicTables,
+} from "../test/db.ts";
 import { IMAGE } from "../test/global-setup.ts";
 import { runMigrations, scramSha256Verifier, setRolePasswords } from "./migrate.ts";
 import { startContainer } from "./testing.ts";
 
-describe("migrations on an empty database (S0-D1)", () => {
+// Each test applies the whole set of migrations to a database of its own.
+describe("migrations on an empty database (S0-D1)", { timeout: MIGRATIONS_TIMEOUT }, () => {
   test("create the tables, both roles and RLS with FORCE on every table", async () => {
     const ownerUrl = await createDatabase();
     await runMigrations(ownerUrl);
@@ -81,6 +89,8 @@ describe("migrations on an empty database (S0-D1)", () => {
         "sales_order_line",
         "stock",
         "warehouse",
+        // API key of a project (task O.5, ADR-0133).
+        "project_api_key",
       ].sort((x, y) => x.localeCompare(y)),
     );
     for (const t of tables) {

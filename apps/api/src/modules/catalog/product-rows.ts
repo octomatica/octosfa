@@ -13,7 +13,15 @@ import {
 import { FileError, type Table } from "./table.ts";
 
 /** Known columns in the order of the file template. Headers match ignoring case and spaces. */
-export const PRODUCT_COLUMNS = ["external_code", "name", "brand", "category", "active"] as const;
+export const PRODUCT_COLUMNS = [
+  "external_code",
+  "name",
+  "brand",
+  "category",
+  "weight_kg",
+  "vat_rate",
+  "active",
+] as const;
 
 export type ProductColumn = (typeof PRODUCT_COLUMNS)[number];
 
@@ -27,6 +35,10 @@ export interface ProductInput {
   /** `null` — empty cell: the field is cleared. */
   brand?: string | null;
   category?: string | null;
+  /** Weight of one unit, kg, a decimal string with a dot; empty cell — `"0"` (RFC-7, spec §5.2). */
+  weightKg?: string;
+  /** VAT rate, %, a decimal string with a dot; `null` — empty cell: the rate of the project. */
+  vatRate?: string | null;
   active?: boolean;
   /** Values by attribute key; `null` — empty cell: the attribute is removed from the SKU. */
   attributes: Record<string, string | null>;
@@ -37,6 +49,26 @@ export interface ProductRows {
   /** Extra columns: key and display name (the header, trimmed). */
   attributes: { key: string; name: string }[];
   errors: RowError[];
+}
+
+/** `numeric(12,3)`: up to 9 whole digits and 3 decimals. */
+const WEIGHT = /^(\d{1,9})(?:[.,](\d{1,3}))?$/;
+/** `numeric(5,2)` from 0 to below 100: up to 2 whole digits and 2 decimals. */
+const VAT_RATE = /^(\d{1,2})(?:[.,](\d{1,2}))?$/;
+
+/** A decimal cell as a string with a dot, without leading and trailing zeros; `undefined` — no match. */
+function parseDecimal(value: string, shape: RegExp): string | undefined {
+  const m = shape.exec(value);
+  if (!m) return undefined;
+  return canonicalDecimal(m[2] ? `${m[1]}.${m[2]}` : (m[1] ?? ""));
+}
+
+/** `"001.500"` → `"1.5"`, `"2.000"` → `"2"`: how a stored `numeric` and a cell compare and show. */
+export function canonicalDecimal(value: string): string {
+  const [whole = "0", fraction = ""] = value.split(".");
+  const w = whole.replace(/^0+(?=\d)/, "");
+  const f = fraction.replace(/0+$/, "");
+  return f === "" ? w : `${w}.${f}`;
 }
 
 const KNOWN = new Map<string, ProductColumn>(PRODUCT_COLUMNS.map((c) => [c, c]));
@@ -108,6 +140,18 @@ export function productRows(table: Table): ProductRows {
     if (brand !== undefined) product.brand = brand === "" ? null : brand;
     const category = text("category");
     if (category !== undefined) product.category = category === "" ? null : category;
+    const weight = text("weight_kg");
+    if (weight !== undefined) {
+      const value = weight === "" ? "0" : parseDecimal(weight, WEIGHT);
+      if (value === undefined) fail(headerOf("weight_kg"), "invalid_number", m.catalog.notWeight);
+      else product.weightKg = value;
+    }
+    const vat = text("vat_rate");
+    if (vat !== undefined) {
+      const value = vat === "" ? null : parseDecimal(vat, VAT_RATE);
+      if (value === undefined) fail(headerOf("vat_rate"), "invalid_number", m.catalog.notVatRate);
+      else product.vatRate = value;
+    }
 
     const active = text("active");
     if (active) {
@@ -137,6 +181,9 @@ export interface ProductValues {
   name: string;
   brand: string | null;
   category: string | null;
+  /** Decimal strings as `numeric` returns them (`"1.500"`); compared by `canonicalDecimal`. */
+  weightKg: string;
+  vatRate: string | null;
   attributes: Record<string, string>;
   active: boolean;
 }
@@ -158,6 +205,8 @@ export function mergeProduct(
     name: input.name,
     brand: input.brand === undefined ? (stored?.brand ?? null) : input.brand,
     category: input.category === undefined ? (stored?.category ?? null) : input.category,
+    weightKg: input.weightKg ?? stored?.weightKg ?? "0",
+    vatRate: input.vatRate === undefined ? (stored?.vatRate ?? null) : input.vatRate,
     attributes,
     active: input.active ?? stored?.active ?? true,
   };
@@ -170,6 +219,10 @@ export function sameProduct(a: ProductValues, b: ProductValues): boolean {
     a.name === b.name &&
     a.brand === b.brand &&
     a.category === b.category &&
+    canonicalDecimal(a.weightKg) === canonicalDecimal(b.weightKg) &&
+    (a.vatRate === null
+      ? b.vatRate === null
+      : b.vatRate !== null && canonicalDecimal(a.vatRate) === canonicalDecimal(b.vatRate)) &&
     a.active === b.active &&
     ka.length === Object.keys(b.attributes).length &&
     ka.every((k) => a.attributes[k] === b.attributes[k])

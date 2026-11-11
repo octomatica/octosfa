@@ -6,6 +6,7 @@ import { z } from "zod";
 import { type Messages, messages } from "../../i18n/index.ts";
 import { type Auth, currentUser, ErrorResponse } from "../auth/index.ts";
 import { importFiles } from "../catalog/index.ts";
+import type { ApiKeyInfo } from "./api-keys.ts";
 import * as lists from "./lists.ts";
 import {
   DIRECTORY_COLUMNS,
@@ -21,13 +22,55 @@ const STATUS = (m: Messages) =>
     forbidden: [403, "Forbidden", m.orders.forbidden],
   }) as const;
 
-function sendFailure(reply: FastifyReply, result: Exclude<Result<unknown>, { ok: true }>) {
+function sendFailure(
+  reply: FastifyReply,
+  result: Exclude<Result<unknown>, { ok: true }>,
+  texts: typeof STATUS = STATUS,
+) {
   if (result.reason === "invalid_file") {
     return reply.code(400).send({ statusCode: 400, error: "Bad Request", message: result.message });
   }
-  const [status, error, message] = STATUS(messages())[result.reason];
+  const [status, error, message] = texts(messages())[result.reason];
   return reply.code(status).send({ statusCode: status, error, message });
 }
+
+/** Refusals of the API key routes: their own texts (ADR-0133 п. 3). */
+const KEY_STATUS = (m: Messages) =>
+  ({
+    not_found: [404, "Not Found", m.common.notFound],
+    forbidden: [403, "Forbidden", m.orders.apiKeyForbidden],
+  }) as const;
+
+const ProjectApiKey = z
+  .object({
+    /** First characters of the key, e.g. `sfa_AbCd1234`: the key itself is never shown again. */
+    prefix: z.string(),
+    created_at: z.iso.datetime(),
+    /** Last request with the key, to the minute; empty — never used. */
+    last_used_at: z.iso.datetime().nullable(),
+  })
+  .meta({ id: "ProjectApiKey" });
+
+const ProjectApiKeyState = z
+  .object({
+    /** The live key; empty — the project has none (never issued or revoked). */
+    api_key: ProjectApiKey.nullable(),
+  })
+  .meta({ id: "ProjectApiKeyState" });
+
+const IssuedProjectApiKey = z
+  .object({
+    ...ProjectApiKey.shape,
+    /** The key: shown in this response only, the server keeps its hash. */
+    key: z.string(),
+  })
+  .meta({ id: "IssuedProjectApiKey" });
+
+const keyBody = (k: ApiKeyInfo) => ({
+  prefix: k.prefix,
+  created_at: k.createdAt.toISOString(),
+  last_used_at: k.lastUsedAt === null ? null : k.lastUsedAt.toISOString(),
+});
 
 const ProjectParams = z.object({ projectId: z.uuid() });
 const idParams = (name: string) => z.object({ projectId: z.uuid(), [name]: z.uuid() });
@@ -275,6 +318,94 @@ export function adminRoutes(service: DirectoryService, auth: Auth): FastifyPlugi
         );
         if (!result.ok) return sendFailure(reply, result);
         return result.value;
+      },
+    );
+
+    const keyPath = "/projects/:projectId/api-key";
+
+    app.get(
+      keyPath,
+      {
+        preHandler: signedIn,
+        schema: {
+          summary:
+            "The live API key of the connector of a project, without the key (Platform admin, Project admin; ADR-0133)",
+          params: ProjectParams,
+          response: { 200: ProjectApiKeyState, ...denied },
+        },
+      },
+      async (request, reply) => {
+        const result = await service.apiKey(currentUser(request), request.params.projectId);
+        if (!result.ok) return sendFailure(reply, result, KEY_STATUS);
+        return { api_key: result.value && keyBody(result.value) };
+      },
+    );
+
+    app.post(
+      keyPath,
+      {
+        preHandler: signedIn,
+        schema: {
+          summary:
+            "Issue the API key of a project; the live key is revoked. The key is in this response only (ADR-0133)",
+          params: ProjectParams,
+          response: { 201: IssuedProjectApiKey, ...denied },
+        },
+      },
+      async (request, reply) => {
+        const user = currentUser(request);
+        const { projectId } = request.params;
+        const result = await service.issueApiKey(user, projectId);
+        if (!result.ok) return sendFailure(reply, result, KEY_STATUS);
+        const { key, info, revoked } = result.value;
+        request.log.info(
+          {
+            event: "orders.api_key.issued",
+            project_id: projectId,
+            api_key_id: info.id,
+            revoked_api_key_id: revoked ?? null,
+            user_id: user.id,
+          },
+          "API key of a project issued",
+        );
+        return reply
+          .code(201)
+          .header("cache-control", "no-store")
+          .send({ ...keyBody(info), key });
+      },
+    );
+
+    app.delete(
+      keyPath,
+      {
+        preHandler: signedIn,
+        schema: {
+          summary: "Revoke the API key of a project; none — 404 (ADR-0133)",
+          params: ProjectParams,
+          response: { 204: z.null().meta({ description: "Revoked" }), ...denied },
+        },
+      },
+      async (request, reply) => {
+        const user = currentUser(request);
+        const { projectId } = request.params;
+        const result = await service.revokeApiKey(user, projectId);
+        if (!result.ok) {
+          const texts = (m: Messages) => ({
+            ...KEY_STATUS(m),
+            not_found: [404, "Not Found", m.orders.apiKeyNotFound] as const,
+          });
+          return sendFailure(reply, result, texts);
+        }
+        request.log.info(
+          {
+            event: "orders.api_key.revoked",
+            project_id: projectId,
+            api_key_id: result.value,
+            user_id: user.id,
+          },
+          "API key of a project revoked",
+        );
+        return reply.code(204).send(null);
       },
     );
 

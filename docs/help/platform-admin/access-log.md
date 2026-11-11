@@ -27,6 +27,15 @@ Each row shows the **Time**, the **Platform admin**, the **Client**, the **Proje
 `GET /api/admin/v1/projects/:projectId/visits`, without ids, filters or contents) and the **Status**
 of the answer. Times on the screen are in your browser's time zone.
 
+## Requests of connectors
+
+A connector of a client's accounting system loads directories of orders with the API key of a
+project. Each such request is recorded too: the column of the admin shows **API key sfa_…** with the
+first characters of the key instead of a person, and the operation starts with `/api/connector/v1`,
+such as `POST /api/connector/v1/projects/:projectId/directories/:directory`. Choosing one admin in
+**Platform admin** hides these rows; choose **All admins** to see them. In the CSV their email is
+empty.
+
 ## Send a statement to a client
 
 1. Choose the client in **Client** and the period in **From** and **To**.

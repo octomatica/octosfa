@@ -49,6 +49,7 @@ const storedColumns = {
   id: outlet.id,
   externalCode: outlet.externalCode,
   name: outlet.name,
+  publicName: outlet.publicName,
   address: outlet.address,
   city: outlet.city,
   region: outlet.region,

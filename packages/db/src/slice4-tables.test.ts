@@ -14,6 +14,7 @@ import {
   A2,
   A2_OUTLET,
   createDatabase,
+  MIGRATIONS_TIMEOUT,
   migratedDatabase,
   ownerQuery,
   rejectionCode,
@@ -374,60 +375,64 @@ describe("user_sync_state (Г9, ADR-0050 п. 5)", () => {
 });
 
 // Gate 6 for this migration in particular: the schema and data before 0023 stay as they are.
-test("migration 0023 keeps existing memberships, answers and photos as they were", async () => {
-  const tmp = mkdtempSync(join(tmpdir(), "sfa-slice4-"));
-  try {
-    const before = join(tmp, "before");
-    cpSync(migrationsFolder, before, { recursive: true });
-    const journalFile = join(before, "meta", "_journal.json");
-    const journal = JSON.parse(readFileSync(journalFile, "utf8"));
-    const at = journal.entries.findIndex((e: { tag: string }) => e.tag === "0023_slice4_tables");
-    expect(at).toBeGreaterThan(0);
-    journal.entries = journal.entries.slice(0, at);
-    writeFileSync(journalFile, JSON.stringify(journal));
-    const seed = readFileSync(seedFile, "utf8");
-    const cut = seed.indexOf("\n-- Slice 4");
-    expect(cut).toBeGreaterThan(0);
-    const seedBefore = join(tmp, "seed-before.sql");
-    writeFileSync(seedBefore, seed.slice(0, cut));
+test(
+  "migration 0023 keeps existing memberships, answers and photos as they were",
+  async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "sfa-slice4-"));
+    try {
+      const before = join(tmp, "before");
+      cpSync(migrationsFolder, before, { recursive: true });
+      const journalFile = join(before, "meta", "_journal.json");
+      const journal = JSON.parse(readFileSync(journalFile, "utf8"));
+      const at = journal.entries.findIndex((e: { tag: string }) => e.tag === "0023_slice4_tables");
+      expect(at).toBeGreaterThan(0);
+      journal.entries = journal.entries.slice(0, at);
+      writeFileSync(journalFile, JSON.stringify(journal));
+      const seed = readFileSync(seedFile, "utf8");
+      const cut = seed.indexOf("\n-- Slice 4");
+      expect(cut).toBeGreaterThan(0);
+      const seedBefore = join(tmp, "seed-before.sql");
+      writeFileSync(seedBefore, seed.slice(0, cut));
 
-    const ownerUrl = await createDatabase();
-    await runMigrations(ownerUrl, before);
-    await runSqlFile(ownerUrl, seedBefore);
-    const snapshot = async () => ({
-      memberships: await ownerQuery(
+      const ownerUrl = await createDatabase();
+      await runMigrations(ownerUrl, before);
+      await runSqlFile(ownerUrl, seedBefore);
+      const snapshot = async () => ({
+        memberships: await ownerQuery(
+          ownerUrl,
+          "SELECT id, project_id, user_id, role FROM project_membership ORDER BY id",
+        ),
+        answers: await ownerQuery(
+          ownerUrl,
+          "SELECT id, question_key, product_id, value FROM answer ORDER BY id",
+        ),
+        photos: await ownerQuery(
+          ownerUrl,
+          "SELECT id, question_key, product_id FROM photo ORDER BY id",
+        ),
+      });
+      const was = await snapshot();
+      await runMigrations(ownerUrl);
+      expect(await snapshot()).toEqual(was);
+      for (const [table, column] of [
+        ["project_membership", "supervisor_id"],
+        ["answer", "task_id"],
+        ["photo", "task_id"],
+      ]) {
+        const [row] = await ownerQuery(
+          ownerUrl,
+          `SELECT count(*)::int AS n FROM ${table} WHERE ${column} IS NOT NULL`,
+        );
+        expect({ table, n: row?.n }).toEqual({ table, n: 0 });
+      }
+      const [roles] = await ownerQuery(
         ownerUrl,
-        "SELECT id, project_id, user_id, role FROM project_membership ORDER BY id",
-      ),
-      answers: await ownerQuery(
-        ownerUrl,
-        "SELECT id, question_key, product_id, value FROM answer ORDER BY id",
-      ),
-      photos: await ownerQuery(
-        ownerUrl,
-        "SELECT id, question_key, product_id FROM photo ORDER BY id",
-      ),
-    });
-    const was = await snapshot();
-    await runMigrations(ownerUrl);
-    expect(await snapshot()).toEqual(was);
-    for (const [table, column] of [
-      ["project_membership", "supervisor_id"],
-      ["answer", "task_id"],
-      ["photo", "task_id"],
-    ]) {
-      const [row] = await ownerQuery(
-        ownerUrl,
-        `SELECT count(*)::int AS n FROM ${table} WHERE ${column} IS NOT NULL`,
+        "SELECT count(*)::int AS n FROM project_membership WHERE supervisor_role <> 'supervisor'",
       );
-      expect({ table, n: row?.n }).toEqual({ table, n: 0 });
+      expect(roles?.n).toBe(0);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
     }
-    const [roles] = await ownerQuery(
-      ownerUrl,
-      "SELECT count(*)::int AS n FROM project_membership WHERE supervisor_role <> 'supervisor'",
-    );
-    expect(roles?.n).toBe(0);
-  } finally {
-    rmSync(tmp, { recursive: true, force: true });
-  }
-});
+  },
+  MIGRATIONS_TIMEOUT,
+);
