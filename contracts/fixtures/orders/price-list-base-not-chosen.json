@@ -1,0 +1,14 @@
+{
+  "name": "without rules and without a price list of the draft there is none",
+  "check": "price_list",
+  "input": {
+    "product": "X",
+    "groups": [],
+    "base": null,
+    "rules": [],
+    "priced_in": ["B"]
+  },
+  "expect": {
+    "price_list": null
+  }
+}

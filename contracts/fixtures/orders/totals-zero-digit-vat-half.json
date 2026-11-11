@@ -1,0 +1,33 @@
+{
+  "name": "VAT of exactly half a unit rounds away from zero",
+  "check": "totals",
+  "input": {
+    "currency": "JPY",
+    "vat_rate": "60",
+    "order_discount": null,
+    "lines": [
+      {
+        "quantity": 1,
+        "price": "4",
+        "discount": null,
+        "vat_rate": null,
+        "weight_kg": "0"
+      }
+    ]
+  },
+  "expect": {
+    "lines": [
+      {
+        "discounted_unit": "4",
+        "sum": "4",
+        "vat": "2",
+        "weight_kg": "0"
+      }
+    ],
+    "line_count": 1,
+    "total_quantity": 1,
+    "total_sum": "4",
+    "total_vat": "2",
+    "total_weight_kg": "0"
+  }
+}

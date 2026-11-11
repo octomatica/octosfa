@@ -72,6 +72,31 @@ export type {
 export * from "./generated/visit-answers.ts";
 export * from "./generated/visit-config.ts";
 export {
+  applyContractRules,
+  type ContractInput,
+  type ContractNotice,
+  type ContractResult,
+  checkDeliveryDate,
+  currencyDigits,
+  DELIVERY_DAYS_AHEAD,
+  type DeliveryDateIssue,
+  type DeliveryWindow,
+  type DiscountResult,
+  deliveryWindow,
+  type LineTotals,
+  type OrderContract,
+  type OrderHeader,
+  type OrderTotals,
+  orderTotals,
+  type PriceListInput,
+  type PriceRule,
+  parseDiscount,
+  resolvePriceList,
+  type TotalsInput,
+  type TotalsLine,
+  zonedDate,
+} from "./orders.ts";
+export {
   checkPublication,
   PUBLISH_ISSUE_CODES,
   type PublishCheck,

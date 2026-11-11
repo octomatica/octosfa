@@ -1,0 +1,22 @@
+{
+  "name": "the window counts 365 days across a leap year",
+  "check": "delivery_date",
+  "input": {
+    "now": "2027-12-31T10:00:00Z",
+    "time_zone": "America/New_York",
+    "today": "2027-12-31",
+    "closed_days": ["2028-01-01", "2027-12-30"]
+  },
+  "expect": {
+    "earliest": "2028-01-01",
+    "latest": "2028-12-30",
+    "dates": {
+      "2027-12-30": "delivery_date_not_future",
+      "2028-01-01": "delivery_date_closed",
+      "2028-01-02": null,
+      "2028-02-29": null,
+      "2028-12-30": null,
+      "2028-12-31": "delivery_date_too_late"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "spec §20 no. 6: a group rule gives its price list",
+  "check": "price_list",
+  "input": {
+    "product": "X",
+    "groups": ["G"],
+    "base": "B",
+    "rules": [
+      {
+        "group": "G",
+        "price_list": "P"
+      }
+    ],
+    "priced_in": ["B", "P"]
+  },
+  "expect": {
+    "price_list": "P"
+  }
+}

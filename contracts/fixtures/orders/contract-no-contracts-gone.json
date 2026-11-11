@@ -1,0 +1,24 @@
+{
+  "name": "the last contract removed: the notice is that there are no contracts",
+  "check": "contract",
+  "input": {
+    "settings": {
+      "allow_price_list_edit": false,
+      "allow_warehouse_edit": false
+    },
+    "header": {
+      "contract": "C1",
+      "price_list": "P1",
+      "warehouse": "W1"
+    },
+    "contracts": [],
+    "price_lists": ["P0", "P1", "P2"],
+    "warehouses": ["W0", "W1", "W2"]
+  },
+  "expect": {
+    "contract": null,
+    "price_list": "P1",
+    "warehouse": "W1",
+    "notice": "no_contracts"
+  }
+}

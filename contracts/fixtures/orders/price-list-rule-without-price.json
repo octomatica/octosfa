@@ -1,0 +1,19 @@
+{
+  "name": "a matched rule without a price gives none, not the base",
+  "check": "price_list",
+  "input": {
+    "product": "X",
+    "groups": ["G"],
+    "base": "B",
+    "rules": [
+      {
+        "group": "G",
+        "price_list": "P"
+      }
+    ],
+    "priced_in": ["B"]
+  },
+  "expect": {
+    "price_list": null
+  }
+}

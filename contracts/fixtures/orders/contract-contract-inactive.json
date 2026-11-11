@@ -1,0 +1,37 @@
+{
+  "name": "a chosen contract that became inactive counts as removed",
+  "check": "contract",
+  "input": {
+    "settings": {
+      "allow_price_list_edit": true,
+      "allow_warehouse_edit": true
+    },
+    "header": {
+      "contract": "C1",
+      "price_list": "P1",
+      "warehouse": "W1"
+    },
+    "contracts": [
+      {
+        "id": "C1",
+        "active": false,
+        "price_list": "P1",
+        "warehouse": "W1"
+      },
+      {
+        "id": "C2",
+        "active": true,
+        "price_list": "P2",
+        "warehouse": "W2"
+      }
+    ],
+    "price_lists": ["P0", "P1", "P2"],
+    "warehouses": ["W0", "W1", "W2"]
+  },
+  "expect": {
+    "contract": null,
+    "price_list": "P1",
+    "warehouse": "W1",
+    "notice": "contract_gone"
+  }
+}

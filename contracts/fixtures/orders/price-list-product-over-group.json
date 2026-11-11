@@ -1,0 +1,23 @@
+{
+  "name": "spec §20 no. 7: a product rule wins over a group rule",
+  "check": "price_list",
+  "input": {
+    "product": "X",
+    "groups": ["G"],
+    "base": "B",
+    "rules": [
+      {
+        "product": "X",
+        "price_list": "P"
+      },
+      {
+        "group": "G",
+        "price_list": "Q"
+      }
+    ],
+    "priced_in": ["B", "P", "Q"]
+  },
+  "expect": {
+    "price_list": "P"
+  }
+}

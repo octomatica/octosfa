@@ -1,0 +1,19 @@
+{
+  "name": "a rule on an ancestor group does not match: only direct links count",
+  "check": "price_list",
+  "input": {
+    "product": "X",
+    "groups": ["G_child"],
+    "base": "B",
+    "rules": [
+      {
+        "group": "G_parent",
+        "price_list": "P"
+      }
+    ],
+    "priced_in": ["B", "P"]
+  },
+  "expect": {
+    "price_list": "B"
+  }
+}

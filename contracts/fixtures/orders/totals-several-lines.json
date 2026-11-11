@@ -1,0 +1,67 @@
+{
+  "name": "a SKU rate wins over the project rate; VAT is rounded per line and summed; a line without a price is out of the totals",
+  "check": "totals",
+  "input": {
+    "currency": "PLN",
+    "vat_rate": "23",
+    "order_discount": null,
+    "lines": [
+      {
+        "quantity": 2,
+        "price": "12.99",
+        "discount": null,
+        "vat_rate": null,
+        "weight_kg": "0.5"
+      },
+      {
+        "quantity": 10,
+        "price": "4.5",
+        "discount": null,
+        "vat_rate": "8",
+        "weight_kg": "0.125"
+      },
+      {
+        "quantity": 4,
+        "price": null,
+        "discount": null,
+        "vat_rate": null,
+        "weight_kg": "1"
+      },
+      {
+        "quantity": 1,
+        "price": "0.99",
+        "discount": null,
+        "vat_rate": "5",
+        "weight_kg": "0.010"
+      }
+    ]
+  },
+  "expect": {
+    "lines": [
+      {
+        "discounted_unit": "12.99",
+        "sum": "25.98",
+        "vat": "4.86",
+        "weight_kg": "1"
+      },
+      {
+        "discounted_unit": "4.50",
+        "sum": "45.00",
+        "vat": "3.33",
+        "weight_kg": "1.25"
+      },
+      null,
+      {
+        "discounted_unit": "0.99",
+        "sum": "0.99",
+        "vat": "0.05",
+        "weight_kg": "0.01"
+      }
+    ],
+    "line_count": 3,
+    "total_quantity": 13,
+    "total_sum": "71.97",
+    "total_vat": "8.24",
+    "total_weight_kg": "2.26"
+  }
+}

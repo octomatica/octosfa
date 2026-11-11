@@ -1,0 +1,37 @@
+{
+  "name": "spec §20 no. 28: a contract removed from the outlet is reset",
+  "check": "contract",
+  "input": {
+    "settings": {
+      "allow_price_list_edit": true,
+      "allow_warehouse_edit": true
+    },
+    "header": {
+      "contract": "C9",
+      "price_list": "P0",
+      "warehouse": "W0"
+    },
+    "contracts": [
+      {
+        "id": "C1",
+        "active": true,
+        "price_list": "P1",
+        "warehouse": "W1"
+      },
+      {
+        "id": "C2",
+        "active": true,
+        "price_list": "P2",
+        "warehouse": "W2"
+      }
+    ],
+    "price_lists": ["P0", "P1", "P2"],
+    "warehouses": ["W0", "W1", "W2"]
+  },
+  "expect": {
+    "contract": null,
+    "price_list": "P0",
+    "warehouse": "W0",
+    "notice": "contract_gone"
+  }
+}

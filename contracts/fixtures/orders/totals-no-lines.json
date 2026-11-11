@@ -1,0 +1,18 @@
+{
+  "name": "an order without lines has zero totals",
+  "check": "totals",
+  "input": {
+    "currency": "PLN",
+    "vat_rate": "23",
+    "order_discount": "10",
+    "lines": []
+  },
+  "expect": {
+    "lines": [],
+    "line_count": 0,
+    "total_quantity": 0,
+    "total_sum": "0.00",
+    "total_vat": "0.00",
+    "total_weight_kg": "0"
+  }
+}
