@@ -95,6 +95,7 @@ interface OutletBody {
   id: string;
   external_code: string;
   name: string;
+  public_name: string | null;
   address: string | null;
   timezone: string;
   attributes: Record<string, string>;
