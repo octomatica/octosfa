@@ -14,6 +14,7 @@ import {
   A2_OUTLET,
   B,
   createDatabase,
+  MIGRATIONS_TIMEOUT,
   migratedDatabase,
   ownerQuery,
   rejectionCode,
@@ -132,39 +133,43 @@ describe("standard cancellation reasons (ADR-0034 п. 4)", () => {
     ]);
   });
 
-  test("migration 0018 gives them to projects that existed before it", async () => {
-    const tmp = mkdtempSync(join(tmpdir(), "sfa-slice3-"));
-    try {
-      const before = join(tmp, "before");
-      cpSync(migrationsFolder, before, { recursive: true });
-      const journalFile = join(before, "meta", "_journal.json");
-      const journal = JSON.parse(readFileSync(journalFile, "utf8"));
-      const at = journal.entries.findIndex((e: { tag: string }) => e.tag === "0018_slice3_rls");
-      expect(at).toBeGreaterThan(0);
-      journal.entries = journal.entries.slice(0, at);
-      writeFileSync(journalFile, JSON.stringify(journal));
-      const seed = readFileSync(seedFile, "utf8");
-      const cut = seed.indexOf("\n-- Slice 3");
-      expect(cut).toBeGreaterThan(0);
-      const seedBefore = join(tmp, "seed-before.sql");
-      writeFileSync(seedBefore, seed.slice(0, cut));
+  test(
+    "migration 0018 gives them to projects that existed before it",
+    async () => {
+      const tmp = mkdtempSync(join(tmpdir(), "sfa-slice3-"));
+      try {
+        const before = join(tmp, "before");
+        cpSync(migrationsFolder, before, { recursive: true });
+        const journalFile = join(before, "meta", "_journal.json");
+        const journal = JSON.parse(readFileSync(journalFile, "utf8"));
+        const at = journal.entries.findIndex((e: { tag: string }) => e.tag === "0018_slice3_rls");
+        expect(at).toBeGreaterThan(0);
+        journal.entries = journal.entries.slice(0, at);
+        writeFileSync(journalFile, JSON.stringify(journal));
+        const seed = readFileSync(seedFile, "utf8");
+        const cut = seed.indexOf("\n-- Slice 3");
+        expect(cut).toBeGreaterThan(0);
+        const seedBefore = join(tmp, "seed-before.sql");
+        writeFileSync(seedBefore, seed.slice(0, cut));
 
-      const ownerUrl = await createDatabase();
-      await runMigrations(ownerUrl, before);
-      await runSqlFile(ownerUrl, seedBefore);
-      expect(await ownerQuery(ownerUrl, "SELECT 1 FROM cancel_reason")).toEqual([]);
-      await runMigrations(ownerUrl);
-      const rows = await ownerQuery<{ project_id: string; n: number }>(
-        ownerUrl,
-        "SELECT project_id, count(*)::int AS n FROM cancel_reason GROUP BY 1 ORDER BY 1",
-      );
-      expect(rows).toEqual(
-        [A.project, A2.project, B.project].sort().map((project_id) => ({ project_id, n: 3 })),
-      );
-    } finally {
-      rmSync(tmp, { recursive: true, force: true });
-    }
-  });
+        const ownerUrl = await createDatabase();
+        await runMigrations(ownerUrl, before);
+        await runSqlFile(ownerUrl, seedBefore);
+        expect(await ownerQuery(ownerUrl, "SELECT 1 FROM cancel_reason")).toEqual([]);
+        await runMigrations(ownerUrl);
+        const rows = await ownerQuery<{ project_id: string; n: number }>(
+          ownerUrl,
+          "SELECT project_id, count(*)::int AS n FROM cancel_reason GROUP BY 1 ORDER BY 1",
+        );
+        expect(rows).toEqual(
+          [A.project, A2.project, B.project].sort().map((project_id) => ({ project_id, n: 3 })),
+        );
+      } finally {
+        rmSync(tmp, { recursive: true, force: true });
+      }
+    },
+    MIGRATIONS_TIMEOUT,
+  );
 
   test("keys are snake_case and unique in the project; names are not blank", async () => {
     const add = (key: string, name = "Reason") =>

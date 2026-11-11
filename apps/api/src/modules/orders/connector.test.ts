@@ -13,6 +13,11 @@ const CONNECTOR = SURFACES.connector.prefix;
 const P = IDS.project;
 const OTHER = IDS.otherProject;
 const ROUTE = `${CONNECTOR}/projects/:projectId/directories/:directory`;
+/** A project of another client. */
+const FOREIGN = {
+  tenant: "0d000000-0000-4000-8000-0000000000f1",
+  project: "0d000000-0000-4000-8000-0000000000f2",
+};
 
 const SKU = {
   one: "0d000000-0000-4000-8000-0000000000c1",
@@ -42,6 +47,15 @@ beforeAll(async () => {
            ($1, $4, $5, 'SKU-1', 'Juice'), ($2, $4, $5, 'SKU-2', 'Water'),
            ($3, $4, $5, 'SKU-3', 'Tea')`,
         [SKU.one, SKU.two, SKU.three, IDS.tenant, P],
+      );
+      await query(db.ownerUrl, "INSERT INTO tenant (id, name) VALUES ($1, 'Foreign')", [
+        FOREIGN.tenant,
+      ]);
+      await query(
+        db.ownerUrl,
+        `INSERT INTO project (id, tenant_id, name, timezone)
+         VALUES ($1, $2, 'Foreign project', 'Europe/Berlin')`,
+        [FOREIGN.project, FOREIGN.tenant],
       );
     },
   });
@@ -192,6 +206,25 @@ describe("the key in the admin", () => {
     expect(live).toEqual([{ n: 1 }]);
   });
 
+  test("two issues at once: both answer, one live key, and it is the one that works", async () => {
+    const [a, b] = await Promise.all([admin("POST"), admin("POST", P, tokens.platformAdmin)]);
+    expect([a.statusCode, b.statusCode]).toEqual([201, 201]);
+    const live = await query<{ prefix: string }>(
+      h.db.ownerUrl,
+      "SELECT prefix FROM project_api_key WHERE project_id = $1 AND revoked_at IS NULL",
+      [P],
+    );
+    expect(live).toHaveLength(1);
+    const rows = [{ external_code: "PL-C", name: "Concurrent" }];
+    const codes = [
+      (await send(a.json().key, "price-lists", rows)).statusCode,
+      (await send(b.json().key, "price-lists", rows)).statusCode,
+    ].sort();
+    expect(codes).toEqual([200, 401]);
+    const working = (await send(a.json().key, "price-lists", rows)).statusCode === 200 ? a : b;
+    expect(live[0]?.prefix).toBe(working.json().prefix);
+  });
+
   test("revoke: 204, the key is refused; no key — 404 and GET says none", async () => {
     const key = await issue();
     const before = h.sink.raw.length;
@@ -238,6 +271,13 @@ describe("refused keys (O-3, O-13)", () => {
       });
     }
     expect(await count("price_list")).toBe(before);
+    // The key of a project of another client: 401 on this project, nothing written here.
+    const foreignKey = await issue(FOREIGN.project, tokens.platformAdmin);
+    const foreign = await send(foreignKey, "price-lists", rows);
+    expect(foreign.statusCode).toBe(401);
+    expect(foreign.json().message).toBe("A valid API key of the project is required");
+    expect(await count("price_list")).toBe(before);
+    expect((await send(foreignKey, "price-lists", rows, FOREIGN.project)).statusCode).toBe(200);
     // The key of the other project works in its own project only.
     expect((await send(otherKey, "price-lists", rows, OTHER)).statusCode).toBe(200);
     expect(await count("price_list", OTHER)).toBe(1);
@@ -394,6 +434,9 @@ describe("access log (O-3)", () => {
     expect((await send(key, "counterparties", [{ external_code: "C-2", foo: 1 }])).statusCode).toBe(
       400,
     );
+    // Refused by the schema (an empty batch) and as a table without a required column.
+    expect((await send(key, "counterparties", [])).statusCode).toBe(400);
+    expect((await send(key, "counterparties", [{ external_code: "C-3" }])).statusCode).toBe(400);
     expect((await send(key, "counterparties", [], OTHER)).statusCode).toBe(401);
     const rows = await query<{
       user_id: string | null;
@@ -419,6 +462,8 @@ describe("access log (O-3)", () => {
     };
     expect(rows).toEqual([
       { ...row, status: 200 },
+      { ...row, status: 400 },
+      { ...row, status: 400 },
       { ...row, status: 400 },
     ]);
 
@@ -479,11 +524,22 @@ test("the limit: 60 requests a minute per key, then 429 with Retry-After", async
   expect(over.statusCode).toBe(429);
   expect(Number(over.headers["retry-after"])).toBeGreaterThan(0);
   expect(over.json()).toMatchObject({ statusCode: 429, code: "rate_limited" });
+  const journal = async () =>
+    (
+      await query<{ n: number }>(
+        h.db.ownerUrl,
+        "SELECT count(*)::int AS n FROM platform_access_log WHERE api_key_prefix = $1",
+        [key.slice(0, 12)],
+      )
+    )[0]?.n;
+  // The refused request is not in the journal: 60 rows for 60 accepted requests.
+  expect(await journal()).toBe(60);
   // Another project's key has its own counter.
   const otherKey = await issue(OTHER, tokens.platformAdmin);
   expect((await send(otherKey, "counterparties", rows, OTHER)).statusCode).toBe(200);
   h.advance(61);
   expect((await send(key, "counterparties", rows)).statusCode).toBe(200);
+  expect(await journal()).toBe(61);
 });
 
 test("RLS: the keys of another project are invisible even without the checks of the code", async () => {

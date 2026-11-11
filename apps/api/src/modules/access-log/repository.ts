@@ -130,7 +130,8 @@ export async function listEntries(
       (
         await tx.execute<EntryRow>(
           sql`SELECT l.id, l.at, l.user_id, u.name AS user_name, u.email AS user_email,
-                     l.api_key_id, l.api_key_prefix, l.tenant_id, t.name AS tenant_name, l.project_id, p.name AS project_name,
+                     l.api_key_id, l.api_key_prefix, l.tenant_id, t.name AS tenant_name,
+                     l.project_id, p.name AS project_name,
                      l.method, l.route, l.status, l.request_id
                 FROM platform_access_log l
                 LEFT JOIN "user" u ON u.id = l.user_id

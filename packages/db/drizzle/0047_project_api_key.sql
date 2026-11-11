@@ -2,9 +2,11 @@
 -- project for a connector — table `project_api_key`, its RLS and grants, the lookup of a key by its
 -- hash without a context — and the rows of such requests in the access log (`api_key_id`, a
 -- nullable `user_id`). Sensitive: authentication, RLS policies, grants and a SECURITY DEFINER
--- function. New objects and a relaxed NOT NULL only; no existing data is changed. Rolling back is
--- dropping the function and `project_api_key`, deleting the journal rows of keys and dropping the
--- two columns and the checks; the API of the previous release writes `user_id` as before.
+-- function. New objects and a relaxed NOT NULL only; no existing data is changed. Rolling back:
+-- first revoke every key (connectors stop at once); the API of the previous release writes
+-- `user_id` as before, but its GET /access-log fails (500) while the journal has rows of keys
+-- (`user` was required). Dropping those rows loses audit records: the owner decides; only then can
+-- the function, `project_api_key`, the two columns and the checks be dropped (ADR-0133).
 CREATE TABLE "project_api_key" (
 	"id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
 	"tenant_id" uuid NOT NULL,
