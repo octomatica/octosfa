@@ -64,6 +64,22 @@ const newList = (kind: "static" | "matrix" = "static") =>
 
 const SYNCED = ["product", "product_list", "product_list_item", "outlet_assortment"] as const;
 type Synced = (typeof SYNCED)[number];
+/** Order directories and accepted orders (task O.2, ADR-0128 п. 2); lines go with their order. */
+const ORDER_SYNCED = [
+  "contract",
+  "contract_price_rule",
+  "counterparty",
+  "outlet_closed_day",
+  "price_list",
+  "product_group",
+  "product_group_member",
+  "product_price",
+  "promo",
+  "promo_outlet",
+  "sales_order",
+  "stock",
+  "warehouse",
+];
 const seqOf = async (table: Synced, id: string) =>
   Number(
     (await q<{ s: string }>(`SELECT change_seq AS s FROM ${table} WHERE id = $1`, [id]))[0]?.s,
@@ -77,10 +93,16 @@ describe("S2-D1: change_seq of the synchronisable tables", () => {
     );
     expect(rows.map((r) => r.table)).toEqual(
       // visit_plan: slice 3 (slice3-tables.test.ts); visit_task: slice 4 (slice4-tables.test.ts);
-      // rpt.last_price: task 5.12 (slice5-tables.test.ts).
-      ["assignment", "last_price", "outlet", "visit_plan", "visit_task", ...SYNCED].sort((x, y) =>
-        x.localeCompare(y),
-      ),
+      // rpt.last_price: task 5.12 (slice5-tables.test.ts); orders: task O.2 (orders-tables.test.ts).
+      [
+        "assignment",
+        "last_price",
+        "outlet",
+        "visit_plan",
+        "visit_task",
+        ...ORDER_SYNCED,
+        ...SYNCED,
+      ].sort((x, y) => x.localeCompare(y)),
     );
   });
 

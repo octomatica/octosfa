@@ -142,6 +142,29 @@ test("location log table is project-level", () => {
   expect(projectTables.map((t) => t.name)).toEqual(expect.arrayContaining(["location_point"]));
 });
 
+// O-13 (SQL part, ADR-0128): order directories and orders of another project are invisible.
+test("order tables are project-level", () => {
+  expect(projectTables.map((t) => t.name)).toEqual(
+    expect.arrayContaining([
+      "contract",
+      "contract_price_rule",
+      "counterparty",
+      "outlet_closed_day",
+      "price_list",
+      "product_group",
+      "product_group_member",
+      "product_price",
+      "promo",
+      "promo_outlet",
+      "sales_order",
+      "sales_order_final_line",
+      "sales_order_line",
+      "stock",
+      "warehouse",
+    ]),
+  );
+});
+
 // S1-11 (SQL part), S1-D1: two projects of one tenant (A and A2) see only their own rows.
 describe.each(projectTables)("$name (project-level)", ({ name }) => {
   const table = sql.raw(quoteTable(name));

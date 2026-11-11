@@ -31,6 +31,10 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
+/** A VAT rate, %: from 0 up to, not including, 100 (ADR-0128 п. 3). */
+const vatRateRange = (rate: ExtraConfigColumn) =>
+  sql`${rate} IS NULL OR (${rate} >= 0 AND ${rate} < 100)`;
+
 const timestamps = {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -137,6 +141,26 @@ export const project = pgTable(
     locationLogEnabled: boolean("location_log_enabled").notNull().default(false),
     /** Days journal points are kept by their measurement time (ADR-0124 п. 10, В2): 7–365. */
     locationRetentionDays: integer("location_retention_days").notNull().default(90),
+    /**
+     * «Заказы» (RFC-7 «Настройки проекта», ADR-0128 п. 6): off in a new project; off — the order
+     * streams are empty and devices show no tab and no buttons; accepted orders stay. Needs a VAT
+     * rate (`project_orders_vat_rate`).
+     */
+    ordersEnabled: boolean("orders_enabled").notNull().default(false),
+    /** Spec `allowPriceTypeEdit`: the staff member may pick the price list of the order and lines. */
+    orderAllowPriceListEdit: boolean("order_allow_price_list_edit").notNull().default(false),
+    /** Spec `allowStockEdit`: the staff member may pick the warehouse. */
+    orderAllowWarehouseEdit: boolean("order_allow_warehouse_edit").notNull().default(true),
+    /** Spec `discountEdit`: order and line discounts. */
+    orderDiscountEdit: boolean("order_discount_edit").notNull().default(false),
+    /** Spec `deliveryTypeEnabled`: delivery method, required when on. */
+    orderDeliveryTypeEnabled: boolean("order_delivery_type_enabled").notNull().default(false),
+    /** Spec `promoActionsEnabled`: a promo of the outlet instead of the yes/no participation. */
+    orderPromoEnabled: boolean("order_promo_enabled").notNull().default(false),
+    /** VAT rate of the project, % (ADR-0127 п. 5); a rate of the SKU wins. Prices include VAT. */
+    orderVatRate: numeric("order_vat_rate", { precision: 5, scale: 2 }),
+    /** Last order number given out in the project (ADR-0128 п. 4); the next order takes +1. */
+    orderLastNumber: integer("order_last_number").notNull().default(0),
     ...timestamps,
   },
   (t) => [
@@ -153,6 +177,9 @@ export const project = pgTable(
       sql`${t.chatMediaRetentionMonths} BETWEEN 1 AND ${t.chatRetentionMonths}`,
     ),
     check("project_location_retention_range", sql`${t.locationRetentionDays} BETWEEN 7 AND 365`),
+    check("project_order_vat_rate_range", vatRateRange(t.orderVatRate)),
+    check("project_orders_vat_rate", sql`NOT ${t.ordersEnabled} OR ${t.orderVatRate} IS NOT NULL`),
+    check("project_order_last_number", sql`${t.orderLastNumber} >= 0`),
   ],
 );
 
@@ -203,6 +230,11 @@ export const projectMembership = pgTable(
     supervisorRole: membershipRole("supervisor_role")
       .notNull()
       .generatedAlwaysAs(sql`'supervisor'::membership_role`),
+    /**
+     * «Может создавать заказы» (ADR-0127 п. 3): a field worker of a project with orders enabled
+     * creates orders; off by default. Supervisors never order (checked by the service).
+     */
+    canOrder: boolean("can_order").notNull().default(false),
     ...timestamps,
   },
   (t) => [
@@ -433,6 +465,8 @@ export const outlet = pgTable(
     projectId: uuid("project_id").notNull(),
     externalCode: text("external_code").notNull(),
     name: text("name").notNull(),
+    /** Name for customers (spec «public name»): orders list and PDF (RFC-7 «Данные»). */
+    publicName: text("public_name"),
     address: text("address"),
     city: text("city"),
     region: text("region"),
@@ -990,6 +1024,10 @@ export const product = pgTable(
     category: text("category"),
     /** Values of the extra fields described by `product_attribute`, by attribute key. */
     attributes: jsonb("attributes").notNull().default({}),
+    /** Weight of one unit, kg (spec §5.2: 0 when absent); order weight in the PDF. */
+    weightKg: numeric("weight_kg", { precision: 12, scale: 3 }).notNull().default("0"),
+    /** VAT rate of the SKU, % (ADR-0127 п. 5); empty — the rate of the project. */
+    vatRate: numeric("vat_rate", { precision: 5, scale: 2 }),
     active: boolean("active").notNull().default(true),
     changeSeq: changeSeqColumn(),
     ...timestamps,
@@ -1004,6 +1042,8 @@ export const product = pgTable(
     unique("product_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
     index("product_project_change_seq_idx").on(t.projectId, t.changeSeq),
     check("product_attributes_object", sql`jsonb_typeof(${t.attributes}) = 'object'`),
+    check("product_weight_kg", sql`${t.weightKg} >= 0`),
+    check("product_vat_rate_range", vatRateRange(t.vatRate)),
     check(
       "product_attributes_strings",
       sql`NOT jsonb_path_exists(${t.attributes}, 'strict $.* ? (@.type() != "string")')`,
@@ -2404,5 +2444,626 @@ export const locationPoint = pgTable(
       sql`${t.lat} BETWEEN -90 AND 90 AND ${t.lon} BETWEEN -180 AND 180`,
     ),
     check("location_point_accuracy", sql`${t.accuracyM} >= 0`),
+  ],
+);
+
+// Field orders (RFC-7, ADR-0127, ADR-0128). Directories are synchronized (`change_seq`) and never
+// deleted, only deactivated (`active = false`); entities carry `external_code`, the key of repeated
+// imports and of the connector, links and values are keyed by what they connect (ADR-0128 п. 2).
+// Money is a decimal with 4 fractional digits, rounded to the currency by the calculation (п. 3).
+
+/** Money of orders: prices, sums and VAT (ADR-0128 п. 3). */
+const money = (name: string) => numeric(name, { precision: 18, scale: 4 });
+/** Weight, kg. */
+const weight = (name: string) => numeric(name, { precision: 12, scale: 3 });
+/** A discount, %: 0.5–99 in steps of 0.5 (spec §11.3); no discount is stored as empty. */
+const discountRange = (discount: ExtraConfigColumn) =>
+  sql`${discount} IS NULL OR (${discount} BETWEEN 0.5 AND 99 AND ${discount} * 2 = trunc(${discount} * 2))`;
+const discount = (name: string) => numeric(name, { precision: 3, scale: 1 });
+/** Longest order comment (spec §7 «limit set by the backend»). */
+export const ORDER_COMMENT_MAX_LENGTH = 1000;
+
+const projectKey = (
+  name: string,
+  t: { tenantId: ExtraConfigColumn; projectId: ExtraConfigColumn },
+) =>
+  foreignKey({
+    name,
+    columns: [t.tenantId, t.projectId],
+    foreignColumns: [project.tenantId, project.id],
+  });
+
+/**
+ * Node of the SKU group tree (spec §5.2), any depth. The parent key `product_group_parent_fk`
+ * (tenant, project, parent) → this table is in the hand-written migration with
+ * `ON DELETE SET NULL (parent_id)`, so that erasure of a project deletes the tree in batches;
+ * the application never deletes groups. Cycles are refused by the import service.
+ */
+export const productGroup = pgTable(
+  "product_group",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    externalCode: text("external_code").notNull(),
+    name: text("name").notNull(),
+    parentId: uuid("parent_id"),
+    /** Order among siblings; empty — after the numbered ones, by name. */
+    sortIndex: integer("sort_index"),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    projectKey("product_group_project_fk", t),
+    unique("product_group_project_external_code_unique").on(t.projectId, t.externalCode),
+    unique("product_group_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    index("product_group_parent_idx")
+      .on(t.tenantId, t.projectId, t.parentId)
+      .where(sql`${t.parentId} IS NOT NULL`),
+    index("product_group_project_change_seq_idx").on(t.projectId, t.changeSeq),
+    check("product_group_parent_not_self", sql`${t.parentId} <> ${t.id}`),
+  ],
+);
+
+/** SKU ↔ group (spec §5.2): a SKU may be in several groups. */
+export const productGroupMember = pgTable(
+  "product_group_member",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    groupId: uuid("group_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "product_group_member_group_fk",
+      columns: [t.tenantId, t.projectId, t.groupId],
+      foreignColumns: [productGroup.tenantId, productGroup.projectId, productGroup.id],
+    }),
+    foreignKey({
+      name: "product_group_member_product_fk",
+      columns: [t.tenantId, t.projectId, t.productId],
+      foreignColumns: [product.tenantId, product.projectId, product.id],
+    }),
+    unique("product_group_member_group_product_unique").on(t.groupId, t.productId),
+    index("product_group_member_product_idx").on(t.productId),
+    index("product_group_member_project_change_seq_idx").on(t.projectId, t.changeSeq),
+  ],
+);
+
+/** Price type of the spec, «Прайс-лист» in the admin (ADR-0127 п. 1). */
+export const priceList = pgTable(
+  "price_list",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    externalCode: text("external_code").notNull(),
+    name: text("name").notNull(),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    projectKey("price_list_project_fk", t),
+    unique("price_list_project_external_code_unique").on(t.projectId, t.externalCode),
+    unique("price_list_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    index("price_list_project_change_seq_idx").on(t.projectId, t.changeSeq),
+  ],
+);
+
+/** Unit price of a SKU under a price list, VAT included (spec §2); at most one per pair. */
+export const productPrice = pgTable(
+  "product_price",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    priceListId: uuid("price_list_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    price: money("price").notNull(),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "product_price_price_list_fk",
+      columns: [t.tenantId, t.projectId, t.priceListId],
+      foreignColumns: [priceList.tenantId, priceList.projectId, priceList.id],
+    }),
+    foreignKey({
+      name: "product_price_product_fk",
+      columns: [t.tenantId, t.projectId, t.productId],
+      foreignColumns: [product.tenantId, product.projectId, product.id],
+    }),
+    unique("product_price_price_list_product_unique").on(t.priceListId, t.productId),
+    index("product_price_project_change_seq_idx").on(t.projectId, t.changeSeq),
+    check("product_price_not_negative", sql`${t.price} >= 0`),
+  ],
+);
+
+/** Warehouse goods ship from (spec §2). */
+export const warehouse = pgTable(
+  "warehouse",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    externalCode: text("external_code").notNull(),
+    name: text("name").notNull(),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    projectKey("warehouse_project_fk", t),
+    unique("warehouse_project_external_code_unique").on(t.projectId, t.externalCode),
+    unique("warehouse_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    index("warehouse_project_change_seq_idx").on(t.projectId, t.changeSeq),
+  ],
+);
+
+/**
+ * Whole quantity of a SKU at a warehouse (spec §2); at most one per pair. `updated_at` is the time
+ * of the last import that changed it.
+ */
+export const stock = pgTable(
+  "stock",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    warehouseId: uuid("warehouse_id").notNull(),
+    productId: uuid("product_id").notNull(),
+    quantity: integer("quantity").notNull(),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "stock_warehouse_fk",
+      columns: [t.tenantId, t.projectId, t.warehouseId],
+      foreignColumns: [warehouse.tenantId, warehouse.projectId, warehouse.id],
+    }),
+    foreignKey({
+      name: "stock_product_fk",
+      columns: [t.tenantId, t.projectId, t.productId],
+      foreignColumns: [product.tenantId, product.projectId, product.id],
+    }),
+    unique("stock_warehouse_product_unique").on(t.warehouseId, t.productId),
+    index("stock_project_change_seq_idx").on(t.projectId, t.changeSeq),
+    check("stock_quantity_not_negative", sql`${t.quantity} >= 0`),
+  ],
+);
+
+/** Legal entity an outlet's contract is with (spec §2). */
+export const counterparty = pgTable(
+  "counterparty",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    externalCode: text("external_code").notNull(),
+    name: text("name").notNull(),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    projectKey("counterparty_project_fk", t),
+    unique("counterparty_project_external_code_unique").on(t.projectId, t.externalCode),
+    unique("counterparty_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    index("counterparty_project_change_seq_idx").on(t.projectId, t.changeSeq),
+  ],
+);
+
+/**
+ * Contract of an outlet with a counterparty (spec §2): one outlet, 0..N contracts (ADR-0128 п. 1).
+ * Default price list required, default warehouse optional.
+ */
+export const contract = pgTable(
+  "contract",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    externalCode: text("external_code").notNull(),
+    name: text("name").notNull(),
+    outletId: uuid("outlet_id").notNull(),
+    counterpartyId: uuid("counterparty_id").notNull(),
+    priceListId: uuid("price_list_id").notNull(),
+    warehouseId: uuid("warehouse_id"),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "contract_outlet_fk",
+      columns: [t.tenantId, t.projectId, t.outletId],
+      foreignColumns: [outlet.tenantId, outlet.projectId, outlet.id],
+    }),
+    foreignKey({
+      name: "contract_counterparty_fk",
+      columns: [t.tenantId, t.projectId, t.counterpartyId],
+      foreignColumns: [counterparty.tenantId, counterparty.projectId, counterparty.id],
+    }),
+    foreignKey({
+      name: "contract_price_list_fk",
+      columns: [t.tenantId, t.projectId, t.priceListId],
+      foreignColumns: [priceList.tenantId, priceList.projectId, priceList.id],
+    }),
+    foreignKey({
+      name: "contract_warehouse_fk",
+      columns: [t.tenantId, t.projectId, t.warehouseId],
+      foreignColumns: [warehouse.tenantId, warehouse.projectId, warehouse.id],
+    }),
+    unique("contract_project_external_code_unique").on(t.projectId, t.externalCode),
+    unique("contract_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    index("contract_outlet_idx").on(t.outletId),
+    index("contract_project_change_seq_idx").on(t.projectId, t.changeSeq),
+  ],
+);
+
+/**
+ * Individual price of a contract (spec §2, §8): a SKU **or** a group → price list. It overrides
+ * the price list, not the amount. One rule per contract × SKU and per contract × group.
+ */
+export const contractPriceRule = pgTable(
+  "contract_price_rule",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    contractId: uuid("contract_id").notNull(),
+    productId: uuid("product_id"),
+    groupId: uuid("group_id"),
+    priceListId: uuid("price_list_id").notNull(),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "contract_price_rule_contract_fk",
+      columns: [t.tenantId, t.projectId, t.contractId],
+      foreignColumns: [contract.tenantId, contract.projectId, contract.id],
+    }),
+    foreignKey({
+      name: "contract_price_rule_product_fk",
+      columns: [t.tenantId, t.projectId, t.productId],
+      foreignColumns: [product.tenantId, product.projectId, product.id],
+    }),
+    foreignKey({
+      name: "contract_price_rule_group_fk",
+      columns: [t.tenantId, t.projectId, t.groupId],
+      foreignColumns: [productGroup.tenantId, productGroup.projectId, productGroup.id],
+    }),
+    foreignKey({
+      name: "contract_price_rule_price_list_fk",
+      columns: [t.tenantId, t.projectId, t.priceListId],
+      foreignColumns: [priceList.tenantId, priceList.projectId, priceList.id],
+    }),
+    uniqueIndex("contract_price_rule_product_unique")
+      .on(t.contractId, t.productId)
+      .where(sql`${t.productId} IS NOT NULL`),
+    uniqueIndex("contract_price_rule_group_unique")
+      .on(t.contractId, t.groupId)
+      .where(sql`${t.groupId} IS NOT NULL`),
+    index("contract_price_rule_project_change_seq_idx").on(t.projectId, t.changeSeq),
+    check(
+      "contract_price_rule_product_or_group",
+      sql`(${t.productId} IS NULL) <> (${t.groupId} IS NULL)`,
+    ),
+  ],
+);
+
+/** Promo action (spec §2): name and dates, both inclusive; available in the linked outlets. */
+export const promo = pgTable(
+  "promo",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    externalCode: text("external_code").notNull(),
+    name: text("name").notNull(),
+    startsOn: date("starts_on").notNull(),
+    endsOn: date("ends_on").notNull(),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    projectKey("promo_project_fk", t),
+    unique("promo_project_external_code_unique").on(t.projectId, t.externalCode),
+    unique("promo_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    index("promo_project_change_seq_idx").on(t.projectId, t.changeSeq),
+    check("promo_dates", sql`${t.endsOn} >= ${t.startsOn}`),
+  ],
+);
+
+/** Promo ↔ outlet. */
+export const promoOutlet = pgTable(
+  "promo_outlet",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    promoId: uuid("promo_id").notNull(),
+    outletId: uuid("outlet_id").notNull(),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "promo_outlet_promo_fk",
+      columns: [t.tenantId, t.projectId, t.promoId],
+      foreignColumns: [promo.tenantId, promo.projectId, promo.id],
+    }),
+    foreignKey({
+      name: "promo_outlet_outlet_fk",
+      columns: [t.tenantId, t.projectId, t.outletId],
+      foreignColumns: [outlet.tenantId, outlet.projectId, outlet.id],
+    }),
+    unique("promo_outlet_promo_outlet_unique").on(t.promoId, t.outletId),
+    index("promo_outlet_outlet_idx").on(t.outletId),
+    index("promo_outlet_project_change_seq_idx").on(t.projectId, t.changeSeq),
+  ],
+);
+
+/** Day off of an outlet: a calendar date, not a weekday (spec §7.4). */
+export const outletClosedDay = pgTable(
+  "outlet_closed_day",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    outletId: uuid("outlet_id").notNull(),
+    day: date("day").notNull(),
+    active: boolean("active").notNull().default(true),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "outlet_closed_day_outlet_fk",
+      columns: [t.tenantId, t.projectId, t.outletId],
+      foreignColumns: [outlet.tenantId, outlet.projectId, outlet.id],
+    }),
+    unique("outlet_closed_day_outlet_day_unique").on(t.outletId, t.day),
+    index("outlet_closed_day_project_change_seq_idx").on(t.projectId, t.changeSeq),
+  ],
+);
+
+/** Delivery method (spec §2): the supplier delivers, or the customer collects. */
+export const orderDeliveryMethod = pgEnum("order_delivery_method", ["shipment", "pickup"]);
+
+/**
+ * Status of an order (RFC-7 «Данные»): `accepted` by our server; statuses of the accounting system
+ * come later as new values without a contract break (ADR-0127 п. 4).
+ */
+export const orderStatus = pgEnum("order_status", ["accepted"]);
+
+/** Hand-over to the connector (RFC-7 «Коннекторы»); empty on the order — connector «Нет». */
+export const orderTransferStatus = pgEnum("order_transfer_status", ["pending", "sent", "failed"]);
+
+/**
+ * Accepted order (RFC-7 «Приём заказа на сервере»). Table `sales_order`, not `order`: a reserved
+ * word of SQL (ADR-0128 п. 1). The id is the UUID from the device; the number is the counter of the
+ * project (`project.order_last_number`). Content never changes after acceptance; only the status,
+ * the hand-over and the arrival of final lines do. Sums are computed by the server; the device
+ * total is kept for reference. The staff member is a key on the account (orders outlive the
+ * membership); `visit_id` has no key, the visit may come later (scenario O-7).
+ */
+export const salesOrder = pgTable(
+  "sales_order",
+  {
+    id: uuid("id").primaryKey(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    number: integer("number").notNull(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => user.id),
+    outletId: uuid("outlet_id").notNull(),
+    visitId: uuid("visit_id"),
+    contractId: uuid("contract_id").notNull(),
+    warehouseId: uuid("warehouse_id").notNull(),
+    priceListId: uuid("price_list_id").notNull(),
+    deliveryDate: date("delivery_date").notNull(),
+    deliveryMethod: orderDeliveryMethod("delivery_method"),
+    promoId: uuid("promo_id"),
+    /** Yes/no «participates in promotion» (spec §12.1); false when a promo is chosen instead. */
+    promoParticipation: boolean("promo_participation").notNull().default(false),
+    discountPercent: discount("discount_percent"),
+    comment: text("comment"),
+    /** ISO 4217 code of the project's configuration at acceptance (RFC-2 `currency`). */
+    currency: text("currency").notNull(),
+    lineCount: integer("line_count").notNull(),
+    totalQuantity: integer("total_quantity").notNull(),
+    totalSum: money("total_sum").notNull(),
+    totalVat: money("total_vat").notNull(),
+    totalWeightKg: weight("total_weight_kg").notNull(),
+    /** Total the staff member saw (spec §11.6: informational). */
+    deviceTotalSum: money("device_total_sum"),
+    /** «Цены изменились»: the server total differs from the device total (RFC-7). */
+    pricesChanged: boolean("prices_changed").notNull().default(false),
+    /** Hash of the body of `PUT /orders/{uuid}`: a repeat with another body is 409. */
+    contentHash: text("content_hash").notNull(),
+    createdOnDeviceAt: timestamp("created_on_device_at", { withTimezone: true }).notNull(),
+    acceptedAt: timestamp("accepted_at", { withTimezone: true }).notNull().defaultNow(),
+    status: orderStatus("status").notNull().default("accepted"),
+    transferStatus: orderTransferStatus("transfer_status"),
+    transferAttempts: integer("transfer_attempts").notNull().default(0),
+    transferError: text("transfer_error"),
+    transferredAt: timestamp("transferred_at", { withTimezone: true }),
+    /** When the connector last returned the final lines; empty — none yet. */
+    finalLinesAt: timestamp("final_lines_at", { withTimezone: true }),
+    changeSeq: changeSeqColumn(),
+    ...timestamps,
+  },
+  (t) => [
+    foreignKey({
+      name: "sales_order_outlet_fk",
+      columns: [t.tenantId, t.projectId, t.outletId],
+      foreignColumns: [outlet.tenantId, outlet.projectId, outlet.id],
+    }),
+    foreignKey({
+      name: "sales_order_contract_fk",
+      columns: [t.tenantId, t.projectId, t.contractId],
+      foreignColumns: [contract.tenantId, contract.projectId, contract.id],
+    }),
+    foreignKey({
+      name: "sales_order_warehouse_fk",
+      columns: [t.tenantId, t.projectId, t.warehouseId],
+      foreignColumns: [warehouse.tenantId, warehouse.projectId, warehouse.id],
+    }),
+    foreignKey({
+      name: "sales_order_price_list_fk",
+      columns: [t.tenantId, t.projectId, t.priceListId],
+      foreignColumns: [priceList.tenantId, priceList.projectId, priceList.id],
+    }),
+    foreignKey({
+      name: "sales_order_promo_fk",
+      columns: [t.tenantId, t.projectId, t.promoId],
+      foreignColumns: [promo.tenantId, promo.projectId, promo.id],
+    }),
+    unique("sales_order_project_number_unique").on(t.projectId, t.number),
+    unique("sales_order_tenant_project_id_unique").on(t.tenantId, t.projectId, t.id),
+    // Stream `orders`: orders of a staff member for 90 days; the admin list by date.
+    index("sales_order_user_idx").on(t.projectId, t.userId, t.acceptedAt),
+    index("sales_order_accepted_idx").on(t.projectId, t.acceptedAt),
+    index("sales_order_outlet_idx").on(t.projectId, t.outletId),
+    index("sales_order_visit_idx").on(t.projectId, t.visitId).where(sql`${t.visitId} IS NOT NULL`),
+    index("sales_order_project_change_seq_idx").on(t.projectId, t.changeSeq),
+    check("sales_order_number_positive", sql`${t.number} > 0`),
+    check("sales_order_promo", sql`${t.promoId} IS NULL OR NOT ${t.promoParticipation}`),
+    check("sales_order_discount", discountRange(t.discountPercent)),
+    check(
+      "sales_order_comment",
+      sql`${t.comment} IS NULL OR (btrim(${t.comment}) <> '' AND length(${t.comment}) <= ${sql.raw(String(ORDER_COMMENT_MAX_LENGTH))})`,
+    ),
+    check("sales_order_currency", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check(
+      "sales_order_totals",
+      sql`${t.lineCount} > 0 AND ${t.totalQuantity} > 0 AND ${t.totalSum} >= 0 AND ${t.totalVat} >= 0 AND ${t.totalWeightKg} >= 0`,
+    ),
+    check("sales_order_transfer_attempts", sql`${t.transferAttempts} >= 0`),
+    check(
+      "sales_order_transfer_error",
+      sql`${t.transferError} IS NULL OR ${t.transferStatus} = 'failed'`,
+    ),
+    check(
+      "sales_order_transferred",
+      sql`${t.transferStatus} IS DISTINCT FROM 'sent' OR ${t.transferredAt} IS NOT NULL`,
+    ),
+  ],
+);
+
+/**
+ * Line of an accepted order (spec §2 «pre-order items»): what the staff member sent and the prices
+ * the server computed. At most one line per SKU; never changes.
+ */
+export const salesOrderLine = pgTable(
+  "sales_order_line",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    orderId: uuid("order_id").notNull(),
+    /** Place in the order as sent, from 0. */
+    position: smallint("position").notNull(),
+    productId: uuid("product_id").notNull(),
+    quantity: integer("quantity").notNull(),
+    priceListId: uuid("price_list_id").notNull(),
+    discountPercent: discount("discount_percent"),
+    /** Catalog price under the line's price list, VAT included (spec §11.1). */
+    unitPrice: money("unit_price").notNull(),
+    /** Unit price after both discounts, rounded to the currency (spec §11.2). */
+    discountedUnitPrice: money("discounted_unit_price").notNull(),
+    lineSum: money("line_sum").notNull(),
+    vatRate: numeric("vat_rate", { precision: 5, scale: 2 }).notNull(),
+    vat: money("vat").notNull(),
+    weightKg: weight("weight_kg").notNull(),
+  },
+  (t) => [
+    foreignKey({
+      name: "sales_order_line_order_fk",
+      columns: [t.tenantId, t.projectId, t.orderId],
+      foreignColumns: [salesOrder.tenantId, salesOrder.projectId, salesOrder.id],
+    }),
+    foreignKey({
+      name: "sales_order_line_product_fk",
+      columns: [t.tenantId, t.projectId, t.productId],
+      foreignColumns: [product.tenantId, product.projectId, product.id],
+    }),
+    foreignKey({
+      name: "sales_order_line_price_list_fk",
+      columns: [t.tenantId, t.projectId, t.priceListId],
+      foreignColumns: [priceList.tenantId, priceList.projectId, priceList.id],
+    }),
+    unique("sales_order_line_order_product_unique").on(t.orderId, t.productId),
+    unique("sales_order_line_order_position_unique").on(t.orderId, t.position),
+    check("sales_order_line_position", sql`${t.position} >= 0`),
+    check("sales_order_line_quantity", sql`${t.quantity} > 0`),
+    check("sales_order_line_discount", discountRange(t.discountPercent)),
+    check("sales_order_line_vat_rate", vatRateRange(t.vatRate)),
+    check(
+      "sales_order_line_amounts",
+      sql`${t.unitPrice} >= 0 AND ${t.discountedUnitPrice} >= 0 AND ${t.lineSum} >= 0 AND ${t.vat} >= 0 AND ${t.weightKg} >= 0`,
+    ),
+  ],
+);
+
+/**
+ * «Итоговые позиции» (spec §2 «final items»): lines the accounting system confirmed, written by
+ * the connector; a new answer replaces them all. Empty until a connector returns them.
+ */
+export const salesOrderFinalLine = pgTable(
+  "sales_order_final_line",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id").notNull(),
+    projectId: uuid("project_id").notNull(),
+    orderId: uuid("order_id").notNull(),
+    position: smallint("position").notNull(),
+    productId: uuid("product_id").notNull(),
+    /** 0 — confirmed as not shipped. */
+    quantity: integer("quantity").notNull(),
+    discountPercent: discount("discount_percent"),
+    /** Unit price, discounts already applied (spec B5). */
+    unitPrice: money("unit_price").notNull(),
+    lineSum: money("line_sum").notNull(),
+    vat: money("vat").notNull(),
+    weightKg: weight("weight_kg").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    foreignKey({
+      name: "sales_order_final_line_order_fk",
+      columns: [t.tenantId, t.projectId, t.orderId],
+      foreignColumns: [salesOrder.tenantId, salesOrder.projectId, salesOrder.id],
+    }),
+    foreignKey({
+      name: "sales_order_final_line_product_fk",
+      columns: [t.tenantId, t.projectId, t.productId],
+      foreignColumns: [product.tenantId, product.projectId, product.id],
+    }),
+    unique("sales_order_final_line_order_position_unique").on(t.orderId, t.position),
+    check("sales_order_final_line_position", sql`${t.position} >= 0`),
+    check("sales_order_final_line_quantity", sql`${t.quantity} >= 0`),
+    check("sales_order_final_line_discount", discountRange(t.discountPercent)),
+    check(
+      "sales_order_final_line_amounts",
+      sql`${t.unitPrice} >= 0 AND ${t.lineSum} >= 0 AND ${t.vat} >= 0 AND ${t.weightKg} >= 0`,
+    ),
   ],
 );

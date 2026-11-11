@@ -64,6 +64,24 @@ const EXPECTED: Record<"sfa_app" | "sfa_platform", Record<string, string[]>> = {
     alert_sent: ["SELECT", "INSERT", "DELETE"],
     // Task L.2 (ADR-0124 п. 8): the API inserts and reads points, retention deletes; never changed.
     location_point: ["SELECT", "INSERT", "DELETE"],
+    // Task O.2 (ADR-0128 п. 5): order directories are imported and deactivated, never deleted;
+    // an order and its lines never change except the column grants below; final lines are
+    // replaced as a whole.
+    product_group: ["SELECT", "INSERT", "UPDATE"],
+    product_group_member: ["SELECT", "INSERT", "UPDATE"],
+    price_list: ["SELECT", "INSERT", "UPDATE"],
+    product_price: ["SELECT", "INSERT", "UPDATE"],
+    warehouse: ["SELECT", "INSERT", "UPDATE"],
+    stock: ["SELECT", "INSERT", "UPDATE"],
+    counterparty: ["SELECT", "INSERT", "UPDATE"],
+    contract: ["SELECT", "INSERT", "UPDATE"],
+    contract_price_rule: ["SELECT", "INSERT", "UPDATE"],
+    promo: ["SELECT", "INSERT", "UPDATE"],
+    promo_outlet: ["SELECT", "INSERT", "UPDATE"],
+    outlet_closed_day: ["SELECT", "INSERT", "UPDATE"],
+    sales_order: ["SELECT", "INSERT"],
+    sales_order_line: ["SELECT", "INSERT"],
+    sales_order_final_line: ["SELECT", "INSERT", "DELETE"],
     "rpt.dim_outlet": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.dim_product": ["SELECT", "INSERT", "UPDATE", "DELETE"],
     "rpt.dim_user": ["SELECT", "INSERT", "UPDATE", "DELETE"],
@@ -181,6 +199,19 @@ const EXPECTED_COLUMNS: Record<
         "route",
         "tenant_id",
         "user_id",
+      ],
+    },
+    // ADR-0128 п. 5: the status, the hand-over to the connector and the time of final lines;
+    // never the content, the staff member, the outlet or the sums.
+    sales_order: {
+      UPDATE: [
+        "final_lines_at",
+        "status",
+        "transfer_attempts",
+        "transfer_error",
+        "transfer_status",
+        "transferred_at",
+        "updated_at",
       ],
     },
     // ADR-0123: a crossed threshold sent again moves only its time.
