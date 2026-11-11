@@ -154,7 +154,7 @@ export type ContractResult = OrderHeader & { notice: ContractNotice | null };
 /**
  * The header after the contract rules: picking a contract fills an empty price list and warehouse
  * from it; locked fields (`allow_*_edit` off) are always taken from the contract; with a locked
- * field and no contract the first active contract is picked. A value of the contract unknown to
+ * field and no contract the first active contract is picked and only the locked fields follow it. A value of the contract unknown to
  * the catalog never replaces the current one. Lines are not touched (spec §7.3).
  */
 export function applyContractRules(input: ContractInput): ContractResult {
@@ -162,7 +162,7 @@ export function applyContractRules(input: ContractInput): ContractResult {
   const active = input.contracts.filter((c) => c.active);
   let { contract, priceList, warehouse } = input.header;
   let notice: ContractNotice | null = null;
-  let picked = input.select !== undefined;
+  const picked = input.select !== undefined;
   if (input.select !== undefined) contract = input.select;
 
   let chosen = active.find((c) => c.id === contract);
@@ -176,7 +176,6 @@ export function applyContractRules(input: ContractInput): ContractResult {
   if (chosen === undefined && locked && active[0] !== undefined) {
     chosen = active[0];
     contract = chosen.id;
-    picked = true;
   }
 
   if (chosen !== undefined) {
@@ -314,7 +313,7 @@ export type DiscountResult = { ok: true; value: string | null } | { ok: false };
  * шагом 0,5%».
  */
 export function parseDiscount(input: string): DiscountResult {
-  const text = input.trim();
+  const text = input.replace(/^[ \t\n\r]+|[ \t\n\r]+$/g, "");
   if (text === "") return { ok: true, value: null };
   const m = discountInput.exec(text);
   if (m === null) return { ok: false };
@@ -330,7 +329,7 @@ export function parseDiscount(input: string): DiscountResult {
 // ---------------------------------------------------------------------------------------------
 // Delivery date (spec §7.4, ADR-0127 п. 6)
 
-const isoDate = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/;
+const isoDate = /^([1-9][0-9]{3})-([0-9]{2})-([0-9]{2})$/;
 
 function dayNumber(date: string): number {
   const m = isoDate.exec(date);

@@ -19,7 +19,8 @@
       "2027-11-13": "delivery_date_too_late",
       "2026-02-30": "delivery_date_invalid",
       "26-11-20": "delivery_date_invalid",
-      "2026-11-1": "delivery_date_invalid"
+      "2026-11-1": "delivery_date_invalid",
+      "0050-01-01": "delivery_date_invalid"
     }
   }
 }

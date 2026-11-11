@@ -172,7 +172,7 @@ class ContractResult extends OrderHeader {
 /// it; locked fields ([allowPriceListEdit], [allowWarehouseEdit] off) are
 /// always taken from the contract; with a locked field and no contract the
 /// first active contract of [contracts] (in the order of the picker) is
-/// picked. A value of the contract unknown to the catalog ([priceLists],
+/// picked and only the locked fields follow it. A value of the contract unknown to the catalog ([priceLists],
 /// [warehouses] — the active ones) never replaces the current one. Without
 /// [select] — the outlet data changed or «Реквизиты» opened. Lines are not
 /// touched (spec §7.3).
@@ -190,7 +190,7 @@ ContractResult applyContractRules({
   var priceList = header.priceList;
   var warehouse = header.warehouse;
   ContractNotice? notice;
-  var picked = select != null;
+  final picked = select != null;
 
   var chosen = active.where((c) => c.id == contract).firstOrNull;
   if (contract != null && chosen == null) {
@@ -203,7 +203,6 @@ ContractResult applyContractRules({
   if (chosen == null && locked && active.isNotEmpty) {
     chosen = active.first;
     contract = chosen.id;
-    picked = true;
   }
 
   if (chosen != null) {
@@ -402,7 +401,7 @@ final _discountInput = RegExp(r'^([0-9]{1,2})(?:[.,]([0-9]+))?$');
 /// Invalid — the message «Укажите скидку от 0 до 99 с шагом 0,5%».
 ({bool valid, String? value}) parseDiscount(String input) {
   const invalid = (valid: false, value: null);
-  final text = input.trim();
+  final text = input.replaceAll(RegExp(r'^[ \t\n\r]+|[ \t\n\r]+$'), '');
   if (text.isEmpty) return (valid: true, value: null);
   final m = _discountInput.firstMatch(text);
   if (m == null) return invalid;
@@ -417,7 +416,7 @@ final _discountInput = RegExp(r'^([0-9]{1,2})(?:[.,]([0-9]+))?$');
 // -----------------------------------------------------------------------------------------------
 // Delivery date (spec §7.4, ADR-0127 п. 6)
 
-final _isoDate = RegExp(r'^([0-9]{4})-([0-9]{2})-([0-9]{2})$');
+final _isoDate = RegExp(r'^([1-9][0-9]{3})-([0-9]{2})-([0-9]{2})$');
 
 DateTime _day(String date) {
   final m = _isoDate.firstMatch(date);

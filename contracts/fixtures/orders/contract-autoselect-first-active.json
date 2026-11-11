@@ -1,5 +1,5 @@
 {
-  "name": "with a locked field the first active contract is picked",
+  "name": "with a locked field the first active contract is picked; only locked fields follow it",
   "check": "contract",
   "input": {
     "settings": {
@@ -37,7 +37,7 @@
   "expect": {
     "contract": "C1",
     "price_list": "P1",
-    "warehouse": "W1",
+    "warehouse": null,
     "notice": null
   }
 }

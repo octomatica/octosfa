@@ -223,10 +223,13 @@ describe("programming errors", () => {
     );
   });
 
-  test.each(["2026-13-01", "2026-11-31", "today"])("the window throws on today %s", (today) => {
-    expect(() => deliveryWindow(today)).toThrow(RangeError);
-    expect(() => checkDeliveryDate("2026-11-20", today, [])).toThrow(RangeError);
-  });
+  test.each(["2026-13-01", "2026-11-31", "0050-01-01", "today"])(
+    "the window throws on today %s",
+    (today) => {
+      expect(() => deliveryWindow(today)).toThrow(RangeError);
+      expect(() => checkDeliveryDate("2026-11-20", today, [])).toThrow(RangeError);
+    },
+  );
 });
 
 describe("currencyDigits", () => {

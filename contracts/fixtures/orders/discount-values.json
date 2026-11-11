@@ -115,6 +115,15 @@
     {
       "input": "5 5",
       "valid": false
+    },
+    {
+      "input": "7",
+      "valid": false
+    },
+    {
+      "input": "\t7,5\n",
+      "valid": true,
+      "value": "7.5"
     }
   ]
 }

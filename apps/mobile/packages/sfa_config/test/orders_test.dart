@@ -239,7 +239,7 @@ void main() {
       });
     }
 
-    for (final today in ['2026-13-01', '2026-11-31', 'today']) {
+    for (final today in ['2026-13-01', '2026-11-31', '0050-01-01', 'today']) {
       test('the window throws on today $today', () {
         expect(() => deliveryWindow(today), throwsRangeError);
         expect(
