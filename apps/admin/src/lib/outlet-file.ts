@@ -9,6 +9,7 @@
 export const TEMPLATE_COLUMNS = [
   "external_code",
   "name",
+  "public_name",
   "address",
   "city",
   "region",
@@ -26,6 +27,7 @@ const EXAMPLE_ROWS = [
   [
     "SHOP-001",
     "Hypermarket Centre",
+    "Centre Hypermarket LLC",
     "1 Main st",
     "Warsaw",
     "Mazovia",
@@ -41,6 +43,7 @@ const EXAMPLE_ROWS = [
   [
     "SHOP-002",
     "Corner shop",
+    "",
     "5 Side st",
     "Krakow",
     "Lesser Poland",

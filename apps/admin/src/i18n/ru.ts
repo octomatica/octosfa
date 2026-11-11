@@ -314,6 +314,7 @@ export const ru: Messages = {
     select: (code: string) => `Выбрать ${code}`,
     code: "Код",
     name: "Название",
+    publicName: "Публичное название",
     address: "Адрес",
     city: "Город",
     region: "Регион",

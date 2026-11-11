@@ -195,6 +195,8 @@ describe("S2-2: import of SKU", () => {
       name: "Product 1",
       brand: "Fizz",
       category: "Drinks",
+      weight_kg: "0",
+      vat_rate: null,
       attributes: { "Volume ml": "10" },
       active: true,
     });
@@ -263,6 +265,49 @@ describe("S2-2: import of SKU", () => {
       `/projects/${P}/products/import`,
       csv(["external_code,name,active", "SKU-02,Product 2,true"]),
     );
+  });
+
+  test("weight and VAT: stored as numbers; the same value written otherwise is unchanged", async () => {
+    let res = await upload(
+      `/projects/${P}/products/import`,
+      csv([
+        "external_code,name,weight_kg,vat_rate",
+        'SKU-05,Product 5,"0,25",10',
+        "SKU-06,Product 6,x,",
+      ]),
+    );
+    expect(res.json()).toMatchObject({
+      updated: 1,
+      errors: [{ row: 3, column: "weight_kg", code: "invalid_number" }],
+    });
+    const seq = () =>
+      query<{ change_seq: string; weight_kg: string; vat_rate: string | null }>(
+        h.db.ownerUrl,
+        "SELECT change_seq, weight_kg, vat_rate FROM product WHERE project_id = $1 AND external_code = 'SKU-05'",
+        [P],
+      );
+    const [stored] = await seq();
+    expect(stored).toMatchObject({ weight_kg: "0.250", vat_rate: "10.00" });
+    expect((await products("?search=SKU-05")).products[0]).toMatchObject({
+      weight_kg: "0.25",
+      vat_rate: "10",
+    });
+
+    // «0.250» and «10.00» are the stored values: nothing is written, change_seq stays.
+    res = await upload(
+      `/projects/${P}/products/import`,
+      csv(["external_code,name,weight_kg,vat_rate", "SKU-05,Product 5,0.250,10.00"]),
+    );
+    expect(res.json()).toMatchObject({ updated: 0, unchanged: 1 });
+    expect(await seq()).toEqual([stored]);
+
+    // Empty cells: weight 0, the rate of the project.
+    res = await upload(
+      `/projects/${P}/products/import`,
+      csv(["external_code,name,weight_kg,vat_rate", "SKU-05,Product 5,,"]),
+    );
+    expect(res.json()).toMatchObject({ updated: 1 });
+    expect((await seq())[0]).toMatchObject({ weight_kg: "0.000", vat_rate: null });
   });
 
   test("XLSX: the first worksheet; numeric codes stay codes", async () => {

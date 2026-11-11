@@ -181,6 +181,22 @@ describe("values", () => {
     ]);
   });
 
+  test("public name: a text field; an empty cell clears it, too long is an error", () => {
+    const { outlets, errors } = outletRows(
+      table(
+        ["external_code", "name", "Public Name"],
+        ["A1", "Shop", " Shop No. 1 "],
+        ["A2", "Kiosk", ""],
+        ["A3", "Long", "x".repeat(MAX_TEXT + 1)],
+      ),
+    );
+    expect(outlets.map((o) => [o.externalCode, o.publicName])).toEqual([
+      ["A1", "Shop No. 1"],
+      ["A2", null],
+    ]);
+    expect(errors.map((e) => [e.row, e.column, e.code])).toEqual([[4, "Public Name", "too_long"]]);
+  });
+
   test("short rows: missing cells are empty", () => {
     const { outlets, errors } = outletRows(
       table(["external_code", "name", "city", "Format"], ["A1", "Shop"]),

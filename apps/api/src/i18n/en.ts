@@ -85,6 +85,8 @@ export const en = {
     noOutletWithCode: "No outlet with this code",
     notOutletAttribute: "Not an outlet attribute of this project",
     outletOrAttributes: "Fill either the outlet code or outlet attributes, not both",
+    notWeight: "A weight in kg: a number from 0, at most 3 decimal places",
+    notVatRate: "A VAT rate in %: a number from 0 to below 100, at most 2 decimal places",
   },
   plans: {
     forbidden: "Only Platform admin and the Project admin manage the visit plan",

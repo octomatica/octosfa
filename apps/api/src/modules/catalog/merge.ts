@@ -7,6 +7,7 @@ import { TEXT_FIELDS } from "./outlet-rows.ts";
 /** Stored fields of an outlet that the import writes. */
 export interface OutletValues {
   name: string;
+  publicName: string | null;
   address: string | null;
   city: string | null;
   region: string | null;
@@ -53,6 +54,7 @@ export function mergeOutlet(
   }
   return {
     name: input.name,
+    publicName: input.publicName === undefined ? (stored?.publicName ?? null) : input.publicName,
     ...text,
     latitude: coordinates?.latitude ?? null,
     longitude: coordinates?.longitude ?? null,
@@ -74,6 +76,7 @@ const sameCoordinates = (stored: OutletValues, c: { latitude: number; longitude:
 
 const VALUE_KEYS: readonly (keyof OutletValues)[] = [
   "name",
+  "publicName",
   ...TEXT_FIELDS,
   "latitude",
   "longitude",

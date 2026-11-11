@@ -13,7 +13,7 @@ template uses.
 
 1. Open the project and go to **Products**.
 2. In **Import products**, select **Download template** to get a file with the right columns:
-   `external_code`, `name`, `brand`, `category`, `active`, `volume`.
+   `external_code`, `name`, `brand`, `category`, `weight_kg`, `vat_rate`, `active`, `volume`.
 3. Fill it in and save it as CSV (UTF-8) or XLSX, up to 10 MB. The first row holds the column
    names.
 4. Choose the file in **Product file** and select **Import**.
@@ -25,6 +25,9 @@ row numbers, and the other rows are imported.
 - Columns that are not in the template become **SKU attributes**. Templates can filter SKU by them
   (for example, show only one brand) and reports can use them. An empty cell clears the value.
 - The phone shows the volume of a SKU from the `volume` column, in lowercase.
+- `weight_kg` is the weight of one unit in kg (up to 3 decimals, empty — 0), `vat_rate` is the VAT
+  rate in % (from 0 to below 100, up to 2 decimals; empty — the rate of the project). Orders use
+  them for the order weight and VAT.
 - A column missing from the file leaves its values as they are.
 - To deactivate a SKU, set `active` to `false`. SKU are never deleted. A deactivated SKU is not asked
   about in new visits after the phone's next sync; its answers stay in the reports.
