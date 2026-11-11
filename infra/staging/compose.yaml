@@ -149,6 +149,9 @@ services:
       JWT_SECRET: ${JWT_SECRET:?is not set}
       # Copies of phone database keys (ADR-0042); only the API has it.
       DB_KEY_SECRET: ${DB_KEY_SECRET:?is not set}
+      # Seals the webhook secrets of orders (ADR-0134 п. 2); the API and the worker only. Empty — a
+      # webhook secret cannot be issued (503).
+      CONNECTOR_SECRET_KEY: ${CONNECTOR_SECRET_KEY:-}
       ADMIN_ORIGIN: ${ADMIN_ORIGIN:?is not set}
       # Errors to Sentry (task 0.11); the release (commit sha) is baked into the image.
       SENTRY_DSN: ${SENTRY_DSN_API:?is not set}
@@ -204,6 +207,10 @@ services:
       HEALTH_PORT: "3001"
       # Push (ADR-0116, ADR-0117 п. 8): the FCM service account, only here; empty — push is off.
       FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
+      # Opens the webhook secrets to sign orders (ADR-0134 п. 2); the previous key only while it is
+      # being changed (docs/runbooks/connector-secret.md). Empty — orders wait as pending.
+      CONNECTOR_SECRET_KEY: ${CONNECTOR_SECRET_KEY:-}
+      CONNECTOR_SECRET_KEY_PREVIOUS: ${CONNECTOR_SECRET_KEY_PREVIOUS:-}
     command: ["node", "apps/worker/bin/worker.ts"]
     read_only: true
     cap_drop: [ALL]

@@ -198,6 +198,8 @@ export function createServices(
     plans: syncPlans,
     configs: configDocuments,
     accessLog,
+    org: orgStructure,
+    connectorKeys: config.connectorSecretKey ? { current: config.connectorSecretKey } : undefined,
     ...now,
   });
   // ADR-0069 п. 4: the minimum from `app_release` (sfa_platform), `MIN_APP_VERSION` its floor.

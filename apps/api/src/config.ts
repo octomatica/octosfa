@@ -58,6 +58,21 @@ const EnvSchema = z.object({
       )
       .optional(),
   ),
+  /**
+   * Key that seals the webhook secrets of projects (ADR-0134 п. 2): 32 random bytes, base64; the
+   * worker has the same key to open them. Secret of the environment: never printed. Unset — a
+   * webhook secret cannot be issued (503), the rest of the connector settings works.
+   */
+  CONNECTOR_SECRET_KEY: z.preprocess(
+    unsetIfEmpty,
+    z
+      .string()
+      .refine(
+        (v) => /^[A-Za-z0-9+/]{43}=$/.test(v) && Buffer.from(v, "base64").length === 32,
+        "must be 32 bytes in base64 (openssl rand -base64 32)",
+      )
+      .optional(),
+  ),
   /** Origin of the admin app (`https://admin.example`): the only origin allowed by CORS. */
   ADMIN_ORIGIN: z.preprocess(
     unsetIfEmpty,
@@ -147,6 +162,8 @@ export interface AppConfig {
   jwtSecret: string;
   /** 32 bytes; undefined — key copies are off (routes answer 503). Secret: never printed. */
   dbKeySecret: Buffer | undefined;
+  /** `CONNECTOR_SECRET_KEY`, 32 bytes; undefined — webhook secrets cannot be issued. */
+  connectorSecretKey: Buffer | undefined;
   adminOrigin: string | undefined;
   loginLimits: { perEmail: number; perIp: number; windowSeconds: number };
   /** Seconds; 0 — retries of a used refresh token are never forgiven. */
@@ -219,6 +236,9 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     databaseUrlPlatform: e.DATABASE_URL_PLATFORM,
     jwtSecret: e.JWT_SECRET,
     dbKeySecret: e.DB_KEY_SECRET ? Buffer.from(e.DB_KEY_SECRET, "base64") : undefined,
+    connectorSecretKey: e.CONNECTOR_SECRET_KEY
+      ? Buffer.from(e.CONNECTOR_SECRET_KEY, "base64")
+      : undefined,
     adminOrigin: e.ADMIN_ORIGIN,
     loginLimits: {
       perEmail: e.LOGIN_LIMIT_PER_EMAIL,

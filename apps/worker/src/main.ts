@@ -1,7 +1,8 @@
 // The worker process (RFC-3, ADR-0064, ADR-0067, ADR-0076, ADR-0086, ADR-0092, ADR-0116): marts
 // from rpt_outbox, retention (with the photo storage — of files too), alerts and, with Valkey and
 // the photo storage configured, thumbnails of photos and exports to Excel and ZIP; with Valkey and
-// an FCM key, push notifications. Like the API, `start` loads the configuration, connects as
+// an FCM key, push notifications; with Valkey and the key of the webhook secrets, orders to the
+// connectors of projects. Like the API, `start` loads the configuration, connects as
 // sfa_app and returns `undefined` after a `fatal` line when it cannot start; bin/worker.ts turns
 // that into the exit code.
 import type { Server } from "node:http";
@@ -15,6 +16,13 @@ import { startHealthServer } from "./health.ts";
 import { createLogger } from "./logger.ts";
 import { errorCode } from "./marts/outbox.ts";
 import { createMartWorker, type MartWorker } from "./marts/worker.ts";
+import { noneConnector } from "./orders/connector.ts";
+import {
+  createTransferQueue,
+  startTransferDispatcher,
+  startTransferWorker,
+} from "./orders/queue.ts";
+import { createWebhookConnector } from "./orders/webhook.ts";
 import { composePush } from "./push/compose.ts";
 import { createFcmClient } from "./push/fcm.ts";
 import { startPushDispatcher } from "./push/outbox.ts";
@@ -111,6 +119,35 @@ export async function start(
     : undefined;
   const pushDispatcher = startPushDispatcher({ db, queue: pushQueue, logger, stats: pushStats });
   const pushStatsLog = startStatsLog(pushStats, logger);
+  // Orders to connectors (ADR-0134 п. 3): without Valkey or the key of the webhook secrets the
+  // orders wait as `pending` and go once both are set.
+  const transfers =
+    config.connectorKeys && config.redisUrl
+      ? { keys: config.connectorKeys, redisUrl: config.redisUrl }
+      : undefined;
+  if (!transfers)
+    logger.warn("CONNECTOR_SECRET_KEY or REDIS_URL is not set: orders are not sent to webhooks");
+  const transferQueue = transfers ? createTransferQueue(transfers.redisUrl) : undefined;
+  const transferWorker = transfers
+    ? startTransferWorker({
+        redisUrl: transfers.redisUrl,
+        db,
+        keys: transfers.keys,
+        connector: (s) =>
+          s.kind === "webhook"
+            ? createWebhookConnector({
+                url: s.url,
+                secret: s.secret,
+                allowPrivate: config.connectorAllowPrivate,
+              })
+            : noneConnector,
+        logger,
+        errors,
+      })
+    : undefined;
+  const transferDispatcher = transferQueue
+    ? startTransferDispatcher({ db, queue: transferQueue, logger })
+    : undefined;
   if (!files) logger.warn("the photo storage is not set: retention keeps photo files");
   const retentionMs = config.retentionMinutes * 60_000;
   const retention = startRetention({ db, files, logger, errors }, retentionMs);
@@ -119,6 +156,7 @@ export async function start(
   const closeThumbs = async () => {
     await Promise.all([
       dispatcher?.stop(),
+      transferDispatcher?.stop(),
       pushDispatcher.stop(),
       retention.stop(),
       alerts?.stop(),
@@ -131,6 +169,8 @@ export async function start(
       thumbQueue?.close(),
       exportWorker?.close(),
       exportQueue?.close(),
+      transferWorker?.close(),
+      transferQueue?.close(),
     ]);
     files?.close();
   };
@@ -165,6 +205,10 @@ export async function start(
       { name: "retention", lastBeat: retention.lastRun, staleAfterMs: 2 * retentionMs + 1_800_000 },
       // Rounds every 30 s; ten minutes of silence is a stuck round.
       { name: "push", lastBeat: pushDispatcher.lastBeat, staleAfterMs: 600_000 },
+      // Polls every 5 s; ten minutes of silence is a stuck dispatcher.
+      ...(transferDispatcher
+        ? [{ name: "transfers", lastBeat: transferDispatcher.lastBeat, staleAfterMs: 600_000 }]
+        : []),
     ],
   });
   const stop = async () => {

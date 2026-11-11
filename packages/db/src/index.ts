@@ -24,6 +24,7 @@ export {
   type TransactionOptions,
 } from "./app.ts";
 export { changeSeqLockKey, lockChangeSeq, lockChangeSeqShared } from "./change-seq.ts";
+export * from "./connector-secret.ts";
 export type { SessionContext } from "./context.ts";
 export type { ConnectionConfig, PoolOptions, Transaction } from "./pool.ts";
 export * from "./schema.ts";

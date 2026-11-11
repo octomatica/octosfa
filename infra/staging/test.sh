@@ -185,6 +185,20 @@ if DB_KEY_SECRET="$short_key" bash "$ROOT/infra/staging/make-env.sh" >/dev/null 
 fi
 grep -q "DB_KEY_SECRET must be 32 bytes" "$WORK/err" || fail "make-env.sh does not explain the bad DB_KEY_SECRET"
 grep -qF "$short_key" "$WORK/err" && fail "make-env.sh printed the DB_KEY_SECRET value"
+# Keys of the webhook secrets of orders (ADR-0134 п. 2): optional, 32 bytes in base64, never printed.
+grep -qx "CONNECTOR_SECRET_KEY=''" "$DEPLOY_DIR/.env" || fail "env file: connector key not empty when unset"
+if CONNECTOR_SECRET_KEY="$short_key" bash "$ROOT/infra/staging/make-env.sh" >/dev/null 2>"$WORK/err"; then
+  fail "make-env.sh accepted a 16-byte CONNECTOR_SECRET_KEY"
+fi
+grep -q "CONNECTOR_SECRET_KEY must be 32 bytes" "$WORK/err" ||
+  fail "make-env.sh does not explain the bad CONNECTOR_SECRET_KEY"
+grep -qF "$short_key" "$WORK/err" && fail "make-env.sh printed the CONNECTOR_SECRET_KEY value"
+if (unset CONNECTOR_SECRET_KEY && CONNECTOR_SECRET_KEY_PREVIOUS="$(head -c 32 /dev/urandom | base64)" \
+  bash "$ROOT/infra/staging/make-env.sh" >/dev/null 2>"$WORK/err"); then
+  fail "make-env.sh accepted CONNECTOR_SECRET_KEY_PREVIOUS without CONNECTOR_SECRET_KEY"
+fi
+grep -q "CONNECTOR_SECRET_KEY_PREVIOUS is set without CONNECTOR_SECRET_KEY" "$WORK/err" ||
+  fail "make-env.sh does not explain the lone previous connector key"
 # Photo storage (task 1.13): every B2 variable is required, its format checked, values never printed.
 for name in B2_KEY_ID B2_APPLICATION_KEY B2_BUCKET_PHOTOS B2_S3_ENDPOINT B2_REGION; do
   if (unset "$name" && bash "$ROOT/infra/staging/make-env.sh" >/dev/null 2>"$WORK/err"); then
@@ -348,17 +362,19 @@ step "S0-S4: verify (127.0.0.1 ports, API roles, env file)"
 deploy good verify || fail "verify failed"
 
 step "S0-S4: verify catches a port outside 127.0.0.1 and a role with BYPASSRLS"
-# It also carries the photo storage key (only the API and the worker may have it), DB_KEY_SECRET and
-# the Claude key (only the API).
+# It also carries the photo storage key (only the API and the worker may have it), DB_KEY_SECRET,
+# the Claude key (only the API) and a connector secret key (the API and the worker).
 docker run -d --rm --name "$PROJECT-stray" --label "com.docker.compose.project=$PROJECT" \
   --label com.docker.compose.service=stray -e S3_SECRET_ACCESS_KEY=stray -e DB_KEY_SECRET=stray \
-  -e ANTHROPIC_API_KEY=stray \
+  -e ANTHROPIC_API_KEY=stray -e CONNECTOR_SECRET_KEY=stray \
   -p "0.0.0.0:$STRAY_PORT:8080" "$ADMIN_SRC" >/dev/null
 if deploy good verify; then fail "verify missed a port on 0.0.0.0"; fi
 grep -q "publishes 0.0.0.0:$STRAY_PORT" "$LOG" || fail "verify does not name the published port"
 grep -q "stray container has the photo storage key" "$LOG" || fail "verify missed the photo key outside the API"
 grep -q "stray container has DB_KEY_SECRET" "$LOG" || fail "verify missed DB_KEY_SECRET outside the API"
 grep -q "stray container has ANTHROPIC_API_KEY" "$LOG" || fail "verify missed ANTHROPIC_API_KEY outside the API"
+grep -q "stray container has a connector secret key" "$LOG" ||
+  fail "verify missed a connector secret key outside the API and the worker"
 docker rm -f "$PROJECT-stray" >/dev/null
 pg() { docker exec "$PROJECT-postgres-1" psql -q -U postgres -d sfa -c "$1"; }
 pg "ALTER ROLE sfa_app BYPASSRLS"
