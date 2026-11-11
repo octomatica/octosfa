@@ -1,0 +1,33 @@
+{
+  "name": "a catalog price with four digits is rounded only after the discounts",
+  "check": "totals",
+  "input": {
+    "currency": "EUR",
+    "vat_rate": "20",
+    "order_discount": null,
+    "lines": [
+      {
+        "quantity": 7,
+        "price": "1.2345",
+        "discount": "0.5",
+        "vat_rate": null,
+        "weight_kg": "0"
+      }
+    ]
+  },
+  "expect": {
+    "lines": [
+      {
+        "discounted_unit": "1.23",
+        "sum": "8.61",
+        "vat": "1.44",
+        "weight_kg": "0"
+      }
+    ],
+    "line_count": 1,
+    "total_quantity": 7,
+    "total_sum": "8.61",
+    "total_vat": "1.44",
+    "total_weight_kg": "0"
+  }
+}

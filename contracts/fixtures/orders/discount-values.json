@@ -1,0 +1,120 @@
+{
+  "name": "spec §20 no. 10 and §11.3: discount 0 to 99 in steps of 0.5",
+  "check": "discount",
+  "cases": [
+    {
+      "input": "",
+      "valid": true,
+      "value": null
+    },
+    {
+      "input": "   ",
+      "valid": true,
+      "value": null
+    },
+    {
+      "input": "0",
+      "valid": true,
+      "value": null
+    },
+    {
+      "input": "0.0",
+      "valid": true,
+      "value": null
+    },
+    {
+      "input": "00",
+      "valid": true,
+      "value": null
+    },
+    {
+      "input": "0,5",
+      "valid": true,
+      "value": "0.5"
+    },
+    {
+      "input": "7,5",
+      "valid": true,
+      "value": "7.5"
+    },
+    {
+      "input": "7.5",
+      "valid": true,
+      "value": "7.5"
+    },
+    {
+      "input": " 7.50 ",
+      "valid": true,
+      "value": "7.5"
+    },
+    {
+      "input": "10",
+      "valid": true,
+      "value": "10"
+    },
+    {
+      "input": "10.0",
+      "valid": true,
+      "value": "10"
+    },
+    {
+      "input": "07",
+      "valid": true,
+      "value": "7"
+    },
+    {
+      "input": "99",
+      "valid": true,
+      "value": "99"
+    },
+    {
+      "input": "98,5",
+      "valid": true,
+      "value": "98.5"
+    },
+    {
+      "input": "7.3",
+      "valid": false
+    },
+    {
+      "input": "100",
+      "valid": false
+    },
+    {
+      "input": "99.5",
+      "valid": false
+    },
+    {
+      "input": "-5",
+      "valid": false
+    },
+    {
+      "input": "7.",
+      "valid": false
+    },
+    {
+      "input": ".5",
+      "valid": false
+    },
+    {
+      "input": "1,25",
+      "valid": false
+    },
+    {
+      "input": "abc",
+      "valid": false
+    },
+    {
+      "input": "7,5%",
+      "valid": false
+    },
+    {
+      "input": "1e1",
+      "valid": false
+    },
+    {
+      "input": "5 5",
+      "valid": false
+    }
+  ]
+}

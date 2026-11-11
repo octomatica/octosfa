@@ -1,0 +1,33 @@
+{
+  "name": "spec §20 no. 9: 100.00, discounts 10% and 5%, quantity 3 at 22% VAT",
+  "check": "totals",
+  "input": {
+    "currency": "PLN",
+    "vat_rate": "22",
+    "order_discount": "10",
+    "lines": [
+      {
+        "quantity": 3,
+        "price": "100.00",
+        "discount": "5",
+        "vat_rate": null,
+        "weight_kg": "0"
+      }
+    ]
+  },
+  "expect": {
+    "lines": [
+      {
+        "discounted_unit": "85.50",
+        "sum": "256.50",
+        "vat": "46.25",
+        "weight_kg": "0"
+      }
+    ],
+    "line_count": 1,
+    "total_quantity": 3,
+    "total_sum": "256.50",
+    "total_vat": "46.25",
+    "total_weight_kg": "0"
+  }
+}

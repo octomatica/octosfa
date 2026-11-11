@@ -1,0 +1,37 @@
+{
+  "name": "opening the details applies the locked fields without changing the contract",
+  "check": "contract",
+  "input": {
+    "settings": {
+      "allow_price_list_edit": true,
+      "allow_warehouse_edit": false
+    },
+    "header": {
+      "contract": "C2",
+      "price_list": "P0",
+      "warehouse": "W0"
+    },
+    "contracts": [
+      {
+        "id": "C1",
+        "active": true,
+        "price_list": "P1",
+        "warehouse": "W1"
+      },
+      {
+        "id": "C2",
+        "active": true,
+        "price_list": "P2",
+        "warehouse": "W2"
+      }
+    ],
+    "price_lists": ["P0", "P1", "P2"],
+    "warehouses": ["W0", "W1", "W2"]
+  },
+  "expect": {
+    "contract": "C2",
+    "price_list": "P0",
+    "warehouse": "W2",
+    "notice": null
+  }
+}

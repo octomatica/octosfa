@@ -1,0 +1,31 @@
+{
+  "name": "an outlet without active contracts: the order cannot be created",
+  "check": "contract",
+  "input": {
+    "settings": {
+      "allow_price_list_edit": false,
+      "allow_warehouse_edit": false
+    },
+    "header": {
+      "contract": null,
+      "price_list": "P0",
+      "warehouse": null
+    },
+    "contracts": [
+      {
+        "id": "C1",
+        "active": false,
+        "price_list": "P1",
+        "warehouse": "W1"
+      }
+    ],
+    "price_lists": ["P0", "P1", "P2"],
+    "warehouses": ["W0", "W1", "W2"]
+  },
+  "expect": {
+    "contract": null,
+    "price_list": "P0",
+    "warehouse": null,
+    "notice": "no_contracts"
+  }
+}

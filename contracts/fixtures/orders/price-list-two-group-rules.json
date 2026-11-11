@@ -1,0 +1,23 @@
+{
+  "name": "two matching group rules are no match: the base is used",
+  "check": "price_list",
+  "input": {
+    "product": "X",
+    "groups": ["G1", "G2"],
+    "base": "B",
+    "rules": [
+      {
+        "group": "G1",
+        "price_list": "P"
+      },
+      {
+        "group": "G2",
+        "price_list": "Q"
+      }
+    ],
+    "priced_in": ["B", "P", "Q"]
+  },
+  "expect": {
+    "price_list": "B"
+  }
+}

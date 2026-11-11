@@ -1,0 +1,33 @@
+{
+  "name": "an unknown currency has two digits",
+  "check": "totals",
+  "input": {
+    "currency": "XYZ",
+    "vat_rate": "19",
+    "order_discount": null,
+    "lines": [
+      {
+        "quantity": 1,
+        "price": "9.999",
+        "discount": "99",
+        "vat_rate": null,
+        "weight_kg": "0"
+      }
+    ]
+  },
+  "expect": {
+    "lines": [
+      {
+        "discounted_unit": "0.10",
+        "sum": "0.10",
+        "vat": "0.02",
+        "weight_kg": "0"
+      }
+    ],
+    "line_count": 1,
+    "total_quantity": 1,
+    "total_sum": "0.10",
+    "total_vat": "0.02",
+    "total_weight_kg": "0"
+  }
+}

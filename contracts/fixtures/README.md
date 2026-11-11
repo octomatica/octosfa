@@ -13,6 +13,7 @@
 | `report-templates/` | шаблоны стандартных отчётов с привязками проекта и ожидаемые определения (`instantiateReportTemplate`); только `@sfa/config` |
 | `realtime/` | кадры WebSocket мессенджера: проходит ли кадр схему (`clientFrameSchema`/`serverFrameSchema` в `@sfa/config`) и читает ли его мобилка (`ClientFrame.fromJson`/`ServerFrame.fromJson` в `sfa_config`; [ADR-0103](../../docs/adr/0103-chat-realtime.md)) |
 | `push/` | данные push-уведомления: проходят ли схему (`pushDataSchema` в `@sfa/config`; так их проверяют тесты воркера) и читает ли их мобилка (`PushData.fromJson` в `sfa_config`; [ADR-0118](../../docs/adr/0118-push-events.md)) |
+| `orders/` | расчёты заказа ([ADR-0129](../../docs/adr/0129-order-calculations.md)): прайс-лист строки (спека §8), правила договора (§7.3), суммы, скидки и НДС (§11), значение скидки (§11.3), окно даты доставки (§7.4) |
 | `publish/` | невалидные и валидные конфиги для проверки публикации ([ADR-0026](../../docs/adr/0026-publication-checks.md)); только `@sfa/config`: мобилка не публикует |
 
 ## `schema/*.json`
@@ -165,3 +166,24 @@
 - `side` — чей кадр: `client` (приложение) или `server`.
 - `valid` — проходит ли кадр JSON Schema (так проверяет сервер кадры приложения).
 - `device_parses` — читает ли его мобилка; прочитанный проходит `toJson` → `fromJson` без потерь. Лишнее поле мобилка пропускает, неизвестный `type` не читает (кадр пропускается).
+
+## `orders/*.json`
+
+```json
+{
+  "name": "spec §20 no. 9: 100.00, discounts 10% and 5%, quantity 3 at 22% VAT",
+  "check": "totals",
+  "input": { "currency": "PLN", "vat_rate": "22", "order_discount": "10", "lines": [ { "quantity": 3, "price": "100.00", "discount": "5", "vat_rate": null, "weight_kg": "0" } ] },
+  "expect": { "lines": [ { "discounted_unit": "85.50", "sum": "256.50", "vat": "46.25", "weight_kg": "0" } ], "line_count": 1, "total_quantity": 3, "total_sum": "256.50", "total_vat": "46.25", "total_weight_kg": "0" }
+}
+```
+
+`check` — какая функция проверяется; деньги, ставки, скидки и вес — десятичные строки, `null` — нет значения.
+
+- `price_list` — `resolvePriceList`: `input` — `product`, прямые группы `groups`, прайс-лист черновика `base`, правила договора `rules` (`product` или `group` → `price_list`), прайс-листы с ценой SKU `priced_in`; `expect.price_list` — результат или `null` («NONE»).
+- `contract` — `applyContractRules`: `settings` (`allow_price_list_edit`, `allow_warehouse_edit`), `header` (`contract`, `price_list`, `warehouse`), договоры точки `contracts` в порядке выбора, активные прайс-листы и склады каталога, `select` — выбранный договор (без него — данные точки изменились или открыты «Реквизиты»); `expect` — заголовок и `notice` (`no_contracts`, `contract_gone` или `null`).
+- `totals` — `orderTotals`: валюта, ставка проекта, скидка на заказ и строки; `expect.lines` — по строке входа, `null` — строка без цены, она вне итогов.
+- `discount` — `parseDiscount`: `cases` — ввод и `valid` с канонической `value` (`null` — без скидки).
+- `delivery_date` — `deliveryWindow` и `checkDeliveryDate` от `today` с выходными `closed_days`; `now` и `time_zone` дают `today` через `zonedDate` (только `@sfa/config`: приложение считает дату своей `localDate`); `expect.dates` — дата → код отказа или `null`.
+
+Новый случай — новый файл; имя начинается с вида проверки (`price-list-…`, `contract-…`, `totals-…`).

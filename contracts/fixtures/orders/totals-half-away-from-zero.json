@@ -1,0 +1,33 @@
+{
+  "name": "half a minor unit rounds away from zero",
+  "check": "totals",
+  "input": {
+    "currency": "EUR",
+    "vat_rate": "0",
+    "order_discount": "50",
+    "lines": [
+      {
+        "quantity": 1,
+        "price": "0.05",
+        "discount": null,
+        "vat_rate": null,
+        "weight_kg": "0"
+      }
+    ]
+  },
+  "expect": {
+    "lines": [
+      {
+        "discounted_unit": "0.03",
+        "sum": "0.03",
+        "vat": "0.00",
+        "weight_kg": "0"
+      }
+    ],
+    "line_count": 1,
+    "total_quantity": 1,
+    "total_sum": "0.03",
+    "total_vat": "0.00",
+    "total_weight_kg": "0"
+  }
+}

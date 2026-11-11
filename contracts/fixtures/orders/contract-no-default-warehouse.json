@@ -1,0 +1,31 @@
+{
+  "name": "a contract without a default warehouse keeps the current one even when locked",
+  "check": "contract",
+  "input": {
+    "settings": {
+      "allow_price_list_edit": true,
+      "allow_warehouse_edit": false
+    },
+    "header": {
+      "contract": "C1",
+      "price_list": "P0",
+      "warehouse": "W0"
+    },
+    "contracts": [
+      {
+        "id": "C1",
+        "active": true,
+        "price_list": "P1",
+        "warehouse": null
+      }
+    ],
+    "price_lists": ["P0", "P1", "P2"],
+    "warehouses": ["W0", "W1", "W2"]
+  },
+  "expect": {
+    "contract": "C1",
+    "price_list": "P0",
+    "warehouse": "W0",
+    "notice": null
+  }
+}

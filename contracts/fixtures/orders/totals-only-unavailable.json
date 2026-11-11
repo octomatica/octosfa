@@ -1,0 +1,26 @@
+{
+  "name": "an order of unavailable lines has zero totals",
+  "check": "totals",
+  "input": {
+    "currency": "PLN",
+    "vat_rate": "23",
+    "order_discount": null,
+    "lines": [
+      {
+        "quantity": 2,
+        "price": null,
+        "discount": null,
+        "vat_rate": null,
+        "weight_kg": "1.5"
+      }
+    ]
+  },
+  "expect": {
+    "lines": [null],
+    "line_count": 0,
+    "total_quantity": 0,
+    "total_sum": "0.00",
+    "total_vat": "0.00",
+    "total_weight_kg": "0"
+  }
+}

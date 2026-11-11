@@ -1,0 +1,25 @@
+{
+  "name": "scenario O-8: today is the date in the zone of the project, not of the phone",
+  "check": "delivery_date",
+  "input": {
+    "now": "2026-11-11T23:30:00Z",
+    "time_zone": "Europe/Warsaw",
+    "today": "2026-11-12",
+    "closed_days": ["2026-11-20"]
+  },
+  "expect": {
+    "earliest": "2026-11-13",
+    "latest": "2027-11-12",
+    "dates": {
+      "2026-11-11": "delivery_date_not_future",
+      "2026-11-12": "delivery_date_not_future",
+      "2026-11-13": null,
+      "2026-11-20": "delivery_date_closed",
+      "2027-11-12": null,
+      "2027-11-13": "delivery_date_too_late",
+      "2026-02-30": "delivery_date_invalid",
+      "26-11-20": "delivery_date_invalid",
+      "2026-11-1": "delivery_date_invalid"
+    }
+  }
+}

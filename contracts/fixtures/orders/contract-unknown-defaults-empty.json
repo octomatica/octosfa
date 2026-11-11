@@ -1,0 +1,32 @@
+{
+  "name": "a default unknown to the catalog does not fill an empty field",
+  "check": "contract",
+  "input": {
+    "settings": {
+      "allow_price_list_edit": true,
+      "allow_warehouse_edit": true
+    },
+    "header": {
+      "contract": null,
+      "price_list": null,
+      "warehouse": null
+    },
+    "contracts": [
+      {
+        "id": "C1",
+        "active": true,
+        "price_list": "P9",
+        "warehouse": "W9"
+      }
+    ],
+    "price_lists": ["P0", "P1", "P2"],
+    "warehouses": ["W0", "W1", "W2"],
+    "select": "C1"
+  },
+  "expect": {
+    "contract": "C1",
+    "price_list": null,
+    "warehouse": null,
+    "notice": null
+  }
+}
